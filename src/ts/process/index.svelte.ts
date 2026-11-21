@@ -91,6 +91,7 @@ import {
     setGenerationMessageContent,
 } from './revenant/recovery';
 import { pluginRuntime } from '../plugins/pluginRuntime';
+import type { PromptItem, PromptItemChat } from './prompt';
 
 export { recoverRevenantGenerationsForChat } from "./revenant/recovery";
 
@@ -852,141 +853,95 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
-        for(const card of template){
-            switch(card.type){
-                case 'persona':{
-                    let pmt = structuredClone(unformated.personaPrompt)
-                    applyPromptBlockRole(pmt, card.role)
-                    for(let i=0;i<pmt.length;i++){
-                        pmt[i].content = resolvePositionCBS(pmt[i].content)
-                    }
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(positionParser(card.innerFormat,card.type), {chara: currentChar}).replace('{{slot}}', pmt[i].content)
-                        }
-                    }
+    function formatInnerSlots(pmt:OpenAIChat[], card:PromptItem & { innerFormat?: string }, fallback = ''){
+        if(!card.innerFormat) return
+        for(const chat of pmt){
+            chat.content = risuChatParser(positionParser(card.innerFormat, card.type), {chara: currentChar})
+                .replace('{{slot}}', chat.content || fallback)
+        }
+    }
 
-                    await tokenizeChatArray(pmt)
-                    break
-                }
-                case 'description':{
-                    let pmt = getDescriptionPrompts(card.role)
-                    for(let i=0;i<pmt.length;i++){
-                        pmt[i].content = resolvePositionCBS(pmt[i].content)
-                    }
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(positionParser(card.innerFormat,card.type), {chara: currentChar}).replace('{{slot}}', pmt[i].content)
-                        }
-                    }
+    function selectTemplateChats(card:PromptItemChat){
+        const total = unformated.chats.length
+        let start = card.rangeStart
+        let end = card.rangeEnd === 'end' ? total : card.rangeEnd
+        if(start === -1000){
+            start = 0
+            end = total
+        }
+        if(start < 0) start = Math.max(0, total + start)
+        if(end < 0) end = Math.max(0, total + end)
+        if(start >= end) return null
+        const chats = unformated.chats.slice(start, end)
+        return DBState.db.promptSettings.sendChatAsSystem && !card.chatAsOriginalOnSystem
+            ? systemizeChat(chats)
+            : chats
+    }
 
-                    await tokenizeChatArray(pmt)
-                    break
+    // Shared by the token-budget pass and the final assembly pass. Each pass reads
+    // prompt state at call time: history selection and trigger prompts land in between.
+    function renderTemplateCard(card:PromptItem):OpenAIChat[]|null{
+        switch(card.type){
+            case 'persona':
+            case 'description':{
+                const pmt = card.type === 'persona'
+                    ? structuredClone(unformated.personaPrompt)
+                    : getDescriptionPrompts(card.role)
+                if(card.type === 'persona') applyPromptBlockRole(pmt, card.role)
+                for(const chat of pmt){
+                    chat.content = resolvePositionCBS(chat.content)
                 }
-                case 'authornote':{
-                    let pmt = structuredClone(unformated.authorNote)
-                    applyPromptBlockRole(pmt, card.role)
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(positionParser(card.innerFormat,card.type), {chara: currentChar}).replace('{{slot}}', pmt[i].content || card.defaultText || '')
-                        }
-                    }
-
-                    await tokenizeChatArray(pmt)
-                    break
-                }
-                case 'lorebook':{
-                    await tokenizeChatArray(getLorebookPrompts(card.role))
-                    break
-                }
-                case 'postEverything':{
-                    await tokenizeChatArray(unformated.postEverything)
-                    if(DBState.db.promptSettings.postEndInnerFormat){
-                        await tokenizeChatArray([{
-                            role: 'system',
-                            content: DBState.db.promptSettings.postEndInnerFormat
-                        }])
-                    }
-                    break
-                }
-                case 'plain':
-                case 'jailbreak':{
-                    if((!DBState.db.jailbreakToggle) && (card.type === 'jailbreak')){
-                        continue
-                    }
-
-                    const posType = card.type === 'plain' ? card.type2 : card.type
-                    let content = positionParser(card.text, posType)
-
-                    if(card.type2 === 'globalNote'){
-                        if(currentChar.replaceGlobalNote){
-                            content = positionParser(currentChar.replaceGlobalNote, posType).replaceAll('{{original}}', content)
-                        }
-                        
-                        if(currentChar.prebuiltAssetCommand && !card.text.includes('{{//@customimageinstruction}}')){
-                            content += prebuiltAssetCommand
-                        }
-                        content = (risuChatParser(content, {chara: currentChar, role: card.role}))
-                    }
-                    else if(card.type2 === 'main'){
-                        content = (risuChatParser(content, {chara: currentChar, role: card.role}))
-                    }
-                    else{
-                        content = risuChatParser(content, {chara: currentChar, role: card.role})
-                    }
-
-                    const prompt:OpenAIChat ={
-                        role: convertPromptRole[card.role],
-                        content: content
-                    }
-
-                    await tokenizeChatArray([prompt])
-                    break
-                }
-                case 'chatML':{
-                    await tokenizeChatArray(parseChatML(card.text) ?? [])
-                    break
-                }
-                case 'chat':{
-                    let start = card.rangeStart
-                    let end = (card.rangeEnd === 'end') ? unformated.chats.length : card.rangeEnd
-                    if(start === -1000){
-                        start = 0
-                        end = unformated.chats.length
-                    }
-                    if(start < 0){
-                        start = unformated.chats.length + start
-                        if(start < 0){
-                            start = 0
-                        }
-                    }
-                    if(end < 0){
-                        end = unformated.chats.length + end
-                        if(end < 0){
-                            end = 0
-                        }
-                    }
-                    
-                    if(start >= end){
-                        break
-                    }
-                    let chats = unformated.chats.slice(start, end)
-
-                    if(DBState.db.promptSettings.sendChatAsSystem && (!card.chatAsOriginalOnSystem)){
-                        chats = systemizeChat(chats)
-                    }
-                    await tokenizeChatArray(chats)
-                    break
-                }
-                case 'memory':{
-                    supaMemoryCardUsed = true
-                    break
-                }
-                case 'cache':{
-                    hasCachePoint = true
-                    break
-                }
+                formatInnerSlots(pmt, card)
+                return pmt
             }
+            case 'authornote':{
+                const pmt = structuredClone(unformated.authorNote)
+                applyPromptBlockRole(pmt, card.role)
+                formatInnerSlots(pmt, card, card.defaultText || '')
+                return pmt
+            }
+            case 'lorebook':
+                return getLorebookPrompts(card.role)
+            case 'postEverything':{
+                const postEndInnerFormat = DBState.db.promptSettings.postEndInnerFormat
+                return postEndInnerFormat
+                    ? [...unformated.postEverything, { role: 'system', content: postEndInnerFormat }]
+                    : unformated.postEverything
+            }
+            case 'plain':
+            case 'jailbreak':{
+                if(!DBState.db.jailbreakToggle && card.type === 'jailbreak') return null
+                const posType = card.type === 'plain' ? card.type2 : card.type
+                let content = positionParser(card.text, posType)
+                if(card.type2 === 'globalNote'){
+                    if(currentChar.replaceGlobalNote){
+                        content = positionParser(currentChar.replaceGlobalNote, posType).replaceAll('{{original}}', content)
+                    }
+                    if(currentChar.prebuiltAssetCommand && !card.text.includes('{{//@customimageinstruction}}')){
+                        content += prebuiltAssetCommand
+                    }
+                }
+                return [{
+                    role: convertPromptRole[card.role],
+                    content: risuChatParser(content, {chara: currentChar, role: card.role}),
+                }]
+            }
+            case 'chatML':
+                return parseChatML(card.text) ?? []
+            case 'chat':
+                return selectTemplateChats(card)
+            default:
+                return null
+        }
+    }
+
+    for(const card of template){
+        if(card.type === 'memory') supaMemoryCardUsed = true
+        else if(card.type === 'cache') hasCachePoint = true
+        else{
+            const prompts = renderTemplateCard(card)
+            if(prompts) await tokenizeChatArray(prompts)
+        }
     }
     
     let chats:OpenAIChat[] = []
@@ -1347,173 +1302,38 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
+    function markCachePoints(depth:number, matches:(chat:OpenAIChat) => boolean){
+        let remaining = depth
+        for(let pointer = formated.length - 1; pointer >= 0 && remaining !== 0; pointer--){
+            if(matches(formated[pointer])){
+                formated[pointer].cachePoint = true
+                remaining--
+            }
+        }
+    }
+
     for(const card of template){
-            switch(card.type){
-                case 'persona':{
-                    let pmt = structuredClone(unformated.personaPrompt)
-                    applyPromptBlockRole(pmt, card.role)
-                    for(let i=0;i<pmt.length;i++){
-                        pmt[i].content = resolvePositionCBS(pmt[i].content)
-                    }
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(positionParser(card.innerFormat,card.type), {chara: currentChar}).replace('{{slot}}', pmt[i].content)
-                        }
-                    }
-
-                    pushPrompts(pmt)
-                    break
-                }
-                case 'description':{
-                    let pmt = getDescriptionPrompts(card.role)
-                    for(let i=0;i<pmt.length;i++){
-                        pmt[i].content = resolvePositionCBS(pmt[i].content)
-                    }
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(positionParser(card.innerFormat,card.type), {chara: currentChar}).replace('{{slot}}', pmt[i].content)
-                        }
-                    }
-
-                    pushPrompts(pmt)
-                    break
-                }
-                case 'authornote':{
-                    let pmt = structuredClone(unformated.authorNote)
-                    applyPromptBlockRole(pmt, card.role)
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(positionParser(card.innerFormat,card.type), {chara: currentChar}).replace('{{slot}}', pmt[i].content || card.defaultText || '')
-                        }
-                    }
-
-                    pushPrompts(pmt)
-                    break
-                }
-                case 'lorebook':{
-                    pushPrompts(getLorebookPrompts(card.role))
-                    break
-                }
-                case 'postEverything':{
-                    pushPrompts(unformated.postEverything)
-                    if(DBState.db.promptSettings.postEndInnerFormat){
-                        pushPrompts([{
-                            role: 'system',
-                            content: DBState.db.promptSettings.postEndInnerFormat
-                        }])
-                    }
-                    break
-                }
-                case 'plain':
-                case 'jailbreak':{
-                    if((!DBState.db.jailbreakToggle) && (card.type === 'jailbreak')){
-                        continue
-                    }
-
-                    const posType = card.type === 'plain' ? card.type2 : card.type
-                    let content = positionParser(card.text, posType)
-
-                    if(card.type2 === 'globalNote'){
-                        if(currentChar.replaceGlobalNote){
-                            content = positionParser(currentChar.replaceGlobalNote, posType).replaceAll('{{original}}', content)
-                        }
-                        if(currentChar.prebuiltAssetCommand && !card.text.includes('{{//@customimageinstruction}}')){
-                            content += prebuiltAssetCommand
-                        }
-                        content = (risuChatParser(content, {chara: currentChar, role: card.role}))
-                    }
-                    else if(card.type2 === 'main'){
-                        content = (risuChatParser(content, {chara: currentChar, role: card.role}))
-                    }
-                    else{
-                        content = risuChatParser(content, {chara: currentChar, role: card.role})
-                    }
-
-                    const prompt:OpenAIChat ={
-                        role: convertPromptRole[card.role],
-                        content: content
-                    }
-                    pushPrompts([prompt])
-                    break
-                }
-                case 'chatML':{
-                    pushPrompts(parseChatML(card.text) ?? [])
-                    break
-                }
-                case 'chat':{
-                    let start = card.rangeStart
-                    let end = (card.rangeEnd === 'end') ? unformated.chats.length : card.rangeEnd
-                    if(start === -1000){
-                        start = 0
-                        end = unformated.chats.length
-                    }
-                    if(start < 0){
-                        start = unformated.chats.length + start
-                        if(start < 0){
-                            start = 0
-                        }
-                    }
-                    if(end < 0){
-                        end = unformated.chats.length + end
-                        if(end < 0){
-                            end = 0
-                        }
-                    }
-                    
-                    if(start >= end){
-                        break
-                    }
-
-                    let chats = unformated.chats.slice(start, end)
-                    if(DBState.db.promptSettings.sendChatAsSystem && (!card.chatAsOriginalOnSystem)){
-                        chats = systemizeChat(chats)
-                    }
-                    pushPrompts(chats)
-
-                    if(DBState.db.automaticCachePoint && !hasCachePoint){
-                        let pointer = formated.length - 1
-                        let depthRemaining = 3
-                        while(pointer >= 0){
-                            if(depthRemaining === 0){
-                                break
-                            }
-                            if(formated[pointer].role === 'user'){
-                                formated[pointer].cachePoint = true
-                                depthRemaining--
-                            }
-                            pointer--
-                        }
-                    }
-                    break
-                }
-                case 'memory':{
-                    let pmt = structuredClone(memories)
-                    applyPromptBlockRole(pmt, card.role)
-                    if(card.innerFormat && pmt.length > 0){
-                        for(let i=0;i<pmt.length;i++){
-                            pmt[i].content = risuChatParser(card.innerFormat, {chara: currentChar}).replace('{{slot}}', pmt[i].content)
-                        }
-                    }
-
-                    pushPrompts(pmt)
-                    break
-                }
-                case 'cache':{
-                    let pointer = formated.length - 1
-                    let depthRemaining = card.depth
-                    while(pointer >= 0){
-                        if(depthRemaining === 0){
-                            break
-                        }
-                        if(formated[pointer].role === card.role || card.role === 'all'){
-                            formated[pointer].cachePoint = true
-                            depthRemaining--
-                        }
-                        pointer--
-                    }
-                    break
+        if(card.type === 'memory'){
+            const pmt = structuredClone(memories)
+            applyPromptBlockRole(pmt, card.role)
+            if(card.innerFormat){
+                for(const chat of pmt){
+                    chat.content = risuChatParser(card.innerFormat, {chara: currentChar}).replace('{{slot}}', chat.content)
                 }
             }
+            pushPrompts(pmt)
+            continue
+        }
+        if(card.type === 'cache'){
+            markCachePoints(card.depth, chat => card.role === 'all' || chat.role === card.role)
+            continue
+        }
+        const prompts = renderTemplateCard(card)
+        if(!prompts) continue
+        pushPrompts(prompts)
+        if(card.type === 'chat' && DBState.db.automaticCachePoint && !hasCachePoint){
+            markCachePoints(3, chat => chat.role === 'user')
+        }
     }
 
 
