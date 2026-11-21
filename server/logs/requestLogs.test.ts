@@ -1,23 +1,33 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const logsDirectory = dirname(fileURLToPath(import.meta.url))
+const logsDirectory = import.meta.dirname
 const legacyTableSetup = `
     legacyDb.exec('CREATE TABLE request_logs (id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL, url TEXT NOT NULL, body TEXT NOT NULL, header TEXT NOT NULL, response TEXT NOT NULL, success INTEGER NOT NULL, response_type TEXT, chat_id TEXT, status INTEGER, client_id TEXT, platform TEXT)');
     const insertLegacyLog = legacyDb.prepare('INSERT INTO request_logs (id, timestamp, date, url, body, header, response, success, response_type, chat_id, status, client_id, platform) VALUES (@id, @timestamp, @date, @url, @body, @header, @response, @success, @responseType, @chatId, @status, @clientId, @platform)');
 `
 
-function withIsolatedDatabase(script: string) {
+const closeDatabasesHelper = `
+    const closeDatabases = () => {
+        const databases = require(path.join(base, 'logDatabases.js'));
+        databases.requestDb.close();
+        databases.systemDb.close();
+        require(path.join(base, '../db.js')).db.close();
+    };
+`
+
+// Each script runs in a fresh process against the same save directory, so a later
+// script sees the databases exactly as a restarted server would.
+function withIsolatedDatabase(...scripts: string[]) {
     const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-request-logs-'))
     try {
-        return JSON.parse(execFileSync(process.execPath, ['-e', script, logsDirectory], {
+        return Object.assign({}, ...scripts.map(script => JSON.parse(execFileSync(process.execPath, ['-e', script, logsDirectory], {
             cwd: workingDirectory,
             encoding: 'utf8',
-        }))
+        }))))
     } finally {
         rmSync(workingDirectory, { recursive: true, force: true })
     }
@@ -28,7 +38,7 @@ describe('request log persistence', () => {
         const result = withIsolatedDatabase(`
             const path = require('node:path');
             const base = process.argv[1];
-            const store = require(path.join(base, 'requestLogs.cjs'));
+            const store = require(path.join(base, 'requestLogs.js'));
             for (const entry of [
                 { id: 'tie-first', timestamp: 100, response: 'first raw response' },
                 { id: 'tie-second', timestamp: 100, response: 'second raw response' },
@@ -42,22 +52,7 @@ describe('request log persistence', () => {
                 });
             }
 
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'requestLogs.cjs', 'requestMetadata.cjs', 'providerContexts.cjs',
-                    'requestScripts.cjs', 'requestLogLimits.cjs',
-                    'usageDb.cjs', 'logs.cjs', 'logDatabases.cjs', '../db.cjs',
-                ]) {
-                    delete require.cache[require.resolve(path.join(base, name))];
-                }
-            };
-            const closeDatabases = () => {
-                const databases = require(databasesPath);
-                databases.requestDb.close();
-                databases.systemDb.close();
-                require(path.join(base, '../db.cjs')).db.close();
-            };
+            ${closeDatabasesHelper}
             const beforeReopen = {
                 count: store.countRequestLogs(),
                 order: store.queryRequestLogs({ limit: 3 }).map(log => log.id),
@@ -67,16 +62,19 @@ describe('request log persistence', () => {
                 detail: store.queryRequestLogById('tie-first'),
             };
             closeDatabases();
-
-            resetModules();
-            const reopened = require(path.join(base, 'requestLogs.cjs'));
+            process.stdout.write(JSON.stringify({ beforeReopen }));
+        `, `
+            const path = require('node:path');
+            const base = process.argv[1];
+            ${closeDatabasesHelper}
+            const reopened = require(path.join(base, 'requestLogs.js'));
             const afterReopen = {
                 count: reopened.countRequestLogs(),
                 order: reopened.queryRequestLogs({ limit: 3 }).map(log => log.id),
                 detail: reopened.queryRequestLogById('tie-first'),
             };
             closeDatabases();
-            process.stdout.write(JSON.stringify({ beforeReopen, afterReopen }));
+            process.stdout.write(JSON.stringify({ afterReopen }));
         `)
 
         expect(result.beforeReopen).toMatchObject({
@@ -111,17 +109,17 @@ describe('request log persistence', () => {
     })
 
     it('keeps metadata and the newest payloads when a legacy database exceeds the payload budget', () => {
-        const result = withIsolatedDatabase(`
+        const legacySetup = `
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
             const saveDirectory = path.join(process.cwd(), 'save');
             fs.mkdirSync(saveDirectory, { recursive: true });
             const legacyPath = path.join(saveDirectory, 'request-logs.db');
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
             const legacyDb = openDatabase(legacyPath);
             ${legacyTableSetup}
-            require(path.join(base, 'requestLogLimits.cjs')).setRequestLogMaxBytes(2 * 1024 * 1024);
+            require(path.join(base, 'requestLogLimits.js')).setRequestLogMaxBytes(2 * 1024 * 1024);
             const bodyBytes = 256 * 1024;
             for (let index = 0; index < 9; index++) {
                 const marker = String.fromCharCode(65 + index);
@@ -142,29 +140,19 @@ describe('request log persistence', () => {
                 });
             }
             legacyDb.close();
-
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'requestLogs.cjs', 'requestMetadata.cjs', 'providerContexts.cjs',
-                    'requestScripts.cjs', 'requestLogLimits.cjs',
-                    'usageDb.cjs', 'logs.cjs', 'logDatabases.cjs', '../db.cjs',
-                ]) {
-                    delete require.cache[require.resolve(path.join(base, name))];
-                }
-            };
+            process.stdout.write(JSON.stringify({ bodyBytes }));
+        `
+        const inspectStore = `
+            const path = require('node:path');
+            const fs = require('node:fs');
+            const base = process.argv[1];
+            ${closeDatabasesHelper}
             const scriptDatabaseSize = () => {
-                const databases = require(databasesPath);
+                const databases = require(path.join(base, 'logDatabases.js'));
                 const script = databases.requestDb.prepare('PRAGMA database_list').all()
                     .find(database => database.name === 'request_script');
                 databases.requestDb.exec('PRAGMA request_script.wal_checkpoint(TRUNCATE)');
                 return { path: script.file, bytes: fs.statSync(script.file).size };
-            };
-            const closeDatabases = () => {
-                const databases = require(databasesPath);
-                databases.requestDb.close();
-                databases.systemDb.close();
-                require(path.join(base, '../db.cjs')).db.close();
             };
             const inspect = store => {
                 const ids = Array.from({ length: 9 }, (_, index) =>
@@ -190,19 +178,19 @@ describe('request log persistence', () => {
                     }),
                 };
             };
-
-            resetModules();
-            const migrated = require(path.join(base, 'requestLogs.cjs'));
-            const afterMigration = inspect(migrated);
+        `
+        const result = withIsolatedDatabase(legacySetup, `
+            ${inspectStore}
+            const afterMigration = inspect(require(path.join(base, 'requestLogs.js')));
             const migrationFile = scriptDatabaseSize();
             closeDatabases();
-
-            resetModules();
-            const reopened = require(path.join(base, 'requestLogs.cjs'));
-            const afterReopen = inspect(reopened);
+            process.stdout.write(JSON.stringify({ afterMigration, migrationFile }));
+        `, `
+            ${inspectStore}
+            const afterReopen = inspect(require(path.join(base, 'requestLogs.js')));
             const reopenedFile = scriptDatabaseSize();
             closeDatabases();
-            process.stdout.write(JSON.stringify({ bodyBytes, afterMigration, afterReopen, migrationFile, reopenedFile }));
+            process.stdout.write(JSON.stringify({ afterReopen, reopenedFile }));
         `)
 
         const ids = Array.from({ length: 9 }, (_, index) =>
@@ -250,8 +238,8 @@ describe('request log persistence', () => {
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
-            const logs = require(path.join(base, 'requestLogs.cjs'));
-            const databases = require(path.join(base, 'logDatabases.cjs'));
+            const logs = require(path.join(base, 'requestLogs.js'));
+            const databases = require(path.join(base, 'logDatabases.js'));
             const database = databases.requestDb;
             logs.setRequestLogMaxBytes(2 * 1024 * 1024);
             const payloadUnit = 8 * 1024;
@@ -400,39 +388,25 @@ describe('request log persistence', () => {
     })
 
     it('persists an editable quota and trims only raw scripts when lowered', () => {
-        const result = withIsolatedDatabase(`
+        const loadStores = `
             const path = require('node:path');
             const fs = require('node:fs');
             const base = process.argv[1];
             const mib = 1024 * 1024;
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const mainDatabasePath = path.join(base, '../db.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'requestLogs.cjs', 'requestMetadata.cjs', 'providerContexts.cjs',
-                    'requestScripts.cjs', 'requestLogLimits.cjs',
-                    'usageDb.cjs', 'logs.cjs', 'logDatabases.cjs', '../db.cjs',
-                ]) {
-                    delete require.cache[require.resolve(path.join(base, name))];
-                }
-            };
-            const closeDatabases = () => {
-                const databases = require(databasesPath);
-                databases.requestDb.close();
-                databases.systemDb.close();
-                require(mainDatabasePath).db.close();
-            };
-            const loadStores = () => ({
-                logs: require(path.join(base, 'requestLogs.cjs')),
-                contexts: require(path.join(base, 'providerContexts.cjs')),
-            });
+            ${closeDatabasesHelper}
+            const logs = require(path.join(base, 'requestLogs.js'));
+            const contexts = require(path.join(base, 'providerContexts.js'));
+            const databases = require(path.join(base, 'logDatabases.js'));
+            const scriptPath = databases.requestDb.prepare('PRAGMA database_list').all()
+                .find(entry => entry.name === 'request_script').file;
+        `
+        const result = withIsolatedDatabase(`
+            ${loadStores}
             const makeLog = (id, timestamp) => ({
                 id, timestamp, date: 'quota test', url: 'https://example.test/quota',
                 body: 'x'.repeat(900 * 1024), header: '', response: '', success: true,
             });
 
-            let { logs, contexts } = loadStores();
-            let databases = require(databasesPath);
             databases.requestDb.exec('PRAGMA wal_autocheckpoint = 0');
             logs.setRequestLogMaxBytes(2 * mib);
             const twoMiB = logs.getRequestLogStorage();
@@ -443,8 +417,6 @@ describe('request log persistence', () => {
             for (let index = 1; index <= 3; index++) {
                 logs.addRequestLog(makeLog('quota-' + index, index));
             }
-            const scriptPath = databases.requestDb.prepare('PRAGMA database_list').all()
-                .find(entry => entry.name === 'request_script').file;
             const walPath = scriptPath + '-wal';
             const twoMiBState = {
                 storage: logs.getRequestLogStorage(),
@@ -458,9 +430,9 @@ describe('request log persistence', () => {
             const fourMiB = logs.getRequestLogStorage();
             logs.addRequestLog(makeLog('quota-4', 4));
             closeDatabases();
-            resetModules();
-
-            ({ logs, contexts } = loadStores());
+            process.stdout.write(JSON.stringify({ twoMiB, twoMiBState, fourMiB }));
+        `, `
+            ${loadStores}
             const afterRestart = {
                 storage: logs.getRequestLogStorage(),
                 payloadAvailable: logs.queryRequestLogById('quota-4').payloadAvailable,
@@ -476,13 +448,10 @@ describe('request log persistence', () => {
                 payloads: [1, 2, 3, 4].map(index => logs.queryRequestLogById('quota-' + index).payloadAvailable),
                 signature: contexts.queryProviderContexts(['signature-kept'], 'google-gemini', 'gemini'),
             };
-            databases = require(databasesPath);
             databases.requestDb.exec('PRAGMA request_script.wal_checkpoint(TRUNCATE)');
             const activeDatabaseBytes = fs.statSync(scriptPath).size;
             closeDatabases();
-            process.stdout.write(JSON.stringify({
-                twoMiB, twoMiBState, fourMiB, afterRestart, oneMiB, afterLowering, activeDatabaseBytes,
-            }));
+            process.stdout.write(JSON.stringify({ afterRestart, oneMiB, afterLowering, activeDatabaseBytes }));
         `)
 
         const mebibyte = 1024 * 1024

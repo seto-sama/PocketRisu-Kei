@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import pipelinePkg from './postprocessPipeline.cjs'
+import * as pipelinePkg from './postprocessPipeline.js'
 
 const { runRevenantOutputStage, runRevenantTriggerStage } = pipelinePkg as {
     runRevenantOutputStage: (options: any) => Promise<any>

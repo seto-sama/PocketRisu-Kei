@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 describe('server-owned main generation terminal state', () => {
     it('keeps the workflow active so a failed provider round can be retried', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-main-failure-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
@@ -68,7 +68,7 @@ describe('server-owned main generation terminal state', () => {
 
     it('acknowledges an older terminal room job before a new workflow starts', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-terminal-room-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({

@@ -1,14 +1,14 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import appDataStorePkg from './appDataStore.cjs'
-import bookmarkStorePkg from './bookmarkStore.cjs'
-import chunkStorePkg from './chunkStore.cjs'
-import snapshotWorkerPkg from './snapshotWorker.cjs'
-import risuSavePkg from './utils/risuSave.cjs'
+import * as appDataStorePkg from './appDataStore.js'
+import * as bookmarkStorePkg from './bookmarkStore.js'
+import * as chunkStorePkg from './chunkStore.js'
+import * as snapshotWorkerPkg from './snapshotWorker.js'
+import * as risuSavePkg from './utils/risuSave.js'
 
 const { createAppDataStore } = appDataStorePkg as any
 const { createChunkStore } = chunkStorePkg as any

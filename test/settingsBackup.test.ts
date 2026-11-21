@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encode } from 'msgpackr'
-import settingsBackup from '../server/settingsBackup.cjs'
+import * as settingsBackup from '../server/settingsBackup.js'
 
 const { buildSettingsBackupPlan } = settingsBackup
 

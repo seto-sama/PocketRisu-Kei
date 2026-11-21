@@ -29,12 +29,12 @@ function cleanup() {
 const cwd = vi.spyOn(process, 'cwd').mockReturnValue(directory)
 const sqliteTmpdir = process.env.SQLITE_TMPDIR
 try {
-    trackDatabases((await import('./server/db.cjs')).default, require('./server/db.cjs'))
-    trackDatabases((await import('./server/logs/logDatabases.cjs')).default, require('./server/logs/logDatabases.cjs'))
-    trackDatabases((await import('./server/revenant/persistence/connection.cjs')).default,
-        require('./server/revenant/persistence/connection.cjs'))
-    await import('./server/revenant/generationJournal.cjs')
-    require('./server/revenant/generationJournal.cjs')
+    trackDatabases(await import('./server/db.js'), require('./server/db.js'))
+    trackDatabases(await import('./server/logs/logDatabases.js'), require('./server/logs/logDatabases.js'))
+    trackDatabases(await import('./server/revenant/persistence/connection.js'),
+        require('./server/revenant/persistence/connection.js'))
+    await import('./server/revenant/generationJournal.js')
+    require('./server/revenant/generationJournal.js')
 } catch (error) {
     cleanup()
     throw error

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { randomBytes } from 'node:crypto'
-import { openDatabase } from './sqlite.cjs'
-import pkg from './chunkStore.cjs'
+import { openDatabase } from './sqlite.js'
+import * as pkg from './chunkStore.js'
 
 const { cdcSplit, createChunkStore } = pkg as {
     cdcSplit: (buf: Buffer) => { hash: string; data: Buffer }[]
@@ -21,7 +21,7 @@ const { cdcSplit, createChunkStore } = pkg as {
     }
 }
 
-// Fresh in-memory DB with the same kv schema db.cjs creates (kv is db.cjs's
+// Fresh in-memory DB with the same kv schema db.js creates (kv is db.js's
 // domain; chunkStore creates only its own chunks/manifest tables).
 function freshDb() {
     const db = openDatabase(':memory:')
@@ -308,7 +308,7 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
     })
 
     it('D6: 스냅샷 로테이션 — dropValue로 삭제한 스냅샷 전용 조각만 회수, 산 스냅샷·live 보존', () => {
-        // db.cjs의 kvDel→dropValue 경로가 의존하는 시나리오 (회귀 가드).
+        // db.js의 kvDel→dropValue 경로가 의존하는 시나리오 (회귀 가드).
         const db = freshDb()
         const store = createChunkStore(db, T)
         const v0 = randomBytes(200_000)

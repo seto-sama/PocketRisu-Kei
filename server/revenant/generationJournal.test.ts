@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import pkg from './generationJournal.cjs'
+import * as pkg from './generationJournal.js'
 
 const { createGenerationJournalStore } = pkg as {
     createGenerationJournalStore: (options: { revenantDir: string }) => {

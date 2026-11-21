@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import workerPkg from './postprocessWorker.cjs'
-import materializerPkg from './materializer.cjs'
-import chatStorePkg from '../chatStore.cjs'
+import * as workerPkg from './postprocessWorker.js'
+import * as materializerPkg from './materializer.js'
+import * as chatStorePkg from '../chatStore.js'
 
 const { createRevenantMaterializer } = materializerPkg as any
 const { createCanonicalChatService, computeChatEtag } = chatStorePkg as any

@@ -70,7 +70,7 @@ pkg install -y git && \
 
 ```
 Build OK. Start the server with:
-  node server/server.cjs
+  node server/server.js
 
 Then open this address in the phone's own browser:
   http://localhost:6001
@@ -84,7 +84,7 @@ Then open this address in the phone's own browser:
 从同一目录启动服务器:
 
 ```bash
-node server/server.cjs
+node server/server.js
 ```
 
 服务器启动日志出现后,在手机浏览器(Chrome、Firefox 等)中访问:
@@ -128,7 +128,7 @@ cd ~/PocketRisu-Kei && \
   NODE_OPTIONS="--max-old-space-size=2048" pnpm build
 ```
 
-每一步只有在前一步成功后才会执行。如果 `git pull` 失败,命令会在安装依赖或构建前停止,不会重新构建旧源码。`pnpm install` 需要明确执行,不会作为 `pnpm build` 的一部分自动运行。每次更新都要运行它。`GYP_DEFINES` 是构建脚本使用的 Termux 设置,编译 `msgpackr-extract` 等原生模块时需要它。构建完成后,使用 `node server/server.cjs` 重新启动服务器。
+每一步只有在前一步成功后才会执行。如果 `git pull` 失败,命令会在安装依赖或构建前停止,不会重新构建旧源码。`pnpm install` 需要明确执行,不会作为 `pnpm build` 的一部分自动运行。每次更新都要运行它。`GYP_DEFINES` 是构建脚本使用的 Termux 设置,编译 `msgpackr-extract` 等原生模块时需要它。构建完成后,使用 `node server/server.js` 重新启动服务器。
 
 ### 如果 `git pull` 失败
 

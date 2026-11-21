@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import providerPkg from './providerActions.cjs'
-import workerPkg from './postprocessWorker.cjs'
-import projectionPkg from './generationProjection.cjs'
-import serviceAccountPkg from '../googleServiceAccount.cjs'
+import * as providerPkg from './providerActions.js'
+import * as workerPkg from './postprocessWorker.js'
+import * as projectionPkg from './generationProjection.js'
+import * as serviceAccountPkg from '../googleServiceAccount.js'
 import { makeServiceAccountFixture } from '../../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
 
 const { createServerProviderActionExecutor, canExecuteServerProviderAction } = providerPkg
@@ -114,10 +114,10 @@ describe('server postprocess provider actions', () => {
             const path = require('path');
             const fs = require('fs');
             const base = process.argv[1];
-            const db = require(path.join(base, 'generationDb.cjs'));
-            const { generationJournalStore } = require(path.join(base, 'generationJournal.cjs'));
-            const { createServerProviderActionExecutor } = require(path.join(base, 'providerActions.cjs'));
-            const { projectGenerationJournal } = require(path.join(base, 'generationProjection.cjs'));
+            const db = require(path.join(base, 'generationDb.js'));
+            const { generationJournalStore } = require(path.join(base, 'generationJournal.js'));
+            const { createServerProviderActionExecutor } = require(path.join(base, 'providerActions.js'));
+            const { projectGenerationJournal } = require(path.join(base, 'generationProjection.js'));
             const { recipe, action } = JSON.parse(process.argv[2]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'char-1', roomId: 'room-1',

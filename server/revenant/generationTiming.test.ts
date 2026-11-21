@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import timingPkg from './generationTiming.cjs'
+import * as timingPkg from './generationTiming.js'
 
 const {
     applyRevenantStageTimingToMessage,

@@ -14,10 +14,10 @@ it('persists projected provider contexts through queue claim, request-log cleari
             const path = require('node:path');
             const base = process.argv[1];
             (async () => {
-                const generation = require(path.join(base, 'generationDb.cjs'));
-                const logs = require(path.join(base, '../logs/requestLogs.cjs'));
-                const contexts = require(path.join(base, '../logs/providerContexts.cjs'));
-                const { projectGenerationJournal } = require(path.join(base, 'generationProjection.cjs'));
+                const generation = require(path.join(base, 'generationDb.js'));
+                const logs = require(path.join(base, '../logs/requestLogs.js'));
+                const contexts = require(path.join(base, '../logs/providerContexts.js'));
+                const { projectGenerationJournal } = require(path.join(base, 'generationProjection.js'));
 
                 const native = generation.createSingleGenerationJob({
                     jobId: 'native-job', chatId: 'native-response', jobType: 'model',
@@ -113,8 +113,8 @@ it('persists projected provider contexts through queue claim, request-log cleari
                 result.untrackedContexts = contexts.queryProviderContexts(
                     ['untracked-response'], 'google-gemini', 'unknown-model',
                 );
-                require(path.join(base, 'persistence/connection.cjs')).db.close();
-                const logDatabases = require(path.join(base, '../logs/logDatabases.cjs'));
+                require(path.join(base, 'persistence/connection.js')).db.close();
+                const logDatabases = require(path.join(base, '../logs/logDatabases.js'));
                 logDatabases.requestDb.close();
                 logDatabases.systemDb.close();
                 process.stdout.write(JSON.stringify(result));
@@ -124,7 +124,7 @@ it('persists projected provider contexts through queue claim, request-log cleari
         const restarted = JSON.parse(execFileSync(process.execPath, ['-e', `
             const path = require('node:path');
             const base = process.argv[1];
-            const contexts = require(path.join(base, '../logs/providerContexts.cjs'));
+            const contexts = require(path.join(base, '../logs/providerContexts.js'));
             const result = contexts.queryProviderContexts(
                 ['native-response'], 'google-gemini', 'gemini-2.5-pro',
             ).concat(contexts.queryProviderContexts(
@@ -133,7 +133,7 @@ it('persists projected provider contexts through queue claim, request-log cleari
                 ['direct-response'], 'openai-compatible', 'direct/model',
             ));
             process.stdout.write(JSON.stringify(result));
-            const logDatabases = require(path.join(base, '../logs/logDatabases.cjs'));
+            const logDatabases = require(path.join(base, '../logs/logDatabases.js'));
             logDatabases.requestDb.close();
             logDatabases.systemDb.close();
         `, revenantDirectory], { cwd: directory, encoding: 'utf8' }))

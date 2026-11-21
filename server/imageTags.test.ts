@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const { IMAGE_TAG_SOURCE, createImageTagService } = createRequire(import.meta.url)('./imageTags.cjs')
+const { IMAGE_TAG_SOURCE, createImageTagService } = createRequire(import.meta.url)('./imageTags.js')
 const directories: string[] = []
 const csv = 'long hair,0,100,"긴 머리, 장발"\r\n'
     + 'hair,0,50,"머리"\r\n'

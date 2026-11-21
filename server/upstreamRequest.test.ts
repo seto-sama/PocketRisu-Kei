@@ -5,7 +5,7 @@ const {
     executeUpstreamRequest,
     filterUpstreamResponseHeaders,
     filterUpstreamRequestHeaders,
-} = require('./upstreamRequest.cjs')
+} = require('./upstreamRequest.js')
 
 async function readRemainingText(reader: ReadableStreamDefaultReader<Uint8Array>) {
     const decoder = new TextDecoder()

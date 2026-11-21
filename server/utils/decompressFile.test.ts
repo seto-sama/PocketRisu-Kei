@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 
-const { decompressFile } = require('./decompressFile.cjs') as {
+const { decompressFile } = require('./decompressFile.js') as {
     decompressFile: (compressedPath: string, destination: string) => Promise<void>
 }
 const execFileAsync = promisify(execFile)

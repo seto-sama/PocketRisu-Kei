@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } = require('./privacyGuardFilter.cjs')
+const { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } = require('./privacyGuardFilter.js')
 
 describe('privacy guard filter', () => {
     it('keeps a character trashed from a local-only folder hidden and preserved', () => {

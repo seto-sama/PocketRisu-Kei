@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import projectionPkg from './generationProjection.cjs'
+import * as projectionPkg from './generationProjection.js'
 
 const { createProviderResultProjection, openGenerationEventJournal, projectGenerationJournal } = projectionPkg as {
     openGenerationEventJournal: (

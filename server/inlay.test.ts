@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Vips from 'wasm-vips'
-import inlays from './inlay.cjs'
+import * as inlays from './inlay.js'
 
 let directory: string
 afterEach(async () => { if (directory) await rm(directory, { recursive: true, force: true }) })

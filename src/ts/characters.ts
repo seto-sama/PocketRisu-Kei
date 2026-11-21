@@ -657,7 +657,7 @@ export function updateLorebooks(book:loreBook[]){
 
 }
 
-// SYNC: server/server.cjs promoteFailedColdStorageStub() mirrors these defaults.
+// SYNC: server/server.js promoteFailedColdStorageStub() mirrors these defaults.
 export function createBlankChar():character{
     return {
         name: '',

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import executorPkg from './hypaExecutor.cjs'
+import * as executorPkg from './hypaExecutor.js'
 
 const { createRemoteEmbedder, createSummaryTokenCounter, selectHypaMemory } = executorPkg as {
     createRemoteEmbedder: (

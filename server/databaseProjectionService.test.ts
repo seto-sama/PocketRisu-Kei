@@ -1,11 +1,11 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import appDataStorePkg from './appDataStore.cjs'
-import projectionServicePkg from './databaseProjectionService.cjs'
+import * as appDataStorePkg from './appDataStore.js'
+import * as projectionServicePkg from './databaseProjectionService.js'
 import { createDelta } from '../shared/guardedDelta.mjs'
-import privacyGuardFilterPkg from './privacyGuardFilter.cjs'
+import * as privacyGuardFilterPkg from './privacyGuardFilter.js'
 
 const { createAppDataStore } = appDataStorePkg as any
 const {

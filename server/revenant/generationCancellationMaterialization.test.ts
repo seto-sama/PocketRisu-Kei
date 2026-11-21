@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 describe('server-owned cancellation materialization', () => {
     it('retains the cancelled model projection until the materializer commits it', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-cancel-materialize-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({

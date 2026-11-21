@@ -4,9 +4,9 @@ import { createServer, type RequestListener } from 'node:http'
 import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { installProxyRoutes } = require('./proxy.cjs')
-const { logger } = require('../logs/logs.cjs')
-const { createOutboundPolicy } = require('../outboundPolicy.cjs')
+const { installProxyRoutes } = require('./proxy.js')
+const { logger } = require('../logs/logs.js')
+const { createOutboundPolicy } = require('../outboundPolicy.js')
 const clientFetch = globalThis.fetch
 
 describe('proxy routes', () => {

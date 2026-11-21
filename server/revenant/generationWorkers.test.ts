@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import workersPkg from './generationWorkers.cjs'
+import * as workersPkg from './generationWorkers.js'
 
 const { createGenerationWorkers } = workersPkg as {
     createGenerationWorkers: (options: Record<string, unknown>) => {

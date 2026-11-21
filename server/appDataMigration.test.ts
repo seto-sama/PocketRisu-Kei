@@ -1,11 +1,11 @@
 // @vitest-environment node
 import crypto from 'node:crypto'
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Packr } from 'msgpackr'
-import appDataMigrationPkg from './appDataMigration.cjs'
-import appDataStorePkg from './appDataStore.cjs'
+import * as appDataMigrationPkg from './appDataMigration.js'
+import * as appDataStorePkg from './appDataStore.js'
 
 const {
     AppDataMigrationCleanupError,

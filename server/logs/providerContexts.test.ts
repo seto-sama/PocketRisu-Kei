@@ -1,21 +1,7 @@
-import { createRequire } from 'node:module'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-
-const directory = dirname(fileURLToPath(import.meta.url))
-const providerContextsModule = join(directory, 'providerContexts.cjs')
-const requestLogsModule = join(directory, 'requestLogs.cjs')
-const requestMetadataModule = join(directory, 'requestMetadata.cjs')
-const requestScriptsModule = join(directory, 'requestScripts.cjs')
-const requestLogLimitsModule = join(directory, 'requestLogLimits.cjs')
-const usageDbModule = join(directory, 'usageDb.cjs')
-const systemLogsModule = join(directory, 'logs.cjs')
-const logDatabasesModule = join(directory, 'logDatabases.cjs')
-const mainDatabaseModule = join(directory, '../db.cjs')
-const require = createRequire(import.meta.url)
 
 type ProviderContextStore = {
     recordProviderContext(arg: {
@@ -34,42 +20,30 @@ type ProviderContextStore = {
     }>
 }
 
-function resetStoreModules() {
-    for (const modulePath of [
-        providerContextsModule, requestLogsModule, requestMetadataModule,
-        requestScriptsModule, requestLogLimitsModule, usageDbModule,
-        systemLogsModule, logDatabasesModule, mainDatabaseModule,
-    ]) {
-        delete require.cache[require.resolve(modulePath)]
-    }
-}
-
-function withIsolatedStore<T>(run: (store: ProviderContextStore) => T): T {
+// Fresh module instances open their databases under the mocked cwd.
+async function withIsolatedStore<T>(run: (store: ProviderContextStore) => T): Promise<T> {
     const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-provider-contexts-'))
     const workingDirectorySpy = vi.spyOn(process, 'cwd').mockReturnValue(workingDirectory)
-    resetStoreModules()
+    const sqliteTmpdir = process.env.SQLITE_TMPDIR
+    vi.resetModules()
+    const databases = await import('./logDatabases.js')
+    const mainDatabase = await import('../db.js')
     try {
-        return run(require(providerContextsModule) as ProviderContextStore)
+        return run(await import('./providerContexts.js') as ProviderContextStore)
     } finally {
-        const databases = require.cache[require.resolve(logDatabasesModule)]?.exports as {
-            requestDb?: { close(): void }
-            systemDb?: { close(): void }
-        } | undefined
-        const mainDatabase = require.cache[require.resolve(mainDatabaseModule)]?.exports as {
-            db?: { close(): void }
-        } | undefined
-        databases?.requestDb?.close()
-        databases?.systemDb?.close()
-        mainDatabase?.db?.close()
-        resetStoreModules()
+        databases.requestDb.close()
+        databases.systemDb.close()
+        mainDatabase.db.close()
         workingDirectorySpy.mockRestore()
+        if (sqliteTmpdir === undefined) delete process.env.SQLITE_TMPDIR
+        else process.env.SQLITE_TMPDIR = sqliteTmpdir
         rmSync(workingDirectory, { recursive: true, force: true })
     }
 }
 
 describe('provider context persistence', { concurrent: false }, () => {
-    it('orders out-of-order projections, replaces duplicate jobs, and resets on model changes', () => {
-        const result = withIsolatedStore(store => {
+    it('orders out-of-order projections, replaces duplicate jobs, and resets on model changes', async () => {
+        const result = await withIsolatedStore(store => {
             store.recordProviderContext({
                 responseId: 'message-1', jobId: 'job-b', adapterKind: 'google-gemini',
                 model: 'gemini-2.5-pro', context: { turn: 'later' }, createdAt: 200,
@@ -116,8 +90,8 @@ describe('provider context persistence', { concurrent: false }, () => {
         }])
     })
 
-    it('retains the latest 100 response rows regardless of how many turns each contains', () => {
-        const result = withIsolatedStore(store => {
+    it('retains the latest 100 response rows regardless of how many turns each contains', async () => {
+        const result = await withIsolatedStore(store => {
             const responseIds: string[] = [];
             for (let index = 0; index < 105; index++) {
                 const responseId = 'message-' + String(index).padStart(3, '0');

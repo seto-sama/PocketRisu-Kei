@@ -6,11 +6,11 @@ import { describe, expect, it } from 'vitest'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { encodeFile, decodeFile } = require('./fileFormats.cjs') as {
+const { encodeFile, decodeFile } = require('./fileFormats.js') as {
     encodeFile(format: string, value: unknown): Promise<Uint8Array>
     decodeFile(format: string, data: Uint8Array): Promise<any>
 }
-const { decodeRisuSave, encodeRisuSaveLegacy } = require('./utils/risuSave.cjs') as {
+const { decodeRisuSave, encodeRisuSaveLegacy } = require('./utils/risuSave.js') as {
     decodeRisuSave(data: Uint8Array): Promise<any>
     encodeRisuSaveLegacy(data: unknown): Uint8Array
 }

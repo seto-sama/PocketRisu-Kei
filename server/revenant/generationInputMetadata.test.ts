@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url)
 const {
     applyGenerationInputMetadata,
     restoreGenerationOwnedMetadata,
-} = require('./generationInputMetadata.cjs')
+} = require('./generationInputMetadata.js')
 
 describe('generation input metadata', () => {
     it('updates durable activity metadata and drops legacy device state', () => {

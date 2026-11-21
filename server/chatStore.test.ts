@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import chatStorePkg from './chatStore.cjs'
-import appDataStorePkg from './appDataStore.cjs'
-import { openDatabase } from './sqlite.cjs'
+import * as chatStorePkg from './chatStore.js'
+import * as appDataStorePkg from './appDataStore.js'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { createDelta } from '../shared/guardedDelta.mjs'
 

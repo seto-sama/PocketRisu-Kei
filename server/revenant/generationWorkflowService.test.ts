@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import servicePkg from './generationWorkflowService.cjs'
+import * as servicePkg from './generationWorkflowService.js'
 
 const {
     createGenerationJobCancellationService,

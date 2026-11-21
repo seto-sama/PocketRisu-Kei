@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { decodeJournalChunk } from '../../src/ts/process/revenant/transport/protocol'
-import streamPkg from './generationStream.cjs'
-import generationPkg from './generation.cjs'
+import * as streamPkg from './generationStream.js'
+import * as generationPkg from './generation.js'
 import { buildEchoRequest } from '../../src/ts/preset/runtime/echo'
 import type { ModelPreset } from '../../src/ts/preset/types'
 

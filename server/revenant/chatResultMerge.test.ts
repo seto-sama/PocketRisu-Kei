@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import mergePkg from './chatResultMerge.cjs'
+import * as mergePkg from './chatResultMerge.js'
 
 const {
     mergeGenerationChatResult,

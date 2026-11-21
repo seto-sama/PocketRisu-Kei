@@ -68,7 +68,7 @@ pkg install -y git && \
 
 ```
 Build OK. Start the server with:
-  node server/server.cjs
+  node server/server.js
 
 Then open this address in the phone's own browser:
   http://localhost:6001
@@ -82,7 +82,7 @@ Then open this address in the phone's own browser:
 빌드가 끝난 디렉터리에서 서버를 실행합니다.
 
 ```bash
-node server/server.cjs
+node server/server.js
 ```
 
 서버 부팅 로그가 표시되면 폰의 브라우저(Chrome, Firefox 등)에서 다음 주소를 엽니다.
@@ -126,7 +126,7 @@ cd ~/PocketRisu-Kei && \
   NODE_OPTIONS="--max-old-space-size=2048" pnpm build
 ```
 
-각 단계는 앞 단계가 성공했을 때만 실행됩니다. `git pull`이 실패하면 의존성 설치나 빌드 전에 명령이 멈추므로 이전 소스를 다시 빌드하지 않습니다. `pnpm install`은 명시적으로 실행해야 하며 `pnpm build`의 일부로 자동 실행되지 않습니다. 업데이트할 때마다 실행하세요. `GYP_DEFINES`는 빌드 스크립트에서 사용하는 Termux 설정으로, `msgpackr-extract` 같은 네이티브 모듈을 컴파일할 때 필요합니다. 빌드가 끝나면 `node server/server.cjs`로 서버를 다시 실행합니다.
+각 단계는 앞 단계가 성공했을 때만 실행됩니다. `git pull`이 실패하면 의존성 설치나 빌드 전에 명령이 멈추므로 이전 소스를 다시 빌드하지 않습니다. `pnpm install`은 명시적으로 실행해야 하며 `pnpm build`의 일부로 자동 실행되지 않습니다. 업데이트할 때마다 실행하세요. `GYP_DEFINES`는 빌드 스크립트에서 사용하는 Termux 설정으로, `msgpackr-extract` 같은 네이티브 모듈을 컴파일할 때 필요합니다. 빌드가 끝나면 `node server/server.js`로 서버를 다시 실행합니다.
 
 ### `git pull`이 실패하는 경우
 

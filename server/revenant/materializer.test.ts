@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import materializerPkg from './materializer.cjs'
-import chatStorePkg from '../chatStore.cjs'
+import * as materializerPkg from './materializer.js'
+import * as chatStorePkg from '../chatStore.js'
 
 const { computeChatEtag } = chatStorePkg as any
 

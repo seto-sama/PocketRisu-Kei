@@ -8,13 +8,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const express = require('express') as typeof import('express')
-const { installAuthenticatedBodyParsing } = require('./requestBody.cjs') as {
+const { installAuthenticatedBodyParsing } = require('./requestBody.js') as {
     installAuthenticatedBodyParsing(app: import('express').Express, options: { checkAuth: Function }): void
 }
-const { installProxyRoutes } = require('./routes/proxy.cjs')
-const { installAuthRoutes } = require('./routes/auth.cjs') as { installAuthRoutes(app: any, options: any): void }
-const { createAuthService } = require('./auth.cjs')
-const { createPrivacyGuard } = require('./privacyGuard.cjs')
+const { installProxyRoutes } = require('./routes/proxy.js')
+const { installAuthRoutes } = require('./routes/auth.js') as { installAuthRoutes(app: any, options: any): void }
+const { createAuthService } = require('./auth.js')
+const { createPrivacyGuard } = require('./privacyGuard.js')
 
 type Fixture = {
     base: string

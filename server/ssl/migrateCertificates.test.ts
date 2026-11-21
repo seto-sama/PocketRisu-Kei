@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import pkg from './migrateCertificates.cjs'
+import * as pkg from './migrateCertificates.js'
 
 const { migrateCertificates } = pkg
 const directories: string[] = []

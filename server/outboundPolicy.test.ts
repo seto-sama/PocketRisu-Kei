@@ -2,7 +2,7 @@ import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { createOutboundPolicy: createPolicy } = require('./outboundPolicy.cjs') as {
+const { createOutboundPolicy: createPolicy } = require('./outboundPolicy.js') as {
     createOutboundPolicy: (options?: {
         getAllowedLocalUrls?: () => string[]
         lookup?: (hostname: string, options: object, callback: (error: Error | null, records: any) => void) => void
@@ -11,7 +11,7 @@ const { createOutboundPolicy: createPolicy } = require('./outboundPolicy.cjs') a
         prepare(url: string | URL): Promise<{ url: string; dispatcher: unknown; release(): void }>
     }
 }
-const { executeUpstreamRequest } = require('./upstreamRequest.cjs')
+const { executeUpstreamRequest } = require('./upstreamRequest.js')
 
 function lookupWith(records: Array<{ address: string; family: number }>) {
     return vi.fn((_hostname: string, options: { all?: boolean }, callback: Function) => {

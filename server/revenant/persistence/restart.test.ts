@@ -1,7 +1,7 @@
-import { openDatabase } from '../../sqlite.cjs'
+import { openDatabase } from '../../sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import restartPkg from './restart.cjs'
+import * as restartPkg from './restart.js'
 
 const { recoverInterruptedGenerationWork } = restartPkg as {
     recoverInterruptedGenerationWork: (db: DatabaseSync, now: number) => void

@@ -18,7 +18,7 @@ const repository = {
     pruneRetainedGenerationJobs: vi.fn(),
 }
 
-const { installRevenantJobRoutes } = await import('./jobRoutes.cjs') as any
+const { installRevenantJobRoutes } = await import('./jobRoutes.js') as any
 
 describe('generation job creation route', () => {
     beforeEach(() => vi.clearAllMocks())

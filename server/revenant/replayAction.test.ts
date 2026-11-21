@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import replayPkg from './replayAction.cjs'
+import * as replayPkg from './replayAction.js'
 
 const {
     normalizeReplayActionId,

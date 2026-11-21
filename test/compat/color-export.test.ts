@@ -9,7 +9,7 @@ import { decodeRisuDat } from './helpers/normalize.js'
 import { defaultColorScheme } from '../../server/utils/colorScheme.js'
 
 const require = createRequire(import.meta.url)
-const { encodeRisuSaveLegacy } = require('../../server/utils/risuSave.cjs')
+const { encodeRisuSaveLegacy } = require('../../server/utils/risuSave.js')
 
 test('backup endpoints serialize compatible active and saved colors without altering stored settings', async () => {
     const entries = decodeBackup(createSeedBackup())

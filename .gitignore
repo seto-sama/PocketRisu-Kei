@@ -44,7 +44,7 @@ dist.zip
 /scripts/*
 !/scripts/termux/
 !/scripts/check-help-keys.mjs
-!/scripts/check-release-version.cjs
+!/scripts/check-release-version.js
 .env
 **/ssl/certificate/
 /bin/

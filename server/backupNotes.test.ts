@@ -10,7 +10,7 @@ const {
     getBackupNote,
     readBackupNotes,
     setBackupNote,
-} = require('./backupNotes.cjs')
+} = require('./backupNotes.js')
 
 const directories: string[] = []
 

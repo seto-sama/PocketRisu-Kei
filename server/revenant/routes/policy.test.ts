@@ -9,7 +9,7 @@ const {
     hasRegisteredMainJob,
     isUnregisteredWorkflowExpired,
     shouldSupersedeFailedActiveWorkflow,
-} = require('./policy.cjs') as {
+} = require('./policy.js') as {
     UNREGISTERED_WORKFLOW_TIMEOUT_MS: number
     findReusableActiveMainJob: (
         jobs: Array<Record<string, unknown>>,

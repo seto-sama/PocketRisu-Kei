@@ -1,8 +1,8 @@
 import { encodeBinaryMessage, decodeBinaryMessage } from '../../../src/ts/network/binaryMessage'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zip } from '../../../src/ts/process/zip'
-import { createImageGenerationJobService } from '../imageGenerationJobService.cjs'
-import { installImageGenerationJobRoutes } from './imageRoutes.cjs'
+import { createImageGenerationJobService } from '../imageGenerationJobService.js'
+import { installImageGenerationJobRoutes } from './imageRoutes.js'
 
 function createImageJobs(app: any, deps: any) {
     const service = createImageGenerationJobService({ logger: deps.logger })

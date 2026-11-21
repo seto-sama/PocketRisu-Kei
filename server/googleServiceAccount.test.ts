@@ -1,6 +1,6 @@
 import { verify } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import serviceAccountPkg from './googleServiceAccount.cjs'
+import * as serviceAccountPkg from './googleServiceAccount.js'
 import { getTestKeyPair, makeServiceAccountFixture } from '../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
 
 const { exchangeGoogleServiceAccountToken, createServerServiceAccountTokenCache, createServerProviderAuthResolver } = serviceAccountPkg

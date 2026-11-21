@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Verify release version
-        run: node scripts/check-release-version.cjs
+        run: node scripts/check-release-version.js
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

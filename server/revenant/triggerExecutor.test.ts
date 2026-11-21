@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import executorPkg from './triggerExecutor.cjs'
+import * as executorPkg from './triggerExecutor.js'
 
 const { executeRevenantOutputTriggers } = executorPkg as {
     executeRevenantOutputTriggers: (options: any) => Promise<any>
