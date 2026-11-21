@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { get } from 'svelte/store'
+import * as service from './bookmarkService'
 
 const mocks = vi.hoisted(() => ({
     fetchBookmarkCatalog: vi.fn(),
@@ -15,8 +16,6 @@ vi.mock('../storage/autoStorage', () => ({ forageStorage: { realStorage: mocks }
 vi.mock('../storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
 vi.mock('../chatMessageNavigation', () => ({ navigateToChatMessage: vi.fn() }))
 vi.mock('../stores.svelte', () => ({ DBState: { db: { characters: [] } } }))
-
-const service = await import('./bookmarkService')
 
 const catalog = {
     revision: 1,

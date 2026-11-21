@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { setDatabase } from './database.svelte'
 
 vi.mock('../stores.svelte', () => ({
     DBState: { db: {} as any },
@@ -15,8 +16,6 @@ vi.mock('../globalApi.svelte', () => ({
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
 vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
-
-const { setDatabase } = await import('./database.svelte')
 
 function makeDatabase(inlayImageLossless?: boolean) {
     return {

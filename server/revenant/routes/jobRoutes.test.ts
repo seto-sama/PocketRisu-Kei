@@ -1,24 +1,16 @@
 // @vitest-environment node
 import { encodeGenerationRequest } from '../../../src/ts/process/revenant/transport/protocol'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installRevenantJobRoutes } from './jobRoutes.js'
 
 const repository = {
     getGenerationWorkflow: vi.fn(),
-    hasGenerationWorkflowClientActionClaim: vi.fn(),
-    updateGenerationWorkflowStep: vi.fn(),
     createGenerationJob: vi.fn(),
     getGenerationJob: vi.fn(),
-    listGenerationWorkflowJobs: vi.fn(),
     setGenerationJobProviderResult: vi.fn(),
-    updateGenerationJobMetadata: vi.fn(),
     finishGenerationJob: vi.fn(),
-    listRecoverableGenerationJobs: vi.fn(),
-    listRecoverableAuxiliaryJobs: vi.fn(),
     markGenerationMaterialized: vi.fn(),
-    pruneRetainedGenerationJobs: vi.fn(),
 }
-
-const { installRevenantJobRoutes } = await import('./jobRoutes.js') as any
 
 describe('generation job creation route', () => {
     beforeEach(() => vi.clearAllMocks())

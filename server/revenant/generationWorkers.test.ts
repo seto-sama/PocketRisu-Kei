@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as workersPkg from './generationWorkers.js'
-
-const { createGenerationWorkers } = workersPkg as {
-    createGenerationWorkers: (options: Record<string, unknown>) => {
-        scheduleGenerationDispatch: (delayMs?: number) => void
-        scheduleHypaWorkflowExecution: (delayMs?: number) => void
-    }
-}
+import { createGenerationWorkers } from './generationWorkers.js'
 
 afterEach(() => {
     vi.useRealTimers()

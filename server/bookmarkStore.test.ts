@@ -2,9 +2,7 @@
 import { openDatabase, withTransaction } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as bookmarkStorePkg from './bookmarkStore.js'
-
-const { createBookmarkStore } = bookmarkStorePkg as any
+import { createBookmarkStore } from './bookmarkStore.js'
 
 const databases: DatabaseSync[] = []
 

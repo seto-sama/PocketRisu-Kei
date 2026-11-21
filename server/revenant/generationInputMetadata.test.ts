@@ -1,11 +1,5 @@
-import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-
-const require = createRequire(import.meta.url)
-const {
-    applyGenerationInputMetadata,
-    restoreGenerationOwnedMetadata,
-} = require('./generationInputMetadata.js')
+import { applyGenerationInputMetadata, restoreGenerationOwnedMetadata } from './generationInputMetadata.js'
 
 describe('generation input metadata', () => {
     it('updates durable activity metadata and drops legacy device state', () => {

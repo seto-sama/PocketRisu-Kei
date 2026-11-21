@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { requestImmediateSave, saveDb } from './globalApi.svelte'
 
 const mocks = vi.hoisted(() => {
     const database: any = {
@@ -122,8 +123,6 @@ vi.mock('./util', () => ({
 }))
 vi.mock('./gui/deepTouch.svelte', () => ({ deepTouch() {} }))
 vi.mock('./process/revenant/transport', () => ({ configureRevenantGenerationClient() {} }))
-
-const { requestImmediateSave, saveDb } = await import('./globalApi.svelte')
 
 describe('saveDb immediate saves', () => {
     let startupError: unknown

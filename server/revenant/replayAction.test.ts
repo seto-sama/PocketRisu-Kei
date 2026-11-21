@@ -1,11 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import * as replayPkg from './replayAction.js'
-
-const {
-    normalizeReplayActionId,
-    resolveReplayAction,
-} = replayPkg as any
+import { normalizeReplayActionId, resolveReplayAction } from './replayAction.js'
 
 describe('Revenant replay actions', () => {
     it('normalizes long ids and reuses the same key for replay lookup', () => {

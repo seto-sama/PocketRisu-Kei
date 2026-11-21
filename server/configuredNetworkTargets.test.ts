@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createComfyUrl } from '../src/ts/network/comfyUrl'
-
-const { getConfiguredLocalUrls, createConfiguredLocalUrlProvider } = require('./configuredNetworkTargets.js') as {
-    getConfiguredLocalUrls: (database: Record<string, unknown>) => string[]
-    createConfiguredLocalUrlProvider: (store: { getState(): { revision: number }, exportProjection(options: { includeMessages: boolean }): unknown }) => () => string[]
-}
+import { getConfiguredLocalUrls, createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js'
+import { createOutboundPolicy } from './outboundPolicy.js'
 
 function modelPreset(
     adapterKind: string,
@@ -39,7 +36,6 @@ function modelPreset(
 
 describe('configured network targets', () => {
     it('reuses target derivation within a revision and revokes old endpoints when settings change', async () => {
-        const { createOutboundPolicy } = require('./outboundPolicy.js')
         let revision = 1
         let embeddingUrl = 'http://127.0.0.1:8000/old'
         const exportProjection = vi.fn(() => ({ hypaCustomSettings: { url: embeddingUrl } }))

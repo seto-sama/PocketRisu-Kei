@@ -2,15 +2,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-
-const {
+import {
     BACKUP_NOTE_MAX_LENGTH,
     BACKUP_NOTES_FILENAME,
     deleteBackupNote,
     getBackupNote,
     readBackupNotes,
     setBackupNote,
-} = require('./backupNotes.js')
+} from './backupNotes.js'
 
 const directories: string[] = []
 

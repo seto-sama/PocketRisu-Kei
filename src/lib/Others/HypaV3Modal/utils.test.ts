@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => {
-  const { writable } = require("svelte/store");
+const mocks = await vi.hoisted(async () => {
+  const { writable } = await import("svelte/store");
 
   return {
     DBState: {

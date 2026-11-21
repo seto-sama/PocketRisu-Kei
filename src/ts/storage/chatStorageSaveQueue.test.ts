@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../shared/guardedDelta.mjs'
+import { flushDirtyChatToServer, saveChatToServer } from './chatStorage'
+import { discardAllChatWorkingCopies, isChatWorkingCopyDirty, markChatWorkingCopyDirty } from './chatWorkingCopy'
 
 const storage = vi.hoisted(() => {
     let etag: string | undefined
@@ -36,13 +38,6 @@ const storage = vi.hoisted(() => {
 
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storage.realStorage } }))
 vi.mock('./database.svelte', () => ({ isChatStub: () => false }))
-
-const { flushDirtyChatToServer, saveChatToServer } = await import('./chatStorage')
-const {
-    discardAllChatWorkingCopies,
-    isChatWorkingCopyDirty,
-    markChatWorkingCopyDirty,
-} = await import('./chatWorkingCopy')
 
 beforeEach(() => {
     storage.reset()

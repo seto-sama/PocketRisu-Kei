@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { loadChatDraft, flushChatDraft, removeChatDraft, sweepOrphanDrafts, chatDraftKey } from './chatDraft'
 
 // In-memory forage stub. `setItemDelay` lets a save be made slower than a
 // following remove (so the ordering test fails loudly if writes ever run
@@ -32,14 +33,6 @@ vi.mock('./autoStorage', () => ({
         },
     },
 }))
-
-const {
-    loadChatDraft,
-    flushChatDraft,
-    removeChatDraft,
-    sweepOrphanDrafts,
-    chatDraftKey,
-} = await import('./chatDraft')
 
 beforeEach(() => {
     mockStore.clear()

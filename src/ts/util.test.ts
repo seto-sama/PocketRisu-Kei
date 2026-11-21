@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => {
-    const { writable } = require('svelte/store')
+const mocks = await vi.hoisted(async () => {
+    const { writable } = await import('svelte/store')
     return {
         selectedCharID: writable(0),
         dbRef: { db: {} as any },

@@ -1,40 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { runRestartingScripts, withIsolatedDatabase } from './restartingScripts'
 
-const logsDirectory = import.meta.dirname
-
-// Each script runs in a fresh process against the same save directory, so a later
-// script sees the databases exactly as a restarted server would.
-function withIsolatedDatabase(...scripts: string[]) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-log-databases-'))
-    try {
-        return Object.assign({}, ...scripts.map(script => JSON.parse(execFileSync(process.execPath, ['-e', script, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
-
-function withRestartedMigration(interruption: string, recovery: string) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-file-migration-'))
-    try {
-        execFileSync(process.execPath, ['-e', interruption, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        })
-        return JSON.parse(execFileSync(process.execPath, ['-e', recovery, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
+const withRestartedMigration = (interruption: string, recovery: string) =>
+    JSON.parse(runRestartingScripts(interruption, recovery)[1])
 
 describe('log database migration', () => {
     it('migrates deployed log files, preserves row ordering and sequence, and retains originals', () => {

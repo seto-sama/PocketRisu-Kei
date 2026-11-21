@@ -1,10 +1,6 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { withIsolatedDatabase } from './restartingScripts'
 
-const logsDirectory = import.meta.dirname
 const legacyTableSetup = `
     legacyDb.exec('CREATE TABLE request_logs (id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL, url TEXT NOT NULL, body TEXT NOT NULL, header TEXT NOT NULL, response TEXT NOT NULL, success INTEGER NOT NULL, response_type TEXT, chat_id TEXT, status INTEGER, client_id TEXT, platform TEXT)');
     const insertLegacyLog = legacyDb.prepare('INSERT INTO request_logs (id, timestamp, date, url, body, header, response, success, response_type, chat_id, status, client_id, platform) VALUES (@id, @timestamp, @date, @url, @body, @header, @response, @success, @responseType, @chatId, @status, @clientId, @platform)');
@@ -18,20 +14,6 @@ const closeDatabasesHelper = `
         require(path.join(base, '../db.js')).db.close();
     };
 `
-
-// Each script runs in a fresh process against the same save directory, so a later
-// script sees the databases exactly as a restarted server would.
-function withIsolatedDatabase(...scripts: string[]) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-request-logs-'))
-    try {
-        return Object.assign({}, ...scripts.map(script => JSON.parse(execFileSync(process.execPath, ['-e', script, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
 
 describe('request log persistence', () => {
     it('preserves payloads, tied timestamp ordering and pagination on reopen', () => {

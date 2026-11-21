@@ -1,16 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import * as materializerPkg from './materializer.js'
-import * as chatStorePkg from '../chatStore.js'
-
-const { computeChatEtag } = chatStorePkg as any
-
-const { createRevenantMaterializer } = materializerPkg as {
-    createRevenantMaterializer: (options: any) => {
-        materialize: (jobId: string, input?: any) => Promise<any>
-        materializeCancellation: (workflowId: string) => Promise<any>
-    }
-}
+import { createRevenantMaterializer } from './materializer.js'
+import { computeChatEtag } from '../chatStore.js'
 
 describe('revenant canonical materializer', () => {
     it('materializes earlier cancellations in order before a newer response', async () => {

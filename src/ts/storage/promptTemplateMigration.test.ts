@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { importPreset, isSupportedPromptPresetJSON, setDatabase, type Database } from './database.svelte'
+import { DBState } from '../stores.svelte'
 
 const { decodeFile } = vi.hoisted(() => ({
     decodeFile: vi.fn(async (_format: string, data: Uint8Array) => JSON.parse(new TextDecoder().decode(data))),
@@ -20,9 +22,6 @@ vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
 vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
-const { importPreset, isSupportedPromptPresetJSON, setDatabase } = await import('./database.svelte')
-const { DBState } = await import('../stores.svelte') as any
-
 function makeLegacyDatabase(promptTemplate: null | undefined) {
     return {
         mainPrompt: 'Legacy main',
@@ -41,7 +40,7 @@ const migratedLegacyTextItems = [
 ]
 
 beforeEach(() => {
-    DBState.db = { botPresets: [] }
+    DBState.db = { botPresets: [] } as unknown as Database
 })
 
 describe('legacy prompt template migration', () => {

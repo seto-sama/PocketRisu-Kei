@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import * as executorPkg from './luaExecutor.js'
-
-const { executeRevenantLua } = executorPkg as {
-    executeRevenantLua: (options: any) => Promise<any>
-}
+import { executeRevenantLua } from './luaExecutor.js'
 
 function recipe(backend = 'http') {
     return {

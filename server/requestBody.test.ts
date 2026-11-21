@@ -1,20 +1,15 @@
 import { PROXY_PATH } from '../shared/proxy.mjs'
 import { request as httpRequest } from 'node:http'
-import { createRequire } from 'node:module'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const require = createRequire(import.meta.url)
-const express = require('express') as typeof import('express')
-const { installAuthenticatedBodyParsing } = require('./requestBody.js') as {
-    installAuthenticatedBodyParsing(app: import('express').Express, options: { checkAuth: Function }): void
-}
-const { installProxyRoutes } = require('./routes/proxy.js')
-const { installAuthRoutes } = require('./routes/auth.js') as { installAuthRoutes(app: any, options: any): void }
-const { createAuthService } = require('./auth.js')
-const { createPrivacyGuard } = require('./privacyGuard.js')
+import express from 'express'
+import { installAuthenticatedBodyParsing } from './requestBody.js'
+import { installProxyRoutes } from './routes/proxy.js'
+import { installAuthRoutes } from './routes/auth.js'
+import { createAuthService } from './auth.js'
+import { createPrivacyGuard } from './privacyGuard.js'
 
 type Fixture = {
     base: string

@@ -3,14 +3,9 @@ import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Packr, Unpackr } from 'msgpackr'
-import * as appDataStorePkg from './appDataStore.js'
-import * as chatStorePkg from './chatStore.js'
+import { AppDataConflictError, createAppDataStore } from './appDataStore.js'
+import { computeChatEtag } from './chatStore.js'
 
-const {
-    AppDataConflictError,
-    createAppDataStore,
-} = appDataStorePkg as any
-const { computeChatEtag } = chatStorePkg as any
 
 const openDatabases: DatabaseSync[] = []
 

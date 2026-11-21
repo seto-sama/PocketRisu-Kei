@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Buffer } from 'buffer'
+import { changeUserPersona, exportUserPersona } from './persona'
 
 const mocks = vi.hoisted(() => {
     const database: any = {}
@@ -47,8 +48,6 @@ vi.mock('src/lang', () => ({
         personaExportEmpty: 'Persona is empty',
     },
 }))
-
-const { changeUserPersona, exportUserPersona } = await import('./persona')
 
 function deferred<T>() {
     let resolve!: (value: T) => void

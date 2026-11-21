@@ -4,17 +4,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as appDataStorePkg from './appDataStore.js'
-import * as bookmarkStorePkg from './bookmarkStore.js'
-import * as chunkStorePkg from './chunkStore.js'
-import * as snapshotWorkerPkg from './snapshotWorker.js'
-import * as risuSavePkg from './utils/risuSave.js'
+import { createAppDataStore } from './appDataStore.js'
+import { createBookmarkStore } from './bookmarkStore.js'
+import { createChunkStore } from './chunkStore.js'
+import { createRelationalSnapshot, trimSnapshots } from './snapshotWorker.js'
+import { decodeRisuSave } from './utils/risuSave.js'
 
-const { createAppDataStore } = appDataStorePkg as any
-const { createChunkStore } = chunkStorePkg as any
-const { createBookmarkStore } = bookmarkStorePkg as any
-const { createRelationalSnapshot, trimSnapshots } = snapshotWorkerPkg as any
-const { decodeRisuSave } = risuSavePkg as any
 const directories: string[] = []
 
 async function createFixture() {

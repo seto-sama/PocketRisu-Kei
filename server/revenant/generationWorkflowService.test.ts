@@ -1,25 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import * as servicePkg from './generationWorkflowService.js'
-
-const {
+import {
     createGenerationJobCancellationService,
     createGenerationWorkflowService,
-} = servicePkg as {
-    createGenerationJobCancellationService: (options: Record<string, unknown>) => {
-        cancel: (jobId: string) => Promise<any>
-    }
-    createGenerationWorkflowService: (options: Record<string, unknown>) => {
-        terminateWorkflow: (workflowId: string, status: string) => Promise<{
-            changed: boolean
-            jobs: Array<{ jobId: string, status: string }>
-        }>
-        cancelStepExecution: (workflowId: string, executionId: string) => Promise<{
-            changed: boolean
-            jobs: Array<{ jobId: string, status: string }>
-        }>
-        commitInput: (workflow: any, input: any, request?: any) => Promise<any>
-    }
-}
+} from './generationWorkflowService.js'
 
 describe('generation workflow service', () => {
     it('cancels every queued/running child and waits for upstream shutdown', async () => {

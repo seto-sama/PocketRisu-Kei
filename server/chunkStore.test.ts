@@ -1,25 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { randomBytes } from 'node:crypto'
 import { openDatabase } from './sqlite.js'
-import * as pkg from './chunkStore.js'
-
-const { cdcSplit, createChunkStore } = pkg as {
-    cdcSplit: (buf: Buffer) => { hash: string; data: Buffer }[]
-    createChunkStore: (
-        db: any,
-        opts?: { threshold?: number },
-    ) => {
-        putValue: (key: string, value: Buffer) => void
-        getValue: (key: string) => Buffer | null
-        sizeValue: (key: string) => number | null
-        keySetPhysicalCost: (keys: string[]) => number
-        dropValue: (key: string) => void
-        gc: () => number
-        isChunkedKey: (key: string) => boolean
-        reclaimableBytes: () => number
-        stats: () => { count: number; bytes: number }
-    }
-}
+import { cdcSplit, createChunkStore, CHUNK_MARKER } from './chunkStore.js'
 
 // Fresh in-memory DB with the same kv schema db.js creates (kv is db.js's
 // domain; chunkStore creates only its own chunks/manifest tables).
@@ -170,7 +152,7 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
     it('B8: 마커와 정확히 같은 raw 값은 빈 버퍼가 아니라 원본 반환 (오탐 방어)', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
-        const marker = (pkg as { CHUNK_MARKER: Buffer }).CHUNK_MARKER
+        const marker = CHUNK_MARKER
         // 청킹 안 거치고 마커와 동일한 바이트를 직접 박음 (천문학적 우연 시뮬)
         db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)').run('k', marker)
         expect((store.getValue('k') as Buffer).equals(marker)).toBe(true)
@@ -246,7 +228,7 @@ describe('keySetPhysicalCost — 공유 데이터를 중복 없이 합산', () =
              WHERE c.hash IN (SELECT hash FROM manifest_chunks WHERE manifest_key = 'snapB')`,
         ).get().n as number
         expect(store.keySetPhysicalCost(['snapA', 'snapB']))
-            .toBe(3 + (pkg as { CHUNK_MARKER: Buffer }).CHUNK_MARKER.length + snapBOnlyChunks)
+            .toBe(3 + CHUNK_MARKER.length + snapBOnlyChunks)
     })
 
     it('keySetPhysicalCost — 빈 집합은 0, 비배열 입력은 거부', () => {

@@ -63,8 +63,8 @@ it.each([
     { command: ['probe', 'argument with spaces'], args: ['argument with spaces'] },
 ])('launches a package script with debug enabled ($command)', ({ command, args }) => {
     const directory = temporaryDirectory()
-    writeFileSync(join(directory, 'package.json'), JSON.stringify({ scripts: { runserver: 'node probe.js', probe: 'node probe.js' } }))
-    writeFileSync(join(directory, 'probe.js'), `
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ scripts: { runserver: 'node probe.cjs', probe: 'node probe.cjs' } }))
+    writeFileSync(join(directory, 'probe.cjs'), `
         const { debuglog } = require('node:util');
         console.log(JSON.stringify({
             debug: debuglog('pocketrisu').enabled, existingDebug: debuglog('other').enabled,

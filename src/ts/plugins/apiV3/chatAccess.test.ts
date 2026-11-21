@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../../shared/guardedDelta.mjs'
 import type { Chat, Database } from 'src/ts/storage/database.svelte'
+import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { cloneChatValue, discardAllChatWorkingCopies, isChatWorkingCopyDirty } from 'src/ts/storage/chatWorkingCopy'
+import { getChatFromIndex, setChatToIndex } from './chatAccess.svelte'
+import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
 
 const storage = vi.hoisted(() => ({
     fetchChatState: vi.fn(),
@@ -12,11 +16,6 @@ vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: sto
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/characters', () => ({ createBlankChar: () => ({}), getCharImage: () => '' }))
 vi.mock('src/ts/alert', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
-
-const { DBState, selectedCharID } = await import('src/ts/stores.svelte')
-const { cloneChatValue, discardAllChatWorkingCopies, isChatWorkingCopyDirty } = await import('src/ts/storage/chatWorkingCopy')
-const { getChatFromIndex, setChatToIndex } = await import('./chatAccess.svelte')
-const { setChatPage } = await import('src/ts/storage/chatSelection.svelte')
 
 let serverChat: Chat
 

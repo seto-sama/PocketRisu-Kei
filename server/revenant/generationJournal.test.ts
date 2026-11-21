@@ -1,21 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import fs from 'fs'
-import os from 'os'
-import path from 'path'
-import * as pkg from './generationJournal.js'
-
-const { createGenerationJournalStore } = pkg as {
-    createGenerationJournalStore: (options: { revenantDir: string }) => {
-        journalKey: (workflowId: string | null, jobId: string) => string
-        create: (workflowId: string | null, jobId: string) => string
-        journalPath: (workflowId: string | null, jobId: string, kind?: 'journal' | 'events') => string
-        openWriter: (workflowId: string | null, jobId: string) => fs.WriteStream
-        readAll: (workflowId: string | null, jobId: string) => Buffer
-        readChunk: (workflowId: string | null, jobId: string, offset: number) => Promise<{ offset: number, bytes: Buffer }>
-        size: (workflowId: string | null, jobId: string) => number
-        removeOrphans: (validJournals: Set<string>, olderThan: number) => number
-    }
-}
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createGenerationJournalStore } from './generationJournal.js'
 
 const tempDirs: string[] = []
 

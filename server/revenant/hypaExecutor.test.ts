@@ -1,23 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import * as executorPkg from './hypaExecutor.js'
-
-const { createRemoteEmbedder, createSummaryTokenCounter, selectHypaMemory } = executorPkg as {
-    createRemoteEmbedder: (
-        config: Record<string, unknown>,
-        deps: Record<string, unknown>,
-    ) => {
-        documents: (items: Array<{ content: string, summaryIndex: number }>) => Promise<number[][]>
-        queries: (items: string[]) => Promise<number[][]>
-    }
-    createSummaryTokenCounter: (
-        spec: { tokenizer: string, chatAdditionalTokens: number },
-    ) => Promise<(content: string) => Promise<number>>
-    selectHypaMemory: (
-        recipe: Record<string, any>,
-        summaries: Array<Record<string, any>>,
-        deps: Record<string, unknown>,
-    ) => Promise<Record<string, any>>
-}
+import {
+    createRemoteEmbedder,
+    createSummaryTokenCounter,
+    selectHypaMemory,
+} from './hypaExecutor.js'
 
 function recipe() {
     return {

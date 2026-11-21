@@ -4,18 +4,16 @@ import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Packr } from 'msgpackr'
-import * as appDataMigrationPkg from './appDataMigration.js'
-import * as appDataStorePkg from './appDataStore.js'
-
-const {
+import {
     AppDataMigrationCleanupError,
     AppDataMigrationVerificationError,
     LEGACY_DATABASE_KEY,
     createAppDataMigration,
     migratePromptPresetSelection,
     semanticProjectionHash,
-} = appDataMigrationPkg as any
-const { createAppDataStore } = appDataStorePkg as any
+} from './appDataMigration.js'
+import { createAppDataStore } from './appDataStore.js'
+
 const packr = new Packr({ useRecords: false })
 
 const openDatabases: DatabaseSync[] = []

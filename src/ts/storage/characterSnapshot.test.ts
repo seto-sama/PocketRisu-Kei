@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getCharacterByIndex, getCurrentCharacter, getDatabase } from './database.svelte'
+import { DBState, selectedCharID } from '../stores.svelte'
 
 vi.mock('../globalApi.svelte', () => ({
     forageStorage: { realStorage: null },
@@ -11,9 +13,6 @@ vi.mock('../process/modules', () => ({ moduleUpdate: vi.fn() }))
 vi.mock('../gui/deepTouch.svelte', () => ({ deepTouch: vi.fn() }))
 vi.mock('../process/scripts', () => ({ resetScriptCache: vi.fn() }))
 vi.mock('../gui/breakpoints', () => ({ lgViewport: { current: false } }))
-
-const { getCharacterByIndex, getCurrentCharacter, getDatabase } = await import('./database.svelte')
-const { DBState, selectedCharID } = await import('../stores.svelte')
 
 const previousDatabase = DBState.db
 

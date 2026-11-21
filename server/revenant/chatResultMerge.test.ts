@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import * as mergePkg from './chatResultMerge.js'
-
-const {
-    mergeGenerationChatResult,
-} = mergePkg as any
+import { mergeGenerationChatResult } from './chatResultMerge.js'
 
 describe('generation chat result rebase', () => {
     it('preserves an edit to an earlier message while inserting the generated response', () => {

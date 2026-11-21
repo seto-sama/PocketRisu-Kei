@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encode } from 'msgpackr'
-import * as settingsBackup from '../server/settingsBackup.js'
-
-const { buildSettingsBackupPlan } = settingsBackup
+import { buildSettingsBackupPlan } from '../server/settingsBackup.js'
 
 const database = {
     characters: [{ image: 'assets/character.png', chats: [{ message: ['secret'] }] }],

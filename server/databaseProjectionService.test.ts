@@ -2,18 +2,14 @@
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as appDataStorePkg from './appDataStore.js'
-import * as projectionServicePkg from './databaseProjectionService.js'
-import { createDelta } from '../shared/guardedDelta.mjs'
-import * as privacyGuardFilterPkg from './privacyGuardFilter.js'
-
-const { createAppDataStore } = appDataStorePkg as any
-const {
+import { createAppDataStore } from './appDataStore.js'
+import {
     DatabaseProjectionConflictError,
     DatabaseProjectionValidationError,
     createDatabaseProjectionService,
-} = projectionServicePkg as any
-const { filterHiddenFolders, guardHiddenDelta } = privacyGuardFilterPkg as any
+} from './databaseProjectionService.js'
+import { createDelta } from '../shared/guardedDelta.mjs'
+import { filterHiddenFolders, guardHiddenDelta } from './privacyGuardFilter.js'
 
 const openDatabases: DatabaseSync[] = []
 

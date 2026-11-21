@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import * as workerPkg from './postprocessWorker.js'
-import * as materializerPkg from './materializer.js'
-import * as chatStorePkg from '../chatStore.js'
-
-const { createRevenantMaterializer } = materializerPkg as any
-const { createCanonicalChatService, computeChatEtag } = chatStorePkg as any
-
-const { createRevenantPostprocessWorker } = workerPkg as {
-    createRevenantPostprocessWorker: (options: any) => { pump: () => Promise<void> }
-}
+import { createRevenantPostprocessWorker } from './postprocessWorker.js'
+import { createRevenantMaterializer } from './materializer.js'
+import { createCanonicalChatService, computeChatEtag } from '../chatStore.js'
 
 const workflowInputChat = { id: 'room-1', message: [] }
 

@@ -1,36 +1,12 @@
-import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-
-const require = createRequire(import.meta.url)
-const {
+import {
     UNREGISTERED_WORKFLOW_TIMEOUT_MS,
     findReusableActiveMainJob,
     getUnregisteredWorkflowRetryAfterMs,
     hasRegisteredMainJob,
     isUnregisteredWorkflowExpired,
     shouldSupersedeFailedActiveWorkflow,
-} = require('./policy.js') as {
-    UNREGISTERED_WORKFLOW_TIMEOUT_MS: number
-    findReusableActiveMainJob: (
-        jobs: Array<Record<string, unknown>>,
-        request: Record<string, unknown>,
-    ) => Record<string, unknown> | undefined
-    getUnregisteredWorkflowRetryAfterMs: (
-        workflow: { createdAt: number },
-        jobs: Array<Record<string, unknown>>,
-        now?: number,
-    ) => number | undefined
-    hasRegisteredMainJob: (jobs: Array<Record<string, unknown>>) => boolean
-    isUnregisteredWorkflowExpired: (
-        workflow: { createdAt: number },
-        jobs: Array<Record<string, unknown>>,
-        now?: number,
-    ) => boolean
-    shouldSupersedeFailedActiveWorkflow: (
-        workflow: { steps: Array<Record<string, unknown>> },
-        jobs: Array<Record<string, unknown>>,
-    ) => boolean
-}
+} from './policy.js'
 
 describe('generation route main-job race recovery', () => {
     const request = {

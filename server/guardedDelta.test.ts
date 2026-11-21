@@ -1,8 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import * as guardedDelta from '../shared/guardedDelta.mjs'
-
-const { applyDelta, createDelta, DeltaConflictError, DeltaValidationError } = guardedDelta as any
+import {
+    applyDelta,
+    createDelta,
+    DeltaConflictError,
+    DeltaValidationError,
+} from '../shared/guardedDelta.mjs'
 
 describe('guarded JSON deltas', () => {
     it('keeps a generated image when a concurrent edit deletes an older message', () => {

@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
-
-const { decompressFile } = require('./decompressFile.js') as {
-    decompressFile: (compressedPath: string, destination: string) => Promise<void>
-}
+import { decompressFile } from './decompressFile.js'
 const execFileAsync = promisify(execFile)
 
 let tempRoot = ''

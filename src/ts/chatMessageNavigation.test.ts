@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { writable } from 'svelte/store'
 import { getChatPage, setChatPage } from 'src/ts/storage/chatSelection.svelte'
+import { navigateToChatMessage } from './chatMessageNavigation'
 
 const mocks = vi.hoisted(() => ({
     changeChar: vi.fn(),
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
     },
 }))
 
-const selectedCharID = writable(-1)
+const selectedCharID = await vi.hoisted(async () => (await import('svelte/store')).writable(-1))
 
 vi.mock('./characters', () => ({ changeChar: mocks.changeChar }))
 vi.mock('./globalApi.svelte', () => ({ changeChatTo: mocks.changeChatTo }))
@@ -31,8 +31,6 @@ vi.mock('./stores.svelte', () => ({
     requestMessageScroll: mocks.requestMessageScroll,
     clearMessageScrollRequest: mocks.clearMessageScrollRequest,
 }))
-
-const { navigateToChatMessage } = await import('./chatMessageNavigation')
 
 describe('shared chat message navigation', () => {
     beforeEach(() => {

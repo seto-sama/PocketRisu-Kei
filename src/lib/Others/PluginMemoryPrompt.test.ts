@@ -2,6 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
+import { pluginMemoryPromptStore } from 'src/ts/plugins/pluginMemorySafety'
+import PluginMemoryPrompt from './PluginMemoryPrompt.svelte'
 
 vi.mock('src/lang', () => ({
     language: {
@@ -19,9 +21,6 @@ vi.mock('src/lang', () => ({
         pluginMemoryProceed: 'Proceed',
     },
 }))
-
-const { pluginMemoryPromptStore } = await import('src/ts/plugins/pluginMemorySafety')
-const { default: PluginMemoryPrompt } = await import('./PluginMemoryPrompt.svelte')
 
 let component: ReturnType<typeof mount> | null = null
 

@@ -2,7 +2,6 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
-import { createRequire } from 'node:module'
 import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
@@ -13,11 +12,8 @@ import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
 import { decodeBackup } from '../../test/compat/helpers/decode'
 import { openDatabase } from '../sqlite.js'
-import * as appDataStorePkg from '../appDataStore.js'
-
-const { decodeRisuSave } = createRequire(import.meta.url)('../utils/risuSave.js') as {
-    decodeRisuSave(data: Uint8Array): Promise<any>
-}
+import { createAppDataStore } from '../appDataStore.js'
+import { decodeRisuSave } from '../utils/risuSave.js'
 
 describe('server route composition', () => {
     const characterId = 'route-character'
@@ -515,7 +511,7 @@ describe('server route composition', () => {
         copyFileSync(join(directory, 'save/risuai.db'), copyPath)
         const checkpointed = openDatabase(copyPath)
         try {
-            const store = appDataStorePkg.createAppDataStore(checkpointed)
+            const store = createAppDataStore(checkpointed)
             expect(store.exportProjection({ includeMessages: false }).globalNote).toBe(globalNote)
         } finally {
             checkpointed.close()

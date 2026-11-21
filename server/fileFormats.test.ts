@@ -1,20 +1,12 @@
 import { webcrypto } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { decode as clientDecode, encode as clientEncode } from 'msgpackr/index-no-eval'
 import { describe, expect, it } from 'vitest'
-import { createRequire } from 'node:module'
-
-const require = createRequire(import.meta.url)
-const { encodeFile, decodeFile } = require('./fileFormats.js') as {
-    encodeFile(format: string, value: unknown): Promise<Uint8Array>
-    decodeFile(format: string, data: Uint8Array): Promise<any>
-}
-const { decodeRisuSave, encodeRisuSaveLegacy } = require('./utils/risuSave.js') as {
-    decodeRisuSave(data: Uint8Array): Promise<any>
-    encodeRisuSaveLegacy(data: unknown): Uint8Array
-}
-const apiErrorCodes = require('../shared/apiErrorCodes.json')
+import { encodeFile, decodeFile } from './fileFormats.js'
+import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
+import apiErrorCodes from '../shared/apiErrorCodes.json' with { type: 'json' }
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -41,7 +33,7 @@ async function makeLegacyFile(format: keyof typeof formats, value: unknown, opti
     const compressed = await gzipAsync(clientEncode(envelope))
     if (options.raw) return compressed
 
-    const map = require('node:fs').readFileSync('server/rpack_map.bin') as Buffer
+    const map = readFileSync('server/rpack_map.bin') as Buffer
     return Uint8Array.from(compressed, byte => map[byte])
 }
 
@@ -49,7 +41,7 @@ describe('server native file formats', () => {
     it('writes gzip-compatible RPack files that decode through the legacy AES-GCM envelope', async () => {
         const preset = { name: 'Fixture preset', prompt: 'Keep compatibility.' }
         const encoded = await encodeFile('preset', preset)
-        const map = require('node:fs').readFileSync('server/rpack_map.bin') as Buffer
+        const map = readFileSync('server/rpack_map.bin') as Buffer
         const compressed = Uint8Array.from(encoded, byte => map[256 + byte])
         expect(compressed.slice(0, 2)).toEqual(Uint8Array.of(0x1f, 0x8b))
         const envelope = clientDecode(await gunzipAsync(compressed))

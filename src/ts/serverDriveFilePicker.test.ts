@@ -1,10 +1,14 @@
 import { expect, it, vi } from 'vitest'
+import {
+    installFilePickerContextMenu,
+    pickServerDriveFiles,
+    serverDriveFileRequest,
+    shouldPickFromServerDrive,
+} from './serverDriveFilePicker.svelte'
 
 const db = vi.hoisted(() => ({ useServerDriveForFileImport: false }))
 vi.mock('./platform', () => ({ isNodeServer: true, isPrivacyGuardActive: false }))
 vi.mock('./storage/database.svelte', () => ({ getDatabase: () => db }))
-
-const { installFilePickerContextMenu, pickServerDriveFiles, serverDriveFileRequest, shouldPickFromServerDrive } = await import('./serverDriveFilePicker.svelte')
 
 it('resolves the pick with files finished through the shared request', async () => {
     const picked = pickServerDriveFiles(['risum'], false)

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installRevenantWorkflowRoutes } from './workflowRoutes.js'
 
-const repository = vi.hoisted(() => ({ getGenerationWorkflow: vi.fn(), listGenerationWorkflowJobs: vi.fn() }))
-const { installRevenantWorkflowRoutes } = await import('./workflowRoutes.js') as any
+const repository = { getGenerationWorkflow: vi.fn(), listGenerationWorkflowJobs: vi.fn() }
 
 describe('workflow request status snapshot', () => {
     beforeEach(() => vi.resetAllMocks())

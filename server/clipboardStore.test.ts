@@ -2,9 +2,7 @@
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as clipboardStorePkg from './clipboardStore.js'
-
-const { createClipboardStore, CLIPBOARD_HISTORY_LIMIT } = clipboardStorePkg as any
+import { createClipboardStore, CLIPBOARD_HISTORY_LIMIT } from './clipboardStore.js'
 
 const databases: DatabaseSync[] = []
 

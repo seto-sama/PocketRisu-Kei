@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, test, expect, vi } from 'vitest'
 import { get } from 'svelte/store'
-
-const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn() }))
-
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
-
-const {
+import {
     chatToStub,
     stubToPlaceholder,
     convertStubsToPlaceholders,
@@ -13,7 +8,12 @@ const {
     ensureChatHydrated,
     chatHydrationFailures,
     chatHydrationKey,
-} = await import('./chatStorage')
+} from './chatStorage'
+
+const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn() }))
+
+vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
+
 type Chat = any
 type ChatStub = any
 

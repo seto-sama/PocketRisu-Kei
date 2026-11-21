@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
-const revenantDirectory = dirname(fileURLToPath(import.meta.url))
+const revenantDirectory = import.meta.dirname
 
 it('persists projected provider contexts through queue claim, request-log clearing, and restart', () => {
     const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-contexts-'))

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
+import { NodeStorage } from './nodeStorage'
 
 vi.mock('src/lang', () => ({ language: {} }))
 const alertPassword = vi.hoisted(() => vi.fn())
@@ -14,8 +15,6 @@ vi.mock('./risuSave', () => ({
     decodeRisuSave: vi.fn(),
 }))
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
-
-const { NodeStorage } = await import('./nodeStorage')
 
 afterEach(() => {
     vi.unstubAllGlobals()

@@ -1,11 +1,7 @@
 import { openDatabase } from '../../sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import * as restartPkg from './restart.js'
-
-const { recoverInterruptedGenerationWork } = restartPkg as {
-    recoverInterruptedGenerationWork: (db: DatabaseSync, now: number) => void
-}
+import { recoverInterruptedGenerationWork } from './restart.js'
 
 function createRestartDatabase() {
     const db = openDatabase(':memory:')

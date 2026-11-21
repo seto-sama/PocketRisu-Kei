@@ -3,15 +3,14 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import * as providerPkg from './providerActions.js'
-import * as workerPkg from './postprocessWorker.js'
-import * as projectionPkg from './generationProjection.js'
-import * as serviceAccountPkg from '../googleServiceAccount.js'
+import {
+    createServerProviderActionExecutor,
+    canExecuteServerProviderAction,
+} from './providerActions.js'
+import { createRevenantPostprocessWorker } from './postprocessWorker.js'
+import { projectGenerationJournal } from './generationProjection.js'
+import { createServerServiceAccountTokenCache } from '../googleServiceAccount.js'
 import { makeServiceAccountFixture } from '../../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
-
-const { createServerProviderActionExecutor, canExecuteServerProviderAction } = providerPkg
-const { createRevenantPostprocessWorker } = workerPkg
-const { projectGenerationJournal } = projectionPkg
 
 function preset(adapterKind = 'openai-compatible') {
     return {
@@ -241,7 +240,7 @@ describe('server postprocess provider actions', () => {
         model.userValues = { location: 'us-central1' }
         const fetchImpl = vi.fn(async () => Response.json({ access_token: 'google-token', expires_in: 3600 }))
         const h = harness(model, {
-            tokenCache: serviceAccountPkg.createServerServiceAccountTokenCache({ fetchImpl }),
+            tokenCache: createServerServiceAccountTokenCache({ fetchImpl }),
             getDatabase: () => ({ apiKeyPool: { 'pool-key': { key: JSON.stringify(sa) } } }),
         })
         if (kind === 'google-gemini') {

@@ -1,9 +1,11 @@
 import { verify } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import * as serviceAccountPkg from './googleServiceAccount.js'
+import {
+    exchangeGoogleServiceAccountToken,
+    createServerServiceAccountTokenCache,
+    createServerProviderAuthResolver,
+} from './googleServiceAccount.js'
 import { getTestKeyPair, makeServiceAccountFixture } from '../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
-
-const { exchangeGoogleServiceAccountToken, createServerServiceAccountTokenCache, createServerProviderAuthResolver } = serviceAccountPkg
 
 describe('server service account token exchange', () => {
     it('resolves deferred credentials at provider dispatch and reuses the server token', async () => {

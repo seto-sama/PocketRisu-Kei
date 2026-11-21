@@ -1,4 +1,9 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
+import * as databaseModule from './database.svelte'
+import * as storesModule from '../stores.svelte'
+import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
+import { downloadFile } from '../download'
+import { notifySuccess } from '../alert'
 
 // Isolate preset state transitions from storage and plugin startup.
 
@@ -32,11 +37,6 @@ vi.mock('../../lang', () => ({
     changeLanguage: () => {},
 }))
 
-const databaseModule = await import('./database.svelte')
-const storesModule = await import('../stores.svelte')
-const { forageStorage, requestImmediateSave } = await import('../globalApi.svelte')
-const { downloadFile } = await import('../download')
-const { notifySuccess } = await import('../alert')
 const {
     applyHypaPresetIntegration,
     createBotPresetTemplate,
