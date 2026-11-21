@@ -1,4 +1,4 @@
-import { ModelPresetAdapterError } from './error'
+import { ModelPresetAdapterError } from './error.ts'
 
 export const CLOUDFLARE_ACCOUNT_ID_KEY = 'cloudflareAccountId'
 export const CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID = 'cloudflareAccountId'

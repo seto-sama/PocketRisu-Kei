@@ -1,5 +1,5 @@
-import type { OpenAIChat } from '../index.svelte'
-import { getPromptResponseId } from './modelPresetMessages'
+import type { OpenAIChat } from '../index.svelte.ts'
+import { getPromptResponseId } from './modelPresetMessages.ts'
 
 export function formatPresetMessages(formated: OpenAIChat[], behavior: {
     foldSystemPrompt: boolean

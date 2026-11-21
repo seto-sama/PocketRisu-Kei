@@ -1,9 +1,9 @@
 import type {
     AdapterKind,
     ModelPreset,
-} from '../types'
-import type { AdapterPreparedRequest } from './types'
-import { resolveCustomAdapterKind } from './customPreset'
+} from '../types.ts'
+import type { AdapterPreparedRequest } from './types.ts'
+import { resolveCustomAdapterKind } from './customPreset.ts'
 
 export const OPENAI_API_MODE_KEY = 'openaiApiMode'
 

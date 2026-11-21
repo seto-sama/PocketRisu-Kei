@@ -1,6 +1,6 @@
-import { extractThinkTags } from '../thinkingTags'
-import type { GeminiPart } from './googleGemini'
-import type { AdapterChatMessage, AdapterToolCall } from './types'
+import { extractThinkTags } from '../thinkingTags.ts'
+import type { GeminiPart } from './googleGemini.ts'
+import type { AdapterChatMessage, AdapterToolCall } from './types.ts'
 
 type ToolSignature = Pick<AdapterToolCall, 'id' | 'name' | 'signature'>
 

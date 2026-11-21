@@ -6,7 +6,6 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { executeRevenantLua } = require('./luaExecutor.cjs');
 const { resolveReplayAction } = require('./replayAction.cjs');
 
-require('sucrase/register/ts');
 const { renderRevenantTemplate } = require(path.join(
     __dirname, '../../src/ts/process/revenant/postprocess/headlessParser.ts',
 ));

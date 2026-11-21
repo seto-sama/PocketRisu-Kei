@@ -1,4 +1,4 @@
-import { decodeBinaryMessage, encodeBinaryMessage } from '../network/binaryMessage'
+import { decodeBinaryMessage, encodeBinaryMessage } from '../network/binaryMessage.ts'
 import { isInlayMediaType } from '../../../shared/inlayTypes.mjs'
 
 export interface InlayMetadata {

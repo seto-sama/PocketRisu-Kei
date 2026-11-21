@@ -5,7 +5,6 @@ const { executeRevenantLua } = require('./luaExecutor.cjs');
 const { executeRevenantOutputTriggers } = require('./triggerExecutor.cjs');
 const { resolveReplayAction } = require('./replayAction.cjs');
 
-require('sucrase/register/ts');
 const { runRevenantOutputTransform } = require(path.join(
     __dirname, '../../src/ts/process/revenant/postprocess/postprocess.ts',
 ));

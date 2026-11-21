@@ -1,5 +1,5 @@
 import { Buffer } from 'buffer'
-import { encodeBinaryMessage, decodeBinaryMessage } from '../network/binaryMessage'
+import { encodeBinaryMessage, decodeBinaryMessage } from '../network/binaryMessage.ts'
 
 export const MAX_ASSET_BATCH_BYTES = 100 * 1024 * 1024
 

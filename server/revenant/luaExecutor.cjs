@@ -9,7 +9,6 @@ const {
     resolveReplayAction,
 } = require('./replayAction.cjs');
 
-require('sucrase/register/ts');
 const { wrapRevenantLua } = require(path.join(
     __dirname, '../../src/ts/process/revenant/postprocess/luaWrapper.ts',
 ));

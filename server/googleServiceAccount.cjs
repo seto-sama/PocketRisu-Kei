@@ -2,7 +2,6 @@
 
 const nodeCrypto = require('crypto');
 const path = require('path');
-require('sucrase/register/ts');
 const { createServiceAccountTokenCache } = require(path.join(
     __dirname, '../src/ts/preset/adapter/googleServiceAccount/cache.ts',
 ));

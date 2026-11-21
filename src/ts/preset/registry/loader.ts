@@ -1,8 +1,8 @@
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from '../types'
-import developerProvider from './bundled/base-providers/developer.json'
-import developerCustomProvider from './bundled/base-providers/developer-custom.json'
-import echoProfile from './bundled/profiles/developer/echo.json'
-import customProfile from './bundled/profiles/developer/custom.json'
+import developerProvider from './bundled/base-providers/developer.json' with { type: 'json' }
+import developerCustomProvider from './bundled/base-providers/developer-custom.json' with { type: 'json' }
+import echoProfile from './bundled/profiles/developer/echo.json' with { type: 'json' }
+import customProfile from './bundled/profiles/developer/custom.json' with { type: 'json' }
 import { MODELS_DEV_REGISTRY_ID } from './modelsDev'
 
 let cachedRegistry: RegistryCache | undefined

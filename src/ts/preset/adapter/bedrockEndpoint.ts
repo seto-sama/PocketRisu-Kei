@@ -1,4 +1,4 @@
-import { ModelPresetAdapterError } from './error'
+import { ModelPresetAdapterError } from './error.ts'
 
 export const BEDROCK_REGION_KEY = 'bedrockRegion'
 export const BEDROCK_CUSTOM_PATH_REGION = 'bedrockRegion'

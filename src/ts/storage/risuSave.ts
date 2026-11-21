@@ -43,22 +43,23 @@ export type toSaveType = {
     pluginCustomStorage: boolean;
 }
 
-enum RisuSaveType {
-    CONFIG = 0,
-    ROOT = 1,
-    CHARACTER_WITH_CHAT = 2,
-    CHAT = 3,
-    BOTPRESET = 4,
-    MODULES = 5,
-    UNSUPPORTED_REMOTE = 6,
-    CHARACTER_WITHOUT_CHAT = 7,
-    ROOT_COMPONENT = 8,
-    PLUGINS = 9,
-    LOADOUTS = 10,
-    PLUGIN_STORAGE = 11,
+const RisuSaveType = {
+    CONFIG: 0,
+    ROOT: 1,
+    CHARACTER_WITH_CHAT: 2,
+    CHAT: 3,
+    BOTPRESET: 4,
+    MODULES: 5,
+    UNSUPPORTED_REMOTE: 6,
+    CHARACTER_WITHOUT_CHAT: 7,
+    ROOT_COMPONENT: 8,
+    PLUGINS: 9,
+    LOADOUTS: 10,
+    PLUGIN_STORAGE: 11,
     /** Reserved: upstream SaveKV namespace block, skipped by the server decoder */
-    UNSUPPORTED_KV = 12,
-}
+    UNSUPPORTED_KV: 12,
+} as const
+type RisuSaveType = typeof RisuSaveType[keyof typeof RisuSaveType]
 
 type EncodeBlockArg = {
     data:string

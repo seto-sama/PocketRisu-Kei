@@ -1,18 +1,18 @@
-import type { ModelPreset } from '../types'
+import type { ModelPreset } from '../types.ts'
 import {
     ModelPresetAdapterError,
     normalizeFetchError,
-} from './error'
+} from './error.ts'
 import {
     deriveAdapterHttpError,
     openPreparedChatStream,
     parseResponseJson,
     sendPreparedChatRequest,
-} from './httpTransport'
-import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents'
-import type { LLMRequestInit } from '../../network/transportTypes'
-import { prepareAdapterRequest } from './resolveCredential'
-import { parseSseStream } from './sse'
+} from './httpTransport.ts'
+import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents.ts'
+import type { LLMRequestInit } from '../../network/transportTypes.ts'
+import { prepareAdapterRequest } from './resolveCredential.ts'
+import { parseSseStream } from './sse.ts'
 import type {
     AdapterChatMessage,
     AdapterChatOptions,
@@ -25,9 +25,9 @@ import type {
     AdapterToolCall,
     AdapterToolDef,
     AdapterUsage,
-} from './types'
-import { resolveWireModelId } from './wireInvariants'
-import { isCustomPreset } from './customPreset'
+} from './types.ts'
+import { resolveWireModelId } from './wireInvariants.ts'
+import { isCustomPreset } from './customPreset.ts'
 
 // The Messages API requires max_tokens. Snapshots persisted before the base
 // provider supplied it keep `defaults: {}` until refreshed; `=== undefined`

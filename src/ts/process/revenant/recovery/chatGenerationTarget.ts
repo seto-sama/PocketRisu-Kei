@@ -4,9 +4,9 @@ import type {
     MessageGenerationInfo,
     MessagePresetInfo,
     MessageSwipeMetadata,
-} from '../../../storage/database.svelte'
-import type { RevenantRerollSnapshot } from '../types'
-import { setMessageContent } from '../../../storage/messageContent'
+} from '../../../storage/database.svelte.ts'
+import type { RevenantRerollSnapshot } from '../types.ts'
+import { setMessageContent } from '../../../storage/messageContent.ts'
 
 export interface GenerationMessageTargetOptions {
     messageChatId: string

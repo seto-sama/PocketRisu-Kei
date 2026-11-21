@@ -1,6 +1,6 @@
-import type { ModelPreset } from '../types'
-import type { RevenantProviderJobSpec } from '../../process/revenant/types'
-import { MODELS_DEV_REGISTRY_ID } from '../registry/modelsDev'
+import type { ModelPreset } from '../types.ts'
+import type { RevenantProviderJobSpec } from '../../process/revenant/types.ts'
+import { MODELS_DEV_REGISTRY_ID } from '../registry/modelsDev.ts'
 
 export function modelsDevUsageIdentity(
     preset: ModelPreset,

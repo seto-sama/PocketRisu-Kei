@@ -1,12 +1,12 @@
-import type { ModelPreset } from '../types'
-import { buildPreparedRequest } from './buildRequest'
-import { ModelPresetAdapterError } from './error'
+import type { ModelPreset } from '../types.ts'
+import { buildPreparedRequest } from './buildRequest.ts'
+import { ModelPresetAdapterError } from './error.ts'
 import {
     type ServiceAccountTokenCache,
-} from './googleServiceAccount/cache'
-import { parseServiceAccountJson } from './googleServiceAccount/serviceAccount'
-import type { AdapterCredential, AdapterPreparedRequest, AdapterRequestContext } from './types'
-import { resolvePresetAuth } from './customPreset'
+} from './googleServiceAccount/cache.ts'
+import { parseServiceAccountJson } from './googleServiceAccount/serviceAccount.ts'
+import type { AdapterCredential, AdapterPreparedRequest, AdapterRequestContext } from './types.ts'
+import { resolvePresetAuth } from './customPreset.ts'
 
 export interface ResolveCredentialInput {
     preset: ModelPreset

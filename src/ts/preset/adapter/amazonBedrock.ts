@@ -1,9 +1,9 @@
 import { AwsV4Signer } from 'aws4fetch'
-import type { ModelPreset } from '../types'
+import type { ModelPreset } from '../types.ts'
 import {
     BEDROCK_CUSTOM_PATH_REGION,
     buildBedrockConverseEndpointUrl,
-} from './bedrockEndpoint'
+} from './bedrockEndpoint.ts'
 import {
     ModelPresetAdapterError,
     extractErrorDetails,
@@ -11,11 +11,11 @@ import {
     normalizeFetchError,
     normalizeHttpStatus,
     parseRetryAfterMs,
-} from './error'
-import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents'
-import { parseResponseJson } from './httpTransport'
-import { prepareAdapterRequest } from './resolveCredential'
-import type { LLMRequestInit } from '../../network/transportTypes'
+} from './error.ts'
+import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents.ts'
+import { parseResponseJson } from './httpTransport.ts'
+import { prepareAdapterRequest } from './resolveCredential.ts'
+import type { LLMRequestInit } from '../../network/transportTypes.ts'
 import type {
     AdapterChatMessage,
     AdapterChatOptions,
@@ -29,7 +29,7 @@ import type {
     AdapterToolCall,
     AdapterToolDef,
     AdapterUsage,
-} from './types'
+} from './types.ts'
 
 interface BedrockIamCredential {
     kind: 'iam'

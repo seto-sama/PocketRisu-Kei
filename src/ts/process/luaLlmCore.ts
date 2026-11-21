@@ -1,4 +1,4 @@
-import type { ModelModeExtended } from './revenant/types'
+import type { ModelModeExtended } from './revenant/types.ts'
 
 export const LUA_AX_LLM_MODES = ['memory', 'otherAx', 'submodel', 'translate'] as const satisfies readonly ModelModeExtended[]
 export type LuaAxLlmMode = typeof LUA_AX_LLM_MODES[number]

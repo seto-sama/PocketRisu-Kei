@@ -1,39 +1,39 @@
-import type { AdapterKind, ModelPreset } from '../types'
+import type { AdapterKind, ModelPreset } from '../types.ts'
 import {
     decodeAmazonBedrockResponse,
     decodeAmazonBedrockStream,
     previewAmazonBedrockChatRequest,
     sendAmazonBedrockChatRequest,
     streamAmazonBedrockChatRequest,
-} from './amazonBedrock'
+} from './amazonBedrock.ts'
 import {
     decodeAnthropicResponse,
     decodeAnthropicStream,
     previewAnthropicChatRequest,
     sendAnthropicChatRequest,
     streamAnthropicChatRequest,
-} from './anthropicMessages'
+} from './anthropicMessages.ts'
 import {
     decodeGeminiResponse,
     decodeGeminiStream,
     previewGoogleChatRequest,
     sendGoogleChatRequest,
     streamGoogleChatRequest,
-} from './googleGemini'
+} from './googleGemini.ts'
 import {
     decodeChatCompletionResponse,
     decodeChatCompletionStream,
     previewChatRequest,
     sendChatRequest,
     streamChatRequest,
-} from './openaiCompatible'
+} from './openaiCompatible.ts'
 import {
     decodeResponsesResponse,
     decodeResponsesStream,
     previewResponsesRequest,
     sendResponsesRequest,
     streamResponsesRequest,
-} from './openaiResponses'
+} from './openaiResponses.ts'
 import type {
     AdapterChatOptions,
     AdapterChatResponse,
@@ -41,7 +41,7 @@ import type {
     AdapterCredential,
     AdapterPreparedRequest,
     AdapterResponseDecoder,
-} from './types'
+} from './types.ts'
 
 /**
  * Adapter kinds backed by this package's concrete HTTP wire implementations.

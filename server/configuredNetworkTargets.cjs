@@ -1,7 +1,6 @@
 'use strict';
 
 const path = require('path');
-require('sucrase/register/ts');
 
 const source = file => require(path.join(__dirname, '../src/ts', file));
 const { compileModelPreset } = source('preset/runtime/compilePreset.ts');

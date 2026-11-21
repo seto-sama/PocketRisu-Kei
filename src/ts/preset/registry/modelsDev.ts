@@ -5,13 +5,13 @@ import type {
     ModelProfile,
     RegistryCapability,
     RegistryCache,
-} from '../types'
-import recipeFile from './recipes/models-dev.json'
-import { CLOUDFLARE_GATEWAY_ID_HEADER } from '../adapter/cloudflareEndpoint'
+} from '../types.ts'
+import recipeFile from './recipes/models-dev.json' with { type: 'json' }
+import { CLOUDFLARE_GATEWAY_ID_HEADER } from '../adapter/cloudflareEndpoint.ts'
 import {
     buildProtocolProfile,
     type ProfileProtocol,
-} from '../profile/protocolDefinitions'
+} from '../profile/protocolDefinitions.ts'
 
 export const MODELS_DEV_REGISTRY_ID = 'models-dev'
 export const MODELS_DEV_API_URL = 'https://models.dev/api.json'

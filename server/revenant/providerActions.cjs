@@ -4,7 +4,6 @@ const path = require('path');
 const { createServerServiceAccountTokenCache } = require('../googleServiceAccount.cjs');
 const { randomUUID } = require('crypto');
 const { setTimeout: delay } = require('timers/promises');
-require('sucrase/register/ts');
 const source = file => require(path.join(__dirname, '../../src/ts', file));
 const { compileModelPreset } = source('preset/runtime/compilePreset.ts');
 const { buildEchoRequest } = source('preset/runtime/echo.ts');

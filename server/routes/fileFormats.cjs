@@ -1,6 +1,5 @@
 'use strict';
 
-require('sucrase/register/ts');
 const { decode, encode } = require('msgpackr');
 const { BINARY_MESSAGE_CONTENT_TYPE } = require('../../src/ts/network/binaryMessage.ts');
 const { binaryBodyParser } = require('../utils/binaryHttp.cjs');

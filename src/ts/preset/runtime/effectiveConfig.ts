@@ -3,7 +3,7 @@ import type {
     RegistryFieldSchema,
     RegistryFieldSemantic,
     RegistryMappingTarget,
-} from '../types'
+} from '../types.ts'
 
 /**
  * Uses the snapshot default for undefined values and choices removed from

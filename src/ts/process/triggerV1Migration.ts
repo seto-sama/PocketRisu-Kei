@@ -4,7 +4,7 @@ import type {
     triggerEffectV1,
     triggerEffectV2,
     triggerscript,
-} from './triggers'
+} from './triggers.ts'
 
 const legacyEffectTypes = new Set<triggerEffectV1['type']>([
     'setvar',

@@ -9,9 +9,11 @@ const ASSET_BYTES_PER_SAVE_SLOT = MAX_ASSET_SIZE_BYTES / MAX_CONCURRENT_ASSET_SA
 
 export class CharXWriter {
     private zip: zip.ZipWriter<unknown>;
+    private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter;
     #takenFilenames = new Set<string>();
 
-    constructor(private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
+    constructor(writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
+        this.writer = writer;
         const output = new WritableStream<Uint8Array>({
             write: data => this.writer.write(data),
             close: () => this.writer.close(),

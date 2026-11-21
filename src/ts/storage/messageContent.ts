@@ -1,4 +1,4 @@
-import type { Message } from './database.svelte'
+import type { Message } from './database.svelte.ts'
 
 export function findLastActiveResponseIndex(messages: readonly Partial<Message>[]): number {
     return messages.findLastIndex(message =>

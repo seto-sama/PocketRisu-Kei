@@ -5,9 +5,7 @@ const { recordGenerationProviderContext } = require('./providerContexts.cjs');
 const { waitForDrain } = require('./writableDrain.cjs');
 
 // The server decodes provider responses with the adapters' own decoders and
-// the options the adapter attached to the request. Sucrase is a production
-// dependency and only strips the TypeScript syntax.
-require('sucrase/register/ts');
+// the options the adapter attached to the request.
 
 const source = file => require(path.join(__dirname, '../../src/ts/preset/adapter', file));
 const {

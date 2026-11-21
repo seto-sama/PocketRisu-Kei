@@ -1,12 +1,12 @@
 import {
     BEDROCK_CUSTOM_PATH_REGION,
     BEDROCK_REGION_KEY,
-} from '../adapter/bedrockEndpoint'
+} from '../adapter/bedrockEndpoint.ts'
 import {
     CLOUDFLARE_ACCOUNT_ID_KEY,
     CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID,
-} from '../adapter/cloudflareEndpoint'
-import { OPENAI_API_MODE_KEY } from '../adapter/openaiApiMode'
+} from '../adapter/cloudflareEndpoint.ts'
+import { OPENAI_API_MODE_KEY } from '../adapter/openaiApiMode.ts'
 import type {
     AdapterKind,
     AuthKind,
@@ -14,7 +14,7 @@ import type {
     RegistryFieldSchema,
     RegistryUiField,
     RegistryUiSchema,
-} from '../types'
+} from '../types.ts'
 
 export type ProfileProtocol =
     | 'openai-chat'

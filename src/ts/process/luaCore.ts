@@ -1,7 +1,7 @@
-import type { Message } from '../storage/database.svelte'
-import { ensureMessageId } from '../storage/messageIdentity'
-import { setMessageContent } from '../storage/messageContent'
-import { applyScriptMessageDeletion } from './scriptMessageDeletion'
+import type { Message } from '../storage/database.svelte.ts'
+import { ensureMessageId } from '../storage/messageIdentity.ts'
+import { setMessageContent } from '../storage/messageContent.ts'
+import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type LuaCoreMessage = Partial<Message>
 

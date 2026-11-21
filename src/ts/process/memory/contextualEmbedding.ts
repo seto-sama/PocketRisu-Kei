@@ -29,7 +29,11 @@ const MAX_CHUNKS_PER_REQUEST = 16000;
 const MAX_INPUTS_PER_REQUEST = 1000;
 
 class VoyageContextProvider implements ContextualEmbeddingProvider {
-  constructor(readonly modelId: 'voyage-context-3' | 'voyage-context-4') {}
+  readonly modelId: 'voyage-context-3' | 'voyage-context-4';
+
+  constructor(modelId: 'voyage-context-3' | 'voyage-context-4') {
+    this.modelId = modelId;
+  }
 
   private getApiKey(): string {
     const db = getDatabase();

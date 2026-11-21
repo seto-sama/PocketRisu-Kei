@@ -4,8 +4,12 @@ import { AppendableBuffer, VirtualWriter, type LocalWriter } from './globalApi.s
 import { blobToUint8Array } from './util';
 
 class StreamChunkWriter{
-    constructor(private data:Uint8Array, private writer:LocalWriter|WritableStreamDefaultWriter<Uint8Array>|VirtualWriter){
+    private data:Uint8Array
+    private writer:LocalWriter|WritableStreamDefaultWriter<Uint8Array>|VirtualWriter
 
+    constructor(data:Uint8Array, writer:LocalWriter|WritableStreamDefaultWriter<Uint8Array>|VirtualWriter){
+        this.data = data
+        this.writer = writer
     }
     async pushData(data:Uint8Array){
         await this.writer.write(data)

@@ -1,7 +1,7 @@
-import type { Chat } from '../../../storage/database.svelte'
-import { applyRegexScripts } from '../../regexScriptCore'
-import { renderRevenantTemplate } from './headlessParser'
-import type { RevenantPostprocessRecipe } from '../types'
+import type { Chat } from '../../../storage/database.svelte.ts'
+import { applyRegexScripts } from '../../regexScriptCore.ts'
+import { renderRevenantTemplate } from './headlessParser.ts'
+import type { RevenantPostprocessRecipe } from '../types.ts'
 
 export interface RevenantOutputTransformResult {
     text: string

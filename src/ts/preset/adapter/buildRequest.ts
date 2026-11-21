@@ -1,32 +1,32 @@
-import type { ResolvedModelProfileSnapshot } from '../types'
+import type { ResolvedModelProfileSnapshot } from '../types.ts'
 import {
     getEffectiveMappedValue,
     getEffectivePresetValue,
-} from '../runtime/effectiveConfig'
+} from '../runtime/effectiveConfig.ts'
 import {
     applyAdditionalParameters,
     parseAdditionalParametersText,
-} from '../runtime/additionalParameters'
-import { appendQuery, applyAuth } from './auth'
+} from '../runtime/additionalParameters.ts'
+import { appendQuery, applyAuth } from './auth.ts'
 import {
     buildCloudflareAiEndpointUrl,
     CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID,
-} from './cloudflareEndpoint'
+} from './cloudflareEndpoint.ts'
 import {
     BEDROCK_CUSTOM_PATH_REGION,
     buildBedrockConverseEndpointUrl,
     buildBedrockMantleEndpointUrl,
-} from './bedrockEndpoint'
-import { ModelPresetAdapterError } from './error'
-import type { AdapterPreparedRequest, AdapterRequestContext } from './types'
-import { applyCustomRequestValues, resolvePresetAuth } from './customPreset'
+} from './bedrockEndpoint.ts'
+import { ModelPresetAdapterError } from './error.ts'
+import type { AdapterPreparedRequest, AdapterRequestContext } from './types.ts'
+import { applyCustomRequestValues, resolvePresetAuth } from './customPreset.ts'
 import {
     buildVertexGeminiEndpointUrl,
     buildVertexOpenAIEndpointUrl,
     resolveVertexProject,
     VERTEX_CUSTOM_PATH_LOCATION,
     type VertexEndpointInput,
-} from './vertexEndpoint'
+} from './vertexEndpoint.ts'
 
 const VERTEX_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Request-Type'
 const VERTEX_SHARED_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Shared-Request-Type'

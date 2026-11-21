@@ -103,7 +103,8 @@ vi.mock('./rpack/rpack_js', () => ({
 vi.mock('./process/processzip', () => ({
     CharXImporter: class {},
     CharXWriter: class {
-        constructor(private writer: { write(data: Uint8Array): void }) {}
+        writer: { write(data: Uint8Array): void }
+        constructor(writer: { write(data: Uint8Array): void }) { this.writer = writer }
         async init() {}
         async write(_key: string, _data: Uint8Array | string) {}
         async writeJpeg() {}
@@ -114,7 +115,8 @@ vi.mock('./process/processzip', () => ({
 vi.mock('./pngChunk', () => ({
     PngChunk: {
         streamWriter: class {
-            constructor(private _image: Uint8Array, private writer: { write(data: Uint8Array): void }) {}
+            writer: { write(data: Uint8Array): void }
+            constructor(_image: Uint8Array, writer: { write(data: Uint8Array): void }) { this.writer = writer }
             async init() {}
             async write(_key: string, _data: Uint8Array | string) { this.writer.write(new Uint8Array([1])) }
             async end() {}

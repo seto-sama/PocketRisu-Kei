@@ -3,13 +3,13 @@ import {
     type TriggerV2CoreAdapter,
     type TriggerV2Effect,
     type TriggerV2MutationPatch,
-} from '../../triggerV2Core'
+} from '../../triggerV2Core.ts'
 import {
     buildTriggerAction,
     canExecuteTriggerAction,
     normalizeTriggerActionResult,
     type TriggerTypedAction,
-} from '../../triggerActionCore'
+} from '../../triggerActionCore.ts'
 
 export type RevenantTriggerEffectContext = {
     effectIndex: number

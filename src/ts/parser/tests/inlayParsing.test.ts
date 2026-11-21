@@ -71,7 +71,8 @@ describe('inlay parsing', () => {
         })
         stubLoadingImage()
         vi.stubGlobal('IntersectionObserver', class {
-            constructor(private callback: IntersectionObserverCallback) {}
+            callback: IntersectionObserverCallback
+            constructor(callback: IntersectionObserverCallback) { this.callback = callback }
             observe(target: Element) {
                 queueMicrotask(() => this.callback([
                     { target, isIntersecting: true } as IntersectionObserverEntry,

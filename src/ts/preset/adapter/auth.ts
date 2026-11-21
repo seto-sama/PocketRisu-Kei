@@ -1,6 +1,6 @@
-import type { RegistryAuth } from '../types'
-import { ModelPresetAdapterError } from './error'
-import type { AdapterCredential, AdapterPreparedRequest } from './types'
+import type { RegistryAuth } from '../types.ts'
+import { ModelPresetAdapterError } from './error.ts'
+import type { AdapterCredential, AdapterPreparedRequest } from './types.ts'
 
 export function applyAuth(
     prepared: AdapterPreparedRequest,
