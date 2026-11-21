@@ -29,12 +29,7 @@ function metadataFromMessage(message: Message): MessageSwipeMetadata {
     }
 }
 
-/**
- * Builds the diagnostic metadata array that runs alongside a message's
- * regenerated response strings. In the legacy swipe format, message-level
- * diagnostics belong to the most recently generated (last) swipe; changing
- * swipeId only changed the displayed text.
- */
+/** Legacy message-level diagnostics belong to the last swipe, regardless of the selected swipe. */
 export function buildRerollSwipeMetadata(
     message: Message,
     next: MessageSwipeMetadata,
@@ -63,18 +58,13 @@ export function getActiveSwipeMetadata(message: Message): MessageSwipeMetadata |
     return message.swipeMetadata[index]
 }
 
-/**
- * Updates a generated message without losing reroll swipe state. Reroll
- * placeholders keep the in-progress branch in their selected swipe, so every
- * streamed/non-streamed content update must update both views atomically.
- */
+/** Reroll placeholders keep the in-progress branch in the selected swipe, so update both views atomically. */
 export function setGenerationMessageContent(message: Message, content: string): void {
     delete message.isRecovering
     delete message.recoveryDisplayData
     setMessageContent(message, content)
 }
 
-/** Install the generation-owned placeholder before prompt/provider work starts. */
 export function beginGenerationMessageProjection(
     chat: Chat,
     options: GenerationMessageTargetOptions,
@@ -84,28 +74,9 @@ export function beginGenerationMessageProjection(
     return target
 }
 
-/** Keeps completed diagnostics identical on the message and selected swipe. */
-export function setGenerationMessageInfo(
-    message: Message,
-    generationInfo: MessageGenerationInfo,
-    promptInfo?: MessagePresetInfo,
-): void {
-    message.generationInfo = generationInfo
-    if(promptInfo !== undefined) message.promptInfo = promptInfo
-    const metadata = getActiveSwipeMetadata(message)
-    if(metadata){
-        metadata.generationInfo = structuredClone(generationInfo)
-        if(promptInfo !== undefined) metadata.promptInfo = structuredClone(promptInfo)
-    }
-}
-
 /**
- * Finds the transient assistant message by its stable id. A remote chat refresh
- * can replace the entire message array while generation is in progress, so a
- * numeric index captured before an await/stream read is never safe to reuse.
- *
- * When the refresh came from a device that had not seen the placeholder yet,
- * rebuild the same transient shape instead of dropping streamed output.
+ * Remote refreshes can replace the message array or omit the placeholder, so
+ * resolve by id and rebuild it to preserve streamed output.
  */
 export function ensureGenerationMessageTarget(
     chat: Chat,

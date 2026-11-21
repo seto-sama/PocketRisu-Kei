@@ -50,7 +50,7 @@
     import { changeChatTo, foldChatToMessage, getFileSrc, createPersistedChatCopy, requestImmediateSave } from "src/ts/globalApi.svelte"
     import { DEFAULT_TEXT_SCREEN_COLOR } from "src/ts/gui/textOutline"
     import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
-    import { parseChatDisplayMessage, risuChatParser } from "src/ts/process/scripts"
+    import { parseChatDisplayMessage, previewOutputScripts, risuChatParser } from "src/ts/process/scripts"
     import { runTrigger } from 'src/ts/process/triggers'
     import { commitTriggerChat } from 'src/ts/process/triggerOrigin'
     import { sayTTS } from "src/ts/process/tts"
@@ -58,7 +58,7 @@
     import { mdViewport } from 'src/ts/gui/breakpoints'
 
     import { getUserIcon, getUserName, sleep } from "src/ts/util"
-    import { onMount, tick } from "svelte"
+    import { onMount, tick, untrack } from "svelte"
     import type { Attachment } from "svelte/attachments"
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../lang"
@@ -123,7 +123,6 @@
     let activeTranslationTasks = 0
     let cancelTranslationRequest: (() => void) | null = $state(null)
     let autoTranslationSuppressed = $state(false)
-    // Set while a button/form trigger runs: an active translation stays only if cached.
     let translationCacheOnly = $state(false)
     let messageEditTextAreaStyle = $derived(`font-size:${0.875 * (DBState.db.zoomsize / 100)}rem;line-height:${(DBState.db.lineHeight ?? 1.25) * (DBState.db.zoomsize / 100)}rem`)
     const translationDisabledClasses = 'disabled:opacity-50 disabled:cursor-not-allowed'
@@ -732,10 +731,23 @@
         }
     }
 
+    let outputPreviewRun = 0
     $effect.pre(() => {
         // Script-driven display reloads can change the result without changing `message`.
         void renderRevision.display
-        displaya(message)
+        const run = ++outputPreviewRun
+        if (!isStreamingDisplay) {
+            displaya(message)
+            return
+        }
+        // The server runs editoutput on the raw text before display CBS; mirror that order.
+        const source = message
+        untrack(() => previewOutputScripts(character, source, idx, getCbsCondition()))
+            .catch(error => {
+                console.error(error)
+                return source
+            })
+            .then(preview => { if (run === outputPreviewRun) displaya(preview) })
     });
 
     onMount(() => subscribeTranslationResume((taskKeys) => {
@@ -818,8 +830,7 @@
         }
     }
 
-    // Like the editor's keep-link option, for a trigger that only added or
-    // removed translate="no" elements (e.g. deleting an image slot).
+    // These edits leave translatable text unchanged, so reuse the existing translation cache.
     async function keepTranslationLinkAcrossUntranslatableEdit(sourceKey: string) {
         const targetKey = await getTranslationCacheKey()
         if (
@@ -1122,7 +1133,6 @@
                 {firstMessage}
                 {idx}
                 {msgDisplay}
-                {name}
                 {bodyRoot}
                 {translationRevision}
                 {isStreamingDisplay}

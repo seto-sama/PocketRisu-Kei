@@ -19,7 +19,6 @@
         firstMessage?: boolean
         idx?: number
         msgDisplay?: string
-        name?: string
         role: string|null
         translated: boolean
         retranslate: boolean
@@ -83,7 +82,6 @@
         firstMessage: boolean
         key: string
     } | null = null
-    // The persistent streaming DOM reads this flag to choose its loading branch.
     let lastParsedTranslated = $state(false)
     let completedRender: {
         data: string
@@ -185,10 +183,6 @@
         tries?:number,
         requestContext?: MarkParsingRequest,
     ): Promise<string> => {
-        // Track translation state and revision as render dependencies.
-        translated;
-        retranslate;
-        translationRevision;
         const requestTranslated = requestContext?.translated ?? translated
         const requestRetranslate = requestContext?.retranslate ?? retranslate
         const requestTranslationRevision = requestContext?.translationRevision ?? translationRevision
@@ -365,7 +359,7 @@
                     const lastTranslated = requestTranslated
 
                     if (lastTranslated !== translateText) {
-                        // Render the discovered state now; publish it only after its HTML is ready.
+                        // Publishing translation state before its HTML is ready would trigger another parse.
                         translatedStateUpdate = translateText
                     }
                 } catch (error) {

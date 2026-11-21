@@ -53,6 +53,22 @@ describe('revenant terminal postprocess pipeline', () => {
         expect(input.chat.message).toHaveLength(1)
     })
 
+    it('hands Lua output to page plugin handlers before regex', async () => {
+        const input = { ...recipe(), pluginEditOutput: true }
+        const run = (responses?: Record<string, unknown>) => runRevenantOutputStage({
+            text: 'answer', recipe: input, job: {}, responses,
+            transformOutput: pipelinePkg.runRevenantOutputTransform,
+        })
+
+        const waiting = await run()
+        expect(waiting).toMatchObject({
+            status: 'waiting_client',
+            action: { kind: 'plugin.edit-output', payload: { text: 'answer-edited' } },
+        })
+        const resumed = await run({ [waiting.action.actionId]: 'plugin-edited' })
+        expect(resumed).toMatchObject({ status: 'completed', text: 'plugin-final' })
+    })
+
     it('runs output Lua and output triggers after the transformed message exists', async () => {
         const output = await runRevenantOutputStage({
             text: 'answer', recipe: recipe(), job: {},

@@ -167,6 +167,8 @@ export interface RevenantPostprocessRecipe {
     modules: unknown[]
     moduleRegexScripts: customscript[]
     moduleTriggers: triggerscript[]
+    /** Plugin edit handlers exist only in the browser, so the server must delegate them. */
+    pluginEditOutput?: boolean
 }
 
 export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRecipe, 'chat' | 'character'> {
@@ -250,28 +252,21 @@ export function isRevenantJobActive(status: string): boolean {
     return status === 'queued' || status === 'generating'
 }
 
-/** Provider work persisted with a durable generation job. */
 export interface RevenantProviderJobSpec {
     chatId: string
     jobType: ModelModeExtended
-    /** Concrete backend that executes the request (`echo` runs in-process). */
     adapterKind?: string
-    /**
-     * Decoder for server projection when the caller reads the raw provider
-     * response itself (plugin providers).
-     */
+    /** Plugin callers consume raw responses themselves, so server projection needs a decoder. */
     responseDecoder?: AdapterResponseDecoder
     characterId?: string
     roomId?: string
     operationContext?: RevenantOperationContext
     dispatchPolicy?: RevenantDispatchPolicy
-    /** Canonical models.dev identity used by usage-cost accounting. */
     usageProviderId?: string
     usageModelId?: string
     usageServiceTier?: 'batch'
 }
 
-/** Logical workflow execution that owns one or more provider jobs. */
 export interface RevenantWorkflowExecutionRef {
     workflowId: string
     stepKey: string
@@ -290,7 +285,6 @@ export interface RevenantGenerationLifecycle {
     onJobCreated?: RevenantJobCreatedHandler
     onJobRegistrationUnavailable?: (error?: unknown) => void
     onProviderStarted?: (startedAt: number) => void
-    /** Terminal provider-job state reported by the durable server journal. */
     onTerminal?: (terminal: RevenantGenerationTerminal) => void
 }
 
@@ -300,7 +294,6 @@ export interface RevenantGenerationTerminal {
     finishReason?: string
 }
 
-/** Explicit boundary between durable work, workflow execution, and observation. */
 export interface RevenantGenerationRequest {
     job: RevenantProviderJobSpec
     workflow?: RevenantWorkflowExecutionRef

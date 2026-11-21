@@ -40,6 +40,9 @@ async function createStoreMocks() {
     }
 }
 
+const scriptMocks = vi.hoisted(() => ({
+    previewOutputScripts: vi.fn(async (_char: unknown, value: string) => value),
+}))
 const parserMocks = vi.hoisted(() => ({
     ParseMarkdown: vi.fn(async (value: string) => value),
     imagePreloadingEnabled: false,
@@ -90,6 +93,7 @@ vi.mock('src/ts/process/scriptings', () => ({ runLuaInteractionTrigger: interact
 vi.mock('src/ts/process/scripts', () => ({
     risuChatParser: (value: string) => value,
     parseChatDisplayMessage: (value: string) => value,
+    previewOutputScripts: scriptMocks.previewOutputScripts,
 }))
 vi.mock('src/ts/process/triggers', () => ({ runTrigger: interactionMocks.runTrigger }))
 vi.mock('src/ts/process/tts', () => ({ sayTTS: vi.fn() }))
@@ -188,6 +192,7 @@ beforeEach(() => {
     storeMocks.displayRevision.set(0)
     parserMocks.imagePreloadingEnabled = false
     parserMocks.ParseMarkdown.mockImplementation(async (value: string) => value)
+    scriptMocks.previewOutputScripts.mockImplementation(async (_char: unknown, value: string) => value)
     parserMocks.preloadInlayAssets.mockResolvedValue()
     parserMocks.preloadRenderedChatImages.mockResolvedValue()
     parserMocks.prepareMarkdownSource.mockImplementation(async (value: string) => value)
@@ -1212,7 +1217,6 @@ describe('Chat editing', () => {
         let complete!: (result: { chat: typeof chat, chatSaved: boolean }) => void
         interactionMocks.runLuaInteractionTrigger.mockImplementationOnce(() => new Promise(resolve => {
             complete = resolve
-            // An intermediate render while the trigger is still running.
             storeMocks.displayRevision.set(1)
         }))
 
@@ -1378,5 +1382,33 @@ describe('Chat editing', () => {
         expect(target.textContent).toContain('Stable paragraph.')
         expect(target.textContent).toContain('Finished tail')
         expect(target.querySelector('img[alt="Streaming asset"]')).not.toBeNull()
+    })
+
+    it('shows the editoutput preview while streaming and drops one that resolves after completion', async () => {
+        DBState.db.useStreaming = true
+        const previews: Array<(value: string) => void> = []
+        scriptMocks.previewOutputScripts.mockImplementation(() =>
+            new Promise<string>(resolve => { previews.push(resolve) }))
+        const streaming: Message = { role: 'char', data: 'raw <secret>', chatId: 'stream-1' }
+        setMessages([streaming])
+        const { target, update } = mountChats([streaming], {
+            roomIsStreaming: true,
+            roomIsResponding: true,
+        })
+        await vi.waitFor(() => expect(previews).toHaveLength(1))
+        previews[0]('previewed')
+        await waitForText(target, 'previewed', 'secret')
+
+        update({ messages: [{ ...streaming, data: 'raw <secret> more' }] })
+        await vi.waitFor(() => expect(previews).toHaveLength(2))
+        update({
+            messages: [{ ...streaming, data: 'canonical' }],
+            roomIsStreaming: false,
+            roomIsResponding: false,
+        })
+        await waitForText(target, 'canonical')
+        previews[1]('stale preview')
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(target.textContent).not.toContain('stale preview')
     })
 })

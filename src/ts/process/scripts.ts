@@ -7,7 +7,7 @@ import { type character, type customscript, getDatabase, getCurrentCharacter, ge
 import { downloadFile } from "../globalApi.svelte";
 import { alertError, notifySuccess } from "../alert";
 import { language } from "src/lang";
-import { selectSingleImportFile } from "../util";
+import { findCharacterbyId, selectSingleImportFile } from "../util";
 import { type CbsConditions, risuChatParser as risuChatParserOrg, type simpleCharacterArgument } from "../parser/parser.svelte";
 import { getModuleRegexScripts, getModuleTriggers } from "./modules";
 import { hasLuaEditListener, runLuaEditTrigger } from "./scriptings";
@@ -86,7 +86,6 @@ export function resetScriptCache(){
 }
 
 export async function processScriptFull(char:character|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){
-    const db = getDatabase()
     if (mode !== 'editprocess' && hasLuaEditListener(char, mode)) {
         data = await runLuaEditTrigger(char, mode, data, { index:chatID })
     }
@@ -113,17 +112,10 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
         }
     }
 
-    if(pluginRuntime[mode].size > 0){
-        for(const plugin of pluginRuntime[mode]){
-            const res = await plugin(data)
-            if(res !== null && res !== undefined){
-                data = res
-            }
-        }
-    }
+    data = await runPluginEditHandlers(mode, data)
 
     data = risuChatParser(data, { chatID: chatID, cbsConditions })
-    const scripts = (db.presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
+    const scripts = regexScriptsFor(char)
     const hash = generateScriptCacheKey(scripts, data, mode, chatID, cbsConditions)
     const cached = getScriptCache(hash)
     if(cached){
@@ -137,10 +129,7 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
     data = applyRegexScripts(data, scripts, mode, {
         chatID,
         parse: text => risuChatParser(text, { chatID: chatID, cbsConditions }),
-        getTarget: () => {
-            const selchar = db.characters[get(selectedCharID)]
-            return selchar ? { chat: selchar.chats[getChatPage(selchar)], character: selchar } : undefined
-        },
+        getTarget: selectedScriptTarget,
         onError: error => console.error(error),
     })
     cacheScript(hash, data)
@@ -148,11 +137,62 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
     return {data}
 }
 
+export async function runPluginEditHandlers(mode:ScriptMode, data:string){
+    for(const plugin of pluginRuntime[mode]){
+        const res = await plugin(data)
+        if(res !== null && res !== undefined){
+            data = res
+        }
+    }
+    return data
+}
+
+function regexScriptsFor(char:character|simpleCharacterArgument){
+    return (getDatabase().presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
+}
+
+function selectedScriptTarget(){
+    const selchar = getDatabase().characters[get(selectedCharID)]
+    return selchar ? { chat: selchar.chats[getChatPage(selchar)], character: selchar } : undefined
+}
+
+/**
+ * Lua listeners and @@inject write server-owned chat state, so the preview
+ * skips Lua and runs inject on a throwaway copy.
+ */
+export async function previewOutputScripts(charArg:character|simpleCharacterArgument|string|null, data:string, chatID:number, cbsConditions:CbsConditions = {}){
+    const char = typeof charArg === 'string' ? findCharacterbyId(charArg) : charArg
+    if(!char) return data
+    data = await runPluginEditHandlers('editoutput', data)
+    const parse = (text:string) => risuChatParser(text, { chatID, cbsConditions })
+    data = parse(data)
+    const scripts = regexScriptsFor(char)
+    if(scripts.length === 0) return data
+    return applyRegexScripts(data, scripts, 'editoutput', {
+        chatID,
+        parse,
+        getTarget: () => {
+            const target = selectedScriptTarget()
+            return target && {
+                character: target.character,
+                chat: {
+                    ...target.chat,
+                    message: target.chat.message.map(message => ({
+                        ...message,
+                        swipes: message.swipes && [...message.swipes],
+                    })),
+                },
+            }
+        },
+        onError: error => console.error(error),
+    })
+}
+
 
 export const risuChatParser = risuChatParserOrg
 
-// A chat bubble's display text. Raw-text LLM translation keys on it, so the
-// HypaV3 views rebuild it with the same arguments to share that cache.
+// Raw-text LLM translation keys its cache on this result, so the HypaV3 views
+// must call it with the same arguments.
 export function parseChatDisplayMessage(data: string, arg: {
     name: string
     chatID: number

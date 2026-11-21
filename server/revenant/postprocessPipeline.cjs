@@ -3,6 +3,7 @@
 const path = require('path');
 const { executeRevenantLua } = require('./luaExecutor.cjs');
 const { executeRevenantOutputTriggers } = require('./triggerExecutor.cjs');
+const { resolveReplayAction } = require('./replayAction.cjs');
 
 require('sucrase/register/ts');
 const { runRevenantOutputTransform } = require(path.join(
@@ -138,6 +139,18 @@ async function runRevenantOutputStage(options) {
         catch (error) {
             errors.push(error instanceof Error ? error.message : String(error));
         }
+    }
+
+    // Plugin edit handlers live only in the browser; same slot as processScriptFull.
+    if (recipe.pluginEditOutput) {
+        const plugin = resolveReplayAction(responses, 'edit-output.plugin', 'plugin.edit-output', { text });
+        if (!plugin.available) {
+            return {
+                status: 'waiting_client', action: plugin.action, foregroundEffects, errors,
+                ...(Object.keys(mutations).length > 0 ? { mutations } : {}),
+            };
+        }
+        if (typeof plugin.value === 'string') text = plugin.value;
     }
 
     const transformed = await options.transformOutput(text, recipe, chat);

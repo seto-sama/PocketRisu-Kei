@@ -13,6 +13,7 @@ import { language } from '../../../../lang'
 import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.svelte'
 import { asBuffer, getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
+import { runPluginEditHandlers } from '../../scripts'
 import { getInlayAsset, writeInlayImage } from '../../files/inlays'
 import { requestModelPresetData } from '../../request/request'
 import { collectStreamingText } from '../../request/shared'
@@ -268,6 +269,14 @@ async function executeClientAction(
             const response = await fetchNative(url, { method: 'GET' })
             return JSON.stringify({ status: response.status, data: await response.text() })
         }
+        case 'plugin.edit-output': {
+            const text = String(payload.text ?? '')
+            // A rejected action is never resolved, which would park the workflow in waiting_client.
+            return runPluginEditHandlers('editoutput', text).catch(error => {
+                console.error(error)
+                return text
+            })
+        }
         case 'asset.character-image': return assetToInlay(character.image)
         case 'asset.persona-image': return assetToInlay(getUserIcon())
         case 'utility.tokenize': return await tokenize(String(payload.text ?? ''))
@@ -312,6 +321,7 @@ function canExecuteClientAction(action: RevenantClientAction): boolean {
         || action.kind === 'network.request'
         || action.kind.startsWith('utility.')
         || action.kind.startsWith('asset.')
+        || action.kind === 'plugin.edit-output'
 }
 
 export async function serviceRevenantClientActions(
