@@ -12,7 +12,6 @@ import type { simpleCharacterArgument } from './types'
 
 const assetRegex = /{{(raw|path|img|image|video|audio|bgm|bg|emotion|asset|video-img|source)::(.+?)}}/gms
 
-// Same-name assets are random variants of one another, but only within one media kind.
 function assetKind(ext: string | undefined) {
     const normalized = ext?.toLowerCase()
     return imageAssetExtensions.includes(normalized) ? 'image' : normalized
@@ -73,7 +72,6 @@ function ensureAssetsCache(char: simpleCharacterArgument|character): AssetPaths 
     return assetsCache!
 }
 
-// src holds an asset name, not a URL; an optional closing tag is swallowed too.
 const assetPromptTagRegex = /<assets\s+src\s*=\s*["']([^"']*)["'][^>]*>(?:\s*<\/assets>)?/gi
 // Marks a resolved asset-prompt tag inside {{img::}} so it keeps the asset style.
 const assetPromptMarker = '\uE9b5'
@@ -94,7 +92,6 @@ function assetPromptKeys(char: simpleCharacterArgument|character) {
     return names
 }
 
-// Unlike {{img::}}, an unknown asset-prompt name draws nothing instead of a missing-image notice.
 export function resolveAssetPromptTags(data: string, char: simpleCharacterArgument|character) {
     if(!/<assets\s/i.test(data)){
         return data
@@ -111,6 +108,44 @@ export async function resolveBareAssetSrc(name: string, char: simpleCharacterArg
     const key = assetPromptKeys(char).get(normalizeAssetPromptName(name))
     const match = key ? assetPaths[key] : getClosestMatch(char, name.toLocaleLowerCase(), assetPaths)
     return match ? getFileSrcCached(match.srcPaths[0]) : null
+}
+
+const bareAssetImageSelector = 'img:not([src^="data:"]):not([src^="http:"]):not([src^="https:"]):not([src^="blob:"]):not([src^="file:"]):not([src^="/"]):not([noimage]):not([data-asset-lookup])'
+
+// Bare asset names in <img src> come from older asset prompts and bot HTML.
+export async function resolveBareAssetImages(
+    root: ParentNode,
+    onMissing?: (img: HTMLImageElement) => void,
+): Promise<boolean> {
+    const imgs = root.querySelectorAll<HTMLImageElement>(bareAssetImageSelector)
+    if(imgs.length === 0){
+        return false
+    }
+    const currentCharacter = getCurrentCharacter()
+    const dynamic = currentCharacter.prebuiltAssetStyle === 'dynamic'
+    await Promise.all(Array.from(imgs, async (img) => {
+        const name = img.getAttribute('src') ?? ''
+        img.setAttribute('data-asset-lookup', '')
+        const src = name.length <= 200 && !name.includes(':')
+            ? await resolveBareAssetSrc(name, currentCharacter)
+            : null
+        img.removeAttribute('data-asset-lookup')
+        if(img.getAttribute('src') !== name){
+            return
+        }
+        if(!src){
+            img.setAttribute('noimage', 'true')
+            onMissing?.(img)
+            return
+        }
+        // Sanitizer-stable classes, since pre-mount resolution runs before trimMarkdown.
+        if(img.classList.length === 0){
+            img.classList.add('x-risu-asset-prompt-image')
+            if(dynamic) img.classList.add('x-risu-asset-prompt-image-dynamic')
+        }
+        img.src = src
+    }))
+    return true
 }
 
 const imageCBS = ['img', 'image', 'emotion', 'asset', 'bg', 'raw', 'path', 'source']
@@ -171,7 +206,6 @@ export async function parseAdditionalAssets(data:string, char:simpleCharacterArg
             match = getClosestMatch(char, name, assetPaths)
 
             if(!match){
-                // Only chat messages show what went missing; elsewhere the asset stays silent.
                 if(mode === 'normal' && (type === 'img' || type === 'image' || type === 'emotion')){
                     return assetNotice('missingImage', displayName)
                 }

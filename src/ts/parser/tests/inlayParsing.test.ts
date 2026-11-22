@@ -35,15 +35,14 @@ vi.mock(import('../../process/files/inlays'), () => ({
 import { parseInlayAssets, preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from '../inlayRender'
 import { preloadRenderedChatImages } from '../chatImagePreload'
 
-// An Image that records its source and loads on the next microtask.
-function stubLoadingImage() {
+function stubLoadingImage(failedUrls: readonly string[] = []) {
     const requestedUrls: string[] = []
     vi.stubGlobal('Image', class {
         onload: (() => void) | null = null
         onerror: (() => void) | null = null
         set src(value: string) {
             requestedUrls.push(value)
-            queueMicrotask(() => this.onload?.())
+            queueMicrotask(() => failedUrls.includes(value) ? this.onerror?.() : this.onload?.())
         }
         removeAttribute() {}
     })
@@ -225,9 +224,36 @@ describe('inlay parsing', () => {
         root.querySelector('img')?.dispatchEvent(new Event('error'))
 
         await vi.waitFor(() => {
-            expect(root.querySelector('[data-missing-inlay-id="missing-cached-inlay"]')).not.toBeNull()
+            expect(root.querySelector('[data-risu-image-notice="missingInlay"]')).not.toBeNull()
         })
         cleanup()
+    })
+
+    it('renders an inlay that failed to preload as its fallback before mounting', async () => {
+        stubLoadingImage(['/test-inlay/preload-missing', '/test-inlay/preload-video'])
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response('', {
+            headers: { 'content-type': url.endsWith('video') ? 'video/webm' : 'text/plain' },
+            status: url.endsWith('video') ? 200 : 404,
+        })))
+        const source = '{{inlayed::preload-missing}}{{inlayed::preload-video}}'
+        await preloadInlayAssets(source)
+
+        const root = document.createElement('div')
+        root.innerHTML = parseInlayAssets(source)
+        expect(root.querySelector('img')).toBeNull()
+        expect(root.querySelector('[data-risu-image-notice="missingInlay"]')).not.toBeNull()
+        expect(root.querySelector('video source')?.getAttribute('src')).toBe('/test-inlay/preload-video')
+    })
+
+    it('replaces rendered images that failed to preload before mounting', async () => {
+        stubLoadingImage(['broken.webp'])
+
+        const html = await preloadRenderedChatImages('<p><img src="broken.webp"><img src="ok.webp"></p>')
+
+        const root = document.createElement('div')
+        root.innerHTML = html
+        expect(root.querySelector('[data-risu-image-notice="missingImage"]')).not.toBeNull()
+        expect(Array.from(root.querySelectorAll('img'), img => img.getAttribute('src'))).toEqual(['ok.webp'])
     })
 
     it.each([

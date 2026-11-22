@@ -44,12 +44,6 @@ export function createImageNotice(kind: ImageNoticeKind, detail = ''): HTMLEleme
     return template.content.firstElementChild as HTMLElement
 }
 
-export function createMissingInlayPlaceholder(id: string): HTMLElement {
-    const notice = createImageNotice('missingInlay', id)
-    notice.setAttribute('data-missing-inlay-id', id)
-    return notice
-}
-
 export function replaceBrokenChatImage(img: HTMLImageElement) {
     if (img.hasAttribute('data-risu-hidden-image') || img.closest(`[${INLAY_VIEWER_ID_ATTRIBUTE}]`)) return
     const src = img.getAttribute('src') ?? ''

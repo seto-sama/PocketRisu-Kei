@@ -7,16 +7,41 @@ import {
 } from '../chatViewportObserver'
 import { DBState } from '../stores.svelte'
 import { clearRetainedImagePreloads, isChatImagePreloadingEnabled, preloadImageUrl, retainImageUrl } from './chatImagePreload'
-import { createImageNotice, createMissingInlayPlaceholder, imageNoticeHtml } from './imageNotice'
+import { imageNoticeHtml } from './imageNotice'
 import { escapeHtml } from '../util/html'
 
 type CachedInlayAsset = {
     url: string
-    type: InlayAsset['type']
+    type: InlayAsset['type'] | 'missing'
     dimensions?: { width: number; height: number }
 }
 
+const INLAY_MEDIA_MIME_TYPES = { video: 'video/mp4', audio: 'audio/mpeg' } as const
+
 const blobUrlCache = new Map<string, CachedInlayAsset>()
+
+function inlayContentHtml(id: string, cached: CachedInlayAsset, hideImages: boolean): string {
+    const { url, type } = cached
+    if (hideImages && (type === 'image' || type === 'missing')) return imageNoticeHtml('hidden')
+    switch (type) {
+        case 'missing':
+            return imageNoticeHtml('missingInlay', id)
+        case 'image': {
+            const dimensions = cached.dimensions
+            const sizeAttributes = dimensions ? ` width="${dimensions.width}" height="${dimensions.height}"` : ''
+            return `<img src="${url}"${sizeAttributes} role="button" tabindex="0"/>`
+        }
+        case 'video':
+        case 'audio':
+            return `<${type} controls><source src="${url}" type="${INLAY_MEDIA_MIME_TYPES[type]}"></${type}>`
+    }
+}
+
+function createInlayContent(id: string, cached: CachedInlayAsset): DocumentFragment {
+    const template = document.createElement('template')
+    template.innerHTML = inlayContentHtml(id, cached, DBState.db.hideAllImages)
+    return template.content
+}
 
 // Before a closing tag, a blank line would split the parent into a stray paragraph.
 const closingTagAhead = /[ \t]*<\//y
@@ -34,37 +59,12 @@ export function parseInlayAssets(data:string, hideImages = !!DBState.db?.hideAll
             return `${prefix}<div ${INLAY_ID_ATTRIBUTE}="${escapedId}" class="risu-inlay-placeholder"></div>${postfix}`
         }
 
-        const url = cached.url
-        switch(cached.type){
-            case 'image': {
-                if(hideImages){
-                    return `${prefix}${imageNoticeHtml('hidden')}${postfix}`
-                }
-                const dimensions = cached.dimensions
-                const sizeAttributes = dimensions ? ` width="${dimensions.width}" height="${dimensions.height}"` : ''
-                return `${prefix}<img src="${url}"${sizeAttributes} role="button" tabindex="0"/>${postfix}`
-            }
-            case 'video':
-                return `${prefix}<video controls><source src="${url}" type="video/mp4"></video>${postfix}`
-            case 'audio':
-                return `${prefix}<audio controls><source src="${url}" type="audio/mpeg"></audio>${postfix}`
-        }
-        return inlay
+        return `${prefix}${inlayContentHtml(id, cached, hideImages)}${postfix}`
     })
 }
 
 const resolveQueue: { el: HTMLElement, id: string }[] = []
 let isResolvingPlaceholders = false
-
-function createInlayMedia(kind: 'video' | 'audio', url: string, mimeType: string) {
-    const media = document.createElement(kind)
-    media.controls = true
-    const source = document.createElement('source')
-    source.src = url
-    source.type = mimeType
-    media.appendChild(source)
-    return media
-}
 
 function fillInlayPlaceholder(el: HTMLElement, id: string, content: Node) {
     if(el.getAttribute(INLAY_ID_ATTRIBUTE) !== id) return
@@ -73,20 +73,23 @@ function fillInlayPlaceholder(el: HTMLElement, id: string, content: Node) {
     el.replaceChildren(content)
 }
 
-async function replaceFailedInlayImage(img: HTMLImageElement, id: string, url: string) {
-    if (!img.parentNode) return
+// Legacy inlays lack type info, so an image that fails to load may really be video or audio.
+async function classifyFailedInlayImage(id: string, url: string): Promise<'missing' | 'video' | 'audio'> {
+    let type: 'missing' | 'video' | 'audio' = 'missing'
     try {
-        const head = await fetch(url, { method: 'HEAD' })
-        const contentType = head.headers.get('content-type') || ''
-        const kind = contentType.startsWith('video/') ? 'video' : contentType.startsWith('audio/') ? 'audio' : null
-        if (kind) {
-            blobUrlCache.set(id, { url, type: kind })
-            img.replaceWith(createInlayMedia(kind, url, contentType))
-            return
-        }
+        const contentType = (await fetch(url, { method: 'HEAD' })).headers.get('content-type') || ''
+        if (contentType.startsWith('video/')) type = 'video'
+        else if (contentType.startsWith('audio/')) type = 'audio'
     }
     catch {}
-    img.replaceWith(createMissingInlayPlaceholder(id))
+    blobUrlCache.set(id, { url, type })
+    return type
+}
+
+async function replaceFailedInlayImage(img: HTMLImageElement, id: string, url: string) {
+    if (!img.parentNode) return
+    const type = await classifyFailedInlayImage(id, url)
+    img.replaceWith(createInlayContent(id, { url, type }))
 }
 
 function observeInlayImageFailure(
@@ -115,43 +118,18 @@ async function processInlayQueue() {
         await ensureInlayAssetsCached(batch.map(({ id }) => id))
 
         for (const { el, id } of batch) {
-            try {
-                if (!el.parentNode || el.getAttribute(INLAY_ID_ATTRIBUTE) !== id) continue
+            if (!el.parentNode || el.getAttribute(INLAY_ID_ATTRIBUTE) !== id) continue
 
-                const cached = blobUrlCache.get(id)!
-                const { url, type } = cached
-
-                switch (type) {
-                    case 'image':
-                        if (DBState.db.hideAllImages) { fillInlayPlaceholder(el, id, createImageNotice('hidden')); break }
-                        const img = document.createElement('img')
-                        if (cached.dimensions) {
-                            img.width = cached.dimensions.width
-                            img.height = cached.dimensions.height
-                        }
-                        img.src = url
-                        img.loading = 'lazy'
-                        img.decoding = 'async'
-                        img.role = 'button'
-                        img.tabIndex = 0
-                        img.style.animation = 'risu-fade-in 0.3s ease-out'
-                        // Legacy inlays lack type info, so a failed image may really be video or audio.
-                        observeInlayImageFailure(img, id, url)
-                        fillInlayPlaceholder(el, id, img)
-                        break
-                    case 'video':
-                        fillInlayPlaceholder(el, id, createInlayMedia('video', url, 'video/mp4'))
-                        break
-                    case 'audio':
-                        fillInlayPlaceholder(el, id, createInlayMedia('audio', url, 'audio/mpeg'))
-                        break
-                }
-            } catch (e) {
-                console.error(`[Inlay] Failed to load ${id}`, e)
-                if (el.parentNode) {
-                    fillInlayPlaceholder(el, id, createMissingInlayPlaceholder(id))
-                }
+            const cached = blobUrlCache.get(id)!
+            const content = createInlayContent(id, cached)
+            const img = content.querySelector('img')
+            if (img) {
+                img.loading = 'lazy'
+                img.decoding = 'async'
+                img.style.animation = 'risu-fade-in 0.3s ease-out'
             }
+            fillInlayPlaceholder(el, id, content)
+            if (img) observeInlayImageFailure(img, id, cached.url)
         }
     }
 
@@ -160,41 +138,33 @@ async function processInlayQueue() {
 
 async function ensureInlayAssetsCached(ids: readonly string[]): Promise<void> {
     const unknownIds = [...new Set(ids)].filter(id => !blobUrlCache.has(id))
-    if (unknownIds.length > 0) {
-        try {
-            const infos = await getInlayInfosBatch(unknownIds)
-            for (const id of unknownIds) {
-                const info = infos[id]
-                const width = info?.width ?? 0
-                const height = info?.height ?? 0
-                // Intrinsic dimensions only reserve the ratio; CSS owns the displayed size.
-                const dimensions = info?.type === 'image'
-                    && Number.isSafeInteger(width) && width > 0
-                    && Number.isSafeInteger(height) && height > 0
-                    ? { width, height }
-                    : undefined
-                blobUrlCache.set(id, {
-                    url: getInlayAssetUrl(id),
-                    type: info?.type ?? 'image',
-                    dimensions,
-                })
-            }
-        } catch {
-            for (const id of unknownIds) {
-                blobUrlCache.set(id, { url: getInlayAssetUrl(id), type: 'image' })
-            }
-        }
+    if (unknownIds.length === 0) return
+    const infos = await getInlayInfosBatch(unknownIds)
+    for (const id of unknownIds) {
+        const info = infos[id]
+        const width = info?.width ?? 0
+        const height = info?.height ?? 0
+        const dimensions = info?.type === 'image'
+            && Number.isSafeInteger(width) && width > 0
+            && Number.isSafeInteger(height) && height > 0
+            ? { width, height }
+            : undefined
+        blobUrlCache.set(id, {
+            url: getInlayAssetUrl(id),
+            type: info?.type ?? 'image',
+            dimensions,
+        })
     }
 }
 
-async function loadInlayImages(ids: readonly string[], load: (url: string) => Promise<void>): Promise<void> {
+async function loadInlayImages(ids: readonly string[], load: (url: string) => Promise<boolean>): Promise<void> {
     if (!isChatImagePreloadingEnabled()) return
     await ensureInlayAssetsCached(ids)
     // The setting can change while the metadata request is in flight.
     if (!isChatImagePreloadingEnabled()) return
-    await Promise.all(ids.map(id => {
+    await Promise.all(ids.map(async (id) => {
         const cached = blobUrlCache.get(id)!
-        return cached.type === 'image' ? load(cached.url) : undefined
+        if (cached.type === 'image' && await load(cached.url)) await classifyFailedInlayImage(id, cached.url)
     }))
 }
 

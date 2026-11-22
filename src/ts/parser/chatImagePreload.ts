@@ -1,12 +1,13 @@
 import { DBState } from '../stores.svelte'
+import { replaceBrokenChatImage } from './imageNotice'
 
 type CachedImagePreload = {
-    promise: Promise<void>
+    promise: Promise<boolean>
     settled: boolean
 }
 type RetainedImagePreload = {
     image: HTMLImageElement
-    promise: Promise<void>
+    promise: Promise<boolean>
     cancelLoad: () => void
 }
 type QueuedImageDecode = {
@@ -94,30 +95,30 @@ function loadImageElement(
     url: string,
     prioritizeDecode = false,
     setCancel?: (cancel: () => void) => void,
-): Promise<void> {
-    return new Promise<void>((resolve) => {
+): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
         let settled = false
-        const finish = () => {
+        const finish = (failed = false) => {
             if (settled) return
             settled = true
             clearTimeout(timeout)
             image.onload = null
             image.onerror = null
-            resolve()
+            resolve(failed)
         }
-        const timeout = setTimeout(finish, CHAT_IMAGE_PRELOAD_TIMEOUT_MS)
-        setCancel?.(finish)
-        image.onload = finish
-        image.onerror = finish
+        const timeout = setTimeout(() => finish(), CHAT_IMAGE_PRELOAD_TIMEOUT_MS)
+        setCancel?.(() => finish())
+        image.onload = () => finish()
+        image.onerror = () => finish(true)
         image.src = url
         const decode = queueImageDecode(image, prioritizeDecode)
-        if (decode) void decode.then(finish, () => {})
+        if (decode) void decode.then(() => finish(), () => {})
     })
 }
 
-export function preloadImageUrl(url: string): Promise<void> {
+export function preloadImageUrl(url: string): Promise<boolean> {
     const normalizedUrl = url.trim()
-    if (!normalizedUrl) return Promise.resolve()
+    if (!normalizedUrl) return Promise.resolve(false)
 
     const cached = imagePreloadCache.get(normalizedUrl)
     if (cached) {
@@ -155,9 +156,9 @@ export function clearRetainedImagePreloads() {
     for (const [url, entry] of retainedImagePreloads) disposeRetainedImage(url, entry)
 }
 
-export function retainImageUrl(url: string): Promise<void> {
+export function retainImageUrl(url: string): Promise<boolean> {
     const normalizedUrl = url.trim()
-    if (!normalizedUrl) return Promise.resolve()
+    if (!normalizedUrl) return Promise.resolve(false)
 
     let entry = retainedImagePreloads.get(normalizedUrl)
     if (!entry) {
@@ -191,30 +192,45 @@ function getCssImageUrls(value: string): string[] {
     return urls
 }
 
-function getRenderedImageUrls(html: string): string[] {
-    if (typeof document === 'undefined') return []
-    const template = document.createElement('template')
-    template.innerHTML = html
+function getRenderedImageUrls(root: DocumentFragment): string[] {
     const urls = new Set<string>()
-
-    for (const image of template.content.querySelectorAll<HTMLImageElement>('img[src]')) {
+    for (const image of root.querySelectorAll<HTMLImageElement>('img[src]')) {
         const url = image.getAttribute('src')
         if (url) urls.add(url)
     }
-    for (const video of template.content.querySelectorAll<HTMLVideoElement>('video[poster]')) {
+    for (const video of root.querySelectorAll<HTMLVideoElement>('video[poster]')) {
         const url = video.getAttribute('poster')
         if (url) urls.add(url)
     }
-    for (const element of template.content.querySelectorAll<HTMLElement>('[style]')) {
+    for (const element of root.querySelectorAll<HTMLElement>('[style]')) {
         for (const url of getCssImageUrls(element.style.backgroundImage)) urls.add(url)
     }
     return [...urls]
 }
 
-export function preloadRenderedChatImages(html: string): Promise<void> {
+// Swapping a broken image after mount would shift history the reader already scrolled past,
+// so images that fail here become notices in the returned HTML instead.
+export async function preloadRenderedChatImages(
+    html: string,
+    resolveBareImages?: (root: DocumentFragment) => Promise<boolean>,
+): Promise<string> {
     if (!isChatImagePreloadingEnabled()) {
         clearRetainedImagePreloads()
-        return Promise.resolve()
+        return html
     }
-    return Promise.all(getRenderedImageUrls(html).map(retainImageUrl)).then(() => {})
+    const template = document.createElement('template')
+    template.innerHTML = html
+    let changed = await resolveBareImages?.(template.content) ?? false
+    const failedUrls = new Set<string>()
+    await Promise.all(getRenderedImageUrls(template.content).map(async (url) => {
+        if (await retainImageUrl(url)) failedUrls.add(url)
+    }))
+    if (failedUrls.size > 0) {
+        for (const image of template.content.querySelectorAll<HTMLImageElement>('img[src]')) {
+            if (!failedUrls.has(image.getAttribute('src')!)) continue
+            replaceBrokenChatImage(image)
+            changed = true
+        }
+    }
+    return changed ? template.innerHTML : html
 }

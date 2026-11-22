@@ -47,7 +47,7 @@ const parserMocks = vi.hoisted(() => ({
     imagePreloadingEnabled: false,
     preloadInlayAssets: vi.fn(() => Promise.resolve()),
     preloadInlayAssetsWhenNear: vi.fn((_element: HTMLElement, _sources: string[]) => () => {}),
-    preloadRenderedChatImages: vi.fn(() => Promise.resolve()),
+    preloadRenderedChatImages: vi.fn((html: string) => Promise.resolve(html)),
     prepareMarkdownSource: vi.fn(async (value: string) => value),
     renderPreparedMarkdown: vi.fn(async (value: string) => value),
 }))
@@ -127,7 +127,7 @@ vi.mock('../../ts/parser/parser', () => ({
     renderPreparedMarkdown: parserMocks.renderPreparedMarkdown,
 }))
 vi.mock('../../ts/parser/imageNotice', () => ({ replaceBrokenChatImage: vi.fn() }))
-vi.mock('../../ts/parser/chatAssets.svelte', () => ({ resolveBareAssetSrc: vi.fn(async () => null) }))
+vi.mock('../../ts/parser/chatAssets.svelte', () => ({ resolveBareAssetImages: vi.fn(async () => false) }))
 vi.mock('../../ts/parser/chatImagePreload', () => ({
     isChatImagePreloadingEnabled: () => parserMocks.imagePreloadingEnabled,
     preloadRenderedChatImages: parserMocks.preloadRenderedChatImages,
@@ -197,7 +197,7 @@ beforeEach(() => {
     parserMocks.ParseMarkdown.mockImplementation(async (value: string) => value)
     scriptMocks.previewOutputScripts.mockImplementation(async (_char: unknown, value: string) => value)
     parserMocks.preloadInlayAssets.mockResolvedValue()
-    parserMocks.preloadRenderedChatImages.mockResolvedValue()
+    parserMocks.preloadRenderedChatImages.mockImplementation(async (html: string) => html)
     parserMocks.prepareMarkdownSource.mockImplementation(async (value: string) => value)
     parserMocks.renderPreparedMarkdown.mockImplementation(
         async (value: string) => `<p>${value.trim()}</p>`,
@@ -885,8 +885,6 @@ describe('Chat editing', () => {
         expect(editor.value).toBe('Edited first translation')
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
 
-        // Even if the rendered source changes outside these controls, saving
-        // must use the cache key captured when the editor was opened.
         parserMocks.ParseMarkdown.mockResolvedValue('Second swipe')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await vi.waitFor(() => {
@@ -933,8 +931,8 @@ describe('Chat editing', () => {
         parserMocks.preloadInlayAssets.mockImplementationOnce(() => new Promise<void>((resolve) => {
             resolveInlays = resolve
         }))
-        parserMocks.preloadRenderedChatImages.mockImplementationOnce(() => new Promise<void>((resolve) => {
-            resolveRenderedImages = resolve
+        parserMocks.preloadRenderedChatImages.mockImplementationOnce((html: string) => new Promise<string>((resolve) => {
+            resolveRenderedImages = () => resolve(html)
         }))
 
         const { target } = mountChat({
@@ -1175,7 +1173,6 @@ describe('Chat editing', () => {
             `${value}<p>Translated view</p>`
         )
         interactionMocks.runLuaInteractionTrigger.mockImplementation(async () => {
-            // Reactive updates can arrive before the trigger finishes.
             storeMocks.displayRevision.set(1)
             await Promise.resolve()
             chat.scriptstate = { $view: 'updated' }

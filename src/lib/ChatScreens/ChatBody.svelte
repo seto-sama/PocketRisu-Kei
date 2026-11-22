@@ -7,11 +7,10 @@
     import { isChatImagePreloadingEnabled, preloadRenderedChatImages } from "../../ts/parser/chatImagePreload"
     import { preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from "../../ts/parser/inlayRender"
     import { replaceBrokenChatImage } from "../../ts/parser/imageNotice"
-    import { resolveBareAssetSrc } from "../../ts/parser/chatAssets.svelte"
+    import { resolveBareAssetImages } from "../../ts/parser/chatAssets.svelte"
     import { trimMarkdown } from "../../ts/parser/htmlSanitize"
     import type { CbsConditions } from "../../ts/parser/cbsCore"
     import type { MarkdownRenderMode, simpleCharacterArgument } from "../../ts/parser/types"
-    import { getCurrentCharacter } from "src/ts/storage/database.svelte";
     import { createChatBodyRenderController, translationLoadingHTML } from "./chatBodyRenderController.svelte";
     import type { RevenantChatTranslationRecovery, RevenantChatTranslationRecoverySnapshot } from "src/ts/process/revenant/recovery";
     import { getLLMTranslationCacheRevision } from "src/ts/translator/translator";
@@ -149,18 +148,17 @@
     const runMarkParsingRequest = async (request: MarkParsingRequest): Promise<ChatBodyRenderResult> => {
         const preloadImages = isChatImagePreloadingEnabled() && !request.streaming
         if (preloadImages) await preloadInlayAssets(request.data)
-        const result: ChatBodyRenderResult = {
-            html: await markParsing(
-                request.data,
-                request.charArg,
-                request.chatId,
-                undefined,
-                request,
-            ),
+        const html = await markParsing(
+            request.data,
+            request.charArg,
+            request.chatId,
+            undefined,
+            request,
+        )
+        return {
+            html: preloadImages ? await preloadRenderedChatImages(html, resolveBareAssetImages) : html,
             streamingRender: request.streamingRender,
         }
-        if (preloadImages) await preloadRenderedChatImages(result.html)
-        return result
     }
     const markParsingQueue = createLatestTaskQueue<
         MarkParsingRequest,
@@ -532,37 +530,14 @@
         }
     }
 
-    // Bare asset names in <img src> come from older asset prompts and bot HTML.
+    // Covers renders that skipped image preloading, such as streaming.
     const checkImg = () => {
         if(!bodyRoot){
             return
         }
-        const imgs = bodyRoot.querySelectorAll('img:not([src^="data:"]):not([src^="http:"]):not([src^="https:"]):not([src^="blob:"]):not([src^="file:"]):not([src^="/"]):not([noimage]):not([data-asset-lookup])') as NodeListOf<HTMLImageElement>
-        if(imgs.length === 0){
-            return
-        }
-        const currentCharacter = getCurrentCharacter()
-        const styl = currentCharacter.prebuiltAssetStyle
-        imgs.forEach(async (img) => {
-            const name = img.getAttribute('src') ?? ''
-            img.setAttribute('data-asset-lookup', '')
-            const src = name.length <= 200 && !name.includes(':')
-                ? await resolveBareAssetSrc(name, currentCharacter)
-                : null
-            img.removeAttribute('data-asset-lookup')
-            if(img.getAttribute('src') !== name){
-                return
-            }
-            if(!src){
-                img.setAttribute('noimage', 'true')
-                // A load that already failed was skipped by the chat error handler while this lookup ran.
-                if(img.complete && img.naturalWidth === 0) replaceBrokenChatImage(img)
-                return
-            }
-            if(img.classList.length === 0){
-                img.classList.add('root-loaded-image', 'root-loaded-image-' + styl)
-            }
-            img.src = src
+        void resolveBareAssetImages(bodyRoot, (img) => {
+            // A load that already failed was skipped by the chat error handler while this lookup ran.
+            if(img.complete && img.naturalWidth === 0) replaceBrokenChatImage(img)
         })
     }
 
