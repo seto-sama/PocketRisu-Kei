@@ -79,6 +79,7 @@ export type ChatScrollController = {
         options?: PreserveElementOptions,
     ): () => void
     preserveViewportPosition(options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
+    preserveReaderBelow(element: HTMLElement): () => void
     destroy(): void
 }
 
@@ -491,6 +492,16 @@ export function createChatScrollController(
             : () => {}
     }
 
+    // Chat children opt out of native scroll anchoring, so a message the reader
+    // has already scrolled past would push the reading position when it resizes.
+    const preserveReaderBelow = (element: HTMLElement) => {
+        if (destroyed || !container.contains(element)) return () => {}
+        if (element.getBoundingClientRect().top >= container.getBoundingClientRect().top) {
+            return () => {}
+        }
+        return preserveElementPosition(element, { edge: 'bottom' })
+    }
+
     const handleObservedLayout = (entries: ResizeObserverEntry[] = []) => {
         // Mobile browser chrome can resize the visual viewport on every frame
         // of a touch gesture. Never let bottom-follow corrections compete with
@@ -550,6 +561,7 @@ export function createChatScrollController(
         navigateMessage,
         preserveElementPosition,
         preserveViewportPosition,
+        preserveReaderBelow,
         destroy() {
             if (destroyed) return
             destroyed = true

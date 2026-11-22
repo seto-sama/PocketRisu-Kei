@@ -32,10 +32,19 @@ import type {
     RevenantChatMessageTranslationTarget,
 } from '../process/revenant'
 
-let cache={
-    origin: [''],
-    trans: ['']
+// Keyed by engine and direction, so switching either never returns another setting's result.
+const translationCache = new Map<string, string>()
+const translationCacheKey = (from: string, to: string, text: string) =>
+    `${getDatabase().translatorType}\u0000${from}\u0000${to}\u0000${text}`
+
+function rememberTranslation(from: string, to: string, source: string, result: string) {
+    translationCache.set(translationCacheKey(from, to, source), result)
+    translationCache.set(translationCacheKey(to, from, result), source)
+    while (translationCache.size > 2000) translationCache.delete(translationCache.keys().next().value!)
 }
+
+const translationDirection = (reverse: boolean, from: string, target: string) =>
+    ({ from: reverse ? from : target, to: reverse ? target : from })
 
 function configuredTranslationLanguages(db = getDatabase()) {
     return {
@@ -242,18 +251,9 @@ export async function translate(text:string, reverse:boolean, signal?:AbortSigna
     signal?.throwIfAborted()
     const db = getDatabase()
     if (!db.translator) return text
-    if(!reverse){
-        const ind = cache.origin.indexOf(text)
-        if(ind !== -1){
-            return cache.trans[ind]
-        }
-    }
-    else{
-        const ind = cache.trans.indexOf(text)
-        if(ind !== -1){
-            return cache.origin[ind]
-        }
-    }
+    const direction = translationDirection(reverse, db.translator, 'en')
+    const cached = translationCache.get(translationCacheKey(direction.from, direction.to, text))
+    if (cached !== undefined) return cached
 
     return runTranslator(text, reverse, db.translator, 'en', undefined, signal)
 }
@@ -261,11 +261,7 @@ export async function translate(text:string, reverse:boolean, signal?:AbortSigna
 export async function runTranslator(text:string, reverse:boolean, from:string,target:string, exarg?:{translatorNote?:string}, signal?:AbortSignal) {
     signal?.throwIfAborted()
     const arg = {
-
-        from: reverse ? from : target,
-
-        to: reverse ? target : from,
-
+        ...translationDirection(reverse, from, target),
         host: 'translate.googleapis.com',
 
         translatorNote: exarg?.translatorNote
@@ -284,7 +280,8 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
             chunks.push(["", true])
         }
         else{
-            chunks[chunks.length-1][0] += texts[i]
+            const chunk = chunks[chunks.length-1]
+            chunk[0] = chunk[0] ? chunk[0] + '\n' + texts[i] : texts[i]
         }
     }
 
@@ -315,11 +312,7 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
     }
 
     const result = fullResult.join("\n").trim()
-
-    cache.origin.push(reverse ? result : text)
-        
-    cache.trans.push(reverse ? text : result)
-
+    rememberTranslation(arg.from, arg.to, text, result)
 
     return result
 
@@ -539,21 +532,21 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
                 const hasBlacklistChild = children.some((child) =>
                     blacklist.includes(child.nodeName.toLowerCase())
                 );
-                if (!hasBlacklistChild && (node as Element)?.getAttribute('translate') !== 'no'){
+                if (!hasBlacklistChild && node.getAttribute('translate') !== 'no' && !node.querySelector('[translate="no"]')){
                     const text = getNodetextToSentence(node);
                     const sentences = text.split("\n");
                     if (sentences.length > 1) {
                         // Restore the line breaks as separate spans before translating.
                         node.innerHTML = "";
                         for (const sentence of sentences) {
-                            const newNode = document.createElement("span");
+                            const newNode = node.ownerDocument.createElement("span");
                             newNode.textContent = sentence;
                             node.appendChild(newNode);
                             await translateNodeText(newNode, true);
-                            node.appendChild(document.createElement("br"));
+                            node.appendChild(node.ownerDocument.createElement("br"));
                         }
                     } else {
-                        node.innerHTML = sentences[0];
+                        node.textContent = sentences[0];
                         await translateNodeText(node, true);
                     }
                     return;
@@ -721,28 +714,30 @@ export async function copyLLMCache(sourceKey: string, targetKey: string): Promis
     return sourceKey === targetKey || await storeLLMTranslation(targetKey, cached)
 }
 
-export async function searchLLMCache(partialKey:string):Promise<{key: string, value: string}[]>{
-    const results:{key: string, value: string}[] = []
-    for(const [key, value] of llmTranslateCache){
-        if(key.includes(partialKey) && isUsableTranslationResult(value)){
-            results.push({key, value})
-        }
+// Memory entries win over persisted copies of the same key.
+async function* allLLMCacheEntries(): AsyncGenerator<LLMCacheEntry> {
+    const seen = new Set<string>()
+    for (const [key, value] of llmTranslateCache) {
+        if (!isUsableTranslationResult(value)) continue
+        seen.add(key)
+        yield { key, value }
     }
     const storageKeys = await listPersistentKeys(llmTranslateCachePrefix)
-    for (const storageKey of storageKeys) {
-        const payload = await readPersistentJson<{ key: string, value: string }>(storageKey)
-        if (
-            !payload
-            || !payload.key.includes(partialKey)
-            || !isUsableTranslationResult(payload.value)
-        ) {
-            continue
+    for (let offset = 0; offset < storageKeys.length; offset += 200) {
+        const payloads = await readPersistentJsonBatch<LLMCacheEntry>(storageKeys.slice(offset, offset + 200))
+        for (const payload of payloads.values()) {
+            if (!payload || seen.has(payload.key) || !isUsableTranslationResult(payload.value)) continue
+            seen.add(payload.key)
+            llmTranslateCache.set(payload.key, payload.value)
+            yield payload
         }
-        if (results.some((entry) => entry.key === payload.key)) {
-            continue
-        }
-        llmTranslateCache.set(payload.key, payload.value)
-        results.push(payload)
+    }
+}
+
+export async function searchLLMCache(partialKey:string):Promise<LLMCacheEntry[]>{
+    const results: LLMCacheEntry[] = []
+    for await (const entry of allLLMCacheEntries()) {
+        if (entry.key.includes(partialKey)) results.push(entry)
     }
     return results
 }
@@ -771,22 +766,9 @@ export function cacheLoadedLLMEntry(key:string, value:string): void {
 }
 
 export async function exportLLMCacheAsJSON():Promise<Record<string, string>>{
-    const result:Record<string, string> = {}
-    for(const [key, value] of llmTranslateCache){
-        if (isUsableTranslationResult(value)) result[key] = value
-    }
-    const storageKeys = await listPersistentKeys(llmTranslateCachePrefix)
-    for (const storageKey of storageKeys) {
-        const payload = await readPersistentJson<{ key: string, value: string }>(storageKey)
-        if (
-            payload
-            && isUsableTranslationResult(payload.value)
-            && !(payload.key in result)
-        ) {
-            result[payload.key] = payload.value
-        }
-    }
-    return result
+    const entries = new Map<string, string>()
+    for await (const { key, value } of allLLMCacheEntries()) entries.set(key, value)
+    return Object.fromEntries(entries)
 }
 
 export async function importLLMCacheFromJSON(data:Record<string, string>):Promise<{count: number, failed: number}>{

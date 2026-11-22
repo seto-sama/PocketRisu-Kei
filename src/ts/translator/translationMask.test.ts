@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createContentReferenceCollector, matchContentReferences } from '../../../shared/contentReferences.mjs'
 import { getTranslationSourceKey, maskUntranslatable } from './translationMask'
 
 function scene(operation: string) {
@@ -17,6 +18,16 @@ describe('translation masking', () => {
 
         expect(after).toBe(before)
         expect(before).toBe('Hello.\n\n<x-notrans n="0"></x-notrans>\n\nBye & <3')
+    })
+
+    it('scans live translation references using the masked cache key', () => {
+        const source = `Hello.\n\n${scene('op-a')}\n\nBye.`
+        const cachedKey = getTranslationSourceKey(`Hello.\n\n${scene('op-b')}\n\nBye.`)
+        const collector = createContentReferenceCollector('translation')
+        collector.addChat({ message: [{ data: source }] })
+
+        expect(matchContentReferences(collector.result(), [cachedKey, 'unused']).used)
+            .toEqual([true, false])
     })
 
     it('masks self-closing tags and only the outermost of nested elements', () => {

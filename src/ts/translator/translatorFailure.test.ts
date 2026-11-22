@@ -146,6 +146,18 @@ describe('translation lifecycle', () => {
         expect(mocks.writePersistentJson).not.toHaveBeenCalled()
     })
 
+    it('keeps line breaks between lines of one translated chunk', async () => {
+        let requestArg: { formated: { role: string, content: string }[] } | undefined
+        mocks.requestChatData.mockImplementationOnce(async (arg) => {
+            requestArg = arg
+            return { type: 'success', result: 'translated' }
+        })
+        mocks.completeRevenantTranslation.mockResolvedValueOnce('translated')
+
+        await runTranslator('first\nsecond', false, 'ko', 'en')
+        expect(requestArg?.formated.find(message => message.role === 'user')?.content).toBe('first\nsecond')
+    })
+
     it('falls back to the source when a successful request completes empty', async () => {
         mocks.requestChatData.mockResolvedValue({
             type: 'success',

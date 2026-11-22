@@ -2,7 +2,7 @@
     import isEqual from "fast-deep-equal"
     import { DBState } from 'src/ts/stores.svelte'
     import { alertError } from "../../ts/alert.svelte"
-    import { onDestroy, tick } from 'svelte'
+    import { onDestroy, tick, untrack } from 'svelte'
     import { addMetadataToElement, prepareMarkdownSource, renderPreparedMarkdown } from "../../ts/parser/parser"
     import { isChatImagePreloadingEnabled, preloadRenderedChatImages } from "../../ts/parser/chatImagePreload"
     import { preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from "../../ts/parser/inlayRender"
@@ -31,6 +31,8 @@
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
+        /** Called right before the body swaps between translation progress and its result; returns a release. */
+        onTranslationLayoutChange?: () => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
         translationRevision?: number
@@ -57,6 +59,7 @@
         retranslate = $bindable(false),
         onTranslationTaskChange = () => {},
         onTranslationCancelAvailabilityChange = () => {},
+        onTranslationLayoutChange = () => null,
         bodyRoot,
         modelShortName = '',
         translationRevision = 0,
@@ -161,6 +164,7 @@
         ChatBodyRenderResult
     >(runMarkParsingRequest)
     onDestroy(() => {
+        finishTranslationLayoutHold()
         stopInlayPreloadObservation()
         stopInlayPlaceholderObservation()
         markParsingQueue.destroy()
@@ -687,6 +691,33 @@
         stopInlayPreloadObservation = root
             ? preloadInlayAssetsWhenNear(root, swipeMessages)
             : () => {}
+    })
+
+    const translationInFlight = $derived(
+        translationPending || retranslate || (translated && !lastParsedTranslated)
+    )
+    let previousTranslationInFlight: boolean | null = null
+    let releaseTranslationLayoutHold: (() => void) | null = null
+    let translationLayoutHoldFrame = 0
+    function finishTranslationLayoutHold() {
+        cancelAnimationFrame(translationLayoutHoldFrame)
+        translationLayoutHoldFrame = 0
+        releaseTranslationLayoutHold?.()
+        releaseTranslationLayoutHold = null
+    }
+
+    $effect.pre(() => {
+        const inFlight = translationInFlight
+        const changed = previousTranslationInFlight !== null && previousTranslationInFlight !== inFlight
+        previousTranslationInFlight = inFlight
+        if (!changed) return
+        untrack(() => {
+            finishTranslationLayoutHold()
+            releaseTranslationLayoutHold = onTranslationLayoutChange()
+            // The result HTML commits through chained microtasks after this flush;
+            // all of them land before the next frame, which still precedes paint.
+            translationLayoutHoldFrame = requestAnimationFrame(finishTranslationLayoutHold)
+        })
     })
 
     $effect(() => {

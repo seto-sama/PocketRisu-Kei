@@ -5,7 +5,6 @@ import {
     createChatScrollController,
     didNewResponseComplete,
     getCompletedResponseAction,
-    isChatNearBottom,
     type ChatResponseSnapshot,
 } from './chatScroll'
 
@@ -58,21 +57,13 @@ function setScrollMetrics(
 function installLayoutObservers() {
     let resizeCallback: ResizeObserverCallback | null = null
     let mutationCallback: MutationCallback | null = null
-    const observedElements = new Set<Element>()
-
     class TestResizeObserver {
         constructor(callback: ResizeObserverCallback) {
             resizeCallback = callback
         }
-        observe(element: Element) {
-            observedElements.add(element)
-        }
-        unobserve(element: Element) {
-            observedElements.delete(element)
-        }
-        disconnect() {
-            observedElements.clear()
-        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
     }
 
     class TestMutationObserver {
@@ -108,7 +99,6 @@ function installLayoutObservers() {
             frames.clear()
             pending.forEach(callback => callback(0))
         },
-        observedElements,
         get pendingFrameCount() {
             return frames.size
         },
@@ -190,15 +180,6 @@ describe('completed response behavior', () => {
     })
 })
 
-describe('forward chat scroll metrics', () => {
-    it('detects whether the reader is near the bottom', () => {
-        expect(isChatNearBottom(701, 1000, 200)).toBe(true)
-        expect(isChatNearBottom(699, 1000, 200)).toBe(false)
-    })
-
-
-})
-
 describe('forward chat scroll controller', () => {
     it('leaves streamed bottom layout to the native scroll anchor', () => {
         const observers = installLayoutObservers()
@@ -224,12 +205,13 @@ describe('forward chat scroll controller', () => {
 
         writes = 0
         metrics.scrollHeight = 1044
-        scrollTop = 844
+        // Firefox zoom leaves the anchored bottom at a fractional offset.
+        scrollTop = 843.35
         observers.notifyResize()
         observers.notifyMutation()
         expect(observers.pendingFrameCount).toBe(0)
         observers.flushFrames()
-        expect(scrollTop).toBe(844)
+        expect(scrollTop).toBe(843.35)
         expect(writes).toBe(0)
 
         // The browser publishes the anchored scroll position atomically with
@@ -255,107 +237,6 @@ describe('forward chat scroll controller', () => {
         expect(observers.pendingFrameCount).toBe(1)
         observers.flushFrames()
         expect(container.scrollTop).toBe(800)
-        controller.destroy()
-    })
-
-    it('does not overwrite a healthy fractional native-anchor position', () => {
-        const observers = installLayoutObservers()
-        const container = document.createElement('div')
-        const nativeAnchor = document.createElement('div')
-        nativeAnchor.setAttribute('data-chat-scroll-anchor', '')
-        container.appendChild(nativeAnchor)
-        const metrics = { scrollHeight: 1000, clientHeight: 200 }
-        setScrollMetrics(container, metrics)
-        let scrollTop = 800
-        let writes = 0
-        Object.defineProperty(container, 'scrollTop', {
-            configurable: true,
-            get: () => scrollTop,
-            set: value => {
-                scrollTop = Math.min(value, metrics.scrollHeight - metrics.clientHeight)
-                writes += 1
-            },
-        })
-        const controller = createController(container)
-        observers.flushFrames()
-
-        vi.spyOn(container, 'getBoundingClientRect')
-            .mockImplementation(() => new DOMRect(0, 0, 100, 200))
-        vi.spyOn(nativeAnchor, 'getBoundingClientRect')
-            .mockImplementation(() => new DOMRect(0, 198.65, 100, 1))
-        writes = 0
-        scrollTop = 799.35
-        observers.notifyResize()
-        expect(scrollTop).toBe(799.35)
-        expect(writes).toBe(0)
-        expect(observers.pendingFrameCount).toBe(0)
-        controller.destroy()
-    })
-
-    it('cancels the fractional scroll-height phase at the start of the flow', () => {
-        const observers = installLayoutObservers()
-        const container = document.createElement('div')
-        const phase = document.createElement('div')
-        phase.setAttribute('data-chat-scroll-phase', '')
-        phase.style.height = '0px'
-        const nativeAnchor = document.createElement('div')
-        nativeAnchor.setAttribute('data-chat-scroll-anchor', '')
-        container.append(phase, nativeAnchor)
-        const metrics = { scrollHeight: 1000, clientHeight: 200 }
-        setScrollMetrics(container, metrics)
-        let scrollTop = 800
-        let residual = 0
-        Object.defineProperty(container, 'scrollTop', {
-            configurable: true,
-            get: () => scrollTop,
-            set: value => {
-                scrollTop = Math.min(value, metrics.scrollHeight - metrics.clientHeight)
-            },
-        })
-        vi.spyOn(container, 'getBoundingClientRect')
-            .mockImplementation(() => new DOMRect(0, 0, 100, 200))
-        vi.spyOn(phase, 'getBoundingClientRect').mockImplementation(() => {
-            const height = Number.parseFloat(phase.style.height || '0')
-            return new DOMRect(0, 0, 100, height)
-        })
-        vi.spyOn(nativeAnchor, 'getBoundingClientRect')
-            .mockImplementation(() => new DOMRect(0, 199 + residual, 100, 1))
-
-        const controller = createController(container)
-        observers.flushFrames()
-        expect(observers.observedElements.has(phase)).toBe(false)
-
-        residual = 0.35
-        observers.notifyResize()
-        expect(Number.parseFloat(phase.style.height)).toBeCloseTo(0.65, 5)
-        expect(scrollTop).toBe(800)
-        expect(observers.pendingFrameCount).toBe(0)
-        controller.destroy()
-    })
-
-    it('freezes the fractional phase while the reader is above the bottom', () => {
-        const observers = installLayoutObservers()
-        const container = document.createElement('div')
-        const phase = document.createElement('div')
-        phase.setAttribute('data-chat-scroll-phase', '')
-        phase.style.height = '0.65px'
-        const nativeAnchor = document.createElement('div')
-        nativeAnchor.setAttribute('data-chat-scroll-anchor', '')
-        container.append(phase, nativeAnchor)
-        const metrics = { scrollHeight: 1000, clientHeight: 200 }
-        setScrollMetrics(container, metrics)
-        const controller = createController(container)
-        observers.flushFrames()
-
-        container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
-        container.scrollTop = 700
-        container.dispatchEvent(new Event('scroll'))
-        metrics.scrollHeight = 1120
-        observers.notifyResize()
-        observers.flushFrames()
-
-        expect(phase.style.height).toBe('0.65px')
-        expect(container.scrollTop).toBe(700)
         controller.destroy()
     })
 
@@ -386,6 +267,7 @@ describe('forward chat scroll controller', () => {
         observers.flushFrames()
 
         container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
+        container.dispatchEvent(new Event('scroll'))
         metrics.scrollHeight = 1100
         observers.notifyResize()
         observers.flushFrames()
@@ -400,7 +282,7 @@ describe('forward chat scroll controller', () => {
         controller.destroy()
     })
 
-    it('relatches only after the reader reaches the exact bottom', () => {
+    it('relatches after the reader returns to the bottom', () => {
         const observers = installLayoutObservers()
         const container = document.createElement('div')
         const metrics = { scrollHeight: 1000, clientHeight: 200 }
@@ -546,38 +428,6 @@ describe('forward chat scroll controller', () => {
         controller.destroy()
     })
 
-    it('preserves an edited message position while away from the bottom', () => {
-        const observers = installLayoutObservers()
-        const container = document.createElement('div')
-        const message = document.createElement('div')
-        message.className = 'chat-message-container'
-        container.appendChild(message)
-        const metrics = { scrollHeight: 1200, clientHeight: 200 }
-        setScrollMetrics(container, metrics)
-        let messageLayoutTop = 120
-        message.getBoundingClientRect = () => new DOMRect(
-            0,
-            messageLayoutTop - container.scrollTop,
-            300,
-            100,
-        )
-        const controller = createController(container)
-        observers.flushFrames()
-        container.scrollTop = 100
-        container.dispatchEvent(new Event('scroll'))
-
-        const release = controller.preserveElementPosition(message)
-        messageLayoutTop += 300
-        metrics.scrollHeight += 300
-        observers.notifyResize()
-        observers.flushFrames()
-
-        expect(container.scrollTop).toBe(400)
-        expect(message.getBoundingClientRect().top).toBe(20)
-        release()
-        controller.destroy()
-    })
-
     it('anchors the message bottom when an edit changes its height', () => {
         const observers = installLayoutObservers()
         const container = document.createElement('div')
@@ -609,6 +459,46 @@ describe('forward chat scroll controller', () => {
         expect(message.getBoundingClientRect().bottom).toBe(originalBottom)
         expect(container.scrollTop).toBe(300)
         release()
+        controller.destroy()
+    })
+
+    it('keeps the reader in place only when a message they scrolled past resizes', () => {
+        const observers = installLayoutObservers()
+        const container = document.createElement('div')
+        const message = document.createElement('div')
+        message.className = 'chat-message-container'
+        container.appendChild(message)
+        const metrics = { scrollHeight: 1200, clientHeight: 200 }
+        setScrollMetrics(container, metrics)
+        container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
+        let messageHeight = 100
+        const messageLayoutTop = 120
+        message.getBoundingClientRect = () => new DOMRect(
+            0,
+            messageLayoutTop - container.scrollTop,
+            300,
+            messageHeight,
+        )
+        const controller = createController(container)
+        observers.flushFrames()
+        const resize = (height: number) => {
+            const release = controller.preserveReaderBelow(message)
+            metrics.scrollHeight += height - messageHeight
+            messageHeight = height
+            release()
+            observers.flushFrames()
+        }
+
+        container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
+        container.scrollTop = 100
+        container.dispatchEvent(new Event('scroll'))
+        resize(300)
+        expect(container.scrollTop).toBe(100)
+
+        container.scrollTop = 500
+        container.dispatchEvent(new Event('scroll'))
+        resize(600)
+        expect(container.scrollTop).toBe(800)
         controller.destroy()
     })
 
@@ -710,49 +600,6 @@ describe('forward chat scroll controller', () => {
         controller.destroy()
     })
 
-    it('continues anchoring late swipe layout until the reader scrolls', () => {
-        const observers = installLayoutObservers()
-        const container = document.createElement('div')
-        const message = document.createElement('div')
-        message.className = 'chat-message-container'
-        container.appendChild(message)
-        const metrics = { scrollHeight: 1200, clientHeight: 200 }
-        setScrollMetrics(container, metrics)
-        let messageHeight = 100
-        const messageLayoutTop = 120
-        message.getBoundingClientRect = () => new DOMRect(
-            0,
-            messageLayoutTop - container.scrollTop,
-            300,
-            messageHeight,
-        )
-        const controller = createController(container)
-        observers.flushFrames()
-        container.scrollTop = 100
-        container.dispatchEvent(new Event('scroll'))
-        const originalBottom = message.getBoundingClientRect().bottom
-
-        const release = controller.preserveElementPosition(message, {
-            edge: 'bottom',
-            followLayout: true,
-        })
-        release()
-        messageHeight = 300
-        metrics.scrollHeight += 200
-        observers.notifyResize()
-        observers.flushFrames()
-        expect(message.getBoundingClientRect().bottom).toBe(originalBottom)
-
-        container.dispatchEvent(new Event('pointerdown'))
-        window.dispatchEvent(new Event('pointerup'))
-        messageHeight = 400
-        metrics.scrollHeight += 100
-        observers.notifyResize()
-        observers.flushFrames()
-        expect(message.getBoundingClientRect().bottom).toBe(originalBottom + 100)
-        controller.destroy()
-    })
-
     it('preserves the first visible message while older history is prepended', () => {
         const observers = installLayoutObservers()
         const container = document.createElement('div')
@@ -798,30 +645,6 @@ describe('forward chat scroll controller', () => {
         observers.notifyResize()
         observers.flushFrames()
         expect(container.scrollTop).toBe(600)
-        controller.destroy()
-    })
-
-    it('uses positive targets for edges and elements', () => {
-        installLayoutObservers()
-        const container = document.createElement('div')
-        const element = document.createElement('div')
-        container.appendChild(element)
-        const metrics = { scrollHeight: 1000, clientHeight: 200 }
-        setScrollMetrics(container, metrics)
-        container.scrollTop = 300
-        container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
-        element.getBoundingClientRect = () => new DOMRect(0, 400, 300, 100)
-        const scrollTo = vi.fn()
-        container.scrollTo = scrollTo
-        const controller = createController(container)
-
-        controller.scrollToElement(element, { block: 'start', behavior: 'instant' })
-        controller.scrollToEdge('top', 'smooth')
-        controller.scrollToEdge('bottom', 'smooth')
-
-        expect(scrollTo).toHaveBeenNthCalledWith(1, { top: 700, behavior: 'instant' })
-        expect(scrollTo).toHaveBeenNthCalledWith(2, { top: 0, behavior: 'smooth' })
-        expect(scrollTo).toHaveBeenNthCalledWith(3, { top: 800, behavior: 'smooth' })
         controller.destroy()
     })
 

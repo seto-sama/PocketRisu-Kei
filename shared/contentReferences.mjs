@@ -1,5 +1,7 @@
 /** @typedef {'inlay' | 'translation'} ContentReferenceKind */
 
+import { maskTranslationSource } from './translationMask.mjs';
+
 // Shared with renderers and both sides of reference scanning.
 export const inlayTokenRegex = /{{(inlay|inlayed|inlayeddata)::(.+?)}}/g;
 
@@ -20,7 +22,7 @@ export function createContentReferenceCollector(kind) {
     function addText(text, isComment = false) {
         if (typeof text !== 'string') return;
         if (kind === 'translation') {
-            if (!isComment && text.trim()) keys.add(text);
+            if (!isComment && text.trim()) keys.add(maskTranslationSource(text).source);
         } else {
             for (const match of text.matchAll(pattern)) {
                 refCounts[match[2]] = (refCounts[match[2]] ?? 0) + 1;
