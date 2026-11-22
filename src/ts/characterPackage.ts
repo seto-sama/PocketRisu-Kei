@@ -5,11 +5,11 @@ import { alertConfirm, alertError, alertProgress, alertWait, notifySuccess } fro
 import { exportCharacterCard, importCharacterProcess } from './characterCards'
 import { AppendableBuffer, checkCharOrder, LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from './globalApi.svelte'
 import { language } from 'src/lang'
-import { type character, getDatabase, setDatabase, saveImage, normalizeChat } from './storage/database.svelte'
+import { type character, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
 import type { Chat, ChatFolder } from './storage/database.svelte'
 import { fetchChatFromServer } from './storage/chatStorage'
 import { selectSingleImportFile } from './util'
-import { createBlankChar } from './characters'
+import { createBlankChar } from './blankCharacter'
 import { CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch } from './process/files/inlays'
@@ -255,7 +255,7 @@ async function importPersonas(
         const newId = createEntityId()
         db.personas = appendPresetItem(db.personas, {
             name: card.name,
-            icon: await saveImage(await reencodeImage(pngBytes)),
+            icon: await saveAsset(await reencodeImage(pngBytes)),
             personaPrompt: card.personaPrompt,
             note: card.note,
             id: newId,

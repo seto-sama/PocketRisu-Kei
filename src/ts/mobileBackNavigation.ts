@@ -1,6 +1,8 @@
 import { isIOS, isMobile } from './platform'
 import { requestEscapeAction } from './gui/escapeKey'
 import { createEntityId } from './id'
+import { alertConfirm } from './alert.svelte'
+import { language } from '../lang'
 
 const MOBILE_BACK_GUARD_STATE = '__pocketRisuMobileBackGuard'
 
@@ -9,8 +11,7 @@ type NavigationEventTarget = Pick<Window, 'addEventListener' | 'removeEventListe
 
 const USER_ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const
 
-async function confirmLeavePage(): Promise<boolean> {
-    const [{ alertConfirm }, { language }] = await Promise.all([import('./alert.svelte'), import('../lang')])
+function confirmLeavePage(): Promise<boolean> {
     return alertConfirm(language.confirmLeavePage)
 }
 

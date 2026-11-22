@@ -14,7 +14,6 @@ const storage = vi.hoisted(() => ({
 
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: storage } }))
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
-vi.mock('src/ts/characters', () => ({ createBlankChar: () => ({}), getCharImage: () => '' }))
 vi.mock('src/ts/alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 
 let serverChat: Chat

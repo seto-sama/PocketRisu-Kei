@@ -11,9 +11,6 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../storage/autoStorage', () => ({ forageStorage: { realStorage: mocks } }))
-vi.mock('../storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
-vi.mock('../chatMessageNavigation', () => ({ navigateToChatMessage: vi.fn() }))
-vi.mock('../stores.svelte', () => ({ DBState: { db: { characters: [] } } }))
 
 const catalog = {
     revision: 1,

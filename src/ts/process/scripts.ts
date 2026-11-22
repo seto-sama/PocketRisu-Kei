@@ -1,14 +1,15 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { selIdState } from "../stores.svelte";
+import { untrack } from 'svelte'
+import { renderRevision, selIdState } from "../stores.svelte";
 import { type character, type customscript, getDatabase, getCurrentCharacter, getCurrentChat } from "../storage/database.svelte";
 import { downloadFile } from "../globalApi.svelte";
 import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "src/lang";
 import { findCharacterbyId, selectSingleImportFile } from "../util";
 import { type CbsConditions, risuChatParser as risuChatParserOrg, type simpleCharacterArgument } from "../parser/parser.svelte";
-import { getModuleRegexScripts, getModuleTriggers } from "./modules";
+import { getModuleRegexScripts } from "./modules";
 import { hasLuaEditListener, runLuaEditTrigger } from "./scriptings";
 import { pluginRuntime } from "../plugins/pluginRuntime";
 import { runTrigger } from "./triggers";
@@ -55,6 +56,18 @@ export async function importRegex(o:customscript[]):Promise<customscript[]>{
 }
 
 let processScriptCache = new Map<string, string>()
+let processScriptCacheRevision = ''
+
+// Display and chat-room invalidations bump these revisions; drop results computed before them.
+// Untracked so a render or effect that runs scripts does not start depending on the revisions.
+function currentScriptCache() {
+    const revision = untrack(() => `${renderRevision.display}:${renderRevision.chatRoom}`)
+    if (revision !== processScriptCacheRevision) {
+        processScriptCache = new Map()
+        processScriptCacheRevision = revision
+    }
+    return processScriptCache
+}
 
 function generateScriptCacheKey(scripts: customscript[], data: string, mode: ScriptMode, chatID = -1, cbsConditions: CbsConditions = {}) {
     let hash = data + '|||' + mode + '|||';
@@ -68,20 +81,17 @@ function generateScriptCacheKey(scripts: customscript[], data: string, mode: Scr
 }
 
 function cacheScript(hash:string, result:string){
-    processScriptCache.set(hash, result)
+    const cache = currentScriptCache()
+    cache.set(hash, result)
 
-    if(processScriptCache.size > 1000){
-        processScriptCache.delete(processScriptCache.keys().next().value)
+    if(cache.size > 1000){
+        cache.delete(cache.keys().next().value)
     }
 
 }
 
 function getScriptCache(hash:string){
-    return processScriptCache.get(hash)
-}
-
-export function resetScriptCache(){
-    processScriptCache = new Map()
+    return currentScriptCache().get(hash)
 }
 
 export async function processScriptFull(char:character|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){

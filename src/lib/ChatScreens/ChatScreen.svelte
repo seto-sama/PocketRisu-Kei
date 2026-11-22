@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getCustomBackground } from "../../ts/util";
+    import { getCustomBackground } from "../../ts/characters";
 
     import { DBState, overlayState } from 'src/ts/stores.svelte';
     import DefaultChatScreen from "./DefaultChatScreen.svelte";

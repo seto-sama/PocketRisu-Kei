@@ -25,7 +25,7 @@ import {
     isUsableTranslationResult,
     prepareRevenantTranslationRequest,
     recoverRevenantTranslationJobs,
-} from '../process/revenant/recovery'
+} from '../process/revenant/recovery/translationRecovery'
 import type {
     RecoverableAuxiliaryJob,
     RevenantChatMessageTranslationTarget,

@@ -1,7 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { getDatabase, setDatabase } from 'src/ts/storage/database.svelte';
+import { getDatabase } from 'src/ts/storage/database.svelte';
 import { selIdState } from 'src/ts/stores.svelte';
 import { doingChat, sendChat } from '../index.svelte';
 import { downloadFile } from 'src/ts/globalApi.svelte';

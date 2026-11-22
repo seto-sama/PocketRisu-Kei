@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { importPreset, isSupportedPromptPresetJSON, setDatabase, type Database } from './database.svelte'
+import { setDatabase, type Database } from './database.svelte'
+import { importPreset, isSupportedPromptPresetJSON } from '../preset/presetFiles'
 import { DBState } from '../stores.svelte'
 
 const { decodeFile } = vi.hoisted(() => ({

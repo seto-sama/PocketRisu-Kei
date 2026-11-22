@@ -6,7 +6,6 @@ import { getModuleMcps } from "../modules";
 import { notifySuccess, notifyError } from "src/ts/alert.svelte";
 import { createEntityId } from 'src/ts/id';
 import type { MCPClientLike } from "./internalmcp";
-import { sleep } from "src/ts/util";
 import { registeredCustomPluginMCPs } from "./pluginmcp";
 import { makeEncodedStorageKey, readPersistentJson, writePersistentJson } from "src/ts/storage/persistentKv";
 

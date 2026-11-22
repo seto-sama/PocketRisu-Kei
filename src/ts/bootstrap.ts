@@ -9,7 +9,7 @@ import { checkRisuUpdate } from "./update";
 import { syncPublicStatsVisibility } from "./publicStats";
 import { DBState, LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
-import { alertError, alertMd, waitAlert, alertConfirm, alertInput } from "./alert.svelte";
+import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
 import { characterURLImport } from "./characterCards";
 import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
 import { decodeRisuSave, encodeRisuSaveLegacy } from "./storage/risuSave";
@@ -22,6 +22,7 @@ import { updateLorebooks } from "./characters";
 import { initHotkey } from "./hotkey";
 import { syncMobileBackNavigationGuard } from "./mobileBackNavigation";
 import { moduleUpdate } from "./process/modules";
+import { startModuleSync } from "./process/moduleSync.svelte";
 import {
     forageStorage,
     saveDb,
@@ -31,7 +32,7 @@ import {
     checkCharOrder
 } from "./globalApi.svelte";
 import { convertStubsToPlaceholders } from "./storage/chatStorage";
-import { isChatStub, purgeUnsupportedGroupChats } from "./storage/database.svelte";
+import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { startSyncReceiver } from "./syncReceiver.svelte";
 import { ConflictError } from "./storage/nodeStorage";
 import { purgeOrphanAssets } from './storage/orphanAssets';
@@ -164,6 +165,7 @@ export async function loadData() {
                     setDatabase(persistedDatabase)
                 }
             }
+            startModuleSync()
             LoadingStatusState.text = "Loading Plugins..."
             try {
                 await loadPlugins()

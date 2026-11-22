@@ -1741,7 +1741,6 @@ function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
     }
 }
 
-export { sha256Hex as hasher } from '../hash'
 
 export type { CbsConditions } from './cbsCore'
 

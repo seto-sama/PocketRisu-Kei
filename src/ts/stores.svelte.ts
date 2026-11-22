@@ -1,9 +1,6 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from "./storage/database.svelte";
 import { type simpleCharacterArgument } from "./parser/parser.svelte";
-import { moduleUpdate } from "./process/modules";
-import { deepTouch } from "./gui/deepTouch.svelte";
-import { resetScriptCache } from "./process/scripts";
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
 import { lgViewport } from './gui/breakpoints'
@@ -136,21 +133,16 @@ export const renderRevision = {
     get messages() { return messageRevisions },
 }
 
-function resetChatRenderState() {
-    messageRevisions = {}
-    resetScriptCache()
-}
-
 /** Re-renders every message and the background HTML. */
 export function invalidateDisplay() {
-    resetChatRenderState()
+    messageRevisions = {}
     displayRevision++
 }
 
 // Room switches need background/script-cache refreshes, but they must not
 // invalidate every room's parsed-message cache like a real GUI/script edit.
 export function invalidateChatRoom() {
-    resetChatRenderState()
+    messageRevisions = {}
     chatRoomRevision++
 }
 
@@ -355,27 +347,3 @@ export function showPopupEditor(options: PopupEditorOptions) {
     popUpEditorStore.onSubmit = options.onSubmit ?? null
     popUpEditorStore.open = true
 }
-
-
-$effect.root(() => {
-    $effect(() => {
-        // Nothing to sync before the database loads. Bailing out here also keeps the
-        // first flush from reaching modules still initializing in the import cycle.
-        if (!DBState.db.characters) return
-        try { deepTouch(DBState.db.modules) } catch (e) {
-            console.warn('[ModuleUpdate] deepTouch(modules) failed:', e)
-            return
-        }
-        DBState?.db?.enabledModules
-        DBState?.db?.enabledModules?.length
-        DBState?.db?.personaEnabledModules
-        DBState?.db?.showPersonaInSidebar
-        DBState?.db?.selectedPersona
-        DBState?.db?.characters?.[selIdState.selId]?.chats?.[getChatPage(DBState?.db?.characters?.[selIdState.selId])]?.bindedPersona
-        DBState?.db?.characters?.[selIdState.selId]?.chats?.[getChatPage(DBState?.db?.characters?.[selIdState.selId])]?.modules?.length
-        DBState?.db?.characters?.[selIdState.selId]?.hideChatIcon
-        DBState?.db?.characters?.[selIdState.selId]?.backgroundHTML
-        DBState?.db?.moduleIntergration
-        moduleUpdate()
-    })
-})

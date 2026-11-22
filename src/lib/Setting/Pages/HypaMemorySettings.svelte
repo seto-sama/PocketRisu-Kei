@@ -17,7 +17,8 @@
     import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { exportPresetFile } from "src/ts/preset/export";
     import { listApiKeys } from "src/ts/preset/apiKeyPool";
-    import { createHypaV3Preset, HYPA_CHAT_COUNT_MAX, HYPA_CHAT_COUNT_MIN, HYPA_CONCURRENT_REQUEST_MAX, HYPA_CONCURRENT_REQUEST_MIN } from "src/ts/process/memory/hypav3";
+    import { createHypaV3Preset } from "src/ts/process/memory/hypav3Preset";
+    import { HYPA_CHAT_COUNT_MAX, HYPA_CHAT_COUNT_MIN, HYPA_CONCURRENT_REQUEST_MAX, HYPA_CONCURRENT_REQUEST_MIN } from "src/ts/process/memory/hypav3";
     import { DBState } from "src/ts/stores.svelte";
     import { selectSingleImportFile } from "src/ts/util";
     import { normalizeTagIds, removePresetTag, togglePresetTag } from "src/ts/preset/tags";

@@ -17,7 +17,7 @@ vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(), alertError: vi.fn(), notifySuccess: vi.fn(),
 }));
 vi.mock('src/ts/preset/apiKeyPool', () => ({ getDefaultApiKeyRef: () => undefined }));
-vi.mock('src/ts/plugins/apiV3/v3.svelte', () => ({ customV3ProviderMetaStore: [] }));
+vi.mock('src/ts/plugins/apiV3/providerModels.svelte', () => ({ v3ProviderModels: [] }));
 vi.mock('src/ts/preset/registry', async () => ({
     ...await import('src/ts/preset/registry/providerFilter'),
     ...await import('src/ts/preset/registry/visibility'),

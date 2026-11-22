@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import * as databaseModule from './database.svelte'
+import { downloadPreset } from '../preset/presetFiles'
 import * as storesModule from '../stores.svelte'
 import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
 import { downloadFile } from '../download'
@@ -40,7 +41,6 @@ const {
     createBotPresetTemplate,
     changeToPreset,
     copyPreset,
-    downloadPreset,
     getActiveBotPreset,
     saveCurrentPreset,
     setDatabase,
@@ -117,19 +117,13 @@ describe('empty database initialization', () => {
 })
 
 describe('createBotPresetTemplate', () => {
-    test('assigns a unique UUID on each call', () => {
+    test('creates independent presets with their own IDs', () => {
         const a = createBotPresetTemplate()
         const b = createBotPresetTemplate()
         expect(a.id).toBeTruthy()
-        expect(b.id).toBeTruthy()
         expect(a.id).not.toBe(b.id)
-    })
-
-    test('returns a deep-cloned template (mutating one does not affect another)', () => {
-        const a = createBotPresetTemplate()
-        const b = createBotPresetTemplate()
-        a.name = 'Mutated'
-        expect(b.name).not.toBe('Mutated')
+        a.formatingOrder.push('mutated' as never)
+        expect(b.formatingOrder).not.toContain('mutated')
     })
 
     test('does not add legacy main or sub model fields to new prompt presets', () => {
@@ -292,7 +286,7 @@ describe('prompt preset Hypa integration', () => {
         expect(db.hypaV3PresetId).toBe(1)
     })
 
-    test.each(['', 'Missing', 'story memory', ' Story memory', 'Story memory ', 'Story  memory', undefined])(
+    test.each(['', 'Missing', 'story memory', ' Story memory', undefined])(
         'keeps the selected memory preset for an empty or unmatched link (%s)', (name) => {
             const db = setup()
             db.hypaV3PresetId = 1

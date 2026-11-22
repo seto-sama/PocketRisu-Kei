@@ -16,7 +16,8 @@
     import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte';
     import Settings from './lib/Setting/Settings.svelte';
     import { showRealmInfoStore, importCharacterProcess } from './ts/characterCards';
-    import { importPreset, getDatabase, setDatabase } from './ts/storage/database.svelte';
+    import { getDatabase, setDatabase } from './ts/storage/database.svelte';
+    import { importPreset } from './ts/preset/presetFiles';
     import { readModule } from './ts/process/modules';
     import { notifySuccess } from './ts/alert.svelte';
     import { language } from './lang';

@@ -38,7 +38,9 @@ vi.mock('./translator/translator', () => ({}))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({}))
 vi.mock('./chatImport', () => ({}))
 
-import { addCharacter, changeChar, createBlankChar, migrateEmotionImagesToAssets } from './characters'
+import { changeChar, migrateEmotionImagesToAssets } from './characters'
+import { addCharacter } from './characterCreation'
+import { createBlankChar } from './blankCharacter'
 import { selectCharacter, selIdState } from './stores.svelte'
 
 beforeEach(() => {

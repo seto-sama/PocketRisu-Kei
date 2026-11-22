@@ -1,19 +1,17 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { saveImage, setDatabase, type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
+import { type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
-import { alertAddCharacter, alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
-import { dismissClaimedLoadingOverlay, uiState, overlayState, selectCharacter, selIdState } from "./stores.svelte";
+import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
+import { dismissClaimedLoadingOverlay, uiState, selectCharacter, selIdState } from "./stores.svelte";
 import { language } from "../lang";
-import { checkNullish, findCharacterbyId, getUserName, selectFileByDom, selectSingleImageFile, selectSingleImportFile } from "./util";
+import { checkNullish, findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImportFile } from "./util";
 import { createEntityId } from 'src/ts/id';
 import { getImageType } from "./media";
-import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, requiresFullEncoderReload } from "./globalApi.svelte";
+import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, requiresFullEncoderReload, saveAsset } from "./globalApi.svelte";
 import { parseMarkdownSafe } from "./parser/parser.svelte";
 import { translateHTML } from "./translator/translator";
-import { importCharacterProcess } from "./characterCards";
-import { importCharacterPackage } from "./characterPackage";
 import { PngChunk } from "./pngChunk";
 import { PRODUCT_NAME } from "./branding";
 import {
@@ -29,26 +27,6 @@ import { moveToTrash, restoreFromTrash } from './characterTrash'
 import { importRisuChats } from './chatImport'
 
 const BOOKMARK_TAG_DATA_CLASS = 'bookmark-tag-data'
-
-async function importCharactersAndPackages() {
-    const files = await selectFileByDom(['*'], 'multiple')
-    if (!files.length) return
-    const existingCharacterIds = new Set(getDatabase().characters.map(character => character.chaId))
-
-    for (const file of files) {
-        if (file.name.toLowerCase().endsWith('.zip')) {
-            await importCharacterPackage({
-                name: file.name,
-                data: new Uint8Array(await file.arrayBuffer()),
-            })
-        } else {
-            await importCharacterProcess({ name: file.name, data: file })
-            checkCharOrder()
-        }
-    }
-    return getDatabase().characters.findLast(character =>
-        !character.trashTime && !existingCharacterIds.has(character.chaId))?.chaId
-}
 
 export async function getCharImage(loc:string, type:'plain'|'css'|'contain'|'lgcss') {
     const db = getDatabase()
@@ -78,6 +56,19 @@ export async function getCharImage(loc:string, type:'plain'|'css'|'contain'|'lgc
 
     else{
         return `background: url("${filesrc}");background-size: contain;background-repeat: no-repeat;background-position: center;`
+    }
+}
+
+export async function getCustomBackground(db:string){
+    if(db.length < 2){
+        return ''
+    }
+    else{
+        const filesrc = await getCharImage(db, 'plain')
+        if(!filesrc){
+            return ''
+        }
+        return `background: url("${filesrc}"); background-size: cover;`
     }
 }
 
@@ -126,7 +117,7 @@ export async function selectCharImg(charIndex:number) {
 
 
 
-    const imgp = await saveImage(img)
+    const imgp = await saveAsset(img)
     dumpCharImage(charIndex)
     db.characters[charIndex].image = imgp
 }
@@ -656,61 +647,6 @@ export function updateLorebooks(book:loreBook[]){
 }
 
 // SYNC: server/server.js promoteFailedColdStorageStub() mirrors these defaults.
-export function createBlankChar():character{
-    return {
-        name: '',
-        firstMessage: '',
-        desc: '',
-        notes: '',
-        chats: [{
-            message: [],
-            note: '',
-            name: 'Chat 1',
-            localLore: [],
-            ...newChatModelDefaults()
-        }],
-        chatFolders: [],
-        bias: [],
-        globalLore: [],
-        chaId: createEntityId(),
-        type: 'character',
-        utilityBot: false,
-        lowLevelAccess: false,
-        hideChatIcon: false,
-        escapeOutput: false,
-        customscript: [],
-        exampleMessage: '',
-        creatorNotes:'',
-        systemPrompt:'',
-        postHistoryInstructions:'',
-        alternateGreetings:[],
-        tags:[],
-        creator:"",
-        characterVersion: '',
-        personality:"",
-        scenario:"",
-        firstMsgIndex: -1,
-        replaceGlobalNote: "",
-        triggerscript: [{
-            comment: "",
-            type: "manual",
-            conditions: [],
-            effect: [{
-                type: "v2Header",
-                code: "",
-                indent: 0
-            }]
-        }, {
-            comment: "New Event",
-            type: 'manual',
-            conditions: [],
-            effect: []
-        }],
-        additionalText: ''
-    }
-}
-
-
 const charactersBeingRemoved = new WeakSet<object>()
 let activeCharacterRemovalCount = 0
 let emptyingCharacterTrash = false
@@ -808,32 +744,6 @@ export async function emptyCharacterTrash(){
     finally{
         emptyingCharacterTrash = false
     }
-}
-
-export async function addCharacter(arg:{
-    reseter?:()=>any,
-} = {}){
-    const r = await alertAddCharacter()
-    let characterId: string | undefined
-    switch(r){
-        case 'importFromRealm':
-            selectCharacter(-1)
-            overlayState.realmOpen = true
-            return
-        case 'createfromScratch': {
-            const character = createBlankChar()
-            getDatabase().characters.push(character)
-            checkCharOrder()
-            characterId = character.chaId
-            break
-        }
-        case 'importCharacter':
-            characterId = await importCharactersAndPackages()
-            break
-        default:
-            return
-    }
-    if(characterId) changeChar(characterId, arg)
 }
 
 export function changeChar(characterId: string, arg:{

@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
-vi.mock('../parser/parser.svelte', () => ({ risuChatParser: (text: string) => text, hasher: async (data: Uint8Array) => createHash('sha256').update(data).digest('hex') }))
+vi.mock('../parser/parser.svelte', () => ({ risuChatParser: (text: string) => text }))
 const state = vi.hoisted(() => ({
     db: {} as any,
     selection: { selId: 0 },

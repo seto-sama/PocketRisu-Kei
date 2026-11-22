@@ -2,19 +2,16 @@ export { globalFetch } from './network/globalFetch';
 import { isDebugEnabled } from './debug'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { checkNullish, sleep } from "./util"
+import { sleep } from "./util"
 import { createEntityId } from 'src/ts/id';
 import { tick } from "svelte";
 import { get } from "svelte/store";
 import streamSaver from 'streamsaver';
 import { setDatabase, type Chat, type Database, type Message, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
-import { DBState, LoadingStatusState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
-import { loadPlugins } from "./plugins/plugins.svelte";
-import { alertConfirm, alertError, alertSelect, notifySuccess, notifyError } from "./alert.svelte";
-import { hasher } from "./parser/parser.svelte";
-import { characterURLImport } from "./characterCards";
-import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
-import { decodeRisuSave, encodeRisuSaveLegacy, RisuSaveEncoder, RisuSavePatcher, type toSaveType } from "./storage/risuSave";
+import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
+import { alertError, alertSelect, notifySuccess, notifyError } from "./alert.svelte";
+import { sha256Hex } from "src/ts/hash";
+import { decodeRisuSave, RisuSaveEncoder, RisuSavePatcher, type toSaveType } from "./storage/risuSave";
 import { findChatInternalFieldOps } from '../../shared/chatShape.mjs';
 import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, chatToStub, classifyChat, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
 import {
@@ -53,11 +50,8 @@ import { isNodeServer } from "./platform";
 import { updateAnimationSpeed } from "./gui/animation";
 import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { language } from "src/lang";
-import { startObserveDom } from "./observer.svelte";
 import { updateGuisize } from "./gui/guisize";
 import { deepTouch } from "./gui/deepTouch.svelte";
-import { updateLorebooks } from "./characters";
-import { moduleUpdate } from "./process/modules";
 import {
     createFetchLogEntry,
     clearServerFetchLogs as clearServerFetchLogsRequest,
@@ -159,7 +153,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
     }
     else {
         try {
-            id = await hasher(data)
+            id = await sha256Hex(data)
         } catch (error) {
             id = createEntityId()
         }

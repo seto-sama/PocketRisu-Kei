@@ -20,7 +20,7 @@ vi.mock('../process/index.svelte', () => ({}))
 vi.mock('../process/request/request', () => ({
     requestChatData: mocks.requestChatData,
 }))
-vi.mock('../process/revenant/recovery', () => ({
+vi.mock('../process/revenant/recovery/translationRecovery', () => ({
     completeRevenantTranslation: mocks.completeRevenantTranslation,
     decodeRevenantTranslation: (value: string) => value,
     isUsableTranslationResult: (value: string | null | undefined) => Boolean(value?.trim()),

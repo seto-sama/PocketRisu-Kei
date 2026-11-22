@@ -3,11 +3,13 @@
     import { language } from "../../lang";
     import {
         changeToThemePreset,
-        downloadThemePreset,
-        importThemePreset,
         saveCurrentThemePreset,
         themePresetTemplate,
     } from "../../ts/storage/database.svelte";
+    import {
+        downloadThemePreset,
+        importThemePreset,
+    } from "../../ts/preset/presetFiles";
     import { DBState } from 'src/ts/stores.svelte';
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";

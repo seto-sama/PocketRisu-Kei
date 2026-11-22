@@ -38,7 +38,7 @@
         PLUGIN_REGISTRY_ID,
         pluginPresetAbilityDefaults,
     } from "src/ts/preset/pluginModels";
-    import { customV3ProviderMetaStore } from "src/ts/plugins/apiV3/v3.svelte";
+    import { v3ProviderModels } from "src/ts/plugins/apiV3/providerModels.svelte";
     import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
     import { clonePresetWithNewId, duplicatePresetItem, removePresetItem } from "src/ts/preset/collection";
     import { onMount } from "svelte";
@@ -360,7 +360,7 @@
             const officialRegistry = getOfficialRegistry();
             const officialRegistryId = getOfficialRegistryId();
             const pluginRegistry = buildPluginRegistry(
-                listPluginModels(customV3ProviderMetaStore),
+                listPluginModels(v3ProviderModels),
                 language.pluginModelProfileDescription,
             );
             const now = Date.now();
@@ -434,7 +434,7 @@
                             ...refreshed.preset,
                             ...pluginPresetAbilityDefaults(
                                 refreshed.preset.profileSnapshot.modelId,
-                                customV3ProviderMetaStore,
+                                v3ProviderModels,
                             ),
                         }
                         : refreshed.preset;

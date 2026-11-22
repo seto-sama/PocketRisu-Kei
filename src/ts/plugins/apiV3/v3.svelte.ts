@@ -16,13 +16,14 @@ import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
 import { sleep } from "src/ts/util";
 import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert.svelte";
 import { language } from "src/lang";
-import { checkCharOrder, forageStorage, getFetchLogs } from "src/ts/globalApi.svelte";
+import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
 import { layerZIndexes } from "src/ts/gui/layers";
 import { get } from "svelte/store";
 import { registerMCPModule, unregisterMCPModule } from "src/ts/process/mcp/pluginmcp";
 import { getLLMCache, searchLLMCache } from "src/ts/translator/translator";
-import { hasher, risuChatParser, type CbsConditions } from "src/ts/parser/parser.svelte";
+import { risuChatParser, type CbsConditions } from "src/ts/parser/parser.svelte";
+import { sha256Hex } from "src/ts/hash";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { readPersistentJson, removePersistentKey, writePersistentJson } from "src/ts/storage/persistentKv";
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
@@ -51,6 +52,7 @@ import type { FetchNativeArgs } from 'src/ts/network/nativeFetch';
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult';
 import { EPHEMERAL_SERVER_LLM_EXECUTION, type LLMExecutionPolicy } from 'src/ts/network/transportTypes';
 import { getInlayAsset } from "src/ts/process/files/inlays";
+import { v3ProviderModels } from './providerModels.svelte'
 import {
     PluginPermissionDialogQueue,
     type PluginPermissionDesc,
@@ -586,7 +588,7 @@ export async function resetAllPluginPermissions() {
 export async function resetPluginPermission(pluginName: string) {
     const plugin = DBState.db.plugins?.find(plugin => plugin.name === pluginName)
     if (!plugin?.script) return
-    const prefix = `${await hasher(new TextEncoder().encode(plugin.script))}_`
+    const prefix = `${await sha256Hex(new TextEncoder().encode(plugin.script))}_`
     await ensurePluginPermissionStateLoaded()
     for (const key of pluginPermissions.keys()) {
         if (key.startsWith(prefix)) pluginPermissions.delete(key)
@@ -603,10 +605,6 @@ async function persistPluginPermissionState() {
 type PluginV3ProviderOptions = {
     model?: Partial<LLMModel>
 }
-
-// Module-level rune so model/profile pickers react when API 3.0 plugins finish
-// registering providers asynchronously after their UI has already mounted.
-export const customV3ProviderMetaStore:LLMModel[] = $state([])
 
 // Serializes permission prompts so a queued request rechecks the decision an earlier prompt saved.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
@@ -687,7 +685,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     const pluginScript = plugin.script
     let scriptHash: Promise<string> | undefined
     const getPermission = async (permission: PluginPermissionDesc) => {
-        scriptHash ??= hasher(new TextEncoder().encode(pluginScript))
+        scriptHash ??= sha256Hex(new TextEncoder().encode(pluginScript))
         return getPluginPermission(pluginName, await scriptHash, permission)
     }
     const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
@@ -819,12 +817,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 parameters: options?.model?.parameters ?? ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'min_p', 'top_a', 'top_k', 'thinking_tokens'],
                 tokenizer:options?.model?.tokenizer ??  LLMTokenizer.Unknown
             })
-            customV3ProviderMetaStore.push(modelData);
+            v3ProviderModels.push(modelData);
             addPluginUnloadCallback(plugin.name, () => {
                 if(pluginRuntime.providers.get(name) === provider) pluginRuntime.providers.delete(name);
 
-                const metaIndex = customV3ProviderMetaStore.indexOf(modelData);
-                if(metaIndex !== -1) customV3ProviderMetaStore.splice(metaIndex, 1);
+                const metaIndex = v3ProviderModels.indexOf(modelData);
+                if(metaIndex !== -1) v3ProviderModels.splice(metaIndex, 1);
             });
         },
         addTTSPreprocessor: async (
@@ -1546,7 +1544,7 @@ export async function loadV3Plugins(plugins:RisuPlugin[]){
     }
     pluginChannels.clear();
     for (const registrations of Object.values(pluginRuntime)) registrations.clear();
-    customV3ProviderMetaStore.length = 0;
+    v3ProviderModels.length = 0;
     const loadPromises = plugins.map(plugin => executePluginV3(plugin));
     await Promise.all(loadPromises);
 }

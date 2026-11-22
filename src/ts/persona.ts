@@ -1,8 +1,8 @@
 import { Buffer } from 'buffer'
-import { getDatabase, saveImage, setDatabase } from "./storage/database.svelte"
+import { getDatabase } from "./storage/database.svelte"
 import { selectSingleImageFile, selectSingleImportFile } from "./util"
 import { alertConfirm, alertError, notifySuccess, notifyError } from "./alert.svelte"
-import { AppendableBuffer, requestImmediateSave } from "./globalApi.svelte"
+import { AppendableBuffer, requestImmediateSave, saveAsset } from "./globalApi.svelte"
 import { exportPresetFile } from "./preset/export"
 import { language } from "src/lang"
 import { reencodeImage } from "./process/files/inlays"
@@ -18,7 +18,7 @@ export async function selectUserImg() {
     }
     const img = selected.data
     let db = getDatabase()
-    const imgp = await saveImage(img)
+    const imgp = await saveAsset(img)
     db.userIcon = imgp
     db.personas[db.selectedPersona] = {
         ...db.personas[db.selectedPersona],
@@ -161,7 +161,7 @@ export async function importUserPersona() {
             let db = getDatabase()
             db.personas = appendPresetItem(db.personas, {
                 name: data.name,
-                icon: await saveImage(await reencodeImage(v.data)),
+                icon: await saveAsset(await reencodeImage(v.data)),
                 personaPrompt: data.personaPrompt,
                 note: data.note,
                 id: createEntityId()

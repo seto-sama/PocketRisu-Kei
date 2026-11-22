@@ -1,7 +1,7 @@
 import { toast } from "svelte-sonner"
 import { language } from "../lang"
-import { pocketKeiVer, type MessageGenerationInfo } from "./storage/database.svelte"
-import { overlayState } from "./stores.svelte"
+import type { MessageGenerationInfo } from "./storage/database.svelte"
+import { pocketKeiVer } from "./version"
 import { addLog } from "./log"
 import { PRODUCT_NAME } from "./branding"
 import { nativeConsoleError } from "./log-capture"
@@ -353,8 +353,4 @@ export function alertRequestData(info:AlertGenerationInfo){
         'type': 'requestdata',
         'msg': info.genInfo.generationId ?? 'none'
     })
-}
-
-export function alertTogglePresets(): void {
-    overlayState.togglePresetsOpen = true
 }

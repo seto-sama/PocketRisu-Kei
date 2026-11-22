@@ -12,7 +12,7 @@ import {
     convertCharacterToModule,
     convertModuleToCharacter,
 } from './interchangeability'
-import { createBlankChar } from './characters'
+import { createBlankChar } from './blankCharacter'
 
 function makeChar() {
     const c = createBlankChar()

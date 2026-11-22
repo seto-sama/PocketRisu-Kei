@@ -1,24 +1,28 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
 import { writable, type Writable } from "svelte/store"
-import { alertCardExport, alertClear, alertConfirm, alertError, alertInput, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
-import { type character, setDatabase, type customscript, type loreSettings, type loreBook, type triggerscript, importPreset, getDatabase, setDatabaseLite, pocketKeiVer, newChatModelDefaults, isSupportedPromptPresetJSON } from "./storage/database.svelte"
-import { checkNullish, decryptBuffer, isKnownUri, sleep } from "./util"
+import { alertCardExport, alertClear, alertConfirm, alertError, alertInput, alertNormal, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
+import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, setDatabaseLite, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
+import { importPreset, isSupportedPromptPresetJSON } from "./preset/presetFiles"
+import { checkNullish, decryptBuffer, isKnownUri, selectSingleImportFile, sleep } from "./util"
 import { language } from "src/lang"
 import { createEntityId } from 'src/ts/id';
 import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from "./characters"
-import { AppendableBuffer, BlankWriter, checkCharOrder, forageStorage, loadAsset, type LocalWriter, readImage, requestImmediateSave, saveAsset, VirtualWriter } from "./globalApi.svelte"
+import { AppendableBuffer, BlankWriter, checkCharOrder, type LocalWriter, readImage, requestImmediateSave, saveAsset, VirtualWriter } from "./globalApi.svelte"
 import { exportPresetFile, showExportAssetProgress } from './preset/export'
 import { compressImage, getImageType } from "./media"
 import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from "./routing"
-import { hasher } from "./parser/parser.svelte"
+import { sha256Hex } from "src/ts/hash"
 import { type CharacterCardV3, type LorebookEntry } from '@risuai/ccardlib'
 import { reencodeImage } from "./process/files/inlays"
 import { PngChunk } from "./pngChunk"
 import { CharXImporter, CharXWriter } from "./process/processzip"
 import { zip } from "./process/zip"
-import { encodeModuleLegacy, importModule, isModuleImportJSON, readModule, type RisuModule } from "./process/modules"
+import { encodeModuleLegacy, isModuleImportJSON, readModule, type RisuModule } from "./process/modules"
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from "./avatarImage"
+import { convertCharacterToModule, convertModuleToCharacter } from "./interchangeability"
+import { convertExternalLorebook } from "./process/lorebook.svelte"
+import { normalizePresetTagFields } from "./preset/tags"
 import { getFileType } from "../../shared/fileTypes.mjs"
 import { getRealmProxyUrl } from './network/proxy'
 import { getRealmMutes, isRealmMuted } from './realmMute'
@@ -284,7 +288,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                 return
             }
             const encrypted = Buffer.from(parts[2], 'base64')
-            const hashed = await hasher(encrypted)
+            const hashed = await sha256Hex(encrypted)
             if(hashed !== parts[3]){
                 alertError(language.errors.noData)
                 return
@@ -1699,4 +1703,135 @@ interface charBookEntry{
 
 interface RccCardMetaData{
     usePassword?: boolean
+}
+
+export async function exportModule(module:RisuModule){
+    const moduleName = module.name
+    const char = convertModuleToCharacter(module)
+    if(!char.image){
+        char.image = await saveAsset(await readDefaultAvatarImage())
+        char.extentions ??= {}
+        char.extentions['moduleNoneImage'] = true
+    }
+    await exportCharacterCard(char, 'charx', {
+        spec: 'v3',
+        fileName: `${moduleName}.module.charx`
+    })
+}
+
+export async function importModule(input?:{name:string, data:Uint8Array}):Promise<boolean>{
+    const f = input ?? await selectSingleImportFile()
+    if(!f){
+        return false
+    }
+    let fileData = f.data
+    const fileName = f.name.toLowerCase()
+    const db = getDatabase()
+    if(fileName.endsWith('.charx')){
+        try {
+            const buf = Buffer.from(fileData)
+            const char = await importCharacterProcess({
+                name: f.name,
+                data: buf,
+                returnCharacter: true
+            })
+            if(!char || typeof char === 'number'){
+                alertError(language.errors.noData)
+                return false
+            }
+            const module = convertCharacterToModule(char)
+            db.modules.push(normalizePresetTagFields(module))
+            notifySuccess(language.successImport)
+            return true
+        } catch (error) {
+            console.error(error)
+            alertError(language.errors.noData)
+            return false
+        }
+    }
+    if(fileName.endsWith('.risum')){
+        try {
+            const buf = Buffer.from(fileData)
+            const module = await readModule(buf)
+            db.modules.push(normalizePresetTagFields(module))
+            notifySuccess(language.successImport)
+            return true
+        } catch (error) {
+            console.error(error)
+            alertError(language.errors.noData)
+            return false
+        }
+    }
+    let importData:any
+    try {
+        importData = JSON.parse(Buffer.from(fileData).toString())
+    } catch (error) {
+        console.error(error)
+        alertNormal(language.errors.noData)
+        return false
+    }
+    if(!isModuleImportJSON(importData)){
+        alertNormal(language.errors.noData)
+        return false
+    }
+
+    try {
+        if(importData.type === 'risuModule'){
+            importData.id = createEntityId()
+
+            if(importData.lowLevelAccess){
+                const conf = await alertConfirm(language.lowLevelAccessConfirm)
+                if(!conf){
+                    return false
+                }
+            }
+            db.modules.push(normalizePresetTagFields(importData))
+            notifySuccess(language.successImport)
+            return true
+        }
+        // importData.type === 'risu' in conflict with HypaV3 preset exports
+        // difference: record vs. array
+        if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
+            const lores:loreBook[] = importData.data
+            const importModule = {
+                name: importData.name || 'Imported Lorebook',
+                description: importData.description || 'Converted from risu lorebook',
+                lorebook: lores,
+                id: createEntityId()
+            }
+            db.modules.push(importModule)
+            notifySuccess(language.successImport)
+            return true
+        }
+        if(importData.entries){
+            const lores:loreBook[] = convertExternalLorebook(importData.entries)
+            const importModule = {
+                name: importData.name || 'Imported Lorebook',
+                description: importData.description || 'Converted from external lorebook',
+                lorebook: lores,
+                id: createEntityId()
+            }
+            db.modules.push(importModule)
+            notifySuccess(language.successImport)
+            return true
+        }
+        if(importData.type === 'regex'  && importData.data){
+            const regexs:customscript[] = importData.data
+            const importModule = {
+                name: importData.name || 'Imported Regex',
+                description: importData.description || 'Converted from risu regex',
+                regex: regexs,
+                id: createEntityId()
+            }
+            db.modules.push(importModule)
+            notifySuccess(language.successImport)
+            return true
+        }
+    } catch (error) {
+        console.error(error)
+        alertNormal(language.errors.noData)
+        return false
+    }
+
+    return false
 }

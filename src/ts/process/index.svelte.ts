@@ -5,7 +5,7 @@ import { get, writable } from "svelte/store";
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, type Message, normalizeChat, initializeToggleValues, getToggleTemplate, getActiveBotPreset } from "../storage/database.svelte";
 import { DBState, selIdState } from '../stores.svelte';
 import { setMessageContent } from '../storage/messageContent';
-import { ChatTokenizer, getModelPresetChatTokenizerConfig, tokenize } from "../tokenizer";
+import { ChatTokenizer, getModelPresetChatTokenizerConfig } from "../tokenizer";
 import { selectActiveChatMessages } from "../chatContextTokens";
 import { language } from "../../lang";
 import { alertError } from "../alert.svelte";
@@ -45,11 +45,11 @@ import {
     createRevenantWorkflowUpdateWaiter,
     getRevenantWorkflow,
     RevenantWorkflowBusyError,
-    serviceRevenantClientActions,
     type RevenantGenerationLifecycle,
     type RevenantWorkflowResumeContext,
     waitForRevenantHypaExecution,
 } from "./revenant/workflow";
+import { serviceRevenantClientActions } from './revenant/workflow/clientActions.svelte';
 import { observeRevenantServerImageActions } from './revenant/workflow/imageWorkflow';
 import { observeRevenantWorkflowRequests } from './revenant/workflow/requestStatus';
 import {

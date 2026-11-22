@@ -9,7 +9,8 @@
     import Switch from "../../../UI/components/Switch.svelte";
     import PresetPickerLayout from "src/lib/UI/PresetPickerLayout.svelte";
     import ModuleMenu from "src/lib/Setting/Pages/Module/ModuleMenu.svelte";
-    import { exportModule, exportModuleLegacy, importModule, type RisuModule } from "src/ts/process/modules";
+    import { exportModuleLegacy, type RisuModule } from "src/ts/process/modules";
+    import { exportModule, importModule } from "src/ts/characterCards";
     import { clearCharacterModuleConnections, setGlobalModuleEnabled } from "src/ts/process/moduleSelection";
     import { BotIcon, DownloadIcon, TagsIcon, TrashIcon, GlobeIcon, PlusIcon, UploadIcon, Undo2Icon, UserRoundIcon, WaypointsIcon } from "@lucide/svelte";
     import { alertConfirm, alertError, alertSelect, notifySuccess } from "src/ts/alert.svelte";

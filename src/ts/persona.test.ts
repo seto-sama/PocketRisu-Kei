@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => mocks.database,
-    saveImage: vi.fn(async () => ''),
     setDatabase: vi.fn(),
 }))
 vi.mock('./util', () => ({
@@ -37,6 +36,7 @@ vi.mock('./alert.svelte', () => ({
 vi.mock('./globalApi.svelte', () => ({
     AppendableBuffer: class {},
     requestImmediateSave: mocks.requestImmediateSave,
+    saveAsset: vi.fn(async () => ''),
 }))
 vi.mock('./process/files/inlays', () => ({ reencodeImage: mocks.reencodeImage }))
 vi.mock('./pngChunk', () => ({ PngChunk: { write: mocks.writePng, readGenerator: vi.fn() } }))

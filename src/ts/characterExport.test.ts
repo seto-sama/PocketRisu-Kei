@@ -78,10 +78,9 @@ vi.mock('./util', () => ({
     sleep: mocks.sleep,
 }))
 
+vi.mock('./preset/presetFiles', () => ({ importPreset: vi.fn(), isSupportedPromptPresetJSON: vi.fn() }))
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: vi.fn(() => ({})),
-    importPreset: vi.fn(),
-    isSupportedPromptPresetJSON: vi.fn(),
     newChatModelDefaults: {},
     pocketKeiVer: 'test',
     setDatabase: vi.fn(),
@@ -130,7 +129,7 @@ vi.mock('./preset/tags', () => ({ normalizePresetTagFields: vi.fn() }))
 vi.mock('./process/moduleSelection', () => ({ getEnabledModules: vi.fn() }))
 vi.mock('./process/lorebook.svelte', () => ({ convertExternalLorebook: vi.fn() }))
 vi.mock('./routing', () => ({ AddonSettingsTab: {}, openAddonSettings: vi.fn(), openSettings: vi.fn(), SettingsRoute: {} }))
-vi.mock('./parser/parser.svelte', () => ({ hasher: {} }))
+vi.mock('./parser/parser.svelte', () => ({}))
 vi.mock('./process/zip', () => ({ zip: {} }))
 vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
 vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))
@@ -142,8 +141,8 @@ vi.mock('src/lang', () => ({
     },
 }))
 
-import { exportCharacterCard } from './characterCards'
-import { exportModule, exportModuleLegacy } from './process/modules'
+import { exportCharacterCard, exportModule } from './characterCards'
+import { exportModuleLegacy } from './process/modules'
 import { convertModuleToCharacter } from './interchangeability'
 
 function deferred<T>() {

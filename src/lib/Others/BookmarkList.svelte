@@ -11,10 +11,10 @@
         bookmarkState,
         deleteBookmark,
         ensureBookmarkCatalog,
-        navigateToBookmark,
         renameBookmark,
         replaceBookmarkTags,
     } from 'src/ts/bookmarks/bookmarkService.svelte'
+    import { navigateToBookmark } from 'src/ts/bookmarks/bookmarkNavigation'
     import type { GlobalBookmarkEntry } from 'src/ts/bookmarks/bookmarkTypes'
     import { language } from 'src/lang'
     import { togglePresetTag } from 'src/ts/preset/tags'

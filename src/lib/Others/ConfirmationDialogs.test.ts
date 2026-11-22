@@ -4,9 +4,6 @@ import ConfirmationDialogs from './ConfirmationDialogs.svelte'
 import { alertConfirm, alertConfirmMulti, alertTOS, alertState } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
 
-vi.mock('src/ts/util', () => ({ sleep: vi.fn() }))
-vi.mock('src/ts/storage/database.svelte', () => ({ pocketKeiVer: 'test' }))
-vi.mock('src/ts/stores.svelte', () => ({ overlayState: { togglePresetsOpen: false } }))
 vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
 vi.mock('src/ts/log-capture', () => ({ nativeConsoleError: vi.fn() }))
 vi.mock('src/ts/globalApi.svelte', () => ({ openURL: vi.fn() }))

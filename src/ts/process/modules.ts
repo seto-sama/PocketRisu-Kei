@@ -1,17 +1,13 @@
 import { Buffer } from 'buffer'
 import { language } from "src/lang"
-import { alertClear, alertConfirm, alertError, alertModuleSelect, alertNormal, alertWait, notifySuccess } from "../alert.svelte"
-import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, setDatabase, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
-import { AppendableBuffer, forageStorage, readImage, saveAsset } from "../globalApi.svelte"
-import { checkPersonaBinded, selectSingleImportFile, sleep } from "../util"
+import { alertClear, alertError, alertModuleSelect, alertWait, notifySuccess } from "../alert.svelte"
+import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
+import { AppendableBuffer, readImage, saveAsset } from "../globalApi.svelte"
+import { checkPersonaBinded, sleep } from "../util"
 import { createEntityId } from "../id"
-import { convertExternalLorebook } from "./lorebook.svelte"
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from "../rpack/rpack_js"
 import { uiState } from "../stores.svelte"
-import { convertCharacterToModule, convertModuleToCharacter } from "../interchangeability"
-import { exportCharacterCard, importCharacterProcess } from "../characterCards"
-import { readDefaultAvatarImage } from "../avatarImage"
 import { normalizePresetTagFields, type PresetTagFields } from "../preset/tags"
 import { exportPresetFile, showExportAssetProgress } from "../preset/export"
 import { getEnabledModules } from './moduleSelection'
@@ -37,20 +33,6 @@ export interface RisuModule extends PresetTagFields {
     customModuleToggle?:string
     mcp?:MCPModule
     icon?:string
-}
-
-export async function exportModule(module:RisuModule){
-    const moduleName = module.name
-    const char = convertModuleToCharacter(module)
-    if(!char.image){
-        char.image = await saveAsset(await readDefaultAvatarImage())
-        char.extentions ??= {}
-        char.extentions['moduleNoneImage'] = true
-    }
-    await exportCharacterCard(char, 'charx', {
-        spec: 'v3',
-        fileName: `${moduleName}.module.charx`
-    })
 }
 
 export async function encodeModuleLegacy(
@@ -259,123 +241,6 @@ export function isModuleImportJSON(value:unknown):boolean{
         return true
     }
     return importData.type === 'regex' && !!importData.data
-}
-
-export async function importModule(input?:{name:string, data:Uint8Array}):Promise<boolean>{
-    const f = input ?? await selectSingleImportFile()
-    if(!f){
-        return false
-    }
-    let fileData = f.data
-    const fileName = f.name.toLowerCase()
-    const db = getDatabase()
-    if(fileName.endsWith('.charx')){
-        try {
-            const buf = Buffer.from(fileData)
-            const char = await importCharacterProcess({
-                name: f.name,
-                data: buf,
-                returnCharacter: true
-            })
-            if(!char || typeof char === 'number'){
-                alertError(language.errors.noData)
-                return false
-            }
-            const module = convertCharacterToModule(char)
-            db.modules.push(normalizePresetTagFields(module))
-            notifySuccess(language.successImport)
-            return true
-        } catch (error) {
-            console.error(error)
-            alertError(language.errors.noData)
-            return false
-        }
-    }
-    if(fileName.endsWith('.risum')){
-        try {
-            const buf = Buffer.from(fileData)
-            const module = await readModule(buf)
-            db.modules.push(normalizePresetTagFields(module))
-            notifySuccess(language.successImport)
-            return true
-        } catch (error) {
-            console.error(error)
-            alertError(language.errors.noData)
-            return false
-        }
-    }
-    let importData:any
-    try {
-        importData = JSON.parse(Buffer.from(fileData).toString())
-    } catch (error) {
-        console.error(error)
-        alertNormal(language.errors.noData)
-        return false
-    }
-    if(!isModuleImportJSON(importData)){
-        alertNormal(language.errors.noData)
-        return false
-    }
-
-    try {
-        if(importData.type === 'risuModule'){
-            importData.id = createEntityId()
-
-            if(importData.lowLevelAccess){
-                const conf = await alertConfirm(language.lowLevelAccessConfirm)
-                if(!conf){
-                    return false
-                }
-            }
-            db.modules.push(normalizePresetTagFields(importData))
-            notifySuccess(language.successImport)
-            return true
-        }
-        // importData.type === 'risu' in conflict with HypaV3 preset exports
-        // difference: record vs. array
-        if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
-            const lores:loreBook[] = importData.data
-            const importModule = {
-                name: importData.name || 'Imported Lorebook',
-                description: importData.description || 'Converted from risu lorebook',
-                lorebook: lores,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-        if(importData.entries){
-            const lores:loreBook[] = convertExternalLorebook(importData.entries)
-            const importModule = {
-                name: importData.name || 'Imported Lorebook',
-                description: importData.description || 'Converted from external lorebook',
-                lorebook: lores,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-        if(importData.type === 'regex'  && importData.data){
-            const regexs:customscript[] = importData.data
-            const importModule = {
-                name: importData.name || 'Imported Regex',
-                description: importData.description || 'Converted from risu regex',
-                regex: regexs,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-    } catch (error) {
-        console.error(error)
-        alertNormal(language.errors.noData)
-        return false
-    }
-
-    return false
 }
 
 function getModuleById(id:string){

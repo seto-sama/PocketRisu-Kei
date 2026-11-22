@@ -2,7 +2,8 @@
     import { getChatBoundPromptPreset } from "src/ts/chatBindingState";
     import { alertConfirm, notifyError, notifySuccess } from "../../ts/alert.svelte";
     import { language } from "../../lang";
-    import { changeToPreset, copyPreset, downloadPreset, getCurrentChat, importPreset, saveCurrentPreset } from "../../ts/storage/database.svelte";
+    import { changeToPreset, copyPreset, getCurrentChat, saveCurrentPreset } from "../../ts/storage/database.svelte";
+    import { downloadPreset, importPreset } from "../../ts/preset/presetFiles";
     import { DBState, overlayState, uiState } from 'src/ts/stores.svelte';
     import { openSettings, SettingsRoute } from 'src/ts/routing';
     import { GitCompareIcon } from "@lucide/svelte";

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createHypaV3Preset, hypaMemoryV3 } from './hypav3'
+import { hypaMemoryV3 } from './hypav3'
+import { createHypaV3Preset } from './hypav3Preset'
 import { requestChatData } from '../request/request'
 import { reissueMessageIds } from '../../chatClone'
 import { getMessagePromptIdentity } from '../../storage/messageIdentity'

@@ -31,10 +31,10 @@
   } from "@lucide/svelte";
     import SupportDialog from "../Others/SupportDialog.svelte";
     import {
-  addCharacter,
     changeChar,
     getCharImage,
   } from "../../ts/characters";
+    import { addCharacter } from "../../ts/characterCreation";
     import CharConfig from "./CharConfig.svelte";
     import { language } from "../../lang";
     import isEqual from "fast-deep-equal";

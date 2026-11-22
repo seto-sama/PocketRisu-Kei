@@ -1,8 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { alertSelect, setAlert, waitAlert } from './alert.svelte'
 
-vi.mock('./storage/database.svelte', () => ({ pocketKeiVer: 'test' }))
-vi.mock('./stores.svelte', () => ({ overlayState: { togglePresetsOpen: false } }))
 vi.mock('./log', () => ({ addLog: vi.fn() }))
 vi.mock('./log-capture', () => ({ nativeConsoleError: vi.fn() }))
 

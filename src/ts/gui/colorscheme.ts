@@ -1,6 +1,6 @@
 import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases, exportColorSchemeWithAliases } from "../../../server/utils/colorScheme.js";
 import { writable } from "svelte/store";
-import { getDatabase, setDatabase } from "../storage/database.svelte";
+import { getDatabase } from "../storage/database.svelte";
 import { exportPresetFile } from "../preset/export";
 import { BufferToText, selectSingleImportFile } from "../util";
 import { notifyError } from "../alert.svelte";
