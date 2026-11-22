@@ -486,5 +486,8 @@ describe('revenant workflow validation', () => {
             ...recipe,
             embedding: { model: 'MiniLM', apiKey: '' },
         })).toBeUndefined()
+        expect(normalizeRevenantHypaExecutionRecipe({ ...recipe, tokenizer: { ...recipe.tokenizer, tokenizer: 'gpt4' } }))
+            .toMatchObject({ tokenizer: { tokenizer: 'gpt4' } })
+        expect(normalizeRevenantHypaExecutionRecipe({ ...recipe, tokenizer: undefined })).toBeUndefined()
     })
 })

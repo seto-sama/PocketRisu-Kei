@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { get_encoding } from '@dqbd/tiktoken';
 import { selectHypaSummaries } from '../../shared/hypaSelection.mjs';
+import { createTokenEncoder } from '../../src/ts/tokenizerCore.ts';
 
 const EMBEDDING_BATCH_SIZE = 50;
 const CONTEXTUAL_EMBEDDING_GROUP_BATCH_SIZE = 1000;
@@ -9,51 +10,17 @@ const REMOTE_HYPA_MODELS = new Set([
     'custom', 'ada', 'openai3small', 'openai3large',
     'voyage4large', 'voyageContext3', 'voyageContext4',
 ]);
-const TOKENIZER_FILES = Object.freeze({
-    claude: 'token/claude/claude.json',
-    llama3: 'token/llama/llama3.json',
-    gemma: 'token/gemma/tokenizer.json',
-    deepseek: 'token/deepseek/tokenizer.json',
+
+const encodeWithTokenizer = createTokenEncoder({
+    loadTiktoken: async () => get_encoding('o200k_base'),
+    loadTokenizerConfig: async file => JSON.parse(
+        await fs.promises.readFile(path.join(process.cwd(), 'dist', file), 'utf8'),
+    ),
 });
-const LEGACY_TOKENIZERS = new Set(['mistral', 'novelai', 'llama', 'novellist']);
-const SERVER_HYPA_TOKENIZERS = new Set(['tik', ...LEGACY_TOKENIZERS, ...Object.keys(TOKENIZER_FILES)]);
 
-const tokenizerPromises = new Map();
-let tikTokenizer;
-
-async function getRegistryTokenizer(type) {
-    if (type === 'tik' || LEGACY_TOKENIZERS.has(type)) {
-        tikTokenizer ??= get_encoding('o200k_base');
-        return tikTokenizer;
-    }
-    const definition = TOKENIZER_FILES[type];
-    if (!definition) throw new Error(`Unsupported server tokenizer: ${type}`);
-    let pending = tokenizerPromises.get(type);
-    if (!pending) {
-        pending = (async () => {
-            const { Tokenizer } = await import('@huggingface/tokenizers');
-            const config = JSON.parse(await fs.promises.readFile(
-                path.join(process.cwd(), 'dist', definition),
-                'utf8',
-            ));
-            return new Tokenizer(config, {});
-        })();
-        tokenizerPromises.set(type, pending);
-        pending.catch(() => tokenizerPromises.delete(type));
-    }
-    return pending;
-}
-
-async function createSummaryTokenCounter(spec) {
-    const tokenizer = await getRegistryTokenizer(spec.tokenizer);
+function createSummaryTokenCounter(spec) {
     const additional = Math.max(0, Number(spec.chatAdditionalTokens) || 0);
-    const usesJsonTokenizer = Boolean(TOKENIZER_FILES[spec.tokenizer]);
-    return async content => {
-        const encoded = usesJsonTokenizer
-            ? tokenizer.encode(String(content), { add_special_tokens: false }).ids
-            : tokenizer.encode(String(content));
-        return encoded.length + additional;
-    };
+    return async content => (await encodeWithTokenizer(String(content), spec.tokenizer)).length + additional;
 }
 
 async function requestJson(fetchImpl, url, headers, body, signal) {
@@ -218,7 +185,7 @@ function createRemoteEmbedder(config, deps = {}) {
 }
 
 async function selectHypaMemory(recipe, summaries, deps = {}) {
-    const tokenize = deps.tokenize || await createSummaryTokenCounter(recipe.tokenizer);
+    const tokenize = deps.tokenize || createSummaryTokenCounter(recipe.tokenizer);
     const embedder = deps.embedder || createRemoteEmbedder({
         ...recipe.embedding,
         maxConcurrent: recipe.settings.embeddingMaxConcurrent,
@@ -244,7 +211,6 @@ async function selectHypaMemory(recipe, summaries, deps = {}) {
 
 export {
     REMOTE_HYPA_MODELS,
-    SERVER_HYPA_TOKENIZERS,
     createRemoteEmbedder,
     createSummaryTokenCounter,
     selectHypaMemory,

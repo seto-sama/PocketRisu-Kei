@@ -1,5 +1,5 @@
 import { applyPatch } from 'fast-json-patch/index.mjs';
-import { REMOTE_HYPA_MODELS, SERVER_HYPA_TOKENIZERS } from './hypaExecutor.js';
+import { REMOTE_HYPA_MODELS } from './hypaExecutor.js';
 
 const HYPA_CONCURRENT_REQUEST_MIN = 1;
 const HYPA_CONCURRENT_REQUEST_MAX = 12;
@@ -219,7 +219,7 @@ function normalizeRevenantHypaExecutionRecipe(value) {
         || !Array.isArray(operationIds)
         || !operationIds.every(isValidRevenantWorkflowKey)
         || !REMOTE_HYPA_MODELS.has(value.embedding?.model)
-        || !SERVER_HYPA_TOKENIZERS.has(value.tokenizer?.tokenizer)
+        || typeof value.tokenizer?.tokenizer !== 'string'
         || !Array.isArray(requests)
         || requests.length !== operationIds.length
         || !requests.every(request => operationIds.includes(request?.operationId))
