@@ -23,7 +23,7 @@
         readOnboardingVar,
         stringifyMultipleValue,
     } from 'src/ts/onboarding'
-    import { parseOnboardingHTML } from 'src/ts/parser/parser.svelte'
+    import { parseOnboardingHTML } from 'src/ts/parser/parser'
 
     interface Props {
         open?: boolean

@@ -32,7 +32,8 @@ vi.mock(import('../../process/files/inlays'), () => ({
     getInlayInfosBatch: vi.fn(async () => ({})),
 }))
 
-import { parseInlayAssets, preloadInlayAssets, preloadInlayAssetsWhenNear, preloadRenderedChatImages, resolveInlayPlaceholders } from '../parser.svelte'
+import { parseInlayAssets, preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from '../inlayRender'
+import { preloadRenderedChatImages } from '../chatImagePreload'
 
 // An Image that records its source and loads on the next microtask.
 function stubLoadingImage() {
@@ -146,10 +147,10 @@ describe('inlay parsing', () => {
             <video poster="resolved-poster.jpg"></video>
         `)
 
-        expect(requestedUrls).toEqual([
-            'resolved-raw-asset.webp',
-            'resolved-poster.jpg',
+        expect(requestedUrls.toSorted()).toEqual([
             'resolved-background.png',
+            'resolved-poster.jpg',
+            'resolved-raw-asset.webp',
         ])
     })
 

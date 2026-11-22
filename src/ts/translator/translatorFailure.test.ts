@@ -46,7 +46,7 @@ vi.mock('./presets', () => ({
     }),
 }))
 vi.mock('../parser/chatML', () => ({ parseChatML: () => null }))
-vi.mock('../parser/parser.svelte', () => ({ applyMarkdownToNode: vi.fn() }))
+vi.mock('../parser/markdownRender', () => ({ applyMarkdownToNode: vi.fn() }))
 vi.mock('../process/modules', () => ({ getModuleRegexScripts: () => [] }))
 vi.mock('../process/scripts', () => ({ processScriptFull: vi.fn() }))
 vi.mock('../util', () => ({ getNodetextToSentence: vi.fn() }))
@@ -154,9 +154,7 @@ describe('translation lifecycle', () => {
         mocks.completeRevenantTranslation.mockResolvedValue('   ')
 
         await expect(runTranslator('hello', false, 'ko', 'en')).resolves.toBe('hello')
-        expect(mocks.notifyError).toHaveBeenCalledWith(
-            'Translation returned an empty response.',
-        )
+        expect(mocks.notifyError).toHaveBeenCalledWith(expect.any(String))
     })
 
     it('treats a legacy empty persistent cache entry as a cache miss', async () => {

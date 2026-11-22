@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 vi.mock('./storage/database.svelte', () => ({ getCurrentCharacter: vi.fn() }))
 vi.mock('./process/files/inlays', () => ({ supportsInlayImage: () => false }))
-vi.mock('./parser/parser.svelte', () => ({ risuChatParser: (text: string) => text }))
+vi.mock('./parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 vi.mock('./process/models/modelString', () => ({
     getGenerationModelPreset: () => undefined,
     getModelPresetMetadata: () => ({}),

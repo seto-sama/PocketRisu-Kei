@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import type { Database, character, loreBook } from './storage/database.svelte.ts';
-import type { CbsConditions } from './parser/parser.svelte.ts';
+import type { CbsConditions } from './parser/cbsCore.ts';
 import { characterAssetPromptList } from './assetPromptList.ts';
 import type { RisuModule } from './process/modules.ts';
 import type { GenerationModelMetadata, GenerationModelMode } from './process/models/modelString.ts';

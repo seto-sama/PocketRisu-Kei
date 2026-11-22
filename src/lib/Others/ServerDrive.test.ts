@@ -31,7 +31,7 @@ vi.mock('src/ts/storage/saveConflict', async importOriginal => {
     return { ...original, chooseConflictComparison }
 })
 vi.mock('src/ts/characterCards', () => ({ importFile, getCharacterImageFormat }))
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseMarkdownSafe: (text: string) => text }))
+vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }))
 vi.mock('src/ts/stores.svelte', async () => {
     const { fromStore, writable } = await import('svelte/store')
     const shortcuts = fromStore(writable<string[]>([]))

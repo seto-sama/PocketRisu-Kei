@@ -86,7 +86,9 @@ import { isMobile } from 'src/ts/platform'
     import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets';
     import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation';
     import { canonicalizeInlayTokens, INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens';
-    import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, isChatImagePreloadingEnabled, preloadInlayAssets, replaceBrokenChatImage } from 'src/ts/parser/parser.svelte';
+    import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, replaceBrokenChatImage } from 'src/ts/parser/imageNotice';
+    import { isChatImagePreloadingEnabled } from 'src/ts/parser/chatImagePreload';
+    import { preloadInlayAssets } from 'src/ts/parser/inlayRender';
     import AssetViewerActions from '../UI/components/AssetViewerActions.svelte';
     import FullscreenImageViewer from '../UI/components/FullscreenImageViewer.svelte';
     import InlayViewerMetadata from '../UI/components/InlayViewerMetadata.svelte';

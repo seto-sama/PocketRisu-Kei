@@ -5,7 +5,7 @@ import { getCurrentCharacter, getCurrentChat, getDatabase, normalizeChat, setDat
 import { selIdState } from "../stores.svelte";
 import { alertInput, alertMd, alertNormal, alertSelect } from "../alert.svelte";
 import { sayTTS } from "./tts";
-import { risuChatParser } from "../parser/parser.svelte";
+import { risuChatParser } from "../parser/cbsParser";
 import { sendChat } from "./index.svelte";
 import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { runTrigger } from "./triggers";

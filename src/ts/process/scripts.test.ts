@@ -10,7 +10,7 @@ vi.mock(import('../storage/database.svelte'), () => ({
 }))
 vi.mock(import('../stores.svelte'), async importOriginal => ({ ...await importOriginal(), selIdState: { selId: 0 } }))
 vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn() }) as never)
-vi.mock(import('../parser/parser.svelte'), () => ({ risuChatParser: (text: string) => text.replaceAll('{{value}}', mocks.cbsValue) }) as never)
+vi.mock(import('../parser/cbsParser'), () => ({ risuChatParser: (text: string) => text.replaceAll('{{value}}', mocks.cbsValue) }) as never)
 vi.mock(import('./modules'), () => ({ getModuleRegexScripts: () => [], getModuleTriggers: () => [] }) as never)
 vi.mock(import('./scriptings'), () => ({ hasLuaEditListener: () => false, runLuaEditTrigger: vi.fn() }) as never)
 vi.mock(import('./triggers'), () => ({ runTrigger: vi.fn() }) as never)

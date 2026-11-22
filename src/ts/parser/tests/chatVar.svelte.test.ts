@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { DBState, selectCharacter } from '../../stores.svelte'
 import { getChatVar, getGlobalChatVar, setChatVar } from '../chatVar.svelte'
-import { risuChatParser } from '../parser.svelte'
+import { risuChatParser } from '../cbsParser'
 import { resetChatVariables } from './cbs/lib'
 
 //#region module mocks

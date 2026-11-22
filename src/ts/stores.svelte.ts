@@ -1,6 +1,6 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import type { character, Database } from "./storage/database.svelte";
-import { type simpleCharacterArgument } from "./parser/parser.svelte";
+import type { simpleCharacterArgument } from "./parser/types";
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
 import { lgViewport } from './gui/breakpoints'

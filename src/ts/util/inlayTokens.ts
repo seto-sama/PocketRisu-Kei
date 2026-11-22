@@ -3,6 +3,7 @@
 import { inlayTokenRegex } from '../../../shared/contentReferences.mjs';
 export { inlayTokenRegex };
 export const INLAY_VIEWER_ID_ATTRIBUTE = 'data-inlay-viewer-id';
+export const INLAY_ID_ATTRIBUTE = 'data-inlay-id';
 
 const firstInlayTokenRegex = new RegExp(inlayTokenRegex.source);
 

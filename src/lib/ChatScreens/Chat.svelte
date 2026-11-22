@@ -63,7 +63,9 @@
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../lang"
     import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert.svelte"
-    import { ParseMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
+    import { ParseMarkdown } from "../../ts/parser/parser"
+    import type { CbsConditions } from "../../ts/parser/cbsCore"
+    import type { simpleCharacterArgument } from "../../ts/parser/types"
     import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
     import { getCurrentCharacter, getCurrentChat, getStickyChatToolbarVariant, type Chat, type MessageGenerationInfo } from "../../ts/storage/database.svelte"

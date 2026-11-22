@@ -15,7 +15,7 @@ vi.mock('../request/modelPresetBinding', () => ({
     } }),
 }))
 vi.mock('src/ts/parser/chatML', () => ({ parseChatML: () => null }))
-vi.mock('src/ts/parser/parser.svelte', () => ({ risuChatParser: (text: string) => text }))
+vi.mock('src/ts/parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 vi.mock('src/ts/stores.svelte', () => ({ overlayState: { hypaV3Progress: {} } }))
 vi.mock('src/ts/storage/chatStorage', () => ({ saveChatToServer: vi.fn() }))
 vi.mock('../revenant/auxiliary', () => ({ resolveRecoverableAuxiliaryGenerations: async () => [], consumeRecoverableAuxiliaryGeneration: vi.fn() }))

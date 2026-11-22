@@ -4,7 +4,7 @@ import Toggles from './Toggles.svelte'
 import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
-import { risuChatParser } from 'src/ts/parser/parser.svelte'
+import { risuChatParser } from 'src/ts/parser/cbsParser'
 import { applyToggleValues, saveTogglesToChat } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))

@@ -119,21 +119,25 @@ vi.mock('../../ts/alert.svelte', () => ({
     notifySuccess: vi.fn(),
     alertError: vi.fn(),
 }))
-vi.mock('../../ts/parser/parser.svelte', () => ({
+vi.mock('../../ts/parser/parser', () => ({
     ParseMarkdown: parserMocks.ParseMarkdown,
     addMetadataToElement: (value: string) => value,
-    replaceBrokenChatImage: vi.fn(),
-    resolveBareAssetSrc: vi.fn(async () => null),
-    isChatImagePreloadingEnabled: () => parserMocks.imagePreloadingEnabled,
     postTranslationParse: (value: string) => value,
     prepareMarkdownSource: parserMocks.prepareMarkdownSource,
+    renderPreparedMarkdown: parserMocks.renderPreparedMarkdown,
+}))
+vi.mock('../../ts/parser/imageNotice', () => ({ replaceBrokenChatImage: vi.fn() }))
+vi.mock('../../ts/parser/chatAssets.svelte', () => ({ resolveBareAssetSrc: vi.fn(async () => null) }))
+vi.mock('../../ts/parser/chatImagePreload', () => ({
+    isChatImagePreloadingEnabled: () => parserMocks.imagePreloadingEnabled,
+    preloadRenderedChatImages: parserMocks.preloadRenderedChatImages,
+}))
+vi.mock('../../ts/parser/inlayRender', () => ({
     preloadInlayAssets: parserMocks.preloadInlayAssets,
     preloadInlayAssetsWhenNear: parserMocks.preloadInlayAssetsWhenNear,
-    preloadRenderedChatImages: parserMocks.preloadRenderedChatImages,
-    renderPreparedMarkdown: parserMocks.renderPreparedMarkdown,
     resolveInlayPlaceholders: vi.fn(() => () => {}),
-    trimMarkdown: (value: string) => value,
 }))
+vi.mock('../../ts/parser/htmlSanitize', () => ({ trimMarkdown: (value: string) => value }))
 vi.mock('../../ts/translator/translator', () => ({
     copyLLMCache: translatorMocks.copyLLMCache,
     getLLMCache: translatorMocks.getLLMCache,

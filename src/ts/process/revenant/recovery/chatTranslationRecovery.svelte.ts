@@ -9,13 +9,13 @@ import {
 } from '../auxiliary'
 import type { RevenantChatMessageTranslationTarget } from '../types'
 import { getTranslationSourceKey } from '../../../translator/translationMask'
+import type { MarkdownRenderMode } from '../../../parser/types'
 import {
     recoverRevenantTranslationJobs,
     type RevenantTranslationCache,
 } from './translationRecovery'
 
-type ParseMode = 'normal' | 'back' | 'pretranslate' | 'notrim'
-type ParseMessageMarkdown = (data: string, mode: ParseMode) => Promise<string>
+type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
 
 export interface RevenantChatTranslationRecoveryScope {
     characterId: string

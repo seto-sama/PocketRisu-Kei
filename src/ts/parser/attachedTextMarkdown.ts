@@ -1,7 +1,6 @@
 import type { MarkdownIt, StateCore, Token } from 'markdown-it'
 
-// markdown-it leaves quotes and `*` runs followed directly by text literal
-// ('토끼'가, **"兎"**が, "rabbit"s); these rules let them close.
+// Allow quote and emphasis delimiters to close before attached text.
 
 const letterRegex = /\p{L}/u
 const cjkRegex = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
@@ -46,7 +45,7 @@ export function allowAttachedText(md: MarkdownIt): void {
         }
     }
 
-    // markdown-it 15 smartquotes (MIT); only the quote-between-letters case differs.
+    // Based on markdown-it 15 smartquotes (MIT), with attached-text handling.
     const truncateStack = (stack: QuoteOpener[], heads: { single: number, double: number }, length: number) => {
         while (stack.length > length) {
             const item = stack.pop()!
@@ -117,6 +116,13 @@ export function allowAttachedText(md: MarkdownIt): void {
                 if (nextChar === 0x22 && t[0] === '"' && lastChar >= 0x30 && lastChar <= 0x39) {
                     canClose = canOpen = false
                 }
+                if (!canClose && isLastPunctChar && attachesToText(isSingle, nextChar)) {
+                    const head = isSingle ? heads.single : heads.double
+                    if (head >= 0 && stack[head].level === thisLevel) {
+                        canClose = true
+                        canOpen = false
+                    }
+                }
                 if (canOpen && canClose) {
                     if (attachesToText(isSingle, lastChar, nextChar)) {
                         const head = isSingle ? heads.single : heads.double
@@ -173,8 +179,8 @@ export function allowAttachedText(md: MarkdownIt): void {
     })
 }
 
-// Single quotes between Latin letters stay apostrophes (don't, rabbit's).
-function attachesToText(isSingle: boolean, lastChar: number, nextChar: number) {
-    if (!isLetter(lastChar) || !isLetter(nextChar)) return false
-    return !isSingle || isCjk(lastChar) || isCjk(nextChar)
+// Preserve non-CJK apostrophes.
+function attachesToText(isSingle: boolean, ...touchingChars: number[]) {
+    if (!touchingChars.every(isLetter)) return false
+    return !isSingle || touchingChars.some(isCjk)
 }

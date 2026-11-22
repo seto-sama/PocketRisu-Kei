@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { ParseMarkdown, risuChatParser } from "src/ts/parser/parser.svelte";
+    import { ParseMarkdown } from "src/ts/parser/parser";
+    import { risuChatParser } from "src/ts/parser/cbsParser";
     import { type character } from "src/ts/storage/database.svelte";
     import { DBState, uiState } from 'src/ts/stores.svelte';
     import { renderRevision, selIdState } from "src/ts/stores.svelte";

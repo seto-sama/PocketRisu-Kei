@@ -17,7 +17,7 @@ vi.mock('../../ts/translator/translator', () => ({
     subscribeLLMTranslationCache: () => () => {},
     translateHTML: mocks.translateHTML,
 }))
-vi.mock('../../ts/parser/parser.svelte', () => ({
+vi.mock('../../ts/parser/parser', () => ({
     ParseMarkdown: vi.fn(async (value: string) => value),
     postTranslationParse: (value: string) => value,
 }))

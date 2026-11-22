@@ -38,7 +38,10 @@ vi.mock(import('../../process/scripts'), () => ({
 
 //#endregion
 
-import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, IMAGE_NOTICE_ATTRIBUTE, parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown, trimMarkdown, type simpleCharacterArgument } from '../parser.svelte'
+import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, IMAGE_NOTICE_ATTRIBUTE } from '../imageNotice'
+import { parseOnboardingHTML, prepareMarkdownSource, renderPreparedMarkdown } from '../parser'
+import { trimMarkdown } from '../htmlSanitize'
+import type { simpleCharacterArgument } from '../types'
 import { hiddenImageSrc, hideCssImageUrls, hideStyleSheetImages, renderHiddenImageSvg } from '../hideImages'
 
 beforeEach(() => {

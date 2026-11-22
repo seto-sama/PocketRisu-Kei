@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import { mount, tick, unmount } from 'svelte'
+import { afterEach, expect, test, vi } from 'vitest'
+import { flushSync, mount, tick, unmount } from 'svelte'
 import CBSDocumentationDialog from './CBSDocumentationDialog.svelte'
-import { getCBSDocumentation } from 'src/ts/cbsDocumentation'
 
-vi.mock('src/ts/parser/parser.svelte', () => ({
+vi.mock('src/ts/parser/htmlSanitize', () => ({
     parseMarkdownSafe: (text:string) => text,
 }))
 
 vi.mock('src/ts/cbsDocumentation', () => ({
-    getCBSDocumentation: vi.fn(() => []),
+    getCBSDocumentation: () => [
+        { name: 'getvar', description: 'Reads a chat variable.', aliases: ['gv'] },
+        { name: 'random', description: 'Picks a random item.', aliases: [] },
+    ],
 }))
 
 let component:unknown
@@ -21,22 +23,19 @@ afterEach(async () => {
     document.body.replaceChildren()
 })
 
-describe('CBS documentation dialog', () => {
-    test('loads documentation and closes through the shared dialog control', async () => {
-        const target = document.createElement('div')
-        document.body.appendChild(target)
-        component = mount(CBSDocumentationDialog, {
-            target,
-            props: { open: true },
-        })
-        await tick()
+test('lists CBS documentation and filters it by alias', async () => {
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    component = mount(CBSDocumentationDialog, { target, props: { open: true } })
+    await tick()
+    const names = () => Array.from(document.querySelectorAll('[role="dialog"] h3'), heading => heading.textContent)
 
-        expect(getCBSDocumentation).toHaveBeenCalledOnce()
-        expect(document.querySelector('[role="dialog"] input')).not.toBeNull()
+    expect(names()).toEqual(['getvar', 'random'])
 
-        document.querySelector<HTMLButtonElement>('button[data-risu-dialog-close]')!.click()
-        await tick()
+    const search = document.querySelector<HTMLInputElement>('[role="dialog"] input')!
+    search.value = 'gv'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
 
-        expect(document.querySelector('[role="dialog"]')?.getAttribute('data-state')).toBe('closed')
-    })
+    expect(names()).toEqual(['getvar'])
 })

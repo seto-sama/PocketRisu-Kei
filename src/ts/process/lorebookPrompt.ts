@@ -1,4 +1,4 @@
-import { risuChatParser } from '../parser/parser.svelte'
+import { risuChatParser } from '../parser/cbsParser'
 import type { character } from '../storage/database.svelte'
 import { tokenize } from '../tokenizer'
 

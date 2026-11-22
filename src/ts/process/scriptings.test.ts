@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
-vi.mock('../parser/parser.svelte', () => ({ risuChatParser: (text: string) => text }))
+vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 const state = vi.hoisted(() => ({
     db: {} as any,
     selection: { selId: 0 },

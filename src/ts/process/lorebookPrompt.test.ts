@@ -4,7 +4,7 @@ import type { character } from '../storage/database.svelte'
 const parser = vi.hoisted(() => vi.fn())
 const tokenize = vi.hoisted(() => vi.fn())
 
-vi.mock(import('../parser/parser.svelte'), () => ({
+vi.mock(import('../parser/cbsParser'), () => ({
     risuChatParser: parser,
 }))
 

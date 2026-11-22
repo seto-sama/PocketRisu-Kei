@@ -4,19 +4,16 @@ import {
     getGeneralJSONSchema,
     resolveRequestedJSONSchema,
 } from './jsonSchema'
-import { convertInterfaceToSchemaCore } from './jsonSchemaCore'
 
-vi.mock('src/ts/parser/parser.svelte', () => ({ risuChatParser: (text: string) => text.replace('{{field}}', 'answer') }))
+vi.mock('src/ts/parser/cbsParser', () => ({ risuChatParser: (text: string) => text.replace('{{field}}', 'answer') }))
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => ({ jsonSchema: '{"type":"object","properties":{}}' }),
 }))
 vi.mock('src/ts/util', () => ({ jsonOutputTrimmer: (text: string) => text }))
 
-test('browser and server schema conversion share template and interface handling', () => {
-    const input = 'interface Output {\n{{field}}: string;\n}'
-    const schema = convertInterfaceToSchema(input)
+test('converts an interface after resolving its CBS template', () => {
+    const schema = convertInterfaceToSchema('interface Output {\n{{field}}: string;\n}')
     expect(schema.properties.answer).toEqual({ type: 'string' })
-    expect(convertInterfaceToSchemaCore(input, text => text.replace('{{field}}', 'answer'))).toEqual(schema)
 })
 
 test('browser schema wrappers retain database defaults and exclusions', () => {

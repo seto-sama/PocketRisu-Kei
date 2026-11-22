@@ -1,7 +1,8 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { asBuffer } from 'src/ts/util';
 import { getChatVarOf, getGlobalChatVar, setChatVarOf } from "../parser/chatVar.svelte";
-import { type simpleCharacterArgument, risuChatParser } from "../parser/parser.svelte";
+import type { simpleCharacterArgument } from "../parser/types";
+import { risuChatParser } from "../parser/cbsParser";
 import { sha256Hex } from "src/ts/hash";
 import { LuaEngine, LuaFactory } from "wasmoon";
 import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";

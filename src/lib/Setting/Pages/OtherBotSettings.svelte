@@ -13,7 +13,7 @@
     import TTSSettings from "./TTSSettings.svelte";
     import ImageSettings from "./ImageSettings.svelte";
     import { resolveChatMaxContextTokens, resolveChatModelBinding } from "src/ts/process/request/modelPresetBinding";
-    import { risuChatParser } from "src/ts/parser/parser.svelte";
+    import { risuChatParser } from "src/ts/parser/cbsParser";
 
     let { embedded = false }: { embedded?: boolean } = $props();
 

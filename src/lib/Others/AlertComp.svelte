@@ -3,7 +3,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     
     import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte';
-    import { ParseMarkdown } from '../../ts/parser/parser.svelte';
+    import { ParseMarkdown } from '../../ts/parser/parser';
     import { ChevronRightIcon } from '@lucide/svelte';
     import { isCharacterHasAssets } from 'src/ts/characterCards';
     import Input from '../UI/components/Input.svelte';

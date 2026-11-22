@@ -1,5 +1,5 @@
 import { convertInterfaceToSchemaCore } from './jsonSchemaCore'
-import { risuChatParser } from "src/ts/parser/parser.svelte"
+import { risuChatParser } from "src/ts/parser/cbsParser"
 import { getDatabase } from "src/ts/storage/database.svelte"
 import { jsonOutputTrimmer } from "src/ts/util"
 

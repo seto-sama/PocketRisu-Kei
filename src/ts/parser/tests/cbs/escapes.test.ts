@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
-import { risuChatParser, risuUnescape } from '../../parser.svelte'
+import { risuChatParser } from '../../cbsParser'
+import { risuUnescape } from '../../cbsCore'
 
 //#region module mocks
 
@@ -57,8 +58,6 @@ test('br', () => {
 
 test('cbr', () => {
   expect(parse('{{cbr}}')).toBe('\\n')
-  // FIXME: Broken => cbr::3cbr::3cbr::3
-  // expect(parse('{{cbr::3}}')).toBe('\\n\\n\\n')
 })
 
 test('decbo, decbc', () => {

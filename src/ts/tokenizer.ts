@@ -1,7 +1,7 @@
 import { type character, type Chat, getCurrentCharacter } from "./storage/database.svelte";
 import type { MultiModal, OpenAIChat } from "./process/index.svelte";
 import { supportsInlayImage } from "./process/files/inlays";
-import { risuChatParser } from "./parser/parser.svelte";
+import { risuChatParser } from "./parser/cbsParser";
 import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokenizer } from "./process/models/modelString";
 import type { ModelPreset, RegistryTokenizer } from "./preset/types";
 import { getRecentChatToken } from "./chatContextTokens";

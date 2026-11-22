@@ -19,7 +19,7 @@ vi.mock('src/ts/chatBindings', () => ({
     bindPromptPresetToCurrentChat: vi.fn(),
     bindPersonaToCurrentChat: vi.fn(),
 }));
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseMarkdownSafe: (text: string) => text }));
+vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }));
 
 const mounted: ReturnType<typeof mount>[] = [];
 afterEach(async () => {

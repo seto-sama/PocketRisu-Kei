@@ -1,4 +1,4 @@
-import { risuChatParser } from './parser.svelte'
+import { risuChatParser } from './cbsParser'
 import { parseChatMLCore } from './chatMLCore'
 
 export function parseChatML(data: string) {

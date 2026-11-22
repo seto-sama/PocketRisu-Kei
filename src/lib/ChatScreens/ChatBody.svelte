@@ -3,7 +3,14 @@
     import { DBState } from 'src/ts/stores.svelte'
     import { alertError } from "../../ts/alert.svelte"
     import { onDestroy, tick } from 'svelte'
-    import { addMetadataToElement, isChatImagePreloadingEnabled, prepareMarkdownSource, preloadInlayAssets, preloadInlayAssetsWhenNear, preloadRenderedChatImages, renderPreparedMarkdown, replaceBrokenChatImage, resolveBareAssetSrc, resolveInlayPlaceholders, trimMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
+    import { addMetadataToElement, prepareMarkdownSource, renderPreparedMarkdown } from "../../ts/parser/parser"
+    import { isChatImagePreloadingEnabled, preloadRenderedChatImages } from "../../ts/parser/chatImagePreload"
+    import { preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from "../../ts/parser/inlayRender"
+    import { replaceBrokenChatImage } from "../../ts/parser/imageNotice"
+    import { resolveBareAssetSrc } from "../../ts/parser/chatAssets.svelte"
+    import { trimMarkdown } from "../../ts/parser/htmlSanitize"
+    import type { CbsConditions } from "../../ts/parser/cbsCore"
+    import type { MarkdownRenderMode, simpleCharacterArgument } from "../../ts/parser/types"
     import { getCurrentCharacter } from "src/ts/storage/database.svelte";
     import { createChatBodyRenderController, translationLoadingHTML } from "./chatBodyRenderController.svelte";
     import type { RevenantChatTranslationRecovery, RevenantChatTranslationRecoverySnapshot } from "src/ts/process/revenant/recovery";
@@ -290,7 +297,7 @@
         }
         const parseMessageMarkdown = (
             value:string,
-            mode:'normal'|'back'|'pretranslate'|'notrim',
+            mode:MarkdownRenderMode,
         ) => renderPass.parseMarkdown(value, charArg, mode, chatID, getCbsCondition(requestContext))
         let lastParsedQueue = ''
         let currentParsedTranslated = false

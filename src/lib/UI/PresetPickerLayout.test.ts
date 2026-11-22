@@ -9,7 +9,7 @@ vi.mock('src/ts/alert.svelte', () => ({
     alertInput: vi.fn(),
 }));
 vi.mock('src/ts/util', () => ({ sortableOptions: {} }));
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseMarkdownSafe: (text: string) => text }));
+vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }));
 
 const mounted: ReturnType<typeof mount>[] = [];
 afterEach(async () => {

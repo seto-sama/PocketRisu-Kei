@@ -5,7 +5,7 @@ import { asBuffer } from '../../util'
 import { formatPresetMessages } from './formatMessages'
 import { language } from "../../../lang";
 import { v3ProviderModels } from "../../plugins/apiV3/providerModels.svelte";
-import { risuEscape, risuUnescape } from "../../parser/parser.svelte";
+import { risuEscape, risuUnescape } from "../../parser/cbsCore";
 import { pluginProviderRequestContextKey, pluginRuntime } from "../../plugins/pluginRuntime";
 import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character } from "../../storage/database.svelte";
 import { encodeWithTokenizer } from "../../tokenizer";

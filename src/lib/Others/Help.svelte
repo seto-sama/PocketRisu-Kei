@@ -1,7 +1,7 @@
 <script lang="ts">
     import { TriangleAlertIcon, CircleQuestionMarkIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { parseMarkdownSafe } from "src/ts/parser/parser.svelte";
+    import { parseMarkdownSafe } from "src/ts/parser/htmlSanitize";
     import Tooltip from "../UI/components/Tooltip.svelte";
 
     interface Props {

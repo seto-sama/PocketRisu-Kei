@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { risuChatParser } from '../../parser.svelte'
+import { risuChatParser } from '../../cbsParser'
 import { resetChatVariables } from './lib'
 import { setChatVar } from '../../chatVar.svelte'
 

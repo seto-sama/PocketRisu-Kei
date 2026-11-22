@@ -14,7 +14,7 @@ vi.mock('src/ts/parser/chatVar.svelte', () => ({
     getChatVarOf: (chat: Chat, key: string) => String(chat.scriptstate?.[`$${key}`] ?? ''),
     setChatVarOf: vi.fn(),
 }))
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseOnboardingHTML: async (html: string) => html }))
+vi.mock('src/ts/parser/parser', () => ({ parseOnboardingHTML: async (html: string) => html }))
 vi.mock('src/ts/alert.svelte', () => ({ alertError: vi.fn() }))
 
 import OnboardingDialog from './OnboardingDialog.svelte'

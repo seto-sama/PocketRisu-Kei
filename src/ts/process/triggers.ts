@@ -1,6 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { parseChatML } from "../parser/chatML";
-import { risuChatParser } from "../parser/parser.svelte";
+import { risuChatParser } from "../parser/cbsParser";
 import { getDatabase, type Chat, type character } from "../storage/database.svelte";
 import { tokenize } from "../tokenizer";
 import { getModuleTriggers } from "./modules";

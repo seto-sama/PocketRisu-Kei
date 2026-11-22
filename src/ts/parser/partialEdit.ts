@@ -1,3 +1,5 @@
+import { editDistance } from '../util/editDistance';
+
 /**
  * Epsilon threshold for confidence comparison
  * Ignores differences smaller than this value to handle floating-point errors
@@ -214,31 +216,6 @@ function normalizeWithMap(s: string): { norm: string; map: number[] } {
     return normalizeText(stage1.processed, stage1.positionMap);
 }
 
-// Fast edit distance with pruning
-function fastEditDistance(a: string, b: string, cutoff: number = 30): number {
-    const n = a.length;
-    const m = b.length;
-    if (Math.abs(n - m) > cutoff) return cutoff + 1;
-
-    const dp = new Array(m + 1);
-    for (let j = 0; j <= m; j++) dp[j] = j;
-
-    for (let i = 1; i <= n; i++) {
-        let prev = dp[0];
-        dp[0] = i;
-        let rowMin = dp[0];
-        for (let j = 1; j <= m; j++) {
-            const tmp = dp[j];
-            const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
-            dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
-            prev = tmp;
-            if (dp[j] < rowMin) rowMin = dp[j];
-        }
-        if (rowMin > cutoff) return cutoff + 1;
-    }
-    return dp[m];
-}
-
 interface BigramProfile {
     counts: Map<number, number>;
     total: number;
@@ -444,7 +421,7 @@ export function findAllOriginalRangesFromText(
         
         for (let i = 0; i + plN.length <= mdN.length; i += step) {
             const seg = mdN.slice(i, i + plN.length);
-            const d = fastEditDistance(plN, seg, CUTOFF);
+            const d = editDistance(plN, seg, CUTOFF);
             if (d <= threshold) {
                 uniqueCandidates.set(i, d);
                 
@@ -465,7 +442,7 @@ export function findAllOriginalRangesFromText(
                 refinedPositions.add(i);
                 
                 const seg = mdN.slice(i, i + plN.length);
-                const d = fastEditDistance(plN, seg, CUTOFF);
+                const d = editDistance(plN, seg, CUTOFF);
                 if (d <= threshold) {
                     const existing = uniqueCandidates.get(i);
                     if (!existing || d < existing) {

@@ -33,7 +33,6 @@ vi.mock('./util', () => ({
 vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./characterCards', () => ({ importCharacterProcess: mocks.importCharacterProcess }))
 vi.mock('./characterPackage', () => ({ importCharacterPackage: mocks.importCharacterPackage }))
-vi.mock('./parser/parser.svelte', () => ({}))
 vi.mock('./translator/translator', () => ({}))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({}))
 vi.mock('./chatImport', () => ({}))

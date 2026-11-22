@@ -1,11 +1,8 @@
 import { createSubscriber } from 'svelte/reactivity'
 import { DBState } from '../../ts/stores.svelte'
-import {
-    ParseMarkdown,
-    postTranslationParse,
-    type CbsConditions,
-    type simpleCharacterArgument,
-} from '../../ts/parser/parser.svelte'
+import { ParseMarkdown, postTranslationParse } from '../../ts/parser/parser'
+import type { CbsConditions } from '../../ts/parser/cbsCore'
+import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
 import {
     getLLMCache,
     subscribeLLMTranslationCache,
@@ -16,8 +13,7 @@ import {
     maskUntranslatable,
 } from '../../ts/translator/translationMask'
 
-type ParseMode = 'normal' | 'back' | 'pretranslate' | 'notrim'
-type ParseMessageMarkdown = (data: string, mode: ParseMode) => Promise<string>
+type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
 
 interface SharedTranslationTask {
     cacheKey: string | null
@@ -134,7 +130,7 @@ export function createChatBodyRenderController(
             parseMarkdown(
                 data: string,
                 charArg: string | simpleCharacterArgument | null,
-                mode: ParseMode,
+                mode: MarkdownRenderMode,
                 chatId: number,
                 cbsConditions: CbsConditions,
             ) {

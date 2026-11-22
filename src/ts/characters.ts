@@ -10,7 +10,7 @@ import { checkNullish, findCharacterbyId, getUserName, selectSingleImageFile, se
 import { createEntityId } from 'src/ts/id';
 import { getImageType } from "./media";
 import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, requiresFullEncoderReload, saveAsset } from "./globalApi.svelte";
-import { parseMarkdownSafe } from "./parser/parser.svelte";
+import { parseMarkdownSafe } from "./parser/htmlSanitize";
 import { translateHTML } from "./translator/translator";
 import { PngChunk } from "./pngChunk";
 import { PRODUCT_NAME } from "./branding";

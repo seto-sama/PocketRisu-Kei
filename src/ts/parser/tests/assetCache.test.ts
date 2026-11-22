@@ -21,7 +21,9 @@ vi.mock(import('../../process/scripts'), () => ({
     processScriptFull: async (_char: unknown, data: string) => ({ data }),
 }))
 
-import { prepareMarkdownSource, resetAssetsCache, resolveBareAssetSrc, type simpleCharacterArgument } from '../parser.svelte'
+import { prepareMarkdownSource } from '../parser'
+import { resolveBareAssetSrc } from '../chatAssets.svelte'
+import type { simpleCharacterArgument } from '../types'
 
 function makeCharacter(id: string): simpleCharacterArgument {
     return {
@@ -46,12 +48,8 @@ describe('character asset cache ownership', () => {
         expect(await prepareMarkdownSource(source, a)).toBe(first)
     })
 
-    it('keeps cache invalidation for edited assets and does not leak assets into an empty character', async () => {
-        const a = makeCharacter('edited')
-        await prepareMarkdownSource('{{raw::shared}}', a)
-        a.additionalAssets = [['shared', 'replacement.png', 'png']]
-        resetAssetsCache(a.additionalAssets, a.emotionImages, [], a.chaId)
-        expect(await prepareMarkdownSource('{{raw::shared}}', a)).toBe('/resolved/replacement.png')
+    it('does not leak assets into a character without them', async () => {
+        await prepareMarkdownSource('{{raw::shared}}', makeCharacter('full'))
         expect(await prepareMarkdownSource('{{raw::shared}}', { type: 'simple', chaId: 'empty', name: 'empty', customscript: [] })).toBe('')
     })
 

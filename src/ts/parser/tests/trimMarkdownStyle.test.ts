@@ -30,7 +30,8 @@ vi.mock(import('../../stores.svelte'), () => ({
     selIdState: { selId: 0 },
 }))
 
-import { prepareMarkdownSource, renderPreparedMarkdown, trimMarkdown } from '../parser.svelte'
+import { prepareMarkdownSource, renderPreparedMarkdown } from '../parser'
+import { trimMarkdown } from '../htmlSanitize'
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
 

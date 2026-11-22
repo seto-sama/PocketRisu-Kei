@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { expect, test, vi } from 'vitest'
-import { risuChatParser } from '../../parser.svelte'
+import { risuChatParser } from '../../cbsParser'
 import { cbs, trimVarPrefix, validCBSArgProp } from './lib'
 
 //#region module mocks

@@ -18,7 +18,7 @@
     import SelectOption from '../UI/components/SelectOption.svelte'
     import IconButton from '../UI/components/IconButton.svelte'
     import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
-    import { risuChatParser } from 'src/ts/parser/parser.svelte'
+    import { risuChatParser } from 'src/ts/parser/cbsParser'
     import { getCurrentCharacter, getToggleTemplate } from 'src/ts/storage/database.svelte'
     import { getChatVar, getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
     import { parseToggleSyntax } from 'src/ts/util'
