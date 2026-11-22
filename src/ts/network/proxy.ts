@@ -23,6 +23,8 @@ export function fetchServerProxy(url: string, options: ServerProxyOptions): Prom
             method,
             body: body as BodyInit,
             signal,
+            // Every target shares the Charon URL, so a cached GET would answer a different target.
+            cache: 'no-store',
             headers: {
                 'risu-url': encodeURIComponent(url),
                 'risu-header': encodeURIComponent(JSON.stringify(Object.fromEntries(new Headers(options.headers)))),

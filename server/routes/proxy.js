@@ -6,6 +6,17 @@ import { pipeline } from 'node:stream/promises';
 import { logger } from '../logs/logs.js';
 
 const REALM_REQUEST_HEADERS = ['accept', 'accept-language', 'content-type', 'x-risuai-info'];
+// Every Charon target shares one URL, so no cache may reuse a response; Realm's path is its target.
+const UPSTREAM_CACHE_HEADERS = [
+    'cache-control', 'expires', 'cdn-cache-control', 'cloudflare-cdn-cache-control',
+    'surrogate-control', 'edge-control', 'x-accel-expires',
+];
+
+function withoutUpstreamCacheHeaders(headers) {
+    const filtered = { ...headers };
+    for (const name of UPSTREAM_CACHE_HEADERS) delete filtered[name];
+    return filtered;
+}
 const PROXY_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 function getRequestTimeoutMs(header) {
@@ -66,6 +77,7 @@ function installProxyRoutes(app, { checkAuth, outboundPolicy }) {
         const realm = realmPath !== undefined;
         const timeoutMs = realm ? null : getRequestTimeoutMs(req.headers['risu-timeout-ms']);
         const controller = createProxyRequestController(res, timeoutMs);
+        if (!realm) res.set('Cache-Control', 'private, no-store');
         let url = req.headers['risu-url'] || req.query.url;
         try {
             let response;
@@ -84,7 +96,7 @@ function installProxyRoutes(app, { checkAuth, outboundPolicy }) {
                     outboundPolicy,
                 });
             }
-            res.status(response.status).set(response.headers);
+            res.status(response.status).set(realm ? response.headers : withoutUpstreamCacheHeaders(response.headers));
             if (response.body) await pipeline(response.body, res);
             else res.end();
         } catch (error) {

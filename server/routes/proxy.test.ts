@@ -227,6 +227,27 @@ describe('proxy routes', () => {
         expect(logError).not.toHaveBeenCalled()
     })
 
+    it('marks Charon responses uncacheable because every target shares one URL', async () => {
+        handleUpstream = (_req, res) => {
+            res.writeHead(200, {
+                'content-type': 'text/plain',
+                'cache-control': 'public, max-age=3600',
+                'cdn-cache-control': 'max-age=3600',
+                etag: '"kept"',
+            })
+            res.end('target body')
+        }
+        const response = await fetch(url)
+        expect(await response.text()).toBe('target body')
+        expect(response.headers.get('cache-control')).toBe('private, no-store')
+        expect(response.headers.has('cdn-cache-control')).toBe(false)
+        expect(response.headers.get('etag')).toBe('"kept"')
+
+        const missing = await fetch(url.replace(/\?url=.*$/, ''))
+        expect(missing.status).toBe(400)
+        expect(missing.headers.get('cache-control')).toBe('private, no-store')
+    })
+
     it('keeps Realm requests on the fixed upstream without forwarding local credentials', async () => {
         const upstreamFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"name":"card"}', {
             headers: {
