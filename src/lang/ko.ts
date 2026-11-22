@@ -2108,6 +2108,8 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 로그를 가져오려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   getFullDatabaseConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 전체 데이터베이스에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
+  dbWriteConsent: (pluginName: string) =>
+    `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 캐릭터, 채팅, 모듈, 설정 등 데이터베이스를 수정할 권한을 요청합니다. 허용하시겠습니까?`,
   mainDomAccessConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 메인 Document에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   replacerPermissionConsent: (pluginName: string) =>

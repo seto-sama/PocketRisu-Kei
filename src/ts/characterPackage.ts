@@ -672,7 +672,8 @@ export async function importCharacterPackage(selectedFile?: { name: string, data
                 name: manifest.character.file.split('/').pop() || 'package.charx',
                 data: charxBytes
             })
-            if (result === undefined || result === null) {
+            if (result === null) return
+            if (result === undefined) {
                 alertError('Failed to import character from package')
                 return
             }

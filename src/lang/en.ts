@@ -1957,6 +1957,7 @@ export const languageEnglish = {
     trimStartNewChat: "Trim 'Start New Chat' Messages",
     fetchLogConsent: (pluginName: string) => `Plugin ${pluginName} is requesting to fetch logs, which may expose sensitive information. Do you want to allow this?`,
     getFullDatabaseConsent: (pluginName: string) => `Plugin ${pluginName} is requesting to access the full database, which may expose sensitive information. Do you want to allow this?`,
+    dbWriteConsent: (pluginName: string) => `Plugin ${pluginName} is requesting permission to modify your database, including characters, chats, modules and settings. Do you want to allow this?`,
     mainDomAccessConsent: (pluginName: string) => `Plugin ${pluginName} is requesting to access the main Document, which may expose sensitive information. Do you want to allow this?`,
     replacerPermissionConsent: (pluginName: string) => `Plugin ${pluginName} is requesting permission to replace content in the chat, which may be used to manipulate the conversation. Do you want to allow this?`,
     providerPermissionConsent: (pluginName: string) => `Plugin ${pluginName} is requesting permission to access the provider, which may allow it to make unauthorized API calls. Do you want to allow this?`,

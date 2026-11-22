@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({ db: {} as Record<string, any> }))
 vi.mock('src/lang', () => ({
     language: {
         confirmInstallPluginViaPlugin: 'Install {plugin}?',
+        confirmReplacePluginViaPlugin: 'Replace {plugin}?',
         pluginApiUnsupported: 'API 3.0 required',
         errors: { noData: 'No data' },
     },
@@ -114,6 +115,7 @@ describe('plugin API database writes', () => {
         await createApi().setDatabase({ plugins: [update] })
 
         expect(state.db.plugins).toEqual([update, installed[1], installed[2]])
+        expect(alertConfirm).toHaveBeenCalledWith('Replace first?')
     })
 
     it('preserves the stored entry when the script is unchanged and only plugin settings differ', async () => {
@@ -141,6 +143,6 @@ describe('plugin API database writes', () => {
         await createApi().setDatabase({ plugins: [incoming] })
 
         expect(state.db.plugins).toEqual([incoming])
-        expect(alertConfirm).toHaveBeenCalledOnce()
+        expect(alertConfirm).toHaveBeenCalledWith('Install first plugin?')
     })
 })

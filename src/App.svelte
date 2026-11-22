@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { Buffer } from 'buffer'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { DynamicGUI, LoadingStatusState, popupStore, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
@@ -15,10 +14,9 @@
     import BookmarkList from './lib/Others/BookmarkList.svelte';
     import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte';
     import Settings from './lib/Setting/Settings.svelte';
-    import { showRealmInfoStore, importCharacterProcess } from './ts/characterCards';
-    import { getDatabase, setDatabase } from './ts/storage/database.svelte';
+    import { showRealmInfoStore, importCharacterProcess, importModule } from './ts/characterCards';
+    import { setDatabase } from './ts/storage/database.svelte';
     import { importPreset } from './ts/preset/presetFiles';
-    import { readModule } from './ts/process/modules';
     import { notifySuccess } from './ts/alert.svelte';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
@@ -139,11 +137,7 @@
             await importPreset({ name: file.name, data })
             notifySuccess(language.successImport)
         } else if (name.endsWith('.risum')) {
-            const data = new Uint8Array(await file.arrayBuffer())
-            const module = await readModule(Buffer.from(data))
-            const db = getDatabase()
-            db.modules.push(module)
-            notifySuccess(language.successImport)
+            await importModule({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })
         } else {
             await importCharacterProcess({
                 name: file.name,

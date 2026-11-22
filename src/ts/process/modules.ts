@@ -1,6 +1,6 @@
-import { bytesToUtf8, utf8ToBytes } from "../util/bytes"
 import { language } from "src/lang"
-import { alertClear, alertError, alertModuleSelect, alertWait, notifySuccess } from "../alert.svelte"
+import { bytesToUtf8, utf8ToBytes } from "../util/bytes"
+import { alertClear, alertConfirm, alertError, alertModuleSelect, alertWait, notifySuccess } from "../alert.svelte"
 import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
 import { AppendableBuffer, readImage, saveAsset } from "../globalApi.svelte"
 import { checkPersonaBinded, sleep } from "../util"
@@ -90,7 +90,11 @@ export async function exportModuleLegacy(module:RisuModule){
     await exportPresetFile(fileName, encoded)
 }
 
-export async function readModule(buf:Uint8Array):Promise<RisuModule> {
+// prepare runs before any asset is saved, so a declined import leaves no orphan assets.
+export async function readModule(
+    buf:Uint8Array,
+    prepare:(module:RisuModule) => Promise<RisuModule|null> = async module => module,
+):Promise<RisuModule|null> {
     let pos = 0
     const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
 
@@ -109,12 +113,12 @@ export async function readModule(buf:Uint8Array):Promise<RisuModule> {
     if(readByte() !== 111){
         console.error("Invalid magic number")
         alertError(language.errors.noData)
-        return
+        return null
     }
     if(readByte() !== 0){ //Version check
         console.error("Invalid version")
         alertError(language.errors.noData)
-        return
+        return null
     }
 
     const mainLen = readLength()
@@ -127,10 +131,13 @@ export async function readModule(buf:Uint8Array):Promise<RisuModule> {
     if(main.type !== 'risuModule'){
         console.error("Invalid module type")
         alertError(language.errors.noData)
-        return
+        return null
     }
 
-    let module = main.module
+    const module = await prepare(main.module)
+    if(!module){
+        return null
+    }
 
     const maxConcurrentAssetSaves = 10
     const retryDelayMs = 5000
@@ -188,7 +195,7 @@ export async function readModule(buf:Uint8Array):Promise<RisuModule> {
         }
         if(mark !== 1){
             alertError(language.errors.noData)
-            return
+            return null
         }
         const len = readLength()
         const data = readData(len)
@@ -214,6 +221,15 @@ export async function readModule(buf:Uint8Array):Promise<RisuModule> {
         alertClear()
     }
 
+    return module
+}
+
+// MCP servers are only added from the MCP settings, never through an imported module.
+export async function prepareImportedModule(module:RisuModule):Promise<RisuModule|null>{
+    delete module.mcp
+    if(module.lowLevelAccess && !await alertConfirm(language.lowLevelAccessConfirm)){
+        return null
+    }
     module.id = createEntityId()
     return normalizePresetTagFields(module)
 }

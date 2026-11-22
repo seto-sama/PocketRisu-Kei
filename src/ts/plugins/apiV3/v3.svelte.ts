@@ -607,6 +607,18 @@ type PluginV3ProviderOptions = {
     model?: Partial<LLMModel>
 }
 
+// Read at prompt time so the current UI language is used.
+const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) => string> = {
+    fetchLogs: pluginName => language.fetchLogConsent(pluginName),
+    db: pluginName => language.getFullDatabaseConsent(pluginName),
+    dbWrite: pluginName => language.dbWriteConsent(pluginName),
+    mainDom: pluginName => language.mainDomAccessConsent(pluginName),
+    replacer: pluginName => language.replacerPermissionConsent(pluginName),
+    provider: pluginName => language.providerPermissionConsent(pluginName),
+    sendChat: pluginName => language.sendChatConsent(pluginName),
+    inlay: pluginName => language.inlayPermissionConsent(pluginName),
+}
+
 // Serializes permission prompts so a queued request rechecks the decision an earlier prompt saved.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
@@ -620,19 +632,10 @@ const getPluginPermission = async (
     return pluginPermissionDialogQueue.request(
         async () => pluginPermissions.get(permissionKey),
         async (): Promise<boolean> => {
-            const alertTitle =
-                permissionDesc === 'fetchLogs' ? language.fetchLogConsent(pluginName)
-                : permissionDesc === 'db' ? language.getFullDatabaseConsent(pluginName)
-                : permissionDesc === 'mainDom' ? language.mainDomAccessConsent(pluginName)
-                : permissionDesc === 'replacer' ? language.replacerPermissionConsent(pluginName)
-                : permissionDesc === 'provider' ? language.providerPermissionConsent(pluginName)
-                : permissionDesc === 'sendChat' ? language.sendChatConsent(pluginName)
-                : permissionDesc === 'inlay' ? language.inlayPermissionConsent(pluginName)
-                : `Error`
-            if(alertTitle === 'Error'){
+            if(!Object.hasOwn(permissionConsentTexts, permissionDesc)){
                 return false;
             }
-            const conf = await alertConfirm(alertTitle)
+            const conf = await alertConfirm(permissionConsentTexts[permissionDesc](pluginName))
             pluginPermissions.set(permissionKey, conf);
             await persistPluginPermissionState()
             if (!conf) await alertNormalWait(language.pluginPermissionDenyGuide.replace("{}", pluginName))
@@ -689,6 +692,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         scriptHash ??= sha256Hex(new TextEncoder().encode(pluginScript))
         return getPluginPermission(pluginName, await scriptHash, permission)
     }
+    // Reading the database ('db') does not imply writing it.
+    const withDbWrite = <A extends unknown[]>(write: (...args: A) => unknown) =>
+        async (...args: A): Promise<void> => {
+            if (!await getPermission('dbWrite')) return
+            await write(...args)
+        }
     const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
     const activeProviderRequestContext = (signal: AbortSignal | undefined): PluginProviderRequestContext | undefined => {
         const contextToken = getRpcAbortSignalMetadata(signal, providerRequestContextMetadataKey)
@@ -780,7 +789,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return fetchPluginNetwork(url, safeOptions)
         },
         getChar: apis.getChar,
-        setChar: apis.setChar,
+        setChar: withDbWrite(apis.setChar),
         addProvider: (name: string, func: PluginProviderFunction, options?: PluginV3ProviderOptions) => {
             console.warn(`[WARN] addProvider is a powerful API that can potentially be unsafe if used incorrectly. addProvider's functionality might be limited or changed in future updates to ensure security. please use other APIs if possible.`);
             const provider = async (arg: PluginProviderArgument, abortSignal?: AbortSignal) => {
@@ -859,12 +868,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             addPluginUnloadCallback(plugin.name, () => apis.removeRisuChatListener(mode, func as any));
         },
         removeRisuChatListener: apis.removeRisuChatListener,
-        setDatabaseLite: (db: Record<string, any>) => {
+        setDatabaseLite: withDbWrite((db: Record<string, any>) => {
             const prepared = prepareDatabaseWrite(db)
             delete prepared.plugins
             return apis.setDatabaseLite(prepared)
-        },
-        setDatabase: (db: Record<string, any>) => apis.setDatabase(prepareDatabaseWrite(db)),
+        }),
+        setDatabase: withDbWrite((db: Record<string, any>) => apis.setDatabase(prepareDatabaseWrite(db))),
         loadPlugins: apis.loadPlugins,
         readImage: apis.readImage,
         readInlay: async (id: string) => {
@@ -979,7 +988,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
             return null;
         },
-        setCharacterToIndex: (index:number, char:any) => {
+        setCharacterToIndex: withDbWrite((index:number, char:any) => {
             const db = DBState.db
             const charIds = Object.keys(db.characters);
             const charId = charIds[index];
@@ -987,7 +996,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 initializeChatSelection(char, true)
                 DBState.db.characters[charId] = char
             }
-        },
+        }),
         getChatFromIndex,
         parseRisuChat: async (text:string, options?:{
             messageIndex?: number
@@ -1032,7 +1041,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
             return (await processScriptFull(char, parsed, 'editprocess', chatID, cbsConditions)).data;
         },
-        setChatToIndex,
+        setChatToIndex: withDbWrite(setChatToIndex),
         getCurrentCharacterIndex: () => {
             return selIdState.selId
         },
@@ -1054,7 +1063,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return $state.snapshot(characterLore.concat(chatLore).concat(moduleLore))
         },
         getCharacter: apis.getChar,
-        setCharacter: apis.setChar,
+        setCharacter: withDbWrite(apis.setChar),
 
         showContainer: (
             type: 'fullscreen' = 'fullscreen'

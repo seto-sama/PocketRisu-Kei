@@ -724,6 +724,7 @@ await Risuai.setDatabaseLite(db);
 ```
 
 `getDatabase()` returns `null` if the user has not granted database access consent.
+Writing back asks for the separate `'dbWrite'` permission; a declined write is skipped.
 
 **Allowed database keys:**
 - `characters`
@@ -1156,7 +1157,9 @@ if (granted) {
 }
 ```
 
-**Available permissions:** `'fetchLogs'`, `'db'`, `'mainDom'`, `'replacer'`
+**Available permissions:** `'fetchLogs'`, `'db'`, `'dbWrite'`, `'mainDom'`, `'replacer'`, `'provider'`, `'sendChat'`, `'inlay'`
+
+`'dbWrite'` is requested automatically by `setDatabase`, `setDatabaseLite`, `setCharacter`, `setChar`, `setCharacterToIndex` and `setChatToIndex`. `'db'` only covers reading. If the user declines, the write is skipped, and the decision is kept until the user resets the plugin's permissions.
 
 ### Fetch Logs
 

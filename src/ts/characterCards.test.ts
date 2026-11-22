@@ -4,6 +4,11 @@ const mocks = vi.hoisted(() => ({
     downloadFile: vi.fn(async (_name: string, _data: unknown) => {}),
     notifySuccess: vi.fn(),
     alertError: vi.fn(),
+    alertClear: vi.fn(),
+    alertConfirm: vi.fn(),
+    saveAsset: vi.fn(async () => 'saved-asset'),
+    db: { characters: [], modules: [], statics: { imports: 0 } },
+    cardData: '',
     setAlert: vi.fn(),
     alertProgress: vi.fn(),
     readImage: vi.fn(async (_uri: string): Promise<Uint8Array> => new Uint8Array([1, 2, 3])),
@@ -46,13 +51,14 @@ vi.mock('./globalApi.svelte', () => {
         downloadFile: mocks.downloadFile,
         readImage: mocks.readImage,
         requestImmediateSave: vi.fn(),
-        saveAsset: vi.fn(async () => 'saved-asset'),
+        saveAsset: mocks.saveAsset,
     }
 })
 
 vi.mock('./alert.svelte', () => ({
         alertCardExport: vi.fn(),
-        alertConfirm: vi.fn(),
+        alertConfirm: mocks.alertConfirm,
+        alertClear: mocks.alertClear,
         alertError: mocks.alertError,
         alertInput: vi.fn(),
         setAlert: mocks.setAlert,
@@ -80,8 +86,8 @@ vi.mock('./util', () => ({
 
 vi.mock('./preset/presetFiles', () => ({ importPreset: vi.fn(), isSupportedPromptPresetJSON: vi.fn() }))
 vi.mock('./storage/database.svelte', () => ({
-    getDatabase: vi.fn(() => ({})),
-    newChatModelDefaults: {},
+    getDatabase: vi.fn(() => mocks.db),
+    newChatModelDefaults: () => ({}),
     pocketKeiVer: 'test',
     setDatabase: vi.fn(),
     setDatabaseLite: vi.fn(),
@@ -100,7 +106,12 @@ vi.mock('./rpack/rpack_js', () => ({
 }))
 
 vi.mock('./process/processzip', () => ({
-    CharXImporter: class {},
+    CharXImporter: class {
+        cardData = mocks.cardData
+        assets = {}
+        async parse() {}
+        async done() {}
+    },
     CharXWriter: class {
         writer: { write(data: Uint8Array): void }
         constructor(writer: { write(data: Uint8Array): void }) { this.writer = writer }
@@ -134,13 +145,15 @@ vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
 vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))
 vi.mock('src/lang', () => ({
     language: {
+        lowLevelAccessConfirm: 'Allow low-level access?',
+        errors: { noData: 'Invalid or damaged file' },
         browserDownloadStarted: 'Download started',
         export: 'Export',
         exportAssetsPreparing: 'Preparing assets...',
     },
 }))
 
-import { exportCharacterCard, exportModule } from './characterCards'
+import { exportCharacterCard, exportModule, importCharacterProcess, importModule } from './characterCards'
 import { exportModuleLegacy } from './process/modules'
 import { convertModuleToCharacter } from './interchangeability'
 
@@ -325,5 +338,63 @@ describe('character export downloads', () => {
 
         expect(mocks.downloadFile).not.toHaveBeenCalled()
         expect(mocks.notifySuccess).not.toHaveBeenCalled()
+    })
+})
+
+
+describe('low-level import cancellation', () => {
+    const lowLevelCard = (spec: 'chara_card_v2' | 'chara_card_v3') => ({
+        spec,
+        data: {
+            extensions: { risuai: { lowLevelAccess: true, additionalAssets: [['image', 'AQID', 'png']] } },
+            assets: [],
+        },
+    })
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.alertConfirm.mockResolvedValue(false)
+        mocks.db.characters = []
+        mocks.db.modules = []
+    })
+
+    it.each([
+        ['character.json', 'chara_card_v2', false],
+        ['character.charx', 'chara_card_v3', false],
+        ['module.module.charx', 'chara_card_v3', true],
+    ] as const)('dismisses progress without an error or imported data for %s', async (name, spec, module) => {
+        mocks.cardData = JSON.stringify(lowLevelCard(spec))
+        const data = new TextEncoder().encode(mocks.cardData)
+
+        const result = module
+            ? await importModule({ name, data })
+            : await importCharacterProcess({ name, data })
+
+        expect(result).toBe(module ? false : null)
+        expect(mocks.alertConfirm).toHaveBeenCalledOnce()
+        expect(mocks.alertClear).toHaveBeenCalledOnce()
+        expect(mocks.alertError).not.toHaveBeenCalled()
+        expect(mocks.notifySuccess).not.toHaveBeenCalled()
+        expect(mocks.saveAsset).not.toHaveBeenCalled()
+        expect(mocks.db.characters).toEqual([])
+        expect(mocks.db.modules).toEqual([])
+    })
+
+    it('imports the character and its assets when permission is granted', async () => {
+        mocks.alertConfirm.mockResolvedValueOnce(true)
+        const data = new TextEncoder().encode(JSON.stringify(lowLevelCard('chara_card_v2')))
+
+        expect(await importCharacterProcess({ name: 'character.json', data })).toBe(0)
+        expect(mocks.saveAsset).toHaveBeenCalledOnce()
+        expect(mocks.db.characters).toMatchObject([{ lowLevelAccess: true }])
+        expect(mocks.alertError).not.toHaveBeenCalled()
+    })
+
+    it('still reports a CharX module with invalid card data', async () => {
+        mocks.cardData = JSON.stringify({ spec: 'invalid' })
+
+        expect(await importModule({ name: 'broken.module.charx', data: new Uint8Array() })).toBe(false)
+        expect(mocks.alertError).toHaveBeenCalledWith('Invalid or damaged file')
+        expect(mocks.alertConfirm).not.toHaveBeenCalled()
     })
 })

@@ -355,7 +355,7 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
     } as any
     await loadPlugins()
 
-    bridge.apis[0].setDatabaseLite({
+    await bridge.apis[0].setDatabaseLite({
         plugins: [],
         temperature: 1.1,
     })
@@ -363,6 +363,41 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
     expect(DBState.db.plugins).toEqual(installed)
     expect(DBState.db.temperature).toBe(1.1)
 
+})
+
+it('asks for dbWrite separately from db reads and skips every write API when denied', async () => {
+    DBState.db = {
+        plugins: [{ name: 'writer', version: '3.0', script: 'writer source', enabled: true }],
+        characters: [{ chaId: 'char-a', name: 'Original', chats: [{ id: 'chat-a', message: [] }], chatPage: 0 }],
+        modules: [],
+        personas: [],
+        pluginCustomStorage: {},
+        temperature: 0.7,
+    } as any
+    await loadPlugins()
+    const api = bridge.apis[0]
+
+    expect(await api.requestPluginPermission('db')).toBe(true)
+    expect(alertConfirm).toHaveBeenCalledOnce()
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+    await api.setDatabaseLite({ temperature: 1.1 })
+    expect(alertConfirm).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(alertConfirm).mock.calls[1][0]).toContain('modify your database')
+
+    await api.setDatabase({ temperature: 1.2 })
+    await api.setCharacter({ chaId: 'char-a', name: 'Changed', chats: [] })
+    await api.setChar({ chaId: 'char-a', name: 'Changed', chats: [] })
+    await api.setCharacterToIndex(0, { chaId: 'char-a', name: 'Changed', chats: [] })
+    await api.setChatToIndex(0, 0, { id: 'chat-a', message: [{ role: 'user', data: 'injected' }] })
+    expect(alertConfirm).toHaveBeenCalledTimes(2)
+    expect(DBState.db.temperature).toBe(0.7)
+    expect(DBState.db.characters[0].name).toBe('Original')
+    expect(DBState.db.characters[0].chats[0].message).toEqual([])
+
+    await resetPluginPermission('writer')
+    await api.setDatabaseLite({ temperature: 1.1 })
+    expect(alertConfirm).toHaveBeenCalledTimes(3)
+    expect(DBState.db.temperature).toBe(1.1)
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {

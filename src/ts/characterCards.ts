@@ -18,7 +18,7 @@ import { reencodeImage } from "./process/files/inlays"
 import { PngChunk } from "./pngChunk"
 import { CharXImporter, CharXWriter } from "./process/processzip"
 import { zip } from "./process/zip"
-import { encodeModuleLegacy, isModuleImportJSON, readModule, type RisuModule } from "./process/modules"
+import { encodeModuleLegacy, isModuleImportJSON, prepareImportedModule, readModule, type RisuModule } from "./process/modules"
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from "./avatarImage"
 import { convertCharacterToModule, convertModuleToCharacter } from "./interchangeability"
 import { convertExternalLorebook } from "./process/lorebook.svelte"
@@ -124,7 +124,11 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             alertError(language.errors.noData)
             return
         }
-        if(await importCharacterCardSpec(da)){
+        const imported = await importCharacterCardSpec(da)
+        if(imported === null){
+            return null
+        }
+        if(imported){
             let db = getDatabase()
             return db.characters.length - 1 as any
         }
@@ -176,7 +180,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         await importer.done()
         const v = await importCharacterCardSpec(card, undefined, 'normal', importer.assets, lorebook, f.returnCharacter)
         if(!v){
-            return
+            return v === null ? null : undefined
         }
         if(f.returnCharacter){
             return v as any
@@ -306,7 +310,11 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                     try {
                         const decrypted = await decryptBuffer(encrypted, password)         
                         const charaData:CharacterCardV2Risu = JSON.parse(bytesToUtf8(decrypted))
-                        if(await importCharacterCardSpec(charaData, img, "normal", assets)){
+                        const imported = await importCharacterCardSpec(charaData, img, "normal", assets)
+                        if(imported === null){
+                            return null
+                        }
+                        if(imported){
                             let db = getDatabase()
                             return db.characters.length - 1
                         }
@@ -323,7 +331,11 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                 const decrypted = await decryptBuffer(encrypted, 'RISU_NONE')
                 try {
                     const charaData:CharacterCardV2Risu = JSON.parse(bytesToUtf8(decrypted))
-                    if(await importCharacterCardSpec(charaData, img, "normal", assets)){
+                    const imported = await importCharacterCardSpec(charaData, img, "normal", assets)
+                    if(imported === null){
+                        return null
+                    }
+                    if(imported){
                         let db = getDatabase()
                         return db.characters.length - 1
                     }   
@@ -348,8 +360,9 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         notifySuccess(language.importedCharacter)
         return db.characters.length - 1
     }
-    if(!await importCharacterCardSpec(parsed, img, "normal", assets)){
-        return
+    const imported = await importCharacterCardSpec(parsed, img, "normal", assets)
+    if(!imported){
+        return imported === null ? null : undefined
     }
     return getDatabase().characters.length - 1
     
@@ -434,17 +447,11 @@ export async function characterURLImport() {
     }
     if(hash.startsWith('#import_module=')){
         const data = hash.replace('#import_module=', '')
-        const importData = JSON.parse(bytesToUtf8(base64ToBytes(decodeURIComponent(data))))
-        importData.id = createEntityId()
-
-        const db = getDatabase()
-        if(importData.lowLevelAccess){
-            const conf = await alertConfirm(language.lowLevelAccessConfirm)
-            if(!conf){
-                return false
-            }
+        const importData = await prepareImportedModule(JSON.parse(bytesToUtf8(base64ToBytes(decodeURIComponent(data)))))
+        if(!importData){
+            return false
         }
-        db.modules.push(importData)
+        getDatabase().modules.push(importData)
         notifySuccess(language.successImport)
         openAddonSettings(AddonSettingsTab.Module)
         return
@@ -476,12 +483,9 @@ export async function characterURLImport() {
             return
         }
         const module = new Uint8Array(await data.arrayBuffer())
-        const md = await readModule(module)
-        md.id = createEntityId()
-        const db = getDatabase()
-        db.modules.push(md)
-        notifySuccess(language.successImport)
-        openAddonSettings(AddonSettingsTab.Module)
+        if(await importModule({ name: 'shared.risum', data: module })){
+            openAddonSettings(AddonSettingsTab.Module)
+        }
     }
     if(hash.startsWith('#share_preset')){
         const data = await fetch("/sw/share/preset")
@@ -625,7 +629,7 @@ export async function exportChar(charaID:number):Promise<string> {
 }
 
 
-async function importCharacterCardSpec<T extends boolean = false>(card:CharacterCardV2Risu|CharacterCardV3, img?:Uint8Array, mode:'hub'|'normal' = 'normal', assetDict:{[key:string]:string} = {}, overrideLorebook: loreBook[] = null, returnValue:T = false as T):Promise<T extends true ? character|false : boolean>{
+async function importCharacterCardSpec<T extends boolean = false>(card:CharacterCardV2Risu|CharacterCardV3, img?:Uint8Array, mode:'hub'|'normal' = 'normal', assetDict:{[key:string]:string} = {}, overrideLorebook: loreBook[] = null, returnValue:T = false as T):Promise<(T extends true ? character|false : boolean)|null>{
     if(!card ||(card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3' )){
         return false
     }
@@ -635,10 +639,14 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
     }
 
     const data = card.data
+    const risuext = structuredClone(data.extensions.risuai)
+    if(risuext?.lowLevelAccess && !await alertConfirm(language.lowLevelAccessConfirm)){
+        alertClear()
+        return null
+    }
     let im = img ? await saveAsset(img) : undefined
     let db = getDatabase()
 
-    const risuext = structuredClone(data.extensions.risuai)
     let emotions:[string, string][] = []
     let bias:[string, number][] = []
     let customScripts:customscript[] = []
@@ -768,12 +776,6 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         }
     }
 
-    if(risuext && risuext?.lowLevelAccess){
-        const conf = await alertConfirm(language.lowLevelAccessConfirm)
-        if(!conf){
-            return false
-        }
-    }
     const charbook = data.character_book
     let lorebook:loreBook[] = overrideLorebook ?? []
     let loresettings:undefined|loreSettings = undefined
@@ -1736,6 +1738,9 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
                 data: fileData,
                 returnCharacter: true
             })
+            if(char === null){
+                return false
+            }
             if(!char || typeof char === 'number'){
                 alertError(language.errors.noData)
                 return false
@@ -1752,8 +1757,11 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
     }
     if(fileName.endsWith('.risum')){
         try {
-            const module = await readModule(fileData)
-            db.modules.push(normalizePresetTagFields(module))
+            const module = await readModule(fileData, prepareImportedModule)
+            if(!module){
+                return false
+            }
+            db.modules.push(module)
             notifySuccess(language.successImport)
             return true
         } catch (error) {
@@ -1777,15 +1785,11 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
 
     try {
         if(importData.type === 'risuModule'){
-            importData.id = createEntityId()
-
-            if(importData.lowLevelAccess){
-                const conf = await alertConfirm(language.lowLevelAccessConfirm)
-                if(!conf){
-                    return false
-                }
+            const module = await prepareImportedModule(importData)
+            if(!module){
+                return false
             }
-            db.modules.push(normalizePresetTagFields(importData))
+            db.modules.push(module)
             notifySuccess(language.successImport)
             return true
         }
