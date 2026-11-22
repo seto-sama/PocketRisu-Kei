@@ -34,6 +34,13 @@ describe('generation route main-job race recovery', () => {
         ], request)).toBeUndefined()
     })
 
+    it('never expires an image workflow, which runs without a main job', () => {
+        const workflow = { createdAt: 10_000, context: { kind: 'image-generation' } }
+        const later = workflow.createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS
+        expect(isUnregisteredWorkflowExpired(workflow, [], later)).toBe(false)
+        expect(getUnregisteredWorkflowRetryAfterMs(workflow, [], later)).toBeUndefined()
+    })
+
     it('keeps a workflow private until its main job is registered', () => {
         const createdAt = 10_000
         expect(hasRegisteredMainJob([])).toBe(false)

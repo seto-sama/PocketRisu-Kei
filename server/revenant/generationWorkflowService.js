@@ -2,7 +2,6 @@ function createGenerationWorkflowService(options) {
     const {
         finishGenerationWorkflow,
         cancelGenerationWorkflow,
-        cancelGenerationStepExecution = () => ({ changed: false, jobs: [] }),
         generationRuntimeJobs,
         markGenerationJobDone,
         abortHypaWorkflowExecution = () => {},
@@ -78,18 +77,6 @@ function createGenerationWorkflowService(options) {
         return result;
     }
 
-    async function cancelStepExecution(workflowId, executionId) {
-        const result = cancelGenerationStepExecution(workflowId, executionId);
-        if (!result.changed) return result;
-        await abortJobs(result.jobs, {
-            type: 'done',
-            status: 'cancelled',
-            partial: true,
-            finishReason: 'step_cancelled',
-        });
-        return result;
-    }
-
     async function commitInput(workflow, input) {
         const step = workflow?.steps?.find(item => item.key === 'input.commit');
         if (!step || step.status !== 'pending') {
@@ -122,7 +109,7 @@ function createGenerationWorkflowService(options) {
         }
     }
 
-    return { terminateWorkflow, cancelStepExecution, commitInput };
+    return { terminateWorkflow, commitInput };
 }
 
 function createGenerationJobCancellationService(options) {

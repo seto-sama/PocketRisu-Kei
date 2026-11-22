@@ -22,6 +22,7 @@ import {
 import {
     getUnregisteredWorkflowRetryAfterMs,
     hasRegisteredMainJob,
+    isAwaitingMainJob,
     isUnregisteredWorkflowExpired,
     shouldSupersedeFailedActiveWorkflow,
 } from './policy.js';
@@ -39,7 +40,6 @@ function installRevenantWorkflowRoutes(app, deps) {
         commitWorkflowInput = async () => {
             throw new Error('Workflow input commit service unavailable');
         },
-        cancelGenerationStepExecution,
         isSyncClientConnected,
         randomUUID,
         getWorkflowRequestStatusWorkflow = getGenerationWorkflow,
@@ -72,6 +72,21 @@ function installRevenantWorkflowRoutes(app, deps) {
             context,
         };
         let result = createGenerationWorkflow(input);
+        if (result.busy) {
+            const jobs = listGenerationWorkflowJobs(result.workflow.workflowId);
+            if (
+                isUnregisteredWorkflowExpired(result.workflow, jobs)
+                || shouldSupersedeFailedActiveWorkflow(result.workflow, jobs)
+            ) {
+                await terminateGenerationWorkflow(result.workflow.workflowId, 'failed');
+                notifyRevenantWorkflowUpdated(getGenerationWorkflow(result.workflow.workflowId));
+                acknowledgeTerminalGenerationJobsForRoom(characterId, roomId);
+                result = createGenerationWorkflow({
+                    ...input,
+                    workflowId: randomUUID(),
+                });
+            }
+        }
         if (!result.busy && context.kind === 'image-generation') {
             const actionId = `image-generation:${context.operationId}`;
             updateGenerationWorkflowStep(result.workflow.workflowId, 'image.generate', {
@@ -96,21 +111,6 @@ function installRevenantWorkflowRoutes(app, deps) {
             });
             result = { ...result, workflow: getGenerationWorkflow(result.workflow.workflowId) };
             scheduleImageGenerationWorkflow(result.workflow.workflowId);
-        }
-        if (result.busy) {
-            const jobs = listGenerationWorkflowJobs(result.workflow.workflowId);
-            if (
-                isUnregisteredWorkflowExpired(result.workflow, jobs)
-                || shouldSupersedeFailedActiveWorkflow(result.workflow, jobs)
-            ) {
-                await terminateGenerationWorkflow(result.workflow.workflowId, 'failed');
-                notifyRevenantWorkflowUpdated(getGenerationWorkflow(result.workflow.workflowId));
-                acknowledgeTerminalGenerationJobsForRoom(characterId, roomId);
-                result = createGenerationWorkflow({
-                    ...input,
-                    workflowId: randomUUID(),
-                });
-            }
         }
         if (result.busy) {
             const jobs = listGenerationWorkflowJobs(result.workflow.workflowId);
@@ -165,7 +165,7 @@ function installRevenantWorkflowRoutes(app, deps) {
             return;
         }
         const jobs = listGenerationWorkflowJobs(workflow.workflowId);
-        if (!hasRegisteredMainJob(jobs) && workflow.context?.kind !== 'image-generation') {
+        if (isAwaitingMainJob(workflow, jobs)) {
             if (isUnregisteredWorkflowExpired(workflow, jobs)) {
                 await terminateGenerationWorkflow(workflow.workflowId, 'failed');
                 notifyRevenantWorkflowUpdated(getGenerationWorkflow(workflow.workflowId));
@@ -334,24 +334,6 @@ function installRevenantWorkflowRoutes(app, deps) {
         consumeGenerationWorkflowClientActionJobs(req.params.workflowId, actionId);
         scheduleRevenantPostprocess();
         res.send({ success: true, ...result });
-    });
-
-    app.post('/api/generation/workflows/:workflowId/step-executions/:executionId/cancel', async (req, res) => {
-        if (!await checkProxyAuth(req, res)) return;
-        if (!requireSyncClientId(req, res)) return;
-        if (!isValidRevenantWorkflowKey(req.params.executionId)) {
-            res.status(400).send({ error: 'Invalid workflow step execution id' });
-            return;
-        }
-        const result = await cancelGenerationStepExecution(
-            req.params.workflowId,
-            req.params.executionId,
-        );
-        if (!result.changed) {
-            res.status(404).send({ error: 'Active workflow step execution not found' });
-            return;
-        }
-        res.send({ success: true, cancelledJobs: result.jobs.length });
     });
 
     app.post('/api/generation/workflows/:workflowId/finish', async (req, res) => {

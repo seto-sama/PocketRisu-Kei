@@ -40,7 +40,9 @@ function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
         activeWorkflows.set(key, workflow)
         publishActiveWorkflows()
     }
-    else if (activeWorkflows.delete(key)) {
+    // A late terminal response must not evict the room's newer workflow.
+    else if (activeWorkflows.get(key)?.workflowId === workflow.workflowId) {
+        activeWorkflows.delete(key)
         publishActiveWorkflows()
     }
     return workflow
@@ -469,23 +471,6 @@ export async function cancelRevenantWorkflow(workflowId: string): Promise<void> 
         // Preserve the original command failure below.
     }
     throw failure
-}
-
-export async function cancelRevenantWorkflowStepExecution(
-    workflowId: string,
-    executionId: string,
-): Promise<void> {
-    const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}`
-            + `/step-executions/${encodeURIComponent(executionId)}/cancel`,
-        {
-            method: 'POST',
-            headers: await createRevenantCancellationHeaders(),
-        },
-    )
-    if (!response.ok) {
-        throw new Error(`Failed to cancel workflow step execution: ${response.status}`)
-    }
 }
 
 export async function prepareRevenantHypaExecution<TRecipe>(

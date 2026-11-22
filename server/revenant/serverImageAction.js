@@ -48,8 +48,7 @@ function createServerImageActions(options) {
         writeInlayFile,
     } = inlayService;
 
-    function currentServerImageGenerationSettings() {
-        const database = appDataStore.exportProjection({ includeMessages: false });
+    function currentServerImageGenerationSettings(database) {
         const preset = database.imageGenerationPresets?.[database.imageGenerationPresetId]
             ?? database.imageGenerationPresets?.[0];
         const settings = preset?.settings;
@@ -119,13 +118,13 @@ function createServerImageActions(options) {
                 roomId: workflow.roomId,
             });
         if (!target?.characterId || !target?.roomId) throw new Error('Image generation target is missing');
-        const config = currentServerImageGenerationSettings();
+        const database = appDataStore.exportProjection({ includeMessages: false });
+        const config = currentServerImageGenerationSettings(database);
         const provider = config.settings.sdProvider;
         const seed = imageGenerationSeed(provider, payload.seed);
         const jobId = `${workflow.workflowId}:${action.actionId}`;
         let references;
         if (provider === 'novelai') {
-            const database = appDataStore.exportProjection({ includeMessages: false });
             const character = database.characters?.find(item => item?.chaId === target.characterId);
             const imageConfig = config.settings.NAIImgConfig || {};
             const fallbackImage = character?.image;

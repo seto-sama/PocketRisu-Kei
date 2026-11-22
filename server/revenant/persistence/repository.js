@@ -466,46 +466,6 @@ function cancelGenerationWorkflow(workflowId, terminalStatus = 'cancelled') {
     return { changed: true, jobs };
 }
 
-function cancelGenerationStepExecution(workflowId, executionId) {
-    const workflow = getWorkflowRow(workflowId);
-    const execution = getStepExecutionRow(executionId);
-    if (
-        !workflow
-        || workflow.status !== 'active'
-        || !execution
-        || execution.workflow_id !== workflowId
-    ) return { changed: false, jobs: [] };
-    if (['completed', 'skipped', 'failed'].includes(execution.status)) {
-        return { changed: false, jobs: [] };
-    }
-    const jobs = sql.all`
-        SELECT job_id, status FROM generation_jobs
-        WHERE workflow_id = ${workflowId} AND step_execution_id = ${executionId}
-          AND status IN ('queued', 'generating')
-    `.map(row => ({
-        jobId: row.job_id,
-        status: row.status,
-    }));
-    const now = Date.now();
-    withTransaction(db, () => {
-        sql.run`
-            UPDATE generation_jobs
-            SET materialized_at = COALESCE(materialized_at, ${now}), updated_at = ${now}
-            WHERE workflow_id = ${workflowId} AND step_execution_id = ${executionId}
-        `;
-        sql.run`
-            UPDATE generation_jobs
-            SET status = 'cancelled', finish_reason = 'step_cancelled', error = NULL,
-                request_spec = NULL, completed_at = ${now}, updated_at = ${now}
-            WHERE workflow_id = ${workflowId} AND step_execution_id = ${executionId}
-              AND status IN ('queued', 'generating')
-        `;
-        updateStepExecution('failed', now, executionId);
-        updateGenerationWorkflowStep(workflowId, execution.step_key, { status: 'failed' });
-    });
-    return { changed: true, jobs, stepKey: execution.step_key };
-}
-
 function rowToWorkflowExecution(row, includeRecipe = false) {
     if (!row) return null;
     return {
@@ -1208,7 +1168,6 @@ export {
     updateGenerationWorkflowStep,
     finishGenerationWorkflow,
     cancelGenerationWorkflow,
-    cancelGenerationStepExecution,
     putGenerationWorkflowExecution,
     getGenerationWorkflowExecution,
     listQueuedGenerationWorkflowExecutions,

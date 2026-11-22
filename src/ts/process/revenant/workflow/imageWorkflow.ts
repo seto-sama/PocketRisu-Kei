@@ -48,33 +48,39 @@ export function observeRevenantServerImageActions(workflow: RevenantWorkflow): v
             })
         }
         void (async () => {
-            while (true) {
-                const job = await readServerImageJob(jobId)
-                if (!job) {
-                    const latest = await getRevenantWorkflow(workflow.workflowId).catch(() => undefined)
-                    if (latest && latest.status !== 'active') {
-                        const failedStep = latest.steps.find(item => item.status === 'failed')
-                        if (reportStatus) endStatus(statusId, latest.status === 'cancelled' ? 'aborted' : 'failed', {
-                            now: Date.now(),
-                            error: String(failedStep?.metadata?.error || `Image workflow ${latest.status}`),
-                        })
-                        break
+            try {
+                while (true) {
+                    const job = await readServerImageJob(jobId)
+                    if (!job) {
+                        const latest = await getRevenantWorkflow(workflow.workflowId).catch(() => undefined)
+                        if (latest && latest.status !== 'active') {
+                            const failedStep = latest.steps.find(item => item.status === 'failed')
+                            if (reportStatus) endStatus(statusId, latest.status === 'cancelled' ? 'aborted' : 'failed', {
+                                now: Date.now(),
+                                error: String(failedStep?.metadata?.error || `Image workflow ${latest.status}`),
+                            })
+                            break
+                        }
+                        await new Promise(resolve => setTimeout(resolve, 500))
+                        continue
                     }
-                    await new Promise(resolve => setTimeout(resolve, 500))
-                    continue
+                    if (reportStatus && job.progress) setStatusProgress(statusId, job.progress)
+                    if (job.status === 'queued' || job.status === 'waiting_client' || job.status === 'generating') {
+                        await new Promise(resolve => setTimeout(resolve, 500))
+                        continue
+                    }
+                    if (reportStatus) endStatus(statusId, job.status === 'completed' ? 'done' : 'failed', {
+                        now: Date.now(),
+                        error: job.error,
+                    })
+                    break
                 }
-                if (reportStatus && job.progress) setStatusProgress(statusId, job.progress)
-                if (job.status === 'queued' || job.status === 'waiting_client' || job.status === 'generating') {
-                    await new Promise(resolve => setTimeout(resolve, 500))
-                    continue
-                }
-                if (reportStatus) endStatus(statusId, job.status === 'completed' ? 'done' : 'failed', {
-                    now: Date.now(),
-                    error: job.error,
-                })
-                break
+            } catch (error) {
+                if (reportStatus) endStatus(statusId, 'failed', { now: Date.now(), error: String(error) })
+            } finally {
+                serverActionObservations.delete(jobId)
             }
-        })().finally(() => serverActionObservations.delete(jobId))
+        })()
     }
 }
 
@@ -101,6 +107,21 @@ async function observe(
             onActivate,
         })
     }
+    try {
+        return await pollImageWorkflow(initial, jobId, statusId, reportStatus)
+    } catch (error) {
+        // A failed poll would otherwise leave the request status running forever.
+        if (reportStatus) endStatus(statusId, 'failed', { now: Date.now(), error: error instanceof Error ? error.message : String(error) })
+        throw error
+    }
+}
+
+async function pollImageWorkflow(
+    initial: RevenantWorkflow,
+    jobId: string,
+    statusId: string,
+    reportStatus: boolean,
+): Promise<RevenantWorkflow> {
     let workflow = initial
     let jobCompleted = false
     while (workflow.status === 'active') {

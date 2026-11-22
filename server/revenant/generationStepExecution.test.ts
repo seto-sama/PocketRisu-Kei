@@ -38,15 +38,9 @@ describe('generation workflow step executions', () => {
             create('job-2', 'execution-1');
             db.finishGenerationJob('job-2', 'generated', 'provider_complete');
             create('job-3', 'execution-2');
-            const beforeCancel = db.getGenerationWorkflow('workflow-1');
-            const cancellation = db.cancelGenerationStepExecution(
-                'workflow-1', 'execution-2',
-            );
             const workflow = db.getGenerationWorkflow('workflow-1');
             const jobs = db.listGenerationWorkflowJobs('workflow-1');
-            process.stdout.write(JSON.stringify({
-                workflow, jobs, beforeCancel, cancellation,
-            }));
+            process.stdout.write(JSON.stringify({ workflow, jobs }));
         `
         try {
             const output = execFileSync(process.execPath, ['-e', script, databaseModule], {
@@ -59,26 +53,13 @@ describe('generation workflow step executions', () => {
                 'execution-1',
                 'execution-2',
             ])
-            expect(result.beforeCancel.steps[0].executions).toMatchObject([
+            expect(result.workflow.steps[0].executions).toMatchObject([
                 { executionId: 'execution-1', attempt: 1, status: 'output_ready' },
                 { executionId: 'execution-2', attempt: 2, status: 'waiting_job' },
             ])
-            expect(result.beforeCancel.context).toEqual({
+            expect(result.workflow.context).toEqual({
                 schemaVersion: 1,
                 kind: 'chat-generation',
-            })
-            expect(result.workflow.steps[0]).toMatchObject({ status: 'failed' })
-            expect(result.workflow.steps[0].executions[1]).toMatchObject({
-                executionId: 'execution-2',
-                status: 'failed',
-            })
-            expect(result.cancellation).toMatchObject({
-                changed: true,
-                jobs: [{ jobId: 'job-3', status: 'queued' }],
-            })
-            expect(result.jobs[2]).toMatchObject({
-                status: 'cancelled',
-                finishReason: 'step_cancelled',
             })
         } finally {
             rmSync(workingDirectory, { recursive: true, force: true })

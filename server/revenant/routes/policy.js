@@ -4,13 +4,18 @@ function hasRegisteredMainJob(jobs) {
     return jobs.some(job => job?.jobType === 'model');
 }
 
+// Image workflows run without a model job, so they never wait for one to register.
+function isAwaitingMainJob(workflow, jobs) {
+    return !hasRegisteredMainJob(jobs) && workflow.context?.kind !== 'image-generation';
+}
+
 function isUnregisteredWorkflowExpired(workflow, jobs, now = Date.now()) {
-    return !hasRegisteredMainJob(jobs)
+    return isAwaitingMainJob(workflow, jobs)
         && now - workflow.createdAt >= UNREGISTERED_WORKFLOW_TIMEOUT_MS;
 }
 
 function getUnregisteredWorkflowRetryAfterMs(workflow, jobs, now = Date.now()) {
-    if (hasRegisteredMainJob(jobs)) return undefined;
+    if (!isAwaitingMainJob(workflow, jobs)) return undefined;
     return Math.max(0, UNREGISTERED_WORKFLOW_TIMEOUT_MS - (now - workflow.createdAt));
 }
 
@@ -44,6 +49,7 @@ export {
     findReusableActiveMainJob,
     getUnregisteredWorkflowRetryAfterMs,
     hasRegisteredMainJob,
+    isAwaitingMainJob,
     isUnregisteredWorkflowExpired,
     shouldSupersedeFailedActiveWorkflow,
 };
