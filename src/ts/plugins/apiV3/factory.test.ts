@@ -113,6 +113,29 @@ function runGuestBridge(host: SandboxHost, userCode: string) {
     new Function('window', script)(guest)
 }
 
+class FakeSafeArray<T> {
+    __classType = 'REMOTE_REQUIRED' as const
+    private items: T[]
+    constructor(items: T[]) { this.items = items }
+    at(index: number) { return this.items.at(index) }
+    length() { return this.items.length }
+}
+
+class FakeSafeElement {
+    __classType = 'REMOTE_REQUIRED' as const
+    private name: string
+    constructor(name: string) { this.name = name }
+    nodeName() { return this.name }
+}
+
+class FakeMutationRecord {
+    __classType = 'REMOTE_REQUIRED' as const
+    getType() { return 'childList' }
+    getTarget() { return new FakeSafeElement('BODY') }
+    getAddedNodes() { return new FakeSafeArray([new FakeSafeElement('DIV')]) }
+    getRemovedNodes() { return new FakeSafeArray([new FakeSafeElement('SPAN'), new FakeSafeElement('P')]) }
+}
+
 describe('SandboxHost guest bridge', () => {
     afterEach(() => {
         vi.restoreAllMocks()
@@ -156,4 +179,40 @@ describe('SandboxHost guest bridge', () => {
         }
     })
 
+    it('passes host safe classes to plugin callbacks as usable remote refs', async () => {
+        let observerCallback!: (records: unknown) => Promise<unknown>
+        let report!: (value: unknown) => void
+        const reported = new Promise<unknown>(resolve => { report = resolve })
+        const host = new SandboxHost({
+            _getPropertiesForInitialization: () => ({ list: [] }),
+            _getAliases: () => ({}),
+            observe: (callback: typeof observerCallback) => { observerCallback = callback },
+            report: (value: unknown) => report(value),
+        })
+        runGuestBridge(host, `
+            await window.risuai.observe(async (mutations) => {
+                const records = await window.risuai.unwarpSafeArray(mutations)
+                const summary = []
+                for (const record of records) {
+                    const names = async (nodes) => Promise.all(
+                        (await window.risuai.unwarpSafeArray(nodes)).map(node => node.nodeName()))
+                    summary.push({
+                        type: await record.getType(),
+                        target: await (await record.getTarget()).nodeName(),
+                        added: await names(await record.getAddedNodes()),
+                        removed: await names(await record.getRemovedNodes()),
+                    })
+                }
+                await window.risuai.report(summary)
+            })
+        `)
+        await vi.waitFor(() => expect(observerCallback).toBeTypeOf('function'))
+
+        await observerCallback(new FakeSafeArray([new FakeMutationRecord()]))
+
+        await expect(reported).resolves.toEqual([
+            { type: 'childList', target: 'BODY', added: ['DIV'], removed: ['SPAN', 'P'] },
+        ])
+        host.terminate()
+    })
 })

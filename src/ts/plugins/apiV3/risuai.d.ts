@@ -993,8 +993,10 @@ interface SafeMutationRecord {
     getType(): Promise<string>;
     /** Target element of mutation */
     getTarget(): Promise<SafeElement>;
-    /** Added nodes in mutation */
+    /** Added nodes in mutation (HTML elements only) */
     getAddedNodes(): Promise<SafeClassArray<SafeElement>>;
+    /** Removed nodes in mutation (HTML elements only) */
+    getRemovedNodes(): Promise<SafeClassArray<SafeElement>>;
 }
 
 /**

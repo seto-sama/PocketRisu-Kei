@@ -361,7 +361,8 @@ await (async function() {
                         if (a.metadata) { abortSignalMetadata.set(controller.signal, a.metadata); }
                         return controller.signal;
                     }
-                    return a;
+                    // Host-side safe classes (observer records, element arrays) arrive as refs.
+                    return deserializeResult(a);
                 });
                 const result = await fn(...deserializedArgs);
                 response.result = result;
@@ -580,7 +581,8 @@ export class SandboxHost {
                                 }
                                 return ref;
                             }
-                            return arg;
+                            // Safe classes cannot be structured-cloned, so they travel as refs.
+                            return this.serialize(arg);
                         });
 
                         const message = {

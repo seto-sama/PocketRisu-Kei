@@ -160,8 +160,8 @@ The following names that originated in v2.1 remain available to API 3.0 plugins:
 - `safeLocalStorage`: Secure localStorage wrapper (server-backed and synced across devices)
 - `getDatabase`: Get database with limited access
 - `pluginStorage`: Plugin-specific storage (save file-specific, syncable)
-- `setDatabaseLite`: Set database (lightweight)
-- `setDatabase`: Set database (full)
+- `setDatabaseLite`: Set database (lightweight, requires `dbWrite` permission)
+- `setDatabase`: Set database (full, requires `dbWrite` permission)
 - `loadPlugins`: Load additional plugins
 - `readImage`: Read image assets
 - `saveAsset`: Save assets
@@ -390,26 +390,35 @@ Monitor DOM changes safely:
 
 ```javascript
 // Create mutation observer
-const observer = risuai.createMutationObserver((mutations) => {
-  mutations.forEach(mutation => {
-    console.log('Type:', mutation.type)
-    console.log('Target:', mutation.target)
-    console.log('Added nodes:', mutation.addedNodes)
-  })
+// The callback receives a SafeClassArray<SafeMutationRecord>
+const observer = await risuai.createMutationObserver(async (mutations) => {
+  const records = await risuai.unwarpSafeArray(mutations)
+  for (const mutation of records) {
+    // Records are RPC proxies: read them with async getter methods
+    console.log('Type:', await mutation.getType())
+    console.log('Target:', await mutation.getTarget())
+
+    const addedNodes = await risuai.unwarpSafeArray(await mutation.getAddedNodes())
+    const removedNodes = await risuai.unwarpSafeArray(await mutation.getRemovedNodes())
+    console.log('Added:', addedNodes.length, 'Removed:', removedNodes.length)
+  }
 })
 
 // Start observing
-observer.observe(element, {
+await observer.observe(element, {
   childList: true,
   subtree: true,
   attributes: true
 })
 ```
 
-**Mutation Record Properties:**
-- `type`: Type of mutation ('attributes', 'childList', etc.)
-- `target`: SafeElement that was modified
-- `addedNodes`: Array of added SafeElement nodes
+**Mutation Record Methods:**
+- `getType()`: Type of mutation ('attributes', 'childList', etc.)
+- `getTarget()`: SafeElement that was modified
+- `getAddedNodes()`: `SafeClassArray<SafeElement>` of added nodes
+- `getRemovedNodes()`: `SafeClassArray<SafeElement>` of removed nodes
+
+Note: `getAddedNodes()`/`getRemovedNodes()` contain HTML element nodes only; text nodes and SVG elements are excluded.
 
 #### UI Registration
 
@@ -677,16 +686,16 @@ API v3.0 implements multiple security layers:
     )
 
     // Access main document
-    const doc = risuai.getRootDocument()
+    const doc = await risuai.getRootDocument()
 
     // Monitor changes
-    const observer = risuai.createMutationObserver((mutations) => {
-      console.log(`Detected ${mutations.length} mutations`)
+    const observer = await risuai.createMutationObserver(async (mutations) => {
+      console.log(`Detected ${await mutations.length()} mutations`)
     })
 
-    const body = doc.querySelector('body')
+    const body = await doc.querySelector('body')
     if (body) {
-      observer.observe(body, { childList: true, subtree: true })
+      await observer.observe(body, { childList: true, subtree: true })
     }
 
     // Get/set data

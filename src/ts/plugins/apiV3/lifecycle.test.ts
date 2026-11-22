@@ -675,3 +675,30 @@ it('binds permission to the script executed by the host before later database ed
     await bridge.apis.at(-1).getRootDocument()
     expect(alertConfirm).toHaveBeenCalledTimes(2)
 })
+
+it('reports removed HTML elements in mutation records', async () => {
+    DBState.db = {
+        plugins: [{ name: 'observer', version: '3.0', enabled: true, script: 'observer source' }],
+        pluginCustomStorage: {},
+    } as any
+    await loadPlugins()
+    const api = bridge.apis[0]
+    const root = await api.getRootDocument()
+    const body = root.querySelector('body')
+    const child = root.createElement('div')
+    body.appendChild(child)
+
+    let deliver!: (mutations: any) => void
+    const records = new Promise<any>(resolve => { deliver = resolve })
+    const observer = api.createMutationObserver((mutations: any) => deliver(mutations))
+    observer.observe(body, { childList: true })
+    document.body.querySelector('div')!.remove()
+
+    const mutations = await records
+    const record = mutations.at(0)
+    expect(record.getType()).toBe('childList')
+    expect(record.getAddedNodes().length()).toBe(0)
+    expect(record.getRemovedNodes().length()).toBe(1)
+    expect(record.getRemovedNodes().at(0).nodeName()).toBe('DIV')
+    observer.disconnect()
+})
