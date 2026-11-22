@@ -503,7 +503,7 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
                 return;
             }
 
-            const newNode = document.createElement(
+            const newNode = dom.createElement(
                 node.nodeType === Node.TEXT_NODE ? "span" : node.nodeName
             );
             newNode.innerHTML = processedTranslated;

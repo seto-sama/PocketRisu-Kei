@@ -57,6 +57,18 @@ describe('trimMarkdown custom styles', () => {
         expect(output).not.toContain('onmouseover')
     })
 
+    it('adds safe rel tokens to external links without removing existing tokens', () => {
+        const body = parse(trimMarkdown(
+            '<a href="https://example.com">new tab</a><a href="https://example.org" rel="ugc">existing rel</a>',
+        ))
+        const [newTab, existingRel] = body.querySelectorAll('a')
+
+        expect(newTab.getAttribute('href')).toBe('https://example.com')
+        expect(newTab.getAttribute('target')).toBe('_blank')
+        expect(newTab.rel.split(/\s+/).sort()).toEqual(['noopener', 'noreferrer'])
+        expect(existingRel.rel.split(/\s+/).sort()).toEqual(['noopener', 'noreferrer', 'ugc'])
+    })
+
     it('keeps decoded closing-tag text inert inside the style element', () => {
         const css = '.safe{content:"</style><img src=x onerror=alert(1)>";}'
         const hex = Buffer.from(css).toString('hex')

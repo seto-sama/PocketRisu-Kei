@@ -2,6 +2,7 @@ import { Buffer } from 'buffer'
 import type { Database, character, loreBook } from './storage/database.svelte.ts';
 import type { CbsConditions } from './parser/cbsCore.ts';
 import { characterAssetPromptList } from './assetPromptList.ts';
+import { codePlaceholder } from './parser/codePlaceholder.ts';
 import type { RisuModule } from './process/modules.ts';
 import type { GenerationModelMetadata, GenerationModelMode } from './process/models/modelString.ts';
 
@@ -2277,17 +2278,11 @@ export function registerCBS(arg:CBSRegisterArg) {
         name: 'codeblock',
         hint: "Renders code in a code block, optionally with syntax highlighting.",
         callback: (str, matcherArg, args, vars) => {
-            let code = args[args.length - 1]
-                .replace(/\"/g, '&quot;')
-                .replace(/\'/g, '&#39;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-
+            const code = args[args.length - 1]
             if(args.length > 1){
-                return `<pre-hljs-placeholder lang="${args[0]}">`+ code +'</pre-hljs-placeholder>'
+                return codePlaceholder(args[0], code)
             }
-
-            return `<pre><code>${code}</code></pre>`
+            return `<pre><code>${code.replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`
         },
         alias: [],
         description: 'Formats text as a code block using HTML pre and code tags.\n\nUsage:: {{codeblock::some code here}}, or {{codeblock::language::some code here}} for syntax highlighting.',

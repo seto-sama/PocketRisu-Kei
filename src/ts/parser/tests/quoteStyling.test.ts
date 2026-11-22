@@ -15,6 +15,7 @@ const storeMocks = vi.hoisted(() => ({
 vi.mock(import('../../stores.svelte'), () => ({ DBState: storeMocks.DBState }) as never)
 
 import { renderHighlightableMarkdown } from '../markdownRender'
+import { codePlaceholder } from '../codePlaceholder'
 
 describe('quote styling', () => {
     beforeEach(() => {
@@ -31,6 +32,13 @@ describe('quote styling', () => {
         '설명（뭐시기）',
     ])('keeps a bracket-ending quote inline: %s', async (content) => {
         const rendered = await renderHighlightableMarkdown(`"${content}"`)
+
+        expect(rendered).toContain('risu-mark="quote2"')
+        expect(rendered).not.toContain('risu-mark="blockquote2"')
+    })
+
+    it('keeps a quote ending in emphasized inner quote inline', async () => {
+        const rendered = await renderHighlightableMarkdown(`"'**강조**'"`)
 
         expect(rendered).toContain('risu-mark="quote2"')
         expect(rendered).not.toContain('risu-mark="blockquote2"')
@@ -54,6 +62,41 @@ describe('quote styling', () => {
 
         expect(rendered).toContain('"안쪽"')
         expect(rendered).toContain('risu-mark="blockquote2"')
+    })
+
+    it('styles a quote nested in the same kind of quote through its outer end', async () => {
+        const rendered = await renderHighlightableMarkdown("'바깥 '안쪽' 끝'")
+
+        expect(rendered).toContain('<mark risu-mark="quote1">‘바깥 <mark risu-mark="quote1">‘안쪽’</mark> 끝’</mark>')
+    })
+
+    it('styles dialogue that spans a line break', async () => {
+        const rendered = await renderHighlightableMarkdown('"첫 줄\n둘째 줄."')
+
+        expect(rendered).toContain('<mark risu-mark="blockquote2">“첫 줄<br>')
+    })
+
+    it('leaves highlighted code untouched by bracket styling', async () => {
+        storeMocks.DBState.db.cornerBracketStyling = true
+
+        const rendered = await renderHighlightableMarkdown('```js\n// 「주석」\n```')
+
+        expect(rendered).toContain('// 「주석」')
+        expect(rendered).not.toContain('risu-mark')
+    })
+
+    it('highlights fenced code and {{codeblock}} output without escaping quotes twice', async () => {
+        const rendered = await renderHighlightableMarkdown(`\`\`\`js\nconst a = 1\n\`\`\`\n\n${codePlaceholder('js', 'let b = "x"')}`)
+
+        expect(rendered.match(/hljs-keyword/g)).toHaveLength(2)
+        expect(rendered).toContain('&quot;x&quot;')
+        expect(rendered).not.toContain('&amp;')
+    })
+
+    it('renders HTML followed by text on bare carriage-return lines', async () => {
+        const rendered = await renderHighlightableMarkdown('<div>x</div>\r**뒤**\r더')
+
+        expect(rendered).toContain('<strong>뒤</strong>')
     })
 
     it('renders quotes without automatic styling when formatting is off', async () => {

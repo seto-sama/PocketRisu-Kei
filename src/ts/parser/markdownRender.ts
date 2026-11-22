@@ -1,4 +1,4 @@
-import markdownit, { type MarkdownIt } from 'markdown-it'
+import markdownit, { type MarkdownIt, type Token } from 'markdown-it'
 import hljs from 'highlight.js/lib/core'
 import type { LanguageFn } from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.min.css'
@@ -7,6 +7,7 @@ import { DBState } from '../stores.svelte'
 import { escapeHtml, htmlTagPattern, opensHtmlElement } from '../util/html'
 import { allowAttachedText } from './attachedTextMarkdown'
 import { risuUnescape } from './cbsCore'
+import { codePlaceholder, codePlaceholderPattern } from './codePlaceholder'
 
 const markdownItOptions = {
     html: true,
@@ -18,24 +19,22 @@ const markdownItOptions = {
 }
 
 const md = markdownit(markdownItOptions)
-const mdHighlight = markdownit({
-    highlight: function (str, lang) {
-        if(lang){
-            return `<pre-hljs-placeholder lang="${lang}">`+ str +'</pre-hljs-placeholder>';
-        }
-        return ''
-    },
-    ...markdownItOptions
-})
+const mdHighlight = markdownit(markdownItOptions)
+for(const instance of [md, mdHighlight]){
+    instance.disable(['code'])
+    allowAttachedText(instance)
+}
 
-md.disable(['code'])
-mdHighlight.disable(['code'])
-allowAttachedText(md)
-allowAttachedText(mdHighlight)
+const renderFence = mdHighlight.renderer.rules.fence!
+mdHighlight.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const lang = mdHighlight.utils.unescapeAll(tokens[idx].info).trim().split(/\s+/)[0]
+    return lang ? codePlaceholder(lang, tokens[idx].content) + '\n' : renderFence(tokens, idx, options, env, self)
+}
 
 const quoteBlockEndingRegex = /[\p{P}\p{S}]$/u
 const quoteBracketEndingRegex = /[\p{Ps}\p{Pe}]$/u
-const quoteClosingCharsRegex = /[\uE9b1\uE9b3"'’”」』»》]+$/u
+// Trailing tags, whitespace and closing quotes don't decide how a quote ends.
+const quoteTailRegex = /(?:<[^>]+>|[\s\uE9b1\uE9b3"'’”」』»》])+$/u
 const blockquoteBreakPlaceholder = '\uE9B4'
 const cornerBracketStyles = [
     { regex: /「(.+?)」/gs, open: '「', close: '」', mark: 'blockquote2' },
@@ -45,12 +44,8 @@ const cornerBracketStyles = [
 ] as const
 
 function shouldRenderAsBlockquote(content:string){
-    const trimmed = content
-        .replace(/(?:<[^>]+>\s*)+$/g, '')
-        .trim()
-        .replace(quoteClosingCharsRegex, '')
-        .trim()
-    return quoteBlockEndingRegex.test(trimmed) && !quoteBracketEndingRegex.test(trimmed)
+    const ending = content.replace(quoteTailRegex, '')
+    return quoteBlockEndingRegex.test(ending) && !quoteBracketEndingRegex.test(ending)
 }
 
 function renderMarkedText(open:string, content:string, close:string, mark:string){
@@ -58,9 +53,41 @@ function renderMarkedText(open:string, content:string, close:string, mark:string
     return `<mark risu-mark="${mark}">${open}${content}${close}</mark>${trailingPlaceholder}`
 }
 
-function removeBlockquoteBreakPlaceholders(text:string){
-    if(!text.includes(blockquoteBreakPlaceholder)) return text
-    return text.replace(/\uE9B4(?:[ \t]*<br\s*\/?>\s*\n?)?/gu, '')
+// markdown-it balances quote sentinels; depth tracking preserves nested quotes.
+function findQuoteClose(text:string, start:number){
+    const open = text[start]
+    const close = String.fromCharCode(open.charCodeAt(0) + 1)
+    let depth = 0
+    for(let i = start; i < text.length; i++){
+        if(text[i] === open) depth++
+        else if(text[i] === close && --depth === 0) return i
+    }
+    return -1
+}
+
+// Delay custom quote substitution until all styling passes finish.
+function markQuoteSentinel(sentinel:string){
+    const index = sentinel.charCodeAt(0) - 0xE9B0
+    return index % 2 ? sentinel + '</mark>' : `<mark risu-mark="quote${2 - index / 2}">${sentinel}`
+}
+const markQuoteSentinels = (text:string) => text.replace(/[\uE9b0-\uE9b3]/gu, markQuoteSentinel)
+
+function styleQuotePairs(text:string){
+    const openers = /[\uE9b0\uE9b2]/g
+    let result = ''
+    let copied = 0
+    for(let match; (match = openers.exec(text));){
+        const start = match.index
+        const end = findQuoteClose(text, start)
+        if(end < 0) continue
+        const content = text.slice(start + 1, end)
+        const kind = text[start] === '\uE9b0' ? 2 : 1
+        // Only the outermost quote may become a block; nested ones stay inline.
+        const mark = shouldRenderAsBlockquote(content) ? `blockquote${kind}` : `quote${kind}`
+        result += text.slice(copied, start) + renderMarkedText(text[start], markQuoteSentinels(content), text[end], mark)
+        copied = openers.lastIndex = end + 1
+    }
+    return result + text.slice(copied)
 }
 
 function applyCornerBracketStyling(text:string){
@@ -111,22 +138,27 @@ const htmlTagLine = /^[ \t]{0,3}<\/?[A-Za-z]/
 const htmlTagLineInText = new RegExp(htmlTagLine.source, 'm')
 const rawContentHtmlBlock = /^[ \t]{0,3}<(?:script|pre|style|textarea)(?=[\s/>]|$)/i
 
+const htmlTags = new RegExp(htmlTagPattern.source, 'g')
+
 function htmlNestingChange(line:string){
     let change = 0
-    for(const [, closing, tagName, attributes] of line.matchAll(new RegExp(htmlTagPattern.source, 'g'))){
-        if(closing) change -= 1
-        else if(opensHtmlElement(tagName, attributes)) change += 1
+    htmlTags.lastIndex = 0
+    for(let match; (match = htmlTags.exec(line));){
+        const [, closing, tagName, attributes] = match
+        change += closing ? -1 : Number(opensHtmlElement(tagName, attributes))
     }
     return change
 }
 
-// End top-level HTML blocks before following Markdown; blank lines inside
-// nested blocks would break their surrounding list or blockquote.
-function separateTextAfterClosedHtml(md:MarkdownIt, markdown:string){
-    if(!htmlTagLineInText.test(markdown)) return markdown
-    const lines = markdown.split('\n')
+// Separate Markdown after closed HTML only at the top level; blank lines inside
+// nested blocks break their enclosing lists or quotes. Reuse probe tokens to avoid parsing twice.
+function separateTextAfterClosedHtml(md:MarkdownIt, markdown:string): { source: string, tokens?: Token[] }{
+    if(!htmlTagLineInText.test(markdown)) return { source: markdown }
+    // Match markdown-it's line normalization so token maps align.
+    const lines = markdown.split(/\r\n?|\n/)
     const splitAfter = new Set<number>()
-    for(const token of md.parse(markdown, {})){
+    const tokens = md.parse(markdown, {})
+    for(const token of tokens){
         if(token.type !== 'html_block' || token.level !== 0 || !token.map) continue
         const [start, end] = token.map
         if(!htmlTagLine.test(lines[start]) || rawContentHtmlBlock.test(lines[start])) continue
@@ -138,71 +170,42 @@ function separateTextAfterClosedHtml(md:MarkdownIt, markdown:string){
             }
         }
     }
-    if(splitAfter.size === 0) return markdown
-    return lines.flatMap((line, index) => splitAfter.has(index) ? [line, ''] : [line]).join('\n')
+    if(splitAfter.size === 0) return { source: markdown, tokens }
+    return { source: lines.flatMap((line, index) => splitAfter.has(index) ? [line, ''] : [line]).join('\n') }
 }
 
-function renderMarkdown(md:MarkdownIt, data:string){
-    let quotes = ['“', '”', '‘', '’']
-    if(DBState.db?.customQuotes){
-        quotes = DBState.db.customQuotesData ?? quotes
-    }
-    data = escapeStandaloneOrderedListMarkers(data)
-    data = separateTextAfterClosedHtml(md, data)
-    data = data.replace(/\$\$(.*?)\$\$/gs, (
-        match:string,
-        content:string,
-    ) => {
+const defaultQuotes = ['“', '”', '‘', '’']
+const straightenQuotes = (text:string) => text.replace(/[“”‘’]/g, (quote) => '“”'.includes(quote) ? '"' : "'")
 
+function renderMath(source:string){
+    return source.replace(/\$\$(.*?)\$\$/gs, (match, content:string) => {
         try {
-            content = content
-                .replace(/\uE9b8/gu, '{')
-                .replace(/\uE9b9/gu, '}')
-                .replace(/\uE9ba/gu, '(')
-                .replace(/\uE9bb/gu, ')')
-            const rendered = katex.renderToString(content, {
-                displayMode: false,
-                throwOnError: true,
-                output: 'mathml'
-            })
-            return rendered
+            const tex = content.replace(/[\uE9b8-\uE9bb]/gu, (sentinel) => '{}()'[sentinel.charCodeAt(0) - 0xE9B8])
+            return katex.renderToString(tex, { displayMode: false, throwOnError: true, output: 'mathml' })
         } catch (error) {
             console.error('KaTeX render error:', error)
             return match
         }
     })
-    let text = risuUnescape(md.render(data.replace(/“|”/g, '"').replace(/‘|’/g, "'")))
+}
 
-    if(!DBState.db?.unformatQuotes && DBState.db?.cornerBracketStyling){
-        text = applyCornerBracketStyling(text)
+function renderMarkdown(md:MarkdownIt, data:string){
+    const quotes = DBState.db?.customQuotes ? DBState.db.customQuotesData ?? defaultQuotes : defaultQuotes
+    // Straightened up front so the HTML probe parses exactly what gets rendered.
+    const prepared = separateTextAfterClosedHtml(md, escapeStandaloneOrderedListMarkers(straightenQuotes(data)))
+    const source = renderMath(prepared.source)
+    let text = risuUnescape(prepared.tokens && source === prepared.source
+        ? md.renderer.render(prepared.tokens, md.options, {})
+        : md.render(straightenQuotes(source)))
+
+    if(!DBState.db?.unformatQuotes){
+        if(DBState.db?.cornerBracketStyling) text = applyCornerBracketStyling(text)
+        text = DBState.db?.blockquoteStyling ? styleQuotePairs(text) : markQuoteSentinels(text)
     }
-
-    if(DBState.db?.unformatQuotes){
-        text = text.replace(/\uE9b0/gu, quotes[0]).replace(/\uE9b1/gu, quotes[1])
-        text = text.replace(/\uE9b2/gu, quotes[2]).replace(/\uE9b3/gu, quotes[3])
-    }
-    else if(DBState.db?.blockquoteStyling){
-        text = text.replace(/\uE9b0(.+?)\uE9b1/gum, (full, content) => {
-            const markType = shouldRenderAsBlockquote(content) ? 'blockquote2' : 'quote2'
-            content = content.replace(/\uE9b2/gu, '<mark risu-mark="quote1">' + quotes[2]).replace(/\uE9b3/gu, quotes[3] + '</mark>')
-            return renderMarkedText(quotes[0], content, quotes[1], markType)
-        }).replace(/\uE9b2(.+?)\uE9b3/gum, (full, content) => {
-            const markType = shouldRenderAsBlockquote(content) ? 'blockquote1' : 'quote1'
-            return renderMarkedText(quotes[2], content, quotes[3], markType)
-        })
-
-        text = text.replace(/\uE9b0/gu,  quotes[0]).replace(/\uE9b1/gu, quotes[1])
-        text = text.replace(/\uE9b2/gu, quotes[2]).replace(/\uE9b3/gu, quotes[3])
-
-    }
-    else{
-        text = text.replace(/\uE9b0/gu, '<mark risu-mark="quote2">' + quotes[0]).replace(/\uE9b1/gu, quotes[1] + '</mark>')
-        text = text.replace(/\uE9b2/gu, '<mark risu-mark="quote1">' + quotes[2]).replace(/\uE9b3/gu, quotes[3] + '</mark>')
-    }
-
-    text = removeBlockquoteBreakPlaceholders(text)
-
+    // Styled block quotes swallow their following line break.
     return text
+        .replace(/[\uE9b0-\uE9b3]/gu, (sentinel) => quotes[sentinel.charCodeAt(0) - 0xE9B0])
+        .replace(/\uE9B4(?:[ \t]*<br\s*\/?>\s*\n?)?/gu, '')
 }
 
 export function renderChatMarkdown(data:string){
@@ -247,14 +250,14 @@ async function highlightCode(lang:string, code:string){
 }
 
 export async function renderHighlightableMarkdown(data:string) {
-    let rendered = renderMarkdown(mdHighlight, data)
-    for(const [placeholder, lang, code] of rendered.matchAll(/<pre-hljs-placeholder lang="(.+?)">(.+?)<\/pre-hljs-placeholder>/gms)){
-        try {
-            const highlighted = await highlightCode(lang, code)
-            rendered = rendered.replace(placeholder, () => highlighted)
-        } catch {}
+    const rendered = renderMarkdown(mdHighlight, data)
+    const highlighted: string[] = []
+    for(const [, lang, encoded] of rendered.matchAll(codePlaceholderPattern)){
+        const code = risuUnescape(decodeURIComponent(encoded))
+        highlighted.push(await highlightCode(lang, code).catch(() => `<pre><code>${escapeHtml(code)}</code></pre>`))
     }
-    return rendered
+    let index = 0
+    return rendered.replace(codePlaceholderPattern, () => highlighted[index++])
 }
 
 export function applyMarkdownToNode(node: Node) {
@@ -263,7 +266,7 @@ export function applyMarkdownToNode(node: Node) {
         if (text) {
             let markdown = renderMarkdown(md, text);
             if (markdown !== text) {
-                const span = document.createElement('span');
+                const span = node.ownerDocument.createElement('span');
                 span.innerHTML = markdown;
 
                 const parentStyle = (node.parentNode as HTMLElement)?.style;

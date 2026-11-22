@@ -119,6 +119,16 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
     }
 });
 
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.nodeName.toLowerCase() !== 'a' || node.getAttribute('target') !== '_blank') return
+
+    const rel = node.getAttribute('rel')?.split(/\s+/).filter(Boolean) ?? []
+    for (const required of ['noopener', 'noreferrer']) {
+        if (!rel.some(value => value.toLowerCase() === required)) rel.push(required)
+    }
+    node.setAttribute('rel', rel.join(' '))
+});
+
 const trimPurifyConfig = {
     ADD_TAGS: ["iframe", "style", "risu-style", "x-em", 'annotation', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'mfrac', 'msqrt'],
     ADD_ATTR: ["allow", "allowfullscreen", "frameborder", "scrolling", "open", "risu-btn", 'risu-form', 'risu-trigger', 'risu-mark', 'risu-id', 'x-hl-text', INLAY_ID_ATTRIBUTE],
