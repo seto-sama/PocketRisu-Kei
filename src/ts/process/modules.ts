@@ -389,9 +389,7 @@ export function moduleUpdate(){
         }
     })
 
-    if(backgroundEmbedding){
-        uiState.moduleBackgroundEmbedding = backgroundEmbedding
-    }
+    uiState.moduleBackgroundEmbedding = backgroundEmbedding
     uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || moduleHideIcon
 
 }

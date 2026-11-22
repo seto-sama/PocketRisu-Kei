@@ -33,6 +33,8 @@
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
         /** Called right before the body swaps between translation progress and its result; returns a release. */
         onTranslationLayoutChange?: () => (() => void) | null
+        /** Called right before a settled body is replaced by a new render; returns a release. */
+        onBodyReplace?: () => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
         translationRevision?: number
@@ -60,6 +62,7 @@
         onTranslationTaskChange = () => {},
         onTranslationCancelAvailabilityChange = () => {},
         onTranslationLayoutChange = () => null,
+        onBodyReplace = () => null,
         bodyRoot,
         modelShortName = '',
         translationRevision = 0,
@@ -728,8 +731,16 @@
         checkImg()
         void promise.then(async (result) => {
             if (committedRenderPromise !== promise) return
+            const releaseBodyReplaceHold = committedRender && !isStreamingDisplay
+                ? untrack(onBodyReplace)
+                : null
             committedRender = result
             await tick()
+            if (releaseBodyReplaceHold) {
+                // The clamp happens in the browser's own layout of the frame
+                // after the swap, so the hold must outlive that frame.
+                requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
+            }
             if (committedRenderPromise !== promise) return
             checkImg()
             if (bodyRoot) {

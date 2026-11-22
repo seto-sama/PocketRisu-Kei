@@ -1724,33 +1724,20 @@ export let chatFoldedStateMessageIndex = $state({
 
 $effect.root(() => {
     $effect(() => {
-        if(!chatFoldedState.data){
-            return
-        }
-        const char = DBState.db.characters[selIdState.selId]
-        const chat = char.chats[getChatPage(char)]
-        if(chatFoldedState.data.targetCharacterId !== char.chaId){
-            chatFoldedState.data = null
-        }
-        if(chatFoldedState.data.targetChatId !== chat.id){
-            chatFoldedState.data = null
-        }
-    })
-
-    $effect(() => {
-        if(chatFoldedState.data === null){
+        const target = chatFoldedState.data
+        if(!target){
             chatFoldedStateMessageIndex.index = -1
             return
         }
         const char = DBState.db.characters[selIdState.selId]
-        const chat = char.chats[getChatPage(char)]
-        const messageIndex = chat.message.findIndex((v) => {
-            return chatFoldedState.data?.targetMessageId === v.chatId
-        })
+        const chat = char?.chats?.[getChatPage(char)]
+        if(!chat || target.targetCharacterId !== char.chaId || target.targetChatId !== chat.id){
+            chatFoldedState.data = null
+            return
+        }
+        const messageIndex = chat.message.findIndex((v) => v.chatId === target.targetMessageId)
         if(messageIndex === -1){
-            console.warn('Target message for folding id' + chatFoldedState.data?.targetMessageId + ' not found')
-            chatFoldedStateMessageIndex.index = -1
-            return
+            console.warn('Target message for folding id' + target.targetMessageId + ' not found')
         }
         chatFoldedStateMessageIndex.index = messageIndex
     })

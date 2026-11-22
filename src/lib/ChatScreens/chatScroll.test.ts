@@ -110,6 +110,21 @@ function createController(container: HTMLElement) {
     return createChatScrollController(container)
 }
 
+function createRerenderLayout() {
+    const observers = installLayoutObservers()
+    const container = document.createElement('div')
+    const metrics = { scrollHeight: 2000, clientHeight: 200 }
+    setScrollMetrics(container, metrics)
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200)
+    const addMessage = (layoutTop: number, height: number) => {
+        const message = document.createElement('div')
+        message.getBoundingClientRect = () => new DOMRect(0, layoutTop - container.scrollTop, 300, height)
+        container.appendChild(message)
+        return message
+    }
+    return { observers, container, metrics, addMessage }
+}
+
 describe('new response completion timing', () => {
     it('waits for a streaming response to finish', () => {
         const previous = responseSnapshot({ hasContent: false })
@@ -499,6 +514,47 @@ describe('forward chat scroll controller', () => {
         container.dispatchEvent(new Event('scroll'))
         resize(600)
         expect(container.scrollTop).toBe(800)
+        controller.destroy()
+    })
+
+    it('restores an on-screen message whose re-render briefly clamps a history reader', () => {
+        const { observers, container, metrics, addMessage } = createRerenderLayout()
+        const above = addMessage(0, 100)
+        const reading = addMessage(1000, 600)
+        const controller = createController(container)
+        observers.flushFrames()
+        container.dispatchEvent(new WheelEvent('wheel', { deltaY: -24 }))
+        const replaceBody = (element: HTMLElement) => {
+            container.scrollTop = 1200
+            container.dispatchEvent(new Event('scroll'))
+            const release = controller.preserveVisibleElement(element)
+            metrics.scrollHeight = 1300
+            // Reassigning makes the mock clamp the way a browser layout does.
+            container.scrollTop = container.scrollTop
+            metrics.scrollHeight = 2000
+            release()
+            observers.flushFrames()
+        }
+
+        replaceBody(above)
+        expect(container.scrollTop).toBe(1100)
+
+        replaceBody(reading)
+        expect(container.scrollTop).toBe(1200)
+        controller.destroy()
+    })
+
+    it('keeps following the bottom when a re-render lands while the room is still growing', () => {
+        const { observers, container, metrics, addMessage } = createRerenderLayout()
+        const last = addMessage(1850, 150)
+        const controller = createController(container)
+        observers.flushFrames()
+
+        metrics.scrollHeight = 2400
+        controller.preserveVisibleElement(last)()
+        observers.notifyMutation()
+        observers.flushFrames()
+        expect(container.scrollTop).toBe(2200)
         controller.destroy()
     })
 

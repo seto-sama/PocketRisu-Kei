@@ -80,6 +80,7 @@ export type ChatScrollController = {
     ): () => void
     preserveViewportPosition(options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
     preserveReaderBelow(element: HTMLElement): () => void
+    preserveVisibleElement(element: HTMLElement): () => void
     destroy(): void
 }
 
@@ -502,6 +503,20 @@ export function createChatScrollController(
         return preserveElementPosition(element, { edge: 'bottom' })
     }
 
+    // Chat children opt out of native scroll anchoring, so when replacing an
+    // on-screen message's HTML shrinks the scroller for one layout, the clamped
+    // scrollTop never comes back. Off-screen messages are skipped so a full
+    // display reload cannot pin the reader to a message they are not reading,
+    // and bottom-follow is skipped because holding there latches history-read
+    // while a loading room is momentarily short of its growing bottom.
+    const preserveVisibleElement = (element: HTMLElement) => {
+        if (destroyed || mode === 'bottom-follow' || !container.contains(element)) return () => {}
+        const rect = element.getBoundingClientRect()
+        const containerRect = container.getBoundingClientRect()
+        if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) return () => {}
+        return preserveElementPosition(element, { edge: 'viewport-bottom' })
+    }
+
     const handleObservedLayout = (entries: ResizeObserverEntry[] = []) => {
         // Mobile browser chrome can resize the visual viewport on every frame
         // of a touch gesture. Never let bottom-follow corrections compete with
@@ -562,6 +577,7 @@ export function createChatScrollController(
         preserveElementPosition,
         preserveViewportPosition,
         preserveReaderBelow,
+        preserveVisibleElement,
         destroy() {
             if (destroyed) return
             destroyed = true

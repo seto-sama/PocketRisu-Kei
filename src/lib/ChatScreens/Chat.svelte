@@ -1,4 +1,6 @@
 <script lang="ts" module>
+    import { snapCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel'
+
     type StickyAnchorCallback = (stuck: boolean) => void
 
     interface StickyAnchorObserverRecord {
@@ -7,6 +9,44 @@
     }
 
     const stickyAnchorObservers = new WeakMap<HTMLElement, StickyAnchorObserverRecord>()
+    let stickyFooterResizeObserver: ResizeObserver | undefined
+
+    function updateStickyFooterMetrics(node: Element, height?: number) {
+        const shell = node.parentElement
+        if (!shell) return
+        const contentStyle = getComputedStyle(node.querySelector('.chat-toolbar-sticky-footer-content')!)
+        const groupStyle = getComputedStyle(node.querySelector('[data-icon-button-group]')!)
+        const iconOffset = parseFloat(contentStyle.borderTopWidth) + parseFloat(contentStyle.paddingTop)
+            + (parseFloat(groupStyle.getPropertyValue('--icon-cell-size'))
+                - parseFloat(groupStyle.getPropertyValue('--icon-size'))) / 2
+        const footerHeight = height ?? node.getBoundingClientRect().height
+        const rowOffset = iconOffset - footerHeight
+        const phase = snapCssLengthToPhysicalPixel(rowOffset, globalThis.devicePixelRatio) - rowOffset
+        shell.style.setProperty('--chat-toolbar-footer-height', `${footerHeight}px`)
+        shell.style.setProperty('--chat-toolbar-footer-phase', `${phase}px`)
+    }
+
+    function trackStickyFooterHeight(node: HTMLElement) {
+        const shell = node.parentElement
+        if (!shell) return
+
+        if (typeof ResizeObserver !== 'undefined') {
+            stickyFooterResizeObserver ??= new ResizeObserver((entries) => {
+                for (const entry of entries) {
+                    const height = entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height
+                    updateStickyFooterMetrics(entry.target, height)
+                }
+            })
+            stickyFooterResizeObserver.observe(node, { box: 'border-box' })
+        }
+        updateStickyFooterMetrics(node)
+
+        return () => {
+            stickyFooterResizeObserver?.unobserve(node)
+            shell.style.removeProperty('--chat-toolbar-footer-height')
+            shell.style.removeProperty('--chat-toolbar-footer-phase')
+        }
+    }
 
     function observeStickyAnchor(
         root: HTMLElement,
@@ -73,6 +113,7 @@
     import ChatBody from './ChatBody.svelte'
     import { getParsedGuiHtml } from './guiHtmlRenderCache'
     import { observeWithinChatViewport } from 'src/ts/chatViewportObserver'
+    import { isMobile } from 'src/ts/platform'
     import PopupButton from "../UI/PopupButton.svelte";
     import { createRevenantChatTranslationRecovery, type RevenantChatTranslationRecoveryContext, type RevenantChatTranslationRecoveryScope } from "src/ts/process/revenant/recovery";
     import { resolveRequestDiagnosticContext } from "src/ts/requestDiagnostics";
@@ -343,6 +384,9 @@
             return
         }
         let msg = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message
+        const removesTail = action === 'cascade' || idx === msg.length - 1
+        // This component unmounts with its message, so take the controller first.
+        const scrollController = removesTail ? getScrollController() : null
         if(action === 'cascade'){
             msg = msg.slice(0, idx)
             notifySuccess(language.messagesRemoved.replace('{}', cascadeCount.toString()))
@@ -352,6 +396,13 @@
             notifySuccess(language.messageRemoved)
         }
         DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message = msg
+        if(scrollController){
+            // The reader scrolled up to reach this message, and the load window
+            // now mounts older messages above, so history-read would strand
+            // them mid-room instead of at the new end.
+            await tick()
+            scrollController.scrollToEdge('bottom', 'instant')
+        }
     }
 
     async function edit(nextMessage:string){
@@ -374,6 +425,12 @@
         finally {
             release?.()
         }
+    }
+
+    function preserveVisibleMessage() {
+        return partialEditRoot
+            ? getScrollController()?.preserveVisibleElement(partialEditRoot) ?? null
+            : null
     }
 
     function preserveReaderBelowMessage() {
@@ -1084,7 +1141,8 @@
     <div
         class="chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer"
         class:chat-toolbar-above-fixed-composer={DBState.db.fixedChatTextarea}
-        class:chat-toolbar-streaming-layer={isStreamingDisplay}
+        class:chat-toolbar-stable-origin={!isMobile}
+        {@attach trackStickyFooterHeight}
     >
         <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
             <div class="chat-toolbar-sticky-footer-content">
@@ -1180,6 +1238,7 @@
                 onTranslationTaskChange={updateTranslationTasks}
                 onTranslationCancelAvailabilityChange={(cancel) => cancelTranslationRequest = cancel}
                 onTranslationLayoutChange={preserveReaderBelowMessage}
+                onBodyReplace={preserveVisibleMessage}
                 bind:translated={translated}
                 bind:retranslate={retranslate} />
         </span>
@@ -1921,20 +1980,42 @@
     }
 
     .chat-toolbar-sticky-footer-layer {
+        --chat-toolbar-sticky-bottom: 0px;
         top: auto;
-        bottom: 0;
+        bottom: var(--chat-toolbar-sticky-bottom);
         width: calc(100% + var(--chat-shell-inline-padding) + var(--chat-shell-inline-padding));
         max-width: none;
         margin: 0 calc(0px - var(--chat-shell-inline-padding));
     }
 
-    /* Firefox's transform rounding can shift the footer at the bottom. */
-    :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-sticky-footer-layer.chat-toolbar-streaming-layer {
-        transform: translateZ(0);
+    .chat-toolbar-sticky-footer-layer.chat-toolbar-above-fixed-composer {
+        --chat-toolbar-sticky-bottom: var(--chat-fixed-composer-height, 0px);
     }
 
-    .chat-toolbar-sticky-footer-layer.chat-toolbar-above-fixed-composer {
-        bottom: var(--chat-fixed-composer-height, 0px);
+    /* Keep the footer's normal-flow origin independent of body growth.
+       Firefox otherwise changes the raster phase of its descendants while stuck.
+       Mobile stays bottom-anchored: while a collapsing browser toolbar moves
+       mid-scroll, mobile browsers shift only bottom-anchored sticky boxes, so a
+       top-anchored footer floats or drops off-screen until scrolling ends. */
+    :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-sticky-footer-layer.chat-toolbar-stable-origin {
+        order: -1;
+        top: calc(100% - var(--chat-toolbar-footer-height, 0px) - var(--chat-toolbar-sticky-bottom));
+        bottom: auto;
+    }
+
+    /* Snap SVG and text together before the sticky translation is applied. */
+    :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-stable-origin .chat-toolbar-sticky-footer-content {
+        position: relative;
+        top: var(--chat-toolbar-footer-phase, 0px);
+    }
+
+    :global(.default-chat-screen[data-chat-history-read]) .chat-message-shell:has(> .chat-toolbar-stable-origin) > :first-child {
+        margin-top: calc(0px - var(--chat-toolbar-footer-height, 0px));
+    }
+
+    :global(.default-chat-screen[data-chat-history-read]) .chat-message-shell:has(> .chat-toolbar-stable-origin)::after {
+        content: '';
+        flex: 0 0 var(--chat-toolbar-footer-height, 0px);
     }
 
     .chat-toolbar-message {
