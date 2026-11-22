@@ -45,6 +45,8 @@ docker compose up -d
 
 Open `http://localhost:6001` in your browser.
 
+On first run the server has no password yet. Open the one-time `http://localhost:6001/#setup=…` link from `docker compose logs` instead, then set a password.
+
 ### Update
 
 ```bash
@@ -80,6 +82,8 @@ pnpm runserver
 ```
 
 Open `http://localhost:6001` in your browser.
+
+On first run the server has no password yet. Open the one-time `http://localhost:6001/#setup=…` link printed in the server log instead, then set a password.
 
 ### Update
 

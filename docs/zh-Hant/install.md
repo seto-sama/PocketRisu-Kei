@@ -47,6 +47,8 @@ docker compose up -d
 
 在瀏覽器中開啟 `http://localhost:6001`。
 
+首次執行時伺服器尚未設定密碼。請改為開啟 `docker compose logs` 中輸出的一次性連結 `http://localhost:6001/#setup=…`，然後設定密碼。
+
 ### 更新
 
 ```bash
@@ -82,6 +84,8 @@ pnpm runserver
 ```
 
 在瀏覽器中開啟 `http://localhost:6001`。
+
+首次執行時伺服器尚未設定密碼。請改為開啟伺服器日誌中輸出的一次性連結 `http://localhost:6001/#setup=…`，然後設定密碼。
 
 ### 更新
 

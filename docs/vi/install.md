@@ -47,6 +47,8 @@ docker compose up -d
 
 Mở `http://localhost:6001` trong trình duyệt.
 
+Ở lần chạy đầu tiên, máy chủ chưa có mật khẩu. Hãy mở liên kết dùng một lần `http://localhost:6001/#setup=…` trong `docker compose logs` rồi đặt mật khẩu.
+
 ### Cập nhật
 
 ```bash
@@ -82,6 +84,8 @@ pnpm runserver
 ```
 
 Mở `http://localhost:6001` trong trình duyệt.
+
+Ở lần chạy đầu tiên, máy chủ chưa có mật khẩu. Hãy mở liên kết dùng một lần `http://localhost:6001/#setup=…` được in trong nhật ký máy chủ rồi đặt mật khẩu.
 
 ### Cập nhật
 

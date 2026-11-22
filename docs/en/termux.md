@@ -91,6 +91,8 @@ Once the server boot log appears, open the phone's browser (Chrome, Firefox, etc
 http://localhost:6001
 ```
 
+On first run, open the one-time `http://localhost:6001/#setup=…` link printed in the server log instead and set a password.
+
 The PocketRisu UI should load. `localhost` is automatically treated as a secure context by the browser, so clipboard, `crypto.subtle`, and other secure-context APIs work normally.
 
 Stop the server with `Ctrl + C`.

@@ -93,6 +93,8 @@ Sobald das Server-Boot-Protokoll erscheint, öffnen Sie den Browser des Telefons
 http://localhost:6001
 ```
 
+Öffnen Sie beim ersten Start stattdessen den einmaligen Link `http://localhost:6001/#setup=…` aus dem Serverprotokoll und legen Sie ein Passwort fest.
+
 Die PocketRisu-Benutzeroberfläche sollte geladen werden. `localhost` wird vom Browser automatisch als sicherer Kontext behandelt, sodass Zwischenablage, `crypto.subtle` und andere APIs, die einen sicheren Kontext erfordern, normal funktionieren.
 
 Server stoppen mit `Strg + C`.

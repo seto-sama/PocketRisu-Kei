@@ -45,6 +45,8 @@ docker compose up -d
 
 브라우저에서 `http://localhost:6001`로 접속됩니다.
 
+처음 실행할 때는 비밀번호가 없으므로 `docker compose logs`에 출력된 일회용 `http://localhost:6001/#setup=…` 링크로 접속해 비밀번호를 정합니다.
+
 ### 업데이트
 
 ```bash
@@ -80,6 +82,8 @@ pnpm runserver
 ```
 
 브라우저에서 `http://localhost:6001`로 접속.
+
+처음 실행할 때는 비밀번호가 없으므로 서버 로그에 출력된 일회용 `http://localhost:6001/#setup=…` 링크로 접속해 비밀번호를 정합니다.
 
 ### 업데이트
 

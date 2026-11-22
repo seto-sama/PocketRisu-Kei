@@ -1,6 +1,6 @@
 import { PROXY_PATH } from '../shared/proxy.mjs'
 import { request as httpRequest } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,14 +13,16 @@ import { createPrivacyGuard } from './privacyGuard.js'
 
 type Fixture = {
     base: string
+    setupToken: string
     close(): Promise<void>
 }
 
 const fixtures: Fixture[] = []
 
-async function startFixture(): Promise<Fixture> {
+async function startFixture(prepare?: (auth: ReturnType<typeof createAuthService>) => void): Promise<Fixture> {
     const directory = mkdtempSync(join(tmpdir(), 'risu-request-body-'))
     const auth = createAuthService({ savePath: directory })
+    prepare?.(auth)
 
     const app = express()
     installAuthRoutes(app, {
@@ -41,8 +43,9 @@ async function startFixture(): Promise<Fixture> {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port')
     const base = `http://127.0.0.1:${address.port}`
-    const fixture: Fixture = {
+    const fixture = {
         base,
+        setupToken: auth.setupLinkPath().replace('/#setup=', ''),
         close: async () => {
             server.closeAllConnections()
             await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
@@ -64,7 +67,10 @@ async function login(fixture: Fixture): Promise<Record<string, string>> {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ password: 'chosen-password' }),
     }
-    expect((await fetch(`${fixture.base}/api/set_password`, options)).status).toBe(200)
+    expect((await fetch(`${fixture.base}/api/set_password`, {
+        ...options,
+        body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
+    })).status).toBe(200)
     const response = await fetch(`${fixture.base}/api/login`, options)
     expect(response.status).toBe(200)
     const { token } = await response.json()
@@ -143,9 +149,61 @@ describe('authenticated request body parsing', () => {
         expect((await postJson('/api/login', oversized)).status).toBe(413)
         expect((await postJson('/api/crypto', JSON.stringify({ data: 'x'.repeat(20_000) }))).status).toBe(413)
         expect((await postJson('/api/set_password', oversized)).status).toBe(413)
-        expect((await postJson('/api/set_password', JSON.stringify({ password: 'chosen-password' }))).status).toBe(200)
+        expect((await postJson('/api/set_password', JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }))).status).toBe(200)
         expect((await postJson('/api/login', JSON.stringify({ password: 'chosen-password' }))).status).toBe(200)
         expect((await postJson('/api/set_password', '{malformed')).status).toBe(409)
+    })
+
+    it('requires the one-time setup token for the first password', async () => {
+        const fixture = await startFixture()
+        const setPassword = (body: unknown) => fetch(fixture.base + '/api/set_password', {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+        })
+        const testAuth = async () => (await (await fetch(fixture.base + '/api/test_auth')).json()).status
+
+        expect(fixture.setupToken).toMatch(/^[0-9a-f]{64}$/)
+        const missing = await setPassword({ password: 'intruder-password' })
+        expect(missing.status).toBe(403)
+        expect((await missing.json()).code).toBe('AUTH_SETUP_TOKEN_INVALID')
+        expect((await setPassword({ password: 'intruder-password', setupToken: 'f'.repeat(64) })).status).toBe(403)
+        expect((await setPassword({ password: 'intruder-password', setupToken: fixture.setupToken.slice(1) })).status).toBe(403)
+        expect((await setPassword({ password: '  ', setupToken: fixture.setupToken })).status).toBe(400)
+        expect(await testAuth()).toBe('unset')
+
+        expect((await setPassword({ password: 'chosen-password', setupToken: fixture.setupToken })).status).toBe(200)
+        expect(await testAuth()).toBe('incorrect')
+        const reused = await setPassword({ password: 'intruder-password', setupToken: fixture.setupToken })
+        expect(reused.status).toBe(409)
+        expect((await fetch(fixture.base + '/api/login', {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'chosen-password' }),
+        })).status).toBe(200)
+    })
+
+    it('keeps the setup token usable when saving the password fails', async () => {
+        // A directory at the password path makes the write fail.
+        let passwordPath = ''
+        const fixture = await startFixture(auth => {
+            passwordPath = auth.passwordPath
+            mkdirSync(passwordPath)
+        })
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const response = await fetch(`${fixture.base}/api/set_password`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
+        })
+        errorLog.mockRestore()
+
+        expect(response.status).toBe(500)
+        expect((await response.json()).code).toBe('AUTH_PASSWORD_SAVE_FAILED')
+        expect((await (await fetch(`${fixture.base}/api/test_auth`)).json()).status).toBe('unset')
+
+        rmSync(passwordPath, { recursive: true })
+        const retry = await fetch(`${fixture.base}/api/set_password`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
+        })
+        expect(retry.status).toBe(200)
+        expect((await (await fetch(`${fixture.base}/api/test_auth`)).json()).status).toBe('incorrect')
     })
 
     it('refreshes an expired token into one accepted by protected routes', async () => {

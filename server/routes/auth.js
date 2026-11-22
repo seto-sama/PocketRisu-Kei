@@ -16,8 +16,9 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         authState,
         checkAuth,
         parseSessionCookie,
-        sessionExpiresAt,
         passwordPath,
+        isValidSetupToken,
+        consumeSetupToken,
     } = auth;
     const parseAuthBody = express.json({ limit: '16kb' });
     function saveSessions() {
@@ -93,7 +94,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
             // JWT missing/invalid – fall back to session cookie (survives page refresh).
             // Privacy guard asks for the password on every page session instead.
             const sessionToken = parseSessionCookie(req)
-            if (!privacyGuard.isEnabled() && sessionToken && sessionExpiresAt(sessions.get(sessionToken)) > Date.now()) {
+            if (!privacyGuard.isEnabled() && sessionToken && (sessions.get(sessionToken) ?? 0) > Date.now()) {
                 res.send({status: 'success', token: createServerJwt()})
             } else {
                 res.send({status: 'incorrect'})
@@ -169,15 +170,15 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         }
         const now = Date.now()
         const existingToken = parseSessionCookie(req)
-        const token = existingToken && sessionExpiresAt(sessions.get(existingToken)) > now
+        const token = existingToken && (sessions.get(existingToken) ?? 0) > now
             ? existingToken
             : nodeCrypto.randomBytes(32).toString('hex')
         const maxAge = 7 * 24 * 60 * 60 // seconds
         const expiresAt = now + maxAge * 1000
         sessions.set(token, expiresAt)
         // Prune stale sessions (bounded by single-user usage, safe to do inline)
-        for (const [t, session] of sessions) {
-            if (sessionExpiresAt(session) <= now) sessions.delete(t)
+        for (const [t, sessionExpiresAt] of sessions) {
+            if (sessionExpiresAt <= now) sessions.delete(t)
         }
         saveSessions()
         res.setHeader('Set-Cookie', `risu-session=${token}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}; Path=/`)
@@ -215,19 +216,31 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
             return;
         }
         next();
-    }, parseAuthBody, async (req, res) => {
-        if(authState.password === ''){
-            if (typeof req.body?.password !== 'string' || !req.body.password.trim()) {
-                sendApiError(res, 400, API_ERROR_CODES.AUTH_INVALID_PASSWORD);
-                return;
-            }
-            authState.password = req.body.password
-            writeFileSync(passwordPath, authState.password, 'utf-8')
-            res.send({status: 'success'})
-        }
-        else{
+    }, parseAuthBody, (req, res) => {
+        if (authState.password !== '') {
             sendApiError(res, 409, API_ERROR_CODES.AUTH_PASSWORD_ALREADY_SET)
+            return
         }
+        if (!isValidSetupToken(req.body?.setupToken)) {
+            sendApiError(res, 403, API_ERROR_CODES.AUTH_SETUP_TOKEN_INVALID)
+            return
+        }
+        const password = req.body?.password
+        if (typeof password !== 'string' || !password.trim()) {
+            sendApiError(res, 400, API_ERROR_CODES.AUTH_INVALID_PASSWORD)
+            return
+        }
+        try {
+            writeFileSync(passwordPath, password, 'utf-8')
+        } catch (error) {
+            console.error('[Server] Failed to save password:', error)
+            sendApiError(res, 500, API_ERROR_CODES.AUTH_PASSWORD_SAVE_FAILED)
+            return
+        }
+        // Only a saved password takes effect, so a failed write leaves setup retryable.
+        authState.password = password
+        consumeSetupToken()
+        res.send({status: 'success'})
     })
 }
 

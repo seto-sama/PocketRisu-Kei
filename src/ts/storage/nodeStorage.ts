@@ -27,6 +27,15 @@ const BOOKMARKS_API_PATH = '/api/bookmarks'
 const BOOKMARK_TAGS_API_PATH = '/api/bookmark-tags'
 const CLIPBOARD_API_PATH = '/api/clipboard'
 
+/** One-time first-run token from the `#setup=…` link the server prints in its log. */
+function readSetupToken(): string {
+    return new URLSearchParams(location.hash.slice(1)).get('setup') ?? ''
+}
+
+function clearSetupToken() {
+    history.replaceState(history.state, '', location.pathname + location.search)
+}
+
 function authRequest(input: string, init: RequestInit): Promise<Response> {
     return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
         firstResponseTimeoutMs: 30_000,
@@ -521,11 +530,16 @@ export class NodeStorage{
             })).json()
 
             if(data.status === 'unset'){
+                const setupToken = readSetupToken()
+                if(!setupToken){
+                    throw new Error(language.nodeSetupLinkRequired)
+                }
                 const input = await digestPassword(await alertInput(language.setNodePassword))
                 const response = await authRequest('/api/set_password',{
                     method: "POST",
                     body:JSON.stringify({
-                        password: input 
+                        password: input,
+                        setupToken,
                     }),
                     headers: {
                         'content-type': 'application/json'
@@ -537,6 +551,7 @@ export class NodeStorage{
                 }
 
                 await response.arrayBuffer()
+                clearSetupToken()
                 await this.loginWithPassword(input)
                 if (!NodeStorage.cachedJwt) throw new Error('Node auth unavailable')
                 await this.initSession(NodeStorage.cachedJwt.token)

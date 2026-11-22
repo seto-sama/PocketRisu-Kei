@@ -93,6 +93,8 @@ Sau khi nhật ký khởi động máy chủ xuất hiện, mở trình duyệt 
 http://localhost:6001
 ```
 
+Ở lần chạy đầu tiên, hãy mở liên kết dùng một lần `http://localhost:6001/#setup=…` được in trong nhật ký máy chủ rồi đặt mật khẩu.
+
 Giao diện PocketRisu sẽ tải lên. `localhost` được trình duyệt tự động xem là ngữ cảnh bảo mật (secure context), vì vậy clipboard, `crypto.subtle` và các API yêu cầu ngữ cảnh bảo mật khác đều hoạt động bình thường.
 
 Dừng máy chủ bằng `Ctrl + C`.

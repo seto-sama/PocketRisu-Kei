@@ -5,7 +5,8 @@ import { codes as API_ERROR_CODES, sendApiError } from './utils/apiErrors.js';
 
 const LOGIN_FAILURE_WINDOW_MS = 5 * 60 * 1000;
 
-function sessionExpiresAt(session) {
+// Older session files stored { expiresAt } objects; the map itself holds numbers only.
+function storedSessionExpiresAt(session) {
     return typeof session === 'number' ? session : session?.expiresAt ?? 0
 }
 
@@ -25,6 +26,24 @@ function createAuthService({ savePath }) {
         password: existsSync(passwordPath) ? readFileSync(passwordPath, 'utf-8') : '',
     };
 
+    // Whoever reaches the server first must not be able to claim it.
+    let setupToken = authState.password === '' ? nodeCrypto.randomBytes(32).toString('hex') : ''
+
+    function isValidSetupToken(token) {
+        if (!setupToken || typeof token !== 'string') return false
+        const expected = Buffer.from(setupToken)
+        const received = Buffer.from(token)
+        return expected.length === received.length && nodeCrypto.timingSafeEqual(expected, received)
+    }
+
+    function consumeSetupToken() {
+        setupToken = ''
+    }
+
+    function setupLinkPath() {
+        return setupToken ? `/#setup=${setupToken}` : ''
+    }
+
     // Sign on the server so login works over HTTP without browser crypto.subtle.
     const jwtSecretPath = path.join(savePath, '__jwt_secret')
     let jwtSecret
@@ -42,7 +61,7 @@ function createAuthService({ savePath }) {
         const raw = readFileSync(sessionFile, 'utf-8')
         const now = Date.now()
         for (const [token, storedSession] of JSON.parse(raw)) {
-            const expiresAt = sessionExpiresAt(storedSession)
+            const expiresAt = storedSessionExpiresAt(storedSession)
             if (expiresAt > now) sessions.set(token, expiresAt)
         }
     } catch { /* file missing or corrupt – start fresh */ }
@@ -58,7 +77,7 @@ function createAuthService({ savePath }) {
 
     function hasValidSession(req) {
         const token = parseSessionCookie(req)
-        return !!token && sessionExpiresAt(sessions.get(token)) > Date.now()
+        return !!token && (sessions.get(token) ?? 0) > Date.now()
     }
 
     function sessionAuthMiddleware(req, res, next) {
@@ -110,12 +129,14 @@ function createAuthService({ savePath }) {
     return {
         authState,
         passwordPath,
+        isValidSetupToken,
+        consumeSetupToken,
+        setupLinkPath,
         jwtSecret,
         sessionFile,
         sessions,
         loginBlockedUntil,
         LOGIN_FAILURE_WINDOW_MS,
-        sessionExpiresAt,
         parseSessionCookie,
         sessionAuthMiddleware,
         checkAuth,

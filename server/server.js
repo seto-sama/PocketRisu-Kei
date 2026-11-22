@@ -724,6 +724,11 @@ async function startServer() {
         server.listen(port, () => {
             console.log(`[Server] ${protocol.toUpperCase()} server is running.`);
             console.log(`[Server] ${protocol}://localhost:${port}/`);
+            const setupPath = auth.setupLinkPath();
+            if (setupPath) {
+                console.log('[Server] No password is set. Open this one-time link to set it (replace localhost with the server address when connecting remotely):');
+                console.log(`[Server] ${protocol}://localhost:${port}${setupPath}`);
+            }
         });
     } catch (error) {
         logger.error('[Server] Failed to start server :', error);

@@ -13,6 +13,8 @@
   "AUTH_PASSWORD_NOT_SET": "The server password has not been set.",
   "AUTH_CRYPTO_FAILED": "Password hashing failed.",
   "AUTH_PASSWORD_ALREADY_SET": "The server password has already been set.",
+  "AUTH_SETUP_TOKEN_INVALID": "Invalid or already used setup link. Open the setup link printed in the server log.",
+  "AUTH_PASSWORD_SAVE_FAILED": "The server could not save the password.",
   "AUTH_REQUIRED": "Authentication is required.",
   "AUTH_TOKEN_EXPIRED": "The authentication token has expired.",
   "AUTH_INVALID_TOKEN": "The authentication token is invalid.",

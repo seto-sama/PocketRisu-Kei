@@ -86,6 +86,8 @@ export const languageKorean = {
     authPasswordNotSet: "서버 비밀번호가 설정되지 않았습니다.",
     authCryptoFailed: "비밀번호 해시에 실패했습니다.",
     authPasswordAlreadySet: "서버 비밀번호가 이미 설정되어 있습니다.",
+    authSetupTokenInvalid: "설정 링크가 올바르지 않거나 이미 사용되었습니다. 서버 로그에 출력된 설정 링크를 열어 주세요.",
+    authPasswordSaveFailed: "서버가 비밀번호를 저장하지 못했습니다.",
     authRequired: "인증이 필요합니다.",
     authTokenExpired: "인증 토큰이 만료되었습니다.",
     authInvalidToken: "인증 토큰이 올바르지 않습니다.",
@@ -1144,6 +1146,7 @@ export const languageKorean = {
     "블록 부분 수정 활성화",
   enableDragPartialEdit: "드래그 부분 수정 활성화",
   setNodePassword: "보안을 위해 비밀번호를 정해주세요",
+  nodeSetupLinkRequired: "이 서버에는 아직 비밀번호가 없습니다. 서버 로그에 출력된 일회용 설정 링크(#setup=… 포함)를 열어 비밀번호를 정해 주세요.",
   inputNodePassword:
     "비밀번호를 입력해주세요. 비밀번호를 잊어버렸다면 save/__password를 지우고 서버를 재시작해주세요.",
   simple: "간단",

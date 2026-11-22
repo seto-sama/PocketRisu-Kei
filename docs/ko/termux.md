@@ -91,6 +91,8 @@ node server/server.js
 http://localhost:6001
 ```
 
+처음 실행할 때는 서버 로그에 출력된 일회용 `http://localhost:6001/#setup=…` 링크로 접속해 비밀번호를 정합니다.
+
 PocketRisu UI가 표시되면 정상입니다. `localhost`는 브라우저가 자동으로 secure context로 인정하므로 클립보드, crypto.subtle 등 모든 기능이 동작합니다.
 
 서버 종료: 터미널에서 `Ctrl + C`

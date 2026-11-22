@@ -93,6 +93,8 @@ node server/server.js
 http://localhost:6001
 ```
 
+首次執行時，請改為開啟伺服器日誌中輸出的一次性連結 `http://localhost:6001/#setup=…` 並設定密碼。
+
 PocketRisu UI 應當正常載入。瀏覽器自動將 `localhost` 視為安全內容(secure context),因此剪貼簿、`crypto.subtle` 等需要安全內容的 API 均可正常運作。
 
 使用 `Ctrl + C` 停止伺服器。

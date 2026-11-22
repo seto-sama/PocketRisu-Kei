@@ -100,6 +100,8 @@ export function localizedApiErrorMessage(payload: {
         case apiErrorCodes.AUTH_PASSWORD_NOT_SET: return language.errors.authPasswordNotSet
         case apiErrorCodes.AUTH_CRYPTO_FAILED: return language.errors.authCryptoFailed
         case apiErrorCodes.AUTH_PASSWORD_ALREADY_SET: return language.errors.authPasswordAlreadySet
+        case apiErrorCodes.AUTH_SETUP_TOKEN_INVALID: return language.errors.authSetupTokenInvalid
+        case apiErrorCodes.AUTH_PASSWORD_SAVE_FAILED: return language.errors.authPasswordSaveFailed
         case apiErrorCodes.AUTH_REQUIRED: return language.errors.authRequired
         case apiErrorCodes.AUTH_TOKEN_EXPIRED: return language.errors.authTokenExpired
         case apiErrorCodes.AUTH_INVALID_TOKEN: return language.errors.authInvalidToken

@@ -93,6 +93,8 @@ Una vez que aparezca el registro de arranque del servidor, abra el navegador del
 http://localhost:6001
 ```
 
+En el primer inicio, abre en su lugar el enlace de un solo uso `http://localhost:6001/#setup=…` que aparece en el registro del servidor y establece una contraseña.
+
 La interfaz de PocketRisu debería cargarse. El navegador trata automáticamente a `localhost` como contexto seguro, por lo que el portapapeles, `crypto.subtle` y otras API que requieren contexto seguro funcionan con normalidad.
 
 Detenga el servidor con `Ctrl + C`.
