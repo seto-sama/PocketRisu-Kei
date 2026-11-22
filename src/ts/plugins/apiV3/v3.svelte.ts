@@ -827,7 +827,9 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 parameters: options?.model?.parameters ?? ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'min_p', 'top_a', 'top_k', 'thinking_tokens'],
                 tokenizer:options?.model?.tokenizer ??  LLMTokenizer.Unknown
             })
-            v3ProviderModels.push(modelData);
+            const registeredIndex = v3ProviderModels.findIndex(model => model.id === modelData.id);
+            if(registeredIndex === -1) v3ProviderModels.push(modelData);
+            else v3ProviderModels[registeredIndex] = modelData;
             addPluginUnloadCallback(plugin.name, () => {
                 if(pluginRuntime.providers.get(name) === provider) pluginRuntime.providers.delete(name);
 

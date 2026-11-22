@@ -296,6 +296,7 @@ it('removes every provider registration owned by a plugin when it reloads', asyn
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     api.addProvider('provider', provider, { model: { name: 'First registration' } })
     api.addProvider('provider', provider, { model: { name: 'Replacement' } })
+    expect(v3ProviderModels.map(model => model.name)).toEqual(['Replacement'])
 
     await reloadV3Plugin(DBState.db.plugins[0])
 

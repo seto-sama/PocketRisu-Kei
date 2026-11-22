@@ -87,3 +87,73 @@ describe('SandboxHost lifecycle', () => {
         host.terminate()
     })
 })
+
+// happy-dom does not load iframe documents, so the srcdoc bootstrap runs against a fake guest window.
+function runGuestBridge(host: SandboxHost, userCode: string) {
+    const iframe = document.createElement('iframe')
+    document.body.appendChild(iframe)
+    host.run(iframe, userCode)
+    const hostWindow = iframe.contentWindow!
+    const guestEvents = new EventTarget()
+    const toHost = {
+        postMessage: (data: unknown, _origin: string, transfer: Transferable[] = []) => {
+            window.dispatchEvent(new MessageEvent('message', { source: hostWindow, data: structuredClone(data, { transfer }) }))
+        },
+    }
+    vi.spyOn(hostWindow, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
+        guestEvents.dispatchEvent(new MessageEvent('message', { source: toHost as any, data: structuredClone(data, { transfer }) }))
+    }) as any)
+    const guest = {
+        parent: toHost,
+        postMessage: () => {},
+        addEventListener: guestEvents.addEventListener.bind(guestEvents),
+        removeEventListener: guestEvents.removeEventListener.bind(guestEvents),
+    }
+    const script = new DOMParser().parseFromString(iframe.srcdoc, 'text/html').querySelector('script[nonce]')!.textContent!
+    new Function('window', script)(guest)
+}
+
+describe('SandboxHost guest bridge', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+        document.body.replaceChildren()
+    })
+
+    async function hostWithHungCallback() {
+        let callback!: (...args: unknown[]) => Promise<unknown>
+        const host = new SandboxHost({
+            _getPropertiesForInitialization: () => ({ list: [] }),
+            _getAliases: () => ({}),
+            listen: (registered: typeof callback) => { callback = registered },
+        })
+        runGuestBridge(host, `await window.risuai.listen(() => new Promise(() => {}))`)
+        await vi.waitFor(() => expect(callback).toBeTypeOf('function'))
+        return { host, callback }
+    }
+
+    it('rejects callbacks pending at terminate and called after it', async () => {
+        const { host, callback } = await hostWithHungCallback()
+        const pending = callback('x')
+        host.terminate()
+
+        await expect(pending).rejects.toThrow('Sandbox terminated')
+        await expect(callback('x')).rejects.toThrow('Sandbox terminated')
+    })
+
+    it('does not raise unhandled rejections for calls nobody awaits', async () => {
+        const unhandled: unknown[] = []
+        const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+        process.on('unhandledRejection', onUnhandled)
+        try {
+            const { host, callback } = await hostWithHungCallback()
+            void callback('pending at terminate')
+            host.terminate()
+            void callback('after terminate')
+            await new Promise(resolve => setTimeout(resolve, 10))
+            expect(unhandled).toEqual([])
+        } finally {
+            process.off('unhandledRejection', onUnhandled)
+        }
+    })
+
+})
