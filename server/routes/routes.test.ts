@@ -1,9 +1,10 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { request as httpRequest } from 'node:http'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
@@ -54,7 +55,7 @@ describe('server route composition', () => {
             require(${JSON.stringify(entry)});
         `], {
             cwd: directory,
-            env: { ...process.env, PORT: '0', RISU_TUNNEL_DISABLED: 'true', SQLITE_TMPDIR: join(directory, 'save') },
+            env: { ...process.env, PORT: '0', RISU_TUNNEL_DISABLED: 'true', SQLITE_TMPDIR: join(directory, 'save'), RISU_BACKUP_UPLOAD_STALL_MS: '1500' },
             stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         })
         child.stdout!.on('data', data => { output += data })
@@ -65,9 +66,21 @@ describe('server route composition', () => {
             child.once('exit', code => reject(new Error(`Server exited (${code}): ${output}`)))
         })
         base = `http://127.0.0.1:${port}`
+        const setupToken = await new Promise<string>((resolveToken, reject) => {
+            const timer = setTimeout(() => reject(new Error(`Setup link was not logged: ${output}`)), 10_000)
+            const find = () => {
+                const match = /#setup=([0-9a-f]{64})/.exec(output)
+                if (!match) return
+                clearTimeout(timer)
+                child.stdout!.off('data', find)
+                resolveToken(match[1])
+            }
+            child.stdout!.on('data', find)
+            find()
+        })
         const setup = await fetch(base + '/api/set_password', {
             method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ password: 'route-test-password' }),
+            body: JSON.stringify({ password: 'route-test-password', setupToken }),
         })
         expect(setup.status).toBe(200)
         const login = await fetch(base + '/api/login', {
@@ -144,6 +157,9 @@ describe('server route composition', () => {
         const unauthorized = await fetch(base + '/api/read', { headers: { 'file-path': Buffer.from('assets/test').toString('hex') } })
         expect(unauthorized.status).toBe(401)
         expect(await unauthorized.json()).toMatchObject({ code: 'AUTH_REQUIRED' })
+        const invalidAssetPath = await fetch(base + '/api/read', { headers: { ...headers, 'file-path': '__password' } })
+        expect(invalidAssetPath.status).toBe(400)
+        expect(await invalidAssetPath.json()).toMatchObject({ code: 'INVALID_FILE_PATH' })
         const session = await fetch(base + '/api/session', { method: 'POST', headers })
         expect(session.status).toBe(200)
         const restored = await fetch(base + '/api/test_auth', { headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] } })
@@ -347,6 +363,37 @@ describe('server route composition', () => {
         expect(read.status).toBe(200)
         expect(decodeInlayAsset(new Uint8Array(await read.arrayBuffer())).bytes).toEqual(inlayBytes)
     })
+
+    it('cuts off a stalled backup upload and accepts the next import', async () => {
+        const exported = await fetch(base + '/api/backup/export', { headers })
+        expect(exported.status).toBe(200)
+        const bytes = Buffer.from(await exported.arrayBuffer())
+        const target = new URL(base + '/api/backup/import')
+        const stalled = httpRequest({
+            host: target.hostname, port: target.port, path: target.pathname, method: 'POST',
+            headers: { ...headers, 'content-type': 'application/octet-stream', 'content-length': String(bytes.length) },
+        })
+        const ended = new Promise<string>(resolve => {
+            stalled.once('response', response => {
+                response.resume()
+                response.once('end', () => resolve(`response ${response.statusCode}`))
+                response.once('error', () => resolve('closed'))
+                response.once('aborted', () => resolve('closed'))
+            })
+            stalled.once('error', () => resolve('closed'))
+        })
+        // Half the body, then silence: a client that vanished without closing.
+        stalled.write(bytes.subarray(0, Math.floor(bytes.length / 2)))
+
+        expect(await ended).toBe('closed')
+        // The server finishes its staging cleanup after the socket closes.
+        await vi.waitFor(async () => {
+            const restored = await fetch(base + '/api/backup/import', {
+                method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: bytes,
+            })
+            expect(restored.status, await restored.text()).toBe(200)
+        }, { timeout: 10_000, interval: 200 })
+    }, 20_000)
 
     it('exports the numeric preset index and restores it as the canonical preset ID', async () => {
         const initial = (await (await fetch(base + '/api/database', { headers })).json()).database

@@ -118,7 +118,8 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             return null
         }
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer())
-        const da = JSON.parse(Buffer.from(data).toString('utf-8'))
+        let da: any
+        try { da = JSON.parse(Buffer.from(data).toString('utf-8')) } catch { da = null }
         if(!isCharacterImportJSON(da)){
             alertError(language.errors.noData)
             return
@@ -173,12 +174,14 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             }
         }
         await importer.done()
-        let v = await importCharacterCardSpec(card, undefined, 'normal', importer.assets, lorebook, f.returnCharacter)
+        const v = await importCharacterCardSpec(card, undefined, 'normal', importer.assets, lorebook, f.returnCharacter)
+        if(!v){
+            return
+        }
         if(f.returnCharacter){
             return v as any
         }
-        let db = getDatabase()
-        return db.characters.length - 1
+        return getDatabase().characters.length - 1
     }
 
     if(!fileName.endsWith('.png')){
@@ -346,10 +349,10 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         notifySuccess(language.importedCharacter)
         return db.characters.length - 1
     }
-    await importCharacterCardSpec(parsed, img, "normal", assets)
-    
-    db = getDatabase()
-    return db.characters.length - 1
+    if(!await importCharacterCardSpec(parsed, img, "normal", assets)){
+        return
+    }
+    return getDatabase().characters.length - 1
     
 }
 

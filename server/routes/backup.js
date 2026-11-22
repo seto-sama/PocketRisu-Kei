@@ -25,6 +25,7 @@ import {
 import { normalizeBackupNote, setBackupNote, readBackupNotes, getBackupNote, deleteBackupNote } from '../backupNotes.js';
 import { codes as API_ERROR_CODES, createApiError, normalizeApiError, sendApiError } from '../utils/apiErrors.js';
 import { withExportColorSchemes } from '../utils/colorScheme.js';
+import { watchUploadStall } from '../uploadStall.js';
 
 // Once an NDJSON response has started, a failure can only travel as its final record.
 function endStreamWithError(res, caught, fallbackMessage) {
@@ -192,6 +193,9 @@ function installBackupRoutes(app, {
     const PLUGIN_STORAGE_BACKUP_MANIFEST = 'plugin-storage/_manifest';
 
     const BACKUP_DISK_HEADROOM = 2;
+
+    // Request and socket timeouts are off during import, so a vanished client needs its own cutoff.
+    const BACKUP_UPLOAD_STALL_MS = Number(process.env.RISU_BACKUP_UPLOAD_STALL_MS) || 2 * 60 * 1000;
 
     const BACKUP_NDJSON_HEARTBEAT_MS = Math.max(
         100,
@@ -662,6 +666,7 @@ function installBackupRoutes(app, {
         // and bounce the request back to the client as 502 Bad Gateway.
         const wantsNdjson = String(req.headers['accept'] ?? '').includes('application/x-ndjson');
         let heartbeatTimer = null;
+        const stall = watchUploadStall(req, BACKUP_UPLOAD_STALL_MS);
 
         try {
             const contentType = String(req.headers['content-type'] ?? '');
@@ -719,6 +724,7 @@ function installBackupRoutes(app, {
             if (wantsNdjson && res.headersSent) endStreamWithError(res, error, 'backup import failed');
             else next(error);
         } finally {
+            stall.stop();
             if (heartbeatTimer) clearInterval(heartbeatTimer);
             importInProgress = false;
             if (httpServer && prevRequestTimeout !== undefined) {
