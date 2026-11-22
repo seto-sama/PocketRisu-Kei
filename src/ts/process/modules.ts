@@ -1,4 +1,4 @@
-import { Buffer } from 'buffer'
+import { bytesToUtf8, utf8ToBytes } from "../util/bytes"
 import { language } from "src/lang"
 import { alertClear, alertError, alertModuleSelect, alertWait, notifySuccess } from "../alert.svelte"
 import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
@@ -41,16 +41,11 @@ export async function encodeModuleLegacy(
 ):Promise<Uint8Array>{
     const apb = new AppendableBuffer()
     const writeLength = (len:number) => {
-        const lenbuf = Buffer.alloc(4)
-        lenbuf.writeUInt32LE(len, 0)
+        const lenbuf = new Uint8Array(4)
+        new DataView(lenbuf.buffer).setUint32(0, len, true)
         apb.append(lenbuf)
     }
-    const writeByte = (byte:number) => {
-        //byte is 0-255
-        const buf = Buffer.alloc(1)
-        buf.writeUInt8(byte, 0)
-        apb.append(buf)
-    }
+    const writeByte = (byte:number) => apb.append(Uint8Array.of(byte))
 
     module = structuredClone(module)
     const assets = module.assets ?? []
@@ -58,10 +53,10 @@ export async function encodeModuleLegacy(
         return [asset[0], '', asset[2]] as [string,string,string]
     })
 
-    const mainbuf = await encodeRPack(Buffer.from(JSON.stringify({
+    const mainbuf = await encodeRPack(utf8ToBytes(JSON.stringify({
         module: module,
         type: 'risuModule'
-    }, null, 2), 'utf-8'))
+    }, null, 2)))
 
     writeByte(111) //magic number
     writeByte(0) //version
@@ -78,7 +73,7 @@ export async function encodeModuleLegacy(
         if(!rData){
             rData = new Uint8Array(0) //blank buffer
         }
-        const encoded = await encodeRPack(Buffer.from(await compressImage(rData)))
+        const encoded = await encodeRPack(await compressImage(rData))
         writeLength(encoded.length)
         apb.append(encoded)
         onProgress?.(i + 1, assets.length)
@@ -95,19 +90,16 @@ export async function exportModuleLegacy(module:RisuModule){
     await exportPresetFile(fileName, encoded)
 }
 
-export async function readModule(buf:Buffer):Promise<RisuModule> {
+export async function readModule(buf:Uint8Array):Promise<RisuModule> {
     let pos = 0
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
 
     const readLength = () => {
-        const len = buf.readUInt32LE(pos)
+        const len = view.getUint32(pos, true)
         pos += 4
         return len
     }
-    const readByte = () => {
-        const byte = buf.readUInt8(pos)
-        pos += 1
-        return byte
-    }
+    const readByte = () => view.getUint8(pos++)
     const readData = (len:number) => {
         const data = buf.subarray(pos, pos + len)
         pos += len
@@ -130,7 +122,7 @@ export async function readModule(buf:Buffer):Promise<RisuModule> {
     const main:{
         type:'risuModule'
         module:RisuModule
-    } = JSON.parse(Buffer.from(await decodeRPack(mainData)).toString())
+    } = JSON.parse(bytesToUtf8(await decodeRPack(mainData)))
 
     if(main.type !== 'risuModule'){
         console.error("Invalid module type")

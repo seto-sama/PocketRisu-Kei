@@ -2,7 +2,7 @@ import { encodeAssetBatch, decodeAssetBatch, getAssetUrl } from './assetTranspor
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
-import { Buffer } from 'buffer'
+import { bytesToHex, utf8ToBytes } from '../util/bytes'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
@@ -382,7 +382,7 @@ export class NodeStorage{
     async setItem(key:string, value:Uint8Array, etag?:string) {
         const headers: Record<string, string> = {
             'content-type': 'application/octet-stream',
-            'file-path': Buffer.from(key, 'utf-8').toString('hex')
+            'file-path': bytesToHex(utf8ToBytes(key))
         }
         if (etag) {
             headers['x-if-match'] = etag
@@ -434,9 +434,9 @@ export class NodeStorage{
         if (!response.ok) throw await storageRequestError('saveInlayVideoThumbnail', response)
     }
 
-    async getItem(key:string):Promise<Buffer> {
+    async getItem(key:string):Promise<Uint8Array> {
         const headers: Record<string, string> = {
-            'file-path': Buffer.from(key, 'utf-8').toString('hex')
+            'file-path': bytesToHex(utf8ToBytes(key))
         }
 
         const da = await this.authFetch('/api/read', { method: "GET", headers })
@@ -449,7 +449,7 @@ export class NodeStorage{
             this._lastDbEtag = etag
         }
 
-        const data = Buffer.from(await da.arrayBuffer())
+        const data = new Uint8Array(await da.arrayBuffer())
         if (data.length === 0){
             return null
         }
@@ -494,7 +494,7 @@ export class NodeStorage{
         const da = await this.authFetch('/api/remove', {
             method: "GET",
             headers: {
-                'file-path': Buffer.from(key, 'utf-8').toString('hex')
+                'file-path': bytesToHex(utf8ToBytes(key))
             }
         })
         if(da.status < 200 || da.status >= 300){
@@ -725,7 +725,7 @@ export class NodeStorage{
         return { success: true, etag: nextEtag, revision: nextRevision }
     }
 
-    async getItems(keys: string[]): Promise<{key: string, value: Buffer}[]> {
+    async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {
         const da = await this.authFetch('/api/assets/bulk-read', {
             method: 'POST',
             body: JSON.stringify(keys),
@@ -738,7 +738,7 @@ export class NodeStorage{
 
         const entries = decodeAssetBatch(new Uint8Array(await da.arrayBuffer()))
         // Each cached asset owns its bytes instead of retaining the entire batch.
-        return entries.map(({ key, value }) => ({ key, value: Buffer.from(value) }))
+        return entries.map(({ key, value }) => ({ key, value: value.slice() }))
     }
 
     async setItems(entries: {key: string, value: Uint8Array}[]) {

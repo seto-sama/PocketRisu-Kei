@@ -1,5 +1,5 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { Buffer } from 'buffer'
+import { bytesToUtf8 } from '../util/bytes'
 import { language } from '../../lang'
 import { getDatabase, setDatabaseLite } from '../storage/database.svelte'
 import { alertConfirm, alertError } from '../alert.svelte'
@@ -157,7 +157,7 @@ export async function importPlugin(code:string|null = null, argu:{
                 isTypescript = true
             }
             //support utf-8 with BOM or without BOM
-            jsFile = Buffer.from(f.data).toString('utf-8').replace(/^\uFEFF/gm, "");
+            jsFile = bytesToUtf8(f.data).replace(/^\uFEFF/gm, "");
         }
         else{
             jsFile = code

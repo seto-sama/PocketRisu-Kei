@@ -1,4 +1,4 @@
-import { Buffer } from 'buffer'
+import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '../util/bytes'
 import DOMPurify from 'dompurify'
 import css, { type CssAtRuleAST, type CssDeclarationAST } from '@adobe/css-tools'
 import cssSelectorParser from 'postcss-selector-parser'
@@ -216,7 +216,7 @@ export function parseMarkdownSafe(data:string, arg:{
 const styleRegex = /\<style\>(.+?)\<\/style\>/gms
 export function encodeStyle(txt:string){
     return txt.replaceAll(styleRegex, (f, c1) => {
-        return "<risu-style>" + Buffer.from(c1).toString('hex') + "</risu-style>"
+        return "<risu-style>" + bytesToHex(utf8ToBytes(c1)) + "</risu-style>"
     })
 }
 function decodeStyleRule<T extends CssAtRuleAST | CssDeclarationAST>(rule:T): T {
@@ -254,7 +254,7 @@ function decodeStyleRule<T extends CssAtRuleAST | CssDeclarationAST>(rule:T): T 
 
 function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
     try {
-        let text = Buffer.from(hexText, 'hex').toString('utf-8')
+        let text = bytesToUtf8(hexToBytes(hexText))
         text = risuChatParser(text)
         const ast = css.parse(text)
         const rules = ast.stylesheet.rules

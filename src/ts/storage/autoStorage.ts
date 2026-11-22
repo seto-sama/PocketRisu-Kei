@@ -1,5 +1,4 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { Buffer } from 'buffer'
 import {
     NodeStorage,
     type DatabaseProjection,
@@ -20,7 +19,7 @@ export class AutoStorage{
         await this.realStorage.setItem(key, value, etag)
         return null
     }
-    async getItem(key:string):Promise<Buffer> {
+    async getItem(key:string):Promise<Uint8Array> {
         return await this.realStorage.getItem(key)
     }
     async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{

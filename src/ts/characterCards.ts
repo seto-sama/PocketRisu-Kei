@@ -1,5 +1,5 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { Buffer } from 'buffer'
+import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
 import { writable, type Writable } from "svelte/store"
 import { alertCardExport, alertClear, alertConfirm, alertError, alertInput, alertNormal, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
 import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, setDatabaseLite, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
@@ -77,7 +77,7 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
     }
     if(type === 'json'){
         data = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
-        const content = Buffer.from(data).toString('utf-8')
+        const content = bytesToUtf8(data)
         let parsed:unknown
         try { parsed = JSON.parse(content) } catch { return false }
         if(isCharacterImportJSON(parsed)) type = 'character'
@@ -119,7 +119,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         }
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer())
         let da: any
-        try { da = JSON.parse(Buffer.from(data).toString('utf-8')) } catch { da = null }
+        try { da = JSON.parse(bytesToUtf8(data)) } catch { da = null }
         if(!isCharacterImportJSON(da)){
             alertError(language.errors.noData)
             return
@@ -164,7 +164,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         }
         let lorebook:loreBook[] = null
         if(importer.moduleData){
-            const md = await readModule(Buffer.from(importer.moduleData))
+            const md = await readModule(importer.moduleData)
             card.data.extensions ??= {}
             card.data.extensions.risuai ??= {}
             card.data.extensions.risuai.triggerscript = md.trigger ?? []
@@ -253,7 +253,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         }
         if(chunk.key.startsWith('chara-ext-asset_')){
             const assetIndex = chunk.key.replace('chara-ext-asset_:', '').replace('chara-ext-asset_', '')
-            const assetData = Buffer.from(chunk.value, 'base64')
+            const assetData = base64ToBytes(chunk.value)
             if(pngChunks === 0){
                 alertWait('Loading... (Loaded ' + readedPngChunks + ' Assets)')
             }
@@ -290,13 +290,13 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                 alertError(language.errors.noData)
                 return
             }
-            const encrypted = Buffer.from(parts[2], 'base64')
+            const encrypted = base64ToBytes(parts[2])
             const hashed = await sha256Hex(encrypted)
             if(hashed !== parts[3]){
                 alertError(language.errors.noData)
                 return
             }
-            const metaData:RccCardMetaData = JSON.parse(Buffer.from(parts[4], 'base64').toString('utf-8'))
+            const metaData:RccCardMetaData = JSON.parse(bytesToUtf8(base64ToBytes(parts[4])))
             if(metaData.usePassword){
                 const password = await alertInput(language.inputCardPassword)
                 if(!password){
@@ -305,7 +305,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                 else{
                     try {
                         const decrypted = await decryptBuffer(encrypted, password)         
-                        const charaData:CharacterCardV2Risu = JSON.parse(Buffer.from(decrypted).toString('utf-8'))
+                        const charaData:CharacterCardV2Risu = JSON.parse(bytesToUtf8(decrypted))
                         if(await importCharacterCardSpec(charaData, img, "normal", assets)){
                             let db = getDatabase()
                             return db.characters.length - 1
@@ -322,7 +322,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             else{
                 const decrypted = await decryptBuffer(encrypted, 'RISU_NONE')
                 try {
-                    const charaData:CharacterCardV2Risu = JSON.parse(Buffer.from(decrypted).toString('utf-8'))
+                    const charaData:CharacterCardV2Risu = JSON.parse(bytesToUtf8(decrypted))
                     if(await importCharacterCardSpec(charaData, img, "normal", assets)){
                         let db = getDatabase()
                         return db.characters.length - 1
@@ -335,16 +335,15 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
 
         }
     }
-    const parsed = JSON.parse(Buffer.from(readedChara, 'base64').toString('utf-8'))
+    const parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara)))
     // Normalize numeric character_version values in imported cards.
     if(typeof (parsed as CharacterCardV2Risu)?.data?.character_version === 'number'){
         (parsed as CharacterCardV2Risu).data.character_version = (parsed as CharacterCardV2Risu).data.character_version.toString()
     }
 
     if(parsed.spec !== 'chara_card_v2' && parsed.spec !== 'chara_card_v3'){
-        const charaData:OldTavernChar = JSON.parse(Buffer.from(readedChara, 'base64').toString('utf-8'))
         const imgp = await saveAsset(img)
-        db.characters.push(convertOffSpecCards(charaData, imgp))
+        db.characters.push(convertOffSpecCards(parsed as OldTavernChar, imgp))
         setDatabaseLite(db)
         notifySuccess(language.importedCharacter)
         return db.characters.length - 1
@@ -435,7 +434,7 @@ export async function characterURLImport() {
     }
     if(hash.startsWith('#import_module=')){
         const data = hash.replace('#import_module=', '')
-        const importData = JSON.parse(Buffer.from(decodeURIComponent(data), 'base64').toString('utf-8'))
+        const importData = JSON.parse(bytesToUtf8(base64ToBytes(decodeURIComponent(data))))
         importData.id = createEntityId()
 
         const db = getDatabase()
@@ -452,7 +451,7 @@ export async function characterURLImport() {
     }
     if(hash.startsWith('#import_preset=')){
         const data = hash.replace('#import_preset=', '')
-        const importData =Buffer.from(decodeURIComponent(data), 'base64')
+        const importData =base64ToBytes(decodeURIComponent(data))
         await importPreset({
             name: 'imported.risupreset',
             data: importData
@@ -477,7 +476,7 @@ export async function characterURLImport() {
             return
         }
         const module = new Uint8Array(await data.arrayBuffer())
-        const md = await readModule(Buffer.from(module))
+        const md = await readModule(module)
         md.id = createEntityId()
         const db = getDatabase()
         db.modules.push(md)
@@ -666,7 +665,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
                     emotions.push([risuext.emotions[i][0],imgp])
                     continue
                 }
-                const imgp = await saveAsset(mode === 'hub' ? (await getHubResources(risuext.emotions[i][1])) : Buffer.from(risuext.emotions[i][1], 'base64'))
+                const imgp = await saveAsset(mode === 'hub' ? (await getHubResources(risuext.emotions[i][1])) : base64ToBytes(risuext.emotions[i][1]))
                 emotions.push([risuext.emotions[i][0],imgp])
             }
         }
@@ -689,7 +688,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
                     extAssets.push([risuext.additionalAssets[i][0],imgp,fileName])
                     continue
                 }
-                const imgp = await saveAsset(mode === 'hub' ? (await getHubResources(risuext.additionalAssets[i][1])) :Buffer.from(risuext.additionalAssets[i][1], 'base64'), '', fileName)
+                const imgp = await saveAsset(mode === 'hub' ? (await getHubResources(risuext.additionalAssets[i][1])) :base64ToBytes(risuext.additionalAssets[i][1]), '', fileName)
                 extAssets.push([risuext.additionalAssets[i][0],imgp,fileName])
             }
         }
@@ -732,7 +731,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
                 else if(data.assets[i].uri.startsWith('data:')){
                     const b64 = data.assets[i].uri.split(',')[1]
                     if(b64.length < 50 * 1024 * 1024){
-                        imgp = await saveAsset(Buffer.from(b64, 'base64'))
+                        imgp = await saveAsset(base64ToBytes(b64))
                     }
                     else{
                         alertError('Data URI too large')
@@ -1125,7 +1124,7 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
     
             onProgress('Loading... (Writing)', 0, 0)
 
-            await writer.write("chara", Buffer.from(JSON.stringify(card)).toString('base64'))     
+            await writer.write("chara", bytesToBase64(utf8ToBytes(JSON.stringify(card))))
         }
         else if(spec === 'v3'){
             const card = createBaseV3(char)
@@ -1150,12 +1149,12 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                     }
                     assetIndex++
                     if(type === 'png'){
-                        const b64encoded = Buffer.from(await compressImage(rData)).toString('base64')
+                        const b64encoded = bytesToBase64(await compressImage(rData))
                         card.data.assets[i].uri = `__asset:${assetIndex}`
                         await writer.write("chara-ext-asset_:" + assetIndex, b64encoded)
                     }
                     else if(type === 'json'){
-                        const b64encoded = Buffer.from(await compressImage(rData)).toString('base64')
+                        const b64encoded = bytesToBase64(await compressImage(rData))
                         card.data.assets[i].uri = `data:application/octet-stream;base64,${b64encoded}`
                     }
                     else{
@@ -1251,20 +1250,20 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                                 metadatas[chunk.key] = chunk.value
                             }
                             if(Object.keys(metadatas).length > 0){
-                                await writer.write(metaPath, Buffer.from(JSON.stringify(metadatas, null, 4)), 6)
+                                await writer.write(metaPath, utf8ToBytes(JSON.stringify(metadatas, null, 4)), 6)
                             }
                             else{
-                                await writer.write(metaPath, Buffer.from(JSON.stringify({
+                                await writer.write(metaPath, utf8ToBytes(JSON.stringify({
                                     'type': imageType
-                                }), 'utf-8'), 6)
+                                })), 6)
                             }
                         }
                         else{
-                            await writer.write(metaPath, Buffer.from(JSON.stringify({
+                            await writer.write(metaPath, utf8ToBytes(JSON.stringify({
                                 'type': imageType
-                            }), 'utf-8'), 6)
+                            })), 6)
                         }
-                        await writer.write(path, Buffer.from(await compressImage(rData)))
+                        await writer.write(path, await compressImage(rData))
                     }
                     if (!isPrimaryAvatar) {
                         completedAssets++
@@ -1291,10 +1290,10 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                 delete card.data.extensions.risuai.triggerscript
                 delete card.data.extensions.risuai.customScripts
                 await writer.write("module.risum", await encodeModuleLegacy(md))
-                await writer.write("card.json", Buffer.from(JSON.stringify(card, null, 4)))
+                await writer.write("card.json", utf8ToBytes(JSON.stringify(card, null, 4)))
             }
             else{
-                await writer.write("ccv3", Buffer.from(JSON.stringify(card)).toString('base64'))
+                await writer.write("ccv3", bytesToBase64(utf8ToBytes(JSON.stringify(card))))
             }
         }
         await writer.end()
@@ -1601,7 +1600,7 @@ async function getHubResources(id:string) {
     if(res.status !== 200){
         throw (await res.text())
     }
-    return Buffer.from(await (res).arrayBuffer())
+    return new Uint8Array(await res.arrayBuffer())
 }
 
 export function isCharacterHasAssets(char:character){
@@ -1732,10 +1731,9 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
     const db = getDatabase()
     if(fileName.endsWith('.charx')){
         try {
-            const buf = Buffer.from(fileData)
             const char = await importCharacterProcess({
                 name: f.name,
-                data: buf,
+                data: fileData,
                 returnCharacter: true
             })
             if(!char || typeof char === 'number'){
@@ -1754,8 +1752,7 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
     }
     if(fileName.endsWith('.risum')){
         try {
-            const buf = Buffer.from(fileData)
-            const module = await readModule(buf)
+            const module = await readModule(fileData)
             db.modules.push(normalizePresetTagFields(module))
             notifySuccess(language.successImport)
             return true
@@ -1767,7 +1764,7 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
     }
     let importData:any
     try {
-        importData = JSON.parse(Buffer.from(fileData).toString())
+        importData = JSON.parse(bytesToUtf8(fileData))
     } catch (error) {
         console.error(error)
         alertNormal(language.errors.noData)
