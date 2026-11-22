@@ -4,7 +4,7 @@ import { isNodeServer } from '../../platform'
 import { asBuffer } from '../../util'
 import { formatPresetMessages } from './formatMessages'
 import { language } from "../../../lang";
-import { customV3ProviderMetaStore } from "../../plugins/apiV3/v3.svelte";
+import { v3ProviderModels } from "../../plugins/apiV3/providerModels.svelte";
 import { risuEscape, risuUnescape } from "../../parser/parser.svelte";
 import { pluginProviderRequestContextKey, pluginRuntime } from "../../plugins/pluginRuntime";
 import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character } from "../../storage/database.svelte";
@@ -491,7 +491,7 @@ async function requestPluginPreset(
 
     const modelId = preset.profileSnapshot.modelId
     const providerName = pluginProviderName(modelId)
-    if (!providerName || !customV3ProviderMetaStore.some(model => model.id === modelId)) {
+    if (!providerName || !v3ProviderModels.some(model => model.id === modelId)) {
         return {
             type: 'fail',
             result: language.pluginModelUnavailable,

@@ -4,18 +4,19 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '../logs/logs.js'
+import { installTunnelRoutes } from './tunnel.js'
 
-const childProcess = require('node:child_process')
-const execFileAsync = promisify(childProcess.execFile)
-const { logger } = require('../logs/logs.cjs')
-// Load archive execution before replacing the binary lookup process in these tests.
-require('../utils/decompressFile.cjs')
+const childProcess = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }))
+vi.mock('node:child_process', async importOriginal => ({ ...await importOriginal(), ...childProcess }))
+const actualChildProcess = await vi.importActual<typeof import('node:child_process')>('node:child_process')
+const execFileAsync = promisify(actualChildProcess.execFile)
 
 describe('tunnel installation', () => {
     let directory: string
     let state: any
     let handlers: Record<string, (req: any, res: any) => Promise<unknown>>
-    let spawn: ReturnType<typeof vi.spyOn>
+    const spawn = childProcess.spawn
 
     const response = () => {
         const res = { status: vi.fn(), json: vi.fn() }
@@ -29,10 +30,12 @@ describe('tunnel installation', () => {
         vi.stubEnv('RISU_TUNNEL_DISABLED', 'false')
         vi.spyOn(logger, 'error').mockImplementation(() => {})
         vi.spyOn(console, 'log').mockImplementation(() => {})
-        vi.spyOn(childProcess, 'execFile').mockImplementation((...args: any[]) => {
+        // Only the cloudflared lookup is faked; archive extraction still runs the real tools.
+        childProcess.execFile.mockReset().mockImplementation((file: string, ...args: any[]) => {
+            if (file !== 'which' && file !== 'where') return actualChildProcess.execFile(file, ...args)
             queueMicrotask(() => args.at(-1)(new Error('not installed')))
         })
-        spawn = vi.spyOn(childProcess, 'spawn').mockImplementation(() => {
+        spawn.mockReset().mockImplementation(() => {
             const child = new EventEmitter() as any
             child.stderr = new EventEmitter()
             child.kill = vi.fn()
@@ -40,8 +43,6 @@ describe('tunnel installation', () => {
         })
         state = { tunnelStatus: 'off', tunnelUrl: null, tunnelError: null }
         handlers = {}
-        delete require.cache[require.resolve('./tunnel.cjs')]
-        const { installTunnelRoutes } = require('./tunnel.cjs')
         installTunnelRoutes({
             get: () => {},
             post: (url: string, handler: any) => { handlers[url] = handler },

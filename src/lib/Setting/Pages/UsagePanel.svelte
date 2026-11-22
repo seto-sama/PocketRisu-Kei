@@ -9,7 +9,7 @@
     import Help from 'src/lib/Others/Help.svelte'
     import Tooltip from '../../UI/components/Tooltip.svelte'
     import { Trash2Icon, ChartNoAxesColumnIcon, SearchIcon } from '@lucide/svelte'
-    import { alertConfirm, alertMd, notifyError } from 'src/ts/alert'
+    import { alertConfirm, alertMd, notifyError } from 'src/ts/alert.svelte'
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
     import { language, getCurrentLocale } from 'src/lang'

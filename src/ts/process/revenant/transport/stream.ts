@@ -38,12 +38,13 @@ interface RecoveryProjectionSnapshot {
 }
 
 class GenerationJobRegistrationError extends Error {
-    constructor(
-        readonly status: number,
-        detail: string,
-        readonly code?: string,
-    ) {
+    readonly status: number
+    readonly code?: string
+
+    constructor(status: number, detail: string, code?: string) {
         super(`Failed to create generation job: ${status} ${detail}`)
+        this.status = status
+        this.code = code
         this.name = 'GenerationJobRegistrationError'
     }
 }

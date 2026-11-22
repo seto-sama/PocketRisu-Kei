@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { getInlayMeta, getInlayMetasBatch, setInlayMeta } from '../inlayMeta'
 
 const { storage } = vi.hoisted(() => ({
     storage: new Map<string, Uint8Array>(),
@@ -33,8 +34,6 @@ vi.mock('src/ts/storage/nodeStorage', () => ({
         }
     },
 }))
-
-const { getInlayMeta, getInlayMetasBatch, setInlayMeta } = await import('../inlayMeta')
 
 beforeEach(() => {
     storage.clear()

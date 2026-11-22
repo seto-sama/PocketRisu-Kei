@@ -1,4 +1,4 @@
-import type { Chat, Database } from './storage/database.svelte'
+import type { Chat, Database } from './storage/database.svelte.ts'
 
 export function getEffectiveModelBinding(
     db: Pick<Database, 'showModelInSidebar' | 'defaultModelBinding'>,

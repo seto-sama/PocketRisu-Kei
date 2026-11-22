@@ -1,4 +1,4 @@
-import { ModelPresetAdapterError } from '../error'
+import { ModelPresetAdapterError } from '../error.ts'
 
 export interface ParsedServiceAccount {
     type: 'service_account'

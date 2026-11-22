@@ -1,5 +1,5 @@
-import type { character } from './storage/database.svelte'
-import { imageAssetExtensions } from './characterAssets'
+import type { character } from './storage/database.svelte.ts'
+import { imageAssetExtensions } from './characterAssets.ts'
 
 /** Whether an additional-asset row is an image the asset prompt can show. */
 export function isImageAsset([, path, ext]: [string, string, string]): boolean {

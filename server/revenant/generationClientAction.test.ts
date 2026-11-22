@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 describe('generation workflow client actions', () => {
     it('leases one waiting action without relying on workflow ownership', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-client-action-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({

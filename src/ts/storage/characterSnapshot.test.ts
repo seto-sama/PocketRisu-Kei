@@ -1,25 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getCharacterByIndex, getCurrentCharacter, getDatabase } from './database.svelte'
+import { DBState, selectCharacter } from '../stores.svelte'
 
 vi.mock('../globalApi.svelte', () => ({
     forageStorage: { realStorage: null },
     saveAsset: async () => '',
 }))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-vi.mock('../alert', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: vi.fn() }))
-vi.mock('../process/modules', () => ({ moduleUpdate: vi.fn() }))
-vi.mock('../gui/deepTouch.svelte', () => ({ deepTouch: vi.fn() }))
-vi.mock('../process/scripts', () => ({ resetScriptCache: vi.fn() }))
 vi.mock('../gui/breakpoints', () => ({ lgViewport: { current: false } }))
-
-const { getCharacterByIndex, getCurrentCharacter, getDatabase } = await import('./database.svelte')
-const { DBState, selectedCharID } = await import('../stores.svelte')
 
 const previousDatabase = DBState.db
 
 afterEach(() => {
     DBState.db = previousDatabase
-    selectedCharID.set(-1)
+    selectCharacter(-1)
 })
 
 describe('character snapshots', () => {
@@ -55,7 +51,7 @@ describe('character snapshots', () => {
                 { name: 'second', chats: [{ message: [{ data: 'original' }] }] },
             ],
         } as any
-        selectedCharID.set(1)
+        selectCharacter(1)
 
         const live = getCharacterByIndex(1)
         const snapshot = getCurrentCharacter({ snapshot: true })

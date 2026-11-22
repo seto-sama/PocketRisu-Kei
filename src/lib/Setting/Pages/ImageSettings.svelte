@@ -14,7 +14,7 @@
     import { selectSingleFile, selectSingleImportFile } from "src/ts/util";
     import { getCharImage } from "src/ts/characters";
     import { saveAsset } from "src/ts/globalApi.svelte";
-    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { ImageIcon, XIcon } from "@lucide/svelte";
     import PresetHeader from "../../UI/components/PresetHeader.svelte";
     import PresetPickerLayout from "src/lib/UI/PresetPickerLayout.svelte";

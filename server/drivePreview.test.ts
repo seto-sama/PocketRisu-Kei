@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, afterEach, it } from 'vitest'
 import { zip } from '../src/ts/process/zip'
-import { readDrivePreview } from './drivePreview.cjs'
+import { readDrivePreview } from './drivePreview.js'
 
 let directory = ''
 

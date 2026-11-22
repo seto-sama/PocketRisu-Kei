@@ -2,7 +2,7 @@
     import { getChatBoundPromptPreset } from "src/ts/chatBindingState";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DBState, selectedCharID, openPresetList, presetSelectCallback } from "src/ts/stores.svelte";
+    import { DBState, selIdState, overlayState } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import { changeToPreset } from "src/ts/storage/database.svelte";
     import { ChevronDownIcon, PinIcon, PinOffIcon, SlidersHorizontalIcon } from "@lucide/svelte";
@@ -11,7 +11,7 @@
     import Help from "../Others/Help.svelte";
     import { bindPromptPresetToCurrentChat } from "src/ts/chatBindings";
 
-    let currentChat = $derived(DBState.db.characters[$selectedCharID]?.chats?.[getChatPage(DBState.db.characters[$selectedCharID])])
+    let currentChat = $derived(DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])])
 
     let paramsExpanded = $state(false);
     let globalPromptParamsOn = $derived(DBState.db.modelPresetPromptParamsFirst === true);
@@ -33,8 +33,8 @@
     })
 
     function handlePresetBindClick() {
-        presetSelectCallback.set(bindPromptPresetToCurrentChat)
-        openPresetList.set(true)
+        overlayState.presetSelectCallback = bindPromptPresetToCurrentChat
+        overlayState.presetListOpen = true
     }
 </script>
 

@@ -12,20 +12,15 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => mocks.db }))
 vi.mock('../stores.svelte', () => ({
-    selectedCharID: {
-        subscribe(run: (value: number) => void) {
-            run(0)
-            return () => {}
-        },
-    },
+    selIdState: { selId: 0 },
 }))
-vi.mock('../alert', () => ({ notifyError: mocks.notifyError }))
+vi.mock('../alert.svelte', () => ({ notifyError: mocks.notifyError }))
 vi.mock('../globalApi.svelte', () => ({ globalFetch: vi.fn() }))
 vi.mock('../process/index.svelte', () => ({}))
 vi.mock('../process/request/request', () => ({
     requestChatData: mocks.requestChatData,
 }))
-vi.mock('../process/revenant/recovery', () => ({
+vi.mock('../process/revenant/recovery/translationRecovery', () => ({
     completeRevenantTranslation: mocks.completeRevenantTranslation,
     decodeRevenantTranslation: (value: string) => value,
     isUsableTranslationResult: (value: string | null | undefined) => Boolean(value?.trim()),

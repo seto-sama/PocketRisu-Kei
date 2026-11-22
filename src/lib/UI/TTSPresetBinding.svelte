@@ -1,7 +1,7 @@
 <script lang="ts">
     import { language } from "src/lang";
     import { openSettings, SettingsRoute } from "src/ts/routing";
-    import { DBState, OtherBotsSubmenuIndex } from "src/ts/stores.svelte";
+    import { DBState, settingsMenu } from "src/ts/stores.svelte";
     import PresetBindingTrigger from "./PresetBindingTrigger.svelte";
     import PresetPickerLayout from "./PresetPickerLayout.svelte";
 
@@ -21,7 +21,7 @@
 
     function configure() {
         open = false;
-        OtherBotsSubmenuIndex.set(1);
+        settingsMenu.otherBots = 1;
         openSettings(SettingsRoute.OtherBots);
     }
 </script>

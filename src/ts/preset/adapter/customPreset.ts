@@ -4,8 +4,8 @@ import type {
     ModelPreset,
     RegistryAuth,
     RegistryCapability,
-} from '../types'
-import { getEffectivePresetValue } from '../runtime/effectiveConfig'
+} from '../types.ts'
+import { getEffectivePresetValue } from '../runtime/effectiveConfig.ts'
 
 const CUSTOM_ADAPTER_KIND = 'custom'
 const CUSTOM_FORMAT_KEY = 'customFormat'

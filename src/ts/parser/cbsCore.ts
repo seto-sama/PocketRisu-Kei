@@ -1,5 +1,5 @@
-import type { matcherArg, RegisterCallback } from '../cbs'
-import type { Database, character } from '../storage/database.svelte'
+import type { matcherArg, RegisterCallback } from '../cbs.ts'
+import type { Database, character } from '../storage/database.svelte.ts'
 
 // Environment-independent CBS parsing core shared by the browser parser
 // (`risuChatParser`) and the server-side Revenant renderer, so both evaluate

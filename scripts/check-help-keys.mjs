@@ -27,9 +27,8 @@
 
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const ROOT = join(fileURLToPath(import.meta.url), '..', '..')
+const ROOT = join(import.meta.dirname, '..')
 
 const HELP_EN = 'src/lang/help.en.ts'
 const HELP_KO = 'src/lang/help.ko.ts'

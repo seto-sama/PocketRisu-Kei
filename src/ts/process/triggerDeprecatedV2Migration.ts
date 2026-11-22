@@ -1,5 +1,5 @@
-import type { triggerEffect, triggerEffectV2, triggerscript } from './triggers'
-import { migrateTriggerV1ToV2 } from './triggerV1Migration'
+import type { triggerEffect, triggerEffectV2, triggerscript } from './triggers.ts'
+import { migrateTriggerV1ToV2 } from './triggerV1Migration.ts'
 
 const deprecatedTypeList = [
     'v2If',

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, symlink, link, writeFile, stat, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { installDriveRoutes } from './drive.cjs'
+import { installDriveRoutes } from './drive.js'
 import { DRIVE_TRASH_DIRECTORY } from '../../shared/trashRetention.mjs'
 
 let guardActive = false

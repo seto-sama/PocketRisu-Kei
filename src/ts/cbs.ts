@@ -1,9 +1,9 @@
 import { Buffer } from 'buffer'
-import type { Database, character, loreBook } from './storage/database.svelte';
-import type { CbsConditions } from './parser/parser.svelte';
-import { characterAssetPromptList } from './assetPromptList';
-import type { RisuModule } from './process/modules';
-import type { GenerationModelMetadata, GenerationModelMode } from './process/models/modelString';
+import type { Database, character, loreBook } from './storage/database.svelte.ts';
+import type { CbsConditions } from './parser/parser.svelte.ts';
+import { characterAssetPromptList } from './assetPromptList.ts';
+import type { RisuModule } from './process/modules.ts';
+import type { GenerationModelMetadata, GenerationModelMode } from './process/models/modelString.ts';
 
 export const defaultCBSRegisterArg: CBSRegisterArg = {
     registerFunction: () => { throw new Error('registerFunction not implemented') },

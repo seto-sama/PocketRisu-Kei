@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import { alertConfirm } from 'src/ts/alert'
+import { alertConfirm } from 'src/ts/alert.svelte'
 import { type character, type loreBook } from 'src/ts/storage/database.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 import { pickHashRand } from 'src/ts/util'

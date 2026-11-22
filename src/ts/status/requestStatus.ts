@@ -79,12 +79,7 @@ export function requestStatusIdForJob(job: { jobId: string, chatId?: string }): 
 
 // --- tuning ---------------------------------------------------------------
 
-// Injected token counter. request.ts registers the native tokenizer
-// (tokenizeNum) here; kept injected so this store stays free of the tokenizer's
-// heavy import graph (WASM + getDatabase) and remains unit-testable. When unset
-// (e.g. in tests, or before registration) the tick falls back to a rough
-// char/4 estimate — accurate for English, but poor for CJK, which is exactly
-// why the native counter is preferred at runtime.
+// Injected so this store stays free of the tokenizer's WASM import graph.
 let tokenCounter: ((text: string) => Promise<number>) | null = null
 const pendingTokenWork = new Set<Promise<void>>()
 

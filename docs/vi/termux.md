@@ -70,7 +70,7 @@ Khi quá trình xây dựng hoàn tất, bạn sẽ thấy:
 
 ```
 Build OK. Start the server with:
-  node server/server.cjs
+  node server/server.js
 
 Then open this address in the phone's own browser:
   http://localhost:6001
@@ -84,7 +84,7 @@ Then open this address in the phone's own browser:
 Từ cùng thư mục, khởi động máy chủ:
 
 ```bash
-node server/server.cjs
+node server/server.js
 ```
 
 Sau khi nhật ký khởi động máy chủ xuất hiện, mở trình duyệt điện thoại (Chrome, Firefox, v.v.) và truy cập:
@@ -128,7 +128,7 @@ cd ~/PocketRisu-Kei && \
   NODE_OPTIONS="--max-old-space-size=2048" pnpm build
 ```
 
-Mỗi bước chỉ chạy khi bước trước thành công. Nếu `git pull` thất bại, lệnh sẽ dừng trước khi cài phụ thuộc hoặc xây dựng, nên mã nguồn cũ sẽ không được xây dựng lại. `pnpm install` là một bước riêng cần chạy rõ ràng; nó không tự chạy trong `pnpm build`. Hãy chạy lệnh này mỗi lần cập nhật. `GYP_DEFINES` là thiết lập Termux được dùng trong tập lệnh xây dựng và cần thiết khi biên dịch các module gốc như `msgpackr-extract`. Khi xây dựng xong, khởi động lại máy chủ bằng `node server/server.cjs`.
+Mỗi bước chỉ chạy khi bước trước thành công. Nếu `git pull` thất bại, lệnh sẽ dừng trước khi cài phụ thuộc hoặc xây dựng, nên mã nguồn cũ sẽ không được xây dựng lại. `pnpm install` là một bước riêng cần chạy rõ ràng; nó không tự chạy trong `pnpm build`. Hãy chạy lệnh này mỗi lần cập nhật. `GYP_DEFINES` là thiết lập Termux được dùng trong tập lệnh xây dựng và cần thiết khi biên dịch các module gốc như `msgpackr-extract`. Khi xây dựng xong, khởi động lại máy chủ bằng `node server/server.js`.
 
 ### Nếu `git pull` thất bại
 

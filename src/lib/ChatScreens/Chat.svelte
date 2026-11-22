@@ -50,25 +50,23 @@
     import { changeChatTo, foldChatToMessage, getFileSrc, createPersistedChatCopy, requestImmediateSave } from "src/ts/globalApi.svelte"
     import { DEFAULT_TEXT_SCREEN_COLOR } from "src/ts/gui/textOutline"
     import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
-    import { parseChatDisplayMessage, risuChatParser } from "src/ts/process/scripts"
+    import { parseChatDisplayMessage, previewOutputScripts, risuChatParser } from "src/ts/process/scripts"
     import { runTrigger } from 'src/ts/process/triggers'
     import { commitTriggerChat } from 'src/ts/process/triggerOrigin'
     import { sayTTS } from "src/ts/process/tts"
-    import { DBState, CurrentTriggerIdStore, invalidateChatMessageRender, renderRevision } from 'src/ts/stores.svelte'
+    import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, selIdState, uiState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'
 
     import { getUserIcon, getUserName, sleep } from "src/ts/util"
-    import { onMount, tick } from "svelte"
+    import { onMount, tick, untrack } from "svelte"
     import type { Attachment } from "svelte/attachments"
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../lang"
-    import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert"
+    import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert.svelte"
     import { ParseMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
     import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
     import { getCurrentCharacter, getCurrentChat, getStickyChatToolbarVariant, type Chat, type MessageGenerationInfo } from "../../ts/storage/database.svelte"
-    import { selectedCharID } from "../../ts/stores.svelte"
-    import { HideIconStore, selIdState } from "../../ts/stores.svelte"
     import Textarea from "../UI/components/Textarea.svelte"
     import ChatBody from './ChatBody.svelte'
     import { getParsedGuiHtml } from './guiHtmlRenderCache'
@@ -90,11 +88,11 @@
     import AvatarFallback from "../UI/AvatarFallback.svelte";
     import {
         bookmarkKey,
-        bookmarkKeys,
+        bookmarkState,
         createBookmark,
         deleteBookmark,
         ensureBookmarkCatalog,
-    } from "src/ts/bookmarks/bookmarkService";
+    } from "src/ts/bookmarks/bookmarkService.svelte";
     import { canonicalizeInlayTokens } from "src/ts/util/inlayTokens";
     import { addChatInlaysToCharacterAssets, addGeneratedInlayToCharacter, GeneratedInlayAssetError, type GeneratedImageAssetTarget } from "src/ts/imageGeneration/addInlayToCharacter";
 
@@ -123,7 +121,6 @@
     let activeTranslationTasks = 0
     let cancelTranslationRequest: (() => void) | null = $state(null)
     let autoTranslationSuppressed = $state(false)
-    // Set while a button/form trigger runs: an active translation stays only if cached.
     let translationCacheOnly = $state(false)
     let messageEditTextAreaStyle = $derived(`font-size:${0.875 * (DBState.db.zoomsize / 100)}rem;line-height:${(DBState.db.lineHeight ?? 1.25) * (DBState.db.zoomsize / 100)}rem`)
     const translationDisabledClasses = 'disabled:opacity-50 disabled:cursor-not-allowed'
@@ -689,6 +686,29 @@
         await loadTranslationForEdit()
     }
 
+    const embeddableImageSource = /^(?:https?:|data:|\/)/
+
+    // Clipboard HTML must carry pixels inline: pasted targets cannot reach local asset URLs.
+    async function imageSourceToJpegDataUrl(src: string, quality: number): Promise<string | null> {
+        const response = await fetch(new URL(src, window.location.origin))
+        if (!response.ok) return null
+        const objectUrl = URL.createObjectURL(await response.blob())
+        try {
+            const image = new Image()
+            image.src = objectUrl
+            await image.decode()
+            const canvas = document.createElement('canvas')
+            const context = canvas.getContext('2d')
+            if (!context) return null
+            canvas.width = image.naturalWidth
+            canvas.height = image.naturalHeight
+            context.drawImage(image, 0, 0)
+            return canvas.toDataURL('image/jpeg', quality)
+        } finally {
+            URL.revokeObjectURL(objectUrl)
+        }
+    }
+
     function getDisplayMessage(message: string) {
         return parseChatDisplayMessage(message, {name, chatID: idx, cbsConditions: getCbsCondition()})
     }
@@ -732,10 +752,23 @@
         }
     }
 
+    let outputPreviewRun = 0
     $effect.pre(() => {
         // Script-driven display reloads can change the result without changing `message`.
         void renderRevision.display
-        displaya(message)
+        const run = ++outputPreviewRun
+        if (!isStreamingDisplay) {
+            displaya(message)
+            return
+        }
+        // The server runs editoutput on the raw text before display CBS; mirror that order.
+        const source = message
+        untrack(() => previewOutputScripts(character, source, idx, getCbsCondition()))
+            .catch(error => {
+                console.error(error)
+                return source
+            })
+            .then(preview => { if (run === outputPreviewRun) displaya(preview) })
     });
 
     onMount(() => subscribeTranslationResume((taskKeys) => {
@@ -818,8 +851,7 @@
         }
     }
 
-    // Like the editor's keep-link option, for a trigger that only added or
-    // removed translate="no" elements (e.g. deleting an image slot).
+    // These edits leave translatable text unchanged, so reuse the existing translation cache.
     async function keepTranslationLinkAcrossUntranslatableEdit(sourceKey: string) {
         const targetKey = await getTranslationCacheKey()
         if (
@@ -887,7 +919,7 @@
         
         if(triggerName && triggerId) {
             setTimeout(() => {
-                CurrentTriggerIdStore.set(null)
+                triggerRuntime.currentTriggerId = null
             }, 100) // Small delay to allow display mode to complete
         }
     }
@@ -900,7 +932,7 @@
             ? { characterId: character.chaId, chatId: chat.id, messageId }
             : null
     })
-    let isBookmarked = $derived(bookmarkTarget ? $bookmarkKeys.has(bookmarkKey(bookmarkTarget)) : false)
+    let isBookmarked = $derived(bookmarkTarget ? bookmarkState.keys.has(bookmarkKey(bookmarkTarget)) : false)
 
     async function toggleBookmark() {
         await ensureBookmarkCatalog()
@@ -965,7 +997,7 @@
     >
         {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
             {const diagnosticMessage = $derived(idx >= 0
-                ? DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].message[idx]
+                ? DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message[idx]
                 : undefined)}
             {const diagnosticGenerationInfo = $derived(diagnosticMessage
                 ? resolveRequestDiagnosticContext(diagnosticMessage, messageGenerationInfo).generationInfo
@@ -1122,7 +1154,6 @@
                 {firstMessage}
                 {idx}
                 {msgDisplay}
-                {name}
                 {bodyRoot}
                 {translationRevision}
                 {isStreamingDisplay}
@@ -1281,144 +1312,38 @@
                         margin-right: auto;
                     `)
                     
-                    if(url && (url.startsWith('http://asset.localhost') || url.startsWith('https://asset.localhost') || url.startsWith('https://sv.risuai') || url.startsWith('data:') || url.startsWith('http') || url.startsWith('/'))){
+                    if(url && embeddableImageSource.test(url)){
                         try {
-                            let fetchUrl = url
-                            if(url.startsWith('/')) {
-                                fetchUrl = window.location.origin + url
-                            }
-                            
-                            const data = await fetch(fetchUrl)
-                            if (data.ok) {
-                                const canvas = document.createElement('canvas')
-                                const ctx = canvas.getContext('2d')
-                                const imgElement = new Image()
-                                imgElement.crossOrigin = 'anonymous'
-                                imgElement.src = await data.blob().then((b) => new Promise((resolve, reject) => {
-                                    const reader = new FileReader()
-                                    reader.onload = () => resolve(reader.result as string)
-                                    reader.onerror = reject
-                                    reader.readAsDataURL(b)
-                                }))
-                                await new Promise((resolve) => {
-                                    imgElement.onload = resolve
-                                })
-                                canvas.width = imgElement.width
-                                canvas.height = imgElement.height
-                                ctx.drawImage(imgElement, 0, 0)
-                                const dataURL = canvas.toDataURL('image/jpeg', 0.6)
-                                img.setAttribute('src', dataURL)
-                            }
+                            const dataURL = await imageSourceToJpegDataUrl(url, 0.6)
+                            if (dataURL) img.setAttribute('src', dataURL)
                         } catch (error) {
                             console.error('Image error:', error)
                         }
                     }
                 }
 
-                let iconDataUrl = ''
-                let hasValidImage = false
-                
-                try {
-                    const iconImage = (await getFileSrc(DBState.db.characters[selIdState.selId].image ?? '')) ?? ''
-                    
-                    if(iconImage && (iconImage.startsWith('http://asset.localhost') || iconImage.startsWith('https://asset.localhost') || iconImage.startsWith('https://sv.risuai') || iconImage.startsWith('data:') || iconImage.startsWith('http') || iconImage.startsWith('/'))){
-                        if(iconImage.startsWith('data:')){
-                            iconDataUrl = iconImage
-                            hasValidImage = true
-                        } else {
-                            const data = await fetch(iconImage)
-                            if (data.ok) {
-                                const canvas = document.createElement('canvas')
-                                const ctx = canvas.getContext('2d')
-                                const img = new Image()
-                                img.crossOrigin = 'anonymous'
-                                img.src = await data.blob().then((b) => new Promise((resolve, reject) => {
-                                    const reader = new FileReader()
-                                    reader.onload = () => resolve(reader.result as string)
-                                    reader.onerror = reject
-                                    reader.readAsDataURL(b)
-                                }))
-                                await new Promise((resolve, reject) => {
-                                    img.onload = () => {
-                                        canvas.width = img.width
-                                        canvas.height = img.height
-                                        ctx.drawImage(img, 0, 0)
-                                        iconDataUrl = canvas.toDataURL('image/jpeg', 0.9)
-                                        hasValidImage = true
-                                        resolve(true)
-                                    }
-                                    img.onerror = () => {
-                                        hasValidImage = false
-                                        resolve(false)
-                                    }
-                                })
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('Icon error:', error)
-                    hasValidImage = false
-                }
-
                 const isUserMessage = role === 'user'
                 const displayName = isUserMessage ? getUserName() : name
                 const modelInfo = doc.createElement('span')
                 modelInfo.textContent = messageGenerationInfo?.model || (isUserMessage ? 'User' : 'AI')
-                
-                let finalIconDataUrl = iconDataUrl
-                let finalHasValidImage = hasValidImage
-                
-                if (isUserMessage) {
-                    finalHasValidImage = false
-                    const userIcon = getUserIcon()
-                    if (userIcon) {
-                        try {
-                            const userIconSrc = await getFileSrc(userIcon)
-                            if (userIconSrc && (userIconSrc.startsWith('http://asset.localhost') || userIconSrc.startsWith('https://asset.localhost') || userIconSrc.startsWith('https://sv.risuai') || userIconSrc.startsWith('data:') || userIconSrc.startsWith('http') || userIconSrc.startsWith('/'))) {
-                                if (userIconSrc.startsWith('data:')) {
-                                    finalIconDataUrl = userIconSrc
-                                    finalHasValidImage = true
-                                } else {
-                                    const data = await fetch(userIconSrc)
-                                    if (data.ok) {
-                                        const canvas = document.createElement('canvas')
-                                        const ctx = canvas.getContext('2d')
-                                        const img = new Image()
-                                        img.crossOrigin = 'anonymous'
-                                        img.src = await data.blob().then((b) => new Promise((resolve, reject) => {
-                                            const reader = new FileReader()
-                                            reader.onload = () => resolve(reader.result as string)
-                                            reader.onerror = reject
-                                            reader.readAsDataURL(b)
-                                        }))
-                                        await new Promise((resolve, reject) => {
-                                            img.onload = () => {
-                                                canvas.width = img.width
-                                                canvas.height = img.height
-                                                ctx.drawImage(img, 0, 0)
-                                                finalIconDataUrl = canvas.toDataURL('image/jpeg', 0.9)
-                                                finalHasValidImage = true
-                                                resolve(true)
-                                            }
-                                            img.onerror = () => {
-                                                finalHasValidImage = false
-                                                resolve(false)
-                                            }
-                                        })
-                                    }
-                                }
-                            }
-                        } catch (error) {
-                            console.error('User icon error:', error)
-                            finalHasValidImage = false
-                        }
+                let iconDataUrl = ''
+                try {
+                    const iconAsset = isUserMessage
+                        ? getUserIcon()
+                        : DBState.db.characters[selIdState.selId].image
+                    const iconSrc = iconAsset ? await getFileSrc(iconAsset) : ''
+                    if (iconSrc?.startsWith('data:')) iconDataUrl = iconSrc
+                    else if (iconSrc && embeddableImageSource.test(iconSrc)) {
+                        iconDataUrl = await imageSourceToJpegDataUrl(iconSrc, 0.9) ?? ''
                     }
+                } catch (error) {
+                    console.error('Icon error:', error)
                 }
-                
+
                 const html = `<div style="font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: ${root.style.getPropertyValue('--risu-theme-maintext')}; line-height: 1.6; max-width: 600px; margin: 1rem auto; background: ${root.style.getPropertyValue('--risu-theme-lightbg')}; border-radius: 12px; overflow: hidden;">
 <div style="padding: 20px;">
 <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 1rem; text-align: center;">
-    ${finalHasValidImage ? `<img style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid ${root.style.getPropertyValue('--risu-theme-darkborderc')}; margin-bottom: 0.75rem; object-fit: cover;" src="${finalIconDataUrl}" alt="profile">` : ''}
+    ${iconDataUrl ? `<img style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid ${root.style.getPropertyValue('--risu-theme-darkborderc')}; margin-bottom: 0.75rem; object-fit: cover;" src="${iconDataUrl}" alt="profile">` : ''}
     <h3 style="color: ${root.style.getPropertyValue('--risu-theme-maintext')}; font-weight: 600; font-size: 1.5rem; margin: 0 0 0.5rem 0;">${displayName}</h3>
     ${!isUserMessage ? `<span style="display: inline-block; border-radius: 16px; font-size: 0.8rem; padding: 0.25rem 0.75rem; background: ${root.style.getPropertyValue('--risu-theme-darkbg')}; color: ${root.style.getPropertyValue('--risu-theme-maintext')}; border: 1px solid ${root.style.getPropertyValue('--risu-theme-darkborderc')};">${modelInfo.innerHTML}</span>` : ''}
 </div>
@@ -1653,7 +1578,7 @@
 {/snippet}
 
 {#snippet senderIcon(options:{styleFix?:string} = {})}
-    {#if !blankMessage && !$HideIconStore && !hideSender}
+    {#if !blankMessage && !uiState.hideIcon && !hideSender}
         {#await img}
             <div class="shadow-lg bg-button rounded-md" style={options?.styleFix ??`height:${DBState.db.iconsize * 3.5 / 100}rem;width:${DBState.db.iconsize * 3.5 / 100}rem;min-width:${DBState.db.iconsize * 3.5 / 100}rem`}></div>
         {:then m}
@@ -1837,7 +1762,7 @@
                 {#if !hideSender}
                     <div class="flex items-center gap-3 mb-4">
                         {@render senderIcon()}
-                        {#if !$HideIconStore}
+                        {#if !uiState.hideIcon}
                             <span class="text-lg sm:text-xl text-maintext">{name}</span>
                         {/if}
                     </div>
@@ -1922,7 +1847,7 @@
                 style:--chat-toolbar-row-height={chatToolbarRowHeight}
             >
                 <div class="chat-message-title flexium items-center chat-width">
-                    {#if !$HideIconStore && !hideSender}
+                    {#if !uiState.hideIcon && !hideSender}
                         <div class="chat-width text-xl unmargin text-maintext flex items-center">
                             <span>{name}</span>
                         </div>
@@ -1949,7 +1874,7 @@
             {@render senderIcon()}
             <span class="flex flex-col ml-4 w-full max-w-full min-w-0">
                 <div class="flexium items-center chat-width">
-                    {#if !blankMessage && !$HideIconStore && !hideSender}
+                    {#if !blankMessage && !uiState.hideIcon && !hideSender}
                         <div class="chat-width text-xl unmargin text-maintext flex items-center">
                             <span>{name}</span>
                         </div>

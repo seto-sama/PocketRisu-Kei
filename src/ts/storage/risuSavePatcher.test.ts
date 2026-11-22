@@ -1,12 +1,11 @@
 import { describe, test, expect, vi } from 'vitest'
 import { preparePatchConflictRebase } from './patchRebase'
+import { normalizeJSON, RisuSavePatcher, decodeRisuSave, encodeRisuSaveLegacy } from './risuSave'
+import { applyPatch } from 'fast-json-patch'
 
 // Isolate patch generation from database startup and storage side effects.
 vi.mock('./database.svelte', () => ({}))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-
-const { normalizeJSON, RisuSavePatcher, decodeRisuSave, encodeRisuSaveLegacy } = await import('./risuSave')
-const { applyPatch } = await import('fast-json-patch')
 
 test('imports a backup selection by ID and keeps the internal save ID-based after reorder', async () => {
     const imported = await decodeRisuSave(encodeRisuSaveLegacy({

@@ -68,7 +68,7 @@ When the build finishes, you'll see:
 
 ```
 Build OK. Start the server with:
-  node server/server.cjs
+  node server/server.js
 
 Then open this address in the phone's own browser:
   http://localhost:6001
@@ -82,7 +82,7 @@ Then open this address in the phone's own browser:
 From the same directory, start the server:
 
 ```bash
-node server/server.cjs
+node server/server.js
 ```
 
 Once the server boot log appears, open the phone's browser (Chrome, Firefox, etc.) and navigate to:
@@ -126,7 +126,7 @@ cd ~/PocketRisu-Kei && \
   NODE_OPTIONS="--max-old-space-size=2048" pnpm build
 ```
 
-Each step runs only if the previous one succeeds. If `git pull` fails, the command stops before installing dependencies or building, so it will not rebuild the old source. `pnpm install` is an explicit step; it does not run automatically as part of `pnpm build`. Run it for every update. `GYP_DEFINES` is the Termux setting used by the build script and is needed when native modules such as `msgpackr-extract` are compiled. When the build completes, restart the server with `node server/server.cjs`.
+Each step runs only if the previous one succeeds. If `git pull` fails, the command stops before installing dependencies or building, so it will not rebuild the old source. `pnpm install` is an explicit step; it does not run automatically as part of `pnpm build`. Run it for every update. `GYP_DEFINES` is the Termux setting used by the build script and is needed when native modules such as `msgpackr-extract` are compiled. When the build completes, restart the server with `node server/server.js`.
 
 ### If `git pull` fails
 

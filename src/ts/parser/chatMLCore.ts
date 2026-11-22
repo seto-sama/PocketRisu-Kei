@@ -1,4 +1,4 @@
-import type { OpenAIChat } from '../process/index.svelte'
+import type { OpenAIChat } from '../process/index.svelte.ts'
 
 export function parseChatMLCore(data: string, render: (text: string) => string): OpenAIChat[] | null {
   const starter = '<|im_start|>'

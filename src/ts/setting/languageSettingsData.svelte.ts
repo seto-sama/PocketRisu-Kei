@@ -8,7 +8,7 @@ import type { SettingItem } from './types';
 import { changeLanguage, language } from 'src/lang';
 import { languageEnglish } from 'src/lang/en';
 import { sleep } from '../util';
-import { alertNormal, alertSelect } from '../alert';
+import { alertNormal, alertSelect } from '../alert.svelte';
 import { downloadFile } from '../globalApi.svelte';
 import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types';
 

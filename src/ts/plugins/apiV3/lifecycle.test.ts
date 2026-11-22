@@ -25,8 +25,8 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
         }),
     }
 })
-vi.mock('src/ts/alert', async importOriginal => {
-    const actual = await importOriginal<typeof import('src/ts/alert')>()
+vi.mock('src/ts/alert.svelte', async importOriginal => {
+    const actual = await importOriginal<typeof import('src/ts/alert.svelte')>()
     return { ...actual, alertConfirm: vi.fn(async () => true), alertNormalWait: vi.fn(async () => {}) }
 })
 vi.mock('src/ts/storage/persistentKv', async importOriginal => {
@@ -42,9 +42,10 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
 import { DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type ReplacerFunction } from '../pluginRuntime'
-import { customV3ProviderMetaStore, loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
+import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
+import { v3ProviderModels } from './providerModels.svelte'
 import { forageStorage } from '../../storage/autoStorage'
-import { alertConfirm, alertNormalWait } from 'src/ts/alert'
+import { alertConfirm, alertNormalWait } from 'src/ts/alert.svelte'
 
 beforeEach(() => {
     bridge.apis.length = 0
@@ -245,7 +246,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
     api.addRisuScriptHandler('input', scriptHandler)
     await api.addRisuChatListener('output', chatListener)
     expect(pluginRuntime.providers.has('provider')).toBe(true)
-    expect(customV3ProviderMetaStore.map(model => model.name)).toEqual(['Provider model'])
+    expect(v3ProviderModels.map(model => model.name)).toEqual(['Provider model'])
     expect([...pluginRuntime.editinput][0]('text')).toBe('text!')
     expect(pluginRuntime.chatOutput.has(chatListener)).toBe(true)
 
@@ -282,7 +283,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
     expect(pluginRuntime.providers.size).toBe(0)
     expect(pluginRuntime.editinput.size).toBe(0)
     expect(pluginRuntime.chatOutput.size).toBe(0)
-    expect(customV3ProviderMetaStore).toHaveLength(0)
+    expect(v3ProviderModels).toHaveLength(0)
     expect(bridge.terminate).toHaveBeenCalledOnce()
     expect(DBState.db.plugins[0]).toMatchObject({ version: 2, enabled: true, script: 'old source' })
 })
@@ -299,7 +300,7 @@ it('removes every provider registration owned by a plugin when it reloads', asyn
     await reloadV3Plugin(DBState.db.plugins[0])
 
     expect(pluginRuntime.providers.size).toBe(0)
-    expect(customV3ProviderMetaStore).toHaveLength(0)
+    expect(v3ProviderModels).toHaveLength(0)
     expect(bridge.terminate).toHaveBeenCalledOnce()
 })
 

@@ -1,7 +1,7 @@
-import type { ModelPreset } from '../types'
-import { getPresetModelIdValue } from '../runtime/effectiveConfig'
-import { ModelPresetAdapterError } from './error'
-import { normalizeCloudflareAiModelId } from './cloudflareEndpoint'
+import type { ModelPreset } from '../types.ts'
+import { getPresetModelIdValue } from '../runtime/effectiveConfig.ts'
+import { ModelPresetAdapterError } from './error.ts'
+import { normalizeCloudflareAiModelId } from './cloudflareEndpoint.ts'
 
 /**
  * Resolves the wire model id for an adapter directly from the preset's user

@@ -1,40 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import projectionPkg from './generationProjection.cjs'
-
-const { createProviderResultProjection, openGenerationEventJournal, projectGenerationJournal } = projectionPkg as {
-    openGenerationEventJournal: (
-        job: Record<string, unknown>,
-        options: { journalStore: { openWriter: () => unknown }, onWritten: () => void },
-    ) => {
-        push: (bytes: Buffer) => void
-        ready: () => Promise<void>
-        finish: (partial: boolean) => Promise<{ content: string, journalBytes: number }>
-    }
-    createProviderResultProjection: (
-        job: Record<string, unknown>,
-        content: string,
-    ) => {
-        schemaVersion: number
-        source: string
-        adapterKind: string
-        content: string
-        journalBytes?: number
-    }
-    projectGenerationJournal: (
-        job: Record<string, unknown>,
-        raw: Buffer,
-    ) => Promise<{
-        projection: {
-            schemaVersion: number
-            source: string
-            adapterKind: string
-            content: string
-            journalBytes: number
-            awaitingProviderResult?: boolean
-        }
-        events: Buffer
-    } | undefined>
-}
+import {
+    createProviderResultProjection,
+    openGenerationEventJournal,
+    projectGenerationJournal,
+} from './generationProjection.js'
 
 describe('generation normalized projection', () => {
     const openAi = (stream: boolean, reasoning?: { includeNative: boolean, thinkTagFallback: boolean }) => ({

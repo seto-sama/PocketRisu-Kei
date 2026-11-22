@@ -1,9 +1,9 @@
-import { ModelPresetAdapterError } from '../error'
-import { DEFAULT_SCOPE, type ParsedServiceAccount } from './serviceAccount'
+import { ModelPresetAdapterError } from '../error.ts'
+import { DEFAULT_SCOPE, type ParsedServiceAccount } from './serviceAccount.ts'
 import {
     type AccessTokenResult,
     type ExchangeServiceAccountInput,
-} from './token'
+} from './token.ts'
 
 const REFRESH_SKEW_SECONDS = 60
 

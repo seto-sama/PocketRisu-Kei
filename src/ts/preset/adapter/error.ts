@@ -1,4 +1,4 @@
-import type { AdapterError, AdapterErrorKind } from './types'
+import type { AdapterError, AdapterErrorKind } from './types.ts'
 
 export interface AdapterErrorOptions {
     status?: number

@@ -4,36 +4,16 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { gzipSync } from 'node:zlib'
 import { encode as encodeMessagePack } from 'msgpackr'
-import { openDatabase } from '../sqlite.cjs'
+import { openDatabase } from '../sqlite.js'
+import { createAppDataStore } from '../appDataStore.js'
+import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import pkg from './index.cjs'
-import { encodeBackupEntry as backupEntry, encodeRisuSaveBlocks } from '../../test/compat/helpers/encode'
-
-const {
+import {
     createBackupRestoreService,
     createLegacyRestoreService,
     restoreMissingAssetsFromBackupFile,
-} = pkg as {
-    createBackupRestoreService: (dependencies: Record<string, any>) => {
-        importBackupFromSource: (
-            source: AsyncIterable<Buffer>,
-            options?: { totalBytes?: number },
-        ) => Promise<{ assetsRestored: number; bytesReceived: number; coldStorageFailed: number; pluginStorageColdFailed: number; skippedSaveBlocks: string[] }>
-    }
-    createLegacyRestoreService: (dependencies: Record<string, any>) => any
-    restoreMissingAssetsFromBackupFile: (options: {
-        db: any
-        filePath: string
-        missingBasenames: Set<string>
-    }) => Promise<{
-        referencedMissing: number
-        assetsFound: number
-        assetsUnavailable: number
-        assetsRestored: number
-        restoredBytes: number
-        skippedExisting: number
-    }>
-}
+} from './index.js'
+import { encodeBackupEntry as backupEntry, encodeRisuSaveBlocks } from '../../test/compat/helpers/encode'
 
 const temporaryDirectories = new Set<string>()
 
@@ -466,8 +446,6 @@ describe('createBackupRestoreService', () => {
     })
 
     it('imports RisuAI plugin blocks into canonical storage without reading old server cold data', async () => {
-        const { createAppDataStore } = require('../appDataStore.cjs')
-        const { decodeRisuSave } = require('../utils/risuSave.cjs')
         const largeValue = { text: 'sidecar value' }
         const database = {
             characters: [],
@@ -695,7 +673,6 @@ const accountMarker = backupEntry('encryption.risudat', Buffer.from(JSON.stringi
 
 describe('encrypted account backup restore', () => {
     it.each([true, false])('decrypts before projection validation, marker first: %s', async markerFirst => {
-        const { encodeRisuSave, decodeRisuSave } = require('../utils/risuSave.cjs')
         const plaintext = Buffer.from(await encodeRisuSave({ characters: [], language: 'ko' }))
         const key = 'fixture-account-key'
         const harness = await fullRestoreHarness(async raw => {

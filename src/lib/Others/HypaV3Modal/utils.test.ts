@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
-  const { writable } = require("svelte/store");
-
   return {
     DBState: {
       db: {
@@ -13,7 +11,6 @@ const mocks = vi.hoisted(() => {
         ],
       },
     },
-    selectedCharID: writable(0),
     selIdState: { selId: 0 },
     risuChatParser: vi.fn((data: string) => `cbs:${data}`),
     processScriptFull: vi.fn(async (_char, data: string) => ({
@@ -26,7 +23,6 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("src/ts/stores.svelte", () => ({
   DBState: mocks.DBState,
-  selectedCharID: mocks.selectedCharID,
   selIdState: mocks.selIdState,
 }));
 
@@ -42,7 +38,7 @@ vi.mock("src/ts/process/memory/hypav3", () => ({
   }),
 }));
 
-vi.mock("src/ts/alert", () => ({
+vi.mock("src/ts/alert.svelte", () => ({
   alertConfirm: vi.fn(),
 }));
 

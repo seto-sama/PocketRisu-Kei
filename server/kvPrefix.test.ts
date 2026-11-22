@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'vitest'
 
-const dbPath = fileURLToPath(new URL('./db.cjs', import.meta.url))
+const dbPath = fileURLToPath(new URL('./db.js', import.meta.url))
 
 function runWithKv(source: string) {
     const directory = mkdtempSync(join(tmpdir(), 'kei-kv-prefix-'))

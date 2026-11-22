@@ -1,12 +1,12 @@
 <script lang="ts">
-    import { DBState, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, overlayState, selIdState } from "src/ts/stores.svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from "src/ts/util";
     import { language } from "src/lang";
     import type { PromptItem } from "src/ts/process/prompt";
     import { getToggleTemplate, initializeToggleValues, saveTogglesToChat } from "src/ts/storage/database.svelte";
-    import { alertConfirm, alertTogglePresets, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
     import { PinIcon, SaveIcon, FolderHeartIcon } from "@lucide/svelte";
     import Accordion from '../UI/components/Accordion.svelte'
     import Button from "../UI/components/Button.svelte";
@@ -19,7 +19,7 @@
     import Input from "../UI/components/Input.svelte";
     import Tooltip from "../UI/components/Tooltip.svelte";
 
-    let currentCharacter = $derived(DBState.db.characters[$selectedCharID])
+    let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
     let currentChat = $derived(currentCharacter?.chats?.[getChatPage(currentCharacter)])
     let isPinned = $derived(!DBState.db.disableToggleBinding && !!currentChat?.savedToggleValues)
     let parsedToggles = $derived(parseToggleSyntax(getToggleTemplate(DBState.db, currentCharacter, currentChat)))
@@ -224,7 +224,7 @@
     <Tooltip>
         {#snippet trigger(props)}
             <span {...props}>
-                <Button size="icon" onclick={alertTogglePresets}>
+                <Button size="icon" onclick={() => { overlayState.togglePresetsOpen = true }}>
                     <FolderHeartIcon />
                 </Button>
             </span>

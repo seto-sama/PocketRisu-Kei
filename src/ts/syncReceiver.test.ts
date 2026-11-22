@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../shared/guardedDelta.mjs'
+import { discardPendingChatSaves, fetchChatFromServer, saveChatToServer } from './storage/chatStorage'
+import { discardAllChatWorkingCopies } from './storage/chatWorkingCopy'
+import { startSyncReceiver } from './syncReceiver.svelte'
 
 const state = vi.hoisted(() => ({
     chat: undefined as any,
@@ -27,16 +30,12 @@ vi.mock('./sync/databaseSync', () => ({
     reconcileServerDatabase: state.reconcileServerDatabase,
     syncChatKey: (characterId: string, chatId: string) => `${characterId}\u0000${chatId}`,
 }))
-vi.mock('./bookmarks/bookmarkService', () => ({ refreshBookmarkCatalog: vi.fn() }))
+vi.mock('./bookmarks/bookmarkService.svelte', () => ({ refreshBookmarkCatalog: vi.fn() }))
 vi.mock('./process/revenant/jobStatus', () => ({ finishRevenantWorkflowRequestStatuses: vi.fn() }))
 vi.mock('./process/revenant/workflow', () => ({
     emitRevenantWorkflowSyncReady: vi.fn(),
     emitRevenantWorkflowUpdate: vi.fn(),
 }))
-
-const { discardPendingChatSaves, fetchChatFromServer, saveChatToServer } = await import('./storage/chatStorage')
-const { discardAllChatWorkingCopies } = await import('./storage/chatWorkingCopy')
-const { startSyncReceiver } = await import('./syncReceiver.svelte')
 
 class MockWebSocket {
     onmessage: ((event: MessageEvent) => void) | null = null

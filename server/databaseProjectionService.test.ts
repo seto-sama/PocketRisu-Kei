@@ -1,19 +1,15 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import appDataStorePkg from './appDataStore.cjs'
-import projectionServicePkg from './databaseProjectionService.cjs'
-import { createDelta } from '../shared/guardedDelta.mjs'
-import privacyGuardFilterPkg from './privacyGuardFilter.cjs'
-
-const { createAppDataStore } = appDataStorePkg as any
-const {
+import { createAppDataStore } from './appDataStore.js'
+import {
     DatabaseProjectionConflictError,
     DatabaseProjectionValidationError,
     createDatabaseProjectionService,
-} = projectionServicePkg as any
-const { filterHiddenFolders, guardHiddenDelta } = privacyGuardFilterPkg as any
+} from './databaseProjectionService.js'
+import { createDelta } from '../shared/guardedDelta.mjs'
+import { filterHiddenFolders, guardHiddenDelta } from './privacyGuardFilter.js'
 
 const openDatabases: DatabaseSync[] = []
 

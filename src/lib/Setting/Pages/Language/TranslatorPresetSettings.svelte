@@ -6,7 +6,7 @@
     import SettingRenderer from "../../SettingRenderer.svelte";
     import type { SettingItem } from "src/ts/setting/types";
     import InlineEditableName from "../../../UI/components/InlineEditableName.svelte";
-    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { exportPresetFile } from "src/ts/preset/export";
     import { DBState } from "src/ts/stores.svelte";
     import {

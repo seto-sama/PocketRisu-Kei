@@ -49,8 +49,11 @@ export class OutputRepetitionDetector {
     private snapshot = ''
     private pending = ''
     private units: string[] = []
+    private readonly repeatLimit: number
 
-    constructor(private readonly repeatLimit: number) {}
+    constructor(repeatLimit: number) {
+        this.repeatLimit = repeatLimit
+    }
 
     update(snapshot: string): RepetitionMatch | null {
         if (!snapshot.startsWith(this.snapshot)) {

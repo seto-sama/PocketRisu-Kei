@@ -1,7 +1,7 @@
 /**
  * Prompt Preset Settings Data
  *
- * Data-driven definition for the new PromptPreset menu (SettingsMenuIndex 17).
+ * Data-driven definition for the new PromptPreset menu (settingsMenu.index 17).
  * Three tabs: general (basic info + parameters) / prompt / advanced settings.
  *
  * Values are stored in the active prompt preset through the database's existing

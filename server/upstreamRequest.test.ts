@@ -1,11 +1,10 @@
 import { describe, expect, test, vi } from 'vitest'
-
-const {
+import {
     executeEchoProviderRequest,
     executeUpstreamRequest,
     filterUpstreamResponseHeaders,
     filterUpstreamRequestHeaders,
-} = require('./upstreamRequest.cjs')
+} from './upstreamRequest.js'
 
 async function readRemainingText(reader: ReadableStreamDefaultReader<Uint8Array>) {
     const decoder = new TextDecoder()

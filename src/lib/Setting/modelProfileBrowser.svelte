@@ -7,8 +7,8 @@
     import Button from "../UI/components/Button.svelte";
     import SettingLayout from "./Wrappers/SettingLayout.svelte";
     import { language } from "src/lang";
-    import { DBState, modelProfileReplaceTarget, openModelPresetEditId } from "src/ts/stores.svelte";
-    import { alertConfirm, alertError, notifySuccess } from "src/ts/alert";
+    import { DBState, overlayState } from "src/ts/stores.svelte";
+    import { alertConfirm, alertError, notifySuccess } from "src/ts/alert.svelte";
     import {
         getOfficialRegistryId,
         getOfficialRegistry,
@@ -28,7 +28,7 @@
     import { appendPresetItem } from "src/ts/preset/collection";
     import { createEntityId } from "src/ts/id";
     import type { BaseProviderDefinition, ModelProfile, RegistryCache, RegistryProfileStatus } from "src/ts/preset/types";
-    import { customV3ProviderMetaStore } from "src/ts/plugins/apiV3/v3.svelte";
+    import { v3ProviderModels } from "src/ts/plugins/apiV3/providerModels.svelte";
     import {
         buildPluginRegistry,
         listPluginModels,
@@ -84,7 +84,7 @@
 
     // API 3.0 registrations become self-contained preset snapshots.
     const pluginRegistry = $derived(buildPluginRegistry(
-        listPluginModels(customV3ProviderMetaStore),
+        listPluginModels(v3ProviderModels),
         language.pluginModelProfileDescription,
     ));
 
@@ -169,7 +169,7 @@
             id: createEntityId(),
             apiKeyRef: getDefaultApiKeyRef(profile.providerBaseId),
             abilityDefaults: entry.transientPlugin
-                ? pluginPresetAbilityDefaults(profile.modelId, customV3ProviderMetaStore)
+                ? pluginPresetAbilityDefaults(profile.modelId, v3ProviderModels)
                 : undefined,
         });
         if (!preset) {
@@ -178,7 +178,7 @@
         }
         DBState.db.modelPresets = appendPresetItem(DBState.db.modelPresets, preset).items;
         notifySuccess(language.modelPresetCreated);
-        openModelPresetEditId.set(preset.id);
+        overlayState.modelPresetEditId = preset.id;
         close();
     }
 
@@ -194,7 +194,7 @@
             transient: entry.transientPlugin,
         }, {
             abilityDefaults: entry.transientPlugin
-                ? pluginPresetAbilityDefaults(profile.modelId, customV3ProviderMetaStore)
+                ? pluginPresetAbilityDefaults(profile.modelId, v3ProviderModels)
                 : undefined,
         });
         if (!result) {
@@ -215,10 +215,10 @@
     }
 
     async function selectProfile(entry: Entry) {
-        const target = $modelProfileReplaceTarget;
+        const target = overlayState.modelProfileReplaceTarget;
         if (target) {
             if (await replacePresetProfile(target, entry)) {
-                modelProfileReplaceTarget.set(null);
+                overlayState.modelProfileReplaceTarget = null;
                 close();
             }
         } else {

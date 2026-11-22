@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Vips from 'wasm-vips'
-import inlays from './inlay.cjs'
+import { createInlayService } from './inlay.js'
 
 let directory: string
 afterEach(async () => { if (directory) await rm(directory, { recursive: true, force: true }) })
@@ -20,7 +20,7 @@ test('shares thumbnail builds, retries failures, and cleans up a build completed
             await resume.promise
             return Vips()
         })
-    const service = inlays.createInlayService({
+    const service = createInlayService({
         inlayDir: directory, getVips, getMimeFromExt: () => 'image/png',
         kvGet: () => null, kvDel: () => {}, kvList: () => [], logger: { warn: vi.fn() },
     })
@@ -61,7 +61,7 @@ test('removes unsupported legacy inlays and hides unsupported file-backed assets
         ['inlay_info/legacy-signature', Buffer.from(JSON.stringify({ type: 'signature', ext: 'json' }))],
         ['inlay_thumb/legacy-signature', Buffer.from('thumbnail')],
     ])
-    const service = inlays.createInlayService({
+    const service = createInlayService({
         inlayDir: directory,
         getVips: async () => Vips(),
         getMimeFromExt: ext => ext === 'png' ? 'image/png' : 'application/json',

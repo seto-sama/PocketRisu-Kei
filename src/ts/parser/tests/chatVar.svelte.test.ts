@@ -1,7 +1,6 @@
 import fc from 'fast-check'
-import { writable } from 'svelte/store'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { DBState, selectedCharID } from '../../stores.svelte'
+import { DBState, selectCharacter } from '../../stores.svelte'
 import { getChatVar, getGlobalChatVar, setChatVar } from '../chatVar.svelte'
 import { risuChatParser } from '../parser.svelte'
 import { resetChatVariables } from './cbs/lib'
@@ -24,6 +23,7 @@ vi.mock(import('../../globalApi.svelte'), () => ({
 }))
 
 vi.mock(import('../../stores.svelte'), () => {
+  const selIdState = { selId: 0 }
   return {
     DBState: {
       db: {
@@ -41,11 +41,9 @@ vi.mock(import('../../stores.svelte'), () => {
         templateDefaultVariables: '',
       },
     },
-    selIdState: {
-      selId: 0,
-    },
-    selectedCharID: writable(0),
-  } as typeof import('../../stores.svelte')
+    selIdState,
+    selectCharacter: (id: number) => { selIdState.selId = id },
+  } as unknown as typeof import('../../stores.svelte')
 })
 
 //#endregion
@@ -59,7 +57,7 @@ const anyValidDefaultVarValue = fc
 beforeEach(() => {
   vi.resetAllMocks()
   resetChatVariables()
-  selectedCharID.set(0)
+  selectCharacter(0)
 })
 
 test('can get a character default variable', () => {
@@ -92,7 +90,7 @@ test('can set a chat variable over its default value', () => {
 })
 
 test('returns an empty string without a selected character', () => {
-  selectedCharID.set(-1)
+  selectCharacter(-1)
   expect(getChatVar('missing')).toBe('')
 })
 

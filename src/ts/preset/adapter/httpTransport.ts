@@ -4,10 +4,10 @@ import {
     normalizeFetchError,
     normalizeHttpStatus,
     parseRetryAfterMs,
-} from './error'
-import { readDecodedChatResponse } from './decodedEvents'
-import type { AdapterChatResponse, AdapterPreparedRequest, AdapterResponseDecoder } from './types'
-import type { LLMRequestInit } from '../../network/transportTypes'
+} from './error.ts'
+import { readDecodedChatResponse } from './decodedEvents.ts'
+import type { AdapterChatResponse, AdapterPreparedRequest, AdapterResponseDecoder } from './types.ts'
+import type { LLMRequestInit } from '../../network/transportTypes.ts'
 
 export interface AdapterHttpTransportOptions {
     fetchImpl?: typeof fetch

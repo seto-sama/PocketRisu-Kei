@@ -1,11 +1,11 @@
 import {
     encodeBinaryMessage, decodeBinaryMessage,
     BINARY_MESSAGE_PREFIX_BYTES, MAX_BINARY_METADATA_BYTES,
-} from '../../../network/binaryMessage'
-import type { RevenantGenerationTerminal } from '../types'
+} from '../../../network/binaryMessage.ts'
+import type { RevenantGenerationTerminal } from '../types.ts'
 export {
     BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage, decodeBinaryMessage,
-} from '../../../network/binaryMessage'
+} from '../../../network/binaryMessage.ts'
 
 export const MAX_GENERATION_BODY_BYTES = 6 * 1024 * 1024
 export const MAX_GENERATION_REQUEST_BYTES = BINARY_MESSAGE_PREFIX_BYTES

@@ -1,23 +1,23 @@
-import type { ModelPreset } from '../types'
+import type { ModelPreset } from '../types.ts'
 import {
     hasCustomFlag,
     hasCustomModelIdToken,
     hasPresetFlag,
     isCustomPreset,
-} from './customPreset'
-import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags'
+} from './customPreset.ts'
+import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags.ts'
 import {
     ModelPresetAdapterError,
     normalizeFetchError,
-} from './error'
+} from './error.ts'
 import {
     openPreparedChatStream,
     parseResponseJson,
     sendPreparedChatRequest,
-} from './httpTransport'
-import { readDecodedChatStream } from './decodedEvents'
-import { prepareAdapterRequest } from './resolveCredential'
-import { parseSseStream } from './sse'
+} from './httpTransport.ts'
+import { readDecodedChatStream } from './decodedEvents.ts'
+import { prepareAdapterRequest } from './resolveCredential.ts'
+import { parseSseStream } from './sse.ts'
 import type {
     AdapterChatMessage,
     AdapterChatOptions,
@@ -31,13 +31,13 @@ import type {
     AdapterToolCall,
     AdapterToolDef,
     AdapterUsage,
-} from './types'
-import { resolveWireModelId } from './wireInvariants'
-import { applyOpenAiApiModeEndpoint, resolveModelPresetAdapterKind } from './openaiApiMode'
+} from './types.ts'
+import { resolveWireModelId } from './wireInvariants.ts'
+import { applyOpenAiApiModeEndpoint, resolveModelPresetAdapterKind } from './openaiApiMode.ts'
 import {
     applyBedrockAuthentication,
     resolveBedrockRegion,
-} from './amazonBedrock'
+} from './amazonBedrock.ts'
 
 interface WireToolCall {
     id: string

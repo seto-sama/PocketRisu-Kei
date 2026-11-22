@@ -1,4 +1,4 @@
-import type { AdapterStreamEvent } from './types'
+import type { AdapterStreamEvent } from './types.ts'
 
 export async function* parseSseStream(
     input: ReadableStream<Uint8Array>,

@@ -1,6 +1,5 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { get } from 'svelte/store'
-import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { DBState, selIdState } from 'src/ts/stores.svelte'
 import { getCharacterByIndex, normalizeChat, type Chat } from 'src/ts/storage/database.svelte'
 import { fetchChatFromServer, saveChatToServer } from 'src/ts/storage/chatStorage'
 import { markChatWorkingCopyDirty } from 'src/ts/storage/chatWorkingCopy'
@@ -32,7 +31,7 @@ export async function setChatToIndex(characterIndex: number, chatIndex: number, 
     const saved = normalizeChat({ ...chat, id: slot.id })
     markChatWorkingCopyDirty(character.chaId, saved.id)
     character.chats[chatIndex] = saved
-    const isOpen = characterIndex === get(selectedCharID) && getChatPage(character) === chatIndex
+    const isOpen = characterIndex === selIdState.selId && getChatPage(character) === chatIndex
     if (!isOpen) {
         const characterId = character.chaId
         const chatId = saved.id

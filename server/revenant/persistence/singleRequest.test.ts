@@ -10,8 +10,8 @@ it('persists provider bytes as a BLOB and preserves them through queue claim', (
         const result = JSON.parse(execFileSync(process.execPath, ['-e', `
             const path = require('path');
             const base = process.argv[1];
-            const repository = require(path.join(base, 'generationDb.cjs'));
-            const { db } = require(path.join(base, 'persistence/connection.cjs'));
+            const repository = require(path.join(base, 'generationDb.js'));
+            const { db } = require(path.join(base, 'persistence/connection.js'));
             const body = Buffer.from([0, 255, 128, 0xea, 0xb0]);
             repository.createSingleGenerationJob({
                 jobId: 'binary', jobType: 'otherAx', dispatchGroup: 'group',
@@ -51,7 +51,7 @@ it('owns standalone requests in independent one-step workflows and retains consu
             const test = db.createSingleGenerationJob({ jobId: 'preset-test', jobType: 'otherAx' });
             db.finishGenerationJob(test.jobId, 'generated', 'done');
             process.stdout.write(JSON.stringify(out));
-        `, resolve('server/revenant/generationDb.cjs')], { cwd: directory, encoding: 'utf8' }))
+        `, resolve('server/revenant/generationDb.js')], { cwd: directory, encoding: 'utf8' }))
         expect(result.map(item => item.workflow.status)).toEqual(['completed', 'failed', 'cancelled'])
         for (const item of result) {
             expect(item.workflow.steps).toHaveLength(1)

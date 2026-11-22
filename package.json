@@ -17,8 +17,8 @@
   },
   "type": "module",
   "scripts": {
-    "debug": "node server/debug.cjs",
-    "dev": "node server/server.cjs --dev",
+    "debug": "node server/debug.js",
+    "dev": "node server/server.js --dev",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
@@ -26,7 +26,7 @@
     "test": "vitest run",
     "test:compat": "vitest run --config vitest.config.compat.ts",
     "test:server": "vitest run --config vitest.config.server.ts",
-    "runserver": "node server/server.cjs"
+    "runserver": "node server/server.js"
   },
   "dependencies": {
     "@adobe/css-tools": "4.5.0",

@@ -1,12 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
-import { openDatabase } from '../../sqlite.cjs'
+import { openDatabase } from '../../sqlite.js'
 
-const persistenceDirectory = dirname(fileURLToPath(import.meta.url))
+const persistenceDirectory = import.meta.dirname
 
 it('backfills response decoders for journals written before requests carried them', () => {
     const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-revenant-migration-'))
@@ -32,7 +31,7 @@ it('backfills response decoders for journals written before requests carried the
         legacy.close()
 
         const rows = JSON.parse(execFileSync(process.execPath, ['-e', `
-            const { db } = require(require('node:path').join(process.argv[1], 'connection.cjs'));
+            const { db } = require(require('node:path').join(process.argv[1], 'connection.js'));
             const columns = db.prepare('PRAGMA table_info(generation_jobs)').all().map(column => column.name);
             const rows = db.prepare('SELECT job_id, response_decoder FROM generation_jobs ORDER BY job_id').all();
             db.close();

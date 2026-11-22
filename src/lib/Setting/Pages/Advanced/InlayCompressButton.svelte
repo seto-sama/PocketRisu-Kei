@@ -1,7 +1,7 @@
 <script lang="ts">
     import { language } from "src/lang";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
-    import { alertConfirm, alertNormal } from "src/ts/alert";
+    import { alertConfirm, alertNormal } from "src/ts/alert.svelte";
     import { getSyncClientId } from "src/ts/storage/nodeStorage";
     import { DBState } from "src/ts/stores.svelte";
 

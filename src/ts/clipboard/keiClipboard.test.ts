@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../storage/autoStorage', () => ({ forageStorage: { realStorage: mocks } }))
 vi.mock('../stores.svelte', () => ({ DBState: { db: { keiClipboard: true, hotkeys: [] } } }))
-vi.mock('../alert', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }))
+vi.mock('../alert.svelte', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }))
 vi.mock('src/lang', () => ({ language: {} }))
 
 type Service = typeof import('./keiClipboard.svelte')

@@ -2,22 +2,21 @@
     import { getChatBoundPersona } from "src/ts/chatBindingState";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DBState, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, selIdState, overlayState } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import { PinIcon, PinOffIcon } from "@lucide/svelte";
-    import { openPersonaList, personaSelectCallback } from "src/ts/stores.svelte";
     import Button from "../UI/components/Button.svelte";
     import { bindPersonaToCurrentChat } from "src/ts/chatBindings";
 
-    let currentChat = $derived(DBState.db.characters[$selectedCharID]?.chats?.[getChatPage(DBState.db.characters[$selectedCharID])])
+    let currentChat = $derived(DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])])
 
     let boundPersona = $derived(getChatBoundPersona(DBState.db, currentChat))
     let displayPersona = $derived(boundPersona ?? DBState.db.personas[DBState.db.selectedPersona])
     let isPersonaBound = $derived(!!boundPersona)
 
     function handlePersonaBindClick() {
-        personaSelectCallback.set(bindPersonaToCurrentChat)
-        openPersonaList.set(true)
+        overlayState.personaSelectCallback = bindPersonaToCurrentChat
+        overlayState.personaListOpen = true
     }
 </script>
 

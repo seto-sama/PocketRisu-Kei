@@ -1,7 +1,7 @@
-import { calculateExpression } from './calculate'
-import { setMessageContent } from '../storage/messageContent'
-import type { Message } from '../storage/database.svelte'
-import { applyScriptMessageDeletion } from './scriptMessageDeletion'
+import { calculateExpression } from './calculate.ts'
+import { setMessageContent } from '../storage/messageContent.ts'
+import type { Message } from '../storage/database.svelte.ts'
+import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type TriggerV2Effect = Record<string, unknown> & { type?: string, indent?: number }
 

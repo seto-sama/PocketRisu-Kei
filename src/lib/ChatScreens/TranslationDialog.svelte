@@ -10,7 +10,7 @@
     import Help from 'src/lib/Others/Help.svelte'
     import ModelPresetList from 'src/lib/UI/ModelPresetList.svelte'
     import TranslatorPresetList from 'src/lib/UI/TranslatorPresetList.svelte'
-    import { notifyError } from 'src/ts/alert'
+    import { notifyError } from 'src/ts/alert.svelte'
     import { DBState } from 'src/ts/stores.svelte'
     import { runPromptTranslator } from 'src/ts/translator/translator'
     import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'

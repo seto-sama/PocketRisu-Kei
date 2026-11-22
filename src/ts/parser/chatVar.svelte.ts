@@ -1,11 +1,10 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { get } from 'svelte/store'
-import { DBState, selectedCharID } from '../stores.svelte'
+import { DBState, selIdState } from '../stores.svelte'
 import { parseKeyValue } from '../util'
 import type { Chat } from '../storage/database.svelte'
 
 export function getChatVar(key:string): string {
-    const selectedChar = get(selectedCharID)
+    const selectedChar = selIdState.selId
     const char = DBState.db.characters[selectedChar]
     if(!char){
         return ''
@@ -30,7 +29,7 @@ export function getChatVarOf(chat: Chat, key: string, defaults = ''): string {
 }
 
 export function setChatVar(key:string, value:string): void {
-    const selectedChar = get(selectedCharID)
+    const selectedChar = selIdState.selId
     const char = DBState.db.characters[selectedChar]
     const chat = char.chats[getChatPage(char)]
     setChatVarOf(chat, key, value)

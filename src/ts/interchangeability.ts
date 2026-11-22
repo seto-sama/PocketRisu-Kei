@@ -1,7 +1,7 @@
 import { createEntityId } from './id';
 import type { RisuModule} from './process/modules.ts'
 import type { character } from './storage/database.svelte.js';
-import { createBlankChar } from "src/ts/characters";
+import { createBlankChar } from "src/ts/blankCharacter";
 
 export function convertModuleToCharacter(m: RisuModule): character {
     const char = createBlankChar()

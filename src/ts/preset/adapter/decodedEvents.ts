@@ -1,11 +1,11 @@
-import { ModelPresetAdapterError, normalizeFetchError } from './error'
+import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
 import type {
     AdapterChatResponse,
     AdapterChatStreamDelta,
     AdapterError,
     AdapterReasoningPart,
     AdapterUsage,
-} from './types'
+} from './types.ts'
 
 /**
  * A provider response after the server ran the adapter's decoder. `error`

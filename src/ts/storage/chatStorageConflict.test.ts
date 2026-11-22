@@ -5,6 +5,13 @@ import { get } from 'svelte/store'
 import { ConflictError } from './storageRequest'
 import { saveConflictDialog, SaveConflictCancelledError } from './saveConflict'
 import { applyDelta, valuesEqual, DeltaConflictError } from '../../../shared/guardedDelta.mjs'
+import { discardPendingChatSaves, fetchChatFromServer, getFetchedChatState, saveChatToServer } from './chatStorage'
+import {
+    discardAllChatWorkingCopies,
+    discardAllChatGenerationProjections,
+    isChatWorkingCopyDirty,
+    markChatWorkingCopyDirty,
+} from './chatWorkingCopy'
 
 const backend = vi.hoisted(() => ({
     chat: undefined as Chat | undefined,
@@ -19,14 +26,6 @@ const backend = vi.hoisted(() => ({
 }))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: backend.realStorage } }))
 vi.mock('./database.svelte', () => ({ isChatStub: () => false }))
-
-const { discardPendingChatSaves, fetchChatFromServer, getFetchedChatState, saveChatToServer } = await import('./chatStorage')
-const {
-    discardAllChatWorkingCopies,
-    discardAllChatGenerationProjections,
-    isChatWorkingCopyDirty,
-    markChatWorkingCopyDirty,
-} = await import('./chatWorkingCopy')
 
 function deferred() {
     let resolve!: () => void

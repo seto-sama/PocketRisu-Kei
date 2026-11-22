@@ -18,7 +18,7 @@
         listFilterableProviderGroups,
         resolveProviderFilterHiddenIds,
     } from "src/ts/preset/registry";
-    import { alertConfirm } from "src/ts/alert";
+    import { alertConfirm } from "src/ts/alert.svelte";
     import Button from "../../../UI/components/Button.svelte";
     import ActionBar from "../../../UI/components/ActionBar.svelte";
     import IconButton from "../../../UI/components/IconButton.svelte";

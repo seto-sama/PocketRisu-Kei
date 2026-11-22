@@ -18,12 +18,7 @@ vi.mock('src/ts/storage/database.svelte', () => ({
 }))
 
 vi.mock('src/ts/stores.svelte', () => ({
-    selectedCharID: {
-        subscribe(run: (value: number) => void) {
-            run(0)
-            return () => {}
-        },
-    },
+    selIdState: { selId: 0 },
 }))
 
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: state.downloadFile }))

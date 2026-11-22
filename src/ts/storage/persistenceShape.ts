@@ -1,4 +1,4 @@
-import persistenceShape from '../../../shared/persistenceShape.json'
+import persistenceShape from '../../../shared/persistenceShape.json' with { type: 'json' }
 
 /** One ownership manifest is consumed by both browser and Node persistence. */
 const nonPersistentCharacterFields = new Set(persistenceShape.legacyCharacterFields)

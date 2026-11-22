@@ -2,7 +2,7 @@
     import { language } from 'src/lang';
     import { DBState } from 'src/ts/stores.svelte';
     import type { FolderDisplayMode, folder as CharacterFolder } from 'src/ts/storage/database.svelte';
-    import { alertConfirm, alertError } from 'src/ts/alert';
+    import { alertConfirm, alertError } from 'src/ts/alert.svelte';
     import { requestImmediateSave } from 'src/ts/globalApi.svelte';
     import Dialog from '../UI/components/Dialog.svelte';
     import Input from '../UI/components/Input.svelte';

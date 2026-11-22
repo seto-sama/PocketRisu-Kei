@@ -1,5 +1,4 @@
 import fc from 'fast-check'
-import { writable } from 'svelte/store'
 import { expect, test, vi } from 'vitest'
 import { risuChatParser } from '../../parser.svelte'
 import { cbs, trimVarPrefix, validCBSArgProp } from './lib'
@@ -55,7 +54,6 @@ vi.mock(import('../../../stores.svelte'), () => {
     selIdState: {
       selId: 0,
     },
-    selectedCharID: writable(0),
   } as typeof import('../../../stores.svelte')
 })
 

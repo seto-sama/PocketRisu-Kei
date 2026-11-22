@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 describe('generation workflow step executions', () => {
     it('groups multiple provider jobs under one attempt and preserves later attempts', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-step-execution-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
@@ -87,7 +87,7 @@ describe('generation workflow step executions', () => {
 
     it.each(['plugin', 'http'])('carries a pending provider result across %s rounds in one step execution', providerBackend => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-projection-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             const providerBackend = process.argv[2];

@@ -4,7 +4,7 @@
     import { getCharImage } from "src/ts/characters";
     import { requestImmediateSave } from "src/ts/globalApi.svelte";
     import { changeUserPersona, createUserPersona, deleteUserPersona, exportUserPersona, importUserPersona, moveUserPersona, saveUserPersona } from "src/ts/persona";
-    import { DBState, settingsOpen } from "src/ts/stores.svelte";
+    import { DBState, uiState } from "src/ts/stores.svelte";
     import { getCurrentChat } from "src/ts/storage/database.svelte";
     import { openSettings, SettingsRoute } from "src/ts/routing";
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
@@ -108,7 +108,7 @@
         );
         void requestImmediateSave();
     }}
-    configure={!$settingsOpen ? () => {
+    configure={!uiState.settingsOpen ? () => {
         close();
         openSettings(SettingsRoute.Persona);
     } : undefined}

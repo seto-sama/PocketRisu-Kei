@@ -9,8 +9,8 @@
   import Select from '../../UI/components/Select.svelte'
 
   import { language } from 'src/lang'
-  import { InlayGallerySubmenuIndex } from 'src/ts/stores.svelte'
-  import { alertConfirm, notifyError } from 'src/ts/alert'
+  import { settingsMenu } from 'src/ts/stores.svelte'
+  import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
   import {
     getCharacterChatIndex,
     getInlayAssetUrl,
@@ -83,7 +83,7 @@
   const characterMap = $derived(new Map(characterIndex.map((char) => [char.chaId, char])))
   const allChatIds = $derived(new Set(characterIndex.flatMap((char) => char.chats.map((chat) => chat.id))))
   const availableChats = $derived(characterFilter ? (characterMap.get(characterFilter)?.chats ?? []) : [])
-  const tabItems = $derived(allItems.filter((item) => $InlayGallerySubmenuIndex === 0
+  const tabItems = $derived(allItems.filter((item) => settingsMenu.inlayGallery === 0
     ? item.type === 'image'
     : item.type === 'video' || item.type === 'audio'))
 
@@ -310,7 +310,7 @@
 
   // --- Effects ---
   $effect(() => {
-    $InlayGallerySubmenuIndex
+    settingsMenu.inlayGallery
     selection.clear()
     closeViewer()
   })
@@ -322,7 +322,7 @@
   })
 
   $effect(() => {
-    $InlayGallerySubmenuIndex
+    settingsMenu.inlayGallery
     allItems.length
     sortKey
     characterFilter
@@ -359,18 +359,18 @@
   loadAssets()
 </script>
 
-<div class="min-h-0 flex flex-col {$InlayGallerySubmenuIndex !== 2 ? 'h-full overflow-hidden' : ''}">
+<div class="min-h-0 flex flex-col {settingsMenu.inlayGallery !== 2 ? 'h-full overflow-hidden' : ''}">
   <div class="shrink-0">
     <SettingPage title={language.inlayGallery.inlayImageGallery}>
       <SettingTabs tabs={[
         { label: language.inlayGallery.inlayImageList, value: 0 },
         { label: language.inlayGallery.inlayMediaList, value: 1 },
         { label: language.settings, value: 2 },
-      ]} bind:selected={$InlayGallerySubmenuIndex} />
+      ]} bind:selected={settingsMenu.inlayGallery} />
     </SettingPage>
   </div>
 
-  {#if $InlayGallerySubmenuIndex === 2}
+  {#if settingsMenu.inlayGallery === 2}
     <SettingRenderer items={inlayImageSettingsItems} layout="row" />
   {:else}
     <header class="shrink-0 flex flex-col gap-3 bg-lightbg pb-4">
@@ -449,7 +449,7 @@
       {:else if filteredItems.length === 0}
           <EmptyState
             title={activeFilterCount > 0 ? undefined : language.inlayGallery.inlayEmpty}
-            description={activeFilterCount > 0 ? undefined : $InlayGallerySubmenuIndex === 0
+            description={activeFilterCount > 0 ? undefined : settingsMenu.inlayGallery === 0
               ? language.inlayGallery.inlayImageGalleryEmptyDesc
               : language.inlayGallery.inlayMediaGalleryEmptyDesc}
             layout="section" density="spacious" className="min-h-full"

@@ -1,10 +1,10 @@
-import { beginGeminiCacheTurn, type GeminiCacheTurn } from '../cache/geminiCacheWiring'
-import type { ModelPreset } from '../types'
-import { ModelPresetAdapterError, normalizeFetchError } from './error'
-import { prepareAdapterRequest } from './resolveCredential'
-import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents'
-import { parseResponseJson, preparedRequestFetch, sendPreparedRequest } from './httpTransport'
-import { parseSseStream } from './sse'
+import { beginGeminiCacheTurn, type GeminiCacheTurn } from '../cache/geminiCacheWiring.ts'
+import type { ModelPreset } from '../types.ts'
+import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
+import { prepareAdapterRequest } from './resolveCredential.ts'
+import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents.ts'
+import { parseResponseJson, preparedRequestFetch, sendPreparedRequest } from './httpTransport.ts'
+import { parseSseStream } from './sse.ts'
 import type {
     AdapterChatMessage,
     AdapterChatOptions,
@@ -17,9 +17,9 @@ import type {
     AdapterToolCall,
     AdapterToolDef,
     AdapterUsage,
-} from './types'
-import { resolveWireModelId } from './wireInvariants'
-import { restoreGeminiParts } from './thoughtSignatures'
+} from './types.ts'
+import { resolveWireModelId } from './wireInvariants.ts'
+import { restoreGeminiParts } from './thoughtSignatures.ts'
 import {
     hasCustomFlag,
     hasFixedImageOutput,
@@ -28,7 +28,7 @@ import {
     isCustomPreset,
     resolveCustomGeminiEndpoint,
     resolveCustomReasoningEffort,
-} from './customPreset'
+} from './customPreset.ts'
 
 export interface GeminiPart {
     text?: string

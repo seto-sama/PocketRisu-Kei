@@ -1,16 +1,11 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Packr, Unpackr } from 'msgpackr'
-import appDataStorePkg from './appDataStore.cjs'
-import chatStorePkg from './chatStore.cjs'
+import { AppDataConflictError, createAppDataStore } from './appDataStore.js'
+import { computeChatEtag } from './chatStore.js'
 
-const {
-    AppDataConflictError,
-    createAppDataStore,
-} = appDataStorePkg as any
-const { computeChatEtag } = chatStorePkg as any
 
 const openDatabases: DatabaseSync[] = []
 

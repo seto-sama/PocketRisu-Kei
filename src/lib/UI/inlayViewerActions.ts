@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import { notifyError, notifySuccess } from 'src/ts/alert'
+import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
 import { forageStorage } from 'src/ts/storage/autoStorage'
 import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
 import {

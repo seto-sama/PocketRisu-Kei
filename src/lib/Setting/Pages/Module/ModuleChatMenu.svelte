@@ -9,7 +9,7 @@
     import Switch from "../../../UI/components/Switch.svelte";
     import { requestImmediateSave } from "src/ts/globalApi.svelte";
     import { AddonSettingsTab, openAddonSettings } from "src/ts/routing";
-    import { DBState, invalidateDisplay, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, invalidateDisplay, selIdState } from "src/ts/stores.svelte";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
     import { movePresetItem } from "src/ts/preset/collection";
 
@@ -43,7 +43,7 @@
     const moduleTags = $derived(DBState.db.moduleTags ?? []);
 
     function currentCharacter() {
-        return DBState.db.characters[$selectedCharID];
+        return DBState.db.characters[selIdState.selId];
     }
 
     function currentChat() {

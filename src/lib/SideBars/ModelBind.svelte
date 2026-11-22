@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { DBState, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, selIdState } from "src/ts/stores.svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { language } from "src/lang";
@@ -10,7 +10,7 @@
     import { emptyModelBinding } from "src/ts/preset/types";
 
     let currentChat = $derived(
-        DBState.db.characters[$selectedCharID]?.chats?.[getChatPage(DBState.db.characters[$selectedCharID])]
+        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
     );
 
     let auxExpanded = $state(false);

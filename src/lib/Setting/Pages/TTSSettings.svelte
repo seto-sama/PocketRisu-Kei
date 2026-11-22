@@ -4,7 +4,7 @@
     import { DBState } from "src/ts/stores.svelte";
     import { getApiKey, listApiKeys } from "src/ts/preset/apiKeyPool";
     import { getElevenTTSVoices, getVOICEVOXVoices, getWebSpeechTTSVoices } from "src/ts/process/tts";
-    import { alertConfirm, notifyError, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import {
         appendTTSPreset, createTTSPreset, duplicateTTSPreset, moveTTSPreset, removeTTSPreset,
     } from "src/ts/tts/presets";

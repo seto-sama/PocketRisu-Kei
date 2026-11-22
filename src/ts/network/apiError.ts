@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import apiErrorCodes from '../../../shared/apiErrorCodes.json'
+import apiErrorCodes from '../../../shared/apiErrorCodes.json' with { type: 'json' }
 
 export { apiErrorCodes }
 
@@ -12,16 +12,25 @@ export interface ApiErrorPayload {
 }
 
 export class ApiRequestError extends Error {
+    readonly status: number
+    readonly serverMessage: string
+    readonly code?: string
+    readonly details?: Record<string, unknown>
+
     constructor(
-        readonly status: number,
-        readonly serverMessage: string,
-        readonly code?: string,
-        readonly details?: Record<string, unknown>,
+        status: number,
+        serverMessage: string,
+        code?: string,
+        details?: Record<string, unknown>,
         fallback = '',
         prefix = `HTTP ${status}`,
     ) {
         const detail = localizedApiErrorMessage({ code, message: serverMessage, status, fallback })
         super(`${prefix}${prefix && detail ? ': ' : ''}${detail}`)
+        this.status = status
+        this.serverMessage = serverMessage
+        this.code = code
+        this.details = details
         this.name = 'ApiRequestError'
     }
 }

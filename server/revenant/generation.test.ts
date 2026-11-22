@@ -1,28 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { decodeJournalChunk } from '../../src/ts/process/revenant/transport/protocol'
-import streamPkg from './generationStream.cjs'
-import generationPkg from './generation.cjs'
-import { buildEchoRequest } from '../../src/ts/preset/runtime/echo'
-import type { ModelPreset } from '../../src/ts/preset/types'
-
-const { notifyRevenantJournalWaiters, streamRevenantJournal, sendRevenantJournalEvent } = streamPkg as {
-    notifyRevenantJournalWaiters: (job: any) => void
-    streamRevenantJournal: (
-        ws: FakeSocket,
-        job: any,
-        offset: number,
-        kind: 'journal' | 'events',
-        store: {
-            readChunk: (
-                workflowId: string | null,
-                jobId: string,
-                offset: number,
-            ) => Promise<{ offset: number, bytes: Buffer }>
-        },
-    ) => Promise<void>
-    sendRevenantJournalEvent: (ws: FakeSocket, job: any, event: object) => void
-}
-const {
+import {
+    notifyRevenantJournalWaiters,
+    streamRevenantJournal,
+    sendRevenantJournalEvent,
+} from './generationStream.js'
+import {
     isRevenantWorkflowClientActionJobAllowed,
     normalizeRevenantDispatchPolicy,
     normalizeRevenantHypaExecutionRecipe,
@@ -33,34 +16,9 @@ const {
     normalizeRevenantWorkflowDependency,
     resolveRevenantPostprocessRecipe,
     resolveRevenantWorkflowRequestBody,
-} = generationPkg as {
-    isRevenantWorkflowClientActionJobAllowed: (input: Record<string, unknown>) => boolean
-    normalizeRevenantDispatchPolicy: (
-        value: unknown,
-        operation: unknown,
-        workflowId?: string,
-    ) => unknown
-    normalizeRevenantHypaExecutionRecipe: (value: unknown) => unknown
-    normalizeRevenantOperationContext: (jobType: string, value: unknown) => any
-    normalizeRevenantWorkflowContext: (
-        value: unknown,
-        characterId: string,
-        roomId: string,
-    ) => any
-    normalizeRevenantWorkflowPlan: (value: unknown) => unknown
-    normalizeRevenantWorkflowStepUpdate: (value: unknown) => unknown
-    resolveRevenantPostprocessRecipe: (context: unknown, inputChat: unknown) => any
-    normalizeRevenantWorkflowDependency: (
-        value: unknown,
-        jobType: string,
-        workflowId?: string,
-    ) => unknown
-    resolveRevenantWorkflowRequestBody: (
-        body: Uint8Array,
-        dependency: unknown,
-        execution: unknown,
-    ) => Uint8Array
-}
+} from './generation.js'
+import { buildEchoRequest } from '../../src/ts/preset/runtime/echo'
+import type { ModelPreset } from '../../src/ts/preset/types'
 
 describe('revenant delegated provider job validation', () => {
     it('allows a claimed API v3 main dispatch only on model.main', () => {
@@ -528,5 +486,8 @@ describe('revenant workflow validation', () => {
             ...recipe,
             embedding: { model: 'MiniLM', apiKey: '' },
         })).toBeUndefined()
+        expect(normalizeRevenantHypaExecutionRecipe({ ...recipe, tokenizer: { ...recipe.tokenizer, tokenizer: 'gpt4' } }))
+            .toMatchObject({ tokenizer: { tokenizer: 'gpt4' } })
+        expect(normalizeRevenantHypaExecutionRecipe({ ...recipe, tokenizer: undefined })).toBeUndefined()
     })
 })

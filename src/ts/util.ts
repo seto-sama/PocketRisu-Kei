@@ -1,13 +1,13 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
-import { get } from "svelte/store"
 import { getDatabase } from "./storage/database.svelte"
-import { selectedCharID } from "./stores.svelte"
-import { createBlankChar, getCharImage } from "./characters"
+import { selIdState } from "./stores.svelte"
+import { createBlankChar } from "./blankCharacter"
 import { isIOS } from "src/ts/platform"
 import { pickServerDriveFiles, shouldPickFromServerDrive } from "./serverDriveFilePicker.svelte"
-import PopupList from "src/lib/UI/PopupList.svelte"
+import { notifyError } from "./alert.svelte"
+import { language } from "../lang"
 
 export function sleep(ms: number) {
     return new Promise( resolve => setTimeout(resolve, ms) );
@@ -31,9 +31,7 @@ export function createFrameScheduler(callback: () => void) {
     }
 }
 
-export function checkNullish(data:any){
-    return data === undefined || data === null
-}
+export { checkNullish } from './util/nullish'
 
 export async function selectSingleFile(ext:string[]): Promise<{name:string, data:Uint8Array} | null>{
     const v = await selectFileByDom(ext, 'single')
@@ -69,7 +67,7 @@ export function selectSingleImageFile() {
 
 export function checkPersonaBinded(){
     const db = getDatabase()
-    const character = db.characters?.[get(selectedCharID)]
+    const character = db.characters?.[selIdState.selId]
     return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
 }
 
@@ -131,11 +129,7 @@ export function selectFileByDom(allowedExtensions:string[], multiple:'multiple'|
             })
 
             if(files.length < selectedFiles.length){
-                // alert.ts imports utilities from this module, so defer both UI
-                // imports until a browser actually rejects a selected file.
-                void Promise.all([import('./alert'), import('../lang')]).then(([{ notifyError }, { language }]) => {
-                    notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
-                })
+                notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
             }
     
             finish(files);
@@ -164,19 +158,6 @@ function readFileAsUint8Array(file: File) {
   
       reader.readAsArrayBuffer(file);
     });
-}
-
-export async function getCustomBackground(db:string){
-    if(db.length < 2){
-        return ''
-    }
-    else{
-        const filesrc = await getCharImage(db, 'plain')
-        if(!filesrc){
-            return ''
-        }
-        return `background: url("${filesrc}"); background-size: cover;`
-    }
 }
 
 export function findCharacterbyId(id:string) {
@@ -745,86 +726,7 @@ export const isKnownUri = (uri:string) => {
 
 export { parseKeyValue } from './util/keyValue'
 
-export type sidebarToggleGroup = {
-    key?:string,
-    value?:string,
-    type:'group',
-    children:sidebarToggle[]
-}
-
-export type sidebarToggleGroupEnd = {
-    key?:string,
-    value?:string,
-    type:'groupEnd',
-}
-
-export type sidebarToggle =
-    | sidebarToggleGroup
-    | sidebarToggleGroupEnd
-    | {
-        key?:string,
-        value?:string,
-        type:'caption',
-    } 
-    | {
-        key?:string,
-        value?:string,
-        type:'divider',
-    } 
-    | {
-        key:string,
-        value:string,
-        type:'select',
-        options:string[]
-    }
-    | {
-        key:string,
-        value:string,
-        type:'text'|'textarea'|undefined,
-        options?:string[]
-    }
-
-export function parseToggleSyntax(template:string){
-    try {
-        if(!template){
-            return []
-        }
-    
-        const keyValue:sidebarToggle[] = []
-    
-        const splited = template.split('\n')
-
-        for(const line of splited){
-            const [key, value, type, option] = line.split('=')
-            if(type === 'group' || type === 'groupEnd' || type === 'divider'){
-                keyValue.push({
-                    key,
-                    value,
-                    type,
-                    children: []
-                })
-            } else if(type === 'caption' && value){
-                keyValue.push({
-                    key,
-                    value,
-                    type
-                })
-            } else if((key && value)){
-                keyValue.push({
-                    key,
-                    value,
-                    type: type === 'select' || type === 'text' || type === 'textarea' ? type : undefined,
-                    options: option?.split(',') ?? []
-                })
-            }
-        }
-
-        return keyValue   
-    } catch (error) {
-        console.error(error)
-        return []
-    }
-}
+export { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup, type sidebarToggleGroupEnd } from './util/toggleSyntax'
 
 export const sortableOptions = {
 	delay: 300, // time in milliseconds to define when the sorting should start

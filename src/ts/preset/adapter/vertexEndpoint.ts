@@ -1,4 +1,4 @@
-import { ModelPresetAdapterError } from './error'
+import { ModelPresetAdapterError } from './error.ts'
 
 export const VERTEX_CUSTOM_PATH_LOCATION = 'location'
 

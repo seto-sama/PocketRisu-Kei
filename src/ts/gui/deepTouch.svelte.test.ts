@@ -6,7 +6,8 @@ import { deepTouch } from './deepTouch.svelte'
 // own enumerable field), used by the P2 #1 regression below. Declared at module
 // scope to avoid Svelte's nested-class perf warning.
 class Mirror {
-    constructor(private read: () => unknown) {}
+    read: () => unknown
+    constructor(read: () => unknown) { this.read = read }
     toJSON() { return { mirrored: this.read() } }
 }
 

@@ -3,6 +3,7 @@
  * semantic comparison (order-independent, timestamp-independent).
  */
 import { Unpackr } from 'msgpackr'
+import { createHash } from 'node:crypto'
 import { inflateRawSync, unzipSync } from 'node:zlib'
 import { decodeBackup } from './decode.js'
 
@@ -111,7 +112,6 @@ export interface AssetFingerprint {
 }
 
 export function fingerprintAssets(bin: Buffer): AssetFingerprint[] {
-  const { createHash } = require('node:crypto') as typeof import('node:crypto')
   return decodeBackup(bin)
     .filter(e => e.name !== 'database.risudat' && !e.name.startsWith('plugin-storage/'))
     .map(e => ({

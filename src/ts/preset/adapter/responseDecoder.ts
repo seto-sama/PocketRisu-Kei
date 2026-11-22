@@ -1,11 +1,11 @@
-import { getModelPresetAdapterDefinition } from './registry'
+import { getModelPresetAdapterDefinition } from './registry.ts'
 import {
     createThoughtSignatureCollector,
     supportsThoughtSignatures,
     type ThoughtSignatureContext,
-} from './thoughtSignatures'
-import type { DecodedChatEvent } from './decodedEvents'
-import type { AdapterResponseDecoder } from './types'
+} from './thoughtSignatures.ts'
+import type { DecodedChatEvent } from './decodedEvents.ts'
+import type { AdapterResponseDecoder } from './types.ts'
 
 const DECODER_ADAPTER_KINDS: ReadonlySet<string> = new Set<AdapterResponseDecoder['adapterKind']>([
     'openai-compatible',

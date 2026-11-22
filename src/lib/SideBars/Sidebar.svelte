@@ -6,23 +6,13 @@
     import { onDestroy } from "svelte";
     import {
     DynamicGUI,
-    botMakerMode,
-    selectedCharID,
-    settingsOpen,
-    sideBarClosing,
-    sideBarStore,
-    sidebarDevTool,
-    OpenRealmStore,
-
     QuickSettings,
-
     additionalHamburgerMenu,
-    bookmarkListOpen,
-
-    leftBarCollapsed
-
-
-  } from "../../ts/stores.svelte";
+    uiState,
+    selectCharacter,
+    selIdState,
+    overlayState,
+} from "../../ts/stores.svelte";
     import { DBState } from 'src/ts/stores.svelte';
     import BarIcon from "./BarIcon.svelte";
     import {
@@ -41,10 +31,10 @@
   } from "@lucide/svelte";
     import SupportDialog from "../Others/SupportDialog.svelte";
     import {
-  addCharacter,
     changeChar,
     getCharImage,
   } from "../../ts/characters";
+    import { addCharacter } from "../../ts/characterCreation";
     import CharConfig from "./CharConfig.svelte";
     import { language } from "../../lang";
     import isEqual from "fast-deep-equal";
@@ -106,14 +96,14 @@
     menuMode = 0;
     sideBarMode = 0;
     editMode = false;
-    sidebarDevTool.set(false);
+    uiState.sidebarDevTool = false;
     QuickSettings.open = false;
-    settingsOpen.set(false);
+    uiState.settingsOpen = false;
   }
 
   type sortTypeNormal = { type:'normal',img: string, chaId: string, name:string }
   type sortType =  sortTypeNormal|{type:'folder',settings:CharacterFolder,folder:sortTypeNormal[],id:string, name:string, color:string}
-  const selectedCharacterId = $derived(DBState.db.characters[$selectedCharID]?.chaId);
+  const selectedCharacterId = $derived(DBState.db.characters[selIdState.selId]?.chaId);
   // Recently interacted characters for the home sidebar. Character-level
   // `lastInteraction` is already in memory (no chat hydration needed), so this
   // sort is cheap; the $derived is only read while on the home screen.
@@ -197,7 +187,7 @@
 
   let { openGrid = () => {}, openDrive = () => {}, onNavigate = () => {}, hidden = false }: Props = $props();
 
-  sideBarClosing.set(false)
+  uiState.sideBarClosing = false
 
   // Keeps the previous array while the content is unchanged, so unrelated DB
   // writes do not hand every sidebar item a fresh object.
@@ -303,8 +293,8 @@
   function openHome() {
     if (editMode) return
     reseter()
-    selectedCharID.set(-1)
-    OpenRealmStore.set(false)
+    selectCharacter(-1)
+    overlayState.realmOpen = false
   }
 
   function openCharacters() {
@@ -315,12 +305,12 @@
 
   function openSettings() {
     if (editMode) return
-    if ($settingsOpen) {
+    if (uiState.settingsOpen) {
       reseter()
-      settingsOpen.set(false)
+      uiState.settingsOpen = false
     } else {
       reseter()
-      settingsOpen.set(true)
+      uiState.settingsOpen = true
     }
   }
 
@@ -353,11 +343,11 @@
 
   onDestroy(() => {
     sidebarDragController.destroy()
-    sidebarDevTool.set(false)
+    uiState.sidebarDevTool = false
   })
 
   function scrollToActiveCharacter() {
-    const selectedId = $selectedCharID
+    const selectedId = selIdState.selId
     if (selectedId === -1) return
     
     const characterId = DBState.db.characters[selectedId]?.chaId
@@ -418,15 +408,15 @@
   class:overflow-visible={editMode}
   class:sidebar-menu-edit-active={editMode}
   class:dynamic-sidebar-slot={DynamicGUI.current}
-  class:risu-sidebar-slot={!$sideBarClosing}
-  class:risu-sidebar-slot-close={$sideBarClosing}
+  class:risu-sidebar-slot={!uiState.sideBarClosing}
+  class:risu-sidebar-slot-close={uiState.sideBarClosing}
   class:hidden={hidden}
   onanimationend={(event) => {
-    if (event.currentTarget !== event.target || !$sideBarClosing) {
+    if (event.currentTarget !== event.target || !uiState.sideBarClosing) {
       return;
     }
-    $sideBarClosing = false;
-    sideBarStore.set(false);
+    uiState.sideBarClosing = false;
+    uiState.sideBarOpen = false;
   }}
 >
 <div
@@ -438,7 +428,7 @@
   class="h-full w-20 min-w-20 flex-col items-center bg-lightbg text-maintext shadow-lg relative rs-sidebar"
   class:risu-layer-chrome={!editMode}
   class:sidebar-menu-bottom={DBState.db.hamburgerButtonBottom}
-  class:max-md:hidden={$leftBarCollapsed}
+  class:max-md:hidden={uiState.leftBarCollapsed}
   class:flex={!hidden}
 >
   <div
@@ -451,7 +441,7 @@
         class="flex h-8 min-h-8 w-14 min-w-14 text-themewhite items-center justify-center rounded-md bg-subtext transition-colors hover:bg-lightborderc"
         class:cursor-pointer={!editMode}
         class:cursor-default={editMode}
-        class:max-md:hidden={$leftBarCollapsed}
+        class:max-md:hidden={uiState.leftBarCollapsed}
         aria-disabled={editMode}
         onclick={() => {
           if (editMode) return
@@ -466,7 +456,7 @@
         <button
           class="hidden max-md:flex h-8 min-h-8 w-14 min-w-14 cursor-pointer items-center justify-center rounded-md border border-darkborderc text-maintext transition-colors risu-interactive-border"
           aria-label="Collapse sidebar"
-          onclick={() => leftBarCollapsed.set(true)}
+          onclick={() => uiState.leftBarCollapsed = true}
         >
           <ChevronsLeftIcon />
         </button>
@@ -534,7 +524,7 @@
                     <BarIcon onClick={() => {
                       if (editMode) return
                       reseter()
-                      bookmarkListOpen.set(true)
+                      overlayState.bookmarkListOpen = true
                     }}>
                       <BookmarkCheckIcon />
                     </BarIcon>
@@ -586,7 +576,7 @@
     <div
       bind:this={characterListElement}
       class="character-list flex min-h-0 w-full grow flex-col items-center overflow-x-hidden overflow-y-auto pr-0"
-      class:max-md:hidden={$leftBarCollapsed}
+      class:max-md:hidden={uiState.leftBarCollapsed}
       role="list"
       inert={editMode}
     >
@@ -751,25 +741,25 @@
   <button
     class="flex w-full justify-end text-maintext"
     onclick={async () => {
-      if($sideBarClosing){
+      if(uiState.sideBarClosing){
         return
       }
-      $sideBarClosing = true;
+      uiState.sideBarClosing = true;
     }}
   >
     <!-- <button class="border-none bg-transparent p-0 text-maintext"><X /></button> -->
   </button>
-  {#if $leftBarCollapsed}
+  {#if uiState.leftBarCollapsed}
     <button
       class="hidden max-md:flex absolute top-3 left-0 h-12 w-12 border-r border-b border-t border-darkborderc rounded-r-md bg-darkbg risu-interactive-border transition-colors items-center justify-center text-maintext opacity-50 hover:opacity-90 z-20"
       aria-label="Expand sidebar"
-      onclick={() => leftBarCollapsed.set(false)}
+      onclick={() => uiState.leftBarCollapsed = false}
     >
       <ArrowRightIcon />
     </button>
   {/if}
   {#if sideBarMode === 0}
-    {#if $selectedCharID < 0 || $settingsOpen}
+    {#if selIdState.selId < 0 || uiState.settingsOpen}
       <span class="block text-base font-semibold text-maintext mt-2">{language.recentChatsTitle}</span>
       {#if DBState.db.hideRecentChats}
         <!-- list hidden by user preference -->
@@ -826,12 +816,12 @@
         <button
           type="button"
           class="sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs"
-          class:active={!$botMakerMode && !$sidebarDevTool}
-          aria-current={!$botMakerMode && !$sidebarDevTool ? "page" : undefined}
+          class:active={!uiState.botMakerMode && !uiState.sidebarDevTool}
+          aria-current={!uiState.botMakerMode && !uiState.sidebarDevTool ? "page" : undefined}
           onclick={() => {
-            $sidebarDevTool = false
+            uiState.sidebarDevTool = false
             QuickSettings.open = false
-            botMakerMode.set(false)
+            uiState.botMakerMode = false
           }}
         >
           <MessageSquareIcon />
@@ -840,11 +830,11 @@
         <button
           type="button"
           class="sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs"
-          class:active={$botMakerMode}
-          aria-current={$botMakerMode ? "page" : undefined}
+          class:active={uiState.botMakerMode}
+          aria-current={uiState.botMakerMode ? "page" : undefined}
           onclick={() => {
-            $sidebarDevTool = false
-            botMakerMode.set(true)
+            uiState.sidebarDevTool = false
+            uiState.botMakerMode = true
           }}
         >
           <User2Icon />
@@ -852,23 +842,23 @@
         </button>
         </IconButtonGroup>
       </nav>
-      {#if $botMakerMode && QuickSettings.open}
+      {#if uiState.botMakerMode && QuickSettings.open}
         <QuickSettingsGui />
-      {:else if $botMakerMode || $sidebarDevTool}
+      {:else if uiState.botMakerMode || uiState.sidebarDevTool}
         <CharConfigHeader
-          devTool={$sidebarDevTool}
+          devTool={uiState.sidebarDevTool}
           onDevToolChange={(active) => {
-            $sidebarDevTool = active
-            if(active) botMakerMode.set(true)
+            uiState.sidebarDevTool = active
+            if(active) uiState.botMakerMode = true
           }}
         />
-        {#if $sidebarDevTool}
+        {#if uiState.sidebarDevTool}
           <DevTool />
         {:else}
           <CharConfig />
         {/if}
       {:else}
-        <SideChatList bind:chara={ DBState.db.characters[$selectedCharID]} mobile={!mdViewport.current} />
+        <SideChatList bind:chara={ DBState.db.characters[selIdState.selId]} mobile={!mdViewport.current} />
       {/if}
     {/if}
   {/if}
@@ -893,18 +883,18 @@
 {#if DynamicGUI.current}
     <div role="button" tabindex="0" class="risu-modal-backdrop sidebar-dismiss-area"
       class:hidden={hidden} onclick={() => {
-      if($sideBarClosing){
+      if(uiState.sideBarClosing){
         return
       }
-      $sideBarClosing = true;
+      uiState.sideBarClosing = true;
     }}
       onkeydown={(e)=>{
         if(e.key === 'Enter'){
             e.currentTarget.click()
         }
       }}
-      class:sidebar-dark-animation={!$sideBarClosing}
-      class:sidebar-dark-close-animation={$sideBarClosing}>
+      class:sidebar-dark-animation={!uiState.sideBarClosing}
+      class:sidebar-dark-close-animation={uiState.sideBarClosing}>
 
     </div>
 

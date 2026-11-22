@@ -1,17 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import Textarea from './Textarea.svelte'
-import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 
-vi.mock('src/ts/stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
-    return { DBState: { db: {} }, selectedCharID: writable(-1), showPopupEditor: vi.fn() }
+vi.mock('src/ts/stores.svelte', () => {
+    const selIdState = { selId: -1 }
+    return { DBState: { db: {} }, selIdState, selectCharacter: (id: number) => { selIdState.selId = id }, showPopupEditor: vi.fn() }
 })
 vi.mock('src/ts/gui/guisize', async () => {
     const { writable } = await import('svelte/store')
     return { textAreaSize: writable(0), textAreaTextSize: writable(0) }
 })
-vi.mock('src/ts/alert', () => ({ alertConfirm: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
 
 const mounted: unknown[] = []
@@ -34,7 +34,7 @@ afterEach(async () => {
     vi.unstubAllGlobals()
     document.body.replaceChildren()
     Object.assign(DBState.db, { characters: [], modules: [] })
-    selectedCharID.set(-1)
+    selectCharacter(-1)
 })
 
 it('shows Korean descriptions and commits the completed prefix while preserving following prompt text', async () => {
@@ -66,7 +66,7 @@ it('offers current-character bundles after the marker and inserts a name without
             content: '### Miku\nboy, black hair',
         }] }],
     })
-    selectedCharID.set(0)
+    selectCharacter(0)
     const { input } = await render('###')
     input.focus()
     input.setSelectionRange(3, 3)

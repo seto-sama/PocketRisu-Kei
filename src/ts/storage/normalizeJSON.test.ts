@@ -1,11 +1,10 @@
 import { describe, expect, test, vi } from 'vitest';
+import { normalizeJSON } from './risuSave';
 
 // Mock heavy deps so importing risuSave.ts doesn't pull the Svelte runtime or
 // trigger module-level side effects (mirrors risuSavePatcher.test.ts).
 vi.mock('./database.svelte', () => ({}));
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }));
-
-const { normalizeJSON } = await import('./risuSave');
 
 describe('normalizeJSON path-based cycle detection', () => {
     test('shared (non-circular) object appearing twice survives in both places', () => {

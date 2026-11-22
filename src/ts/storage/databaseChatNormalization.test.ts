@@ -1,21 +1,6 @@
 import type { Chat, Database, character } from './database.svelte'
 import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('../stores.svelte', () => ({
-    DBState: { db: {} as any },
-    selectedCharID: { subscribe: (run: (value: number) => void) => { run(0); return () => {} } },
-    selIdState: { selId: -1 },
-}))
-vi.mock('../globalApi.svelte', () => ({
-    forageStorage: { realStorage: null },
-    downloadFile: () => {},
-    saveAsset: async () => '',
-}))
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {} }))
-vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
-
-const {
+import {
     normalizePersonaSelection,
     normalizeSystemRoleReplacement,
     setDatabaseLite,
@@ -24,10 +9,23 @@ const {
     saveTogglesToChat,
     initializeToggleValues,
     applyToggleValues,
-} = await import('./database.svelte')
-const { isChatStub } = await import('./chatStub')
-const { DBState } = await import('../stores.svelte')
-const { setChatPage } = await import('./chatSelection.svelte')
+} from './database.svelte'
+import { isChatStub } from './chatStub'
+import { DBState } from '../stores.svelte'
+import { setChatPage } from './chatSelection.svelte'
+
+vi.mock('../stores.svelte', () => ({
+    DBState: { db: {} as any },
+    selIdState: { selId: 0 },
+}))
+vi.mock('../globalApi.svelte', () => ({
+    forageStorage: { realStorage: null },
+    downloadFile: () => {},
+    saveAsset: async () => '',
+}))
+vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
+vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 describe('persona module toggles', () => {
     it('uses the selected persona modules while chat binding is hidden', () => {

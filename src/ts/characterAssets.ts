@@ -1,4 +1,4 @@
-import type { character } from './storage/database.svelte'
+import type { character } from './storage/database.svelte.ts'
 
 const ARCHIVED_ICON_NAME = 'iconx'
 const DEFAULT_IMAGE_EXTENSION = 'png'

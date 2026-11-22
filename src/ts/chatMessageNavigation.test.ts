@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { writable } from 'svelte/store'
 import { getChatPage, setChatPage } from 'src/ts/storage/chatSelection.svelte'
+import { navigateToChatMessage } from './chatMessageNavigation'
 
 const mocks = vi.hoisted(() => ({
     changeChar: vi.fn(),
@@ -21,23 +21,21 @@ const mocks = vi.hoisted(() => ({
     },
 }))
 
-const selectedCharID = writable(-1)
+const selection = vi.hoisted(() => ({ selId: -1 }))
 
 vi.mock('./characters', () => ({ changeChar: mocks.changeChar }))
 vi.mock('./globalApi.svelte', () => ({ changeChatTo: mocks.changeChatTo }))
 vi.mock('./stores.svelte', () => ({
     DBState: { db: mocks.db },
-    selectedCharID,
+    selIdState: selection,
     requestMessageScroll: mocks.requestMessageScroll,
     clearMessageScrollRequest: mocks.clearMessageScrollRequest,
 }))
 
-const { navigateToChatMessage } = await import('./chatMessageNavigation')
-
 describe('shared chat message navigation', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        selectedCharID.set(-1)
+        selection.selId = -1
         setChatPage(mocks.db.characters[0], 0)
     })
 
@@ -68,7 +66,7 @@ describe('shared chat message navigation', () => {
     })
 
     it('switches only the room when its character is already active', () => {
-        selectedCharID.set(0)
+        selection.selId = 0
 
         navigateToChatMessage({ characterId: 'character-1', chatIndex: 1, messageIndex: 0 })
 

@@ -3,10 +3,9 @@ import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { createServer, type RequestListener } from 'node:http'
 import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { installProxyRoutes } = require('./proxy.cjs')
-const { logger } = require('../logs/logs.cjs')
-const { createOutboundPolicy } = require('../outboundPolicy.cjs')
+import { installProxyRoutes } from './proxy.js'
+import { logger } from '../logs/logs.js'
+import { createOutboundPolicy } from '../outboundPolicy.js'
 const clientFetch = globalThis.fetch
 
 describe('proxy routes', () => {

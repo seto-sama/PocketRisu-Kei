@@ -1,8 +1,7 @@
 <script lang="ts">
-    import { getCustomBackground } from "../../ts/util";
+    import { getCustomBackground } from "../../ts/characters";
 
-    import { DBState } from 'src/ts/stores.svelte';
-    import { openModuleListStore } from "../../ts/stores.svelte";
+    import { DBState, overlayState } from 'src/ts/stores.svelte';
     import DefaultChatScreen from "./DefaultChatScreen.svelte";
     import defaultWallpaper from '../../etc/bg.jpg'
     import ChatList from "../Others/ChatList.svelte";
@@ -16,9 +15,9 @@
     let localPortalTarget: HTMLDivElement | null = $state(null)
 
     $effect(() => {
-        if ($openModuleListStore) {
+        if (overlayState.moduleListOpen) {
             openModuleList = true
-            openModuleListStore.set(false)
+            overlayState.moduleListOpen = false
         }
     })
 

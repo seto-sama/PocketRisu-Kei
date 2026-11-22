@@ -1,6 +1,6 @@
 <script lang="ts">
     import { language } from "src/lang";
-    import { alertTOS } from "src/ts/alert";
+    import { alertTOS } from "src/ts/alert.svelte";
     import Button from "../components/Button.svelte";
 </script>
 

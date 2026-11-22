@@ -9,7 +9,7 @@
         WrenchIcon,
     } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { CharConfigSubMenu, selectedCharID } from "src/ts/stores.svelte";
+    import { uiState, selIdState } from "src/ts/stores.svelte";
     import { DBState } from "src/ts/stores.svelte";
     import IconButton from "../UI/components/IconButton.svelte";
     import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
@@ -20,11 +20,11 @@
     }
 
     let { devTool, onDevToolChange }: Props = $props();
-    const character = $derived(DBState.db.characters[$selectedCharID]);
+    const character = $derived(DBState.db.characters[selIdState.selId]);
     const canEdit = $derived(character?.type !== "character" || character.license !== "private");
 
     function selectSubMenu(index: number) {
-        $CharConfigSubMenu = index;
+        uiState.charConfigSubMenu = index;
         onDevToolChange(false);
     }
 </script>
@@ -32,15 +32,15 @@
 <IconButtonGroup size="xl" className="relative bottom-2 mb-2 h-8 min-h-8 w-full items-start">
     {#if canEdit}
         <div class="flex h-8 items-start">
-            <IconButton active={$CharConfigSubMenu === 0 && !devTool} onclick={() => selectSubMenu(0)}><UserIcon /></IconButton>
-            <IconButton active={$CharConfigSubMenu === 1 && !devTool} onclick={() => selectSubMenu(1)}><SmileIcon /></IconButton>
-            <IconButton active={$CharConfigSubMenu === 3 && !devTool} onclick={() => selectSubMenu(3)}><BookIcon /></IconButton>
+            <IconButton active={uiState.charConfigSubMenu === 0 && !devTool} onclick={() => selectSubMenu(0)}><UserIcon /></IconButton>
+            <IconButton active={uiState.charConfigSubMenu === 1 && !devTool} onclick={() => selectSubMenu(1)}><SmileIcon /></IconButton>
+            <IconButton active={uiState.charConfigSubMenu === 3 && !devTool} onclick={() => selectSubMenu(3)}><BookIcon /></IconButton>
             {#if character?.type === "character"}
-                <IconButton active={$CharConfigSubMenu === 4 && !devTool} onclick={() => selectSubMenu(4)}><BracesIcon /></IconButton>
+                <IconButton active={uiState.charConfigSubMenu === 4 && !devTool} onclick={() => selectSubMenu(4)}><BracesIcon /></IconButton>
             {/if}
-            <IconButton active={$CharConfigSubMenu === 2 && !devTool} onclick={() => selectSubMenu(2)}><ActivityIcon /></IconButton>
+            <IconButton active={uiState.charConfigSubMenu === 2 && !devTool} onclick={() => selectSubMenu(2)}><ActivityIcon /></IconButton>
             {#if character?.type === "character"}
-                <IconButton active={$CharConfigSubMenu === 6 && !devTool} onclick={() => selectSubMenu(6)}><Share2Icon /></IconButton>
+                <IconButton active={uiState.charConfigSubMenu === 6 && !devTool} onclick={() => selectSubMenu(6)}><Share2Icon /></IconButton>
             {/if}
         </div>
     {/if}

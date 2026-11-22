@@ -1,11 +1,9 @@
-import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-
-const { IMAGE_TAG_SOURCE, createImageTagService } = createRequire(import.meta.url)('./imageTags.cjs')
+import { IMAGE_TAG_SOURCE, createImageTagService } from './imageTags.js'
 const directories: string[] = []
 const csv = 'long hair,0,100,"긴 머리, 장발"\r\n'
     + 'hair,0,50,"머리"\r\n'

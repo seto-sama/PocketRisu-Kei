@@ -1,8 +1,8 @@
 <script lang="ts">
     import { RefreshCwIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { DBState, modelProfileReplaceTarget, openModelProfileBrowser } from "src/ts/stores.svelte";
-    import { alertConfirm, notifySuccess } from "src/ts/alert";
+    import { DBState, overlayState } from "src/ts/stores.svelte";
+    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
     import { getOfficialRegistryId, getOfficialRegistry, isOfficialRegistryId } from "src/ts/preset/registry";
     import { getProfileUpdateStatus } from "src/ts/preset/customProfiles";
     import { replaceModelPresetProfile } from "src/ts/preset/profileUpdate";
@@ -147,8 +147,8 @@
     }
 
     function replaceProfile() {
-        modelProfileReplaceTarget.set(preset.id);
-        openModelProfileBrowser.set(true);
+        overlayState.modelProfileReplaceTarget = preset.id;
+        overlayState.modelProfileBrowserOpen = true;
     }
 
     // One-click apply of the current source profile (the "update available"

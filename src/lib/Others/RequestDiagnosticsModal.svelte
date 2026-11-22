@@ -19,10 +19,10 @@
     import Badge from '../UI/components/Badge.svelte'
     import Button from '../UI/components/Button.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
-    import { requestDiagnosticsTabs, type AlertGenerationInfoStoreData, type RequestDiagnosticsTab } from 'src/ts/alert'
+    import { requestDiagnosticsTabs, type AlertGenerationInfo, type RequestDiagnosticsTab } from 'src/ts/alert.svelte'
     import { aiLawApplies, getFetchData } from 'src/ts/globalApi.svelte'
     import { resolveRequestDiagnosticContext } from 'src/ts/requestDiagnostics'
-    import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+    import { DBState, selIdState } from 'src/ts/stores.svelte'
     import type { FetchLog } from 'src/ts/requestLogStore'
     import { tokenize } from 'src/ts/tokenizer'
 
@@ -32,7 +32,7 @@
         onOpenChange,
     }: {
         open?: boolean
-        info: AlertGenerationInfoStoreData | null
+        info: AlertGenerationInfo | null
         onOpenChange?: (open: boolean) => void
     } = $props()
 
@@ -52,7 +52,7 @@
 
     const message = $derived.by(() => {
         if (!info || info.idx < 0) return undefined
-        const character = DBState.db.characters?.[$selectedCharID]
+        const character = DBState.db.characters?.[selIdState.selId]
         return character?.chats?.[getChatPage(character)]?.message?.[info.idx]
     })
     const diagnosticContext = $derived(resolveRequestDiagnosticContext(message, info?.genInfo))

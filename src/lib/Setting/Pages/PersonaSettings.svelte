@@ -9,7 +9,7 @@
     import { getCharImage } from "src/ts/characters";
     import { changeUserPersona, createUserPersona, deleteUserPersona, exportUserPersona, reorderUserPersonas, saveUserPersona, selectUserImg } from "src/ts/persona";
     import type { SettingItem } from "src/ts/setting/types";
-    import { DBState, openPersonaList } from "src/ts/stores.svelte";
+    import { DBState, overlayState } from "src/ts/stores.svelte";
     import AvatarFallback from "src/lib/UI/AvatarFallback.svelte";
     import SidebarAvatar from "src/lib/SideBars/SidebarAvatar.svelte";
     import HorizontalWheelScroller from "src/lib/UI/components/HorizontalWheelScroller.svelte";
@@ -59,7 +59,7 @@
 
     function openPersonaManager() {
         saveUserPersona();
-        openPersonaList.set(true);
+        overlayState.personaListOpen = true;
     }
 
     function selectPersona(index: number) {

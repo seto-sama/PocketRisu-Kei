@@ -6,7 +6,7 @@ import { Buffer } from 'buffer'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
-import { alertInput, alertPassword } from "../alert"
+import { alertInput, alertPassword } from "../alert.svelte"
 import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'

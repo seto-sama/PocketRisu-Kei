@@ -4,11 +4,16 @@ import type { DeltaPatch } from './nodeStorage'
 /** Settle an uncertain write before advancing its baseline or sending newer edits. */
 export class DeltaSave<Snapshot, Result> {
     private pending: { request: DeltaPatch, snapshot: Snapshot } | null = null
+    private send: (request: DeltaPatch, snapshot: Snapshot) => Promise<Result>
+    private acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>
 
     constructor(
-        private send: (request: DeltaPatch, snapshot: Snapshot) => Promise<Result>,
-        private acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>,
-    ) {}
+        send: (request: DeltaPatch, snapshot: Snapshot) => Promise<Result>,
+        acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>,
+    ) {
+        this.send = send
+        this.acknowledge = acknowledge
+    }
 
     clear() { this.pending = null }
 

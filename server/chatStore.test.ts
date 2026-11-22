@@ -1,17 +1,14 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import chatStorePkg from './chatStore.cjs'
-import appDataStorePkg from './appDataStore.cjs'
-import { openDatabase } from './sqlite.cjs'
-import type { DatabaseSync } from 'node:sqlite'
-import { createDelta } from '../shared/guardedDelta.mjs'
-
-const {
+import {
     computeChatEtag,
     createCanonicalChatService,
     CanonicalChatCommitError,
-} = chatStorePkg as any
-const { createAppDataStore } = appDataStorePkg as any
+} from './chatStore.js'
+import { createAppDataStore } from './appDataStore.js'
+import { openDatabase } from './sqlite.js'
+import type { DatabaseSync } from 'node:sqlite'
+import { createDelta } from '../shared/guardedDelta.mjs'
 
 const openDatabases: DatabaseSync[] = []
 afterEach(() => {

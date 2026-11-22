@@ -99,7 +99,11 @@ export function ensurePluginStorageMigration(): Promise<void> {
 }
 
 export class SafeLocalStorage {
-    constructor(private owner?: string) {}
+    private owner?: string;
+
+    constructor(owner?: string) {
+        this.owner = owner;
+    }
 
     async getItem(key: string): Promise<string | null> {
         const storageKey = String(key);
@@ -146,7 +150,11 @@ export class SafeLocalStorage {
 
 export class SafeLocalPluginStorage {
     __classType = 'REMOTE_REQUIRED' as const;
-    constructor(private owner?: string) {}
+    private owner?: string;
+
+    constructor(owner?: string) {
+        this.owner = owner;
+    }
 
     async getItem<T>(key: string): Promise<T | null> {
         return queueStorageOperation('localForage', async () => {

@@ -1,4 +1,3 @@
-import { writable } from 'svelte/store'
 import { describe, expect, it, vi } from 'vitest'
 import type { character, Database } from '../../storage/database.svelte'
 
@@ -14,7 +13,7 @@ vi.mock(import('../../globalApi.svelte'), () => ({
     aiWatermarkingLawApplies: () => false, getFileSrc: mocks.getFileSrc,
 }))
 vi.mock(import('../../stores.svelte'), () => ({
-    DBState: mocks.DBState, selIdState: { selId: 0 }, selectedCharID: writable(0),
+    DBState: mocks.DBState, selIdState: { selId: 0 },
 }))
 vi.mock(import('../../process/modules'), () => ({ getModuleAssets: () => [] }))
 vi.mock(import('../../util'), async (importOriginal) => ({ ...await importOriginal(), pickHashRand: mocks.pickHashRand }))

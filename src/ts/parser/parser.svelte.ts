@@ -3,14 +3,12 @@ import DOMPurify from 'dompurify';
 import markdownit, { type MarkdownIt } from 'markdown-it'
 import { allowAttachedText } from './attachedTextMarkdown'
 import { pocketKeiVer, getCurrentCharacter, getDatabase, type Database, type character, type customscript, type triggerscript } from '../storage/database.svelte';
-import { CurrentTriggerIdStore, DBState, selIdState } from '../stores.svelte';
+import { DBState, selIdState, triggerRuntime } from '../stores.svelte';
 import { aiWatermarkingLawApplies, getFileSrc } from '../globalApi.svelte';
 import { isNodeServer } from "src/ts/platform"
 import { getChatVar, setChatVar, getGlobalChatVar } from './chatVar.svelte';
 import { processScriptFull } from '../process/scripts';
-import { get } from 'svelte/store';
 import css, { type CssAtRuleAST, type CssDeclarationAST } from '@adobe/css-tools'
-import { selectedCharID } from '../stores.svelte';
 import { calcString } from '../process/infunctions';
 import { findCharacterbyId, getPersonaPrompt, getUserIcon, getUserName, pickHashRand, replaceAsync} from '../util';
 
@@ -1743,7 +1741,6 @@ function decodeStyleContent(hexText:string):{css?:string, fallback?:string}{
     }
 }
 
-export { sha256Hex as hasher } from '../hash'
 
 export type { CbsConditions } from './cbsCore'
 
@@ -1775,7 +1772,7 @@ function initMatcher(){
         getDatabase: getDatabase,
         getChatPage,
         getUserName: getUserName,
-        getTriggerId: () => get(CurrentTriggerIdStore),
+        getTriggerId: () => triggerRuntime.currentTriggerId,
         getPersonaPrompt: getPersonaPrompt,
         risuChatParser: risuChatParser,
         makeArray: makeArray,
@@ -1791,7 +1788,7 @@ function initMatcher(){
         getModuleLorebooks: getModuleLorebooks,
         pickHashRand: pickHashRand,
         getSelectedCharID: () => {
-            return get(selectedCharID)
+            return selIdState.selId
         },
         getGenerationModelString: getGenerationModelString,
         getGenerationModelMetadata: getGenerationModelMetadata,
@@ -1812,7 +1809,7 @@ const browserCbsEnv: CbsParserEnv = {
     getChatVar,
     getGlobalChatVar,
     getDatabase: () => DBState.db,
-    getSelectedCharacter: db => db.characters[get(selectedCharID)],
+    getSelectedCharacter: db => db.characters[selIdState.selId],
 }
 
 export function risuChatParser(da:string, arg:CbsParserArg = {}):string{

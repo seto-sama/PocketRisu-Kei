@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Developer-only panel. Standalone settings page (SettingsMenuIndex === 99),
+    // Developer-only panel. Standalone settings page (settingsMenu.index === 99),
     // gated by localStorage['risu-dev-panel']='1'. The menu button in
     // Settings.svelte and the route render branch are both behind the same flag.
     //
@@ -18,13 +18,13 @@
         alertSelect,
         alertWait,
         alertClear,
+        alertProgress,
         waitAlert,
         notifySuccess,
         notifyInfo,
         notifyError,
-    } from "src/ts/alert";
+    } from "src/ts/alert.svelte";
     import { language } from "src/lang";
-    import { alertStore } from "src/ts/stores.svelte";
     import { sleep } from "src/ts/util";
     import { resetAllPluginPermissions } from "src/ts/plugins/apiV3/v3.svelte";
     import { updatePopupStore, type UpdateInfo } from "src/ts/update";
@@ -257,7 +257,7 @@ function hello(): string {
 
     async function triggerProgressBar() {
         for (let i = 0; i <= 100; i += 5) {
-            alertStore.set({ type: 'progress', msg: '대용량 업로드 진행 중', submsg: i.toString() });
+            alertProgress('대용량 업로드 진행 중', i);
             await sleep(80);
         }
         alertClear();
@@ -283,7 +283,7 @@ function hello(): string {
         alertWait('백업 복원 중...');
         await sleep(800);
         for (let p = 20; p <= 100; p += 20) {
-            alertStore.set({ type: 'progress', msg: '백업 복원 중...', submsg: String(p) });
+            alertProgress('백업 복원 중...', p);
             await sleep(500);
         }
         alertClear();
@@ -500,7 +500,7 @@ function hello(): string {
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">4. 중첩 오버레이</h3>
         <p class="text-xs text-subtext">
-            Dialog (자체 state) 위에 alertConfirm / alertInput (alertStore 기반)을 띄워 togglePresets 류의 중첩 패턴을 검증합니다.
+            Dialog (자체 state) 위에 alertConfirm / alertInput (alert 상태 기반)을 띄워 togglePresets 류의 중첩 패턴을 검증합니다.
             자식 모달이 닫혀도 부모 Dialog가 유지되어야 합니다.
         </p>
         <div class="flex flex-wrap gap-2">

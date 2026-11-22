@@ -1,7 +1,7 @@
 // Orchestrates cache decisions and background side effects for googleGemini.
 // Failures degrade to an uncached request and never interrupt chat generation.
 
-import type { AdapterCacheContext } from '../adapter/types'
+import type { AdapterCacheContext } from '../adapter/types.ts'
 import {
     applyGeminiCacheToBody,
     buildGeminiCacheCreateBody,
@@ -26,7 +26,7 @@ import {
     type GeminiCachedContentsClient,
     type GeminiCachePreDecision,
     type ResolvedGeminiCacheConfig,
-} from './geminiContextCache'
+} from './geminiContextCache.ts'
 
 export interface GeminiCacheTurn {
     // Request body to send; cache transforms do not mutate the input body.

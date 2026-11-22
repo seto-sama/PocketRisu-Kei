@@ -1,7 +1,7 @@
 <script lang="ts">
     import { ArrowLeftRightIcon, SquarePenIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import {
         createImageStylePreset,
         createImageStyleLorebookFolder,

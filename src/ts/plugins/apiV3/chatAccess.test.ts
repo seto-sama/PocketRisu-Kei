@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../../shared/guardedDelta.mjs'
 import type { Chat, Database } from 'src/ts/storage/database.svelte'
+import { DBState, selectCharacter } from 'src/ts/stores.svelte'
+import { cloneChatValue, discardAllChatWorkingCopies, isChatWorkingCopyDirty } from 'src/ts/storage/chatWorkingCopy'
+import { getChatFromIndex, setChatToIndex } from './chatAccess.svelte'
+import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
 
 const storage = vi.hoisted(() => ({
     fetchChatState: vi.fn(),
@@ -10,20 +14,14 @@ const storage = vi.hoisted(() => ({
 
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: storage } }))
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
-vi.mock('src/ts/characters', () => ({ createBlankChar: () => ({}), getCharImage: () => '' }))
-vi.mock('src/ts/alert', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
-
-const { DBState, selectedCharID } = await import('src/ts/stores.svelte')
-const { cloneChatValue, discardAllChatWorkingCopies, isChatWorkingCopyDirty } = await import('src/ts/storage/chatWorkingCopy')
-const { getChatFromIndex, setChatToIndex } = await import('./chatAccess.svelte')
-const { setChatPage } = await import('src/ts/storage/chatSelection.svelte')
+vi.mock('src/ts/alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 
 let serverChat: Chat
 
 beforeEach(() => {
     vi.clearAllMocks()
     discardAllChatWorkingCopies()
-    selectedCharID.set(0)
+    selectCharacter(0)
     serverChat = {
         id: 'unopened', name: 'Unopened', note: '', localLore: [],
         message: [{ chatId: 'message', role: 'user', data: 'Server body' }],
@@ -94,7 +92,7 @@ describe('V3 plugin chat access', () => {
         const character = DBState.db.characters[0]
         character.chats.reverse()
         DBState.db.characters.unshift({ chaId: 'other', chats: [] } as any)
-        selectedCharID.set(1)
+        selectCharacter(1)
         await vi.waitFor(() => expect(storage.patchChatContent).toHaveBeenCalled())
         expect(complete).toBe(false)
         release()

@@ -5,7 +5,7 @@
     import SettingPage from "../../UI/components/SettingPage.svelte";
     import { forageStorage } from "src/ts/globalApi.svelte";
     import { getSyncClientId } from "src/ts/storage/nodeStorage";
-    import { alertConfirm } from "src/ts/alert";
+    import { alertConfirm } from "src/ts/alert.svelte";
     import Button from "../../UI/components/Button.svelte";
     import Input from "../../UI/components/Input.svelte";
     import Alert from "../../UI/components/Alert.svelte";

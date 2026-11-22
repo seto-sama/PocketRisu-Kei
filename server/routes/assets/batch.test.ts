@@ -2,7 +2,7 @@ import express from 'express'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import assetRoutes from './batch.cjs'
+import { installAssetBatchRoutes } from './batch.js'
 import { encodeAssetBatch, decodeAssetBatch } from '../../../src/ts/storage/assetTransport'
 import { encodeBinaryMessage, BINARY_MESSAGE_CONTENT_TYPE } from '../../../src/ts/network/binaryMessage'
 
@@ -13,7 +13,7 @@ describe('binary asset API', () => {
     const errors: unknown[] = []
     const app = express()
     app.use(express.json())
-    assetRoutes.installAssetBatchRoutes(app, {
+    installAssetBatchRoutes(app, {
         checkAuth: async () => true, requireSyncClientId: () => true,
         kvGet: key => values.get(key) ?? null, kvSet: write,
         readInlayInfoPayload,

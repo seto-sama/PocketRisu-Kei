@@ -1,6 +1,6 @@
-import type { Message } from '../storage/database.svelte'
-import { removeActiveSwipe } from '../storage/messageSwipes'
-import { findLastActiveResponseIndex } from '../storage/messageContent'
+import type { Message } from '../storage/database.svelte.ts'
+import { removeActiveSwipe } from '../storage/messageSwipes.ts'
+import { findLastActiveResponseIndex } from '../storage/messageContent.ts'
 
 export function applyScriptMessageDeletion<T extends Partial<Message>>(
     chat: { message: T[] },

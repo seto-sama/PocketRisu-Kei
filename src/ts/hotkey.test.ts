@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
 
-vi.mock('./alert', async () => {
+
+vi.mock('./alert.svelte', async () => {
     return {
         alertRequestData: vi.fn(),
         alertMd: vi.fn(),
@@ -16,25 +16,15 @@ vi.mock('./storage/database.svelte', () => ({
     getCurrentChat: vi.fn(() => undefined),
     getDatabase: vi.fn(() => ({})),
 }))
-vi.mock('./stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
+vi.mock('./stores.svelte', () => {
+    const selIdState = { selId: -1 }
     return {
-        AdminStatsSubmenuIndex: writable(0),
-        alertStore: writable(null),
-        botMakerMode: writable(false),
-        openHypaV3PresetList: writable(false),
-        openModelPresetList: writable(false),
-        openPersonaList: writable(false),
-        openPresetList: writable(false),
-        openThemePresetList: writable(false),
-        OpenRealmStore: writable(false),
-        personaSelectCallback: writable(null),
+        settingsMenu: { adminStats: 0 },
+        uiState: { botMakerMode: false, safeMode: false, sidebarDevTool: false, sideBarOpen: true, settingsOpen: false },
+        overlayState: { hypaV3PresetListOpen: false, modelPresetListOpen: false, personaListOpen: false, presetListOpen: false, themePresetListOpen: false, realmOpen: false, personaSelectCallback: null },
         QuickSettings: { open: false, index: 0 },
-        SafeModeStore: writable(false),
-        selectedCharID: writable(-1),
-        sidebarDevTool: writable(false),
-        sideBarStore: writable(true),
-        settingsOpen: writable(false),
+        selIdState,
+        selectCharacter: (id: number) => { selIdState.selId = id },
     }
 })
 vi.mock('src/lang', () => ({ language: {} }))
@@ -46,12 +36,9 @@ import { hotkeyMatches, isSupportedHotkey } from './defaulthotkeys'
 import { findMostVisibleMessageAction, getSidebarCharacterOrder, initHotkey } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
 import {
-    botMakerMode,
     QuickSettings,
-    selectedCharID,
-    sidebarDevTool,
-    sideBarStore,
-    settingsOpen,
+    uiState,
+    selectCharacter,
 } from './stores.svelte'
 
 afterEach(() => {
@@ -128,11 +115,11 @@ describe('application hotkeys', () => {
     }
 
     function resetSidebarState() {
-        selectedCharID.set(0)
-        sideBarStore.set(true)
-        settingsOpen.set(false)
-        botMakerMode.set(false)
-        sidebarDevTool.set(false)
+        selectCharacter(0)
+        uiState.sideBarOpen = true
+        uiState.settingsOpen = false
+        uiState.botMakerMode = false
+        uiState.sidebarDevTool = false
         QuickSettings.open = false
         QuickSettings.index = 1
     }
@@ -186,11 +173,11 @@ describe('application hotkeys', () => {
         modal.setAttribute('aria-modal', 'true')
         modal.dataset.state = 'open'
         document.body.appendChild(modal)
-        settingsOpen.set(true)
+        uiState.settingsOpen = true
 
         expect(press('Escape').defaultPrevented).toBe(true)
-        expect(get(settingsOpen)).toBe(true)
-        settingsOpen.set(false)
+        expect(uiState.settingsOpen).toBe(true)
+        uiState.settingsOpen = false
     })
 
     it('opens quick settings only from the character sidebar', () => {
@@ -200,7 +187,7 @@ describe('application hotkeys', () => {
         expect(QuickSettings.open).toBe(false)
         expect(chatEvent.defaultPrevented).toBe(true)
 
-        botMakerMode.set(true)
+        uiState.botMakerMode = true
         press('q', { ctrlKey: true })
         expect(QuickSettings.open).toBe(true)
         expect(QuickSettings.index).toBe(0)
@@ -210,22 +197,22 @@ describe('application hotkeys', () => {
         resetSidebarState()
 
         press('q', { ctrlKey: true, altKey: true })
-        expect(get(botMakerMode)).toBe(true)
+        expect(uiState.botMakerMode).toBe(true)
 
         QuickSettings.open = true
-        sidebarDevTool.set(true)
+        uiState.sidebarDevTool = true
         press('q', { ctrlKey: true, altKey: true })
-        expect(get(botMakerMode)).toBe(false)
-        expect(get(sidebarDevTool)).toBe(false)
+        expect(uiState.botMakerMode).toBe(false)
+        expect(uiState.sidebarDevTool).toBe(false)
         expect(QuickSettings.open).toBe(false)
     })
 
     it('does not toggle a sidebar view when no character sidebar is available', () => {
         resetSidebarState()
-        selectedCharID.set(-1)
+        selectCharacter(-1)
 
         const event = press('q', { ctrlKey: true, altKey: true })
-        expect(get(botMakerMode)).toBe(false)
+        expect(uiState.botMakerMode).toBe(false)
         expect(event.defaultPrevented).toBe(false)
     })
 })

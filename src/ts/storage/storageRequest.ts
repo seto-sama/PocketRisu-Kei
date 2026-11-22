@@ -3,8 +3,13 @@ import { ApiRequestError, readApiErrorPayload, localizedApiErrorMessage } from '
 import { SaveConflictCancelledError } from './saveConflict'
 
 export class ConflictError extends Error {
-    constructor(message: string, readonly currentEtag: string, readonly code?: string) {
+    readonly currentEtag: string
+    readonly code?: string
+
+    constructor(message: string, currentEtag: string, code?: string) {
         super(localizedApiErrorMessage({ code, message }))
+        this.currentEtag = currentEtag
+        this.code = code
         this.name = 'ConflictError'
     }
 }
@@ -16,14 +21,17 @@ export const CHAT_CONTENT_READ_POLICY = Object.freeze({
 })
 
 export class StorageRequestError extends ApiRequestError {
+    readonly operation: string
+
     constructor(
-        readonly operation: string,
+        operation: string,
         status: number,
         serverMessage = '',
         code?: string,
         details?: Record<string, unknown>,
     ) {
         super(status, serverMessage, code, details, '', `${operation} (HTTP ${status})`)
+        this.operation = operation
         this.name = 'StorageRequestError'
     }
 }
@@ -35,15 +43,18 @@ export async function storageRequestError(operation: string, response: Response)
 }
 
 export class ChatSaveError extends Error {
-    constructor(
-        readonly failedChats: [string, string][],
-        readonly projectionSaved: boolean,
-        readonly errors: unknown[],
-    ) {
+    readonly failedChats: [string, string][]
+    readonly projectionSaved: boolean
+    readonly errors: unknown[]
+
+    constructor(failedChats: [string, string][], projectionSaved: boolean, errors: unknown[]) {
         // When a batch cannot be retried, show the error that requires action.
         const first = errors.find(error => !isRetryableSaveError(error)) ?? errors[0]
         super(`Failed to save ${failedChats.length} chat${failedChats.length === 1 ? '' : 's'}: ${first instanceof Error ? first.message : String(first)}`,
             { cause: first })
+        this.failedChats = failedChats
+        this.projectionSaved = projectionSaved
+        this.errors = errors
         this.name = 'ChatSaveError'
     }
 }

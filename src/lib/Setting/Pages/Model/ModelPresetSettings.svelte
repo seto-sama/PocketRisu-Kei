@@ -21,8 +21,8 @@
     import ApiKeyPoolManager from "./ApiKeyPoolManager.svelte";
     import ModelPresetOptions from "./ModelPresetOptions.svelte";
     import { language } from "src/lang";
-    import { DBState, ModelPresetListTabIndex, openModelProfileBrowser, modelProfileReplaceTarget, openModelPresetEditId } from "src/ts/stores.svelte";
-    import { alertConfirm, notifySuccess, notifyWarning } from "src/ts/alert";
+    import { DBState, settingsMenu, overlayState } from "src/ts/stores.svelte";
+    import { alertConfirm, notifySuccess, notifyWarning } from "src/ts/alert.svelte";
     import { testModelPreset, type ModelPresetTestResult } from "src/ts/process/request/request";
     import {
         getOfficialRegistry,
@@ -38,7 +38,7 @@
         PLUGIN_REGISTRY_ID,
         pluginPresetAbilityDefaults,
     } from "src/ts/preset/pluginModels";
-    import { customV3ProviderMetaStore } from "src/ts/plugins/apiV3/v3.svelte";
+    import { v3ProviderModels } from "src/ts/plugins/apiV3/providerModels.svelte";
     import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
     import { clonePresetWithNewId, duplicatePresetItem, removePresetItem } from "src/ts/preset/collection";
     import { onMount } from "svelte";
@@ -306,10 +306,10 @@
 
     // Open a freshly-created preset directly in its editor.
     $effect(() => {
-        if ($openModelPresetEditId) {
-            editingId = $openModelPresetEditId;
+        if (overlayState.modelPresetEditId) {
+            editingId = overlayState.modelPresetEditId;
             submenu = 0;
-            openModelPresetEditId.set(null);
+            overlayState.modelPresetEditId = null;
         }
     });
 
@@ -344,8 +344,8 @@
     }
 
     function createNew() {
-        modelProfileReplaceTarget.set(null);
-        openModelProfileBrowser.set(true);
+        overlayState.modelProfileReplaceTarget = null;
+        overlayState.modelProfileBrowserOpen = true;
     }
 
     async function refreshAllPresetProfiles() {
@@ -360,7 +360,7 @@
             const officialRegistry = getOfficialRegistry();
             const officialRegistryId = getOfficialRegistryId();
             const pluginRegistry = buildPluginRegistry(
-                listPluginModels(customV3ProviderMetaStore),
+                listPluginModels(v3ProviderModels),
                 language.pluginModelProfileDescription,
             );
             const now = Date.now();
@@ -434,7 +434,7 @@
                             ...refreshed.preset,
                             ...pluginPresetAbilityDefaults(
                                 refreshed.preset.profileSnapshot.modelId,
-                                customV3ProviderMetaStore,
+                                v3ProviderModels,
                             ),
                         }
                         : refreshed.preset;
@@ -592,12 +592,12 @@
                 { label: language.apiKeyManagerMenu, value: 1, description: language.help.apiKeyManagerDesc },
                 { label: language.modelPresetTabOptions, value: 2 },
             ]}
-            bind:selected={$ModelPresetListTabIndex}
+            bind:selected={settingsMenu.modelPresetTab}
         />
 
-        {#if $ModelPresetListTabIndex === 1}
+        {#if settingsMenu.modelPresetTab === 1}
             <ApiKeyPoolManager />
-        {:else if $ModelPresetListTabIndex === 2}
+        {:else if settingsMenu.modelPresetTab === 2}
             <ModelPresetOptions />
         {:else}
             {#if DBState.db.modelPresets.length === 0}

@@ -3,10 +3,10 @@ import { mount, tick, unmount } from 'svelte';
 import TriggerV2List from './TriggerV2List.svelte';
 import type { triggerscript } from 'src/ts/process/triggers';
 import { language } from 'src/lang';
-import { alertConfirm } from 'src/ts/alert';
+import { alertConfirm } from 'src/ts/alert.svelte';
 
-vi.mock('src/ts/alert', async (importOriginal) => ({
-    ...await importOriginal<typeof import('src/ts/alert')>(),
+vi.mock('src/ts/alert.svelte', async (importOriginal) => ({
+    ...await importOriginal<typeof import('src/ts/alert.svelte')>(),
     alertConfirm: vi.fn(async () => true),
 }));
 

@@ -2,7 +2,6 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
-import { createRequire } from 'node:module'
 import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
@@ -12,12 +11,9 @@ import { createDelta } from '../../shared/guardedDelta.mjs'
 import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
 import { decodeBackup } from '../../test/compat/helpers/decode'
-import { openDatabase } from '../sqlite.cjs'
-import appDataStorePkg from '../appDataStore.cjs'
-
-const { decodeRisuSave } = createRequire(import.meta.url)('../utils/risuSave.cjs') as {
-    decodeRisuSave(data: Uint8Array): Promise<any>
-}
+import { openDatabase } from '../sqlite.js'
+import { createAppDataStore } from '../appDataStore.js'
+import { decodeRisuSave } from '../utils/risuSave.js'
 
 describe('server route composition', () => {
     const characterId = 'route-character'
@@ -35,7 +31,7 @@ describe('server route composition', () => {
         mkdirSync(join(directory, 'dist'))
         writeFileSync(join(directory, 'package.json'), JSON.stringify({ version: pocketKeiVer }))
         writeFileSync(join(directory, 'dist', 'index.html'), '<html><head></head><body>route test</body></html>')
-        const entry = resolve('server/server.cjs')
+        const entry = resolve('server/server.js')
         child = spawn(process.execPath, ['-e', `
             const http = require('node:http');
             const nativeFetch = globalThis.fetch;
@@ -245,7 +241,7 @@ describe('server route composition', () => {
                 body: JSON.stringify({ model: 'gemini-test' }), header: '{}', response: 'answer',
                 success: true, chatId: 'response-id',
             });
-        `, resolve('server/logs/requestLogs.cjs')], { cwd: directory })
+        `, resolve('server/logs/requestLogs.js')], { cwd: directory })
 
         const initial = await fetch(base + '/api/request-logs/scoped-clear', { headers })
         expect(initial.status).toBe(200)
@@ -515,7 +511,7 @@ describe('server route composition', () => {
         copyFileSync(join(directory, 'save/risuai.db'), copyPath)
         const checkpointed = openDatabase(copyPath)
         try {
-            const store = appDataStorePkg.createAppDataStore(checkpointed)
+            const store = createAppDataStore(checkpointed)
             expect(store.exportProjection({ includeMessages: false }).globalNote).toBe(globalNote)
         } finally {
             checkpointed.close()

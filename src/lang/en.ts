@@ -1,5 +1,5 @@
 import { helpEn } from "./help.en";
-import apiErrorMessages from "../../shared/apiErrorMessages.json";
+import apiErrorMessages from "../../shared/apiErrorMessages.json" with { type: "json" };
 
 export const languageEnglish = {
     serverDrive: {

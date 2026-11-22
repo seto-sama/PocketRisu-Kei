@@ -1,39 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { runRestartingScripts, withIsolatedDatabase } from './restartingScripts'
 
-const logsDirectory = dirname(fileURLToPath(import.meta.url))
-
-function withIsolatedDatabase(script: string) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-log-databases-'))
-    try {
-        return JSON.parse(execFileSync(process.execPath, ['-e', script, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
-
-function withRestartedMigration(interruption: string, recovery: string) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-file-migration-'))
-    try {
-        execFileSync(process.execPath, ['-e', interruption, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        })
-        return JSON.parse(execFileSync(process.execPath, ['-e', recovery, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
+const withRestartedMigration = (interruption: string, recovery: string) =>
+    JSON.parse(runRestartingScripts(interruption, recovery)[1])
 
 describe('log database migration', () => {
     it('migrates deployed log files, preserves row ordering and sequence, and retains originals', () => {
@@ -43,7 +12,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
 
             const oldSystem = openDatabase(path.join(save, 'logs.db'));
             oldSystem.exec(\`
@@ -126,23 +95,10 @@ describe('log database migration', () => {
             \`).run();
             staleUsage.close();
 
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'logDatabases.cjs', 'requestScripts.cjs', 'logs.cjs', 'requestLogs.cjs',
-                    'usageDb.cjs', 'providerContexts.cjs',
-                ]) delete require.cache[require.resolve(path.join(base, name))];
-            };
-            const closeDatabases = () => {
-                const stores = require(databasesPath);
-                stores.requestDb.close();
-                stores.systemDb.close();
-            };
-            resetModules();
-            const stores = require(databasesPath);
-            const logs = require(path.join(base, 'logs.cjs'));
-            const requests = require(path.join(base, 'requestLogs.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const logs = require(path.join(base, 'logs.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             logs.addLog({ timestamp: 300, level: 'info', origin: 'server', message: 'after migration' });
             const databases = stores.requestDb.prepare('PRAGMA database_list').all();
             const mainTables = stores.requestDb.prepare(
@@ -166,27 +122,33 @@ describe('log database migration', () => {
                     sourceRemains: fs.existsSync(path.join(save, name)),
                 })),
             };
-            closeDatabases();
-
-            resetModules();
-            const reopenedStores = require(databasesPath);
-            const reopenedLogs = require(path.join(base, 'logs.cjs'));
-            const reopenedRequests = require(path.join(base, 'requestLogs.cjs'));
-            const reopenedUsage = require(path.join(base, 'usageDb.cjs'));
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify({ beforeRestart }));
+        `, `
+            const path = require('node:path');
+            const base = process.argv[1];
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const logs = require(path.join(base, 'logs.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             const afterRestart = {
-                logIds: reopenedLogs.queryLogs({ limit: 10 }).map(row => row.id),
-                requestOrder: reopenedRequests.queryRequestLogs({ limit: 10 }).map(row => row.id),
-                usage: reopenedUsage.listUsage({ start: 0, end: 500 }),
+                logIds: logs.queryLogs({ limit: 10 }).map(row => row.id),
+                requestOrder: requests.queryRequestLogs({ limit: 10 }).map(row => row.id),
+                usage: usage.listUsage({ start: 0, end: 500 }),
             };
-            reopenedUsage.clearUsage();
-            reopenedStores.requestDb.close();
-            reopenedStores.systemDb.close();
-
-            resetModules();
-            require(databasesPath);
-            const afterManualClear = require(path.join(base, 'usageDb.cjs')).listUsage({ start: 0, end: 500 });
-            closeDatabases();
-            process.stdout.write(JSON.stringify({ beforeRestart, afterRestart, afterManualClear }));
+            usage.clearUsage();
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify({ afterRestart }));
+        `, `
+            const path = require('node:path');
+            const base = process.argv[1];
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const afterManualClear = require(path.join(base, 'usageDb.js')).listUsage({ start: 0, end: 500 });
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify({ afterManualClear }));
         `)
 
         expect(result.beforeRestart.logRows.map((row: { id: number }) => row.id)).toEqual([51, 7])
@@ -231,7 +193,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
 
             const oldRequests = openDatabase(path.join(save, 'request-logs.db'));
             oldRequests.exec(\`
@@ -295,17 +257,9 @@ describe('log database migration', () => {
             \`).run();
             staleUsage.close();
 
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'logDatabases.cjs', 'requestScripts.cjs', 'logs.cjs', 'requestLogs.cjs',
-                    'usageDb.cjs', 'providerContexts.cjs',
-                ]) delete require.cache[require.resolve(path.join(base, name))];
-            };
-            resetModules();
-            const stores = require(databasesPath);
-            const requests = require(path.join(base, 'requestLogs.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             const result = {
                 order: requests.queryRequestLogs({ limit: 10 }).map(row => row.id),
                 first: requests.queryRequestLogById('split-first'),
@@ -351,7 +305,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
 
             const consolidated = openDatabase(path.join(save, 'request-logs.db'));
             consolidated.exec(\`
@@ -396,8 +350,8 @@ describe('log database migration', () => {
             \`).run();
             legacyUsage.close();
 
-            const stores = require(path.join(base, 'logDatabases.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             const rows = usage.listUsage({ start: 0, end: 300 });
             const origins = ['request-logs.db', 'usage.db'].map(name => ({
                 name,
@@ -436,7 +390,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
 
             const oldRequests = openDatabase(path.join(save, 'request-logs.db'));
             oldRequests.exec(\`
@@ -463,8 +417,8 @@ describe('log database migration', () => {
             \`).run();
             oldUsage.close();
 
-            const stores = require(path.join(base, 'logDatabases.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             const rows = usage.listUsage({ start: 0, end: 500 });
             const retained = fs.existsSync(path.join(save, 'migration', 'origin', 'request-logs', 'usage.db'));
             stores.requestDb.close();
@@ -490,7 +444,7 @@ describe('log database migration', () => {
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
             const sourcePath = path.join(save, 'request-logs.db');
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
             const source = openDatabase(sourcePath);
             source.exec('PRAGMA journal_mode = WAL');
             source.exec('PRAGMA synchronous = FULL');
@@ -521,9 +475,9 @@ describe('log database migration', () => {
             const path = require('node:path');
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
-            const stores = require(path.join(base, 'logDatabases.cjs'));
-            const requests = require(path.join(base, 'requestLogs.cjs'));
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
             const originPath = path.join(save, 'migration', 'origin', 'request-logs', 'request-logs.db');
             const origin = openDatabase(originPath, { readOnly: true });
             const originRow = origin.prepare(
@@ -567,7 +521,7 @@ describe('log database migration', () => {
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
             fs.writeFileSync(path.join(save, 'legacy.db'), 'original');
-            const migration = require(path.join(base, '../fileMigration.cjs'));
+            const migration = require(path.join(base, '../fileMigration.js'));
             migration.runFileMigration({
                 saveDir: save, name: 'retention', sources: ['legacy.db'], targets: ['current.db'],
                 build(tmp) { fs.writeFileSync(path.join(tmp, 'current.db'), 'migrated'); },
@@ -646,7 +600,7 @@ describe('log database migration', () => {
                 'request-metadata.db': 'old metadata', 'request-metadata.db-wal': 'old metadata wal',
                 'request-script.db': 'old script', 'request-script.db-shm': 'old script shm',
             })) fs.writeFileSync(path.join(save, filename), value);
-            const migration = require(path.join(base, '../fileMigration.cjs'));
+            const migration = require(path.join(base, '../fileMigration.js'));
             const originalRename = fs.renameSync;
             let injectedFailure = false;
             fs.renameSync = (source, target) => {
@@ -706,7 +660,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const migration = require(path.join(base, '../fileMigration.cjs'));
+            const migration = require(path.join(base, '../fileMigration.js'));
             fs.writeFileSync(path.join(save, 'logs.db'), 'legacy logs');
             migration.runFileMigration({
                 saveDir: save, name: 'system-logs', sources: ['logs.db'], targets: ['system-logs.db'],
@@ -738,7 +692,7 @@ describe('log database migration', () => {
             const path = require('node:path');
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
-            require(path.join(base, '../fileMigration.cjs')).recoverFileMigrations(save);
+            require(path.join(base, '../fileMigration.js')).recoverFileMigrations(save);
             const read = filename => fs.readFileSync(path.join(save, filename), 'utf8');
             const exists = filename => fs.existsSync(path.join(save, filename));
             const systemState = JSON.parse(fs.readFileSync(path.join(save, 'migration', 'system-logs.json'), 'utf8'));

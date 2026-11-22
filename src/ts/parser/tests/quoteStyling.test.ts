@@ -1,4 +1,3 @@
-import { writable } from 'svelte/store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Database, character } from '../../storage/database.svelte'
 
@@ -27,7 +26,6 @@ vi.mock(import('../../globalApi.svelte'), () => ({
 vi.mock(import('../../stores.svelte'), () => ({
     DBState: storeMocks.DBState,
     selIdState: { selId: 0 },
-    selectedCharID: writable(0),
 }))
 
 import { renderPreparedMarkdown } from '../parser.svelte'

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Buffer } from 'buffer'
+import { changeUserPersona, exportUserPersona } from './persona'
 
 const mocks = vi.hoisted(() => {
     const database: any = {}
@@ -20,14 +21,13 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => mocks.database,
-    saveImage: vi.fn(async () => ''),
     setDatabase: vi.fn(),
 }))
 vi.mock('./util', () => ({
     selectSingleImageFile: vi.fn(),
     selectSingleImportFile: vi.fn(),
 }))
-vi.mock('./alert', () => ({
+vi.mock('./alert.svelte', () => ({
     alertConfirm: vi.fn(),
     alertError: vi.fn(),
     notifySuccess: mocks.notifySuccess,
@@ -36,6 +36,7 @@ vi.mock('./alert', () => ({
 vi.mock('./globalApi.svelte', () => ({
     AppendableBuffer: class {},
     requestImmediateSave: mocks.requestImmediateSave,
+    saveAsset: vi.fn(async () => ''),
 }))
 vi.mock('./process/files/inlays', () => ({ reencodeImage: mocks.reencodeImage }))
 vi.mock('./pngChunk', () => ({ PngChunk: { write: mocks.writePng, readGenerator: vi.fn() } }))
@@ -47,8 +48,6 @@ vi.mock('src/lang', () => ({
         personaExportEmpty: 'Persona is empty',
     },
 }))
-
-const { changeUserPersona, exportUserPersona } = await import('./persona')
 
 function deferred<T>() {
     let resolve!: (value: T) => void

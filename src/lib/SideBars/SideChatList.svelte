@@ -8,8 +8,7 @@
     import type { Chat, ChatFolder, character } from "src/ts/storage/database.svelte";
     import { newChatModelDefaults } from "src/ts/storage/database.svelte";
     import { ensureChatHydrated } from "src/ts/storage/chatStorage";
-    import { DBState } from 'src/ts/stores.svelte';
-    import { selectedCharID, chatDeselected } from "src/ts/stores.svelte";
+    import { DBState, selIdState, uiState, overlayState } from 'src/ts/stores.svelte';
 
     import Button from "../UI/components/Button.svelte";
     import SortableList from "../UI/components/SortableList.svelte";
@@ -23,9 +22,8 @@
     import { Item as DropdownMenuItem } from "../UI/components/dropdown-menu";
 
     import { exportChat, importChat, exportAllChats } from "src/ts/characters";
-    import { alertConfirm, alertError, notifySuccess, notifyError } from "src/ts/alert";
+    import { alertConfirm, alertError, notifySuccess, notifyError } from "src/ts/alert.svelte";
 
-    import { openModuleListStore } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import Toggles from "./Toggles.svelte";
     import PersonaBind from "./PersonaBind.svelte";
@@ -309,7 +307,7 @@
                             event.preventDefault()
                             changeChatTo(chatIdx)
                         }
-                    }} class="risu-interactive-surface risu-chats flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer" data-selected={chatIdx === getChatPage(chara) && !$chatDeselected}>
+                    }} class="risu-interactive-surface risu-chats flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer" data-selected={chatIdx === getChatPage(chara) && !uiState.chatDeselected}>
                         <InlineEditableName size="row" controller={renameController} bind:value={chat.name} editorLeadingInset="row" onActivate={() => changeChatTo(chatIdx)} />
                         {@render chatActions(chat, renameController)}
                     </div>
@@ -337,7 +335,7 @@
                 }
             }}
             class="risu-interactive-surface flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer"
-            data-selected={i === getChatPage(chara) && !$chatDeselected}>
+            data-selected={i === getChatPage(chara) && !uiState.chatDeselected}>
                 <InlineEditableName size="row" controller={renameController} bind:value={chara.chats[i].name} editorLeadingInset="row" onActivate={() => changeChatTo(i)} />
                 {@render chatActions(chat, renameController)}
             </div>
@@ -362,7 +360,7 @@
             </IconButtonGroup>
         </ActionBar>
 
-        {#if !$chatDeselected}
+        {#if !uiState.chatDeselected}
             {#if DBState.db.showModelInSidebar}
                 <ModelBind />
             {/if}
@@ -375,10 +373,10 @@
             <Toggles />
             {#if DBState.db.showModuleSidebar}
                 <Button className="w-full mt-2" onclick={() => {
-                    const char = DBState.db.characters[$selectedCharID]
+                    const char = DBState.db.characters[selIdState.selId]
                     if (!char) return
                     char.chats[getChatPage(char)].modules ??= []
-                    openModuleListStore.set(true)
+                    overlayState.moduleListOpen = true
                 }}>
                     <PackageIcon class="shrink-0" />
                     <span class="truncate">{language.modules}</span>

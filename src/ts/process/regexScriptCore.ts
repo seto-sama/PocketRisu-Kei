@@ -1,5 +1,5 @@
-import type { Chat, customscript } from '../storage/database.svelte'
-import { setMessageContent } from '../storage/messageContent'
+import type { Chat, customscript } from '../storage/database.svelte.ts'
+import { setMessageContent } from '../storage/messageContent.ts'
 
 // Regex script execution shared by the browser (scripts.ts) and the server
 // postprocess pipeline so both apply scripts identically.

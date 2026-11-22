@@ -7,9 +7,9 @@ import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./
 import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
 import { checkRisuUpdate } from "./update";
 import { syncPublicStatsVisibility } from "./publicStats";
-import { botMakerMode, selectedCharID, loadedStore, DBState, LoadingStatusState, bootBackupPromptStore } from "./stores.svelte";
+import { DBState, LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
-import { alertError, alertMd, waitAlert, alertConfirm, alertInput } from "./alert";
+import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
 import { characterURLImport } from "./characterCards";
 import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
 import { decodeRisuSave, encodeRisuSaveLegacy } from "./storage/risuSave";
@@ -22,6 +22,7 @@ import { updateLorebooks } from "./characters";
 import { initHotkey } from "./hotkey";
 import { syncMobileBackNavigationGuard } from "./mobileBackNavigation";
 import { moduleUpdate } from "./process/modules";
+import { startModuleSync } from "./process/moduleSync.svelte";
 import {
     forageStorage,
     saveDb,
@@ -31,7 +32,7 @@ import {
     checkCharOrder
 } from "./globalApi.svelte";
 import { convertStubsToPlaceholders } from "./storage/chatStorage";
-import { isChatStub, purgeUnsupportedGroupChats } from "./storage/database.svelte";
+import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { startSyncReceiver } from "./syncReceiver.svelte";
 import { ConflictError } from "./storage/nodeStorage";
 import { purgeOrphanAssets } from './storage/orphanAssets';
@@ -56,7 +57,7 @@ async function configurePluginStartupMemoryGuard() {
 }
 
 export async function loadData() {
-    const loaded = get(loadedStore)
+    const loaded = uiState.loaded
     if (!loaded) {
         try {
             applyEarlyLanguage()
@@ -164,6 +165,7 @@ export async function loadData() {
                     setDatabase(persistedDatabase)
                 }
             }
+            startModuleSync()
             LoadingStatusState.text = "Loading Plugins..."
             try {
                 await loadPlugins()
@@ -190,7 +192,7 @@ export async function loadData() {
             initHotkey()
             syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
             if (db.botSettingAtStart) {
-                botMakerMode.set(true)
+                uiState.botMakerMode = true
             }
             // Run configured backups before the UI when their interval has elapsed.
             let scheduledBackupRan = false
@@ -207,8 +209,8 @@ export async function loadData() {
             } catch (err) {
                 console.warn('[bootstrap] boot backup reminder failed:', err)
             }
-            loadedStore.set(true)
-            selectedCharID.set(-1)
+            uiState.loaded = true
+            selectCharacter(-1)
             startObserveDom()
             assignIds()
             saveDb(async () => {
@@ -362,7 +364,7 @@ async function maybeRunBootBackupReminder() {
     const insufficient = (estimate != null && free != null && estimate > free)
 
     const mode = await new Promise<'skip' | 'snapshot' | 'full'>((resolve) => {
-        bootBackupPromptStore.set({ estimate, free, total, insufficient, resolve })
+        overlayState.bootBackupPrompt = { estimate, free, total, insufficient, resolve }
     })
     if (mode === 'skip') return
     const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')

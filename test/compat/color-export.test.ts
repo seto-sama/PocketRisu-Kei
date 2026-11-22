@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest'
-import { createRequire } from 'node:module'
 import { spawnServer } from './helpers/spawnServer.js'
 import { createClient } from './helpers/client.js'
 import { createSeedBackup } from './helpers/seed.js'
@@ -7,9 +6,7 @@ import { decodeBackup } from './helpers/decode.js'
 import { encodeBackup } from './helpers/encode.js'
 import { decodeRisuDat } from './helpers/normalize.js'
 import { defaultColorScheme } from '../../server/utils/colorScheme.js'
-
-const require = createRequire(import.meta.url)
-const { encodeRisuSaveLegacy } = require('../../server/utils/risuSave.cjs')
+import { encodeRisuSaveLegacy } from '../../server/utils/risuSave.js'
 
 test('backup endpoints serialize compatible active and saved colors without altering stored settings', async () => {
     const entries = decodeBackup(createSeedBackup())

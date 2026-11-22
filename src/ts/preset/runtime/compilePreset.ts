@@ -2,17 +2,17 @@ import {
     getModelPresetAdapterDefinition,
     type HttpAdapterKind,
     type ModelPresetAdapterDefinition,
-} from '../adapter/registry'
+} from '../adapter/registry.ts'
 import {
     hasCustomFlag,
     hasPresetFlag,
     hasPresetImageOutput,
     isCustomPreset,
     resolveCustomRuntimePreset,
-} from '../adapter/customPreset'
-import { resolveModelPresetAdapterKind } from '../adapter/openaiApiMode'
-import type { AdapterKind, ModelPreset } from '../types'
-import { getPresetMaxOutputTokens, getPresetModelIdValue } from './effectiveConfig'
+} from '../adapter/customPreset.ts'
+import { resolveModelPresetAdapterKind } from '../adapter/openaiApiMode.ts'
+import type { AdapterKind, ModelPreset } from '../types.ts'
+import { getPresetMaxOutputTokens, getPresetModelIdValue } from './effectiveConfig.ts'
 
 export type ModelPresetBackend = 'http' | 'plugin' | 'echo'
 

@@ -108,7 +108,7 @@
 </div>
 
 {#if imageTags && !readonly && textareaRef}
-    <ImageTagSuggestions target={textareaRef} getBundles={() => listImageTagBundles(DBState.db, DBState.db.characters?.[$selectedCharID])} />
+    <ImageTagSuggestions target={textareaRef} getBundles={() => listImageTagBundles(DBState.db, DBState.db.characters?.[selIdState.selId])} />
 {/if}
 
 <style>
@@ -120,9 +120,9 @@
     import { textAreaSize, textAreaTextSize } from 'src/ts/gui/guisize'
     import { onDestroy, untrack, type Snippet } from 'svelte';
     import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
-    import { DBState, selectedCharID, showPopupEditor } from 'src/ts/stores.svelte';
+    import { DBState, showPopupEditor, selIdState } from 'src/ts/stores.svelte';
     import { Maximize2Icon, CopyIcon, CheckIcon, EraserIcon } from '@lucide/svelte'
-    import { alertConfirm } from 'src/ts/alert'
+    import { alertConfirm } from 'src/ts/alert.svelte'
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
     import { language } from 'src/lang'
     import IconButton from './IconButton.svelte'

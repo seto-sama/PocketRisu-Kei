@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 describe('global Revenant workflow limit', () => {
     it('limits all active workflow kinds while preserving per-room busy behavior', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-workflow-limit-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
-        const capacityModule = resolve('server/revenant/capacity.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
+        const capacityModule = resolve('server/revenant/capacity.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             const { REVENANT_CAPACITY } = require(process.argv[2]);

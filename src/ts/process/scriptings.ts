@@ -1,11 +1,12 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { asBuffer } from 'src/ts/util';
 import { getChatVarOf, getGlobalChatVar, setChatVarOf } from "../parser/chatVar.svelte";
-import { hasher, type simpleCharacterArgument, risuChatParser } from "../parser/parser.svelte";
+import { type simpleCharacterArgument, risuChatParser } from "../parser/parser.svelte";
+import { sha256Hex } from "src/ts/hash";
 import { LuaEngine, LuaFactory } from "wasmoon";
-import { getCurrentCharacter, getCurrentChat, getDatabase, setDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
+import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
 import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
-import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert";
+import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
 import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';
@@ -131,15 +132,15 @@ export async function runScripted(code:string, arg:{
     ) {
         const lastMessage = chat.message?.at(-1)
         const anchorMessageId = lastMessage?.chatId
-            ?? await hasher(new TextEncoder().encode(
+            ?? await sha256Hex(new TextEncoder().encode(
                 `${chat.message?.length ?? 0}:${lastMessage?.role ?? ''}:${lastMessage?.data ?? ''}`,
             ))
-        const codeHash = await hasher(new TextEncoder().encode(code))
+        const codeHash = await sha256Hex(new TextEncoder().encode(code))
         const interactionInput = (mode === 'onButtonClick' || mode === 'onFormSubmit') && typeof data === 'string'
             ? { data, meta }
             : undefined
         const inputHash = interactionInput
-            ? await hasher(new TextEncoder().encode(JSON.stringify([data, meta])))
+            ? await sha256Hex(new TextEncoder().encode(JSON.stringify([data, meta])))
             : undefined
         revenantLuaExecution = {
             executionKey: `${char.chaId}:${chat.id}:${mode}:${arg.moduleId ?? ''}:${anchorMessageId}:${codeHash}${inputHash ? `:${inputHash}` : ''}`,
@@ -396,7 +397,7 @@ export async function runScripted(code:string, arg:{
             })
 
             addEffect('hash', async (id:string, value:string) => {
-                return await hasher(new TextEncoder().encode(value))
+                return await sha256Hex(new TextEncoder().encode(value))
             })
 
             const collectLuaStreamText = async (stream: ReadableStream<StreamResponseChunk>) => {
@@ -426,7 +427,7 @@ export async function runScripted(code:string, arg:{
                 const execution = ScriptingEngineState.revenantLuaExecution;
                 if (!execution) return {};
                 const callIndex = execution.callIndex++;
-                const requestHash = await hasher(new TextEncoder().encode(
+                const requestHash = await sha256Hex(new TextEncoder().encode(
                     `${modelMode}\n${requestIdentity}`,
                 ));
                 const replayKey = `${execution.executionKey}:${callIndex}:${requestHash}`;

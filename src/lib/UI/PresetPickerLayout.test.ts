@@ -3,7 +3,7 @@ import { mount, tick, unmount } from 'svelte';
 import Harness from './PresetPickerHarness.test.svelte';
 import { language } from 'src/lang';
 
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(async () => true),
     alertConfirmMulti: vi.fn(async () => 0),
     alertInput: vi.fn(),

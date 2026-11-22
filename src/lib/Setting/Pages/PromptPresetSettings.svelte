@@ -8,7 +8,7 @@
     import PromptRegexBlock from "./PromptPreset/PromptRegexBlock.svelte";
     import PromptLegacySettings from "./PromptPreset/PromptLegacySettings.svelte";
     import { language } from "src/lang";
-    import { DBState, openPresetList, PromptPresetSubmenuIndex } from "src/ts/stores.svelte";
+    import { DBState, overlayState, settingsMenu } from "src/ts/stores.svelte";
     import {
         promptPresetPromptItems,
         promptPresetParameterItems,
@@ -52,7 +52,7 @@
     <PresetHeader
         label={language.currentPromptPreset}
         activeName={activePreset?.name ?? '—'}
-        onManage={() => openPresetList.set(true)}
+        onManage={() => overlayState.presetListOpen = true}
     />
     <SettingTabs
         tabs={[
@@ -61,10 +61,10 @@
             { label: language.advancedSettings, value: 2 },
             { label: language.regexScript, value: 3 },
         ]}
-        bind:selected={$PromptPresetSubmenuIndex}
+        bind:selected={settingsMenu.promptPreset}
     />
 
-    {#if $PromptPresetSubmenuIndex === 0}
+    {#if settingsMenu.promptPreset === 0}
         <SettingLayout variant="section" title={language.basicInfo} first>
             <div class="[&>*:first-child]:border-t-0">
                 {#if activePreset}
@@ -91,15 +91,15 @@
             </div>
         </SettingLayout>
         <SettingLayout variant="section" title={language.parameters}><SettingRenderer items={promptPresetParameterItems} layout="row" /></SettingLayout>
-    {:else if $PromptPresetSubmenuIndex === 1}
+    {:else if settingsMenu.promptPreset === 1}
         <SettingRenderer items={promptPresetPromptItems} />
-    {:else if $PromptPresetSubmenuIndex === 2}
+    {:else if settingsMenu.promptPreset === 2}
         <SettingLayout variant="section" title={language.presetPromptProcessing} first><PromptSettings mode="inline" subMenu={1} /></SettingLayout>
 
         <div class="mt-4">
             <PromptLegacySettings />
         </div>
-    {:else if $PromptPresetSubmenuIndex === 3}
+    {:else if settingsMenu.promptPreset === 3}
         <PromptRegexBlock />
     {/if}
 </SettingPage>

@@ -1,5 +1,5 @@
 import { Buffer } from 'buffer'
-import { hasher } from "../parser/parser.svelte";
+import { sha256Hex } from "src/ts/hash";
 import { forageStorage } from "./autoStorage";
 
 const encoder = new TextEncoder();
@@ -90,7 +90,7 @@ export async function clearPersistentPrefix(prefix: string): Promise<void> {
 }
 
 export async function makeHashedStorageKey(prefix: string, rawKey: string): Promise<string> {
-    const hash = await hasher(encoder.encode(rawKey));
+    const hash = await sha256Hex(encoder.encode(rawKey));
     return `${prefix}${hash}.json`;
 }
 

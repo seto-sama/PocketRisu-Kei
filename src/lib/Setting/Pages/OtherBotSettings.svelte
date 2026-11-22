@@ -4,7 +4,7 @@
 
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
     import { language } from "src/lang";
-    import { DBState, OtherBotsSubmenuIndex, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, settingsMenu, selIdState } from "src/ts/stores.svelte";
     import { untrack } from "svelte";
     import { tokenizePreset } from "src/ts/process/prompt";
     import { ChatTokenizer, getCharToken, getModelPresetChatTokenizerConfig } from "src/ts/tokenizer";
@@ -47,7 +47,7 @@
 
     async function getMaxMemoryRatio(): Promise<number> {
         const promptTemplate = DBState.db.promptTemplate;
-        const char = DBState.db.characters[$selectedCharID];
+        const char = DBState.db.characters[selIdState.selId];
         const chat = char?.chats?.[getChatPage(char)];
         if (!char || !chat) return 0;
         const settings = DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId]?.settings;
@@ -105,13 +105,13 @@
         { label: language.longTermMemory, value: 0 },
         { label: 'TTS', value: 1 },
         { label: language.image, value: 2 },
-    ]} bind:selected={$OtherBotsSubmenuIndex} />
+    ]} bind:selected={settingsMenu.otherBots} />
 
-    {#if $OtherBotsSubmenuIndex === 0}
+    {#if settingsMenu.otherBots === 0}
         <HypaMemorySettings {maxMemoryRatio} />
-    {:else if $OtherBotsSubmenuIndex === 1}
+    {:else if settingsMenu.otherBots === 1}
         <TTSSettings />
-    {:else if $OtherBotsSubmenuIndex === 2}
+    {:else if settingsMenu.otherBots === 2}
         <ImageSettings />
     {/if}
 </SettingPage>

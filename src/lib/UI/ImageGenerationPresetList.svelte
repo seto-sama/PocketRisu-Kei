@@ -1,7 +1,7 @@
 <script lang="ts">
     import { SquarePenIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import {
         appendImageGenerationPreset,
         captureNAIImageCoreSettings,
@@ -13,7 +13,7 @@
         type NAIImageCoreSettings,
     } from 'src/ts/imageGeneration/presets'
     import { openSettings, SettingsRoute } from 'src/ts/routing'
-    import { DBState, OtherBotsSubmenuIndex } from 'src/ts/stores.svelte'
+    import { DBState, settingsMenu } from 'src/ts/stores.svelte'
     import IconButton from './components/IconButton.svelte'
     import Button from './components/Button.svelte'
     import Dialog from './components/Dialog.svelte'
@@ -60,7 +60,7 @@
     function configure() {
         open = false
         onConfigure()
-        OtherBotsSubmenuIndex.set(2)
+        settingsMenu.otherBots = 2
         openSettings(SettingsRoute.OtherBots)
     }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { BookIcon, ExternalLinkIcon, ImageIcon, SmileIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { notifyInfo } from "src/ts/alert";
+    import { notifyInfo } from "src/ts/alert.svelte";
     import { realmURL, type hubType, downloadRisuHub, getRealmInfo } from "src/ts/characterCards";
     import { getRealmProxyUrl } from "src/ts/network/proxy";
     

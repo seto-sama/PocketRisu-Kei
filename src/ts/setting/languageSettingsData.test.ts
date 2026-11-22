@@ -7,7 +7,7 @@ vi.mock('src/lang', () => ({
     language: {},
 }))
 vi.mock('../util', () => ({ sleep: async () => {} }))
-vi.mock('../alert', () => ({
+vi.mock('../alert.svelte', () => ({
     alertNormal: () => {},
     alertSelect: async () => '-1',
 }))

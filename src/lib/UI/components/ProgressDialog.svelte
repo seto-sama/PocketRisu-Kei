@@ -8,7 +8,6 @@
         open?: boolean;
         title?: string;
         message?: string;
-        submessage?: string;
         progress?: number | null;
         progressDetail?: string;
         icon?: Snippet;
@@ -20,7 +19,6 @@
         open = $bindable(false),
         title: dialogTitle = language.loading,
         message = '',
-        submessage = '',
         progress = null,
         progressDetail = '',
         icon,
@@ -49,9 +47,6 @@
 
     {#if message}
         <p class="text-sm text-subtext leading-relaxed break-words">{message}</p>
-    {/if}
-    {#if submessage}
-        <p class="mt-2 text-sm text-subtext leading-relaxed break-words">{submessage}</p>
     {/if}
 
     {@render children?.()}

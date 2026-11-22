@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defaultColorScheme, exportColorSchemeWithAliases, withExportColorSchemes, normalizeColorScheme } from '../../../server/utils/colorScheme.js'
 
-vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selectedCharID: { subscribe: () => () => {} }, selIdState: { selId: -1 } }))
+vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 } }))
 const { forageStorage, requestImmediateSave } = vi.hoisted(() => {
     const encodeFile = vi.fn(async (_format: string, value: unknown) => new TextEncoder().encode(
         JSON.stringify(value, null, 2),
@@ -15,7 +15,7 @@ vi.mock('../globalApi.svelte', () => ({
 }))
 vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 vi.mock('../storage/autoStorage', () => ({ forageStorage }))
-vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {}, alertConfirm: async () => true, alertWait: () => {} }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {}, alertConfirm: async () => true, alertWait: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 const pairs = { bgcolor: 'lightbg', borderc: 'lightborderc', darkBorderc: 'darkborderc', darkbutton: 'button', textcolor: 'maintext', textcolor2: 'subtext', draculared: 'danger' }
@@ -66,7 +66,7 @@ describe('export color compatibility', () => {
     it('exports current and saved theme JSON without changing presets or waiting for database saves', async () => {
         const { DBState } = await import('../stores.svelte')
         const { downloadFile } = await import('../download')
-        const { downloadThemePreset } = await import('../storage/database.svelte')
+        const { downloadThemePreset } = await import('../preset/presetFiles')
         const db = { colorScheme: scheme, colorSchemeName: 'custom', theme: 'standard', themePresetsId: 0, themePresets: [{ name: 'Active', colorScheme: { ...scheme, lightbg: '#999999' } }, { name: 'Saved', colorScheme: scheme }] }
         DBState.db = db as any
         const before = structuredClone(db)

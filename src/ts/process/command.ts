@@ -1,10 +1,9 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { setMessageContent } from 'src/ts/storage/messageContent'
-import { get } from "svelte/store";
 import { getCurrentCharacter, getCurrentChat, getDatabase, normalizeChat, setDatabase } from "../storage/database.svelte";
-import { selectedCharID } from "../stores.svelte";
-import { alertInput, alertMd, alertNormal, alertSelect } from "../alert";
+import { selIdState } from "../stores.svelte";
+import { alertInput, alertMd, alertNormal, alertSelect } from "../alert.svelte";
 import { sayTTS } from "./tts";
 import { risuChatParser } from "../parser/parser.svelte";
 import { sendChat } from "./index.svelte";
@@ -48,7 +47,7 @@ export async function processMultiCommand(command:string) {
 
 async function processCommand(command:string, pipe:string):Promise<false | string>{
     const db = getDatabase()
-    const currentChar = db.characters[get(selectedCharID)]
+    const currentChar = db.characters[selIdState.selId]
     const currentChat = currentChar.chats[getChatPage(currentChar)]
     let {commandName, arg, namedArg} = commandParser(command, pipe)
 
@@ -187,7 +186,7 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
                 console.debug(namedArg, arg)
             }
             const db = getDatabase()
-            const selectedChar = get(selectedCharID)
+            const selectedChar = selIdState.selId
             const char = db.characters[selectedChar]
             const chat = char.chats[getChatPage(char)]
             chat.scriptstate = chat.scriptstate ?? {}
@@ -203,7 +202,7 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
         }
         case 'addvar':{
             const db = getDatabase()
-            const selectedChar = get(selectedCharID)
+            const selectedChar = selIdState.selId
             const char = db.characters[selectedChar]
             const chat = char.chats[getChatPage(char)]
             chat.scriptstate = chat.scriptstate ?? {}
@@ -216,7 +215,7 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
         }
         case 'getvar':{
             const db = getDatabase()
-            const selectedChar = get(selectedCharID)
+            const selectedChar = selIdState.selId
             const char = db.characters[selectedChar]
             const chat = char.chats[getChatPage(char)]
             chat.scriptstate = chat.scriptstate ?? {}

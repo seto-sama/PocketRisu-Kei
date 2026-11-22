@@ -11,7 +11,7 @@
     import { ArchiveRestoreIcon, BriefcaseIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ClipboardPasteIcon, CopyIcon, DownloadIcon, EyeIcon, FileCheckIcon, FolderIcon, FolderPlusIcon, HardDriveIcon, ImportIcon, InfoIcon, PencilIcon, RefreshCwIcon, ScissorsIcon, StarIcon, Trash2Icon, UploadIcon, XIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
     import { forageStorage } from 'src/ts/storage/autoStorage'
-    import { notifyError, notifySuccess } from 'src/ts/alert'
+    import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { apiErrorCodes } from 'src/ts/network/apiError'
     import { DBState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'

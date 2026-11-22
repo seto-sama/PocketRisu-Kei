@@ -1,7 +1,7 @@
 <script lang="ts">
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { getCurrentLocale, language } from "src/lang";
-    import { alertConfirm, alertConfirmMulti, alertError, alertWait, alertStore, notifySuccess, notifyError } from "src/ts/alert";
+    import { alertConfirm, alertConfirmMulti, alertError, alertWait, alertProgress, notifySuccess, notifyError } from "src/ts/alert.svelte";
     import { forageStorage } from "src/ts/globalApi.svelte";
     import { RotateCcwIcon, DownloadIcon, TrashIcon } from "@lucide/svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
@@ -78,12 +78,11 @@
         try {
             const result = await forageStorage.restoreServerBackup(backup.filename, (bytes, totalBytes) => {
                 if (totalBytes > 0) {
-                    alertStore.set({
-                        type: 'progress',
-                        title: language.serverBackupLoadBackup,
-                        msg: language.serverBackupRestoring,
-                        submsg: String(bytes / totalBytes * 100),
-                    });
+                    alertProgress(
+                        language.serverBackupRestoring,
+                        bytes / totalBytes * 100,
+                        { title: language.serverBackupLoadBackup },
+                    );
                 }
             });
             await finishBackupRestore(result);
@@ -99,12 +98,11 @@
                 backup.filename,
                 (bytes, totalBytes) => {
                     if (totalBytes > 0) {
-                        alertStore.set({
-                            type: 'progress',
-                            title: language.serverBackupRestoreAssets,
-                            msg: language.serverBackupAssetsRestoring,
-                            submsg: String(bytes / totalBytes * 100),
-                        });
+                        alertProgress(
+                            language.serverBackupAssetsRestoring,
+                            bytes / totalBytes * 100,
+                            { title: language.serverBackupRestoreAssets },
+                        );
                     }
                 },
             );

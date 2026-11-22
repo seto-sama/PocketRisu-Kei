@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { encodeLocalPluginStorageValue } from '../shared/localPluginStorageValue.mjs'
 import { Packr } from 'msgpackr'
-import assetReferences from '../server/assetReferences.cjs'
-
-const {
+import {
     collectDatabaseAssetBasenames,
     collectProtectedAssetBasenames,
     findOrphanAssets,
-} = assetReferences
+} from '../server/assetReferences.js'
 
 const pluginStoragePackr = new Packr({ useRecords: false })
 

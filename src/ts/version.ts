@@ -1,3 +1,3 @@
-import { version } from '../../package.json'
+import versionInfo from '../../version.json' with { type: 'json' }
 
-export const pocketKeiVer: string = version
+export const pocketKeiVer: string = versionInfo.version

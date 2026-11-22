@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import developerProvider from './registry/bundled/base-providers/developer.json'
-import developerCustomProvider from './registry/bundled/base-providers/developer-custom.json'
+import developerProvider from './registry/bundled/base-providers/developer.json' with { type: 'json' }
+import developerCustomProvider from './registry/bundled/base-providers/developer-custom.json' with { type: 'json' }
 import type { BaseProviderDefinition } from './types'
 
 const { mockDb } = vi.hoisted(() => ({ mockDb: { db: {} as any } }))

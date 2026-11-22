@@ -8,7 +8,7 @@
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
     import Help from "src/lib/Others/Help.svelte";
     import { language } from "src/lang";
-    import { alertClear, alertConfirm, alertError, alertNormal, alertStore, alertWait, notifyError, notifySuccess } from "src/ts/alert";
+    import { alertClear, alertConfirm, alertError, alertNormal, alertProgress, alertWait, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
     import { clearLLMCache, deleteLLMCache, exportLLMCacheAsJSON, importLLMCacheFromJSON, setLLMCache } from "src/ts/translator/translator";
     import { listLLMCacheEntries, loadLLMCacheEntriesInBackground } from "./translationCacheEntries";
@@ -226,29 +226,21 @@
         }
     }
 
-    function setCleanupProgress(message: string, progress: number) {
-        alertStore.set({
-            type: "progress",
-            msg: message,
-            submsg: Math.max(0, Math.min(100, progress)).toFixed(1),
-        });
-    }
-
     async function cleanupUnusedCache() {
         if (!await alertConfirm(language.cleanupUnusedTranslationCacheConfirm)) return;
         try {
-            setCleanupProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, 0);
+            alertProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, 0);
             const cache = await loadLLMCacheEntriesInBackground({
                 onProgress: ({ entries, total }) => {
-                    setCleanupProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, total > 0 ? entries.length / total * 35 : 35);
+                    alertProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, total > 0 ? entries.length / total * 35 : 35);
                 },
             });
-            setCleanupProgress(language.cleanupUnusedTranslationCacheProgressScanningChats, 35);
+            alertProgress(language.cleanupUnusedTranslationCacheProgressScanningChats, 35);
             const references = await scanDatabaseContent('translation', cache.entries.map(entry => entry.key));
             const usedKeys = new Set(references.keys);
             const unusedEntries = cache.entries.filter((entry) => !usedKeys.has(entry.key));
             for (let index = 0; index < unusedEntries.length; index++) {
-                setCleanupProgress(language.cleanupUnusedTranslationCacheProgressDeleting(index + 1, unusedEntries.length), 70 + (index + 1) / unusedEntries.length * 30);
+                alertProgress(language.cleanupUnusedTranslationCacheProgressDeleting(index + 1, unusedEntries.length), 70 + (index + 1) / unusedEntries.length * 30);
                 await deleteLLMCache(unusedEntries[index].key);
             }
             await loadTranslationCacheEntries();

@@ -1,25 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
-import { get } from 'svelte/store';
+
 import ModelProfileBrowser from './modelProfileBrowser.svelte';
-import { DBState, modelProfileReplaceTarget, openModelPresetEditId } from 'src/ts/stores.svelte';
-import { alertConfirm } from 'src/ts/alert';
+import { DBState, overlayState } from 'src/ts/stores.svelte';
+import { alertConfirm } from 'src/ts/alert.svelte';
 import { createModelPresetFromProfile } from 'src/ts/preset/profileUpdate';
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from 'src/ts/preset/types';
 
-vi.mock('src/ts/stores.svelte', async () => {
-    const { writable } = await import('svelte/store');
+vi.mock('src/ts/stores.svelte', () => {
     return {
         DBState: { db: {} },
-        modelProfileReplaceTarget: writable(null),
-        openModelPresetEditId: writable(null),
+        overlayState: { modelProfileReplaceTarget: null, modelPresetEditId: null },
     };
 });
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(), alertError: vi.fn(), notifySuccess: vi.fn(),
 }));
 vi.mock('src/ts/preset/apiKeyPool', () => ({ getDefaultApiKeyRef: () => undefined }));
-vi.mock('src/ts/plugins/apiV3/v3.svelte', () => ({ customV3ProviderMetaStore: [] }));
+vi.mock('src/ts/plugins/apiV3/providerModels.svelte', () => ({ v3ProviderModels: [] }));
 vi.mock('src/ts/preset/registry', async () => ({
     ...await import('src/ts/preset/registry/providerFilter'),
     ...await import('src/ts/preset/registry/visibility'),
@@ -55,8 +53,8 @@ beforeEach(() => {
         language: 'en', modelPresets: [], modelProfileVisibleProviderIds: ['openai'],
         modelProfileProviderFilterInitialized: true,
     } as typeof DBState.db;
-    modelProfileReplaceTarget.set(null);
-    openModelPresetEditId.set(null);
+    overlayState.modelProfileReplaceTarget = null;
+    overlayState.modelPresetEditId = null;
     vi.mocked(alertConfirm).mockReset().mockResolvedValue(true);
 });
 
@@ -116,7 +114,7 @@ describe('model profile browser', () => {
         expect(DBState.db.modelPresets).toHaveLength(1);
         const preset = DBState.db.modelPresets[0];
         expect(preset.profileSnapshot.modelId).toBe('alpha');
-        expect(get(openModelPresetEditId)).toBe(preset.id);
+        expect(overlayState.modelPresetEditId).toBe(preset.id);
         await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
     });
 
@@ -125,7 +123,7 @@ describe('model profile browser', () => {
             registry, registryId: 'catalog', profileId: 'alpha',
         }, { id: 'existing-preset' })!;
         DBState.db.modelPresets = [original];
-        modelProfileReplaceTarget.set(original.id);
+        overlayState.modelProfileReplaceTarget = original.id;
         vi.mocked(alertConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         await renderBrowser();
         await search('Beta');
@@ -140,6 +138,6 @@ describe('model profile browser', () => {
         expect(DBState.db.modelPresets[0]).toMatchObject({
             id: original.id, name: original.name, profileSnapshot: { modelId: 'beta' },
         });
-        expect(get(modelProfileReplaceTarget)).toBeNull();
+        expect(overlayState.modelProfileReplaceTarget).toBeNull();
     });
 });
