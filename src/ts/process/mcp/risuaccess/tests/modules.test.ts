@@ -4,14 +4,14 @@ import { DBState } from 'src/ts/stores.svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { RPCToolCallContent, RPCToolCallTextContent } from '../../mcplib'
 import { ModuleHandler } from '../modules'
-import { alertConfirm } from 'src/ts/alert'
+import { alertConfirm } from 'src/ts/alert.svelte'
 
 //#region module mocks
 
 // Suppress consoles
 vi.mock(import('katex'), () => ({}))
 
-vi.mock(import('src/ts/alert'), () => ({
+vi.mock(import('src/ts/alert.svelte'), () => ({
   alertConfirm: vi.fn(),
 }))
 

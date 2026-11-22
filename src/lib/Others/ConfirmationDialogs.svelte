@@ -1,12 +1,12 @@
 <script lang="ts">
     import { language } from 'src/lang';
-    import { confirmationDialogs } from 'src/ts/alert';
+    import { alertState } from 'src/ts/alert.svelte';
     import { openURL } from 'src/ts/globalApi.svelte';
     import Button from '../UI/components/Button.svelte';
     import Dialog from '../UI/components/Dialog.svelte';
 </script>
 
-{#each $confirmationDialogs as dialog (dialog.id)}
+{#each alertState.confirmations as dialog (dialog.id)}
     {#snippet heading()}
         {dialog.kind === 'terms' ? language.risuTosTitle : dialog.kind === 'multi' ? dialog.message : ''}
     {/snippet}

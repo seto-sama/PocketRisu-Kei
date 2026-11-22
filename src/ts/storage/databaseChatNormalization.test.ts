@@ -24,7 +24,7 @@ vi.mock('../globalApi.svelte', () => ({
     saveAsset: async () => '',
 }))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {} }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 describe('persona module toggles', () => {

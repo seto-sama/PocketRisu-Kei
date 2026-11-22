@@ -7,14 +7,14 @@ vi.mock('src/ts/storage/database.svelte', () => ({
     setDatabaseLite: vi.fn(),
 }))
 vi.mock('src/ts/stores.svelte', () => ({ DBState: state }))
-vi.mock('src/ts/alert', () => ({ alertConfirm: vi.fn(async () => true), alertError: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn(async () => true), alertError: vi.fn() }))
 vi.mock('src/ts/util', () => ({ selectSingleImportFile: vi.fn() }))
 vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('./apiV3/v3.svelte', () => ({ loadV3Plugins: vi.fn(), reloadV3Plugin: vi.fn() }))
 vi.mock('./apiV3/transpiler', () => ({ pluginCodeTranspiler: vi.fn(async code => code) }))
 vi.mock('./pluginMemorySafety', () => ({ pluginDisabledForMemorySession: (plugin: { name: string }) => plugin.name === 'session-disabled' }))
 
-import { alertError } from '../alert'
+import { alertError } from '../alert.svelte'
 import { loadV3Plugins, reloadV3Plugin } from './apiV3/v3.svelte'
 import { pluginCodeTranspiler } from './apiV3/transpiler'
 import { importPlugin, loadPlugins } from './plugins.svelte'

@@ -3,7 +3,7 @@ import { mount, tick, unmount } from 'svelte'
 import Toggles from './Toggles.svelte'
 import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
-import { alertTogglePresets } from 'src/ts/alert'
+import { alertTogglePresets } from 'src/ts/alert.svelte'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
 import { risuChatParser } from 'src/ts/parser/parser.svelte'
 import { applyToggleValues, saveTogglesToChat } from 'src/ts/storage/database.svelte'
@@ -11,7 +11,7 @@ import { applyToggleValues, saveTogglesToChat } from 'src/ts/storage/database.sv
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: null } }))
 vi.mock('src/ts/characters', () => ({ createBlankChar: () => ({}), getCharImage: () => '' }))
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(async () => true),
     alertTogglePresets: vi.fn(),
     notifySuccess: vi.fn(),

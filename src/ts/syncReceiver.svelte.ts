@@ -11,7 +11,7 @@ import {
     syncChatKey,
     type SyncChatTarget,
 } from './sync/databaseSync'
-import { refreshBookmarkCatalog } from './bookmarks/bookmarkService'
+import { refreshBookmarkCatalog } from './bookmarks/bookmarkService.svelte'
 import { refreshKeiClipboard } from './clipboard/keiClipboard.svelte'
 
 type SyncMessage = {

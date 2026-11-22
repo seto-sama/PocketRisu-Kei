@@ -13,7 +13,7 @@ vi.mock('./storage/database.svelte', () => ({
     getCurrentChat: () => state.chat,
     getDatabase: () => state.database,
 }))
-vi.mock('./alert', () => ({ notifySuccess: state.notifySuccess }))
+vi.mock('./alert.svelte', () => ({ notifySuccess: state.notifySuccess }))
 vi.mock('src/lang', () => ({
     language: {
         promptBindedSuccess: 'prompt bound',

@@ -28,7 +28,7 @@ vi.mock('./util', () => ({
     selectSingleImageFile: vi.fn(),
     selectSingleImportFile: vi.fn(),
 }))
-vi.mock('./alert', () => ({
+vi.mock('./alert.svelte', () => ({
     alertConfirm: vi.fn(),
     alertError: vi.fn(),
     notifySuccess: mocks.notifySuccess,

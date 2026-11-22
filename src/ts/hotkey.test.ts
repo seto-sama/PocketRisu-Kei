@@ -3,7 +3,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 
-vi.mock('./alert', async () => {
+vi.mock('./alert.svelte', async () => {
     return {
         alertRequestData: vi.fn(),
         alertMd: vi.fn(),
@@ -16,12 +16,10 @@ vi.mock('./storage/database.svelte', () => ({
     getCurrentChat: vi.fn(() => undefined),
     getDatabase: vi.fn(() => ({})),
 }))
-vi.mock('./stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
+vi.mock('./stores.svelte', () => {
     const selIdState = { selId: -1 }
     return {
         settingsMenu: { adminStats: 0 },
-        alertStore: writable(null),
         uiState: { botMakerMode: false, safeMode: false, sidebarDevTool: false, sideBarOpen: true, settingsOpen: false },
         overlayState: { hypaV3PresetListOpen: false, modelPresetListOpen: false, personaListOpen: false, presetListOpen: false, themePresetListOpen: false, realmOpen: false, personaSelectCallback: null },
         QuickSettings: { open: false, index: 0 },

@@ -11,7 +11,7 @@
         ChevronDownIcon,
         ScrollTextIcon,
     } from '@lucide/svelte'
-    import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert'
+    import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert.svelte'
     import {
         clearFetchLogs,
         clearServerFetchLogs,

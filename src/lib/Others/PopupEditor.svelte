@@ -2,7 +2,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { AlignLeftIcon, BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, MenuIcon, SquarePenIcon, SaveIcon, SearchIcon, SendIcon, TextWrapIcon, XIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import { alertConfirm, notifyError } from 'src/ts/alert'
+    import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
     import { textAreaTextSize } from 'src/ts/gui/guisize'
     import { DBState, popUpEditorStore } from 'src/ts/stores.svelte'
     import Button from '../UI/components/Button.svelte'

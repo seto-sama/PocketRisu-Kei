@@ -28,7 +28,7 @@
         ServerIcon,
         ScrollTextIcon,
     } from '@lucide/svelte'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { forageStorage, getServerFetchLogs, setServerFetchLogLimit, type RequestLogStorage } from 'src/ts/globalApi.svelte'
     import { language, getCurrentLocale } from 'src/lang'
     import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'

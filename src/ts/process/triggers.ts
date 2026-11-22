@@ -9,7 +9,7 @@ import { invalidateChatMessageRender, invalidateDisplay, triggerRuntime } from "
 import { resolveTriggerOrigin } from './triggerOrigin';
 import { processMultiCommand } from "./command";
 import { parseKeyValue, sleep } from "../util";
-import { alertInput, alertNormal, alertSelect, notifyError } from "../alert";
+import { alertInput, alertNormal, alertSelect, notifyError } from "../alert.svelte";
 import type { OpenAIChat } from "./index.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { requestChatData } from "./request/request";

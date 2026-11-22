@@ -1,7 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
 import { writable, type Writable } from "svelte/store"
-import { alertCardExport, alertConfirm, alertError, alertInput, alertStore, alertTOS, alertWait, notifySuccess, notifyError } from "./alert"
+import { alertCardExport, alertClear, alertConfirm, alertError, alertInput, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
 import { type character, setDatabase, type customscript, type loreSettings, type loreBook, type triggerscript, importPreset, getDatabase, setDatabaseLite, pocketKeiVer, newChatModelDefaults, isSupportedPromptPresetJSON } from "./storage/database.svelte"
 import { checkNullish, decryptBuffer, isKnownUri, sleep } from "./util"
 import { language } from "src/lang"
@@ -142,10 +142,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         if (isDebugEnabled()) {
             console.debug('reading charx')
         }
-        alertStore.set({
-            type: 'wait',
-            msg: 'Loading... (Reading)'
-        })
+        alertWait('Loading... (Reading)')
 
         const importer = new CharXImporter()
         importer.alertInfo = true
@@ -186,10 +183,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
     }
     
 
-    alertStore.set({
-        type: 'wait',
-        msg: 'Loading... (Reading)'
-    })
+    alertWait('Loading... (Reading)')
     await sleep(10)
     
     let readedChara = ''
@@ -257,11 +251,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                 alertWait('Loading... (Loaded ' + readedPngChunks + ' Assets)')
             }
             else{
-                alertStore.set({
-                    type: 'progress',
-                    msg: 'Loading... (Loading Assets)',
-                    submsg: (readedPngChunks / pngChunks * 100).toFixed(2)
-                })
+                alertProgress('Loading... (Loading Assets)', readedPngChunks / pngChunks * 100)
             }
 
             readedPngChunks++
@@ -658,11 +648,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
     if(risuext && card.spec === 'chara_card_v2'){
         if(risuext.emotions){
             for(let i=0;i<risuext.emotions.length;i++){
-                alertStore.set({
-                    type: 'progress',
-                    msg: `Loading... (Loading Emotions)`,
-                    submsg: (i / risuext.emotions.length * 100).toFixed(2)
-                })
+                alertProgress(`Loading... (Loading Emotions)`, i / risuext.emotions.length * 100)
                 await sleep(10)
                 if(risuext.emotions[i][1].startsWith('__asset:')){
                     const key = risuext.emotions[i][1].replace('__asset:', '')
@@ -679,11 +665,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         }
         if(risuext.additionalAssets){
             for(let i=0;i<risuext.additionalAssets.length;i++){
-                alertStore.set({
-                    type: 'progress',
-                    msg: `Loading... (Loading Assets)`,
-                    submsg: (i / risuext.additionalAssets.length * 100).toFixed(2)
-                })
+                alertProgress(`Loading... (Loading Assets)`, i / risuext.additionalAssets.length * 100)
 
                 if(i % 100 === 0){
                     await sleep(10)
@@ -714,11 +696,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         const data = card.data //required for type checking
         if(data.assets){
             for(let i=0;i<data.assets.length;i++){
-                alertStore.set({
-                    type: 'progress',
-                    msg: `Loading... (Assets)`,
-                    submsg: (i / data.assets.length * 100).toFixed(2)
-                })
+                alertProgress(`Loading... (Assets)`, i / data.assets.length * 100)
                 if(i % 100 === 0){
                     await sleep(10)
                 }
@@ -1548,7 +1526,7 @@ export async function downloadRisuHub(id:string, arg:{
         if (persisted.db.goCharacterOnImport) {
             changeChar(persisted.characterId)
         }
-        alertStore.set({ type: 'none', msg: '' })
+        alertClear()
         return true
     }
 
@@ -1563,14 +1541,14 @@ export async function downloadRisuHub(id:string, arg:{
         }
         if (!(await confirmRealmContent(id, creator))) return false
 
-        alertStore.set({ type: "wait", msg: "Downloading..." })
+        alertWait('Downloading...')
         const res = await fetch(`${realmURL}/api/v1/download/dynamic/${encodeURIComponent(id)}?cors=true`, {
             headers: {
                 "x-risu-api-version": "4"
             }
         })
         if(res.status !== 200){
-            alertStore.set({ type: 'none', msg: '' })
+            alertClear()
             notifyError(await res.text())
             return false
         }

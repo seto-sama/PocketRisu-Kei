@@ -7,7 +7,7 @@ vi.mock('../globalApi.svelte', () => ({
     saveAsset: async () => '',
 }))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-vi.mock('../alert', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: vi.fn(), alertError: vi.fn() }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: vi.fn() }))
 vi.mock('../process/modules', () => ({ moduleUpdate: vi.fn() }))
 vi.mock('../gui/deepTouch.svelte', () => ({ deepTouch: vi.fn() }))

@@ -2,7 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id';
 import { fetchNative, openURL } from "../../globalApi.svelte"
-import { alertInput, alertTOS } from "../../alert";
+import { alertInput, alertTOS } from "../../alert.svelte";
 
 export type MCPPrompt = {
     name: string;              // Unique identifier for the prompt

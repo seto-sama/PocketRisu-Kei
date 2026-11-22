@@ -1,7 +1,7 @@
 <script lang="ts">
     import isEqual from "fast-deep-equal"
     import { DBState } from 'src/ts/stores.svelte'
-    import { alertError } from "../../ts/alert"
+    import { alertError } from "../../ts/alert.svelte"
     import { onDestroy, tick } from 'svelte'
     import { addMetadataToElement, isChatImagePreloadingEnabled, prepareMarkdownSource, preloadInlayAssets, preloadInlayAssetsWhenNear, preloadRenderedChatImages, renderPreparedMarkdown, replaceBrokenChatImage, resolveBareAssetSrc, resolveInlayPlaceholders, trimMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
     import { getCurrentCharacter } from "src/ts/storage/database.svelte";

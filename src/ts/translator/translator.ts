@@ -8,7 +8,7 @@ import {
     type TranslatorPreset,
 } from "./presets";
 import { globalFetch } from "../globalApi.svelte"
-import { notifyError } from "../alert"
+import { notifyError } from "../alert.svelte"
 import { requestChatData } from "../process/request/request"
 import { type OpenAIChat } from "../process/index.svelte"
 import { applyMarkdownToNode, type simpleCharacterArgument } from "../parser/parser.svelte"

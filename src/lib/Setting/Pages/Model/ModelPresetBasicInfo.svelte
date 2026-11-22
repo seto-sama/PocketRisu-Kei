@@ -2,7 +2,7 @@
     import { RefreshCwIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import { DBState, overlayState } from "src/ts/stores.svelte";
-    import { alertConfirm, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
     import { getOfficialRegistryId, getOfficialRegistry, isOfficialRegistryId } from "src/ts/preset/registry";
     import { getProfileUpdateStatus } from "src/ts/preset/customProfiles";
     import { replaceModelPresetProfile } from "src/ts/preset/profileUpdate";

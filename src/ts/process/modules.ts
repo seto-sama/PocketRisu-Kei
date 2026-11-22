@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import { language } from "src/lang"
-import { alertClear, alertConfirm, alertError, alertModuleSelect, alertNormal, alertWait, notifySuccess } from "../alert"
+import { alertClear, alertConfirm, alertError, alertModuleSelect, alertNormal, alertWait, notifySuccess } from "../alert.svelte"
 import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, setDatabase, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
 import { AppendableBuffer, forageStorage, readImage, saveAsset } from "../globalApi.svelte"
 import { checkPersonaBinded, selectSingleImportFile, sleep } from "../util"

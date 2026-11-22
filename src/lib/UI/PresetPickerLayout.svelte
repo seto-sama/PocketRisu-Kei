@@ -3,7 +3,7 @@
     import type { ComponentProps, Snippet } from "svelte";
     import { CopyIcon, DownloadIcon, FolderIcon, FolderPlusIcon, PackageIcon, PencilIcon, SearchIcon, SettingsIcon, TagIcon, TagsIcon, TrashIcon, XIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { alertConfirm, alertConfirmMulti, alertInput } from "src/ts/alert";
+    import { alertConfirm, alertConfirmMulti, alertInput } from "src/ts/alert.svelte";
     import { createEntityId } from 'src/ts/id';
     import Help from "../Others/Help.svelte";
     import SettingLayout from "../Setting/Wrappers/SettingLayout.svelte";

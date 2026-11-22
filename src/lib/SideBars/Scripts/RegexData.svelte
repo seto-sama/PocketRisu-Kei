@@ -2,7 +2,7 @@
     import { TrashIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import { invalidateDisplay } from "src/ts/stores.svelte";
-    import { alertConfirm } from "src/ts/alert";
+    import { alertConfirm } from "src/ts/alert.svelte";
     import type { customscript } from "src/ts/storage/database.svelte";
     import Input from "../../UI/components/Input.svelte";
     import Textarea from "../../UI/components/Textarea.svelte";

@@ -38,7 +38,7 @@ vi.mock("src/ts/process/memory/hypav3", () => ({
   }),
 }));
 
-vi.mock("src/ts/alert", () => ({
+vi.mock("src/ts/alert.svelte", () => ({
   alertConfirm: vi.fn(),
 }));
 

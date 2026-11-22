@@ -1,6 +1,6 @@
 import { createEntityId } from 'src/ts/id';
 import { language } from 'src/lang'
-import { notifySuccess } from './alert'
+import { notifySuccess } from './alert.svelte'
 import { getCurrentChat, getDatabase } from './storage/database.svelte'
 
 export function bindPromptPresetToCurrentChat(presetId: string): boolean {

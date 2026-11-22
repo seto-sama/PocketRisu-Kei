@@ -108,7 +108,7 @@ vi.mock('../../lang', () => ({
         },
     }),
 }))
-vi.mock('../../ts/alert', () => ({
+vi.mock('../../ts/alert.svelte', () => ({
     alertClear: vi.fn(),
     alertConfirm: vi.fn(),
     alertConfirmMulti: alertMocks.alertConfirmMulti,

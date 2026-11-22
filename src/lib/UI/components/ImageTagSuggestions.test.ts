@@ -11,7 +11,7 @@ vi.mock('src/ts/gui/guisize', async () => {
     const { writable } = await import('svelte/store')
     return { textAreaSize: writable(0), textAreaTextSize: writable(0) }
 })
-vi.mock('src/ts/alert', () => ({ alertConfirm: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
 
 const mounted: unknown[] = []

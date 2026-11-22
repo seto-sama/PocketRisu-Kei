@@ -1,7 +1,7 @@
 <script lang="ts">
     import { PencilIcon, TrashIcon } from '@lucide/svelte';
     import { language } from 'src/lang';
-    import { alertConfirm, alertInput } from 'src/ts/alert';
+    import { alertConfirm, alertInput } from 'src/ts/alert.svelte';
     import {
         clearRealmMutes,
         realmMuteStore,

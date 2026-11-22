@@ -3,7 +3,7 @@ import { mount, tick, unmount } from 'svelte';
 
 import ModelProfileBrowser from './modelProfileBrowser.svelte';
 import { DBState, overlayState } from 'src/ts/stores.svelte';
-import { alertConfirm } from 'src/ts/alert';
+import { alertConfirm } from 'src/ts/alert.svelte';
 import { createModelPresetFromProfile } from 'src/ts/preset/profileUpdate';
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from 'src/ts/preset/types';
 
@@ -13,7 +13,7 @@ vi.mock('src/ts/stores.svelte', () => {
         overlayState: { modelProfileReplaceTarget: null, modelPresetEditId: null },
     };
 });
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(), alertError: vi.fn(), notifySuccess: vi.fn(),
 }));
 vi.mock('src/ts/preset/apiKeyPool', () => ({ getDefaultApiKeyRef: () => undefined }));

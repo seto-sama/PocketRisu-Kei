@@ -3,7 +3,7 @@
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { language } from "src/lang";
-    import { alertConfirm, notifyError } from "src/ts/alert";
+    import { alertConfirm, notifyError } from "src/ts/alert.svelte";
     import { exportChat, importChat } from "src/ts/characters";
     import { changeChatTo, createPersistedChat, requestImmediateSave } from "src/ts/globalApi.svelte";
     import { newChatModelDefaults, type ChatFolder } from "src/ts/storage/database.svelte";

@@ -28,7 +28,7 @@
         TruckIcon,
         SettingsIcon,
     } from '@lucide/svelte'
-    import { alertConfirm, alertError, alertWait, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, alertError, alertWait, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
     import { getCurrentLocale, language } from 'src/lang'

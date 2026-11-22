@@ -15,7 +15,7 @@
         InfoIcon,
         BlocksIcon,
     } from '@lucide/svelte'
-    import { alertConfirm, alertMd, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, alertMd, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
     import { uiState } from 'src/ts/stores.svelte'

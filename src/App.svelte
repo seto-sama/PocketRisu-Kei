@@ -2,7 +2,7 @@
     import { Buffer } from 'buffer'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DynamicGUI, alertStore, LoadingStatusState, popupStore, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
+    import { DynamicGUI, LoadingStatusState, popupStore, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
     import Sidebar from './lib/SideBars/Sidebar.svelte';
     import { DBState } from './ts/stores.svelte';
     import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
@@ -18,7 +18,7 @@
     import { showRealmInfoStore, importCharacterProcess } from './ts/characterCards';
     import { importPreset, getDatabase, setDatabase } from './ts/storage/database.svelte';
     import { readModule } from './ts/process/modules';
-    import { notifySuccess } from './ts/alert';
+    import { notifySuccess } from './ts/alert.svelte';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
     import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
@@ -44,7 +44,7 @@
     import type { Attachment } from 'svelte/attachments'
     import { createKeepAliveAudio } from './ts/keepAliveAudio'
     import { PRODUCT_NAME } from './ts/branding'
-    import { ensureBookmarkCatalog } from './ts/bookmarks/bookmarkService'
+    import { ensureBookmarkCatalog } from './ts/bookmarks/bookmarkService.svelte'
     import { installKeiClipboard, refreshKeiClipboard } from './ts/clipboard/keiClipboard.svelte'
     import { mdViewport } from './ts/gui/breakpoints'
     import { requestDialogCloseAction } from './ts/gui/escapeKey'

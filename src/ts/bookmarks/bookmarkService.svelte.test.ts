@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
-import * as service from './bookmarkService'
 
 const mocks = vi.hoisted(() => ({
     fetchBookmarkCatalog: vi.fn(),
@@ -27,10 +25,12 @@ const catalog = {
 }
 
 describe('server bookmark client', () => {
-    beforeEach(() => {
+    let service: typeof import('./bookmarkService.svelte')
+
+    beforeEach(async () => {
         vi.clearAllMocks()
-        service.bookmarkCatalog.set({ revision: 0, tags: [], entries: [] })
-        service.bookmarkCatalogLoaded.set(false)
+        vi.resetModules()
+        service = await import('./bookmarkService.svelte')
     })
 
     it('deduplicates an in-flight catalog request', async () => {
@@ -55,18 +55,19 @@ describe('server bookmark client', () => {
         expect(mocks.putBookmark).toHaveBeenCalledWith({
             characterId: 'character-1', chatId: 'room-1', messageId: 'message-1', name: 'Saved',
         })
-        expect(get(service.bookmarkKeys)).toContain(
+        expect(service.bookmarkState.keys).toContain(
             service.bookmarkKey(catalog.entries[0]),
         )
     })
 
     it('does not let a stale response overwrite a newer mutation revision', async () => {
-        service.bookmarkCatalog.set({ ...catalog, revision: 5 })
+        mocks.putBookmark.mockResolvedValue({ ...catalog, revision: 5 })
+        await service.createBookmark(catalog.entries[0], 'Saved')
         mocks.fetchBookmarkCatalog.mockResolvedValue({ ...catalog, revision: 4, entries: [] })
 
         await service.refreshBookmarkCatalog()
-        expect(get(service.bookmarkCatalog).revision).toBe(5)
-        expect(get(service.bookmarkCatalog).entries).toHaveLength(1)
+        expect(service.bookmarkState.catalog.revision).toBe(5)
+        expect(service.bookmarkState.catalog.entries).toHaveLength(1)
     })
 
     it('uses one compatibility response to prepare chat export clones', async () => {

@@ -1,7 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { createEntityId } from 'src/ts/id';
-import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert'
+import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert.svelte'
 import { fetchNative, readImage } from '../../../globalApi.svelte'
 import { parseChatML } from '../../../parser/chatML'
 import type { ModelPreset } from '../../../preset/types'

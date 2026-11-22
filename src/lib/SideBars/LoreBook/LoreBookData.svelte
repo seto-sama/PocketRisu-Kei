@@ -3,7 +3,7 @@
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../../lang";
     import { getCurrentCharacter, getCurrentChat, type loreBook } from "../../../ts/storage/database.svelte";
-    import { alertConfirm, alertMd } from "../../../ts/alert";
+    import { alertConfirm, alertMd } from "../../../ts/alert.svelte";
     import Switch from "../../UI/components/Switch.svelte";
     import Help from "../../Others/Help.svelte";
     import Input from "../../UI/components/Input.svelte";

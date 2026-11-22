@@ -2,7 +2,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { FileIcon, FileMusicIcon, FileVideoIcon, ImageIcon, ImageOffIcon, PlusIcon, TrashIcon } from '@lucide/svelte';
     import { language } from 'src/lang';
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert';
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte';
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
     import { forageStorage, getFileSrc, saveAsset } from 'src/ts/globalApi.svelte';
     import { DBState } from 'src/ts/stores.svelte';

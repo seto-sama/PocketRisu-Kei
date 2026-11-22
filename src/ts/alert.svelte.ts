@@ -1,9 +1,7 @@
-import { get, writable } from "svelte/store"
 import { toast } from "svelte-sonner"
-import { sleep } from "./util"
 import { language } from "../lang"
 import { pocketKeiVer, type MessageGenerationInfo } from "./storage/database.svelte"
-import { alertStore as alertStoreImported, overlayState } from "./stores.svelte"
+import { overlayState } from "./stores.svelte"
 import { addLog } from "./log"
 import { PRODUCT_NAME } from "./branding"
 import { nativeConsoleError } from "./log-capture"
@@ -27,6 +25,7 @@ export interface alertData{
             |'progress',
     msg: string,
     title?: string,
+    progress?: number,
     progressDetail?: string,
     submsg?: string
     datalist?: [string, string][],
@@ -50,16 +49,10 @@ export const requestDiagnosticsTabs = {
 } as const
 export type RequestDiagnosticsTab = typeof requestDiagnosticsTabs[keyof typeof requestDiagnosticsTabs]
 
-export type AlertGenerationInfoStoreData = {
+export type AlertGenerationInfo = {
     genInfo: MessageGenerationInfo,
     idx: number,
     initialTab?: RequestDiagnosticsTab
-}
-export const alertGenerationInfoStore = writable<AlertGenerationInfoStoreData>(null)
-export const alertStore = {
-    set: (d:alertData) => {
-        alertStoreImported.set(d)
-    }
 }
 
 type ConfirmationContent =
@@ -72,8 +65,6 @@ type ConfirmationDialog = ConfirmationContent & {
     complete: (result: boolean | number) => void
 }
 
-const confirmationState = writable<ConfirmationDialog[]>([])
-export const confirmationDialogs = { subscribe: confirmationState.subscribe }
 
 function requestConfirmation(content: ConfirmationContent): Promise<boolean | number> {
     return new Promise(resolve => {
@@ -82,11 +73,11 @@ function requestConfirmation(content: ConfirmationContent): Promise<boolean | nu
             ...content,
             id,
             complete(result) {
-                confirmationState.update(dialogs => dialogs.filter(dialog => dialog.id !== id))
+                confirmations = confirmations.filter(dialog => dialog.id !== id)
                 resolve(result)
             },
         }
-        confirmationState.update(dialogs => [...dialogs, dialog])
+        confirmations = [...confirmations, dialog]
     })
 }
 
@@ -101,7 +92,38 @@ function readRisuTosAccepted(): boolean {
     }
 }
 
-export const risuTosAccepted = writable(readRisuTosAccepted())
+let current = $state.raw<alertData>({ type: 'none', msg: 'n' })
+let confirmations = $state.raw<ConfirmationDialog[]>([])
+let generationInfo = $state.raw<AlertGenerationInfo | null>(null)
+let tosAccepted = $state(readRisuTosAccepted())
+let closeWaiters: ((msg: string) => void)[] = []
+
+export const alertState = {
+    get current() { return current },
+    get confirmations() { return confirmations },
+    get generationInfo() { return generationInfo },
+    get tosAccepted() { return tosAccepted },
+}
+
+export function setAlert(data: alertData) {
+    current = data
+    if (data.type !== 'none') return
+    const waiters = closeWaiters
+    closeWaiters = []
+    // The closing payload carries the user's answer; hand it over before a follow-up alert can replace it.
+    for (const resolve of waiters) resolve(data.msg)
+}
+
+/** Resolves with the closing alert's `msg` once the current alert is dismissed. */
+export function waitAlert(): Promise<string> {
+    if (current.type === 'none') return Promise.resolve(current.msg)
+    return new Promise(resolve => closeWaiters.push(resolve))
+}
+
+function requestAlert(data: alertData): Promise<string> {
+    setAlert(data)
+    return waitAlert()
+}
 
 function normalizeErrorMessage(msg: unknown): { message: string; stack?: string } {
     if (typeof msg === 'string') return { message: msg }
@@ -148,7 +170,7 @@ export function alertError(msg: unknown) {
         source: 'blocking-alert',
     })
 
-    alertStoreImported.set({
+    setAlert({
         'type': 'error',
         'msg': errorMessage,
         'submsg': submsg,
@@ -156,17 +178,8 @@ export function alertError(msg: unknown) {
     })
 }
 
-export async function waitAlert(){
-    while(true){
-        if (get(alertStoreImported).type === 'none'){
-            break
-        }
-        await sleep(10)
-    }
-}
-
 export function alertNormal(msg:string){
-    alertStoreImported.set({
+    setAlert({
         'type': 'normal',
         'msg': msg
     })
@@ -177,36 +190,22 @@ export async function alertNormalWait(msg:string){
     await waitAlert()
 }
 
-export async function alertAddCharacter() {
-    alertStoreImported.set({
-        'type': 'addchar',
-        'msg': language.addCharacter
-    })
-    await waitAlert()
-
-    return get(alertStoreImported).msg
+export function alertAddCharacter() {
+    return requestAlert({ type: 'addchar', msg: language.addCharacter })
 }
 
 /** Returns the selected option index as a string, or "-1" when dismissed. */
-export async function alertSelect(msg:string[], options?:string|AlertSelectOptions){
+export function alertSelect(msg:string[], options?:string|AlertSelectOptions){
     const display = typeof options === 'string' ? options : options?.display
     const closeOnOutsideClick = typeof options === 'string'
         ? true
         : options?.closeOnOutsideClick ?? true
     const message = display !== undefined ? `__DISPLAY__${display}||${msg.join('||')}` : msg.join('||')
-    alertStoreImported.set({
-        'type': 'select',
-        'msg': message,
-        closeOnOutsideClick,
-    })
-
-    await waitAlert()
-
-    return get(alertStoreImported).msg
+    return requestAlert({ type: 'select', msg: message, closeOnOutsideClick })
 }
 
 export function alertMd(msg:string, options: { closeOnly?: boolean } = {}){
-    alertStoreImported.set({
+    setAlert({
         'type': 'markdown',
         'msg': msg,
         hideConfirm: options.closeOnly,
@@ -214,15 +213,14 @@ export function alertMd(msg:string, options: { closeOnly?: boolean } = {}){
 }
 
 export function doingAlert(){
-    return get(confirmationState).length > 0 ||
-        (get(alertStoreImported).type !== 'none' && get(alertStoreImported).type !== 'wait')
+    return confirmations.length > 0 ||
+        (current.type !== 'none' && current.type !== 'wait')
 }
 
 // Finish progress feedback without dismissing dialogs awaiting user input.
 function clearTransitionalAlert() {
-    const current = get(alertStoreImported).type
-    if (current === 'wait' || current === 'progress') {
-        alertStoreImported.set({ type: 'none', msg: '' })
+    if (current.type === 'wait' || current.type === 'progress') {
+        setAlert({ type: 'none', msg: '' })
     }
 }
 
@@ -261,8 +259,25 @@ export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'descript
     toast.success(message, opts?.description ? { description: opts.description } : undefined)
 }
 
+export interface AlertProgressOptions {
+    title?: string
+    /** Shown before the percentage, e.g. a byte count or "3 / 10". */
+    detail?: string
+}
+
+/** `percent` may be raw; the progress dialog clamps it to 0–100 and floors the label. */
+export function alertProgress(msg: string, percent: number, options: AlertProgressOptions = {}) {
+    setAlert({
+        type: 'progress',
+        msg,
+        progress: percent,
+        title: options.title,
+        progressDetail: options.detail,
+    })
+}
+
 export function alertWait(msg:string, title?:string){
-    alertStoreImported.set({
+    setAlert({
         'type': 'wait',
         'msg': msg,
         title,
@@ -272,7 +287,7 @@ export function alertWait(msg:string, title?:string){
 
 
 export function alertClear(){
-    alertStoreImported.set({
+    setAlert({
         'type': 'none',
         'msg': ''
     })
@@ -291,16 +306,7 @@ export async function alertConfirmMulti(prompt:string, actions:(string | AlertAc
 }
 
 export async function alertCardExport(type:string = ''){
-
-    alertStoreImported.set({
-        'type': 'cardexport',
-        'msg': '',
-        'submsg': type
-    })
-
-    await waitAlert()
-
-    const raw = get(alertStoreImported).msg
+    const raw = await requestAlert({ type: 'cardexport', msg: '', submsg: type })
     if (!raw) {
         return { type: 'cancel', type2: '' }
     }
@@ -317,47 +323,33 @@ export async function alertCardExport(type:string = ''){
 }
 
 export async function alertTOS(): Promise<boolean> {
-    if (get(risuTosAccepted)) return true
+    if (tosAccepted) return true
     const accepted = await requestConfirmation({ kind: 'terms' }) === true
     if (accepted) {
         try {
             localStorage.setItem(RISU_TOS_STORAGE_KEY, RISU_TOS_REVISION)
         } catch {}
-        risuTosAccepted.set(true)
+        tosAccepted = true
     }
     return accepted
 }
 
-async function promptInput(fields: Omit<alertData, 'type'>) {
-    alertStoreImported.set({ type: 'input', ...fields })
-    await waitAlert()
-    return get(alertStoreImported).msg
-}
-
 export function alertInput(msg:string, datalist?:[string, string][], defaultValue?:string) {
-    return promptInput({ msg, datalist: datalist ?? [], defaultValue: defaultValue ?? '' })
+    return requestAlert({ type: 'input', msg, datalist: datalist ?? [], defaultValue: defaultValue ?? '' })
 }
 
 /** Masked text prompt; resolves to '' when cancelled. */
 export function alertPassword(msg:string) {
-    return promptInput({ msg, datalist: [], hideText: true })
+    return requestAlert({ type: 'input', msg, datalist: [], hideText: true })
 }
 
-export async function alertModuleSelect(){
-
-    alertStoreImported.set({
-        'type': 'selectModule',
-        'msg': ''
-    })
-
-    await waitAlert()
-
-    return get(alertStoreImported).msg
+export function alertModuleSelect(){
+    return requestAlert({ type: 'selectModule', msg: '' })
 }
 
-export function alertRequestData(info:AlertGenerationInfoStoreData){
-    alertGenerationInfoStore.set(info)
-    alertStoreImported.set({
+export function alertRequestData(info:AlertGenerationInfo){
+    generationInfo = info
+    setAlert({
         'type': 'requestdata',
         'msg': info.genInfo.generationId ?? 'none'
     })

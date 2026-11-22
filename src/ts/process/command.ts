@@ -3,7 +3,7 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { setMessageContent } from 'src/ts/storage/messageContent'
 import { getCurrentCharacter, getCurrentChat, getDatabase, normalizeChat, setDatabase } from "../storage/database.svelte";
 import { selIdState } from "../stores.svelte";
-import { alertInput, alertMd, alertNormal, alertSelect } from "../alert";
+import { alertInput, alertMd, alertNormal, alertSelect } from "../alert.svelte";
 import { sayTTS } from "./tts";
 import { risuChatParser } from "../parser/parser.svelte";
 import { sendChat } from "./index.svelte";

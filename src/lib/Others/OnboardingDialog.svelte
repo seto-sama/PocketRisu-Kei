@@ -8,7 +8,7 @@
     import Dialog from '../UI/components/Dialog.svelte'
     import EmptyState from '../UI/components/EmptyState.svelte'
     import Input from '../UI/components/Input.svelte'
-    import { alertError } from 'src/ts/alert'
+    import { alertError } from 'src/ts/alert.svelte'
     import type { character as Character, Chat, OnboardingQuestion } from 'src/ts/storage/database.svelte'
     import type { ChatWorkingCopyTarget } from 'src/ts/storage/chatWorkingCopy'
     import {

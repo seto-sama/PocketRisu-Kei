@@ -25,7 +25,7 @@ const { storage, notifyError, mdViewport, chooseConflictComparison, importFile, 
 })
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { Init: async () => {}, realStorage: storage } }))
 vi.mock('src/ts/gui/breakpoints', () => ({ mdViewport, isTouchDevice: { current: false } }))
-vi.mock('src/ts/alert', () => ({ notifyError, notifySuccess: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ notifyError, notifySuccess: vi.fn() }))
 vi.mock('src/ts/storage/saveConflict', async importOriginal => {
     const original = await importOriginal<typeof import('src/ts/storage/saveConflict')>()
     return { ...original, chooseConflictComparison }

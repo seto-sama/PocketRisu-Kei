@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
 import { getDatabase, saveImage, setDatabase } from "./storage/database.svelte"
 import { selectSingleImageFile, selectSingleImportFile } from "./util"
-import { alertConfirm, alertError, notifySuccess, notifyError } from "./alert"
+import { alertConfirm, alertError, notifySuccess, notifyError } from "./alert.svelte"
 import { AppendableBuffer, requestImmediateSave } from "./globalApi.svelte"
 import { exportPresetFile } from "./preset/export"
 import { language } from "src/lang"

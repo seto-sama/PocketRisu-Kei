@@ -122,7 +122,7 @@
     import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
     import { DBState, showPopupEditor, selIdState } from 'src/ts/stores.svelte';
     import { Maximize2Icon, CopyIcon, CheckIcon, EraserIcon } from '@lucide/svelte'
-    import { alertConfirm } from 'src/ts/alert'
+    import { alertConfirm } from 'src/ts/alert.svelte'
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
     import { language } from 'src/lang'
     import IconButton from './IconButton.svelte'

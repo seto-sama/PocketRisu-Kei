@@ -22,7 +22,7 @@
     import { Item as DropdownMenuItem } from "../UI/components/dropdown-menu";
 
     import { exportChat, importChat, exportAllChats } from "src/ts/characters";
-    import { alertConfirm, alertError, notifySuccess, notifyError } from "src/ts/alert";
+    import { alertConfirm, alertError, notifySuccess, notifyError } from "src/ts/alert.svelte";
 
     import { language } from "src/lang";
     import Toggles from "./Toggles.svelte";

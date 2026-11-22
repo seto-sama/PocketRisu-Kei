@@ -11,7 +11,7 @@
         writeSystemClipboard,
     } from 'src/ts/clipboard/keiClipboard.svelte'
     import type { KeiClipboardEntry } from 'src/ts/clipboard/keiClipboardTypes'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import Button from '../UI/components/Button.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
     import IconButton from '../UI/components/IconButton.svelte'

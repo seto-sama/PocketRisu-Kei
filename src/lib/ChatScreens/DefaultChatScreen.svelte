@@ -32,7 +32,7 @@
     import { floorCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel';
     import { language } from "../../lang";
     import { recoverAuxiliaryTranslationJobs } from "../../ts/translator/translator";
-    import { alertConfirm, alertError, notifyError } from "../../ts/alert";
+    import { alertConfirm, alertError, notifyError } from "../../ts/alert.svelte";
     import { playNotificationSound } from '../../ts/notificationSound'
 import { isMobile } from 'src/ts/platform'
     import { processScript } from "src/ts/process/scripts";

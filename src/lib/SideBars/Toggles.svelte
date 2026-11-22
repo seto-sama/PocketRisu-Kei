@@ -6,7 +6,7 @@
     import { language } from "src/lang";
     import type { PromptItem } from "src/ts/process/prompt";
     import { getToggleTemplate, initializeToggleValues, saveTogglesToChat } from "src/ts/storage/database.svelte";
-    import { alertConfirm, alertTogglePresets, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, alertTogglePresets, notifySuccess } from "src/ts/alert.svelte";
     import { PinIcon, SaveIcon, FolderHeartIcon } from "@lucide/svelte";
     import Accordion from '../UI/components/Accordion.svelte'
     import Button from "../UI/components/Button.svelte";

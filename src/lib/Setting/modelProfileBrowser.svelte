@@ -8,7 +8,7 @@
     import SettingLayout from "./Wrappers/SettingLayout.svelte";
     import { language } from "src/lang";
     import { DBState, overlayState } from "src/ts/stores.svelte";
-    import { alertConfirm, alertError, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, alertError, notifySuccess } from "src/ts/alert.svelte";
     import {
         getOfficialRegistryId,
         getOfficialRegistry,

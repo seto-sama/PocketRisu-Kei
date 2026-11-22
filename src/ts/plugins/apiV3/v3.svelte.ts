@@ -14,7 +14,7 @@ import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburge
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
 import { sleep } from "src/ts/util";
-import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert";
+import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert.svelte";
 import { language } from "src/lang";
 import { checkCharOrder, forageStorage, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
@@ -608,7 +608,7 @@ type PluginV3ProviderOptions = {
 // registering providers asynchronously after their UI has already mounted.
 export const customV3ProviderMetaStore:LLMModel[] = $state([])
 
-// Plugins share alertStore, so concurrent permission dialogs would overwrite each other.
+// Serializes permission prompts so a queued request rechecks the decision an earlier prompt saved.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
 const getPluginPermission = async (

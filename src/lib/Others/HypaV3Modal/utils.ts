@@ -3,7 +3,7 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
 import { parseChatDisplayMessage, processScriptFull, risuChatParser } from "src/ts/process/scripts";
 import { type Message } from "src/ts/storage/database.svelte";
-import { alertConfirm } from "src/ts/alert";
+import { alertConfirm } from "src/ts/alert.svelte";
 import { DBState, selIdState } from "src/ts/stores.svelte";
 import { translateHTML } from "src/ts/translator/translator";
 import { maskUntranslatable } from "src/ts/translator/translationMask";

@@ -1,4 +1,4 @@
-import { alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from "./alert"
+import { alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from "./alert.svelte"
 import { getCurrentChat, getDatabase  } from "./storage/database.svelte"
 import { changeChar } from './characters'
 import {

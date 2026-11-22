@@ -8,7 +8,7 @@ import { setMessageContent } from '../storage/messageContent';
 import { ChatTokenizer, getModelPresetChatTokenizerConfig, tokenize } from "../tokenizer";
 import { selectActiveChatMessages } from "../chatContextTokens";
 import { language } from "../../lang";
-import { alertError } from "../alert";
+import { alertError } from "../alert.svelte";
 import { parseChatML } from "../parser/chatML";
 import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { renderLorebookContent } from "./lorebookPrompt";

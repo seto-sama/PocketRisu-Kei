@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
-import { get } from 'svelte/store'
 import ConfirmationDialogs from './ConfirmationDialogs.svelte'
-import { alertConfirm, alertConfirmMulti, alertTOS, confirmationDialogs, risuTosAccepted } from 'src/ts/alert'
+import { alertConfirm, alertConfirmMulti, alertTOS, alertState } from 'src/ts/alert.svelte'
 import { language } from 'src/lang'
 
 vi.mock('src/ts/util', () => ({ sleep: vi.fn() }))
 vi.mock('src/ts/storage/database.svelte', () => ({ pocketKeiVer: 'test' }))
-vi.mock('src/ts/stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
-    return { alertStore: writable({ type: 'none', msg: '' }), overlayState: { togglePresetsOpen: false } }
-})
+vi.mock('src/ts/stores.svelte', () => ({ overlayState: { togglePresetsOpen: false } }))
 vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
 vi.mock('src/ts/log-capture', () => ({ nativeConsoleError: vi.fn() }))
 vi.mock('src/ts/globalApi.svelte', () => ({ openURL: vi.fn() }))
@@ -19,7 +15,6 @@ let component: ReturnType<typeof mount>
 
 beforeEach(async () => {
     localStorage.clear()
-    risuTosAccepted.set(false)
     const target = document.createElement('div')
     document.body.appendChild(target)
     component = mount(ConfirmationDialogs, { target })
@@ -27,7 +22,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-    for (const dialog of get(confirmationDialogs)) dialog.complete(false)
+    for (const dialog of alertState.confirmations) dialog.complete(false)
     await tick()
     await unmount(component)
     document.body.replaceChildren()
@@ -89,7 +84,7 @@ it('uses the same isolated confirmation flow for terms and saves only its own ac
     await tick()
     await key('Enter')
     await expect(confirmation).resolves.toBe(true)
-    expect(get(risuTosAccepted)).toBe(false)
+    expect(alertState.tosAccepted).toBe(false)
     expect(localStorage.getItem('risuTosRevision')).toBe('old-revision')
     expect(dialogs()).toHaveLength(1)
 
@@ -100,7 +95,7 @@ it('uses the same isolated confirmation flow for terms and saves only its own ac
     await key('Enter')
     await expect(acceptedTerms).resolves.toBe(true)
     expect(localStorage.getItem('risuTosRevision')).toBe('2026-04-11')
-    expect(get(risuTosAccepted)).toBe(true)
+    expect(alertState.tosAccepted).toBe(true)
     await expect(alertTOS()).resolves.toBe(true)
     expect(dialogs()).toHaveLength(0)
 })

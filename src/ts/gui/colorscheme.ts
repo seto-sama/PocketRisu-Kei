@@ -3,7 +3,7 @@ import { writable } from "svelte/store";
 import { getDatabase, setDatabase } from "../storage/database.svelte";
 import { exportPresetFile } from "../preset/export";
 import { BufferToText, selectSingleImportFile } from "../util";
-import { notifyError } from "../alert";
+import { notifyError } from "../alert.svelte";
 import { applyCustomCSS, uiState } from "../stores.svelte";
 import { normalizeTextTheme } from "./textTheme";
 import { applyFontPreference } from "./fontPreference";

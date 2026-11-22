@@ -15,7 +15,7 @@ vi.mock('../globalApi.svelte', () => ({
 }))
 vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 vi.mock('../storage/autoStorage', () => ({ forageStorage }))
-vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {}, alertConfirm: async () => true, alertWait: () => {} }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {}, alertConfirm: async () => true, alertWait: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 const pairs = { bgcolor: 'lightbg', borderc: 'lightborderc', darkBorderc: 'darkborderc', darkbutton: 'button', textcolor: 'maintext', textcolor2: 'subtext', draculared: 'danger' }

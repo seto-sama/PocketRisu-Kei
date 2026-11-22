@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
 import { getDatabase } from "./database.svelte";
 import { downloadFile } from "../globalApi.svelte";
-import { notifySuccess } from "../alert";
+import { notifySuccess } from "../alert.svelte";
 import { language } from "src/lang";
 
 export async function exportAsDataset(){

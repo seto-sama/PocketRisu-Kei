@@ -13,7 +13,7 @@
     import Help from "src/lib/Others/Help.svelte";
     import Textarea from "../../../UI/components/Textarea.svelte";
     import { downloadFile } from "src/ts/globalApi.svelte";
-    import { alertError, notifySuccess } from "src/ts/alert";
+    import { alertError, notifySuccess } from "src/ts/alert.svelte";
     import { exportRegex, importRegex } from "src/ts/process/scripts";
     import { selectMultipleImportFiles } from "src/ts/util";
     import IconButton from "../../../UI/components/IconButton.svelte";

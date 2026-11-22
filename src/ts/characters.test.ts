@@ -25,7 +25,7 @@ vi.mock('./stores.svelte', () => {
         dismissClaimedLoadingOverlay: vi.fn(),
     }
 })
-vi.mock('./alert', () => ({ alertAddCharacter: mocks.alertAddCharacter }))
+vi.mock('./alert.svelte', () => ({ alertAddCharacter: mocks.alertAddCharacter }))
 vi.mock('./util', () => ({
     selectFileByDom: mocks.selectFileByDom,
     checkNullish: (value: unknown) => value === null || value === undefined,
@@ -35,7 +35,7 @@ vi.mock('./characterCards', () => ({ importCharacterProcess: mocks.importCharact
 vi.mock('./characterPackage', () => ({ importCharacterPackage: mocks.importCharacterPackage }))
 vi.mock('./parser/parser.svelte', () => ({}))
 vi.mock('./translator/translator', () => ({}))
-vi.mock('./bookmarks/bookmarkService', () => ({}))
+vi.mock('./bookmarks/bookmarkService.svelte', () => ({}))
 vi.mock('./chatImport', () => ({}))
 
 import { addCharacter, changeChar, createBlankChar, migrateEmotionImagesToAssets } from './characters'

@@ -18,7 +18,7 @@ vi.mock('../globalApi.svelte', () => ({
 }))
 
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-vi.mock('../alert', () => ({ notifySuccess: () => {}, alertError: () => {} }))
+vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {} }))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 function makeLegacyDatabase(promptTemplate: null | undefined) {

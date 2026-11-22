@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 
-vi.mock('../alert', () => ({ alertInput: vi.fn(), waitAlert: vi.fn(), notifyError: vi.fn() }))
+vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() }))
 vi.mock('./risuSave', () => ({
     decodeRisuSave: vi.fn(),
 }))

@@ -10,7 +10,7 @@
 
   import { language } from 'src/lang'
   import { settingsMenu } from 'src/ts/stores.svelte'
-  import { alertConfirm, notifyError } from 'src/ts/alert'
+  import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
   import {
     getCharacterChatIndex,
     getInlayAssetUrl,

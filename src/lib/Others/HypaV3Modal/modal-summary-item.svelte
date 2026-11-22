@@ -25,7 +25,7 @@
   import { type OpenAIChat } from "src/ts/process/index.svelte";
   import { type Message } from "src/ts/storage/database.svelte";
   import { translateHTML } from "src/ts/translator/translator";
-  import { alertConfirm } from "src/ts/alert";
+  import { alertConfirm } from "src/ts/alert.svelte";
   import { DBState, selIdState } from "src/ts/stores.svelte";
   import type {
     SummaryItemState,

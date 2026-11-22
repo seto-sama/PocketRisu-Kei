@@ -32,7 +32,7 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     saveAsset: vi.fn(),
     requestImmediateSave: vi.fn(async () => {}),
 }))
-vi.mock('../alert', () => ({
+vi.mock('../alert.svelte', () => ({
     alertConfirm: vi.fn(async (message: string) => !message.includes('denied')),
     alertError: vi.fn(),
 }))
@@ -42,7 +42,7 @@ vi.mock('./apiV3/transpiler', () => ({ pluginCodeTranspiler: vi.fn(async (code: 
 vi.mock('./pluginMemorySafety', () => ({ pluginDisabledForMemorySession: vi.fn(() => false) }))
 vi.mock('./pluginSafeClass', () => ({ SafeLocalStorage: class {} }))
 
-import { alertConfirm } from '../alert'
+import { alertConfirm } from '../alert.svelte'
 import { createPluginApis } from './pluginApi.svelte'
 
 const createApi = () => createPluginApis('installer-test')

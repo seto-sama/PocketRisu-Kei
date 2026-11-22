@@ -1,7 +1,7 @@
 import { AppendableBuffer, saveAsset, type LocalWriter, type VirtualWriter } from "../globalApi.svelte";
 import { zip } from "./zip";
 import { asBuffer, Semaphore } from "../util";
-import { alertStore } from "../alert";
+import { alertWait } from "../alert.svelte";
 
 const MAX_ASSET_SIZE_BYTES = 50 * 1024 * 1024;
 const MAX_CONCURRENT_ASSET_SAVES = 10;
@@ -201,7 +201,7 @@ export class CharXImporter {
             for (let slot = 0; slot < saveSlots; slot++) this.semaphore.release();
             this.totalCompleted++;
             if (this.alertInfo) {
-                alertStore.set({ type: 'wait', msg: `Loading... (Saving Assets ${this.totalCompleted}/${this.totalEnqueued})` });
+                alertWait(`Loading... (Saving Assets ${this.totalCompleted}/${this.totalEnqueued})`);
             }
         }
     }

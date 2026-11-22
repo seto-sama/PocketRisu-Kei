@@ -3,7 +3,7 @@
     import { DownloadIcon, PlusIcon, TrashIcon, LinkIcon, PowerIcon, PowerOffIcon, ShieldIcon, SquarePenIcon, UploadIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import SettingPage from "../../UI/components/SettingPage.svelte";
-    import { alertConfirm, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
 
     import { DBState, showPopupEditor } from "src/ts/stores.svelte";
     import { checkPluginUpdate, createBlankPlugin, getBlankPluginSource, importPlugin, isSupportedPlugin, loadPlugins, updatePlugin, type RisuPlugin } from "src/ts/plugins/plugins.svelte";

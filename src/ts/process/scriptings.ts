@@ -5,7 +5,7 @@ import { hasher, type simpleCharacterArgument, risuChatParser } from "../parser/
 import { LuaEngine, LuaFactory } from "wasmoon";
 import { getCurrentCharacter, getCurrentChat, getDatabase, setDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
 import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
-import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert";
+import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
 import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';

@@ -3,7 +3,7 @@ import * as databaseModule from './database.svelte'
 import * as storesModule from '../stores.svelte'
 import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
 import { downloadFile } from '../download'
-import { notifySuccess } from '../alert'
+import { notifySuccess } from '../alert.svelte'
 
 // Isolate preset state transitions from storage and plugin startup.
 
@@ -25,7 +25,7 @@ vi.mock('../download', () => ({ downloadFile: vi.fn(async () => {}) }))
 
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
 
-vi.mock('../alert', () => ({
+vi.mock('../alert.svelte', () => ({
     notifySuccess: vi.fn(),
     alertError: () => {},
 }))

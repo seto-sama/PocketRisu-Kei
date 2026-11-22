@@ -3,7 +3,7 @@ import { getChatPage, setChatPage, initializeChatSelection } from './storage/cha
 import { Buffer } from 'buffer'
 import { saveImage, setDatabase, type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
-import { alertAddCharacter, alertConfirm, alertError, alertSelect, alertStore, alertWait, notifySuccess, notifyInfo } from "./alert";
+import { alertAddCharacter, alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
 import { dismissClaimedLoadingOverlay, uiState, overlayState, selectCharacter, selIdState } from "./stores.svelte";
 import { language } from "../lang";
 import { checkNullish, findCharacterbyId, getUserName, selectFileByDom, selectSingleImageFile, selectSingleImportFile } from "./util";
@@ -23,7 +23,7 @@ import {
     finalizeImportedBookmarks,
     mergeBookmarkTagsForImport,
     prepareBookmarkCompatibleChats,
-} from './bookmarks/bookmarkService'
+} from './bookmarks/bookmarkService.svelte'
 import { archiveCurrentCharacterIcon, emotionImageToAsset } from './characterAssets'
 import { moveToTrash, restoreFromTrash } from './characterTrash'
 import { importRisuChats } from './chatImport'

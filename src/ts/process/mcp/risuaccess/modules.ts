@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import { alertConfirm } from 'src/ts/alert'
+import { alertConfirm } from 'src/ts/alert.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 import { setGlobalModuleEnabled } from 'src/ts/process/moduleSelection'
 import { pickHashRand } from 'src/ts/util'

@@ -12,7 +12,7 @@ import type {triggerscript as triggerscriptMain} from '../process/triggers';
 import { forageStorage, saveAsset as saveImageGlobal } from '../globalApi.svelte';
 import { exportPresetFile } from '../preset/export';
 import { defaultJailbreak, defaultMainPrompt } from './defaultPrompts';
-import { alertError, notifySuccess } from '../alert';
+import { alertError, notifySuccess } from '../alert.svelte';
 import type { NAISettings } from '../process/models/nai';
 import { prebuiltNAIpresets, prebuiltPresets } from '../process/templates/templates';
 import { defaultColorScheme, normalizeColorScheme, type ColorScheme } from '../gui/colorscheme';

@@ -1,4 +1,3 @@
-import { derived, get, writable } from 'svelte/store'
 import { navigateToChatMessage } from '../chatMessageNavigation'
 import { forageStorage } from '../storage/autoStorage'
 import { ensureChatHydrated } from '../storage/chatStorage'
@@ -8,19 +7,22 @@ import { DBState } from '../stores.svelte'
 import { applyBookmarkCompatibility, stripBookmarkCompatibility } from './bookmarkData'
 import type {
     BookmarkCatalog,
-    BookmarkCompatibilityResult,
     BookmarkTarget,
     GlobalBookmarkEntry,
 } from './bookmarkTypes'
 
 const emptyCatalog: BookmarkCatalog = { revision: 0, tags: [], entries: [] }
 
-export const bookmarkCatalog = writable<BookmarkCatalog>(emptyCatalog)
-export const bookmarkCatalogLoaded = writable(false)
-export const bookmarkCatalogLoading = writable(false)
-export const bookmarkKeys = derived(bookmarkCatalog, catalog => new Set(
-    catalog.entries.map(entry => bookmarkKey(entry)),
-))
+let catalog = $state.raw<BookmarkCatalog>(emptyCatalog)
+let keys = $state.raw(new Set<string>())
+let catalogLoading = $state(false)
+let catalogLoaded = false
+
+export const bookmarkState = {
+    get catalog() { return catalog },
+    get keys() { return keys },
+    get loading() { return catalogLoading },
+}
 
 let catalogRequest: Promise<BookmarkCatalog> | null = null
 let refreshQueued = false
@@ -29,10 +31,13 @@ export function bookmarkKey(target: BookmarkTarget): string {
     return `${target.characterId}\u0000${target.chatId}\u0000${target.messageId}`
 }
 
-function installCatalog(catalog: BookmarkCatalog): BookmarkCatalog {
-    bookmarkCatalog.update(current => catalog.revision >= current.revision ? catalog : current)
-    bookmarkCatalogLoaded.set(true)
-    return catalog
+function installCatalog(next: BookmarkCatalog): BookmarkCatalog {
+    if (next.revision >= catalog.revision) {
+        catalog = next
+        keys = new Set(next.entries.map(entry => bookmarkKey(entry)))
+    }
+    catalogLoaded = true
+    return next
 }
 
 export async function refreshBookmarkCatalog(
@@ -42,11 +47,11 @@ export async function refreshBookmarkCatalog(
         if (options?.queueIfBusy) refreshQueued = true
         return catalogRequest
     }
-    bookmarkCatalogLoading.set(true)
+    catalogLoading = true
     catalogRequest = forageStorage.realStorage.fetchBookmarkCatalog()
         .then(installCatalog)
         .finally(() => {
-            bookmarkCatalogLoading.set(false)
+            catalogLoading = false
             catalogRequest = null
             if (refreshQueued) {
                 refreshQueued = false
@@ -59,8 +64,8 @@ export async function refreshBookmarkCatalog(
 }
 
 export function ensureBookmarkCatalog(): Promise<BookmarkCatalog> {
-    return get(bookmarkCatalogLoaded)
-        ? Promise.resolve(get(bookmarkCatalog))
+    return catalogLoaded
+        ? Promise.resolve(catalog)
         : refreshBookmarkCatalog()
 }
 
@@ -98,17 +103,11 @@ export async function mergeBookmarkTagsForImport(
     return result.idMap
 }
 
-export function fetchBookmarkCompatibility(
-    targets: Array<{ characterId: string, chatId: string }>,
-): Promise<BookmarkCompatibilityResult> {
-    return forageStorage.realStorage.fetchBookmarkCompatibility(targets)
-}
-
 export async function prepareBookmarkCompatibleChats(
     characterId: string,
     chats: Chat[],
 ): Promise<{ chats: Chat[], tags: PresetTag[] }> {
-    const compatibility = await fetchBookmarkCompatibility(
+    const compatibility = await forageStorage.realStorage.fetchBookmarkCompatibility(
         chats.map(chat => ({ characterId, chatId: chat.id })),
     )
     const compatibilityByChat = new Map(

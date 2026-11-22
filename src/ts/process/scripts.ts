@@ -4,7 +4,7 @@ import { Buffer } from 'buffer'
 import { selIdState } from "../stores.svelte";
 import { type character, type customscript, getDatabase, getCurrentCharacter, getCurrentChat } from "../storage/database.svelte";
 import { downloadFile } from "../globalApi.svelte";
-import { alertError, notifySuccess } from "../alert";
+import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "src/lang";
 import { findCharacterbyId, selectSingleImportFile } from "../util";
 import { type CbsConditions, risuChatParser as risuChatParserOrg, type simpleCharacterArgument } from "../parser/parser.svelte";

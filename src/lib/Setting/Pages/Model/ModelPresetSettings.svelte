@@ -22,7 +22,7 @@
     import ModelPresetOptions from "./ModelPresetOptions.svelte";
     import { language } from "src/lang";
     import { DBState, settingsMenu, overlayState } from "src/ts/stores.svelte";
-    import { alertConfirm, notifySuccess, notifyWarning } from "src/ts/alert";
+    import { alertConfirm, notifySuccess, notifyWarning } from "src/ts/alert.svelte";
     import { testModelPreset, type ModelPresetTestResult } from "src/ts/process/request/request";
     import {
         getOfficialRegistry,

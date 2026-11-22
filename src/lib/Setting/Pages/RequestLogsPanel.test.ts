@@ -9,7 +9,7 @@ import {
 } from 'src/ts/globalApi.svelte';
 import type { FetchLog, FetchLogPage } from 'src/ts/requestLogStore';
 import { language } from 'src/lang';
-import { alertConfirm, alertConfirmMulti, notifyError } from 'src/ts/alert';
+import { alertConfirm, alertConfirmMulti, notifyError } from 'src/ts/alert.svelte';
 
 // Keep network and notification services isolated from application startup effects.
 vi.mock('src/ts/globalApi.svelte', () => ({
@@ -21,7 +21,7 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     deleteServerFetchLog: vi.fn(),
 }));
 vi.mock('src/ts/clipboard/keiClipboard.svelte', () => ({ writeSystemClipboard: vi.fn() }));
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(),
     alertConfirmMulti: vi.fn(),
     notifyError: vi.fn(),

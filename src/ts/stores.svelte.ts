@@ -1,8 +1,6 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { writable } from "svelte/store";
 import type { character, Database } from "./storage/database.svelte";
 import { type simpleCharacterArgument } from "./parser/parser.svelte";
-import type { alertData } from "./alert";
 import { moduleUpdate } from "./process/modules";
 import { deepTouch } from "./gui/deepTouch.svelte";
 import { resetScriptCache } from "./process/scripts";
@@ -74,7 +72,7 @@ export const overlayState = $state({
     hypaV3PresetListOpen: false,
     bookmarkListOpen: false,
     hypaV3ModalOpen: false,
-    // Toggle preset selector lives outside alertStore so child alertConfirm /
+    // Toggle preset selector lives outside the alert state so child alertConfirm /
     // alertInput overlays can layer on top of it without overwriting state.
     togglePresetsOpen: false,
     hypaV3Progress: {
@@ -194,10 +192,6 @@ export function clearMessageScrollRequest() {
     ScrollToMessageStore.targetChatId = ''
     ScrollToMessageStore.targetMessageId = ''
 }
-export const alertStore = writable({
-    type: 'none',
-    msg: 'n',
-} as alertData)
 
 export function applyCustomCSS(css: string) {
     const q = document.querySelector('#customcss')

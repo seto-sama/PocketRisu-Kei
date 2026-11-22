@@ -19,7 +19,7 @@
     import Badge from '../UI/components/Badge.svelte'
     import Button from '../UI/components/Button.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
-    import { requestDiagnosticsTabs, type AlertGenerationInfoStoreData, type RequestDiagnosticsTab } from 'src/ts/alert'
+    import { requestDiagnosticsTabs, type AlertGenerationInfo, type RequestDiagnosticsTab } from 'src/ts/alert.svelte'
     import { aiLawApplies, getFetchData } from 'src/ts/globalApi.svelte'
     import { resolveRequestDiagnosticContext } from 'src/ts/requestDiagnostics'
     import { DBState, selIdState } from 'src/ts/stores.svelte'
@@ -32,7 +32,7 @@
         onOpenChange,
     }: {
         open?: boolean
-        info: AlertGenerationInfoStoreData | null
+        info: AlertGenerationInfo | null
         onOpenChange?: (open: boolean) => void
     } = $props()
 

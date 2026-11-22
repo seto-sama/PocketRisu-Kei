@@ -25,8 +25,8 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
         }),
     }
 })
-vi.mock('src/ts/alert', async importOriginal => {
-    const actual = await importOriginal<typeof import('src/ts/alert')>()
+vi.mock('src/ts/alert.svelte', async importOriginal => {
+    const actual = await importOriginal<typeof import('src/ts/alert.svelte')>()
     return { ...actual, alertConfirm: vi.fn(async () => true), alertNormalWait: vi.fn(async () => {}) }
 })
 vi.mock('src/ts/storage/persistentKv', async importOriginal => {
@@ -44,7 +44,7 @@ import { loadPlugins } from '../plugins.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type ReplacerFunction } from '../pluginRuntime'
 import { customV3ProviderMetaStore, loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
 import { forageStorage } from '../../storage/autoStorage'
-import { alertConfirm, alertNormalWait } from 'src/ts/alert'
+import { alertConfirm, alertNormalWait } from 'src/ts/alert.svelte'
 
 beforeEach(() => {
     bridge.apis.length = 0

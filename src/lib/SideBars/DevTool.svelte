@@ -5,7 +5,7 @@
     import { uiState, overlayState, selIdState } from "src/ts/stores.svelte";
     import Input from "../UI/components/Input.svelte";
     import NumberInput from "../UI/components/NumberInput.svelte";
-    import { alertConfirm, alertMd } from "src/ts/alert";
+    import { alertConfirm, alertMd } from "src/ts/alert.svelte";
     import Accordion from "../UI/components/Accordion.svelte";
     import Button from "../UI/components/Button.svelte";
     import IconButton from "../UI/components/IconButton.svelte";

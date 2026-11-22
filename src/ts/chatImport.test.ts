@@ -27,7 +27,7 @@ vi.mock('./bookmarks/bookmarkData', () => ({
         }
     },
 }))
-vi.mock('./bookmarks/bookmarkService', () => ({
+vi.mock('./bookmarks/bookmarkService.svelte', () => ({
     mergeBookmarkTagsForImport: mocks.mergeTags,
     finalizeImportedBookmarks: mocks.finalizeBookmarks,
 }))

@@ -7,7 +7,7 @@
     import PresetPickerActions from './PresetPickerActions.svelte'
     import InlineEditableName from './components/InlineEditableName.svelte'
     import { removePresetTag, togglePresetTag } from 'src/ts/preset/tags'
-    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { exportPresetFile } from 'src/ts/preset/export'
     import {
         appendTranslatorPreset,

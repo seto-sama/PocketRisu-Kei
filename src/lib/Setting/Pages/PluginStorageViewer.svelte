@@ -9,7 +9,7 @@
         RefreshCwIcon,
         Trash2Icon,
     } from '@lucide/svelte'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { getDatabase } from 'src/ts/storage/database.svelte'
     import { ensurePluginStorageMigration, SafeLocalStorage, SafeLocalPluginStorage } from 'src/ts/plugins/pluginSafeClass'
     import { getOwners, removeOwner, type PluginStorageBackend } from 'src/ts/plugins/pluginStorageMeta'

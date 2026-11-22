@@ -4,7 +4,7 @@
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
   import { language } from "src/lang";
-  import { alertNormalWait } from "src/ts/alert";
+  import { alertNormalWait } from "src/ts/alert.svelte";
   import type { OpenAIChat } from "src/ts/process/index.svelte";
   import {
     getCurrentHypaV3Preset,

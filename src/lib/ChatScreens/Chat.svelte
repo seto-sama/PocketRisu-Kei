@@ -62,7 +62,7 @@
     import type { Attachment } from "svelte/attachments"
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../lang"
-    import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert"
+    import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert.svelte"
     import { ParseMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
     import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
@@ -88,11 +88,11 @@
     import AvatarFallback from "../UI/AvatarFallback.svelte";
     import {
         bookmarkKey,
-        bookmarkKeys,
+        bookmarkState,
         createBookmark,
         deleteBookmark,
         ensureBookmarkCatalog,
-    } from "src/ts/bookmarks/bookmarkService";
+    } from "src/ts/bookmarks/bookmarkService.svelte";
     import { canonicalizeInlayTokens } from "src/ts/util/inlayTokens";
     import { addChatInlaysToCharacterAssets, addGeneratedInlayToCharacter, GeneratedInlayAssetError, type GeneratedImageAssetTarget } from "src/ts/imageGeneration/addInlayToCharacter";
 
@@ -932,7 +932,7 @@
             ? { characterId: character.chaId, chatId: chat.id, messageId }
             : null
     })
-    let isBookmarked = $derived(bookmarkTarget ? $bookmarkKeys.has(bookmarkKey(bookmarkTarget)) : false)
+    let isBookmarked = $derived(bookmarkTarget ? bookmarkState.keys.has(bookmarkKey(bookmarkTarget)) : false)
 
     async function toggleBookmark() {
         await ensureBookmarkCatalog()

@@ -8,7 +8,7 @@
     import { getRisuHub, hubAdditionalHTML, showRealmInfoStore } from "src/ts/characterCards";
     import RisuHubIcon from "./Realm/RealmHubIcon.svelte";
     import RealmTosGate from "./Realm/RealmTosGate.svelte";
-    import { risuTosAccepted } from "src/ts/alert";
+    import { alertState } from "src/ts/alert.svelte";
     import Title from "./Title.svelte";
     import { updateInfoStore, updatePopupStore } from "src/ts/update";
     import { publicStatsStore } from "src/ts/publicStats";
@@ -108,7 +108,7 @@
         aria-hidden={!realmOpen}
         inert={!realmOpen}
       >
-        {#if realmOpen && !$risuTosAccepted}
+        {#if realmOpen && !alertState.tosAccepted}
           <RealmTosGate />
         {:else if realmOpen}
           {#await getRisuHub({
@@ -206,7 +206,7 @@
 </div>
 
 {#if overlayState.realmOpen}
-  {#if $risuTosAccepted}
+  {#if alertState.tosAccepted}
     <Hub onClose={() => (overlayState.realmOpen = false)} />
   {:else}
     <RealmTosGate />

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { language } from 'src/lang';
-    import { alertConfirm, alertError, alertPassword } from 'src/ts/alert';
+    import { alertConfirm, alertError, alertPassword } from 'src/ts/alert.svelte';
     import { requestImmediateSave } from 'src/ts/globalApi.svelte';
     import { isPrivacyGuardActive } from 'src/ts/platform';
     import { enableKeiClipboardForPrivacyGuard, restoreKeiClipboardAfterPrivacyGuard } from 'src/ts/clipboard/keiClipboard.svelte';

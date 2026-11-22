@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { alertConfirm, notifyError } from "../../ts/alert";
+    import { alertConfirm, notifyError } from "../../ts/alert.svelte";
     import { language } from "../../lang";
     import {
         changeToThemePreset,

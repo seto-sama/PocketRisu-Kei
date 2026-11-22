@@ -12,7 +12,7 @@
     import DropdownMenuHelp from '../UI/components/DropdownMenuHelp.svelte'
     import { selectSingleFile } from 'src/ts/util'
     import type { character as Character } from 'src/ts/storage/database.svelte'
-    import { notifyError } from 'src/ts/alert'
+    import { notifyError } from 'src/ts/alert.svelte'
     import { DBState, showPopupEditor } from 'src/ts/stores.svelte'
     import { onDestroy, onMount, untrack } from 'svelte'
     import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'

@@ -5,7 +5,7 @@
     import { language } from "../../lang";
     import { type character, getCurrentCharacter } from "../../ts/storage/database.svelte";
     import { convertCharacterToModule } from "src/ts/interchangeability";
-    import { alertConfirm, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
     import { requestImmediateSave } from "src/ts/globalApi.svelte";
     import { DBState, uiState, selIdState } from 'src/ts/stores.svelte';
     import { PlusIcon, TrashIcon, DownloadIcon, UploadIcon, ArrowUpIcon, ArrowDownIcon, TriangleAlertIcon } from '@lucide/svelte'

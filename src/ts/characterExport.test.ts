@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
     notifySuccess: vi.fn(),
     alertError: vi.fn(),
     setAlert: vi.fn(),
+    alertProgress: vi.fn(),
     readImage: vi.fn(async (_uri: string): Promise<Uint8Array> => new Uint8Array([1, 2, 3])),
     compressImage: vi.fn(async (data: Uint8Array) => data),
     getImageType: vi.fn(() => 'JPEG'),
@@ -49,12 +50,13 @@ vi.mock('./globalApi.svelte', () => {
     }
 })
 
-vi.mock('./alert', () => ({
+vi.mock('./alert.svelte', () => ({
         alertCardExport: vi.fn(),
         alertConfirm: vi.fn(),
         alertError: mocks.alertError,
         alertInput: vi.fn(),
-        alertStore: { set: mocks.setAlert },
+        setAlert: mocks.setAlert,
+        alertProgress: mocks.alertProgress,
         alertTOS: vi.fn(),
         alertWait: vi.fn(),
         notifySuccess: mocks.notifySuccess,
@@ -160,9 +162,7 @@ function character(additionalAssets: [string, string, string][] = []) {
 }
 
 function progressAlerts() {
-    return mocks.setAlert.mock.calls
-        .map(([alert]) => alert)
-        .filter((alert: any) => alert.type === 'progress')
+    return mocks.alertProgress.mock.calls
 }
 
 describe('character export downloads', () => {
@@ -226,13 +226,7 @@ describe('character export downloads', () => {
         expect(events).toEqual(['download', 'toast'])
         const progress = progressAlerts()
         expect(progress.length).toBeGreaterThan(0)
-        expect(progress.at(-1)).toMatchObject({
-            type: 'progress',
-            title: 'Export',
-            msg: 'Preparing assets...',
-            progressDetail: '1 / 1',
-        })
-        expect(String((progress.at(-1) as any).submsg)).toMatch(/100/)
+        expect(progress.at(-1)).toEqual(['Preparing assets...', 100, { title: 'Export', detail: '1 / 1' }])
     })
 
     it('does not download or report success when an attached asset fails to load', async () => {
@@ -294,13 +288,7 @@ describe('character export downloads', () => {
         expect(events).toEqual(['download', 'toast'])
         expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.risum', expect.any(Uint8Array))
         const progress = progressAlerts()
-        expect(progress.at(-1)).toMatchObject({
-            type: 'progress',
-            title: 'Export',
-            msg: 'Preparing assets...',
-            progressDetail: '1 / 1',
-        })
-        expect(String((progress.at(-1) as any).submsg)).toMatch(/100/)
+        expect(progress.at(-1)).toEqual(['Preparing assets...', 100, { title: 'Export', detail: '1 / 1' }])
     })
 
     it('downloads assetless legacy and CharX modules without asset progress', async () => {

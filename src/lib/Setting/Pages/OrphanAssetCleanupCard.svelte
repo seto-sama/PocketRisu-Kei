@@ -6,7 +6,7 @@
     import ProgressDialog from '../../UI/components/ProgressDialog.svelte'
     import Switch from '../../UI/components/Switch.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { DBState } from 'src/ts/stores.svelte'
     import { purgeOrphanAssets, type OrphanAssetStats } from 'src/ts/storage/orphanAssets'
 

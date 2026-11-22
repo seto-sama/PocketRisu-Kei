@@ -14,7 +14,7 @@ vi.mock('../storage/database.svelte', () => ({ getDatabase: () => mocks.db }))
 vi.mock('../stores.svelte', () => ({
     selIdState: { selId: 0 },
 }))
-vi.mock('../alert', () => ({ notifyError: mocks.notifyError }))
+vi.mock('../alert.svelte', () => ({ notifyError: mocks.notifyError }))
 vi.mock('../globalApi.svelte', () => ({ globalFetch: vi.fn() }))
 vi.mock('../process/index.svelte', () => ({}))
 vi.mock('../process/request/request', () => ({

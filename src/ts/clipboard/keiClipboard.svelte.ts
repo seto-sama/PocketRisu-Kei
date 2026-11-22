@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import { notifyError, notifySuccess } from '../alert'
+import { notifyError, notifySuccess } from '../alert.svelte'
 import { forageStorage } from '../storage/autoStorage'
 import { DBState } from '../stores.svelte'
 import { isPrivacyGuardActive } from '../platform'

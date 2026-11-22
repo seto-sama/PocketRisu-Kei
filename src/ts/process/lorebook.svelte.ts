@@ -6,7 +6,7 @@ import { selIdState } from '../stores.svelte'
 import type { Chat, character, Message, loreBook } from "../storage/database.svelte";
 import { DBState } from '../stores.svelte';
 import { findCharacterbyId, pickHashRand, selectSingleImportFile } from "../util";
-import { alertError, notifySuccess } from "../alert";
+import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "../../lang";
 import { downloadFile, requestImmediateSave } from "../globalApi.svelte";
 import { ensureChatHydrated, getChatServerEtag } from '../storage/chatStorage';

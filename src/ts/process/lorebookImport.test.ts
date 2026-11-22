@@ -15,7 +15,7 @@ vi.mock(import('../storage/chatStorage'), () => ({
     ensureChatHydrated: mocks.hydrate, getChatServerEtag: () => 'current-etag',
 }))
 vi.mock(import('../storage/chatWorkingCopy'), () => ({ markChatWorkingCopyDirty: mocks.dirty }))
-vi.mock(import('../alert'), () => ({ alertError: mocks.error }))
+vi.mock(import('../alert.svelte'), () => ({ alertError: mocks.error }))
 vi.mock(import('../parser/chatVar.svelte'), () => ({}))
 vi.mock(import('./modules'), () => ({}))
 vi.mock(import('./lorebookPrompt'), () => ({}))

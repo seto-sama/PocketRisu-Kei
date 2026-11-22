@@ -10,7 +10,7 @@ type NavigationEventTarget = Pick<Window, 'addEventListener' | 'removeEventListe
 const USER_ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const
 
 async function confirmLeavePage(): Promise<boolean> {
-    const [{ alertConfirm }, { language }] = await Promise.all([import('./alert'), import('../lang')])
+    const [{ alertConfirm }, { language }] = await Promise.all([import('./alert.svelte'), import('../lang')])
     return alertConfirm(language.confirmLeavePage)
 }
 

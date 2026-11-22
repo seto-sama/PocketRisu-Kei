@@ -14,7 +14,7 @@
     import Textarea from "../../UI/components/Textarea.svelte";
     import Input from "../../UI/components/Input.svelte";
     import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
-    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { exportPresetFile } from "src/ts/preset/export";
     import { listApiKeys } from "src/ts/preset/apiKeyPool";
     import { createHypaV3Preset, HYPA_CHAT_COUNT_MAX, HYPA_CHAT_COUNT_MIN, HYPA_CONCURRENT_REQUEST_MAX, HYPA_CONCURRENT_REQUEST_MIN } from "src/ts/process/memory/hypav3";

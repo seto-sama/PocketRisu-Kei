@@ -21,7 +21,7 @@ vi.mock('../stores.svelte', () => ({
     selIdState: state.selection, invalidateDisplay: vi.fn(), invalidateChatMessageRender: vi.fn(),
     triggerRuntime: { currentTriggerId: null },
 }))
-vi.mock('../alert', () => ({ alertInput: state.alertInput }))
+vi.mock('../alert.svelte', () => ({ alertInput: state.alertInput }))
 vi.mock('../util', () => ({ parseKeyValue: (text = '') => text.split('\n').filter(Boolean).map(line => line.split('=')) }))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: state.save }))
 vi.mock('../tokenizer', () => ({}))

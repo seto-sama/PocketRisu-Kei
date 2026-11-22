@@ -1,7 +1,7 @@
 import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id';
-import { alertConfirm, alertError, alertStore, alertWait, notifySuccess } from './alert'
+import { alertConfirm, alertError, alertProgress, alertWait, notifySuccess } from './alert.svelte'
 import { exportCharacterCard, importCharacterProcess } from './characterCards'
 import { AppendableBuffer, checkCharOrder, LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from './globalApi.svelte'
 import { language } from 'src/lang'
@@ -24,7 +24,7 @@ import {
     finalizeImportedBookmarks,
     mergeBookmarkTagsForImport,
     prepareBookmarkCompatibleChats,
-} from './bookmarks/bookmarkService'
+} from './bookmarks/bookmarkService.svelte'
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
 
@@ -372,11 +372,10 @@ async function importInlays(
             continue
         }
 
-        alertStore.set({
-            type: 'progress',
-            msg: `${progressLabel} (${importCurrentStep + 1}/${importTotalSteps})\n${language.characterPackageProgressImportInlays} (${processed - skipped}/${manifest.inlays.files.length - skipped})`,
-            submsg: String(((importCurrentStep + (processed - skipped) / (manifest.inlays.files.length - skipped || 1)) / importTotalSteps * 100).toFixed(0))
-        })
+        alertProgress(
+            `${progressLabel} (${importCurrentStep + 1}/${importTotalSteps})\n${language.characterPackageProgressImportInlays} (${processed - skipped}/${manifest.inlays.files.length - skipped})`,
+            (importCurrentStep + (processed - skipped) / (manifest.inlays.files.length - skipped || 1)) / importTotalSteps * 100,
+        )
 
         const blob = new Blob([new Uint8Array(fileBytes)], { type: `image/${ext}` })
 
@@ -466,11 +465,10 @@ export async function exportCharacterPackage(
         let currentStep = 0
         const progress = (msg: string) => {
             currentStep++
-            alertStore.set({
-                type: 'progress',
-                msg: `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
-                submsg: String(((currentStep - 1) / totalSteps * 100).toFixed(0))
-            })
+            alertProgress(
+                `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
+                (currentStep - 1) / totalSteps * 100,
+            )
         }
 
         const localWriter = new LocalWriter()
@@ -497,11 +495,10 @@ export async function exportCharacterPackage(
                 writer: virtualWriter,
                 spec: 'v3',
                 onProgress: (msg, pct) => {
-                    alertStore.set({
-                        type: 'progress',
-                        msg: `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
-                        submsg: String(((currentStep - 1 + pct / 100) / totalSteps * 100).toFixed(0))
-                    })
+                    alertProgress(
+                        `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
+                        (currentStep - 1 + pct / 100) / totalSteps * 100,
+                    )
                 }
             })
             const charxPath = `character/${charName}.charx`
@@ -569,11 +566,10 @@ export async function exportCharacterPackage(
 
             for (const id of ids) {
                 processed++
-                alertStore.set({
-                    type: 'progress',
-                    msg: `${language.characterPackageExport} (${currentStep + 1}/${totalSteps})\n${language.characterPackageProgressInlays} (${processed}/${ids.length})`,
-                    submsg: String(((currentStep + processed / ids.length) / totalSteps * 100).toFixed(0))
-                })
+                alertProgress(
+                    `${language.characterPackageExport} (${currentStep + 1}/${totalSteps})\n${language.characterPackageProgressInlays} (${processed}/${ids.length})`,
+                    (currentStep + processed / ids.length) / totalSteps * 100,
+                )
 
                 const asset = await getInlayAssetBlob(id)
                 if (!asset) {
@@ -650,11 +646,10 @@ export async function importCharacterPackage(selectedFile?: { name: string, data
         let importCurrentStep = 0
         const importProgress: ProgressFn = (msg) => {
             importCurrentStep++
-            alertStore.set({
-                type: 'progress',
-                msg: `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
-                submsg: String(((importCurrentStep - 1) / importTotalSteps * 100).toFixed(0))
-            })
+            alertProgress(
+                `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
+                (importCurrentStep - 1) / importTotalSteps * 100,
+            )
         }
 
         let newCharIndex: number
@@ -757,11 +752,10 @@ export async function importPackageToCharacter(charIndex: number): Promise<void>
         let importCurrentStep = 0
         const importProgress: ProgressFn = (msg) => {
             importCurrentStep++
-            alertStore.set({
-                type: 'progress',
-                msg: `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
-                submsg: String(((importCurrentStep - 1) / importTotalSteps * 100).toFixed(0))
-            })
+            alertProgress(
+                `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
+                (importCurrentStep - 1) / importTotalSteps * 100,
+            )
         }
 
         const personaIdMap = await importPersonas(manifest, unzipped, importProgress)

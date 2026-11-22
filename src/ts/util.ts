@@ -132,7 +132,7 @@ export function selectFileByDom(allowedExtensions:string[], multiple:'multiple'|
             if(files.length < selectedFiles.length){
                 // alert.ts imports utilities from this module, so defer both UI
                 // imports until a browser actually rejects a selected file.
-                void Promise.all([import('./alert'), import('../lang')]).then(([{ notifyError }, { language }]) => {
+                void Promise.all([import('./alert.svelte'), import('../lang')]).then(([{ notifyError }, { language }]) => {
                     notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
                 })
             }

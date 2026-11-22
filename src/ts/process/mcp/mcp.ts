@@ -3,7 +3,7 @@ import { getDatabase } from "src/ts/storage/database.svelte";
 import { MCPClient, type JsonRPC, type MCPTool, type RPCToolCallContent } from "./mcplib";
 import { DBState } from "src/ts/stores.svelte";
 import { getModuleMcps } from "../modules";
-import { notifySuccess, notifyError } from "src/ts/alert";
+import { notifySuccess, notifyError } from "src/ts/alert.svelte";
 import { createEntityId } from 'src/ts/id';
 import type { MCPClientLike } from "./internalmcp";
 import { sleep } from "src/ts/util";
