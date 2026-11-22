@@ -34,7 +34,7 @@ export const tokenizerList = [
     ['tik', 'Tiktoken (OpenAI, o200k_base)'],
     ['claude', 'Claude'],
     ['llama3', 'Llama3'],
-    ['gemma', 'Gemma'],
+    ['gemma', 'Gemma 3'],
     ['deepseek', 'DeepSeek'],
 ] as const
 

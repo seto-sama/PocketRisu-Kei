@@ -6,7 +6,7 @@ export type EncodedTokens = number[] | Uint32Array | Int32Array
 const jsonTokenizerFiles: Readonly<Record<string, string>> = Object.freeze({
     claude: 'token/claude/claude.json',
     llama3: 'token/llama/llama3.json',
-    gemma: 'token/gemma/tokenizer.json',
+    gemma: 'token/gemma3/tokenizer.json',
     deepseek: 'token/deepseek/tokenizer.json',
 })
 

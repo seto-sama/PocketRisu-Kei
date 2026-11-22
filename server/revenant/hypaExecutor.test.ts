@@ -35,6 +35,7 @@ describe('server HypaV3 selection executor', () => {
         ['claude', 'Hello world', 5],
         ['tik', '안녕하세요, 세계! Hello world.', 11],
         ['llama', '안녕하세요, 세계! Hello world.', 11],
+        ['gemma', '안녕하세요, 세계! Hello world.', 10],
     ] as const)('counts %s prompts with the configured overhead', async (tokenizer, text, expected) => {
         const countTokens = createSummaryTokenCounter({
             tokenizer,
