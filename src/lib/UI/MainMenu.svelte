@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { DBState, OpenRealmStore } from 'src/ts/stores.svelte';
+    import { DBState, overlayState } from 'src/ts/stores.svelte';
     import Hub from "./Realm/RealmMain.svelte";
     import { ChevronDownIcon, CompassIcon, LayoutGridIcon, ListIcon, SendIcon, UsersIcon } from "@lucide/svelte";
     import GithubIcon from "./GithubIcon.svelte";
@@ -95,7 +95,7 @@
             title={language.getMoreCharacters}
             aria-label={language.getMoreCharacters}
             onclick={() => {
-              $OpenRealmStore = true
+              overlayState.realmOpen = true
             }}
           >
             <CompassIcon />
@@ -205,9 +205,9 @@
     </div>
 </div>
 
-{#if $OpenRealmStore}
+{#if overlayState.realmOpen}
   {#if $risuTosAccepted}
-    <Hub onClose={() => ($OpenRealmStore = false)} />
+    <Hub onClose={() => (overlayState.realmOpen = false)} />
   {:else}
     <RealmTosGate />
   {/if}

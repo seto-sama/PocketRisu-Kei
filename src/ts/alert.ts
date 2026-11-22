@@ -3,7 +3,7 @@ import { toast } from "svelte-sonner"
 import { sleep } from "./util"
 import { language } from "../lang"
 import { pocketKeiVer, type MessageGenerationInfo } from "./storage/database.svelte"
-import { alertStore as alertStoreImported, togglePresetsOpenStore } from "./stores.svelte"
+import { alertStore as alertStoreImported, overlayState } from "./stores.svelte"
 import { addLog } from "./log"
 import { PRODUCT_NAME } from "./branding"
 import { nativeConsoleError } from "./log-capture"
@@ -363,14 +363,6 @@ export function alertRequestData(info:AlertGenerationInfoStoreData){
     })
 }
 
-export async function alertTogglePresets(): Promise<void> {
-    return new Promise<void>(resolve => {
-        togglePresetsOpenStore.set(true)
-        const unsub = togglePresetsOpenStore.subscribe(v => {
-            if (!v) {
-                unsub()
-                resolve()
-            }
-        })
-    })
+export function alertTogglePresets(): void {
+    overlayState.togglePresetsOpen = true
 }

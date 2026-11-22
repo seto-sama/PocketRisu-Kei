@@ -1,24 +1,12 @@
-import { get } from "svelte/store"
 import { alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from "./alert"
 import { getCurrentChat, getDatabase  } from "./storage/database.svelte"
 import { changeChar } from './characters'
 import {
-    botMakerMode,
-    openHypaV3PresetList,
-    openModelPresetList,
-    openPersonaList,
-    openPresetList,
-    openThemePresetList,
-    OpenRealmStore,
-    personaSelectCallback,
-    presetSelectCallback,
     QuickSettings,
-    requestPreviewOpen,
-    SafeModeStore,
-    selectedCharID,
-    sidebarDevTool,
-    sideBarStore,
-    settingsOpen,
+    uiState,
+    overlayState,
+    selectCharacter,
+    selIdState,
 } from "./stores.svelte"
 import { language } from "src/lang"
 import { updateTextThemeAndCSS } from "./gui/colorscheme"
@@ -94,32 +82,32 @@ export function initHotkey() {
                     handled = focusQuery('.text-input-area')
                     break
                 case 'settings':
-                    settingsOpen.set(!get(settingsOpen))
+                    uiState.settingsOpen = !uiState.settingsOpen
                     handled = true
                     break
                 case 'home':
-                    selectedCharID.set(-1)
+                    selectCharacter(-1)
                     handled = true
                     break
                 case 'presets':
                     if (!getCurrentChat()) break
-                    presetSelectCallback.set(bindPromptPresetToCurrentChat)
-                    openPresetList.set(!get(openPresetList))
+                    overlayState.presetSelectCallback = bindPromptPresetToCurrentChat
+                    overlayState.presetListOpen = !overlayState.presetListOpen
                     handled = true
                     break
                 case 'persona':
                     if (!getCurrentChat()) break
-                    personaSelectCallback.set(bindPersonaToCurrentChat)
-                    openPersonaList.set(!get(openPersonaList))
+                    overlayState.personaSelectCallback = bindPersonaToCurrentChat
+                    overlayState.personaListOpen = !overlayState.personaListOpen
                     handled = true
                     break
                 case 'modelSelect':
                     if (!getCurrentChat()) break
-                    openModelPresetList.set(!get(openModelPresetList))
+                    overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
                     handled = true
                     break
                 case 'toggleCSS':
-                    SafeModeStore.set(!get(SafeModeStore))
+                    uiState.safeMode = !uiState.safeMode
                     updateTextThemeAndCSS()
                     handled = true
                     break
@@ -134,7 +122,7 @@ export function initHotkey() {
                     handled = true
                     break
                 case 'previewRequest':
-                    requestPreviewOpen.set(true)
+                    overlayState.requestPreviewOpen = true
                     handled = true
                     break
                 case 'toggleLog':
@@ -142,7 +130,7 @@ export function initHotkey() {
                     break
                 case 'quickSettings':
                     if (!isSelectedCharacterSidebarAvailable()) break
-                    if (get(botMakerMode)) {
+                    if (uiState.botMakerMode) {
                         QuickSettings.open = !QuickSettings.open
                         QuickSettings.index = 0
                     }
@@ -153,13 +141,13 @@ export function initHotkey() {
                 case 'toggleSidebarView':
                     if (!isSelectedCharacterSidebarAvailable()) break
 
-                    if (get(botMakerMode)) {
-                        botMakerMode.set(false)
+                    if (uiState.botMakerMode) {
+                        uiState.botMakerMode = false
                         QuickSettings.open = false
                     } else {
-                        botMakerMode.set(true)
+                        uiState.botMakerMode = true
                     }
-                    sidebarDevTool.set(false)
+                    uiState.sidebarDevTool = false
                     handled = true
                     break
                 case 'scrollToActiveChar':
@@ -217,7 +205,7 @@ export function initHotkey() {
 }
 
 function isSelectedCharacterSidebarAvailable(): boolean {
-    return get(sideBarStore) && get(selectedCharID) >= 0 && !get(settingsOpen)
+    return uiState.sideBarOpen && selIdState.selId >= 0 && !uiState.settingsOpen
 }
 
 export function findMostVisibleMessageAction(root: HTMLElement, selector: string): HTMLElement | null {
@@ -319,12 +307,12 @@ export function getSidebarCharacterOrder(database: {
 function selectAdjacentCharacter(direction: -1 | 1): boolean {
     const database = getDatabase()
     const sidebarOrder = getSidebarCharacterOrder(database)
-    const currentCharacterId = database.characters[get(selectedCharID)]?.chaId
+    const currentCharacterId = database.characters[selIdState.selId]?.chaId
     const currentIndex = sidebarOrder.indexOf(currentCharacterId)
     const nextIndex = currentIndex + direction
     if (currentIndex < 0 || nextIndex < 0 || nextIndex >= sidebarOrder.length) return false
     if (!changeChar(sidebarOrder[nextIndex])) return false
-    OpenRealmStore.set(false)
+    overlayState.realmOpen = false
     return true
 }
 
@@ -344,19 +332,19 @@ export async function quickMenu(){
     const sel = parseInt(await alertSelect(options))
     let idx = 0
     if(sel === idx++){
-        openModelPresetList.set(!get(openModelPresetList))
+        overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
     }
     else if(sel === idx++){
-        openPresetList.set(!get(openPresetList))
+        overlayState.presetListOpen = !overlayState.presetListOpen
     }
     else if(sel === idx++){
-        openPersonaList.set(!get(openPersonaList))
-        personaSelectCallback.set(null)
+        overlayState.personaListOpen = !overlayState.personaListOpen
+        overlayState.personaSelectCallback = null
     }
     else if(sel === idx++){
-        openThemePresetList.set(!get(openThemePresetList))
+        overlayState.themePresetListOpen = !overlayState.themePresetListOpen
     }
     else if(showHypaV3 && sel === idx++){
-        openHypaV3PresetList.set(true)
+        overlayState.hypaV3PresetListOpen = true
     }
 }

@@ -1,14 +1,14 @@
 import { Buffer } from 'buffer'
-import { writable } from 'svelte/store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { character, Chat, loreBook } from '../storage/database.svelte'
 import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
 
 const mocks = vi.hoisted(() => ({
     DBState: { db: { characters: [] as character[] } },
+    selIdState: { selId: 0 },
     selectFile: vi.fn(), save: vi.fn(), hydrate: vi.fn(), dirty: vi.fn(), error: vi.fn(),
 }))
-vi.mock(import('../stores.svelte'), () => ({ DBState: mocks.DBState as { db: import('../storage/database.svelte').Database }, selectedCharID: writable(0) }))
+vi.mock(import('../stores.svelte'), () => ({ DBState: mocks.DBState as { db: import('../storage/database.svelte').Database }, selIdState: mocks.selIdState, selectCharacter: (id: number) => { mocks.selIdState.selId = id } }))
 vi.mock(import('../util'), () => ({ selectSingleImportFile: mocks.selectFile }))
 vi.mock(import('../globalApi.svelte'), () => ({ requestImmediateSave: mocks.save }))
 vi.mock(import('../storage/chatStorage'), () => ({
@@ -20,7 +20,7 @@ vi.mock(import('../parser/chatVar.svelte'), () => ({}))
 vi.mock(import('./modules'), () => ({}))
 vi.mock(import('./lorebookPrompt'), () => ({}))
 
-import { selectedCharID } from '../stores.svelte'
+import { selectCharacter } from '../stores.svelte'
 import { importLoreBook } from './lorebook.svelte'
 
 const entry = (content: string) => ({ key: content, content } as loreBook)
@@ -33,7 +33,7 @@ const importedFile = () => ({ data: Buffer.from(JSON.stringify({ type: 'risu', d
 describe('lorebook import target', () => {
     beforeEach(() => {
         vi.resetAllMocks()
-        selectedCharID.set(0)
+        selectCharacter(0)
         mocks.DBState.db.characters = [character('a'), character('b')]
         setChatPage(mocks.DBState.db.characters[0], 0)
         mocks.selectFile.mockResolvedValue(importedFile())
@@ -44,7 +44,7 @@ describe('lorebook import target', () => {
             const replacement = character('a')
             replacement.globalLore.push(entry('remote'))
             mocks.DBState.db.characters = [character('b'), replacement]
-            selectedCharID.set(0)
+            selectCharacter(0)
             return importedFile()
         })
         await importLoreBook('global')

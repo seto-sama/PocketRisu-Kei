@@ -4,7 +4,7 @@
     import SystemDashboard from './SystemDashboard.svelte'
     import SystemBackup from './SystemBackup.svelte'
     import PluginStorageViewer from './PluginStorageViewer.svelte'
-    import { SystemSubmenuIndex } from 'src/ts/stores.svelte'
+    import { settingsMenu } from 'src/ts/stores.svelte'
     import { language } from 'src/lang'
 </script>
 
@@ -13,13 +13,13 @@
         { label: language.systemDashboard, value: 0 },
         { label: language.systemBackups, value: 1 },
         { label: language.pluginStorageTab, value: 2 },
-    ]} bind:selected={$SystemSubmenuIndex} />
+    ]} bind:selected={settingsMenu.system} />
 
-    {#if $SystemSubmenuIndex === 0}
+    {#if settingsMenu.system === 0}
         <SystemDashboard />
-    {:else if $SystemSubmenuIndex === 1}
+    {:else if settingsMenu.system === 1}
         <SystemBackup />
-    {:else if $SystemSubmenuIndex === 2}
+    {:else if settingsMenu.system === 2}
         <PluginStorageViewer />
     {/if}
 </SettingPage>

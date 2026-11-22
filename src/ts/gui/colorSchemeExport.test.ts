@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defaultColorScheme, exportColorSchemeWithAliases, withExportColorSchemes, normalizeColorScheme } from '../../../server/utils/colorScheme.js'
 
-vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selectedCharID: { subscribe: () => () => {} }, selIdState: { selId: -1 } }))
+vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 } }))
 const { forageStorage, requestImmediateSave } = vi.hoisted(() => {
     const encodeFile = vi.fn(async (_format: string, value: unknown) => new TextEncoder().encode(
         JSON.stringify(value, null, 2),

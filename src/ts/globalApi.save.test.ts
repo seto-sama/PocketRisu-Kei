@@ -14,34 +14,23 @@ const mocks = vi.hoisted(() => {
         pluginCustomStorage: {},
     }
     const dbState: { db: any } = { db: database }
-    let selectedId = 0
-    const selectedCharID = {
-        subscribe(run: (value: number) => void) {
-            run(selectedId)
-            return () => {}
-        },
-        set(value: number) { selectedId = value },
-    }
     const patchDatabase = vi.fn(async () => ({ success: true, etag: 'etag-1', revision: 1 }))
     const savedChatSnapshots: any[] = []
     const saveChatToServer = vi.fn(async (_characterId: string, _chatIndex: number, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
-    return { database, dbState, selectedCharID, patchDatabase, saveChatToServer, savedChatSnapshots, saveLoopReady: false, projectionChanges: true }
+    return { database, dbState, patchDatabase, saveChatToServer, savedChatSnapshots, saveLoopReady: false, projectionChanges: true }
 })
 
 vi.mock('./stores.svelte', () => ({
     DBState: mocks.dbState,
-    selectedCharID: mocks.selectedCharID,
-    loadedStore: { set() {}, subscribe() { return () => {} } },
+    uiState: { loaded: false, chatDeselected: false, botMakerMode: false },
     LoadingStatusState: { text: '' },
     selIdState: { selId: 0 },
     invalidateChatRoom() {},
     bodyIntercepterStore: { set() {} },
     claimLoadingOverlay: () => '',
     dismissClaimedLoadingOverlay() {},
-    chatDeselected: { set() {} },
-    botMakerMode: { subscribe() { return () => {} } },
 }))
 
 vi.mock('./storage/database.svelte', () => ({

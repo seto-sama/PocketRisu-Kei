@@ -1,4 +1,3 @@
-import { writable } from 'svelte/store'
 import { describe, expect, test, vi } from 'vitest'
 import { risuChatParser, risuUnescape } from '../../parser.svelte'
 
@@ -40,7 +39,6 @@ vi.mock(import('../../../stores.svelte'), () => {
     selIdState: {
       selId: 0,
     },
-    selectedCharID: writable(0),
   } as typeof import('../../../stores.svelte')
 })
 

@@ -16,8 +16,7 @@ import { setChatPage } from './chatSelection.svelte'
 
 vi.mock('../stores.svelte', () => ({
     DBState: { db: {} as any },
-    selectedCharID: { subscribe: (run: (value: number) => void) => { run(0); return () => {} } },
-    selIdState: { selId: -1 },
+    selIdState: { selId: 0 },
 }))
 vi.mock('../globalApi.svelte', () => ({
     forageStorage: { realStorage: null },

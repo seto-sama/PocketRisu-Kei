@@ -12,8 +12,8 @@
   } from "@lucide/svelte";
   import { language } from "src/lang";
   import {
-    hypaV3ModalOpen,
-  } from "src/ts/stores.svelte";
+    overlayState,
+} from "src/ts/stores.svelte";
   import { openSettings, SettingsRoute } from "src/ts/routing";
   import type { SearchState } from "./types";
   import IconButton from "../../UI/components/IconButton.svelte";
@@ -65,7 +65,7 @@
   }
 
   function openGlobalSettings() {
-    $hypaV3ModalOpen = false;
+    overlayState.hypaV3ModalOpen = false;
     openSettings(SettingsRoute.OtherBots);
   }
 
@@ -74,7 +74,7 @@
   }
 
   function closeModal() {
-    $hypaV3ModalOpen = false;
+    overlayState.hypaV3ModalOpen = false;
   }
 
 </script>

@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = await vi.hoisted(async () => {
-  const { writable } = await import("svelte/store");
-
+const mocks = vi.hoisted(() => {
   return {
     DBState: {
       db: {
@@ -13,7 +11,6 @@ const mocks = await vi.hoisted(async () => {
         ],
       },
     },
-    selectedCharID: writable(0),
     selIdState: { selId: 0 },
     risuChatParser: vi.fn((data: string) => `cbs:${data}`),
     processScriptFull: vi.fn(async (_char, data: string) => ({
@@ -26,7 +23,6 @@ const mocks = await vi.hoisted(async () => {
 
 vi.mock("src/ts/stores.svelte", () => ({
   DBState: mocks.DBState,
-  selectedCharID: mocks.selectedCharID,
   selIdState: mocks.selIdState,
 }));
 

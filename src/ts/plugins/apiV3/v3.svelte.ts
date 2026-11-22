@@ -10,7 +10,7 @@ import { getChatFromIndex, setChatToIndex } from './chatAccess.svelte';
 import { SafeLocalPluginStorage, tagWhitelist } from "../pluginSafeClass";
 import { recordOwner, removeOwner, clearOwners } from "../pluginStorageMeta";
 import DOMPurify from 'dompurify';
-import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, selectedCharID, type MenuDef } from "src/ts/stores.svelte";
+import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, type MenuDef, selIdState } from "src/ts/stores.svelte";
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
 import { sleep } from "src/ts/util";
@@ -1000,7 +1000,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             cbsConditions?: CbsConditions
         }) => {
             const db = DBState.db
-            const char = db.characters[get(selectedCharID)];
+            const char = db.characters[selIdState.selId];
             if(!char){
                 throw new Error('No character selected');
             }
@@ -1035,15 +1035,15 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         },
         setChatToIndex,
         getCurrentCharacterIndex: () => {
-            return get(selectedCharID)
+            return selIdState.selId
         },
         getCurrentChatIndex: () => {
             const db = DBState.db
-            const charId = get(selectedCharID)
+            const charId = selIdState.selId
             return getChatPage(db.characters[charId])
         },
         getCurrentLorebookEntries: () => {
-            const charId = get(selectedCharID)
+            const charId = selIdState.selId
             const char = DBState.db.characters[charId]
             if(!char){
                 return []
@@ -1446,7 +1446,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 throw new Error("A chat is already in progress");
             }
 
-            const charId = get(selectedCharID);
+            const charId = selIdState.selId;
             const char = DBState.db.characters[charId];
             if(!char){
                 throw new Error("No character selected");

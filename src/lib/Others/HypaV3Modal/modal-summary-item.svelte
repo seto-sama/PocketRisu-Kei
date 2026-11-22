@@ -26,7 +26,7 @@
   import { type Message } from "src/ts/storage/database.svelte";
   import { translateHTML } from "src/ts/translator/translator";
   import { alertConfirm } from "src/ts/alert";
-  import { DBState, selectedCharID } from "src/ts/stores.svelte";
+  import { DBState, selIdState } from "src/ts/stores.svelte";
   import type {
     SummaryItemState,
     ExpandedMessageState,
@@ -203,7 +203,7 @@
         : null;
     }
 
-    const char = DBState.db.characters[$selectedCharID];
+    const char = DBState.db.characters[selIdState.selId];
     const chat = char.chats[getChatPage(char)];
     const msgIndex = chat.message.findIndex((m) => m.chatId === chatMemo);
     return msgIndex === -1 ? null : { msg: chat.message[msgIndex], msgIndex };

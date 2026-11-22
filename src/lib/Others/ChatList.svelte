@@ -7,7 +7,7 @@
     import { exportChat, importChat } from "src/ts/characters";
     import { changeChatTo, createPersistedChat, requestImmediateSave } from "src/ts/globalApi.svelte";
     import { newChatModelDefaults, type ChatFolder } from "src/ts/storage/database.svelte";
-    import { DBState, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, selIdState } from "src/ts/stores.svelte";
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
@@ -25,7 +25,7 @@
     let selectedFolder = $state('all');
     let searchQuery = $state('');
 
-    const character = $derived(DBState.db.characters[$selectedCharID]);
+    const character = $derived(DBState.db.characters[selIdState.selId]);
     const folders = $derived((character?.chatFolders ?? []).map(folder => ({
         id: folder.id,
         name: folder.name || language.presetNewFolder,

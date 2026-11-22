@@ -12,7 +12,7 @@ import { notifyError } from "../alert"
 import { requestChatData } from "../process/request/request"
 import { type OpenAIChat } from "../process/index.svelte"
 import { applyMarkdownToNode, type simpleCharacterArgument } from "../parser/parser.svelte"
-import { selectedCharID } from "../stores.svelte"
+import { selIdState } from "../stores.svelte"
 import { clearPersistentPrefix, listPersistentKeys, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch, removePersistentKey, writePersistentJson } from "../storage/persistentKv"
 import { getModuleRegexScripts } from "../process/modules"
 import { getNodetextToSentence } from "../util"
@@ -408,7 +408,7 @@ async function jaTrans(text:string) {
 function getChatMessageTranslationTarget(chatID: number): RevenantChatMessageTranslationTarget | null {
     if (chatID < 0) return null
     const db = getDatabase()
-    const character = db.characters[get(selectedCharID)]
+    const character = db.characters[selIdState.selId]
     const message = character?.chats?.[getChatPage(character)]?.message?.[chatID]
     if (!message) return null
     return {
@@ -427,7 +427,7 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
     if(charArg !== ''){
         if(typeof(charArg) === 'string'){
             const db = getDatabase()
-            const charId = get(selectedCharID)
+            const charId = selIdState.selId
             alwaysExistChar = db.characters[charId]
         }
         else{
@@ -619,7 +619,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
     const revenantJob = { id: null as string | null }
 
     const db = getDatabase()
-    const charIndex = get(selectedCharID)
+    const charIndex = selIdState.selId
     const currentChar = db.characters[charIndex]
     let translatorNote = ""
     if(arg.translatorNote){

@@ -8,7 +8,6 @@ const { decodeFile } = vi.hoisted(() => ({
 
 vi.mock('../stores.svelte', () => ({
     DBState: { db: {} as any },
-    selectedCharID: { subscribe: () => () => {} },
     selIdState: { selId: -1 },
 }))
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCharacterByIndex, getCurrentCharacter, getDatabase } from './database.svelte'
-import { DBState, selectedCharID } from '../stores.svelte'
+import { DBState, selectCharacter } from '../stores.svelte'
 
 vi.mock('../globalApi.svelte', () => ({
     forageStorage: { realStorage: null },
@@ -18,7 +18,7 @@ const previousDatabase = DBState.db
 
 afterEach(() => {
     DBState.db = previousDatabase
-    selectedCharID.set(-1)
+    selectCharacter(-1)
 })
 
 describe('character snapshots', () => {
@@ -54,7 +54,7 @@ describe('character snapshots', () => {
                 { name: 'second', chats: [{ message: [{ data: 'original' }] }] },
             ],
         } as any
-        selectedCharID.set(1)
+        selectCharacter(1)
 
         const live = getCharacterByIndex(1)
         const snapshot = getCurrentCharacter({ snapshot: true })

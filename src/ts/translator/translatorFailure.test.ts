@@ -12,12 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => mocks.db }))
 vi.mock('../stores.svelte', () => ({
-    selectedCharID: {
-        subscribe(run: (value: number) => void) {
-            run(0)
-            return () => {}
-        },
-    },
+    selIdState: { selId: 0 },
 }))
 vi.mock('../alert', () => ({ notifyError: mocks.notifyError }))
 vi.mock('../globalApi.svelte', () => ({ globalFetch: vi.fn() }))

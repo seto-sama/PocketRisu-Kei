@@ -21,7 +21,7 @@ import {
     resolveChatModelBinding,
 } from "../request/modelPresetBinding";
 import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
-import { hypaV3ProgressStore } from "src/ts/stores.svelte";
+import { overlayState } from "src/ts/stores.svelte";
 import { type ChatTokenizer } from "src/ts/tokenizer";
 import { inlayTokenRegex } from "src/ts/util/inlayTokens";
 import {
@@ -282,12 +282,12 @@ async function executeHypaSummaryBatches(
         maxConcurrentTasks: settings.summarizationMaxConcurrent,
     });
     concurrencyLimiter.taskQueueChangeCallback = () => {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: true,
             miniMsg: `${concurrencyLimiter.queuedTaskCount}`,
             msg: `${logPrefix} Summarizing...`,
             subMsg: `${concurrencyLimiter.queuedTaskCount} queued`,
-        });
+        };
     };
 
     const batchId = createEntityId();
@@ -330,12 +330,12 @@ async function executeHypaSummaryBatches(
             return result.data;
         });
     } finally {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: false,
             miniMsg: "",
             msg: "",
             subMsg: "",
-        });
+        };
     }
 }
 
@@ -721,12 +721,12 @@ async function hypaMemoryV3Main(
         maxConcurrentTasks: settings.embeddingMaxConcurrent,
     });
     embeddingLimiter.taskQueueChangeCallback = (queuedCount) => {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: true,
             miniMsg: `${queuedCount}`,
             msg: `${logPrefix} Similarity searching...`,
             subMsg: `${queuedCount} queued`,
-        });
+        };
     };
 
     let selection: Awaited<ReturnType<typeof selectHypaSummaries>>;
@@ -758,12 +758,12 @@ async function hypaMemoryV3Main(
             memory: toSerializableHypaV3Data(data),
         };
     } finally {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: false,
             miniMsg: "",
             msg: "",
             subMsg: "",
-        });
+        };
     }
 
     data.metrics = selection.metrics;

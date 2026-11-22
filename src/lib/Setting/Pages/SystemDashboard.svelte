@@ -18,7 +18,7 @@
     import { alertConfirm, alertMd, notifyError, notifySuccess } from 'src/ts/alert'
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
-    import { settingsOpen } from 'src/ts/stores.svelte'
+    import { uiState } from 'src/ts/stores.svelte'
     import { getDatabase, type Chat } from 'src/ts/storage/database.svelte'
     import { fetchChatFromServer } from 'src/ts/storage/chatStorage'
     import { listPersistentKeys, readPersistentJson, removePersistentKey } from 'src/ts/storage/persistentKv'
@@ -416,7 +416,7 @@
 
     function jumpToCharacter(c: CharBreakdown) {
         if (c.trashed) return
-        if (changeChar(c.chaId)) settingsOpen.set(false)
+        if (changeChar(c.chaId)) uiState.settingsOpen = false
     }
 
     const charSlice = $derived(characters?.characters.slice(0, charShown) ?? [])

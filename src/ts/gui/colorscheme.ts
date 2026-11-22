@@ -1,10 +1,10 @@
 import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases, exportColorSchemeWithAliases } from "../../../server/utils/colorScheme.js";
-import { get, writable } from "svelte/store";
+import { writable } from "svelte/store";
 import { getDatabase, setDatabase } from "../storage/database.svelte";
 import { exportPresetFile } from "../preset/export";
 import { BufferToText, selectSingleImportFile } from "../util";
 import { notifyError } from "../alert";
-import { CustomCSSStore, SafeModeStore } from "../stores.svelte";
+import { applyCustomCSS, uiState } from "../stores.svelte";
 import { normalizeTextTheme } from "./textTheme";
 import { applyFontPreference } from "./fontPreference";
 
@@ -486,10 +486,10 @@ export function updateTextThemeAndCSS(){
 
     applyFontPreference(db.font, db.customFont)
 
-    if(!get(SafeModeStore)){
-        CustomCSSStore.set([db.customCSS, db.globalCustomCSS].filter(Boolean).join('\n'))
+    if(!uiState.safeMode){
+        applyCustomCSS([db.customCSS, db.globalCustomCSS].filter(Boolean).join('\n'))
     }
     else{
-        CustomCSSStore.set('')
+        applyCustomCSS('')
     }
 }

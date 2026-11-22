@@ -1,7 +1,7 @@
 <script lang="ts">
     import { CommandIcon, Grid2x2Icon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { DBState, HotkeySubmenuIndex } from "src/ts/stores.svelte";
+    import { DBState, settingsMenu } from "src/ts/stores.svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
     import SettingRenderer from "../SettingRenderer.svelte";
     import SettingPage from "../../UI/components/SettingPage.svelte";
@@ -115,10 +115,10 @@
             { label: language.sectionChatView, value: 0 },
             { label: language.others, value: 1 },
         ]}
-        bind:selected={$HotkeySubmenuIndex}
+        bind:selected={settingsMenu.hotkey}
     />
 
-    {#if $HotkeySubmenuIndex === 0}
+    {#if settingsMenu.hotkey === 0}
         <SettingLayout variant="section" title={language.hotkeyChatInput} first>
             <SettingRenderer items={hotkeyChatScreenItems} layout="row" />
             {@render hotkeyRows(chatInputHotkeys, false)}

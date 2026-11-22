@@ -7,7 +7,7 @@
     import Button from "../UI/components/Button.svelte";
     import SettingLayout from "./Wrappers/SettingLayout.svelte";
     import { language } from "src/lang";
-    import { DBState, modelProfileReplaceTarget, openModelPresetEditId } from "src/ts/stores.svelte";
+    import { DBState, overlayState } from "src/ts/stores.svelte";
     import { alertConfirm, alertError, notifySuccess } from "src/ts/alert";
     import {
         getOfficialRegistryId,
@@ -178,7 +178,7 @@
         }
         DBState.db.modelPresets = appendPresetItem(DBState.db.modelPresets, preset).items;
         notifySuccess(language.modelPresetCreated);
-        openModelPresetEditId.set(preset.id);
+        overlayState.modelPresetEditId = preset.id;
         close();
     }
 
@@ -215,10 +215,10 @@
     }
 
     async function selectProfile(entry: Entry) {
-        const target = $modelProfileReplaceTarget;
+        const target = overlayState.modelProfileReplaceTarget;
         if (target) {
             if (await replacePresetProfile(target, entry)) {
-                modelProfileReplaceTarget.set(null);
+                overlayState.modelProfileReplaceTarget = null;
                 close();
             }
         } else {

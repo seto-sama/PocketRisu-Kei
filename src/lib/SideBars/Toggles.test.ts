@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import Toggles from './Toggles.svelte'
-import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
 import { alertTogglePresets } from 'src/ts/alert'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
@@ -21,7 +21,7 @@ vi.mock('src/ts/alert', () => ({
 const mounted: ReturnType<typeof mount>[] = []
 
 beforeEach(() => {
-    selectedCharID.set(0)
+    selectCharacter(0)
     DBState.db = {
         characters: [{ chats: [{
             message: [],

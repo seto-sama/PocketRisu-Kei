@@ -2,7 +2,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { devToolAutopilotStore, requestPreviewOpen, selectedCharID } from "src/ts/stores.svelte";
+    import { uiState, overlayState, selIdState } from "src/ts/stores.svelte";
     import Input from "../UI/components/Input.svelte";
     import NumberInput from "../UI/components/NumberInput.svelte";
     import { alertConfirm, alertMd } from "src/ts/alert";
@@ -29,12 +29,12 @@
     let autopilotOpen = $state(false);
 
     async function getCharacterDescriptionToken() {
-        const char = DBState.db.characters[$selectedCharID]
+        const char = DBState.db.characters[selIdState.selId]
         return tokenize(risuChatParser(char.desc, { chara: char }))
     }
 
     async function getActiveLorebookToken() {
-        const char = DBState.db.characters[$selectedCharID]
+        const char = DBState.db.characters[selIdState.selId]
         const result = await loadLoreBookV3Prompt({
             includeModuleLorebooks: false,
             updateActivationState: false,
@@ -47,16 +47,16 @@
 
     function moveAutopilotItem(index: number, offset: -1 | 1) {
         const target = index + offset
-        if (target < 0 || target >= $devToolAutopilotStore.length) return
-        const next = [...$devToolAutopilotStore]
+        if (target < 0 || target >= uiState.devToolAutopilot.length) return
+        const next = [...uiState.devToolAutopilot]
         const current = next[index]
         next[index] = next[target]
         next[target] = current
-        $devToolAutopilotStore = next
+        uiState.devToolAutopilot = next
     }
 
     function removeAutopilotItem(index: number) {
-        $devToolAutopilotStore = $devToolAutopilotStore.filter((_, itemIndex) => itemIndex !== index)
+        uiState.devToolAutopilot = uiState.devToolAutopilot.filter((_, itemIndex) => itemIndex !== index)
     }
 
     async function importAutopilot() {
@@ -67,33 +67,33 @@
         if (selected.name.endsWith('.json')) {
             const parsed = JSON.parse(file)
             if (Array.isArray(parsed)) {
-                $devToolAutopilotStore = parsed.filter((item): item is string => typeof item === 'string')
+                uiState.devToolAutopilot = parsed.filter((item): item is string => typeof item === 'string')
             }
         } else if (selected.name.endsWith('.csv')) {
-            $devToolAutopilotStore = file.split('\n').map((item) =>
+            uiState.devToolAutopilot = file.split('\n').map((item) =>
                 item.replace(/\r/g, '')
                     .replace(/\\n/g, '\n')
                     .replace(/\\t/g, '\t')
                     .replace(/\\r/g, '\r')
             )
         } else if (selected.name.endsWith('.txt')) {
-            $devToolAutopilotStore = file.split('\n')
+            uiState.devToolAutopilot = file.split('\n')
         }
     }
 
     async function runAutopilot() {
         if ($doingChat) return
         try {
-            for (let i = 0; i < $devToolAutopilotStore.length; i++) {
+            for (let i = 0; i < uiState.devToolAutopilot.length; i++) {
                 const db = DBState.db
-                const currentChar = db.characters[$selectedCharID]
+                const currentChar = db.characters[selIdState.selId]
                 const currentChat = currentChar.chats[getChatPage(currentChar)]
                 currentChat.message.push({
                     role: 'user',
-                    data: $devToolAutopilotStore[i],
+                    data: uiState.devToolAutopilot[i],
                 })
                 currentChar.chats[getChatPage(currentChar)] = currentChat
-                db.characters[$selectedCharID] = currentChar
+                db.characters[selIdState.selId] = currentChar
 
                 const generated = await sendChat(i)
                 doingChat.set(false)
@@ -116,8 +116,8 @@
 <div class="w-full min-w-0 shrink-0">
 <Accordion name={language.chatVariables}>
     <SettingsList spacing="none">
-        {#if DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate &&  Object.keys(DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate).length > 0}
-            {#each Object.keys(DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate) as key}
+        {#if DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate &&  Object.keys(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate).length > 0}
+            {#each Object.keys(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate) as key}
                 <SettingsList
                     variant="row"
                     size="compact"
@@ -126,12 +126,12 @@
                 >
                     <span class="min-w-0 truncate pl-1 text-sm">{key}</span>
                     <div class="min-w-0 flex-1">
-                        {#if typeof DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate[key] === "object"}
+                        {#if typeof DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate[key] === "object"}
                             <div class="text-center text-sm text-subtext">Object</div>
-                        {:else if typeof DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate[key] === "string"}
-                            <Input size="sm" className={variableInputClass} bind:value={DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate[key] as string} />
-                        {:else if typeof DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate[key] === "number"}
-                            <NumberInput size="sm" className={variableInputClass} bind:value={DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate[key] as number} />
+                        {:else if typeof DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate[key] === "string"}
+                            <Input size="sm" className={variableInputClass} bind:value={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate[key] as string} />
+                        {:else if typeof DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate[key] === "number"}
+                            <NumberInput size="sm" className={variableInputClass} bind:value={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate[key] as number} />
                         {/if}
                     </div>
                     <button
@@ -141,7 +141,7 @@
                         title={language.remove}
                         onclick={async () => {
                             if (!await alertConfirm(`${language.removeConfirm}${key}`)) return
-                            delete DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].scriptstate[key]
+                            delete DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].scriptstate[key]
                         }}
                     >
                         <TrashIcon size={16} />
@@ -166,7 +166,7 @@
         {:then token}
             {@render tokenRow(language.devToolTokens.activeLorebook, `${token} ${language.tokens}`)}
         {/await}
-        {#await getChatToken(DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])])}
+        {#await getChatToken(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])])}
             {@render tokenRow(language.devToolTokens.currentChat, language.devToolTokens.loading)}
         {:then token}
             {@render tokenRow(language.devToolTokens.currentChat, `${token} ${language.tokens}`)}
@@ -183,13 +183,13 @@
 </Accordion>
 
 <Accordion class="mt-2" name={language.autopilot} bind:open={autopilotOpen}>
-    {#if $devToolAutopilotStore.length === 0}
+    {#if uiState.devToolAutopilot.length === 0}
         <EmptyState title={language.autopilotScheduleEmpty} description="" layout="inline" />
     {/if}
-    {#each $devToolAutopilotStore as _, i}
+    {#each uiState.devToolAutopilot as _, i}
         <div class="mt-2 flex items-center gap-1">
             <div class="min-w-0 flex-1">
-                <Textarea bind:value={$devToolAutopilotStore[i]} commitMode="input" placeholder="..." fullwidth />
+                <Textarea bind:value={uiState.devToolAutopilot[i]} commitMode="input" placeholder="..." fullwidth />
             </div>
             <IconButtonGroup size="sm" direction="vertical">
                 <IconButton
@@ -200,7 +200,7 @@
                     <ArrowUpIcon />
                 </IconButton>
                 <IconButton
-                    disabled={i === $devToolAutopilotStore.length - 1}
+                    disabled={i === uiState.devToolAutopilot.length - 1}
                     aria-label="Move down"
                     onclick={() => moveAutopilotItem(i, 1)}
                 >
@@ -223,7 +223,7 @@
             <IconButton
                 aria-label={language.add}
                 title={language.add}
-                onclick={() => { $devToolAutopilotStore = [...$devToolAutopilotStore, ''] }}
+                onclick={() => { uiState.devToolAutopilot = [...uiState.devToolAutopilot, ''] }}
             >
                 <PlusIcon />
             </IconButton>
@@ -239,7 +239,7 @@
         <Button
             variant="outline"
             size="sm"
-            disabled={$devToolAutopilotStore.length === 0 || $doingChat}
+            disabled={uiState.devToolAutopilot.length === 0 || $doingChat}
             onclick={runAutopilot}
         >
             {language.run}
@@ -254,7 +254,7 @@
             <Button
                 variant="ghost"
                 className="w-full justify-start px-1"
-                onclick={() => requestPreviewOpen.set(true)}
+                onclick={() => overlayState.requestPreviewOpen = true}
             >
                 <FileSearchIcon class="text-subtext" />
                 <span class="min-w-0 flex-1 truncate text-left">{language.devToolPreview.request}</span>

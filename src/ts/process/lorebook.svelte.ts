@@ -1,9 +1,8 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { get } from "svelte/store";
 import { getChatVarOf, setChatVarOf } from '../parser/chatVar.svelte';
-import {selectedCharID} from '../stores.svelte'
+import { selIdState } from '../stores.svelte'
 import type { Chat, character, Message, loreBook } from "../storage/database.svelte";
 import { DBState } from '../stores.svelte';
 import { findCharacterbyId, pickHashRand, selectSingleImportFile } from "../util";
@@ -29,7 +28,7 @@ type LorebookSearchText = {
 }
 
 export function addLorebook(type:number) {
-    const selectedID = get(selectedCharID)
+    const selectedID = selIdState.selId
     if(type === 0){
         DBState.db.characters[selectedID].globalLore.push({
             key: '',
@@ -58,7 +57,7 @@ export function addLorebook(type:number) {
 }
 
 export function addLorebookFolder(type:number) {
-    const selectedID = get(selectedCharID)
+    const selectedID = selIdState.selId
     const id = createEntityId()
     if(type === 0){
         DBState.db.characters[selectedID].globalLore.push({
@@ -93,7 +92,7 @@ export async function loadLoreBookV3Prompt(options: {
     character?: character
     chat?: Chat
 } = {}){
-    const char = options.character ?? DBState.db.characters[get(selectedCharID)]
+    const char = options.character ?? DBState.db.characters[selIdState.selId]
     const chat = options.chat ?? char.chats[getChatPage(char)]
     const getVar = (key: string) => getChatVarOf(chat, key, char.defaultVariables)
     const characterLore = char.globalLore ?? []
@@ -627,7 +626,7 @@ export async function loadLoreBookV3Prompt(options: {
 }
 
 export async function importLoreBook(mode:'global'|'local'){
-    const initialCharacter = DBState.db.characters[get(selectedCharID)]
+    const initialCharacter = DBState.db.characters[selIdState.selId]
     if (!initialCharacter || initialCharacter.trashTime) return
     const characterId = initialCharacter.chaId
     const chatId = mode === 'local' ? initialCharacter.chats[getChatPage(initialCharacter)]?.id : undefined
@@ -715,7 +714,7 @@ export function convertExternalLorebook(entries:{[key:string]:CCLorebook}){
 
 export async function exportLoreBook(mode:'global'|'local'){
     try {
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         const page = getChatPage(DBState.db.characters[selectedID])
         const lore = 
             mode === 'global' ? DBState.db.characters[selectedID].globalLore : 

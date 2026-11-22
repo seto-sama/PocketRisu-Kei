@@ -9,10 +9,8 @@ import { notifySuccess } from '../alert'
 
 vi.mock('../stores.svelte', () => {
     const state: { db: any } = { db: {} }
-    const noopStore = { subscribe: () => () => {}, set: () => {}, update: () => {} }
     return {
         DBState: state,
-        selectedCharID: noopStore,
         selIdState: { selId: -1 },
     }
 })

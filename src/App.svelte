@@ -2,7 +2,7 @@
     import { Buffer } from 'buffer'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DynamicGUI, settingsOpen, sideBarClosing, sideBarStore, openPresetList, openModelPresetList, requestPreviewOpen, openModelProfileBrowser, openPersonaList, personaSelectCallback, openHypaV3PresetList, openThemePresetList, loadedStore, alertStore, LoadingStatusState, bookmarkListOpen, popupStore, popUpEditorStore, selectedCharID } from './ts/stores.svelte';
+    import { DynamicGUI, alertStore, LoadingStatusState, popupStore, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
     import Sidebar from './lib/SideBars/Sidebar.svelte';
     import { DBState } from './ts/stores.svelte';
     import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
@@ -30,7 +30,6 @@
     import ListedPersona from './lib/Setting/listedPersona.svelte';
     import ListedHypaV3Preset from './lib/Setting/listedHypaV3Preset.svelte';
     import { checkCharOrder } from './ts/globalApi.svelte';
-    import { hypaV3ProgressStore } from "./ts/stores.svelte";
     import HypaV3Modal from './lib/Others/HypaV3Modal.svelte';
     import HypaV3Progress from './lib/Others/HypaV3Progress.svelte';
     import PopupEditor from './lib/Others/PopupEditor.svelte';
@@ -72,7 +71,7 @@
 
     function openCharacterGrid() {
         gridOpen = true
-        if (DynamicGUI.current) sideBarStore.set(false)
+        if (DynamicGUI.current) uiState.sideBarOpen = false
     }
 
     function closeCharacterGrid() {
@@ -82,7 +81,7 @@
     function openServerDrive() {
         if (!serverDriveAvailable) return
         driveOpen = true
-        if (DynamicGUI.current) sideBarStore.set(false)
+        if (DynamicGUI.current) uiState.sideBarOpen = false
     }
 
     function handleDialogKeydown(event: KeyboardEvent) {
@@ -103,7 +102,7 @@
     }
 
     $effect(() => {
-        if ($loadedStore) {
+        if (uiState.loaded) {
             void ensureBookmarkCatalog().catch(error => {
                 console.error('[bookmarks] Initial catalog load failed', error)
             })
@@ -114,9 +113,9 @@
     })
 
     $effect(() => {
-        if (!DynamicGUI.current || !$settingsOpen) return
-        sideBarClosing.set(false)
-        sideBarStore.set(false)
+        if (!DynamicGUI.current || !uiState.settingsOpen) return
+        uiState.sideBarClosing = false
+        uiState.sideBarOpen = false
     })
 </script>
 
@@ -161,7 +160,7 @@
         navigator.mediaSession.metadata = new MediaMetadata({ title: PRODUCT_NAME })
     }
 }}>
-    {#if !$loadedStore}
+    {#if !uiState.loaded}
         <div class="w-full h-full flex justify-center items-center text-maintext text-xl bg-lightbg flex-col">
             <div class="flex flex-row items-center">
                 <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-maintext" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -176,21 +175,21 @@
     {:else}
         <div
             class="risu-local-stack relative flex h-full w-full min-w-0"
-            inert={$settingsOpen || (DynamicGUI.current && gridOpen)}
-            aria-hidden={$settingsOpen || (DynamicGUI.current && gridOpen)}
+            inert={uiState.settingsOpen || (DynamicGUI.current && gridOpen)}
+            aria-hidden={uiState.settingsOpen || (DynamicGUI.current && gridOpen)}
         >
             {#if !DynamicGUI.current}
                 <Sidebar
                     openGrid={openCharacterGrid}
                     openDrive={openServerDrive}
                     onNavigate={closeCharacterGrid}
-                    hidden={!$sideBarStore}
+                    hidden={!uiState.sideBarOpen}
                 />
             {/if}
             <ChatScreen />
         </div>
 
-        {#if gridOpen && !$settingsOpen}
+        {#if gridOpen && !uiState.settingsOpen}
             {#if !mdViewport.current}
                 <div
                     class="risu-layer-local-focus fixed inset-0 h-dvh w-full min-w-0 overflow-hidden bg-lightbg outline-none"
@@ -217,7 +216,7 @@
             {/if}
         {/if}
 
-        {#if $settingsOpen}
+        {#if uiState.settingsOpen}
             <div
                 class="risu-layer-local-focus fixed inset-0 h-dvh w-full overflow-hidden bg-lightbg outline-none"
                 tabindex="-1"
@@ -234,9 +233,9 @@
         {#if DynamicGUI.current}
             <div
                 class="risu-layer-local-focus inset-0 h-dvh w-full flex-row items-center"
-                class:fixed={$sideBarStore}
-                class:flex={$sideBarStore}
-                class:hidden={!$sideBarStore}
+                class:fixed={uiState.sideBarOpen}
+                class:flex={uiState.sideBarOpen}
+                class:hidden={!uiState.sideBarOpen}
             >
                 <Sidebar
                     openGrid={openCharacterGrid}
@@ -253,35 +252,35 @@
     {#if $showRealmInfoStore}
         <RealmPopUp bind:openedData={$showRealmInfoStore} />
     {/if}
-    {#if $openPresetList}
-        <Botpreset bind:open={$openPresetList} />
+    {#if overlayState.presetListOpen}
+        <Botpreset bind:open={overlayState.presetListOpen} />
     {/if}
-    {#if $openModelPresetList}
-        <QuickModelPresetPicker bind:open={$openModelPresetList} />
+    {#if overlayState.modelPresetListOpen}
+        <QuickModelPresetPicker bind:open={overlayState.modelPresetListOpen} />
     {/if}
-    {#if $requestPreviewOpen}
-        <RequestPreviewModal bind:open={$requestPreviewOpen} />
+    {#if overlayState.requestPreviewOpen}
+        <RequestPreviewModal bind:open={overlayState.requestPreviewOpen} />
     {/if}
-    {#if $openModelProfileBrowser}
-        <ModelProfileBrowser bind:open={$openModelProfileBrowser} />
+    {#if overlayState.modelProfileBrowserOpen}
+        <ModelProfileBrowser bind:open={overlayState.modelProfileBrowserOpen} />
     {/if}
-    {#if $openThemePresetList}
-        <Themepreset bind:open={$openThemePresetList} />
+    {#if overlayState.themePresetListOpen}
+        <Themepreset bind:open={overlayState.themePresetListOpen} />
     {/if}
-    {#if $openPersonaList}
+    {#if overlayState.personaListOpen}
         <ListedPersona
-            bind:open={$openPersonaList}
-            onOpenChange={(open) => { if (!open) $personaSelectCallback = null }}
-            onSelect={$personaSelectCallback}
+            bind:open={overlayState.personaListOpen}
+            onOpenChange={(open) => { if (!open) overlayState.personaSelectCallback = null }}
+            onSelect={overlayState.personaSelectCallback}
         />
     {/if}
-    {#if $openHypaV3PresetList}
-        <ListedHypaV3Preset bind:open={$openHypaV3PresetList} />
+    {#if overlayState.hypaV3PresetListOpen}
+        <ListedHypaV3Preset bind:open={overlayState.hypaV3PresetListOpen} />
     {/if}
-    {#if $loadedStore}
+    {#if uiState.loaded}
         <KeiClipboardPicker />
     {/if}
-    {#if $bookmarkListOpen}
+    {#if overlayState.bookmarkListOpen}
         <BookmarkList />
     {/if}
     {#if driveOpen}
@@ -293,13 +292,13 @@
         {/key}
     {/if}
     <!-- Keep the modal mounted while a chat is selected so work/results survive closing it. -->
-    {#if $selectedCharID >= 0 && DBState.db.characters[$selectedCharID]?.chats?.[getChatPage(DBState.db.characters[$selectedCharID])]}
-        {#key `${$selectedCharID}:${getChatPage(DBState.db.characters[$selectedCharID])}:${DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].id ?? ''}`}
+    {#if selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]}
+        {#key `${selIdState.selId}:${getChatPage(DBState.db.characters[selIdState.selId])}:${DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].id ?? ''}`}
             <HypaV3Modal />
         {/key}
     {/if}
     <SavePopupIconComp />
-    {#if $hypaV3ProgressStore.open}
+    {#if overlayState.hypaV3Progress.open}
         <HypaV3Progress />
     {/if}
     <LoadingOverlay />

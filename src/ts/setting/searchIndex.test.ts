@@ -1,7 +1,6 @@
-import { get } from 'svelte/store';
 import { describe, expect, it } from 'vitest';
 import { ModelPresetTab, openSettings, SettingsRoute } from '../routing';
-import { DBState, LanguageSubmenuIndex, ModelPresetListTabIndex, SettingsMenuIndex, settingsOpen } from '../stores.svelte';
+import { DBState, settingsMenu, uiState } from '../stores.svelte';
 import { navigateToSearchResult, searchSettings } from './searchIndex';
 
 describe('settings search', () => {
@@ -19,9 +18,9 @@ describe('settings search', () => {
     it('opens settings on the sub-tab of a manifest search result', () => {
         navigateToSearchResult(searchSettings('translation cache', { db: DBState.db })[0]);
 
-        expect(get(settingsOpen)).toBe(true);
-        expect(get(SettingsMenuIndex)).toBe(SettingsRoute.Language);
-        expect(get(LanguageSubmenuIndex)).toBe(1);
+        expect(uiState.settingsOpen).toBe(true);
+        expect(settingsMenu.index).toBe(SettingsRoute.Language);
+        expect(settingsMenu.language).toBe(1);
     });
 
     it('deep-links to model preset options through the shared router', () => {
@@ -32,7 +31,7 @@ describe('settings search', () => {
             ModelPresetTab.Options,
         );
 
-        expect(get(SettingsMenuIndex)).toBe(SettingsRoute.ModelPreset);
-        expect(get(ModelPresetListTabIndex)).toBe(ModelPresetTab.Options);
+        expect(settingsMenu.index).toBe(SettingsRoute.ModelPreset);
+        expect(settingsMenu.modelPresetTab).toBe(ModelPresetTab.Options);
     });
 });

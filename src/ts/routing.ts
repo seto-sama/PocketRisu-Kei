@@ -1,6 +1,6 @@
 // Settings menu routing.
 //
-// `SettingsMenuIndex` is a numeric store consumed throughout
+// `settingsMenu.index` is a numeric value consumed throughout
 // `Settings.svelte`'s ~25 menu entries. Migrating to string IDs everywhere is
 // a large refactor that touches every entry; instead this module exposes
 // named constants for the existing numeric values so external callers can
@@ -11,7 +11,7 @@
 // number — that file is the source of truth and changes there should update
 // this map too.
 
-import { AddonSubmenuIndex, settingsOpen, SettingsMenuIndex, SystemSubmenuIndex, AdminStatsSubmenuIndex, AccessibilitySubmenuIndex, ModelPresetListTabIndex } from "./stores.svelte";
+import { settingsMenu, uiState } from "./stores.svelte";
 
 export const SettingsRoute = {
     None: -1 as const,
@@ -85,24 +85,24 @@ export function openSettings(
     accessibilityTab?: AccessibilityTabValue,
     modelPresetTab?: ModelPresetTabValue,
 ) {
-    SettingsMenuIndex.set(route);
+    settingsMenu.index = route;
     if (storageTab !== undefined) {
-        SystemSubmenuIndex.set(storageTab);
+        settingsMenu.system = storageTab;
     }
     if (accessibilityTab !== undefined) {
-        AccessibilitySubmenuIndex.set(accessibilityTab);
+        settingsMenu.accessibility = accessibilityTab;
     }
     if (modelPresetTab !== undefined) {
-        ModelPresetListTabIndex.set(modelPresetTab);
+        settingsMenu.modelPresetTab = modelPresetTab;
     }
     if (route === SettingsRoute.AdminAndStats) {
-        AdminStatsSubmenuIndex.set(0);
+        settingsMenu.adminStats = 0;
     }
-    settingsOpen.set(true);
+    uiState.settingsOpen = true;
 }
 
 /** Open the Add-ons settings page at a specific sub-tab. */
 export function openAddonSettings(tab: AddonSettingsTabValue = AddonSettingsTab.Plugin) {
-    AddonSubmenuIndex.set(tab);
+    settingsMenu.addon = tab;
     openSettings(SettingsRoute.Addons);
 }

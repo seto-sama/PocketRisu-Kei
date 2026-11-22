@@ -5,7 +5,7 @@
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
     import { language } from "src/lang";
-    import { AdvancedSubmenuIndex } from "src/ts/stores.svelte";
+    import { settingsMenu } from "src/ts/stores.svelte";
 
     const requestItemIds = new Set([
         'adv.retries',
@@ -56,10 +56,10 @@
         { label: language.advancedRequestTab, value: 0 },
         { label: language.others, value: 1 },
     ]}
-    bind:selected={$AdvancedSubmenuIndex}
+    bind:selected={settingsMenu.advanced}
 />
 
-{#if $AdvancedSubmenuIndex === 0}
+{#if settingsMenu.advanced === 0}
     <SettingLayout variant="section" title={language.loreBook} first>
         <SettingRenderer items={lorebookSettingsItems} layout="row" />
     </SettingLayout>

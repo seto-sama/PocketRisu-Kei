@@ -1,16 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const mocks = await vi.hoisted(async () => {
-    const { writable } = await import('svelte/store')
+const mocks = vi.hoisted(() => {
     return {
-        selectedCharID: writable(0),
         dbRef: { db: {} as any },
         selIdState: { selId: -1 },
     }
 })
 
 vi.mock(import('./stores.svelte'), () => ({
-    selectedCharID: mocks.selectedCharID,
     DBState: mocks.dbRef,
     selIdState: mocks.selIdState,
 } as any))
@@ -25,7 +22,7 @@ function setup(opts: {
     bindedPersona?: string
     personas?: Array<{ id: string, personaPrompt: string }>
 }) {
-    mocks.selectedCharID.set(0)
+    mocks.selIdState.selId = 0
     mocks.dbRef.db = {
         personaPrompt: opts.globalPersonaPrompt,
         personas: opts.personas ?? [],

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { DBState, selectedCharID } from "src/ts/stores.svelte";
+    import { DBState, selIdState } from "src/ts/stores.svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup } from "src/ts/util";
@@ -19,7 +19,7 @@
     import Input from "../UI/components/Input.svelte";
     import Tooltip from "../UI/components/Tooltip.svelte";
 
-    let currentCharacter = $derived(DBState.db.characters[$selectedCharID])
+    let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
     let currentChat = $derived(currentCharacter?.chats?.[getChatPage(currentCharacter)])
     let isPinned = $derived(!DBState.db.disableToggleBinding && !!currentChat?.savedToggleValues)
     let parsedToggles = $derived(parseToggleSyntax(getToggleTemplate(DBState.db, currentCharacter, currentChat)))

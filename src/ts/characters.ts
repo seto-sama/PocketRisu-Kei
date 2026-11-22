@@ -1,16 +1,14 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { get } from "svelte/store";
 import { saveImage, setDatabase, type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
 import { alertAddCharacter, alertConfirm, alertError, alertSelect, alertStore, alertWait, notifySuccess, notifyInfo } from "./alert";
-import { dismissClaimedLoadingOverlay, chatDeselected } from "./stores.svelte";
+import { dismissClaimedLoadingOverlay, uiState, overlayState, selectCharacter, selIdState } from "./stores.svelte";
 import { language } from "../lang";
 import { checkNullish, findCharacterbyId, getUserName, selectFileByDom, selectSingleImageFile, selectSingleImportFile } from "./util";
 import { createEntityId } from 'src/ts/id';
 import { getImageType } from "./media";
-import { OpenRealmStore, selectedCharID } from "./stores.svelte";
 import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, requiresFullEncoderReload } from "./globalApi.svelte";
 import { parseMarkdownSafe } from "./parser/parser.svelte";
 import { translateHTML } from "./translator/translator";
@@ -184,7 +182,7 @@ export async function exportChat(page:number){
             if(personaNameMode === '-1') return
             anonymous = personaNameMode === '1'
         }
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         const db = getDatabase()
         const char = db.characters[selectedID]
         // Export needs the full chat body, not a server placeholder.
@@ -417,7 +415,7 @@ export async function importChat(){
         return
     }
     try {
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         let db = getDatabase()
 
         if(dat.name.endsWith('jsonl')){
@@ -502,7 +500,7 @@ export async function importChat(){
 
 export async function exportAllChats() {
     try {
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         const db = getDatabase()
         const char = db.characters[selectedID]
         const date = new Date().toISOString().replace(/[:.]/g, "-")
@@ -757,7 +755,7 @@ export async function removeChar(index:number,name:string, type:'normal'|'perman
         checkCharOrder()
         db.characters = chars
         requiresFullEncoderReload.state = true
-        selectedCharID.set(-1)
+        selectCharacter(-1)
         await requestImmediateSave({ characterIds: [targetCharacter.chaId] })
     }
     finally{
@@ -802,7 +800,7 @@ export async function emptyCharacterTrash(){
         db.characters = db.characters.filter((character) => !character.trashTime)
         checkCharOrder()
         requiresFullEncoderReload.state = true
-        selectedCharID.set(-1)
+        selectCharacter(-1)
         await requestImmediateSave({ characterIds: trashedCharacterIds })
         notifySuccess(language.trashEmptied.replace('{count}', trashedCount.toString()))
         return true
@@ -819,8 +817,8 @@ export async function addCharacter(arg:{
     let characterId: string | undefined
     switch(r){
         case 'importFromRealm':
-            selectedCharID.set(-1)
-            OpenRealmStore.set(true)
+            selectCharacter(-1)
+            overlayState.realmOpen = true
             return
         case 'createfromScratch': {
             const character = createBlankChar()
@@ -847,9 +845,9 @@ export function changeChar(characterId: string, arg:{
     const char = characters[index]
     dismissClaimedLoadingOverlay()
     arg.reseter?.()
-    chatDeselected.set(false)
+    uiState.chatDeselected = false
     characterFormatUpdate(index);
-    selectedCharID.set(index);
+    selectCharacter(index);
     const chat = getCurrentChat()
     if(chat){
         if(chat._placeholder){

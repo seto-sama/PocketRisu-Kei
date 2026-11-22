@@ -14,7 +14,7 @@
     import NumberInput from '../../UI/components/NumberInput.svelte'
     import UsagePanel from './UsagePanel.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-    import { AdminStatsSubmenuIndex } from 'src/ts/stores.svelte'
+    import { settingsMenu } from 'src/ts/stores.svelte'
     import { Collapsible } from 'bits-ui'
     import {
         CopyIcon,
@@ -408,7 +408,7 @@
     // any change to excludedLevels / excludedOrigins / explicitOnly.
     // Fetch only while the System Logs tab is active.
     $effect(() => {
-        if ($AdminStatsSubmenuIndex !== 0) return
+        if (settingsMenu.adminStats !== 0) return
         loadInitial()
     })
 
@@ -438,9 +438,9 @@
         { label: language.systemLogs, value: 0 },
         { label: language.requestLogs, value: 1, contextMenu: requestLogSettings, onContextMenuOpen: loadRequestStorage },
         { label: language.usage, value: 2 },
-    ]} bind:selected={$AdminStatsSubmenuIndex} />
+    ]} bind:selected={settingsMenu.adminStats} />
 
-    {#if $AdminStatsSubmenuIndex === 0}
+    {#if settingsMenu.adminStats === 0}
     <p class="text-subtext text-sm mb-4">{language.systemLogsDesc}</p>
 
     <!-- Toolbar -->
@@ -620,9 +620,9 @@
             </Button>
         </div>
     {/if}
-    {:else if $AdminStatsSubmenuIndex === 1}
+    {:else if settingsMenu.adminStats === 1}
     <RequestLogsPanel revision={requestLogsRevision} />
-    {:else if $AdminStatsSubmenuIndex === 2}
+    {:else if settingsMenu.adminStats === 2}
     <UsagePanel />
     {/if}
 </SettingPage>

@@ -1,8 +1,7 @@
-import { get } from 'svelte/store'
 import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from '../storage/database.svelte'
 import { initializeChatSelection, withChatSelection } from '../storage/chatSelection.svelte'
 import { fetchNative, globalFetch, readImage, saveAsset } from '../globalApi.svelte'
-import { DBState, selectedCharID } from '../stores.svelte'
+import { DBState, selIdState } from '../stores.svelte'
 import type { ScriptMode } from '../process/scripts'
 import { SafeLocalStorage } from './pluginSafeClass'
 import { pluginRuntime, type EditFunction, type ReplacerFunction, type ChatOutputListener } from './pluginRuntime'
@@ -67,7 +66,7 @@ export const createPluginApis = (pluginName: string) => {
         setChar: (char: any) => {
             initializeChatSelection(char, true)
             const db = getDatabase()
-            const charid = get(selectedCharID)
+            const charid = selIdState.selId
             db.characters[charid] = char
             setDatabaseLite(db)
         },

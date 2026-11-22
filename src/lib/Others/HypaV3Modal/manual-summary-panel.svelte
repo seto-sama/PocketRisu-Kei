@@ -12,7 +12,7 @@
     type SerializableHypaV3Data,
   } from "src/ts/process/memory/hypav3";
   import { type Message } from "src/ts/storage/database.svelte";
-  import { DBState, selectedCharID } from "src/ts/stores.svelte";
+  import { DBState, selIdState } from "src/ts/stores.svelte";
   import { translateHTML } from "src/ts/translator/translator";
   import SummaryResult from "./summary-result.svelte";
   import type { SummaryResultState } from "./types";
@@ -77,7 +77,7 @@
   }
 
   const manualMessages = $derived.by((): ManualSummaryMessage[] => {
-    const char = DBState.db.characters[$selectedCharID];
+    const char = DBState.db.characters[selIdState.selId];
     const chatMessages = char.chats[getChatPage(char)].message;
     const cutoffIndex = getManualSummaryCutoffIndex(chatMessages);
     const firstMessage = getFirstMessage();

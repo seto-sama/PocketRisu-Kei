@@ -9,7 +9,7 @@ vi.mock('src/ts/util', () => ({ sleep: vi.fn() }))
 vi.mock('src/ts/storage/database.svelte', () => ({ pocketKeiVer: 'test' }))
 vi.mock('src/ts/stores.svelte', async () => {
     const { writable } = await import('svelte/store')
-    return { alertStore: writable({ type: 'none', msg: '' }), togglePresetsOpenStore: writable(false) }
+    return { alertStore: writable({ type: 'none', msg: '' }), overlayState: { togglePresetsOpen: false } }
 })
 vi.mock('src/ts/log', () => ({ addLog: vi.fn() }))
 vi.mock('src/ts/log-capture', () => ({ nativeConsoleError: vi.fn() }))

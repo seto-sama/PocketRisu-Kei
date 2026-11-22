@@ -21,7 +21,7 @@
     import ApiKeyPoolManager from "./ApiKeyPoolManager.svelte";
     import ModelPresetOptions from "./ModelPresetOptions.svelte";
     import { language } from "src/lang";
-    import { DBState, ModelPresetListTabIndex, openModelProfileBrowser, modelProfileReplaceTarget, openModelPresetEditId } from "src/ts/stores.svelte";
+    import { DBState, settingsMenu, overlayState } from "src/ts/stores.svelte";
     import { alertConfirm, notifySuccess, notifyWarning } from "src/ts/alert";
     import { testModelPreset, type ModelPresetTestResult } from "src/ts/process/request/request";
     import {
@@ -306,10 +306,10 @@
 
     // Open a freshly-created preset directly in its editor.
     $effect(() => {
-        if ($openModelPresetEditId) {
-            editingId = $openModelPresetEditId;
+        if (overlayState.modelPresetEditId) {
+            editingId = overlayState.modelPresetEditId;
             submenu = 0;
-            openModelPresetEditId.set(null);
+            overlayState.modelPresetEditId = null;
         }
     });
 
@@ -344,8 +344,8 @@
     }
 
     function createNew() {
-        modelProfileReplaceTarget.set(null);
-        openModelProfileBrowser.set(true);
+        overlayState.modelProfileReplaceTarget = null;
+        overlayState.modelProfileBrowserOpen = true;
     }
 
     async function refreshAllPresetProfiles() {
@@ -592,12 +592,12 @@
                 { label: language.apiKeyManagerMenu, value: 1, description: language.help.apiKeyManagerDesc },
                 { label: language.modelPresetTabOptions, value: 2 },
             ]}
-            bind:selected={$ModelPresetListTabIndex}
+            bind:selected={settingsMenu.modelPresetTab}
         />
 
-        {#if $ModelPresetListTabIndex === 1}
+        {#if settingsMenu.modelPresetTab === 1}
             <ApiKeyPoolManager />
-        {:else if $ModelPresetListTabIndex === 2}
+        {:else if settingsMenu.modelPresetTab === 2}
             <ModelPresetOptions />
         {:else}
             {#if DBState.db.modelPresets.length === 0}

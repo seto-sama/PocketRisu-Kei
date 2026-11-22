@@ -19,7 +19,7 @@
     import type { GlobalBookmarkEntry } from 'src/ts/bookmarks/bookmarkTypes'
     import { language } from 'src/lang'
     import { togglePresetTag } from 'src/ts/preset/tags'
-    import { bookmarkListOpen, DBState } from 'src/ts/stores.svelte'
+    import { DBState, overlayState } from 'src/ts/stores.svelte'
     import InlineEditableName from '../UI/components/InlineEditableName.svelte'
     import PresetPickerLayout from '../UI/PresetPickerLayout.svelte'
 
@@ -114,7 +114,7 @@
     folderDeleteConfirm={language.bookmarkTagDeleteConfirm}
     folderEmptyMessage={language.noBookmarks}
     allowFolderAssignmentDrag
-    bind:open={$bookmarkListOpen}
+    bind:open={overlayState.bookmarkListOpen}
     onFoldersChange={(next) => {
         void replaceBookmarkTags(next).catch(error => {
             console.error('[bookmarks] Tag update failed', error)

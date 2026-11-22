@@ -3,8 +3,7 @@
     import { alertConfirm, notifyError, notifySuccess } from "../../ts/alert";
     import { language } from "../../lang";
     import { changeToPreset, copyPreset, downloadPreset, getCurrentChat, importPreset, saveCurrentPreset } from "../../ts/storage/database.svelte";
-    import { DBState, presetSelectCallback, settingsOpen } from 'src/ts/stores.svelte';
-    import { get } from 'svelte/store';
+    import { DBState, overlayState, uiState } from 'src/ts/stores.svelte';
     import { openSettings, SettingsRoute } from 'src/ts/routing';
     import { GitCompareIcon } from "@lucide/svelte";
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
@@ -20,7 +19,7 @@
     let selectedFolder = $state<string>('all')
 
     const tags = $derived(DBState.db.promptPresetTags ?? [])
-    const selectedPresetId = $derived($presetSelectCallback
+    const selectedPresetId = $derived(overlayState.presetSelectCallback
         ? getChatBoundPromptPreset(DBState.db, getCurrentChat())?.id ?? ''
         : DBState.db.activePromptPresetId)
     const selectedPresetIndex = $derived(selectedPresetId
@@ -42,7 +41,7 @@
     // so a stale callback can't fire on a later open.
     $effect(() => {
         return () => {
-            presetSelectCallback.set(null);
+            overlayState.presetSelectCallback = null;
         };
     });
 
@@ -60,9 +59,9 @@
     function selectPreset(index: number) {
         const id = index < 0 ? '' : DBState.db.botPresets[index]?.id
         if (index >= 0 && !id) return
-        const callback = get(presetSelectCallback)
+        const callback = overlayState.presetSelectCallback
         if (callback) {
-            presetSelectCallback.set(null)
+            overlayState.presetSelectCallback = null
             callback(id ?? '')
         } else {
             if (id) changeToPreset(id)
@@ -145,7 +144,7 @@
         bind:selectedFolder
         itemDragDataKey="presetIndex"
         bind:open
-        configure={!$settingsOpen ? () => {
+        configure={!uiState.settingsOpen ? () => {
                 close()
                 openSettings(SettingsRoute.PromptPreset)
             } : undefined}
@@ -157,7 +156,7 @@
             )
         }}
         selectedItemIndex={compareMode ? (firstPresetIndex ?? -1) : selectedPresetIndex}
-        onSelectNone={$presetSelectCallback ? () => selectPreset(-1) : undefined}
+        onSelectNone={overlayState.presetSelectCallback ? () => selectPreset(-1) : undefined}
         noneSelected={selectedPresetIndex < 0}
         onMoveItem={movePreset}
         onSelectItem={handlePresetClick}

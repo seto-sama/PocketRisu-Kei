@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { DBState, selectedCharID } from 'src/ts/stores.svelte';
+    import { DBState, selIdState } from 'src/ts/stores.svelte';
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { emptyModelBinding } from 'src/ts/preset/types';
@@ -13,7 +13,7 @@
     let { open = $bindable(false) }: Props = $props();
 
     const currentChat = $derived(
-        DBState.db.characters[$selectedCharID]?.chats?.[getChatPage(DBState.db.characters[$selectedCharID])]
+        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
     );
     const activePresetId = $derived(
         getEffectiveModelBinding(DBState.db, currentChat)?.main ?? ''

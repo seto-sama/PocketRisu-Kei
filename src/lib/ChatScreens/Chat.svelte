@@ -54,7 +54,7 @@
     import { runTrigger } from 'src/ts/process/triggers'
     import { commitTriggerChat } from 'src/ts/process/triggerOrigin'
     import { sayTTS } from "src/ts/process/tts"
-    import { DBState, CurrentTriggerIdStore, invalidateChatMessageRender, renderRevision } from 'src/ts/stores.svelte'
+    import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, selIdState, uiState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'
 
     import { getUserIcon, getUserName, sleep } from "src/ts/util"
@@ -67,8 +67,6 @@
     import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
     import { getCurrentCharacter, getCurrentChat, getStickyChatToolbarVariant, type Chat, type MessageGenerationInfo } from "../../ts/storage/database.svelte"
-    import { selectedCharID } from "../../ts/stores.svelte"
-    import { HideIconStore, selIdState } from "../../ts/stores.svelte"
     import Textarea from "../UI/components/Textarea.svelte"
     import ChatBody from './ChatBody.svelte'
     import { getParsedGuiHtml } from './guiHtmlRenderCache'
@@ -921,7 +919,7 @@
         
         if(triggerName && triggerId) {
             setTimeout(() => {
-                CurrentTriggerIdStore.set(null)
+                triggerRuntime.currentTriggerId = null
             }, 100) // Small delay to allow display mode to complete
         }
     }
@@ -999,7 +997,7 @@
     >
         {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
             {const diagnosticMessage = $derived(idx >= 0
-                ? DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].message[idx]
+                ? DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message[idx]
                 : undefined)}
             {const diagnosticGenerationInfo = $derived(diagnosticMessage
                 ? resolveRequestDiagnosticContext(diagnosticMessage, messageGenerationInfo).generationInfo
@@ -1580,7 +1578,7 @@
 {/snippet}
 
 {#snippet senderIcon(options:{styleFix?:string} = {})}
-    {#if !blankMessage && !$HideIconStore && !hideSender}
+    {#if !blankMessage && !uiState.hideIcon && !hideSender}
         {#await img}
             <div class="shadow-lg bg-button rounded-md" style={options?.styleFix ??`height:${DBState.db.iconsize * 3.5 / 100}rem;width:${DBState.db.iconsize * 3.5 / 100}rem;min-width:${DBState.db.iconsize * 3.5 / 100}rem`}></div>
         {:then m}
@@ -1764,7 +1762,7 @@
                 {#if !hideSender}
                     <div class="flex items-center gap-3 mb-4">
                         {@render senderIcon()}
-                        {#if !$HideIconStore}
+                        {#if !uiState.hideIcon}
                             <span class="text-lg sm:text-xl text-maintext">{name}</span>
                         {/if}
                     </div>
@@ -1849,7 +1847,7 @@
                 style:--chat-toolbar-row-height={chatToolbarRowHeight}
             >
                 <div class="chat-message-title flexium items-center chat-width">
-                    {#if !$HideIconStore && !hideSender}
+                    {#if !uiState.hideIcon && !hideSender}
                         <div class="chat-width text-xl unmargin text-maintext flex items-center">
                             <span>{name}</span>
                         </div>
@@ -1876,7 +1874,7 @@
             {@render senderIcon()}
             <span class="flex flex-col ml-4 w-full max-w-full min-w-0">
                 <div class="flexium items-center chat-width">
-                    {#if !blankMessage && !$HideIconStore && !hideSender}
+                    {#if !blankMessage && !uiState.hideIcon && !hideSender}
                         <div class="chat-width text-xl unmargin text-maintext flex items-center">
                             <span>{name}</span>
                         </div>

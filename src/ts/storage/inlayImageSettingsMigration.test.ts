@@ -3,7 +3,6 @@ import { setDatabase } from './database.svelte'
 
 vi.mock('../stores.svelte', () => ({
     DBState: { db: {} as any },
-    selectedCharID: { subscribe: () => () => {} },
     selIdState: { selId: -1 },
 }))
 

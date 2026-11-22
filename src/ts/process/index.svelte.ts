@@ -3,9 +3,8 @@ import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { get, writable } from "svelte/store";
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, type Message, normalizeChat, initializeToggleValues, getToggleTemplate, getActiveBotPreset } from "../storage/database.svelte";
-import { DBState } from '../stores.svelte';
+import { DBState, selIdState } from '../stores.svelte';
 import { setMessageContent } from '../storage/messageContent';
-import { selectedCharID } from "../stores.svelte";
 import { ChatTokenizer, getModelPresetChatTokenizerConfig, tokenize } from "../tokenizer";
 import { selectActiveChatMessages } from "../chatContextTokens";
 import { language } from "../../lang";
@@ -405,7 +404,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     selectedChar = arg.generationTarget
         ? DBState.db.characters.findIndex(character =>
             character?.chaId === arg.generationTarget?.characterId)
-        : get(selectedCharID)
+        : selIdState.selId
     const nowChatroom = DBState.db.characters[selectedChar]
     if(!nowChatroom){
         alertError('The generation character is no longer available.')

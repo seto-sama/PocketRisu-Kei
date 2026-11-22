@@ -1,11 +1,10 @@
-import { get } from "svelte/store";
 import type { Attachment } from "svelte/attachments";
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
 import { parseChatDisplayMessage, processScriptFull, risuChatParser } from "src/ts/process/scripts";
 import { type Message } from "src/ts/storage/database.svelte";
 import { alertConfirm } from "src/ts/alert";
-import { DBState, selectedCharID } from "src/ts/stores.svelte";
+import { DBState, selIdState } from "src/ts/stores.svelte";
 import { translateHTML } from "src/ts/translator/translator";
 import { maskUntranslatable } from "src/ts/translator/translationMask";
 import { getUserName } from "src/ts/util";
@@ -70,7 +69,7 @@ export const handleDualAction = (params: DualActionParams): Attachment<HTMLEleme
 };
 
 export function getFirstMessage(): string | null {
-  const char = DBState.db.characters[get(selectedCharID)];
+  const char = DBState.db.characters[selIdState.selId];
   const fmIndex = char.chats[getChatPage(char)].fmIndex ?? -1;
 
   return (fmIndex === -1 ? char.firstMessage : char.alternateGreetings?.[fmIndex]) || null;
@@ -81,7 +80,7 @@ export function processMessageCBS(msg: Message, msgIndex: number): Message {
   return {
     ...msg,
     data: risuChatParser(msg.data, {
-      chara: DBState.db.characters[get(selectedCharID)],
+      chara: DBState.db.characters[selIdState.selId],
       chatID: msgIndex,
       role: msg.role,
       rmVar: true,
@@ -102,7 +101,7 @@ export async function translateChatMessage(
   if (DBState.db.translatorType !== "llm" || !DBState.db.translateBeforeHTMLFormatting) {
     return await translateHTML(fallbackText, false, "", -1, regenerate);
   }
-  const char = DBState.db.characters[get(selectedCharID)];
+  const char = DBState.db.characters[selIdState.selId];
   const masked = maskUntranslatable(parseChatDisplayMessage(msg.data, {
     name: msg.role === "user" ? getUserName() : char.name,
     chatID: msgIndex,
@@ -119,7 +118,7 @@ export async function processHypaV3Message(
   const processed = processMessageCBS(msg, msgIndex);
   if (!applyRegexScript) return processed;
 
-  const char = DBState.db.characters[get(selectedCharID)];
+  const char = DBState.db.characters[selIdState.selId];
   const { data } = await processScriptFull(char, processed.data, "editprocess", msgIndex, {
     chatRole: msg.role,
   });
@@ -129,7 +128,7 @@ export async function processHypaV3Message(
 export async function getNextSummarizationTarget(
   hypaV3Data: SerializableHypaV3Data
 ): Promise<Message | null> {
-  const char = DBState.db.characters[get(selectedCharID)];
+  const char = DBState.db.characters[selIdState.selId];
   const chat = char.chats[getChatPage(char)];
   const shouldProcess = getCurrentHypaV3Preset().settings.processRegexScript;
 

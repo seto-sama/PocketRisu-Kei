@@ -1,19 +1,19 @@
 <script lang="ts">
     // Boot-time backup reminder prompt.
     //
-    // Mounted globally in App.svelte. Driven by `bootBackupPromptStore`:
-    // bootstrap.ts sets the store and awaits the user's decision (proceed /
+    // Mounted globally in App.svelte. Driven by `overlayState.bootBackupPrompt`:
+    // bootstrap.ts sets it and awaits the user's decision (proceed /
     // skip), then continues the boot sequence. The prompt disables the
     // proceed button when the estimated backup size exceeds disk free, so
     // the user can't kick off a save that the server would refuse anyway.
-    import { bootBackupPromptStore } from "src/ts/stores.svelte";
+    import { overlayState } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import Dialog from "../UI/components/Dialog.svelte";
     import Button from "../UI/components/Button.svelte";
     import Alert from "../UI/components/Alert.svelte";
     import { TriangleAlertIcon } from "@lucide/svelte";
 
-    const data = $derived($bootBackupPromptStore);
+    const data = $derived(overlayState.bootBackupPrompt);
 
     // 90-94% → yellow warn, 95%+ → red crit. insufficient takes priority.
     const diskUsedPct = $derived(
@@ -29,9 +29,9 @@
     );
 
     function decide(mode: 'skip' | 'snapshot' | 'full') {
-        const d = $bootBackupPromptStore;
+        const d = overlayState.bootBackupPrompt;
         if (!d) return;
-        bootBackupPromptStore.set(null);
+        overlayState.bootBackupPrompt = null;
         d.resolve(mode);
     }
 </script>

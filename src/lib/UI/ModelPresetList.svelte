@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { DBState, modelProfileReplaceTarget, openModelProfileBrowser } from 'src/ts/stores.svelte';
+    import { DBState, overlayState } from 'src/ts/stores.svelte';
     import { language } from "src/lang";
     import { alertConfirm, notifySuccess } from "src/ts/alert";
     import PresetBindingTrigger from "./PresetBindingTrigger.svelte";
@@ -107,8 +107,8 @@
 
     function createPreset() {
         open = false;
-        modelProfileReplaceTarget.set(null);
-        openModelProfileBrowser.set(true);
+        overlayState.modelProfileReplaceTarget = null;
+        overlayState.modelProfileBrowserOpen = true;
     }
 </script>
 

@@ -20,7 +20,6 @@ vi.mock('src/ts/stores.svelte', () => ({
         get db() { return state.db },
         set db(db: Record<string, any>) { state.db = db },
     },
-    selectedCharID: { subscribe: vi.fn() },
 }))
 vi.mock('src/ts/storage/chatSelection.svelte', () => ({
     initializeChatSelection: vi.fn(),

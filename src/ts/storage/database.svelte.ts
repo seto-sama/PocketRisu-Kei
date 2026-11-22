@@ -3,7 +3,6 @@ import { normalizeTrashRetentionDays } from '../trashRetention';
 import { getEnabledModules } from '../process/moduleSelection';
 import { withExportColorSchemes } from "../../../server/utils/colorScheme.js";
 import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
-import { get } from 'svelte/store';
 import { checkNullish, parseToggleSyntax, selectMultipleImportFiles, selectSingleImportFile } from '../util';
 import { changeLanguage, language } from '../../lang';
 import { DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES, DEFAULT_CHAT_LOAD_INITIAL_PAGES, normalizeChatLoadPages } from '../chatLoadPages';
@@ -901,7 +900,7 @@ export function getDatabase(options:getDatabaseOptions = {}):Database{
 }
 
 export function getCurrentCharacter(options:getDatabaseOptions = {}):character{
-    return getCharacterByIndex(get(selectedCharID), options)
+    return getCharacterByIndex(selIdState.selId, options)
 }
 
 export function setCurrentCharacter(char:character){
@@ -909,7 +908,7 @@ export function setCurrentCharacter(char:character){
     if(!DBState.db.characters){
         DBState.db.characters = []
     }
-    DBState.db.characters[get(selectedCharID)] = char
+    DBState.db.characters[selIdState.selId] = char
 }
 
 export function getCharacterByIndex(index:number,options:getDatabaseOptions = {}):character{
@@ -2554,7 +2553,7 @@ export async function importThemePreset(f: {
 }
 
 import type { RisuModule } from '../process/modules';
-import { DBState, selectedCharID } from '../stores.svelte';
+import { DBState, selIdState } from '../stores.svelte';
 import { LLMFormat, type LLMFlags } from '../model/types';
 import type { HypaModel } from '../process/memory/hypamemory';
 import type { SerializableHypaV3Data } from '../process/memory/hypav3';

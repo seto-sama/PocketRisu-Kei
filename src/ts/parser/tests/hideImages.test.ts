@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { writable } from 'svelte/store'
 import type { character, Database } from '../../storage/database.svelte'
 
 //#region module mocks
@@ -30,7 +29,6 @@ vi.mock(import('../../globalApi.svelte'), () => ({
 vi.mock(import('../../stores.svelte'), () => ({
     DBState: mocks.DBState,
     selIdState: { selId: 0 },
-    selectedCharID: writable(0),
 }))
 
 vi.mock(import('../../process/modules'), () => ({ getModuleAssets: () => [] }))

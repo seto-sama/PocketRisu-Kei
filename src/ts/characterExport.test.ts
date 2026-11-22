@@ -86,12 +86,10 @@ vi.mock('./storage/database.svelte', () => ({
     setDatabaseLite: vi.fn(),
 }))
 
-vi.mock('./stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
+vi.mock('./stores.svelte', () => {
     return {
-        HideIconStore: writable(false),
-        moduleBackgroundEmbedding: writable(''),
-        selectedCharID: writable(-1),
+        uiState: { hideIcon: false, moduleBackgroundEmbedding: '' },
+        selIdState: { selId: -1 },
     }
 })
 

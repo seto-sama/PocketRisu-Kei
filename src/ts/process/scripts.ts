@@ -1,8 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { get } from "svelte/store";
-import { selectedCharID } from "../stores.svelte";
+import { selIdState } from "../stores.svelte";
 import { type character, type customscript, getDatabase, getCurrentCharacter, getCurrentChat } from "../storage/database.svelte";
 import { downloadFile } from "../globalApi.svelte";
 import { alertError, notifySuccess } from "../alert";
@@ -152,7 +151,7 @@ function regexScriptsFor(char:character|simpleCharacterArgument){
 }
 
 function selectedScriptTarget(){
-    const selchar = getDatabase().characters[get(selectedCharID)]
+    const selchar = getDatabase().characters[selIdState.selId]
     return selchar ? { chat: selchar.chats[getChatPage(selchar)], character: selchar } : undefined
 }
 

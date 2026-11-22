@@ -9,7 +9,7 @@
     summarize,
   } from "src/ts/process/memory/hypav3";
   import { alertNormalWait } from "src/ts/alert";
-  import { DBState, selectedCharID, hypaV3ModalOpen } from "src/ts/stores.svelte";
+  import { DBState, selIdState, overlayState } from "src/ts/stores.svelte";
   import { language } from "src/lang";
   import { translateHTML } from "src/ts/translator/translator";
   import { alertConfirmTwice } from "./HypaV3Modal/utils";
@@ -44,8 +44,8 @@
   import Button from "../UI/components/Button.svelte";
 
   const hypaV3Data = $derived(
-    DBState.db.characters[$selectedCharID].chats[
-      getChatPage(DBState.db.characters[$selectedCharID])
+    DBState.db.characters[selIdState.selId].chats[
+      getChatPage(DBState.db.characters[selIdState.selId])
     ].hypaV3Data
   );
 
@@ -82,7 +82,7 @@
 
   onDestroy(() => {
     summaryAbortController.abort();
-    $hypaV3ModalOpen = false;
+    overlayState.hypaV3ModalOpen = false;
   });
 
   function collapseAllSummaries() {
@@ -97,8 +97,8 @@
     filterState.selectedCategoryFilter;
 
     untrack(() => {
-      DBState.db.characters[$selectedCharID].chats[
-        getChatPage(DBState.db.characters[$selectedCharID])
+      DBState.db.characters[selIdState.selId].chats[
+        getChatPage(DBState.db.characters[selIdState.selId])
       ].hypaV3Data ??= {
         summaries: [],
         categories: [{ id: "", name: language.hypaV3Modal.unclassified }],
@@ -112,7 +112,7 @@
   });
 
   $effect(() => {
-    if ($hypaV3ModalOpen) {
+    if (overlayState.hypaV3ModalOpen) {
       const currentImportantCount = untrack(() => hypaV3Data.summaries.filter(s => s.isImportant).length);
 
       if (currentImportantCount > 0) {
@@ -374,8 +374,8 @@
         language.hypaV3Modal.resetConfirmSecondMessage
       )
     ) {
-      DBState.db.characters[$selectedCharID].chats[
-        getChatPage(DBState.db.characters[$selectedCharID])
+      DBState.db.characters[selIdState.selId].chats[
+        getChatPage(DBState.db.characters[selIdState.selId])
       ].hypaV3Data = {
         summaries: [],
       };
@@ -543,7 +543,7 @@
 
   function reopenModalFromRequestStatus() {
     if (!summaryAbortController.signal.aborted) {
-      $hypaV3ModalOpen = true;
+      overlayState.hypaV3ModalOpen = true;
     }
   }
 
@@ -567,9 +567,9 @@
   />
 {/snippet}
 
-<OverlayPortal active={$hypaV3ModalOpen}>
+<OverlayPortal active={overlayState.hypaV3ModalOpen}>
 <OverlayBackdrop
-  bind:open={$hypaV3ModalOpen}
+  bind:open={overlayState.hypaV3ModalOpen}
   keepMounted
   class="risu-modal-backdrop risu-layer-overlay flex justify-center p-1 sm:p-2"
 >

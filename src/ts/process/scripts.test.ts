@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { writable } from 'svelte/store'
 import type { character, Database, Message } from '../storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({ db: {} as Database }))
@@ -9,7 +8,7 @@ vi.mock(import('../storage/database.svelte'), () => ({
     getCurrentCharacter: () => null as unknown as character,
     getCurrentChat: () => null as never,
 }))
-vi.mock(import('../stores.svelte'), () => ({ selectedCharID: writable(0) }) as never)
+vi.mock(import('../stores.svelte'), () => ({ selIdState: { selId: 0 } }) as never)
 vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn() }) as never)
 vi.mock(import('../parser/parser.svelte'), () => ({ risuChatParser: (text: string) => text }) as never)
 vi.mock(import('./modules'), () => ({ getModuleRegexScripts: () => [], getModuleTriggers: () => [] }) as never)

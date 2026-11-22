@@ -2,11 +2,11 @@
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { writable } from 'svelte/store'
 
 vi.mock('../parser/parser.svelte', () => ({ risuChatParser: (text: string) => text, hasher: async (data: Uint8Array) => createHash('sha256').update(data).digest('hex') }))
 const state = vi.hoisted(() => ({
     db: {} as any,
+    selection: { selId: 0 },
     alertInput: vi.fn(),
     request: vi.fn(async (_options?: any, _mode?: string) => ({ type: 'success', result: 'client result' })),
     image: vi.fn(async () => '{{inlayed::image}}'),
@@ -18,8 +18,8 @@ const state = vi.hoisted(() => ({
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.db, getCurrentChat: () => state.db.characters[0].chats[0], normalizeChat: (chat: unknown) => chat }))
 vi.mock('../stores.svelte', () => ({
     DBState: { get db() { return state.db } },
-    selectedCharID: writable(0), invalidateDisplay: vi.fn(), invalidateChatMessageRender: vi.fn(),
-    CurrentTriggerIdStore: writable(null),
+    selIdState: state.selection, invalidateDisplay: vi.fn(), invalidateChatMessageRender: vi.fn(),
+    triggerRuntime: { currentTriggerId: null },
 }))
 vi.mock('../alert', () => ({ alertInput: state.alertInput }))
 vi.mock('../util', () => ({ parseKeyValue: (text = '') => text.split('\n').filter(Boolean).map(line => line.split('=')) }))
@@ -147,7 +147,6 @@ it('returns plain Lua tables from client APIs without exposing JS constructors',
 
 it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutations on the starting chat', async mode => {
     const { runLuaInteractionTrigger } = await import('./scriptings')
-    const { selectedCharID } = await import('../stores.svelte')
     const origin = { id: 'origin', message: [], localLore: [], scriptstate: { $value: 'origin' } }
     const other = { id: 'other', message: [], localLore: [], scriptstate: { $value: 'other' } }
     const callback = mode === 'button' ? 'onButtonClick' : 'run'
@@ -164,7 +163,7 @@ it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutati
     }
     const another = { chaId: 'another', type: 'character', name: 'Another', chats: [other] }
     state.db.characters = [character, another]
-    selectedCharID.set(0)
+    state.selection.selId = 0
     let opened!: () => void
     let resume!: (value: string) => void
     const waiting = new Promise<void>(resolve => { opened = resolve })
@@ -178,7 +177,7 @@ it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutati
     await waiting
     const { setChatPage } = await import('../storage/chatSelection.svelte')
     setChatPage(character, 1)
-    selectedCharID.set(1)
+    state.selection.selId = 1
     resume('done')
     const result = await run
 

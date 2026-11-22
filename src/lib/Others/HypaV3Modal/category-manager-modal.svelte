@@ -9,7 +9,7 @@
     CheckIcon,
   } from "@lucide/svelte";
   import { language } from "src/lang";
-  import { DBState, selectedCharID } from "src/ts/stores.svelte";
+  import { DBState, selIdState } from "src/ts/stores.svelte";
   import type { CategoryManagerState, SearchState, FilterState } from "./types";
   import { createCategoryId, getCategoriesWithUnclassified } from "./utils";
   import Dialog from "../../UI/components/Dialog.svelte";
@@ -35,8 +35,8 @@
   }: Props = $props();
 
   const hypaV3Data = $derived(
-    DBState.db.characters[$selectedCharID].chats[
-      getChatPage(DBState.db.characters[$selectedCharID])
+    DBState.db.characters[selIdState.selId].chats[
+      getChatPage(DBState.db.characters[selIdState.selId])
     ].hypaV3Data
   );
 

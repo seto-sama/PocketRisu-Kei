@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hypaV3ProgressStore } from "src/ts/stores.svelte";
+  import { overlayState } from "src/ts/stores.svelte";
   import OverlayPortal from "../UI/components/overlay/OverlayPortal.svelte";
 
   let isExpanded = $state(false);
@@ -20,7 +20,7 @@
       onclick={toggleExpand}
     >
       <span class="mb-6 text-left text-subtext text-sm"
-        >{$hypaV3ProgressStore.msg || ""}</span
+        >{overlayState.hypaV3Progress.msg || ""}</span
       >
       <div
         class="w-full min-w-64 md:min-w-138 h-2 bg-darkbg border border-darkborderc rounded-md"
@@ -30,7 +30,7 @@
         ></div>
       </div>
       <span class="w-full mt-6 text-center text-subtext text-sm"
-        >{$hypaV3ProgressStore.subMsg || ""}</span
+        >{overlayState.hypaV3Progress.subMsg || ""}</span
       >
     </button>
   </div>
@@ -50,7 +50,7 @@
       <div
         class="absolute inset-1 flex items-center justify-center text-xs text-maintext"
       >
-        {$hypaV3ProgressStore.miniMsg || ""}
+        {overlayState.hypaV3Progress.miniMsg || ""}
       </div>
     </div>
   </button>

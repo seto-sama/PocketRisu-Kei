@@ -1,9 +1,8 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
-import { get } from "svelte/store"
 import { getDatabase } from "./storage/database.svelte"
-import { selectedCharID } from "./stores.svelte"
+import { selIdState } from "./stores.svelte"
 import { createBlankChar, getCharImage } from "./characters"
 import { isIOS } from "src/ts/platform"
 import { pickServerDriveFiles, shouldPickFromServerDrive } from "./serverDriveFilePicker.svelte"
@@ -69,7 +68,7 @@ export function selectSingleImageFile() {
 
 export function checkPersonaBinded(){
     const db = getDatabase()
-    const character = db.characters?.[get(selectedCharID)]
+    const character = db.characters?.[selIdState.selId]
     return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
 }
 

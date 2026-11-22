@@ -8,7 +8,7 @@ import { tick } from "svelte";
 import { get } from "svelte/store";
 import streamSaver from 'streamsaver';
 import { setDatabase, type Chat, type Database, type Message, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
-import { botMakerMode, selectedCharID, loadedStore, DBState, LoadingStatusState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, chatDeselected } from "./stores.svelte";
+import { DBState, LoadingStatusState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
 import { alertConfirm, alertError, alertMd, alertSelect, alertTOS, waitAlert, notifySuccess, notifyError } from "./alert";
 import { hasher } from "./parser/parser.svelte";
@@ -353,13 +353,13 @@ export async function saveDb(onReady?: () => Promise<void>) {
         changed = false
         cancelPendingSave()
         clearTrackedChanges()
-        const previousIndex = get(selectedCharID)
+        const previousIndex = selIdState.selId
         const previousCharacterId = getDatabase()?.characters?.[previousIndex]?.chaId
         setDatabase(data)
         if (previousCharacterId) {
             const nextIndex = data.characters.findIndex(character =>
                 character?.chaId === previousCharacterId)
-            selectedCharID.set(nextIndex)
+            selectCharacter(nextIndex)
         }
         for (const target of serverAppliedTargets ?? []) {
             const character = DBState.db.characters?.find(item =>
@@ -1792,12 +1792,12 @@ export function hydrateSelectedChat(char: character, index: number, source: stri
     let cancelled = false
     const releaseOverlay = claimLoadingOverlay(language.loading ?? '', () => {
         cancelled = true
-        chatDeselected.set(true)
+        uiState.chatDeselected = true
         releaseOverlay()
     })
     void ensureChatHydrated(char, index).then((hydrated) => {
         if(cancelled) return
-        const activeCharacter = DBState.db.characters[get(selectedCharID)]
+        const activeCharacter = DBState.db.characters[selIdState.selId]
         const activeChat = activeCharacter?.chats[getChatPage(activeCharacter)]
         if (
             hydrated
@@ -1831,7 +1831,7 @@ export function changeChatTo(IdOrIndex: string | number) {
         return
     }
 
-    chatDeselected.set(false)
+    uiState.chatDeselected = false
     const char = DBState.db.characters[selIdState.selId]
     const newChat = char.chats[index]
     setChatPage(char, index)

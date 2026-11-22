@@ -1,12 +1,11 @@
 import { getChatPage, setChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { get } from 'svelte/store'
 import { changeChar } from './characters'
 import { changeChatTo } from './globalApi.svelte'
 import {
     clearMessageScrollRequest,
     DBState,
     requestMessageScroll,
-    selectedCharID,
+    selIdState,
 } from './stores.svelte'
 
 export interface ChatMessageNavigationTarget {
@@ -36,7 +35,7 @@ export function navigateToChatMessage(target: ChatMessageNavigationTarget): bool
         clearMessageScrollRequest()
     }
 
-    if (DBState.db.characters[get(selectedCharID)]?.chaId !== character.chaId) {
+    if (DBState.db.characters[selIdState.selId]?.chaId !== character.chaId) {
         // Select the destination room before character activation so changeChar
         // hydrates only that room instead of briefly loading the previous room.
         setChatPage(character, target.chatIndex)

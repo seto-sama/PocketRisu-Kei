@@ -3,7 +3,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { alertGenerationInfoStore } from "../../ts/alert";
     
-    import { DBState } from 'src/ts/stores.svelte';
+    import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte';
     import { ParseMarkdown } from '../../ts/parser/parser.svelte';
     import { ChevronRightIcon } from '@lucide/svelte';
     import { isCharacterHasAssets } from 'src/ts/characterCards';
@@ -16,7 +16,7 @@
     import Select from "../UI/components/Select.svelte";
     import SelectOption from "../UI/components/SelectOption.svelte";
     import { language } from 'src/lang';
-    import { alertStore, selectedCharID, togglePresetsOpenStore } from "src/ts/stores.svelte";
+    import { alertStore } from "src/ts/stores.svelte";
     import Switch from "../UI/components/Switch.svelte";
     import * as DropdownMenu from '../UI/components/dropdown-menu';
     import { pocketKeiVer } from "src/ts/storage/database.svelte";
@@ -76,7 +76,7 @@
     let suppressInputFocusRestore = false
 
     function closeTogglePresets() {
-        togglePresetsOpenStore.set(false)
+        overlayState.togglePresetsOpen = false
     }
 
     async function applyTogglePreset(preset: TogglePreset) {
@@ -216,7 +216,7 @@
                     {/if}
                 {:else if $alertStore.submsg !== 'module'}
                     <span class="text-subtext text-sm">{language.ccv3Desc}</span>
-                    {#if cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[$selectedCharID])}
+                    {#if cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
                         <span class="text-danger text-sm">{language.notCharxWarn}</span>
                     {/if}
                 {/if}
@@ -521,12 +521,12 @@
 />
 
 <Dialog
-    open={$togglePresetsOpenStore}
+    open={overlayState.togglePresetsOpen}
     onOpenChange={(v) => { if (!v) closeTogglePresets() }}
 >
     {#snippet title()}{language.togglePresetSelectTitle}{/snippet}
 
-    {#if $togglePresetsOpenStore}
+    {#if overlayState.togglePresetsOpen}
         {const currentPromptPresetName = $derived(getActiveBotPreset()?.name)}
         <div class="flex flex-col gap-3">
             <label class="flex items-center gap-2 text-sm text-subtext self-start cursor-pointer select-none">

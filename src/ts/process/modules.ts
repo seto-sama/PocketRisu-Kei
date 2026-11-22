@@ -8,8 +8,7 @@ import { createEntityId } from "../id"
 import { convertExternalLorebook } from "./lorebook.svelte"
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from "../rpack/rpack_js"
-import { HideIconStore, moduleBackgroundEmbedding } from "../stores.svelte"
-import {get} from "svelte/store"
+import { uiState } from "../stores.svelte"
 import { convertCharacterToModule, convertModuleToCharacter } from "../interchangeability"
 import { exportCharacterCard, importCharacterProcess } from "../characterCards"
 import { readDefaultAvatarImage } from "../avatarImage"
@@ -526,8 +525,8 @@ export function moduleUpdate(){
     })
 
     if(backgroundEmbedding){
-        moduleBackgroundEmbedding.set(backgroundEmbedding)
+        uiState.moduleBackgroundEmbedding = backgroundEmbedding
     }
-    HideIconStore.set(getCurrentCharacter()?.hideChatIcon || moduleHideIcon)
+    uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || moduleHideIcon
 
 }

@@ -32,9 +32,8 @@ async function createStoreMocks() {
                 [messageIndex]: (value[messageIndex] ?? 0) + 1,
             }))
         },
-        selectedCharID: writable(0),
-        HideIconStore: writable(false),
-        CurrentTriggerIdStore: writable<string | null>(null),
+        uiState: { hideIcon: false },
+        triggerRuntime: { currentTriggerId: null },
         selIdState: { selId: 0 },
         popupStore: { openId: 0, children: null, mouseX: 0, mouseY: 0 },
     }

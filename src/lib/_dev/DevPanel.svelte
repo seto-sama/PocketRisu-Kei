@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Developer-only panel. Standalone settings page (SettingsMenuIndex === 99),
+    // Developer-only panel. Standalone settings page (settingsMenu.index === 99),
     // gated by localStorage['risu-dev-panel']='1'. The menu button in
     // Settings.svelte and the route render branch are both behind the same flag.
     //

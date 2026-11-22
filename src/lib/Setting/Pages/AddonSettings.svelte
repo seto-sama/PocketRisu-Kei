@@ -4,7 +4,7 @@
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
     import PluginSettings from "./PluginSettings.svelte";
     import ModuleSettings from "./Module/ModuleSettings.svelte";
-    import { AddonSubmenuIndex } from "src/ts/stores.svelte";
+    import { settingsMenu } from "src/ts/stores.svelte";
 
     let { embedded = false }: { embedded?: boolean } = $props();
 </script>
@@ -16,14 +16,14 @@
             { label: language.modules, value: 1 },
             { label: 'MCP', value: 2 },
         ]}
-        bind:selected={$AddonSubmenuIndex}
+        bind:selected={settingsMenu.addon}
     />
 
-    {#if $AddonSubmenuIndex === 0}
+    {#if settingsMenu.addon === 0}
         <PluginSettings embedded />
-    {:else if $AddonSubmenuIndex === 1}
+    {:else if settingsMenu.addon === 1}
         <ModuleSettings embedded view="modules" />
-    {:else if $AddonSubmenuIndex === 2}
+    {:else if settingsMenu.addon === 2}
         <ModuleSettings embedded view="mcp" />
     {/if}
 </SettingPage>

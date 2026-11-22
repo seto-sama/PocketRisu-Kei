@@ -2,8 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getDatabase, setDatabase } from 'src/ts/storage/database.svelte';
-import { selectedCharID } from 'src/ts/stores.svelte';
-import { get } from 'svelte/store';
+import { selIdState } from 'src/ts/stores.svelte';
 import { doingChat, sendChat } from '../index.svelte';
 import { downloadFile } from 'src/ts/globalApi.svelte';
 import { HypaProcesser } from '../memory/hypamemory';
@@ -25,7 +24,7 @@ async function sendPofile(arg:sendFileArg){
     let speaker = ''
     let parseMode = 0
     const db = getDatabase()
-    let currentChar = db.characters[get(selectedCharID)]
+    let currentChar = db.characters[selIdState.selId]
     let currentChat = currentChar.chats[getChatPage(currentChar)]
     const lines = arg.file.split('\n')
     for(let i=0;i<lines.length;i++){
@@ -50,10 +49,10 @@ async function sendPofile(arg:sendFileArg){
                 data: text
             })
             currentChar.chats[getChatPage(currentChar)] = currentChat
-            db.characters[get(selectedCharID)] = currentChar
+            db.characters[selIdState.selId] = currentChar
             doingChat.set(false)
             await sendChat(-1);
-            currentChar = db.characters[get(selectedCharID)]
+            currentChar = db.characters[selIdState.selId]
             currentChat = currentChar.chats[getChatPage(currentChar)]
             const res = currentChat.message[currentChat.message.length-1]
             const msgStr = res.data.split('\n').filter((a) => {

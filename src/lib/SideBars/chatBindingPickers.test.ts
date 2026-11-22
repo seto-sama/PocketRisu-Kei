@@ -1,21 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
-import { get } from 'svelte/store';
+
 import PromptBind from './PromptBind.svelte';
 import PersonaBind from './PersonaBind.svelte';
-import { DBState, openPresetList, openPersonaList, presetSelectCallback, personaSelectCallback } from 'src/ts/stores.svelte';
+import { DBState, overlayState } from 'src/ts/stores.svelte';
 import { bindPromptPresetToCurrentChat, bindPersonaToCurrentChat } from 'src/ts/chatBindings';
 import { changeToPreset } from 'src/ts/storage/database.svelte';
 
-vi.mock('src/ts/stores.svelte', async () => {
-    const { writable } = await import('svelte/store');
+vi.mock('src/ts/stores.svelte', () => {
     return {
         DBState: { db: {} },
-        selectedCharID: writable(0),
-        openPresetList: writable(false),
-        openPersonaList: writable(false),
-        presetSelectCallback: writable(null),
-        personaSelectCallback: writable(null),
+        selIdState: { selId: 0 },
+        overlayState: { presetListOpen: false, personaListOpen: false, presetSelectCallback: null, personaSelectCallback: null },
     };
 });
 vi.mock('src/ts/storage/database.svelte', () => ({ changeToPreset: vi.fn() }));
@@ -73,10 +69,10 @@ describe('sidebar binding buttons', () => {
             personas: [{ id: 'persona-id', name: 'Persona' }],
             selectedPersona: 0,
         });
-        openPresetList.set(false);
-        openPersonaList.set(false);
-        presetSelectCallback.set(null);
-        personaSelectCallback.set(null);
+        overlayState.presetListOpen = false;
+        overlayState.personaListOpen = false;
+        overlayState.presetSelectCallback = null;
+        overlayState.personaSelectCallback = null;
 
         const prompt = document.createElement('div');
         const persona = document.createElement('div');
@@ -86,10 +82,10 @@ describe('sidebar binding buttons', () => {
         prompt.querySelector('button')!.click();
         persona.querySelector('button')!.click();
 
-        expect(get(openPresetList)).toBe(true);
-        expect(get(openPersonaList)).toBe(true);
-        expect(get(presetSelectCallback)).toBe(bindPromptPresetToCurrentChat);
-        expect(get(personaSelectCallback)).toBe(bindPersonaToCurrentChat);
+        expect(overlayState.presetListOpen).toBe(true);
+        expect(overlayState.personaListOpen).toBe(true);
+        expect(overlayState.presetSelectCallback).toBe(bindPromptPresetToCurrentChat);
+        expect(overlayState.personaSelectCallback).toBe(bindPersonaToCurrentChat);
         expect(bindPromptPresetToCurrentChat).not.toHaveBeenCalled();
         expect(bindPersonaToCurrentChat).not.toHaveBeenCalled();
     });
