@@ -1,5 +1,5 @@
 {
-  "chatMetadataFields": ["id", "name", "lastDate", "folderId", "modules"],
+  "chatMetadataFields": ["id", "name", "lastDate", "folderId", "modules", "imageReferencePresetIds"],
   "runtimeOnlyChatFields": ["isStreaming", "_placeholder", "_stub"],
   "legacyCharacterFields": ["chatPage"],
   "serverOwnedCharacterFields": ["lastInteraction"],

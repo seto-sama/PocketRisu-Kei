@@ -32,6 +32,8 @@ import { normalizeSidebarMenuHidden, normalizeSidebarMenuOrder } from '../sideba
 import { normalizeSettingsMenuOrder } from '../settingsMenuOrder';
 import type { RealmMuteEntry } from '../realmMute';
 import { normalizeImageGenerationPresetState, type ImageGenerationPreset } from '../imageGeneration/presets';
+import type { NAIReferencePreset } from '../imageGeneration/novelaiReference';
+import { normalizeImageReferencePresetState } from '../imageGeneration/referencePresets';
 import { normalizeTTSPresetState, type TTSPreset } from '../tts/presets';
 import { normalizeGenerationCount } from '../process/automaticReroll';
 import { OUTPUT_REPETITION_DISABLED } from '../process/request/repetitionDetector';
@@ -439,12 +441,6 @@ export function setDatabase(data:Database){
     if(checkNullish(data.NAIImgModel)){
         data.NAIImgModel = 'nai-diffusion-4-5-full'
     }
-    if(checkNullish(data.NAII2I)){
-        data.NAII2I = false
-    }
-    if(checkNullish(data.NAIREF)){
-        data.NAIREF = false
-    }
     data.textTheme = normalizeTextTheme(data.textTheme)
     if(checkNullish(data.requestRetrys)){
         data.requestRetrys = 2
@@ -488,11 +484,6 @@ export function setDatabase(data:Database){
             steps:28,
             scale:5,
             cfg_rescale: 0,
-            noise:0.0,
-            strength:0.6,
-            image:"",
-            base64image:"",
-            InfoExtracted:1,
             autoSmea:false,
             legacy_uc:false,
             use_coords:false,
@@ -512,13 +503,6 @@ export function setDatabase(data:Database){
                 legacy_uc:false,
             },
             variety_plus: false,
-            reference_mode: '',
-            character_image: '',
-            character_base64image: '',
-            style_aware: false,
-            reference_type: 'character',
-            reference_strength: 1,
-            reference_fidelity: 1,
         }
     }
     if(checkNullish(data.NAIImgConfig.v4_prompt)){
@@ -540,23 +524,6 @@ export function setDatabase(data:Database){
             },
             legacy_uc:false,
         };
-    }
-    // NovelAI renamed Character Reference to Precise Reference and split it
-    // into character/style modes. Fill values individually for older saves so
-    // bound UI controls never receive undefined.
-    data.NAIImgConfig.reference_mode ??= '';
-    if (data.NAIImgConfig.reference_mode === 'character') {
-        data.NAIImgConfig.reference_mode = 'reference';
-    }
-    data.NAIImgConfig.character_image ??= '';
-    data.NAIImgConfig.character_base64image ??= '';
-    data.NAIImgConfig.style_aware ??= false;
-    data.NAIImgConfig.reference_type ??= data.NAIImgConfig.style_aware ? 'character&style' : 'character';
-    data.NAIImgConfig.reference_strength ??= 1;
-    data.NAIImgConfig.reference_fidelity ??= 1;
-    data.NAIImgConfig.InfoExtracted ??= 1;
-    if (!Array.isArray(data.NAIImgConfig.reference_strength_multiple) || data.NAIImgConfig.reference_strength_multiple.length === 0) {
-        data.NAIImgConfig.reference_strength_multiple = [0.7];
     }
     if(checkNullish(data.customTextTheme)){
         data.customTextTheme = {
@@ -734,6 +701,7 @@ export function setDatabase(data:Database){
         defaultName: language.imageGenerationPresetDefault,
         fallbackName: index => `${language.imageGenerationPresetNew} ${index + 1}`,
     })
+    normalizeImageReferencePresetState(data, index => `${language.imageReferencePresetNew} ${index + 1}`)
     data.imageStylePresetId ??= ''
     data.imageStylePresetTags ??= []
     data.imageStylePresetTagBindings ??= {}
@@ -1093,8 +1061,6 @@ export interface Database{
     sdProvider: string
     NAIApiKey:string
     NAIImgModel:string
-    NAII2I:boolean
-    NAIREF:boolean
     NAIImgConfig:NAIImgConfig
     ttsEnabled?:boolean
     ttsAutoSpeech?:boolean
@@ -1106,6 +1072,10 @@ export interface Database{
     imageGenerationPresets: ImageGenerationPreset[]
     imageGenerationPresetTags?: PresetTag[]
     imageGenerationPresetId: number
+    imageReferencePresets: NAIReferencePreset[]
+    imageReferencePresetTags?: PresetTag[]
+    /** Reference presets enabled in every chat; chats add their own through Chat.imageReferencePresetIds. */
+    imageReferencePresetIds: string[]
     imageStylePresetId: string
     imageStylePresetTags: PresetTag[]
     imageStylePresetTagBindings: Record<string, string[]>
@@ -1771,7 +1741,7 @@ export interface folder{
 }
 
 
-export interface NAIImgConfig{
+export interface NAIImgConfig {
     width:number,
     height:number,
     sampler:string,
@@ -1779,28 +1749,12 @@ export interface NAIImgConfig{
     steps:number,
     scale:number,
     cfg_rescale:number,
-    noise:number,
-    strength:number,
-    image:string,
-    base64image:string,
-    InfoExtracted:number,
     autoSmea:boolean,
     use_coords:boolean,
     legacy_uc: boolean,
     v4_prompt:NAIImgConfigV4Prompt,
     v4_negative_prompt:NAIImgConfigV4NegativePrompt,
-    reference_image_multiple?:string[],
-    reference_strength_multiple?:number[],
-    vibe_data?:NAIVibeData,
-    vibe_model_selection?:string
     variety_plus:boolean,
-    reference_mode:string,
-    character_image:string,
-    character_base64image:string,
-    style_aware:boolean,
-    reference_type:'character' | 'style' | 'character&style',
-    reference_strength:number,
-    reference_fidelity:number,
 }
 
 interface NAIImgConfigV4Prompt{
@@ -1825,34 +1779,6 @@ interface NAIImgConfigV4CharCaption{
         }[]
 }
 
-// NAI Vibe Data interfaces
-interface NAIVibeData {
-    identifier: string;
-    version: number;
-    type: string;
-    image: string;
-    id: string;
-    encodings: {
-        [key: string]: {
-            [key: string]: NAIVibeEncoding;
-        }
-    };
-    name: string;
-    thumbnail: string;
-    createdAt: number;
-    importInfo: {
-        model: string;
-        information_extracted: number;
-        strength: number;
-    };
-}
-
-interface NAIVibeEncoding {
-    encoding: string;
-    params: {
-        information_extracted: number;
-    };
-}
 
 interface ComfyConfig{
     workflow:string,
@@ -1883,6 +1809,7 @@ export interface Chat{
     isStreaming?:boolean
     scriptstate?:{[key:string]:string|number|boolean}
     modules?:string[]
+    imageReferencePresetIds?:string[]
     id?:string
     bindedPersona?:string
     bindedBotPreset?:string

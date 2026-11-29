@@ -66,8 +66,12 @@ function collectDatabaseAssetBasenames(
     if (Array.isArray(dbObj.customSounds)) {
         for (const sound of dbObj.customSounds) add(sound?.path);
     }
-    add(dbObj.NAIImgConfig?.character_image);
-    add(dbObj.NAIImgConfig?.image);
+    if (Array.isArray(dbObj.imageReferencePresets)) {
+        for (const preset of dbObj.imageReferencePresets) {
+            if (!Array.isArray(preset?.preciseReferences)) continue;
+            for (const reference of preset.preciseReferences) add(reference?.image);
+        }
+    }
 
     if (Array.isArray(dbObj.characters)) {
         for (const character of dbObj.characters) {

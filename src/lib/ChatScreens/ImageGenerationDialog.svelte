@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { BookImageIcon, ImageIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
+    import { BookImageIcon, ImageIcon, ImagesIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { language } from 'src/lang'
@@ -13,6 +13,7 @@
     import { selectSingleFile } from 'src/ts/util'
     import type { character as Character } from 'src/ts/storage/database.svelte'
     import { notifyError } from 'src/ts/alert.svelte'
+    import { requestImmediateSave } from 'src/ts/globalApi.svelte'
     import { DBState, showPopupEditor } from 'src/ts/stores.svelte'
     import { onDestroy, onMount, untrack } from 'svelte'
     import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'
@@ -20,6 +21,7 @@
     import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
     import { getNAIImageEffort } from 'src/ts/imageGeneration/novelaiEffort'
     import ImageStylePresetList from 'src/lib/UI/ImageStylePresetList.svelte'
+    import ImageReferencePresetList from 'src/lib/UI/ImageReferencePresetList.svelte'
     import NovelAIUsageGauge from 'src/lib/UI/NovelAIUsageGauge.svelte'
     import { applyImageStylePreset, joinImagePrompts, loadImageStylePresets } from 'src/ts/imageGeneration/stylePresets'
     import { parseSDStudioPresets, type SDStudioPrompt } from 'src/ts/imageGeneration/sdStudioPresets'
@@ -49,6 +51,7 @@
     let queuedImages = $state(0)
     let presetPickerOpen = $state(false)
     let stylePresetPickerOpen = $state(false)
+    let referencePickerOpen = $state(false)
     let sdPreset = $state<{ name: string; prompts: SDStudioPrompt[] } | null>(null)
     let recovering = false
     const imageSettings = $derived(getCurrentImageGenerationPreset(DBState.db).settings)
@@ -160,6 +163,8 @@
                 : { prompt: trimmedPrompt, negativePrompt: trimmedNegativePrompt }
             const bundles = listImageTagBundles(DBState.db, character)
             void draftStore.flush({ prompt, negativePrompt, seed })
+            // The server reads presets and enabled references from the saved data.
+            await requestImmediateSave()
             const currentPreset = getCurrentImageGenerationPreset(DBState.db)
             const expandedNegativePrompt = expandImageTagBundles(requestPrompt.negativePrompt, bundles).prompt
             const requests = (sdPreset?.prompts ?? [{ name: '', prompt: '' }]).map((scene, index) => {
@@ -243,6 +248,7 @@
                 <Textarea bind:value={negativePrompt} fullwidth commitMode="input" onInput={cacheDraft} imageTags readonly={mediumEffort} className={mediumEffort ? 'opacity-50' : ''} />
             </label>
         </div>
+        <ImageReferencePresetList mode="toggle" {character} bind:open={referencePickerOpen} onConfigure={() => { open = false }} />
     </div>
 
     {#snippet footer()}
@@ -260,6 +266,10 @@
                         <DropdownMenu.Item onSelect={editTagBundles}>
                             <BookImageIcon />
                             <span>{language.imageCharacterPresetSettings}</span>
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item onSelect={() => { referencePickerOpen = true }}>
+                            <ImagesIcon />
+                            <span>{language.imageReferenceSettings}</span>
                         </DropdownMenu.Item>
                         <DropdownMenu.Item onSelect={selectSDPreset} disabled={generating} data-file-picker>
                             <UserPlusIcon />

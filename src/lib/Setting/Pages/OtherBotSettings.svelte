@@ -12,6 +12,7 @@
     import HypaMemorySettings from "./HypaMemorySettings.svelte";
     import TTSSettings from "./TTSSettings.svelte";
     import ImageSettings from "./ImageSettings.svelte";
+    import ImageReferenceSettings from "./ImageReferenceSettings.svelte";
     import { resolveChatMaxContextTokens, resolveChatModelBinding } from "src/ts/process/request/modelPresetBinding";
     import { risuChatParser } from "src/ts/parser/cbsParser";
 
@@ -104,7 +105,8 @@
     <SettingTabs tabs={[
         { label: language.longTermMemory, value: 0 },
         { label: 'TTS', value: 1 },
-        { label: language.image, value: 2 },
+        { label: language.imageGeneration, value: 2 },
+        { label: language.imageSettings.imageReference, value: 3 },
     ]} bind:selected={settingsMenu.otherBots} />
 
     {#if settingsMenu.otherBots === 0}
@@ -113,5 +115,7 @@
         <TTSSettings />
     {:else if settingsMenu.otherBots === 2}
         <ImageSettings />
+    {:else if settingsMenu.otherBots === 3}
+        <ImageReferenceSettings />
     {/if}
 </SettingPage>

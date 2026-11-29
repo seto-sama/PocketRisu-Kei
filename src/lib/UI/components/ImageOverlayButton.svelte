@@ -9,6 +9,7 @@
         onclick,
         iconSize = 12,
         tone = 'default',
+        pressed,
         className = '',
     }: {
         label: string;
@@ -16,6 +17,7 @@
         onclick: () => void;
         iconSize?: number;
         tone?: 'default' | 'destructive';
+        pressed?: boolean;
         className?: string;
     } = $props();
 </script>
@@ -27,7 +29,9 @@
             type="button"
             class={cn('flex size-6 items-center justify-center rounded transition-colors', tone === 'destructive'
                 ? 'bg-danger/30 text-themewhite hover:bg-danger/70'
-                : 'bg-selected/70 text-maintext hover:bg-lightborderc', className)}
+                : pressed ? 'bg-primary text-themewhite hover:bg-primary/80'
+                    : 'bg-selected/70 text-maintext hover:bg-lightborderc', className)}
+            aria-pressed={pressed}
             onclick={(event) => { event.stopPropagation(); onclick(); }}
             aria-label={label}
         >

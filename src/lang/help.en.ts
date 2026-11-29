@@ -456,6 +456,8 @@ export const helpEn = {
             "Maximum output tokens for a single response. Too low and replies get cut off; too high costs more and can let the model ramble. 256–1024 covers most cases.",
         seed:
             "Seed for deterministic output. Same input + same seed ≈ same response. Use it to remove variance when comparing prompts. Only honored on OpenAI / reverse-proxy / OpenRouter models.",
+        imageReferencePreset: "Reference image sets for NovelAI generation.",
+        imageReferencePresetToggle: "Left-click to enable a preset in this chat only, or right-click to enable it in every chat. Vibe Transfer and Reference cannot be combined, and up to 16 references can be used in total. Manage presets with the settings button at the top right.",
         imageCharacterPresets: "Character presets are tag bundles you can write yourself. Separate each preset with a `###` heading and a line break.",
         imageGenerationSeed:
             "When left blank, a random value is sent.",
@@ -545,31 +547,21 @@ export const helpEn = {
             "Prompt adherence (CFG). 5–7 is typical for NAI; the recommended value varies by model.",
         naiCFGRescale:
             "CFG rescale correction. 0 disables; 0.5–0.7 is typical. Helps with color / contrast on some models.",
-        naiImageReference:
-            "Image reference mode.\n\n- **None**: text only\n- **Vibe Transfer**: borrow the mood of the reference image\n- **Reference**: use Precise Reference for character appearance, style, or both (NAI Diffusion 4.5 only)\n\nVibe Transfer and Precise Reference cannot be used together.",
         naiReferenceType:
-            "Choose what Precise Reference copies from the image: the character appearance, the visual style, or both.",
+            "Choose which details to reference. V4.5 and V5 support character appearance, style, or both. V5 also supports referencing the outfit on its own.",
         naiReferenceStrength:
-            "How strongly the reference influences the result. Higher values follow visual cues from the reference more closely. (0–1)",
+            "Higher values follow the reference more closely. The slider spans 0–1 on V4.5 and −5 to +5 on V5.",
         naiReferenceFidelity:
             "How strictly the reference is enforced. Higher values are harder to override with the prompt. (0–1)",
-        naiVibeModel:
-            "NAI model used to extract the Vibe Transfer encoding. Usually pick the same model you generate with.",
+        naiImageReference: "References the character or style of another image when generating.",
         naiInfoExtracted:
-            "What kind of information to extract from the reference (overall vibe / colors only / composition etc).",
+            "This vibe file contains multiple Information Extracted values. Choose the one to use.",
         naiRefStrength:
             "Reference strength. Low = subtle borrowing, high = near-replica. 0.5–0.8 is a good range.",
-        naiStyleAware:
-            "Style-aware mode. With Character Reference, also matches the character's style more strongly.",
         naiVarietyPlus:
             "Variety+ mode. Produces more varied results from the same prompt.",
         naiLegacyUC:
             "Use the legacy unconditional (negative-prompt) handling. Only meaningful on NAI Diffusion 4 full / curated models.",
-        naiEnableI2I:
-            "Enable image-to-image. Generate variations based on a reference image.",
-
-
-
         comfyUrl:
             "URL of the local ComfyUI server accessed by this browser (e.g. `http://localhost:8188`). During generation, the browser uses this URL and its local workflow to contact ComfyUI while Node coordinates only job state and the result, so no external firewall port is required.",
         comfyTimeout:

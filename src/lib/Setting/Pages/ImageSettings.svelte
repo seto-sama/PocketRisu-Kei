@@ -9,14 +9,10 @@
     import Textarea from "../../UI/components/Textarea.svelte";
     import Select from "../../UI/components/Select.svelte";
     import SelectOption from "../../UI/components/SelectOption.svelte";
-    import Slider from "../../UI/components/Slider.svelte";
     import { DBState } from "src/ts/stores.svelte";
     import { listApiKeys } from "src/ts/preset/apiKeyPool";
-    import { selectSingleFile, selectSingleImportFile } from "src/ts/util";
-    import { getCharImage } from "src/ts/characters";
-    import { saveAsset } from "src/ts/globalApi.svelte";
-    import { alertError, notifyError } from "src/ts/alert.svelte";
-    import { ImageIcon, XIcon } from "@lucide/svelte";
+    import { selectSingleFile } from "src/ts/util";
+    import { notifyError } from "src/ts/alert.svelte";
     import PresetHeader from "../../UI/components/PresetHeader.svelte";
     import PresetPickerLayout from "src/lib/UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "src/lib/UI/PresetPickerActions.svelte";
@@ -80,57 +76,6 @@
         moveImageGenerationPreset(DBState.db, fromIndex, toIndex);
     }
 
-    const vibeModelSelections = [
-        ['nai-diffusion-4-full', 'v4full'],
-        ['nai-diffusion-4-curated', 'v4curated'],
-        ['nai-diffusion-4-5-full', 'v4-5full'],
-        ['nai-diffusion-4-5-curated', 'v4-5curated'],
-    ] as const;
-
-    function firstVibeInformationExtracted(vibeData: any, selection: string | undefined): number | undefined {
-        const encodings = selection ? vibeData?.encodings?.[selection] : undefined;
-        const first: any = encodings && Object.values(encodings)[0];
-        return first ? Number(first.params?.information_extracted) : undefined;
-    }
-
-    async function uploadVibeFile() {
-        const file = await selectSingleImportFile();
-        if (!file) return;
-
-        try {
-            const vibeData = JSON.parse(new TextDecoder().decode(file.data));
-            if (
-                vibeData.version !== 1
-                || vibeData.identifier !== 'novelai-vibe-transfer'
-                || !vibeData.encodings || typeof vibeData.encodings !== 'object'
-            ) {
-                alertError(language.imageSettings.invalidVibeFile);
-                return;
-            }
-
-            const config = settings.NAIImgConfig;
-            config.vibe_data = vibeData;
-            if (vibeData.thumbnail) {
-                config.reference_image_multiple = [];
-                config.vibe_model_selection = vibeModelSelections
-                    .find(([model]) => settings.NAIImgModel.includes(model))?.[1] ?? config.vibe_model_selection;
-                config.InfoExtracted = firstVibeInformationExtracted(vibeData, config.vibe_model_selection) ?? config.InfoExtracted;
-            }
-
-            config.reference_strength_multiple ??= [0.7];
-        } catch (error) {
-            alertError(language.imageSettings.vibeParseError(error));
-        }
-    }
-
-    async function uploadReferenceImage() {
-        const image = await selectSingleFile(['jpg', 'jpeg', 'png', 'webp']);
-        if (!image) return;
-
-        settings.NAIImgConfig.character_image = await saveAsset(image.data);
-        delete settings.NAIImgConfig.character_base64image;
-    }
-
     async function importComfyWorkflow() {
         const config = settings.comfyConfig;
         try {
@@ -147,7 +92,7 @@
 </script>
 
 <div class="flex flex-col w-full">
-    <SettingLayout variant="section" title={language.imageGeneration} first>
+    <SettingLayout variant="section" first>
       <div class="[&>*:first-child]:border-t-0">
         <SettingLayout variant="row" title={language.imageGenerationPreset}>
             {#snippet control()}
@@ -192,128 +137,6 @@
 
             </Select>{/snippet}</SettingLayout>
             <NovelAIImageCoreSettings {settings} />
-
-            <SettingLayout variant="row" title={language.imageSettings.imageReference} description={language.help.naiImageReference}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.reference_mode}>
-                <SelectOption value="" >{language.none}</SelectOption>
-                <SelectOption value="vibe" >{language.imageSettings.vibeTransfer}</SelectOption>
-                {#if settings.NAIImgModel === 'nai-diffusion-4-5-full' || settings.NAIImgModel === 'nai-diffusion-4-5-curated'}
-                    <SelectOption value="reference" >{language.imageSettings.characterReference}</SelectOption>
-                {/if}
-            </Select>{/snippet}</SettingLayout>
-
-            {#if settings.NAIImgConfig.reference_mode === 'vibe'}
-                <SettingLayout variant="row" title={language.imageSettings.vibeFile}>
-                {#snippet control()}
-                    <div class="flex items-center gap-2">
-                        {#if settings.NAIImgConfig.vibe_data?.thumbnail}
-                            <img src={settings.NAIImgConfig.vibe_data.thumbnail} alt={language.imageSettings.vibePreview} class="h-8 w-8 rounded object-cover border border-darkborderc" />
-                        {/if}
-                        <Button variant="outline" size="sm" onclick={uploadVibeFile} data-file-picker>
-                            <ImageIcon />
-                            {settings.NAIImgConfig.vibe_data ? language.edit : language.select}
-                        </Button>
-                        {#if settings.NAIImgConfig.vibe_data}
-                            <Button
-                                variant="destructive"
-                                size="icon-sm"
-                                onclick={() => {
-                                    settings.NAIImgConfig.vibe_data = undefined;
-                                    settings.NAIImgConfig.vibe_model_selection = undefined;
-                                }}
-                                aria-label={language.remove}
-                            >
-                                <XIcon />
-                            </Button>
-                        {/if}
-                    </div>
-                {/snippet}
-                </SettingLayout>
-
-                {#if settings.NAIImgConfig.vibe_data}
-
-                    <SettingLayout variant="row" title={language.imageSettings.vibeModel} description={language.help.naiVibeModel}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.vibe_model_selection} onchange={() => {
-                        const config = settings.NAIImgConfig;
-                        config.InfoExtracted = firstVibeInformationExtracted(config.vibe_data, config.vibe_model_selection) ?? config.InfoExtracted;
-                    }}>
-                        {#if settings.NAIImgConfig.vibe_data.encodings?.v4full}
-                            <SelectOption value="v4full">nai-diffusion-4-full</SelectOption>
-                        {/if}
-                        {#if settings.NAIImgConfig.vibe_data.encodings?.v4curated}
-                            <SelectOption value="v4curated">nai-diffusion-4-curated</SelectOption>
-                        {/if}
-                        {#if settings.NAIImgConfig.vibe_data.encodings?.['v4-5full']}
-                            <SelectOption value="v4-5full">nai-diffusion-4-5-full</SelectOption>
-                        {/if}
-                        {#if settings.NAIImgConfig.vibe_data.encodings?.['v4-5curated']}
-                            <SelectOption value="v4-5curated">nai-diffusion-4-5-curated</SelectOption>
-                        {/if}
-                    </Select>{/snippet}</SettingLayout>
-
-                    <SettingLayout variant="row" title={language.imageSettings.informationExtracted} description={language.help.naiInfoExtracted}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" value={String(settings.NAIImgConfig.InfoExtracted)} onchange={(event) => settings.NAIImgConfig.InfoExtracted = Number(event.currentTarget.value)}>
-                        {#if settings.NAIImgConfig.vibe_model_selection && settings.NAIImgConfig.vibe_data.encodings[settings.NAIImgConfig.vibe_model_selection]}
-                            {#each Object.entries(settings.NAIImgConfig.vibe_data.encodings[settings.NAIImgConfig.vibe_model_selection]) as [key, value]}
-                                <SelectOption value={String(value.params.information_extracted)}>{value.params.information_extracted}</SelectOption>
-                            {/each}
-                        {/if}
-                    </Select>{/snippet}</SettingLayout>
-
-                    <SettingLayout variant="row" title={language.imageSettings.referenceStrength} description={language.help.naiRefStrength}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.1} fixed={2} bind:value={settings.NAIImgConfig.reference_strength_multiple[0]} /></div>{/snippet}</SettingLayout>
-                {/if}
-            {/if}
-
-            {#if settings.NAIImgConfig.reference_mode === 'reference' &&
-                (settings.NAIImgModel === 'nai-diffusion-4-5-full' || settings.NAIImgModel === 'nai-diffusion-4-5-curated')}
-                <SettingLayout variant="row" title={language.imageSettings.referenceType} description={language.help.naiReferenceType}>
-                    {#snippet control()}
-                        <Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.reference_type}>
-                            <SelectOption value="character">{language.imageSettings.referenceCharacter}</SelectOption>
-                            <SelectOption value="style">{language.imageSettings.referenceStyle}</SelectOption>
-                            <SelectOption value="character&style">{language.imageSettings.referenceCharacterAndStyle}</SelectOption>
-                        </Select>
-                    {/snippet}
-                </SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.characterReferenceImage} description={language.imageSettings.useCharacterDefaultHint}>
-                {#snippet control()}
-                    <div class="flex items-center gap-2">
-                        {#if settings.NAIImgConfig.character_image}
-                            {#await getCharImage(settings.NAIImgConfig.character_image, 'plain')}
-                                <div class="h-8 w-8 rounded border border-darkborderc bg-button animate-pulse"></div>
-                            {:then image}
-                                {#if image}<img src={image} class="h-8 w-8 rounded object-cover border border-darkborderc" alt={language.imageSettings.imagePreview}/>{/if}
-                            {/await}
-                        {/if}
-                        <Button variant="outline" size="sm" onclick={uploadReferenceImage} data-file-picker>
-                            <ImageIcon />
-                            {settings.NAIImgConfig.character_image ? language.edit : language.select}
-                        </Button>
-                        {#if settings.NAIImgConfig.character_image}
-                            <Button
-                                variant="destructive"
-                                size="icon-sm"
-                                onclick={() => {
-                                    settings.NAIImgConfig.character_image = '';
-                                    delete settings.NAIImgConfig.character_base64image;
-                                }}
-                                aria-label={language.remove}
-                            >
-                                <XIcon />
-                            </Button>
-                        {/if}
-                    </div>
-                {/snippet}
-                </SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.preciseReferenceStrength} description={language.help.naiReferenceStrength}>
-                    {#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.NAIImgConfig.reference_strength} /></div>{/snippet}
-                </SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.referenceFidelity} description={language.help.naiReferenceFidelity}>
-                    {#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.NAIImgConfig.reference_fidelity} /></div>{/snippet}
-                </SettingLayout>
-
-            {/if}
-
-
-
-
             {#if settings.NAIImgModel === 'nai-diffusion-4-5-full' || settings.NAIImgModel === 'nai-diffusion-4-5-curated'
             || settings.NAIImgModel === 'nai-diffusion-4-full' || settings.NAIImgModel === 'nai-diffusion-4-curated-preview'
             }
@@ -325,66 +148,6 @@
                 <SettingLayout variant="row" title={language.imageSettings.useLegacyUc} description={language.help.naiLegacyUC}>{#snippet control()}<Switch bind:checked={settings.NAIImgConfig.legacy_uc}/>{/snippet}</SettingLayout>
             {/if}
 
-            <SettingLayout variant="row" title={language.imageSettings.enableI2i} description={language.help.naiEnableI2I}>{#snippet control()}<Switch bind:checked={settings.NAII2I}/>{/snippet}</SettingLayout>
-
-            {#if settings.NAII2I}
-                <SettingLayout variant="row" title={language.imageSettings.i2iReferenceImage} description={language.imageSettings.useCharacterDefaultHint} stacked>
-                <div class="relative">
-                    <button class="mb-2" data-file-picker onclick={async () => {
-                        const img = await selectSingleFile([
-                            'jpg',
-                            'jpeg',
-                            'png',
-                            'webp'
-                        ])
-                        if(!img){
-                            return null
-                        }
-                        const saveId = await saveAsset(img.data)
-                        settings.NAIImgConfig.image = saveId
-                        delete settings.NAIImgConfig.base64image
-                    }}>
-                        {#if !settings.NAIImgConfig.image || settings.NAIImgConfig.image === ''}
-                            <div class="rounded-md h-20 w-20 shadow-lg bg-subtext cursor-pointer risu-interactive-accent flex items-center justify-center">
-                                <span class="text-sm">{language.imageSettings.uploadImage}</span>
-                            </div>
-                        {:else}
-                            {#await getCharImage(settings.NAIImgConfig.image, 'plain')}
-                                <div class="rounded-md h-20 w-20 shadow-lg bg-subtext cursor-pointer risu-interactive-accent flex items-center justify-center">
-                                    <span class="text-sm">{language.imageSettings.uploadingImage}</span>
-                                </div>
-                            {:then im}
-                                {#if im}
-                                    <img src={im} class="rounded-md h-40 shadow-lg bg-subtext cursor-pointer risu-interactive-accent" alt={language.imageSettings.imagePreview}/>
-                                {:else}
-                                    <div class="rounded-md h-20 w-20 shadow-lg bg-subtext cursor-pointer risu-interactive-accent flex items-center justify-center">
-                                        <ImageIcon />
-                                    </div>
-                                {/if}
-                            {/await}
-                        {/if}
-                    </button>
-
-                    {#if settings.NAIImgConfig.image && settings.NAIImgConfig.image !== ''}
-                        <Button
-                            variant="destructive"
-                            size="sm"
-                            onclick={() => {
-                                settings.NAIImgConfig.image = undefined;
-                                delete settings.NAIImgConfig.base64image;
-                            }}
-                            className="absolute top-2 right-2"
-                        >
-                            {language.remove}
-                        </Button>
-                    {/if}
-                </div>
-                </SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.strength}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={0.99} step={0.01} fixed={2} bind:value={settings.NAIImgConfig.strength}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.noise}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={0.99} step={0.01} fixed={2} bind:value={settings.NAIImgConfig.noise}/></div>{/snippet}</SettingLayout>
-
-
-            {/if}
         {/if}
 
 
