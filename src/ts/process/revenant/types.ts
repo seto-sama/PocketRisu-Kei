@@ -225,6 +225,7 @@ export interface RevenantImageWorkflowContext {
     }
     prompt: string
     negativePrompt: string
+    name?: string
     orientation?: ImageOrientation
     seed?: number
     preset?: ImagePresetMetadata

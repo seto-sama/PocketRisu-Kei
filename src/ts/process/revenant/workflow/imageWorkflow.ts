@@ -192,6 +192,7 @@ export async function generateImageThroughWorkflow(arg: {
     roomId: string | undefined
     prompt: string
     negativePrompt?: string
+    name?: string
     orientation?: ImageOrientation
 }): Promise<string> {
     if (!arg.roomId) throw new Error('Image generation requires a chat ID')

@@ -260,6 +260,7 @@ export async function beginImageGenerationWorkflow(arg: {
     roomId: string
     prompt: string
     negativePrompt: string
+    name?: string
     orientation?: ImageOrientation
     seed?: number
     preset?: ImagePresetMetadata
@@ -288,6 +289,7 @@ export async function beginImageGenerationWorkflow(arg: {
             },
             prompt: arg.prompt,
             negativePrompt: arg.negativePrompt,
+            name: arg.name,
             orientation: arg.orientation,
             seed: arg.seed,
             preset: arg.preset,

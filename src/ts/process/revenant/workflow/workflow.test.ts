@@ -127,6 +127,7 @@ describe('manual image workflow', () => {
             roomId: 'room-1',
             prompt: 'portrait',
             negativePrompt: 'blur',
+            name: 'Scene sketch',
             seed: 42,
             preset: { tagBundleNames: ['Miku'], sceneName: 'smile' },
             label: 'NovelAI',
@@ -141,6 +142,7 @@ describe('manual image workflow', () => {
             target: { characterId: 'character-1', roomId: 'room-1' },
             prompt: 'portrait',
             negativePrompt: 'blur',
+            name: 'Scene sketch',
             seed: 42,
             label: 'NovelAI',
         })

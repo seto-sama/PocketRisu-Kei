@@ -4,11 +4,15 @@ import { saveConflictDialog } from '../../../storage/saveConflict'
 import type { RevenantWorkflow } from '../types'
 import { serviceRevenantClientActions } from './clientActions.svelte'
 
-const mocks = vi.hoisted(() => ({ claim: vi.fn(), resolve: vi.fn() }))
+const mocks = vi.hoisted(() => ({ claim: vi.fn(), resolve: vi.fn(), alertInput: vi.fn() }))
 vi.mock('./workflow', async importOriginal => ({
     ...await importOriginal<typeof import('./workflow')>(),
     claimRevenantWorkflowClientAction: mocks.claim,
     resolveRevenantWorkflowClientAction: mocks.resolve,
+}))
+vi.mock('../../../alert.svelte', () => ({
+    alertConfirm: vi.fn(), alertError: vi.fn(), alertInput: mocks.alertInput,
+    alertNormal: vi.fn(), alertSelect: vi.fn(),
 }))
 vi.mock('../../modules', () => ({
     getModules: () => [], getModuleTriggers: () => [], getModuleRegexScripts: () => [], moduleUpdate: vi.fn(),
@@ -41,4 +45,23 @@ describe('generation variable conflict action', () => {
         await expect(pending).resolves.toBe(true)
         expect(mocks.resolve).toHaveBeenCalledWith('workflow-1', 'message.materialize', action.actionId, choices)
     })
+})
+
+it('uses a replayed Lua alertInput default in the shared prompt', async () => {
+    const action = {
+        schemaVersion: 1, actionId: 'output.transform.ui.input:0', kind: 'ui.input',
+        payload: { message: 'Preset name', defaultValue: 'Existing name' },
+    }
+    const workflow = {
+        workflowId: 'workflow-input', roomId: 'room-1',
+        steps: [{ key: 'output.transform', status: 'waiting_client', metadata: { action } }],
+    } as unknown as RevenantWorkflow
+    mocks.claim.mockResolvedValue({ action })
+    mocks.alertInput.mockResolvedValue('Typed name')
+    mocks.resolve.mockResolvedValue(true)
+
+    await expect(serviceRevenantClientActions(workflow, {} as any)).resolves.toBe(true)
+
+    expect(mocks.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
+    expect(mocks.resolve).toHaveBeenCalledWith('workflow-input', 'output.transform', action.actionId, 'Typed name')
 })

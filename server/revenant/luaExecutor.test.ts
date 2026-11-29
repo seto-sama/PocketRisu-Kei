@@ -103,6 +103,27 @@ describe('revenant headless Lua executor', () => {
         expect(button.chat.scriptstate).toEqual({ $mode: 'button' })
     })
 
+    it('forwards alertInput defaults through the replayable client action', async () => {
+        const code = `onOutput = async(function(id)
+            local value = alertInput(id, 'Preset name', 'Existing name')
+            setChatVar(id, 'input', value)
+        end)`
+        const waiting = await executeRevenantLua({
+            code, mode: 'output', data: '', recipe: recipe(), chat: recipe().chat,
+        })
+        expect(waiting.action).toMatchObject({
+            kind: 'ui.input',
+            payload: { message: 'Preset name', defaultValue: 'Existing name' },
+        })
+
+        const replayed = await executeRevenantLua({
+            code, mode: 'output', data: '', recipe: recipe(), chat: recipe().chat,
+            responses: { [waiting.action.actionId]: 'Typed name' },
+        })
+        expect(replayed.status).toBe('completed')
+        expect(replayed.chat.scriptstate.$input).toBe('Typed name')
+    })
+
     it('runs editOutput and output triggers once against an isolated chat', async () => {
         const code = `
             listenEdit('editOutput', function(id, value, meta) return value .. '-edited' end)
@@ -327,6 +348,9 @@ describe('revenant headless Lua executor', () => {
     it.each([
         ['', { prompt: 'prompt', negativePrompt: 'negative' }],
         [", { orientation = 'portrait' }", { prompt: 'prompt', negativePrompt: 'negative', orientation: 'portrait' }],
+        [", { orientation = 'landscape', name = 'Scene sketch' }", {
+            prompt: 'prompt', negativePrompt: 'negative', orientation: 'landscape', name: 'Scene sketch',
+        }],
     ])('forwards generateImage options %j', async (options, payload) => {
         const waiting = await executeRevenantLua({
             code: `onOutput = async(function(id) generateImage(id, 'prompt', 'negative'${options}):await() end)`,

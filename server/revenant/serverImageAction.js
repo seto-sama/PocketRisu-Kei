@@ -172,8 +172,9 @@ function createServerImageActions(options) {
             imageGenerationJobService.releaseResult(jobId);
         }
         const inlayId = imageInlayId(jobId);
+        const requestedName = payload.name ?? imageContext?.name;
         await writeInlayFile(inlayId, encoded.ext, encoded.buffer, {
-            name: inlayId,
+            name: typeof requestedName === 'string' && requestedName ? requestedName : inlayId,
             type: 'image',
             width: encoded.width,
             height: encoded.height,

@@ -187,7 +187,11 @@ async function executeClientAction(
                 return null;
             }
         }
-        case 'ui.input': return alertInput(String(payload.message ?? ''))
+        case 'ui.input': return alertInput(
+            String(payload.message ?? ''),
+            undefined,
+            typeof payload.defaultValue === 'string' ? payload.defaultValue : undefined,
+        )
         case 'ui.select': return alertSelect(
             Array.isArray(payload.options) ? payload.options.map(String) : [],
             typeof payload.message === 'string' ? payload.message : undefined,

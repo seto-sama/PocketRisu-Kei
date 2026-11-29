@@ -106,7 +106,10 @@ async function executeRevenantLua(options) {
 
     addEffect('alertError', (_id, value) => { foregroundEffects.push({ kind: 'alert', level: 'error', message: String(value) }); });
     addEffect('alertNormal', (_id, value) => { foregroundEffects.push({ kind: 'alert', level: 'normal', message: String(value) }); });
-    addEffect('alertInput', (_id, value) => action('ui.input', { message: String(value) }));
+    addEffect('alertInput', (_id, value, defaultValue) => action('ui.input', {
+        message: String(value),
+        ...(typeof defaultValue === 'string' ? { defaultValue } : {}),
+    }));
     addEffect('alertSelect', (_id, values) => action('ui.select', { options: [...values] }));
     addEffect('alertConfirm', (_id, value) => action('ui.confirm', { message: String(value) }));
     addEffect('getTokens', async (_id, value) => action(
@@ -170,6 +173,7 @@ async function executeRevenantLua(options) {
         return action('image.generate', {
             prompt: String(prompt), negativePrompt: String(negativePrompt),
             ...(orientation !== undefined ? { orientation } : {}),
+            name: options?.name,
         });
     });
     addEffect('getCharacterImageMain', async () => action('asset.character-image', {}));

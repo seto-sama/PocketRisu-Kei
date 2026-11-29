@@ -213,8 +213,8 @@ export async function runScripted(code:string, arg:{
             addEffect('alertNormal', (id:string, value:string) => {
                 alertNormal(value)
             })
-            addEffect('alertInput', (id:string, value:string) => {
-                return alertInput(value)
+            addEffect('alertInput', (id:string, value:string, defaultValue?:unknown) => {
+                return alertInput(value, undefined, typeof defaultValue === 'string' ? defaultValue : undefined)
             })
             addEffect('alertSelect', (id:string, value:string[]) => {
                 return alertSelect(value)
@@ -319,7 +319,7 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation }) => {
+            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation, name?: string }) => {
                 const orientation = options?.orientation
                 if (orientation !== undefined && !isImageOrientation(orientation)) return 'Error: Image orientation must be landscape or portrait, received ' + orientation
                 const imageCharacter = ScriptingEngineState.character?.type === 'character'
@@ -332,6 +332,7 @@ export async function runScripted(code:string, arg:{
                         prompt: value,
                         negativePrompt: negValue,
                         orientation,
+                        name: options?.name,
                     })
                 } catch (error) {
                     notifyError(error)

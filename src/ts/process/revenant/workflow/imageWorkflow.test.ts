@@ -113,6 +113,7 @@ describe('server-owned image workflow observer', () => {
             characterId: 'character-1',
             roomId: 'room-1',
             prompt,
+            name: 'Scene sketch',
             orientation: 'landscape',
         })).resolves.toBe('{{inlayed::asset-id}}')
 
@@ -120,6 +121,7 @@ describe('server-owned image workflow observer', () => {
             characterId: 'character-1',
             roomId: 'room-1',
             prompt,
+            name: 'Scene sketch',
             orientation: 'landscape',
             negativePrompt: '',
             label: 'NovelAI',

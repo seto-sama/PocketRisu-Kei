@@ -144,6 +144,23 @@ it('returns plain Lua tables from client APIs without exposing JS constructors',
     expect(result.stopSending).toBe(false)
 })
 
+it('passes Lua alertInput default values through the browser adapter', async () => {
+    const { runScripted } = await import('./scriptings')
+    state.alertInput.mockResolvedValueOnce('typed')
+    const result = await runScripted(`
+        onStart = async(function(id)
+            return alertInput(id, 'Preset name', 'Existing name'):await()
+        end)
+    `, {
+        char: { type: 'character' } as never,
+        chat: { message: [] } as never,
+        mode: 'start',
+    })
+
+    expect(result.res).toBe('typed')
+    expect(state.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
+})
+
 it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutations on the starting chat', async mode => {
     const { runLuaInteractionTrigger } = await import('./scriptings')
     const origin = { id: 'origin', message: [], localLore: [], scriptstate: { $value: 'origin' } }
@@ -241,17 +258,21 @@ it('forwards valid image orientation and rejects invalid options before generati
     const result = await runScripted(`
         onStart = async(function(id)
             local reference = generateImage(id, 'first', '', {orientation = 'landscape'}):await()
+            local named = generateImage(id, 'named', '', {name = 'Scene sketch'}):await()
             assert(generateImage(id, 'invalid', '', {orientation = 'square'}):await() == 'Error: Image orientation must be landscape or portrait, received square')
-            return reference
+            return reference .. ':' .. named
         end)
     `, {
         char: { type: 'character', chaId: 'character' } as never,
         chat: { id: 'origin', message: [] } as never,
         lowLevelAccess: true, mode: 'start',
     })
-    expect(result.res).toBe('{{inlayed::image}}')
-    expect(state.image).toHaveBeenCalledExactlyOnceWith({
+    expect(result.res).toBe('{{inlayed::image}}:{{inlayed::image}}')
+    expect(state.image).toHaveBeenNthCalledWith(1, {
         characterId: 'character', roomId: 'origin', prompt: 'first', negativePrompt: '', orientation: 'landscape',
+    })
+    expect(state.image).toHaveBeenNthCalledWith(2, {
+        characterId: 'character', roomId: 'origin', prompt: 'named', negativePrompt: '', name: 'Scene sketch',
     })
 })
 

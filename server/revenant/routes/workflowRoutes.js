@@ -100,6 +100,7 @@ function installRevenantWorkflowRoutes(app, deps) {
                         payload: {
                             prompt: context.prompt,
                             negativePrompt: context.negativePrompt,
+                            name: context.name,
                             orientation: context.orientation,
                             seed: context.seed,
                             target: context.target,
