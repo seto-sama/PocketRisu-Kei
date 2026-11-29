@@ -313,6 +313,18 @@ describe('resolveChatMaxResponseTokens — output limit comes from the bound pre
         const chat = { modelBinding: bindingWith('p-main') } as any
         expect(resolveChatMaxResponseTokens(chat)).toBe(500)
     })
+
+    test('translate requests ignore the prompt-preset limit that only main requests use', () => {
+        mockDb.maxResponse = 128
+        mockDb.modelPresetPromptPresetFirst = true
+        mockDb.modelPresets = [presetWith({
+            schema: [{ key: 'max_tokens', default: 4096, mapsTo: { target: 'body', path: 'max_tokens' } }],
+            userValues: { max_tokens: 8192 },
+        })]
+        const chat = { modelBinding: { ...bindingWith('p-main'), sub: 'p-main' } } as any
+        expect(resolveChatMaxResponseTokens(chat, 'translate')).toBe(8192)
+        expect(resolveChatMaxResponseTokens(chat)).toBe(128)
+    })
 })
 
 describe('applyPromptPresetParams — prompt-preset sampling override', () => {

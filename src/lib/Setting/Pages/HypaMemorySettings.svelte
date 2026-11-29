@@ -103,7 +103,7 @@
         next.tagIds = undefined;
         const result = appendPresetItem(DBState.db.hypaV3Presets, next);
         DBState.db.hypaV3Presets = result.items;
-        DBState.db.hypaV3PresetId = result.selectedIndex;
+        selectPreset(result.selectedIndex);
     }
 
     function duplicatePreset(index: number) {

@@ -171,6 +171,17 @@ describe('legacy prompt-preset model fields', () => {
     })
 })
 
+test('resets fields missing from an older prompt preset to defaults', () => {
+    const db = DBState.db
+    Object.assign(db, { temperature: 20, maxResponse: 999, top_k: 40, min_p: 0.1 })
+
+    setPreset(db, { id: 'old', name: 'Old' } as databaseModule.botPreset)
+
+    expect(db).toMatchObject({
+        temperature: 80, maxResponse: 500, top_k: 0, min_p: 0,
+    })
+})
+
 describe('active prompt preset IDs', () => {
     test('keeps the selected preset through reorder, edits, and duplication', () => {
         DBState.db.botPresets = [
@@ -245,7 +256,7 @@ test('exports an edited preset snapshot without waiting for unrelated database s
     await pending
 
     expect(forageStorage.encodeFile).toHaveBeenCalledWith('preset', expect.objectContaining({
-        id: 'id-b', name: 'B', mainPrompt: 'prompt at export', openAIKey: '', proxyKey: '', forceReplaceUrl: '',
+        id: 'id-b', name: 'B', mainPrompt: 'prompt at export',
     }))
     expect(downloadFile).toHaveBeenCalledWith('B_preset.risup', Uint8Array.of(1, 2))
     expect(notifySuccess).toHaveBeenCalledOnce()

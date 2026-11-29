@@ -14,9 +14,9 @@
     interface Props {
         value?: string;
         onChange?: (v: string) => void;
-        blankable?: boolean;       // aux slots: empty = "use default sub model"
+        blankable?: boolean;
         blankLabel?: string;
-        warnIfEmpty?: boolean;     // main/sub slots: empty = block, show warning
+        warnIfEmpty?: boolean;
         disabled?: boolean;
         compact?: boolean;
         showConfigure?: boolean;
@@ -46,8 +46,6 @@
     let visibleItemIndexes = $state<number[]>([]);
     let bound = $derived(value ? (presets.find(p => p.id === value) ?? null) : null);
     let selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1);
-    // value set but no matching preset → dangling (deleted). Treated as unset by
-    // the resolver; surfaced here as a warning so the user can rebind.
     let dangling = $derived(!!value && !bound);
 
     let label = $derived(
@@ -58,12 +56,14 @@
         : language.none
     );
 
-    function pick(id: string) {
+    function setBinding(id: string) {
         value = id;
-        open = false;
         onChange(id);
-        // Toast only on binding a real preset, not on clearing to the blank
-        // ("use default sub model") option.
+    }
+
+    function pick(id: string) {
+        setBinding(id);
+        open = false;
         if (id) notifySuccess(language.modelPresetBindedSuccess);
     }
 
@@ -92,8 +92,9 @@
             copy.updatedAt = Date.now();
             return copy;
         });
-        if (!result.changed) return;
+        if (!result.item) return;
         DBState.db.modelPresets = result.items;
+        setBinding(result.item.id);
         notifySuccess(language.presetDuplicated);
     }
 
@@ -104,11 +105,15 @@
         if (!result.changed) return;
         withPresetUndo(['modelPresets'], () => {
             DBState.db.modelPresets = result.items;
+            setBinding(result.items.at(-1)?.id ?? '');
         });
     }
 
     function createPreset() {
-        open = false;
+        overlayState.modelPresetCreateCallback = (id) => {
+            setBinding(id);
+            open = false;
+        };
         overlayState.modelProfileReplaceTarget = null;
         overlayState.modelProfileBrowserOpen = true;
     }

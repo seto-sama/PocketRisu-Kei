@@ -1831,15 +1831,13 @@ export const languageEnglish = {
     modelPresetCacheEnableHelp: "Cache the repeated prompt prefix on Google's servers to cut input token cost. The cache boundary is set by the cache card in your prompt template (or Automatic Cache Point).",
     modelPresetCachePluginWarning: "Using this together with an external cache plugin causes conflicts and caching will not work correctly. Use only one of the two.",
     modelPresetCacheTtl: "Cache lifetime (seconds)",
-    modelPresetCacheTtlHelp: "How long the server keeps the cache. Longer covers think time between turns, but storage cost accrues for the lifetime.",
+    modelPresetCacheTtlHelp: "How long the server keeps the cache. Storage cost accrues for the whole lifetime.",
     modelPresetCacheExtend: "Extend lifetime on hit",
-    modelPresetCacheExtendHelp: "Renew the cache lifetime whenever a request hits the cache.",
-    modelPresetCacheAdvanced: "Advanced",
+    modelPresetCacheExtendHelp: "Extend the cache lifetime every time a request hits the cache.",
     modelPresetCacheMinTokens: "Minimum prompt tokens",
     modelPresetCacheMinTokensHelp: "Do not create a cache while the prompt is below this size.",
-    modelPresetCacheGrowth: "Recreate after growth (tokens)",
-    modelPresetCacheGrowthHelp: "Recreate the cache once the prompt has grown by this many tokens since it was created.",
-    maxContextHelp: "Input (prompt) token budget for this preset. Leave empty for the default (65000), capped at the model's context window. Not the response length (that is Max Tokens).",
+    modelPresetCacheGrowth: "Cache refresh threshold (tokens)",
+    modelPresetCacheGrowthHelp: "Recreate the cache whenever the uncached tail of the prompt grows past this many tokens.",
     modelPresetTabPresets: "Presets",
     modelPresetTabOptions: "Other",
     moduleModelBindingEnable: "Per-module model binding",
@@ -2133,7 +2131,6 @@ export const languageEnglish = {
     togglePresetDeleted: (name: string) => `Preset "${name}" deleted.`,
     togglePresetExported: (name: string) => `Preset "${name}" exported.`,
     showInputActionBar: "Show input action bar",
-    // Remote Access (Cloudflare Quick Tunnel)
     searchSettingsPlaceholder: "Search settings...",
     searchSettingsButton: "Search settings",
     searchSettingsNoResults: "No matching settings found",
@@ -2170,11 +2167,9 @@ export const languageEnglish = {
     appInstallDesc: "Install PocketRisu Kei as an application.",
     appInstallAction: "Install App",
 
-    // Secure connection requirement
     secureConnectionRequiredTitle: "Secure connection required",
     secureConnectionRequiredBody: "PocketRisu Kei only supports HTTPS connections. Please connect via localhost or HTTPS.",
 
-    // System page
     system: "System",
     storageManagement: "Storage",
     adminAndStats: "Statistics",
@@ -2306,13 +2301,11 @@ export const languageEnglish = {
     usageChartTitle: "Token usage by period",
     usageEntries: "Individual usage records",
 
-    // Storage dashboard
     systemDashboard: "Dashboard",
     storageRefresh: "Refresh",
     storageLoading: "Loading...",
     storageFailedLoad: "Failed to load storage stats",
 
-    // Disk usage
     storageDiskUsage: "Storage",
     storageDiskHeader: (used: number, total: number) =>
         `${(used / 1024 / 1024 / 1024).toFixed(2)} GB used of ${(total / 1024 / 1024 / 1024).toFixed(2)} GB`,
@@ -2321,7 +2314,6 @@ export const languageEnglish = {
     storageDiskFree: "Free",
     storageDiskRisuTotal: (size: number) => `PocketRisu Kei total: ${(size / 1024 / 1024).toFixed(1)} MB`,
 
-    // Storage breakdown row labels
     storageRowDbFile: "risuai.db",
     storageRowDbFileDesc: "The main SQLite database file. Contains every chat, character, asset, and setting.",
     storageRowFileBackups: "Disk backups (.bin)",
@@ -2349,7 +2341,6 @@ export const languageEnglish = {
     storageInternalOnly: "Show with full disk",
     storageInternalOnlyHint: "Off shows only PocketRisu Kei items; on includes system & free space relative to the disk.",
 
-    // SQLite BLOB limit
     storageBlobLimit: "2 GB BLOB limit",
     storageBlobLimitDesc: "SQLite caps a single row's value at ~2 GB. database.bin is one row, so chats and settings combined cannot exceed it. Saves start failing as you approach this limit.",
     storageBlobThreshold: (used: number, max: number, pct: number) =>
@@ -2451,7 +2442,6 @@ export const languageEnglish = {
 
     storageDebug: "Debug info",
 
-    // Data migration
     migration: "Data Migration",
     migrationDesc: "Move data between RisuAI (or compatible systems) and PocketRisu Kei: import from upstream, or export to upstream-compatible format.",
     migrationGotoBackupTab: "Open Backups tab",
@@ -2466,7 +2456,6 @@ export const languageEnglish = {
     migrationCompatBackupImportButton: "Import compatible backup",
     migrationDatasetExportButton: "Export dataset",
 
-    // System → Backups tab
     systemBackups: "Backups",
     backupCreateSection: "Backup management",
     backupCreateNow: "Back up now",

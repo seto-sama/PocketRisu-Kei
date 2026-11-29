@@ -70,11 +70,6 @@ export async function downloadPreset(index:number){
     if (!db.botPresets[index]) return
     saveCurrentPreset()
     const pres = structuredClone(db.botPresets[index])
-    pres.openAIKey = ''
-    pres.forceReplaceUrl = ''
-    pres.forceReplaceUrl2 = ''
-    pres.proxyKey = ''
-
     await exportPresetFile(pres.name + "_preset.risup", forageStorage.encodeFile('preset', pres))
 }
 
@@ -94,7 +89,6 @@ function isRisuPreset(value:unknown):value is Partial<botPreset>{
         || typeof preset.mainPrompt === 'string'
         || typeof preset.jailbreak === 'string'
         || typeof preset.globalNote === 'string'
-        || typeof preset.apiType === 'string'
 }
 
 function isNovelAIPreset(value:unknown):boolean{
@@ -185,25 +179,11 @@ export async function importPreset(input:PresetImportFile|PresetImportFile[]|nul
 
         const importedPreset = await forageStorage.decodeFile('json', files[0].data)
         if(isNovelAIPreset(importedPreset)){
-            // NovelAI preset
             const pre = {...presetTemplate, ...importedPreset}
             const pr = structuredClone(prebuiltPresets.NAI)
             pr.temperature = pre.parameters.temperature * 100
             pr.maxResponse = pre.parameters.max_length
-            pr.NAISettings.topK = pre.parameters.top_k
-            pr.NAISettings.topP = pre.parameters.top_p
-            pr.NAISettings.topA = pre.parameters.top_a
-            pr.NAISettings.typicalp = pre.parameters.typical_p
-            pr.NAISettings.tailFreeSampling = pre.parameters.tail_free_sampling
-            pr.NAISettings.repetitionPenalty = pre.parameters.repetition_penalty
-            pr.NAISettings.repetitionPenaltyRange = pre.parameters.repetition_penalty_range
-            pr.NAISettings.repetitionPenaltySlope = pre.parameters.repetition_penalty_slope
-            pr.NAISettings.frequencyPenalty = pre.parameters.repetition_penalty_frequency
-            pr.NAISettings.repostitionPenaltyPresence = pre.parameters.repetition_penalty_presence
             pr.PresensePenalty = pre.parameters.repetition_penalty_presence * 100
-            pr.NAISettings.cfg_scale = pre.parameters.cfg_scale
-            pr.NAISettings.mirostat_lr = pre.parameters.mirostat_lr
-            pr.NAISettings.mirostat_tau = pre.parameters.mirostat_tau
             pr.name = pre.name ?? "Imported"
             addImportedPreset(pr)
             return true

@@ -94,7 +94,7 @@
     }
 
     function addTTSPreset() {
-        appendTTSPreset(DBState.db, createTTSPreset(language.ttsPresetNew, settings));
+        selectTTSPreset(appendTTSPreset(DBState.db, createTTSPreset(language.ttsPresetNew, settings)));
     }
 
     function duplicatePreset(index: number) {

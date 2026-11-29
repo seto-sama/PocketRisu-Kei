@@ -21,7 +21,6 @@ export function duplicateImagePreset(index: number): void {
     if (duplicateImageGenerationPreset(DBState.db, index, language.copy)) notifySuccess(language.presetDuplicated)
 }
 
-/** Resolves to the removed preset, or undefined when the user cancelled or it was the last one. */
 export async function deleteImagePreset(index: number): Promise<ImageGenerationPreset | undefined> {
     const presets = DBState.db.imageGenerationPresets
     if (presets.length <= 1) {

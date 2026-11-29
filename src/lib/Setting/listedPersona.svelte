@@ -52,7 +52,7 @@
     }
 
     function duplicatePersona(index: number) {
-        if (index === DBState.db.selectedPersona) saveUserPersona();
+        saveUserPersona();
         const result = duplicatePresetItem(DBState.db.personas, index, source => {
             const copy = clonePresetWithNewId(source);
             copy.name = `${source.name} ${language.copy}`;
@@ -60,7 +60,19 @@
         });
         if (!result.changed) return;
         DBState.db.personas = result.items;
+        changeUserPersona(result.selectedIndex, 'noSave');
+        onSelect?.(result.selectedIndex);
         void requestImmediateSave();
+    }
+
+    function createPersona() {
+        createUserPersona();
+        onSelect?.(DBState.db.selectedPersona);
+        close();
+    }
+
+    async function deletePersona(index: number) {
+        if (await deleteUserPersona(index)) onSelect?.(DBState.db.selectedPersona);
     }
 
     async function importPersona() {
@@ -69,6 +81,7 @@
         if (DBState.db.personas.length <= previousLength) return;
         const importedIndex = DBState.db.personas.length - 1;
         changeUserPersona(importedIndex);
+        onSelect?.(importedIndex);
         void requestImmediateSave();
     }
 </script>
@@ -94,7 +107,7 @@
     onSelectItem={selectPersona}
     onDuplicateItem={duplicatePersona}
     onExportItem={exportUserPersona}
-    onDeleteItem={deleteUserPersona}
+    onDeleteItem={deletePersona}
     itemDeleteLabel={language.personaDeleteAction}
     bind:open
     {onOpenChange}
@@ -143,7 +156,7 @@
     {/snippet}
 
     <PresetPickerActions
-        onCreate={createUserPersona}
+        onCreate={createPersona}
         onImport={importPersona}
     />
 </PresetPickerLayout>

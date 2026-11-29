@@ -47,10 +47,14 @@
     const selectedItemIndex = $derived(presets.findIndex(preset => preset.id === value))
     const selectedPreset = $derived(selectedItemIndex >= 0 ? presets[selectedItemIndex] : undefined)
 
-    function selectPreset(index: number) {
-        value = presets[index].id
-        open = false
+    function setBinding(index: number) {
+        value = DBState.db.translatorPresets[index].id
         onChange(value)
+    }
+
+    function selectPreset(index: number) {
+        setBinding(index)
+        open = false
     }
 
     function configure() {
@@ -67,10 +71,12 @@
         const preset = createTranslatorPreset()
         preset.tagIds = undefined
         appendTranslatorPreset(DBState.db, preset)
+        selectPreset(DBState.db.translatorPresetId)
     }
 
     function duplicatePreset(index: number) {
         if (duplicateTranslatorPreset(DBState.db, index, language.copy)) {
+            setBinding(DBState.db.translatorPresetId)
             notifySuccess(language.presetDuplicated)
         }
     }
@@ -82,7 +88,9 @@
         }
         const preset = presets[index]
         if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return
-        withPresetUndo(['translatorPresets'], () => removeTranslatorPreset(DBState.db, index))
+        withPresetUndo(['translatorPresets'], () => {
+            if (removeTranslatorPreset(DBState.db, index)) setBinding(DBState.db.translatorPresetId)
+        })
     }
 
     async function exportPreset(index: number) {
@@ -102,6 +110,7 @@
             const decoded = await decodeTranslatorPresetFile(file.data)
             const preset = createTranslatorPreset(decoded.name, { ...decoded, id: undefined })
             appendTranslatorPreset(DBState.db, preset)
+            setBinding(DBState.db.translatorPresetId)
             notifySuccess(language.successImport)
         } catch (error) {
             alertError(`${error}`)

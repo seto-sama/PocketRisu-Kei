@@ -211,7 +211,10 @@
             />
         {/snippet}
         <PresetPickerActions
-            onCreate={() => addImagePreset(settings)}
+            onCreate={() => {
+                addImagePreset(settings);
+                selectImagePreset(DBState.db.imageGenerationPresetId);
+            }}
             onImport={() => importImagePreset(settings)}
         />
     </PresetPickerLayout>

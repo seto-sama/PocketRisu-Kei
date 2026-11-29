@@ -1933,9 +1933,8 @@ export const languageKorean = {
   modelPresetCachePluginWarning: "외부 캐시 관련 플러그인과 함께 사용하면 서로 충돌하여 캐싱이 정상 동작하지 않습니다. 둘 중 하나만 사용하세요.",
   modelPresetCacheTtl: "캐시 유지 시간 (초)",
   modelPresetCacheExtend: "적중 시 유지 시간 연장",
-  modelPresetCacheAdvanced: "고급",
   modelPresetCacheMinTokens: "최소 프롬프트 토큰",
-  modelPresetCacheGrowth: "재생성 증가량 (토큰)",
+  modelPresetCacheGrowth: "캐시 갱신 기준 (토큰)",
   modelPresetTabPresets: "프리셋",
   modelPresetTabOptions: "기타",
   moduleModelBindingEnable: "모듈별 모델 바인딩",
@@ -2282,7 +2281,6 @@ export const languageKorean = {
   scrollButtonTypeFour: "4버튼",
   scrollButtonTypeTwo: "2버튼",
   scrollButtonTypeOff: "사용 안 함",
-  // 원격 접속 (Cloudflare Quick Tunnel)
   searchSettingsPlaceholder: "설정 검색...",
   searchSettingsButton: "설정 검색",
   searchSettingsNoResults: "일치하는 설정이 없습니다",
@@ -2323,12 +2321,10 @@ export const languageKorean = {
   appInstallDesc: "PocketRisu Kei를 PWA 애플리케이션 형태로 설치할 수 있습니다.",
   appInstallAction: "앱 설치",
 
-  // 보안 연결 필요 안내
   secureConnectionRequiredTitle: "보안 연결이 필요합니다",
   secureConnectionRequiredBody:
     "PocketRisu Kei는 HTTPS 연결만 지원합니다. loaclhost 또는 HTTPS로 접속해주세요.",
 
-  // 시스템 페이지
   system: "시스템",
   storageManagement: "저장 공간",
   adminAndStats: "통계",
@@ -2425,14 +2421,12 @@ export const languageKorean = {
     count === 0 ? "" : `${count}개 제외됨`,
   systemLogsExplicitOnly: "명시적 로그만",
 
-  // 스토리지 대시보드
   systemDashboard: "대시보드",
   storageRefresh: "새로고침",
   storageLoading: "불러오는 중...",
   storageFailedLoad: "스토리지 통계를 불러오지 못했습니다",
   unsupportedRemoteSave: "PocketRisu Kei는 리모트 데이터를 처리하지 않습니다. 기존에 사용 중이던 RisuAI의 고급 설정 탭에서 'Enable Remote Saving' 옵션을 끈 후 save 폴더를 다시 복사해 주세요.",
 
-  // 디스크 사용량
   storageDiskUsage: "저장공간",
   storageDiskHeader: (used: number, total: number) =>
     `${(total / 1024 / 1024 / 1024).toFixed(2)} GB 중 ${(used / 1024 / 1024 / 1024).toFixed(2)} GB 사용됨`,
@@ -2442,7 +2436,6 @@ export const languageKorean = {
   storageDiskRisuTotal: (size: number) =>
     `총 ${(size / 1024 / 1024).toFixed(1)} MB 사용 중`,
 
-  // 저장 공간 항목 라벨
   storageRowDbFile: "risuai.db",
   storageRowDbFileDesc:
     "메인 SQLite 데이터베이스 파일. 모든 채팅·캐릭터·에셋·설정이 여기 들어갑니다.",
@@ -2480,7 +2473,6 @@ export const languageKorean = {
   storageInternalOnlyHint:
     "켜면 기타 시스템·여유 공간까지 디스크 전체 기준으로 표시합니다.",
 
-  // SQLite BLOB 한계
   storageBlobLimit: "2 GB BLOB 한계",
   storageBlobLimitDesc:
     "SQLite는 단일 행 값을 약 2 GB까지만 허용합니다. database.bin이 하나의 행이라 채팅·설정 합계가 이 값을 넘을 수 없으며, 한계에 가까워지면 저장이 실패하기 시작합니다.",
@@ -2599,7 +2591,6 @@ export const languageKorean = {
 
   storageDebug: "디버그 정보",
 
-  // 데이터 이전
   migration: "데이터 이전",
   migrationDesc:
     "원본 RisuAI(또는 호환 시스템)에서 데이터를 가져오거나 PocketRisu Kei 데이터를 원본 호환 형식으로 내보냅니다.",
@@ -2612,7 +2603,6 @@ export const languageKorean = {
   migrationCompatBackupImportButton: "호환 백업 불러오기",
   migrationDatasetExportButton: "데이터셋 내보내기",
 
-  // 시스템 → 백업 탭
   systemBackups: "백업",
   backupCreateSection: "백업 관리",
   backupCreateNow: "지금 백업하기",

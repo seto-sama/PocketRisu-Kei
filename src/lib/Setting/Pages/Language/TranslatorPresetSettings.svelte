@@ -53,7 +53,7 @@
     function addPreset() {
         const preset = createTranslatorPreset();
         preset.tagIds = undefined;
-        appendTranslatorPreset(DBState.db, preset);
+        selectPreset(appendTranslatorPreset(DBState.db, preset));
     }
 
     function duplicatePreset(index: number) {

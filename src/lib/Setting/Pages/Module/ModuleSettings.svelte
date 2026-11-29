@@ -201,7 +201,6 @@
             description: '',
             id: createEntityId(),
         }
-        moduleFolderManagementOpen = false
         mode = 1
     }
 
@@ -480,6 +479,7 @@
     <ModuleMenu bind:currentModule={tempModule}/>
     <Button className="mt-6" onclick={() => {
         DBState.db.modules = appendPresetItem(DBState.db.modules, tempModule).items
+        moduleFolderManagementOpen = false
         notifySuccess(language.moduleCreated)
         mode = 0
     }}>{language.createModule}</Button>

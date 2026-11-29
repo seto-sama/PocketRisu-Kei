@@ -71,10 +71,15 @@
         close()
     }
 
+    function activatePreset(id: string) {
+        changeToPreset(id)
+        overlayState.presetSelectCallback?.(id)
+    }
+
     function duplicatePreset(index: number) {
         const id = copyPreset(index)
         if (!id) return
-        changeToPreset(id)
+        activatePreset(id)
         notifySuccess(language.presetDuplicated)
     }
 
@@ -89,13 +94,12 @@
 
         // Flush in-flight top-level edits before mutating the preset array.
         saveCurrentPreset()
-        const removingActive = preset.id === DBState.db.activePromptPresetId
         const targetIndex = DBState.db.botPresets.findIndex(item => item.id === preset.id)
         const result = removePresetItem(DBState.db.botPresets, -1, targetIndex)
         if (!result.changed) return
         withPresetUndo(['botPresets'], () => {
             DBState.db.botPresets = result.items
-            if (removingActive) DBState.db.activePromptPresetId = ''
+            activatePreset(result.items[result.selectedIndex].id)
         })
     }
 
@@ -191,6 +195,8 @@
                 newPreset.name = language.promptPresetNewName
                 newPreset.tagIds = undefined
                 DBState.db.botPresets = appendPresetItem(botPresets, newPreset).items
+                activatePreset(newPreset.id)
+                close()
             }}
             onImport={async () => {
                 const before = DBState.db.botPresets.length
@@ -199,7 +205,7 @@
                 if (after > before) {
                     const id = DBState.db.botPresets[after - 1]?.id
                     if (id) {
-                        changeToPreset(id)
+                        activatePreset(id)
                         notifySuccess(language.presetImported)
                     }
                 }

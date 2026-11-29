@@ -114,7 +114,10 @@
     const baseSettings = () => (selectedPreset ?? presets[0])?.settings
     function addPreset() {
         const settings = baseSettings()
-        if (settings) addImagePreset(settings)
+        if (settings) {
+            addImagePreset(settings)
+            selectPreset(DBState.db.imageGenerationPresetId)
+        }
     }
     async function importPreset() {
         const settings = baseSettings()

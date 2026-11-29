@@ -199,7 +199,7 @@
                 actionLabel={language.remove}
                 actionVariant="destructive"
                 actionDisabled={DBState.db.personas.length <= 1}
-                onAction={() => deleteUserPersona(DBState.db.selectedPersona)}
+                onAction={async () => { await deleteUserPersona(DBState.db.selectedPersona); }}
             />
         </div>
     </SettingLayout>

@@ -96,18 +96,17 @@ export function moveUserPersona(fromIndex: number, toIndex: number) {
 export async function deleteUserPersona(index: number) {
     const db = getDatabase()
     const persona = db.personas[index]
-    if (!persona || db.personas.length === 1) return
-    if (!await alertConfirm(`${language.removeConfirm}${persona.name}`)) return
+    if (!persona || db.personas.length === 1) return false
+    if (!await alertConfirm(`${language.removeConfirm}${persona.name}`)) return false
 
     saveUserPersona()
-    const deletingSelected = index === db.selectedPersona
     const result = removePresetItem(db.personas, db.selectedPersona, index)
-    if (!result.changed) return
-    const selectedIndex = deletingSelected ? Math.max(0, index - 1) : result.selectedIndex
+    if (!result.changed) return false
     withPresetUndo(['personas'], () => {
         db.personas = result.items
-        changeUserPersona(selectedIndex, 'noSave')
+        changeUserPersona(result.selectedIndex, 'noSave')
     })
+    return true
 }
 
 interface PersonaCard {

@@ -210,6 +210,7 @@
             ]
             DBState.db.modules = [...DBState.db.modules]
             DBState.db.imageStylePresetId = created.id
+            open = false
         } else {
             const preset = presets.find(item => item.id === editingPresetId)
             const module = preset && DBState.db.modules.find(item => item.id === preset.moduleId)
@@ -235,6 +236,7 @@
         if (!module?.lorebook?.[preset.lorebookIndex]) return
         const result = removePresetItem(module.lorebook, -1, preset.lorebookIndex, 0)
         if (!result.changed) return
+        const nextSelectedId = presets.filter(item => item.id !== preset.id).at(-1)?.id ?? ''
         withPresetUndo(['modules', 'imageStylePresetTagBindings', 'imageStylePresetOrder'], () => {
             module.lorebook = result.items
             DBState.db.modules = [...DBState.db.modules]
@@ -242,7 +244,7 @@
             delete nextBindings[preset.id]
             DBState.db.imageStylePresetTagBindings = nextBindings
             DBState.db.imageStylePresetOrder = DBState.db.imageStylePresetOrder.filter(id => id !== preset.id)
-            if (DBState.db.imageStylePresetId === preset.id) DBState.db.imageStylePresetId = ''
+            DBState.db.imageStylePresetId = nextSelectedId
         })
     }
 
@@ -251,16 +253,21 @@
         if (!source) return
         const preset = createImageGenerationPreset(language.imageGenerationPresetNew, source.settings)
         appendImageGenerationPreset(DBState.db, preset)
+        editorImageGenerationPresetId = preset.id
+        bindingPickerOpen = false
     }
 
     function duplicateImageGenerationPreset(index: number) {
-        if (duplicateStoredImageGenerationPreset(DBState.db, index, language.copy)) {
-            notifySuccess(language.presetDuplicated)
-        }
+        const preset = duplicateStoredImageGenerationPreset(DBState.db, index, language.copy)
+        if (!preset) return
+        editorImageGenerationPresetId = preset.id
+        notifySuccess(language.presetDuplicated)
     }
 
     async function deleteImageGenerationPreset(index: number) {
-        await deleteImagePreset(index)
+        const removed = await deleteImagePreset(index)
+        if (!removed) return
+        editorImageGenerationPresetId = DBState.db.imageGenerationPresets.at(-1)?.id ?? ''
     }
 
     async function importImageGenerationPreset() {
@@ -274,6 +281,7 @@
                 language.imageGenerationPresetInvalid,
             )
             appendImageGenerationPreset(DBState.db, preset)
+            editorImageGenerationPresetId = preset.id
             notifySuccess(language.successImport)
         } catch (error) {
             alertError(`${error}`)

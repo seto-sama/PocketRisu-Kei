@@ -45,7 +45,8 @@
         DBState.db.themePresets = [...DBState.db.themePresets];
     }
 
-    function applyThemeVisuals() {
+    function activatePreset(index: number, saveCurrent = true) {
+        changeToThemePreset(index, saveCurrent);
         updateColorScheme();
         updateTextThemeAndCSS();
         updateAnimationSpeed();
@@ -53,8 +54,7 @@
     }
 
     function selectPreset(index: number) {
-        changeToThemePreset(index);
-        applyThemeVisuals();
+        activatePreset(index);
         close();
     }
 
@@ -71,8 +71,7 @@
         if (!result.changed) return;
         withPresetUndo(['themePresets'], () => {
             DBState.db.themePresets = result.items;
-            changeToThemePreset(result.selectedIndex, false);
-            applyThemeVisuals();
+            activatePreset(result.selectedIndex, false);
         });
     }
 
@@ -85,6 +84,7 @@
         });
         if (!result.changed) return;
         DBState.db.themePresets = result.items;
+        activatePreset(result.selectedIndex, false);
     }
 
 </script>
@@ -131,10 +131,16 @@
             const newPreset = clonePresetWithNewId(themePresetTemplate);
             newPreset.name = 'New Theme';
             newPreset.tagIds = undefined;
-            DBState.db.themePresets = appendPresetItem(DBState.db.themePresets, newPreset).items;
+            const result = appendPresetItem(DBState.db.themePresets, newPreset);
+            DBState.db.themePresets = result.items;
+            selectPreset(result.selectedIndex);
         }}
         onImport={async () => {
+            const previousLength = DBState.db.themePresets.length;
             await importThemePreset();
+            if (DBState.db.themePresets.length > previousLength) {
+                activatePreset(DBState.db.themePresets.length - 1);
+            }
         }}
     />
 </PresetPickerLayout>

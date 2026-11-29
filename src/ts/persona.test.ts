@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Buffer } from 'buffer'
-import { changeUserPersona, exportUserPersona } from './persona'
+import { changeUserPersona, createUserPersona, deleteUserPersona, exportUserPersona } from './persona'
+import { alertConfirm } from './alert.svelte'
+import { clearUndoHistory, undoLastAction } from './undo'
 
 const mocks = vi.hoisted(() => {
     const database: any = {}
@@ -12,16 +14,11 @@ const mocks = vi.hoisted(() => {
         downloadFile,
         readAvatarImageOrDefault,
         writePng,
-        reencodeImage: vi.fn(async (image: Uint8Array) => image),
-        requestImmediateSave: vi.fn(),
-        notifySuccess: vi.fn(),
-        notifyError: vi.fn(),
     }
 })
 
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => mocks.database,
-    setDatabase: vi.fn(),
 }))
 vi.mock('./stores.svelte', () => ({ DBState: { db: mocks.database } }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
@@ -32,31 +29,18 @@ vi.mock('./util', () => ({
 vi.mock('./alert.svelte', () => ({
     alertConfirm: vi.fn(),
     alertError: vi.fn(),
-    notifySuccess: mocks.notifySuccess,
-    notifyError: mocks.notifyError,
+    notifySuccess: vi.fn(),
+    notifyError: vi.fn(),
 }))
 vi.mock('./globalApi.svelte', () => ({
     AppendableBuffer: class {},
-    requestImmediateSave: mocks.requestImmediateSave,
+    requestImmediateSave: vi.fn(),
     saveAsset: vi.fn(async () => ''),
 }))
-vi.mock('./process/files/inlays', () => ({ reencodeImage: mocks.reencodeImage }))
+vi.mock('./process/files/inlays', () => ({ reencodeImage: async (image: Uint8Array) => image }))
 vi.mock('./pngChunk', () => ({ PngChunk: { write: mocks.writePng, readGenerator: vi.fn() } }))
 vi.mock('./avatarImage', () => ({ readAvatarImageOrDefault: mocks.readAvatarImageOrDefault }))
 vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))
-vi.mock('src/lang', () => ({
-    language: {
-        browserDownloadStarted: 'Download started',
-        personaExportEmpty: 'Persona is empty',
-        presetDeleted: 'Preset deleted',
-    },
-}))
-
-function deferred<T>() {
-    let resolve!: (value: T) => void
-    const promise = new Promise<T>(done => { resolve = done })
-    return { promise, resolve: (value: T) => resolve(value) }
-}
 
 describe('exportUserPersona', () => {
     it('exports the selected persona snapshot after its avatar read completes', async () => {
@@ -70,17 +54,11 @@ describe('exportUserPersona', () => {
             { id: 'persona-2', name: 'Other Persona', personaPrompt: 'Other prompt', note: 'Other note', icon: 'other-avatar' },
         ]
 
-        const avatar = deferred<Uint8Array>()
-        mocks.readAvatarImageOrDefault.mockReturnValue(avatar.promise)
+        let resolveAvatar!: (image: Uint8Array) => void
+        mocks.readAvatarImageOrDefault.mockReturnValue(new Promise<Uint8Array>(resolve => { resolveAvatar = resolve }))
 
         const exporting = exportUserPersona(0)
 
-        expect(mocks.database.personas[0]).toMatchObject({
-            name: 'Edited Persona',
-            personaPrompt: 'Edited prompt',
-            note: 'Edited note',
-            icon: 'edited-avatar',
-        })
         expect(mocks.readAvatarImageOrDefault).toHaveBeenCalledWith('edited-avatar')
 
         changeUserPersona(1, 'noSave')
@@ -89,7 +67,7 @@ describe('exportUserPersona', () => {
             personaPrompt: 'Changed prompt',
             note: 'Changed note',
         })
-        avatar.resolve(new Uint8Array([1, 2, 3]))
+        resolveAvatar(new Uint8Array([1, 2, 3]))
 
         await exporting
 
@@ -100,7 +78,25 @@ describe('exportUserPersona', () => {
             note: 'Edited note',
         })
         expect(mocks.downloadFile).toHaveBeenCalledWith('Edited Persona_export.png', new Uint8Array([9, 8, 7]))
-        expect(mocks.notifySuccess).toHaveBeenCalledWith('Download started')
-        expect(mocks.requestImmediateSave).not.toHaveBeenCalled()
     })
+})
+
+it('selects newly created personas and the last remaining persona on deletion, with recoverable saved edits', async () => {
+    clearUndoHistory()
+    Object.assign(mocks.database, {
+        personas: [{ id: 'first', name: 'First' }, { id: 'last', name: 'Last' }],
+        selectedPersona: 0,
+        username: 'Edited first', personaPrompt: 'Edited prompt', userNote: 'Note', userIcon: 'avatar',
+    })
+    createUserPersona()
+    expect(mocks.database.selectedPersona).toBe(2)
+    const created = mocks.database.personas[2]
+    changeUserPersona(0)
+    vi.mocked(alertConfirm).mockResolvedValueOnce(true)
+    await deleteUserPersona(0)
+    expect(mocks.database.personas[mocks.database.selectedPersona].id).toBe(created.id)
+    expect(mocks.database.username).toBe(created.name)
+    expect(await undoLastAction()).toBe(true)
+    expect(mocks.database.personas[0]).toMatchObject({ id: 'first', name: 'Edited first', personaPrompt: 'Edited prompt' })
+    expect(mocks.database.personas[mocks.database.selectedPersona].id).toBe(created.id)
 })

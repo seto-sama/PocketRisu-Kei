@@ -241,11 +241,7 @@
 
     async function deleteItem(index: number) {
         if (!onDeleteItem) return;
-        if (organizationKind !== 'tag') {
-            onDeleteItem(index);
-            return;
-        }
-        if (selectedFolder === 'uncategorized') {
+        if (organizationKind !== 'tag' || selectedFolder === 'uncategorized') {
             onDeleteItem(index);
             return;
         }

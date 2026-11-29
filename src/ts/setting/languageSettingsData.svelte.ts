@@ -1,19 +1,9 @@
-/**
- * Language Settings Data
- *
- * Data-driven definition for LanguageSettings page.
- */
-
 import type { SettingItem } from './types';
-import { changeLanguage, language } from 'src/lang';
-import { languageEnglish } from 'src/lang/en';
+import { changeLanguage } from 'src/lang';
 import { sleep } from '../util';
-import { alertNormal, alertSelect } from '../alert.svelte';
-import { downloadFile } from '../globalApi.svelte';
 import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types';
 
 export const languageSettingsItems: SettingItem[] = [
-    // UI Language
     {
         id: 'lang.uiLanguage',
         type: 'select',
@@ -28,44 +18,9 @@ export const languageSettingsItems: SettingItem[] = [
                 { value: 'cn', label: '中文' },
                 { value: 'zh-Hant', label: '中文(繁體)' },
                 { value: 'vi', label: 'Tiếng Việt' },
-                { value: 'translang', label: '[Translate in your own language]' },
             ],
         },
-        onChange: async (val, ctx) => {
-            if (val === 'translang') {
-                const j = await alertSelect([
-                    'Continue Translating Existing Language',
-                    'Make a new language',
-                ]);
-
-                if (parseInt(j) < 0) {
-                    ctx.db.language = 'en';
-                } else if (parseInt(j) === 0) {
-                    const langs = ['de', 'ko', 'cn', 'vi', 'zh-Hant'];
-                    const lang = parseInt(await alertSelect(langs));
-                    if (lang >= 0) {
-                        changeLanguage(langs[lang]);
-                        downloadFile(
-                            'lang.json',
-                            new TextEncoder().encode(JSON.stringify(language, null, 4)),
-                        );
-                        alertNormal(
-                            'Downloaded JSON, translate it, and send it to the dev by discord DM and email. I will add it to the next version.',
-                        );
-                    }
-                } else {
-                    downloadFile(
-                        'lang.json',
-                        new TextEncoder().encode(JSON.stringify(languageEnglish, null, 4)),
-                    );
-                    alertNormal(
-                        'Downloaded JSON, translate it, and send it to the dev by discord DM and email. I will add it to the next version.',
-                    );
-                }
-
-                ctx.db.language = 'en';
-            }
-
+        onChange: async (_val, ctx) => {
             await sleep(10);
             changeLanguage(ctx.db.language);
         },
@@ -106,8 +61,6 @@ export const languageSettingsItems: SettingItem[] = [
         keywords: ['translation', 'loading', 'indicator'],
     },
 
-    // Translator Configuration
-
     {
         id: 'lang.translatorType',
         type: 'select',
@@ -120,7 +73,6 @@ export const languageSettingsItems: SettingItem[] = [
         },
     },
 
-    // Translator Specific Configurations
     {
         id: 'lang.llmPresets',
         type: 'custom',
@@ -150,7 +102,6 @@ export const languageSettingsItems: SettingItem[] = [
         },
     },
 
-    // General Translation Options
     {
         id: 'lang.autoTranslate',
         type: 'check',
