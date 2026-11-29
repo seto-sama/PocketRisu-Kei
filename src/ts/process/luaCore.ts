@@ -109,6 +109,45 @@ function normalizeRole(role: unknown): 'user' | 'char' {
     return role === 'user' ? 'user' : 'char'
 }
 
+function luaMessageView(message: LuaCoreMessage) {
+    return {
+        role: message.role,
+        data: message.data,
+        time: message.time ?? 0,
+        chatId: message.chatId,
+    }
+}
+
+type LuaFullChatEntry = { role?: unknown, data?: unknown, time?: unknown, chatId?: unknown }
+
+// Older scripts rebuild the tables without chatId, so an id-less list keeps matching by position.
+function rebuildLuaFullChat(previous: LuaCoreMessage[], entries: unknown[]): LuaCoreMessage[] {
+    const isEntry = (entry: unknown): entry is LuaFullChatEntry => !!entry && typeof entry === 'object'
+    const matchById = entries.some(entry => isEntry(entry) && typeof entry.chatId === 'string' && entry.chatId !== '')
+    const unclaimed = new Map<string, LuaCoreMessage>()
+    if (matchById) {
+        for (const message of previous) {
+            if (message.chatId && !unclaimed.has(message.chatId)) unclaimed.set(message.chatId, message)
+        }
+    }
+    return entries.map((raw, index) => {
+        const entry: LuaFullChatEntry = isEntry(raw) ? raw : {}
+        let base = previous[index]
+        if (matchById) {
+            const id = typeof entry.chatId === 'string' ? entry.chatId : ''
+            base = unclaimed.get(id)
+            unclaimed.delete(id)
+        }
+        const next: LuaCoreMessage = ensureMessageId({
+            ...base,
+            role: normalizeRole(entry.role),
+            time: typeof entry.time === 'number' ? entry.time : base?.time,
+        })
+        setMessageContent(next, String(entry.data ?? ''))
+        return next
+    })
+}
+
 /**
  * Registers APIs whose behavior is independent of browser/server facilities.
  * The adapter is looked up for every call so cached Lua engines never retain a
@@ -132,11 +171,7 @@ export function registerLuaCoreApis(
     })
     declare('getChatMain', (_accessKey, index) => {
         const message = getAdapter().getChat().message.at(Number(index))
-        return JSON.stringify(message ? {
-            role: message.role,
-            data: message.data,
-            time: message.time ?? 0,
-        } : null)
+        return JSON.stringify(message ? luaMessageView(message) : null)
     })
     declare('setChat', (accessKey, index, value) => {
         const adapter = getAdapter()
@@ -181,27 +216,14 @@ export function registerLuaCoreApis(
         }
     })
     declare('getChatLength', () => getAdapter().getChat().message.length)
-    declare('getFullChatMain', () => JSON.stringify(getAdapter().getChat().message.map(message => ({
-        role: message.role,
-        data: message.data,
-        time: message.time ?? 0,
-    }))))
+    declare('getFullChatMain', () => JSON.stringify(getAdapter().getChat().message.map(luaMessageView)))
     declare('setFullChatMain', (accessKey, value) => {
         const adapter = getAdapter()
         if (!adapter.canMutate(String(accessKey))) return
         const parsed = JSON.parse(String(value))
         if (!Array.isArray(parsed)) return
-        const previousMessages = adapter.getChat().message
-        const remaining = parsed.map((message, index) => {
-            const next = ensureMessageId({
-                ...previousMessages[index],
-                role: normalizeRole(message?.role),
-                time: message?.time,
-            })
-            setMessageContent(next, String(message?.data ?? ''))
-            return next
-        })
-        adapter.getChat().message = remaining
+        const chat = adapter.getChat()
+        chat.message = rebuildLuaFullChat(chat.message, parsed)
     })
     declare('cbs', value => getAdapter().render(String(value ?? '')))
 

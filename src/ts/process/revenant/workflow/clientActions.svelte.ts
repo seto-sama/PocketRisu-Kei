@@ -2,7 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { createEntityId } from 'src/ts/id';
 import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert.svelte'
-import { fetchNative, readImage } from '../../../globalApi.svelte'
+import { fetchNative } from '../../../globalApi.svelte'
 import { parseChatML } from '../../../parser/chatML'
 import type { ModelPreset } from '../../../preset/types'
 import { getDatabase, type Chat, type character } from '../../../storage/database.svelte'
@@ -11,10 +11,11 @@ import { presentSaveConflict } from '../../../gui/saveConflictPresentation'
 import type { MergeConflict } from '../../../storage/patchRebase'
 import { language } from '../../../../lang'
 import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.svelte'
-import { asBuffer, getUserIcon } from '../../../util'
+import { getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
 import { runPluginEditHandlers } from '../../scripts'
-import { getInlayAsset, writeInlayImage } from '../../files/inlays'
+import { getInlayAsset } from '../../files/inlays'
+import { assetToInlay } from '../../files/assetInlay'
 import { requestModelPresetData } from '../../request/request'
 import { collectStreamingText } from '../../request/shared'
 import { extractLuaLlmInlays, LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
@@ -159,26 +160,6 @@ async function executeProviderAction(
     }
     if (response.type === 'multiline') return { success: false, result: response.result }
     return { success: true, result: response.result }
-}
-
-async function imageToInlay(dataUrl: string, name?: string): Promise<string> {
-    const image = new Image()
-    image.src = dataUrl
-    const id = await writeInlayImage(image, name ? { name } : {})
-    return id ? `{{inlayed::${id}}}` : ''
-}
-
-async function assetToInlay(assetId: string | undefined): Promise<string> {
-    if (!assetId) return ''
-    const data = await readImage(assetId)
-    const extension = assetId.split('.').at(-1) || 'png'
-    const url = URL.createObjectURL(new Blob([asBuffer(data)], { type: `image/${extension}` }))
-    try {
-        return await imageToInlay(url, assetId)
-    }
-    finally {
-        URL.revokeObjectURL(url)
-    }
 }
 
 async function executeClientAction(

@@ -1,5 +1,4 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { asBuffer } from 'src/ts/util';
 import { getChatVarOf, getGlobalChatVar, setChatVarOf } from "../parser/chatVar.svelte";
 import type { simpleCharacterArgument } from "../parser/types";
 import { risuChatParser } from "../parser/cbsParser";
@@ -11,16 +10,14 @@ import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyE
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
 import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';
-import { writeInlayImage, getInlayAsset } from "./files/inlays";
+import { getInlayAsset } from "./files/inlays";
+import { assetToInlay } from "./files/assetInlay";
 import type { OpenAIChat, MultiModal } from "./index.svelte";
 import { requestChatData, type StreamResponseChunk } from "./request/request";
 import { createEntityId } from 'src/ts/id';
 import { getModuleLorebooks, getModuleTriggers } from "./modules";
 import { tokenize } from "../tokenizer";
-import {
-    fetchNative,
-    readImage,
-} from "../globalApi.svelte";
+import { fetchNative } from "../globalApi.svelte";
 import {
     consumeRecoverableAuxiliaryGeneration,
     findRecoverableAuxiliaryGeneration,
@@ -342,60 +339,22 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('getCharacterImageMain', async (id:string) => {
+            // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
+            const assetImageInlay = async (asset: string | undefined, api: string) => {
                 try {
-                    const character = ScriptingEngineState.character
-                    
-                    if (character?.type !== 'character' || !character.image) {
-                        return ''
-                    }
-                    
-                    const img = await readImage(character.image)
-                    const imgObj = new Image()
-                    const extention = character.image.split('.').at(-1)
-
-                    imgObj.src = URL.createObjectURL(new Blob([asBuffer(img)], {type: `image/${extention}`}))
-
-                    const imgid = await writeInlayImage(imgObj, { name: character.image, ext: extention, id: character.image})
-
-                    if (imgid) {
-                        return `{{inlayed::${imgid}}}`
-                    }
-                    console.warn('Failed to create character image inlay')
-                    return ''
+                    const inlay = await assetToInlay(asset, asset)
+                    if (asset && !inlay) console.warn(`Failed to create an image inlay in ${api}`)
+                    return inlay
                 } catch (error) {
-                    console.error('Error in getCharacterImageMain:', error)
+                    console.error(`Error in ${api}:`, error)
                     return ''
                 }
+            }
+            addEffect('getCharacterImageMain', async () => {
+                const character = ScriptingEngineState.character
+                return assetImageInlay(character?.type === 'character' ? character.image : undefined, 'getCharacterImageMain')
             })
-
-            addEffect('getPersonaImageMain', async (id:string) => {
-                try {
-                    const icon = getUserIcon()
-
-                    if(!icon) {
-                        return ''
-                    }
-
-                    const img = await readImage(icon)
-                    const imgObj = new Image()
-                    const extention = icon.split('.').at(-1)
-
-                    imgObj.src = URL.createObjectURL(new Blob([asBuffer(img)], {type: `image/${extention}`}))
-
-                    const imgid = await writeInlayImage(imgObj, { name: icon, ext: extention, id: icon})
-
-                    if (imgid) {
-                        return `{{inlayed::${imgid}}}`
-                    }
-                    
-                    console.warn('Failed to create character image inlay')
-                    return ''
-                } catch (error) {
-                    console.error('Error in getCharacterImageMain:', error)
-                    return ''
-                }
-            })
+            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon(), 'getPersonaImageMain'))
 
             addEffect('hash', async (id:string, value:string) => {
                 return await sha256Hex(new TextEncoder().encode(value))
@@ -773,7 +732,7 @@ export async function runScripted(code:string, arg:{
 }
 
 const recoveringRevenantLuaChats = new Map<string, Promise<number>>()
-let revenantLuaRecoveryCheckedAt = 0
+const revenantLuaRecoveryCheckedAt = new Map<string, number>()
 
 export async function recoverRevenantLuaJobsForChat(
     char: character,
@@ -783,8 +742,8 @@ export async function recoverRevenantLuaJobsForChat(
     const recoveryKey = `${char.chaId}/${chat.id}`
     const existing = recoveringRevenantLuaChats.get(recoveryKey)
     if (existing) return existing
-    if (Date.now() - revenantLuaRecoveryCheckedAt < 1000) return 0
-    revenantLuaRecoveryCheckedAt = Date.now()
+    if (Date.now() - (revenantLuaRecoveryCheckedAt.get(recoveryKey) ?? 0) < 1000) return 0
+    revenantLuaRecoveryCheckedAt.set(recoveryKey, Date.now())
 
     const recovery = (async () => {
         const jobs = await resolveRecoverableAuxiliaryGenerations({

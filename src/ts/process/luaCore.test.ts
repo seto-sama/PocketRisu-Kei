@@ -82,6 +82,80 @@ describe('Lua core', () => {
         expect(() => assertChatIdentity({ ...harness.chat, id: 'room' }, 'room')).not.toThrow()
     })
 
+    describe('setFullChat with message ids', () => {
+        const stored = () => [
+            { role: 'user' as const, data: 'question', chatId: 'user-1', time: 1, name: 'alice' },
+            {
+                role: 'char' as const, data: 'selected', chatId: 'char-1', time: 2,
+                swipes: ['previous', 'selected'], swipeId: 1,
+                swipeMetadata: [{ chatId: 'response-1' }, { chatId: 'response-2' }],
+                generationInfo: { model: 'model-a' },
+            },
+            { role: 'char' as const, data: 'follow-up', chatId: 'char-2', time: 3, generationInfo: { model: 'model-b' } },
+        ]
+        const roundTrip = (edit: (chat: any[]) => any[]) => {
+            const harness = apiHarness()
+            harness.chat.message = stored()
+            const chat = JSON.parse(harness.functions.getFullChatMain())
+            harness.functions.setFullChatMain('allowed', JSON.stringify(edit(chat)))
+            return harness.chat.message
+        }
+
+        it('exposes message ids and keeps every field on an identity round-trip', () => {
+            const harness = apiHarness()
+            harness.chat.message = stored()
+            expect(JSON.parse(harness.functions.getChatMain('allowed', 1)).chatId).toBe('char-1')
+            expect(roundTrip(chat => chat)).toEqual(stored())
+        })
+
+        it('moves metadata with reordered messages', () => {
+            const messages = roundTrip(chat => [chat[2], chat[0], chat[1]])
+            expect(messages.map(message => message.chatId)).toEqual(['char-2', 'user-1', 'char-1'])
+            expect(messages[0]).toMatchObject({ data: 'follow-up', generationInfo: { model: 'model-b' } })
+            expect(messages[2]).toMatchObject({ data: 'selected', swipes: ['previous', 'selected'], swipeId: 1 })
+        })
+
+        it('does not shift metadata onto the next message when the first is deleted', () => {
+            const messages = roundTrip(chat => chat.slice(1))
+            expect(messages).toEqual(stored().slice(1))
+        })
+
+        it('creates new messages for inserted entries without taking a neighbour identity', () => {
+            const messages = roundTrip(chat => [{ role: 'char', data: 'prepended' }, ...chat])
+            expect(messages.slice(1)).toEqual(stored())
+            expect(messages[0]).toMatchObject({ role: 'char', data: 'prepended' })
+            expect(messages[0].chatId).toBeTruthy()
+            expect(stored().map(message => message.chatId)).not.toContain(messages[0].chatId)
+            expect(messages[0]).not.toHaveProperty('generationInfo')
+        })
+
+        it('gives a repeated or unknown id a fresh message instead of aliasing', () => {
+            const messages = roundTrip(chat => [
+                chat[1],
+                { ...chat[1], data: 'copy' },
+                { role: 'user', data: 'forged', chatId: 'not-in-chat' },
+            ])
+            expect(messages[0]).toEqual(stored()[1])
+            expect(messages[1]).not.toBe(messages[0])
+            expect(messages[1]).toMatchObject({ role: 'char', data: 'copy' })
+            expect(messages[1]).not.toHaveProperty('generationInfo')
+            expect(new Set(messages.map(message => message.chatId)).size).toBe(3)
+            expect(messages[2].chatId).not.toBe('not-in-chat')
+        })
+
+        it('only changes role, content and time of a matched message, keeping its selected swipe in sync', () => {
+            const messages = roundTrip(chat => {
+                chat[1].data = 'rewritten'
+                chat[1].role = 'user'
+                return chat
+            })
+            expect(messages[1]).toMatchObject({
+                role: 'user', data: 'rewritten', chatId: 'char-1', time: 2,
+                swipes: ['previous', 'rewritten'], swipeId: 1, generationInfo: { model: 'model-a' },
+            })
+        })
+    })
+
     it('replaces the whole chat without inferring a swipe deletion from its shorter length', () => {
         const harness = apiHarness()
         harness.chat.message = [
