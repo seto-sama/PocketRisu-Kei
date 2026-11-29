@@ -542,6 +542,8 @@ export const languageKorean = {
     inlayAudioAsset: "오디오 에셋",
     inlayVideoAsset: "비디오 에셋",
     inlayInfo: "정보",
+    inlayPreviousImage: "이전 이미지",
+    inlayNextImage: "다음 이미지",
     inlayManualMapping: "수동 맵핑",
     inlayActions: "작업",
     inlayLoadingOriginal: "원본 이미지 불러오는 중...",

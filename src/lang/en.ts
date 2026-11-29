@@ -498,6 +498,8 @@ export const languageEnglish = {
         inlayAudioAsset: "Audio Asset",
         inlayVideoAsset: "Video Asset",
         inlayInfo: "Info",
+        inlayPreviousImage: "Previous image",
+        inlayNextImage: "Next image",
         inlayManualMapping: "Manual Mapping",
         inlayActions: "Actions",
         inlayLoadingOriginal: "Loading original image...",

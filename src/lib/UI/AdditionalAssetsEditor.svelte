@@ -274,7 +274,6 @@
                                 />
                             </button>
                         {:else if ['mp4', 'webm'].includes(extension)}
-                            <!-- svelte-ignore a11y_media_has_caption -->
                             <video class="w-full h-full object-cover" preload="none"><source src={assetFilePaths[asset[1]]} /></video>
                         {:else if extension === 'mp3'}
                             <FileMusicIcon size={22} />
@@ -342,9 +341,6 @@
     canGoPrev={previewPosition >= 0 && previewIndexes.length > 1}
     canGoNext={previewPosition >= 0 && previewIndexes.length > 1}
     loading={!previewPath}
-    loadingLabel={language.inlayGallery.inlayLoadingOriginal}
-    metadataLabel={language.inlayGallery.inlayInfo}
-    closeLabel={language.goback}
     onOpenChange={(open) => { if (!open) previewIndex = -1 }}
     onPrev={() => goToPreviewNeighbor(-1)}
     onNext={() => goToPreviewNeighbor(1)}
@@ -357,7 +353,6 @@
                 onCopy={() => copyRawReference(previewAsset[0])}
                 onDownload={downloadPreview}
                 onDelete={() => deleteAsset(previewIndex, true)}
-                deleteLabel={language.remove}
             />
         {/if}
     {/snippet}

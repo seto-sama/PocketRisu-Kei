@@ -80,9 +80,7 @@
                 if(!composing && e.key === 'Escape' && dirty){
                     e.preventDefault()
                     revertDraft()
-                    return
                 }
-                handlePopupEditorHotkey(e)
             }}
             oncompositionstart={() => composing = true}
             oncompositionend={(e) => {
@@ -93,7 +91,7 @@
                 scheduleCommit()
             }}
             {@attach onLongPress && longpress(onLongPress)}
-            {@attach !readonly && onPopupEditorRequest(openPopupEditor)}
+            {@attach onPopupEditorRequest(openPopupEditor)}
 ></textarea>
     </div>
     {#if showActionBar}
@@ -129,7 +127,6 @@
     import IconButtonGroup from './IconButtonGroup.svelte'
     import ImageTagSuggestions from './ImageTagSuggestions.svelte'
     import { listImageTagBundles } from 'src/ts/imageGeneration/tagBundles'
-    import { hotkeyMatches } from 'src/ts/defaulthotkeys'
     import { longpress } from 'src/ts/gui/longtouch'
     import { onPopupEditorRequest } from 'src/ts/gui/editableField'
     import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence'
@@ -307,15 +304,6 @@
                 return true
             }
         })
-    }
-
-    const handlePopupEditorHotkey = (event: KeyboardEvent) => {
-        if (readonly) return
-        const hotkey = DBState.db.hotkeys?.find((entry) => entry.action === 'popupEditor')
-        if (!hotkeyMatches(hotkey, event)) return
-        event.preventDefault()
-        event.stopPropagation()
-        openPopupEditor()
     }
 
     const copyValue = async () => {

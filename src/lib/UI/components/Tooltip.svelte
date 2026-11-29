@@ -17,6 +17,7 @@
         side?: 'top' | 'right' | 'bottom' | 'left'
         arrow?: boolean
         disabled?: boolean
+        overflowOnly?: boolean
         clickToOpen?: boolean
         longPressToOpen?: boolean
         variant?: 'solid' | 'glass'
@@ -33,6 +34,7 @@
         side,
         arrow,
         disabled = false,
+        overflowOnly = false,
         clickToOpen = false,
         longPressToOpen = true,
         variant = 'solid',
@@ -50,11 +52,16 @@
         open = false
     }
 
+    function canOpen() {
+        return !overflowOnly || !!triggerNode && triggerNode.scrollWidth > triggerNode.clientWidth
+    }
+
     function setOpen(value: boolean) {
-        if (!pinned) open = value
+        if (!pinned) open = value && canOpen()
     }
 
     function pinOpen() {
+        if (!canOpen()) return
         pinned = true
         open = true
     }

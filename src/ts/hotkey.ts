@@ -173,8 +173,7 @@ export function initHotkey() {
                     handled = copySelectionToSystemClipboard()
                     break
                 case 'popupEditor':
-                    // The shared textarea owns this action so it can bind the edited
-                    // value back to the field that opened the popup.
+                    handled = requestPopupEditor(editableFieldFor(event.target))
                     break
             }
 

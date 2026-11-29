@@ -23,6 +23,7 @@ vi.mock('./stores.svelte', () => {
         uiState: { botMakerMode: false, safeMode: false, sidebarDevTool: false, sideBarOpen: true, settingsOpen: false },
         overlayState: { hypaV3PresetListOpen: false, modelPresetListOpen: false, personaListOpen: false, presetListOpen: false, themePresetListOpen: false, realmOpen: false, personaSelectCallback: null },
         QuickSettings: { open: false, index: 0 },
+        popUpEditorStore: { open: false },
         selIdState,
         selectCharacter: (id: number) => { selIdState.selId = id },
     }
@@ -36,6 +37,7 @@ vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }
 import { hotkeyMatches, isSupportedHotkey, type Hotkey } from './defaulthotkeys'
 import { findMostVisibleMessageAction, getSidebarCharacterOrder, initHotkey } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
+import { onPopupEditorRequest } from './gui/editableField'
 import { canUndo, undoLastAction } from './undo'
 import { doingAlert } from './alert.svelte'
 import { getDatabase } from './storage/database.svelte'
@@ -133,6 +135,18 @@ describe('application hotkeys', () => {
         QuickSettings.open = false
         QuickSettings.index = 1
     }
+
+    it('opens the popup editor for the focused field', () => {
+        configureHotkey({ key: 'k', ctrl: true, action: 'popupEditor' })
+        const input = document.createElement('textarea')
+        document.body.append(input)
+        input.focus()
+        const open = vi.fn()
+        onPopupEditorRequest(open)(input)
+
+        press('k', { ctrlKey: true }, input)
+        expect(open).toHaveBeenCalledOnce()
+    })
 
     it('dispatches Undo using its configured shortcut and respects disabling it', () => {
         const hotkey = { key: 'k', meta: true, action: 'undo', disabled: false }

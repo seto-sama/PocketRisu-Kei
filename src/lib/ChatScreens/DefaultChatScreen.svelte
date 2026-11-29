@@ -5,7 +5,7 @@
     import { setMessageContent } from 'src/ts/storage/messageContent';
     import { removeActiveSwipe } from 'src/ts/storage/messageSwipes';
 
-    import { ChevronUpIcon, ChevronDownIcon, ChevronsUpIcon, ChevronsDownIcon, DatabaseIcon, ImagePlusIcon, LanguagesIcon, MenuIcon, MicOffIcon, PackageIcon, RefreshCcwIcon, SendIcon, XIcon, BrainIcon, ArrowDownIcon, Maximize2Icon, WandSparklesIcon, CompassIcon, ClipboardListIcon } from "@lucide/svelte";
+    import { ChevronUpIcon, ChevronDownIcon, ChevronsUpIcon, ChevronsDownIcon, DatabaseIcon, ImagePlusIcon, LanguagesIcon, MenuIcon, MicOffIcon, PackageIcon, RefreshCcwIcon, SendIcon, XIcon, BrainIcon, ArrowDownIcon, WandSparklesIcon, CompassIcon, ClipboardListIcon } from "@lucide/svelte";
     import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte';
     import { onPopupEditorRequest } from 'src/ts/gui/editableField';
     import * as DropdownMenu from '../UI/components/dropdown-menu';
@@ -107,7 +107,7 @@ import { isMobile } from 'src/ts/platform'
             case 'enter': return !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
             case 'ctrl-enter': return (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
             case 'shift-enter': return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
-            default: return false; // 'button'
+            default: return false;
         }
     }
 
@@ -620,7 +620,6 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    /** Await hydration of active chat. Returns full Chat or null on failure. */
     async function ensureActiveChatReady(
         selectedChar = selIdState.selId,
         roomId?: string,
@@ -1586,9 +1585,6 @@ import { isMobile } from 'src/ts/platform'
                                         <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
                                     </DropdownMenu.Item>
                                 {/if}
-                                <DropdownMenu.Item onSelect={openMessageInputPopupEditor}>
-                                    <Maximize2Icon /><span>{language.chatInputPopupEditor}</span>
-                                </DropdownMenu.Item>
                                 {#if DBState.db.sideMenuRerollButton}
                                     <DropdownMenu.Item onSelect={() => { reroll() }}>
                                         <RefreshCcwIcon /><span>{language.reroll}</span>
@@ -1947,8 +1943,6 @@ import { isMobile } from 'src/ts/platform'
     total={inlayViewerEntries.length}
     canGoPrev={inlayViewerIndex > 0}
     canGoNext={inlayViewerIndex >= 0 && inlayViewerIndex < inlayViewerEntries.length - 1}
-    metadataLabel={language.inlayGallery.inlayInfo}
-    closeLabel={language.goback}
     onOpenChange={(open) => { if (!open) closeInlayViewer() }}
     onPrev={() => moveInlayViewer(-1)}
     onNext={() => moveInlayViewer(1)}
@@ -2036,7 +2030,7 @@ import { isMobile } from 'src/ts/platform'
     }
     /* Place gemini-cache-keeper's injected timer beside the send button. */
     :global(.plugin-compat-items-stretch #gck-cache-timer) {
-        position: relative !important;  /* Anchor the timer's popup. */
+        position: relative !important;
         inset: auto !important;
         transform: none !important;
         margin-left: auto;
