@@ -147,6 +147,14 @@ export function getChatServerState(characterId: string, chatId: string) {
     return serverChats.get(chatWorkingCopyKey(characterId, chatId))
 }
 
+/** Recreating a deleted chat must use a creation delta, not its old body baseline. */
+export function forgetDeletedChatState(characterId: string, chatId: string) {
+    const key = chatWorkingCopyKey(characterId, chatId)
+    dirtyChats.delete(key)
+    serverChats.delete(key)
+    serverProjections.delete(key)
+}
+
 export function reconcileChatWorkingCopy(characterId: string, local: Chat, canonical: Chat, etag?: string): Chat {
     const key = chatWorkingCopyKey(characterId, local.id)
     const dirty = dirtyChats.get(key)

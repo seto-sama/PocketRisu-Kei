@@ -113,6 +113,7 @@
         translated: boolean
         retranslate: boolean
         translationRevision: number
+        cacheRevision: number
         renderRevision: string
         renderCacheKey: string
         translationTaskKey: string
@@ -562,6 +563,7 @@
             translated: translatedState,
             retranslate,
             translationRevision,
+            cacheRevision: renderController.getCacheRevision(),
             renderRevision,
             renderCacheKey,
             translationTaskKey,
@@ -577,15 +579,11 @@
         if (
             currentMarkParsingPromise
             && skipNextTranslatedRender === translatedState
+            && currentMarkParsingRequest?.cacheRevision === request.cacheRevision
         ) {
             skipNextTranslatedRender = null
             // Update the active request in place so revisions settled this tick apply to its cached HTML.
-            if (currentMarkParsingRequest) {
-                Object.assign(currentMarkParsingRequest, request)
-            }
-            else {
-                currentMarkParsingRequest = request
-            }
+            Object.assign(currentMarkParsingRequest, request)
             return currentMarkParsingPromise
         }
         skipNextTranslatedRender = null
@@ -598,8 +596,7 @@
             && currentMarkParsingRequest.translated === request.translated
             && currentMarkParsingRequest.retranslate === request.retranslate
             && currentMarkParsingRequest.translationRevision === request.translationRevision
-            && currentMarkParsingRequest.renderRevision === request.renderRevision
-            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
+            && currentMarkParsingRequest.cacheRevision === request.cacheRevision
             && currentMarkParsingRequest.translationTaskKey === request.translationTaskKey
             && currentMarkParsingRequest.streaming === request.streaming
             && isEqual(currentMarkParsingRequest.recoverySnapshot, request.recoverySnapshot)
@@ -607,28 +604,12 @@
             && currentMarkParsingRequest.firstMessage === request.firstMessage
             && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
             && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
+            && (!currentMarkParsingSettled || (
+                currentMarkParsingRequest.renderRevision === request.renderRevision
+                && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
+            ))
         ) {
-            return currentMarkParsingPromise
-        }
-        if (
-            currentMarkParsingPromise
-            && !currentMarkParsingSettled
-            && currentMarkParsingRequest
-            && currentMarkParsingRequest.data === request.data
-            && isEqual(currentMarkParsingRequest.charArg, request.charArg)
-            && currentMarkParsingRequest.chatId === request.chatId
-            && currentMarkParsingRequest.translated === request.translated
-            && currentMarkParsingRequest.retranslate === request.retranslate
-            && currentMarkParsingRequest.translationRevision === request.translationRevision
-            && currentMarkParsingRequest.translationTaskKey === request.translationTaskKey
-            && currentMarkParsingRequest.streaming === request.streaming
-            && isEqual(currentMarkParsingRequest.recoverySnapshot, request.recoverySnapshot)
-            && currentMarkParsingRequest.role === request.role
-            && currentMarkParsingRequest.firstMessage === request.firstMessage
-            && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
-            && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
-        ) {
-            // The in-flight render already uses the selected room's state; restarting it would duplicate work.
+            // Reuse matching work; an in-flight render can also adopt the room's latest revision and cache key.
             currentMarkParsingRequest.renderRevision = request.renderRevision
             currentMarkParsingRequest.renderCacheKey = request.renderCacheKey
             return currentMarkParsingPromise

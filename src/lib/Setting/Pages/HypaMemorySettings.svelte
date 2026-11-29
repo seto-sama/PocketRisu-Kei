@@ -23,6 +23,7 @@
     import { selectSingleImportFile } from "src/ts/util";
     import { normalizeTagIds, removePresetTag, togglePresetTag } from "src/ts/preset/tags";
     import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     let { maxMemoryRatio }: { maxMemoryRatio: Promise<number> } = $props();
 
@@ -123,8 +124,10 @@
         if (!await alertConfirm(`${language.removeConfirm}${target.name}`)) return;
         const result = removePresetItem(DBState.db.hypaV3Presets, DBState.db.hypaV3PresetId, index);
         if (!result.changed) return;
-        DBState.db.hypaV3Presets = result.items;
-        DBState.db.hypaV3PresetId = result.selectedIndex;
+        withPresetUndo(['hypaV3Presets'], () => {
+            DBState.db.hypaV3Presets = result.items;
+            DBState.db.hypaV3PresetId = result.selectedIndex;
+        });
     }
 
     async function exportPreset(index: number) {
@@ -274,6 +277,7 @@
         folders={tags}
         itemFolderIds={DBState.db.hypaV3Presets.map(item => item.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['hypaV3Presets', 'hypaV3PresetTags']}
         itemNames={DBState.db.hypaV3Presets.map(item => item.name)}
         itemDragDataKey="hypaPresetIndex"
         bind:selectedFolder bind:searchQuery bind:visibleItemIndexes bind:emptyMessage

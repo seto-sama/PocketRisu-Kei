@@ -9,6 +9,7 @@
     import { ModelPresetTab, openSettings, SettingsRoute } from "src/ts/routing";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
     import { clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     interface Props {
         value?: string;
@@ -101,8 +102,9 @@
         if (!preset || !(await alertConfirm(`${language.removeConfirm}${preset.name}`))) return;
         const result = removePresetItem(presets, selectedItemIndex, index, 0);
         if (!result.changed) return;
-        DBState.db.modelPresets = result.items;
-        notifySuccess(language.presetDeleted);
+        withPresetUndo(['modelPresets'], () => {
+            DBState.db.modelPresets = result.items;
+        });
     }
 
     function createPreset() {
@@ -118,6 +120,7 @@
         folders={tags}
         itemFolderIds={presets.map(preset => preset.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['modelPresets', 'modelPresetTags']}
         itemNames={presets.map(preset => preset.name)}
         bind:visibleItemIndexes
         bind:selectedFolder

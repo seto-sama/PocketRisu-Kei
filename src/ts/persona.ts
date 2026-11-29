@@ -10,6 +10,7 @@ import { PngChunk } from "./pngChunk"
 import { readAvatarImageOrDefault } from "./avatarImage"
 import { appendPresetItem, movePresetItem, removePresetItem, reorderPresetSubset } from "./preset/collection"
 import { createEntityId } from './id'
+import { withPresetUndo } from './preset/undo'
 
 export async function selectUserImg() {
     const selected = await selectSingleImageFile()
@@ -102,10 +103,11 @@ export async function deleteUserPersona(index: number) {
     const deletingSelected = index === db.selectedPersona
     const result = removePresetItem(db.personas, db.selectedPersona, index)
     if (!result.changed) return
-    db.personas = result.items
     const selectedIndex = deletingSelected ? Math.max(0, index - 1) : result.selectedIndex
-    changeUserPersona(selectedIndex, 'noSave')
-    void requestImmediateSave()
+    withPresetUndo(['personas'], () => {
+        db.personas = result.items
+        changeUserPersona(selectedIndex, 'noSave')
+    })
 }
 
 interface PersonaCard {

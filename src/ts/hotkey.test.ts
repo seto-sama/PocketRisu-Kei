@@ -31,10 +31,14 @@ vi.mock('src/lang', () => ({ language: {} }))
 vi.mock('./gui/colorscheme', () => ({ updateTextThemeAndCSS: vi.fn() }))
 vi.mock('./routing', () => ({ openSettings: vi.fn(), SettingsRoute: {} }))
 vi.mock('./characters', () => ({ changeChar: vi.fn() }))
+vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }))
 
-import { hotkeyMatches, isSupportedHotkey } from './defaulthotkeys'
+import { hotkeyMatches, isSupportedHotkey, type Hotkey } from './defaulthotkeys'
 import { findMostVisibleMessageAction, getSidebarCharacterOrder, initHotkey } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
+import { canUndo, undoLastAction } from './undo'
+import { doingAlert } from './alert.svelte'
+import { getDatabase } from './storage/database.svelte'
 import {
     QuickSettings,
     uiState,
@@ -44,6 +48,8 @@ import {
 afterEach(() => {
     document.body.replaceChildren()
     vi.restoreAllMocks()
+    vi.clearAllMocks()
+    vi.mocked(getDatabase).mockReturnValue({} as ReturnType<typeof getDatabase>)
 })
 
 describe('hotkeyMatches', () => {
@@ -103,15 +109,19 @@ describe('application hotkeys', () => {
         initHotkey()
     })
 
-    function press(key: string, modifiers: KeyboardEventInit = {}) {
+    function press(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document) {
         const event = new KeyboardEvent('keydown', {
             key,
             bubbles: true,
             cancelable: true,
             ...modifiers,
         })
-        document.dispatchEvent(event)
+        target.dispatchEvent(event)
         return event
+    }
+
+    function configureHotkey(hotkey: Hotkey) {
+        vi.mocked(getDatabase).mockReturnValue({ hotkeys: [hotkey] } as ReturnType<typeof getDatabase>)
     }
 
     function resetSidebarState() {
@@ -123,6 +133,44 @@ describe('application hotkeys', () => {
         QuickSettings.open = false
         QuickSettings.index = 1
     }
+
+    it('dispatches Undo using its configured shortcut and respects disabling it', () => {
+        const hotkey = { key: 'k', meta: true, action: 'undo', disabled: false }
+        configureHotkey(hotkey)
+        const toolbar = document.createElement('div')
+        toolbar.setAttribute('aria-modal', 'true')
+        toolbar.addEventListener('keydown', event => event.stopPropagation())
+        const button = document.createElement('button')
+        toolbar.append(button)
+        document.body.append(toolbar)
+        button.focus()
+        expect(press('z', { ctrlKey: true }, button).defaultPrevented).toBe(false)
+        expect(press(hotkey.key, { metaKey: true }, button).defaultPrevented).toBe(true)
+        expect(undoLastAction).toHaveBeenCalledOnce()
+        hotkey.disabled = true
+        expect(press(hotkey.key, { metaKey: true }, button).defaultPrevented).toBe(false)
+        expect(undoLastAction).toHaveBeenCalledOnce()
+    })
+
+    it('leaves native undo to text editors and ignores composition, repeats, and confirmations', () => {
+        const hotkey = { key: 'k', ctrl: true, action: 'undo' }
+        configureHotkey(hotkey)
+        for (const tag of ['textarea', 'input', 'div']) {
+            const field = document.createElement(tag)
+            if (tag === 'div') { field.contentEditable = 'true'; field.tabIndex = 0 }
+            document.body.append(field)
+            field.focus()
+            expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
+            field.remove()
+        }
+        expect(press(hotkey.key, { ctrlKey: true, isComposing: true }).defaultPrevented).toBe(false)
+        expect(press(hotkey.key, { ctrlKey: true, repeat: true }).defaultPrevented).toBe(false)
+        vi.mocked(doingAlert).mockReturnValueOnce(true)
+        expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
+        vi.mocked(canUndo).mockReturnValueOnce(false)
+        expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
+        expect(undoLastAction).not.toHaveBeenCalled()
+    })
 
     it('routes Escape through the shared dialog close action', () => {
         const closeButton = document.createElement('button')

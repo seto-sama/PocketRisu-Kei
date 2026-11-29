@@ -4,7 +4,7 @@
     import type { Attachment } from 'svelte/attachments';
     import { DBState, invalidateChatMessageRender } from 'src/ts/stores.svelte';
     import type { Message } from 'src/ts/storage/database.svelte';
-    import { setMessageContent } from 'src/ts/storage/messageContent';
+    import { editMessageWithUndo } from 'src/ts/chatUndo';
     import { language } from 'src/lang';
     import { iconButtonSizeValues } from '../UI/components/IconButton.svelte';
     import Button from '../UI/components/Button.svelte';
@@ -501,7 +501,9 @@
                 }));
                 return;
             }
-            setMessageContent(message, newData);
+            const character = DBState.db.characters[target.characterIndex];
+            const chat = character.chats[target.chatPage];
+            editMessageWithUndo(character, chat, message, newData);
             invalidateChatMessageRender(target.messageIndex);
         });
     }

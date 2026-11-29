@@ -11,7 +11,8 @@
     import ModuleMenu from "src/lib/Setting/Pages/Module/ModuleMenu.svelte";
     import { exportModuleLegacy, type RisuModule } from "src/ts/process/modules";
     import { exportModule, importModule } from "src/ts/characterCards";
-    import { clearCharacterModuleConnections, setGlobalModuleEnabled } from "src/ts/process/moduleSelection";
+    import { setGlobalModuleEnabled } from "src/ts/process/moduleSelection";
+    import { deleteModuleWithUndo } from "src/ts/settingsUndo";
     import { BotIcon, DownloadIcon, TagsIcon, TrashIcon, GlobeIcon, PlusIcon, UploadIcon, Undo2Icon, UserRoundIcon, WaypointsIcon } from "@lucide/svelte";
     import { alertConfirm, alertError, alertSelect, notifySuccess } from "src/ts/alert.svelte";
     import Input from "../../../UI/components/Input.svelte";
@@ -31,7 +32,7 @@
     import AvatarFallback from "src/lib/UI/AvatarFallback.svelte";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
     import { isEventFromInteractiveChild } from "src/lib/utils";
-    import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, removePresetItem, reorderPresetSubset } from "src/ts/preset/collection";
+    import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, reorderPresetSubset } from "src/ts/preset/collection";
     import { createEntityId } from "src/ts/id";
     let tempModule:RisuModule = $state({
         name: '',
@@ -233,26 +234,7 @@
         const rmodule = DBState.db.modules[index]
         if (!rmodule || !await alertConfirm(`${language.removeConfirm}${rmodule.name}`)) return
 
-        DBState.db.enabledModules = DBState.db.enabledModules.filter((id) => id !== rmodule.id)
-
-        const personaMap = { ...(DBState.db.personaEnabledModules ?? {}) }
-        for (const personaId of Object.keys(personaMap)) {
-            personaMap[personaId] = personaMap[personaId].filter((id) => id !== rmodule.id)
-            if (personaMap[personaId].length === 0) delete personaMap[personaId]
-        }
-        DBState.db.personaEnabledModules = personaMap
-
-        const modelBindings = { ...(DBState.db.moduleModelBindings ?? {}) }
-        delete modelBindings[rmodule.id]
-        DBState.db.moduleModelBindings = modelBindings
-
-        clearCharacterModuleConnections(DBState.db, rmodule.id)
-
-        const result = removePresetItem(DBState.db.modules, -1, index, 0)
-        if (!result.changed) return
-        DBState.db.modules = result.items
-        void requestImmediateSave()
-        notifySuccess(language.moduleDeleted)
+        deleteModuleWithUndo(rmodule.id)
     }
 
     function editModule(rmodule: RisuModule) {
@@ -428,6 +410,7 @@
             folders={personaTags}
             itemFolderIds={DBState.db.personas.map(persona => persona.tagIds)}
             organizationKind="tag"
+            organizationUndoKeys={['personas', 'personaTags']}
             itemNames={DBState.db.personas.map(persona => persona.name ?? '')}
             itemSearchTexts={DBState.db.personas.map(persona => `${persona.name ?? ''}\n${persona.note ?? ''}`)}
             searchPlaceholder={language.personaSearch}

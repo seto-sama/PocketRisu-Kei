@@ -1,7 +1,7 @@
 <script lang="ts">
     import { ArrowLeftRightIcon, SquarePenIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert.svelte'
+    import { alertConfirm, alertError, notifySuccess } from 'src/ts/alert.svelte'
     import {
         createImageStylePreset,
         createImageStyleLorebookFolder,
@@ -33,10 +33,11 @@
         decodeImageGenerationPresetFile,
         duplicateImageGenerationPreset as duplicateStoredImageGenerationPreset,
         moveImageGenerationPreset,
-        removeImageGenerationPreset,
     } from 'src/ts/imageGeneration/presets'
     import { selectSingleImportFile } from 'src/ts/util'
     import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
+    import { withPresetUndo } from 'src/ts/preset/undo'
+    import { deleteImagePreset } from 'src/ts/imageGeneration/presetActions'
     import { onMount } from 'svelte'
 
     interface Props {
@@ -234,13 +235,15 @@
         if (!module?.lorebook?.[preset.lorebookIndex]) return
         const result = removePresetItem(module.lorebook, -1, preset.lorebookIndex, 0)
         if (!result.changed) return
-        module.lorebook = result.items
-        DBState.db.modules = [...DBState.db.modules]
-        const nextBindings = { ...DBState.db.imageStylePresetTagBindings }
-        delete nextBindings[preset.id]
-        DBState.db.imageStylePresetTagBindings = nextBindings
-        DBState.db.imageStylePresetOrder = DBState.db.imageStylePresetOrder.filter(id => id !== preset.id)
-        if (DBState.db.imageStylePresetId === preset.id) DBState.db.imageStylePresetId = ''
+        withPresetUndo(['modules', 'imageStylePresetTagBindings', 'imageStylePresetOrder'], () => {
+            module.lorebook = result.items
+            DBState.db.modules = [...DBState.db.modules]
+            const nextBindings = { ...DBState.db.imageStylePresetTagBindings }
+            delete nextBindings[preset.id]
+            DBState.db.imageStylePresetTagBindings = nextBindings
+            DBState.db.imageStylePresetOrder = DBState.db.imageStylePresetOrder.filter(id => id !== preset.id)
+            if (DBState.db.imageStylePresetId === preset.id) DBState.db.imageStylePresetId = ''
+        })
     }
 
     function addImageGenerationPreset() {
@@ -257,13 +260,7 @@
     }
 
     async function deleteImageGenerationPreset(index: number) {
-        if (imageGenerationPresets.length <= 1) {
-            notifyError(language.errors.onlyOnePreset)
-            return
-        }
-        const preset = imageGenerationPresets[index]
-        if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return
-        removeImageGenerationPreset(DBState.db, index)
+        await deleteImagePreset(index)
     }
 
     async function importImageGenerationPreset() {
@@ -469,6 +466,7 @@
         folders={activeGroups}
         itemFolderIds={itemGroupIds}
         organizationKind={viewMode === 'tag' ? 'tag' : 'folder'}
+        organizationUndoKeys={['imageStylePresetTagBindings', 'imageStylePresetTags']}
         itemNames={presets.map(item => item.name)}
         itemSearchTexts={presets.map(item => `${item.name}\n${item.moduleName}`)}
         itemDragDataKey="imageStylePresetIndex"
@@ -580,6 +578,7 @@
         folders={imageGenerationPresetTags}
         itemFolderIds={imageGenerationPresetFolderIds}
         organizationKind="tag"
+        organizationUndoKeys={['imageGenerationPresets', 'imageGenerationPresetTags']}
         itemNames={imageGenerationPresets.map(preset => preset.name)}
         itemDragDataKey="imageStyleGenerationBindingIndex"
         bind:selectedFolder={bindingSelectedFolder}

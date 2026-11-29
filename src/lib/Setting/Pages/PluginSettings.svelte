@@ -3,7 +3,7 @@
     import { DownloadIcon, PlusIcon, TrashIcon, LinkIcon, PowerIcon, PowerOffIcon, ShieldIcon, SquarePenIcon, UploadIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import SettingPage from "../../UI/components/SettingPage.svelte";
-    import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
+    import { alertConfirm, notifyError, notifySuccess } from "src/ts/alert.svelte";
 
     import { DBState, showPopupEditor } from "src/ts/stores.svelte";
     import { checkPluginUpdate, createBlankPlugin, getBlankPluginSource, importPlugin, isSupportedPlugin, loadPlugins, updatePlugin, type RisuPlugin } from "src/ts/plugins/plugins.svelte";
@@ -20,7 +20,7 @@
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import Tooltip from "../../UI/components/Tooltip.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
-    import { removePluginSidebarMenuItems } from "src/ts/sidebarMenuOrder";
+    import { deletePluginWithUndo } from "src/ts/settingsUndo";
     import {
         pluginDisabledForMemorySession,
         pluginMemorySessionStore,
@@ -305,15 +305,11 @@
                             (plugin.displayName ?? plugin.name),
                     );
                     if (v) {
-                        removePluginSidebarMenuItems(DBState.db, plugin.name)
-                        if (DBState.db.currentPluginProvider === plugin.name) {
-                            DBState.db.currentPluginProvider = "";
+                        try {
+                            await deletePluginWithUndo(plugin.name)
+                        } catch (error) {
+                            notifyError(error)
                         }
-                        let plugins = DBState.db.plugins ?? [];
-                        plugins.splice(index, 1);
-                        DBState.db.plugins = plugins;
-                        loadPlugins()
-                        void requestImmediateSave()
                     }
                 }}
             >

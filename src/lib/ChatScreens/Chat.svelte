@@ -85,7 +85,7 @@
 <script lang="ts">
     import { ArrowLeftIcon, ArrowLeftRightIcon, ArrowRightIcon, BookmarkIcon, BotIcon, CopyIcon, ImagePlusIcon, MessageSquareOffIcon, MessageSquarePlusIcon, LanguagesIcon, LinkIcon, SquarePenIcon, RefreshCcwIcon, SplitIcon, TrashIcon, Volume2Icon, ScissorsIcon, EyeOffIcon } from "@lucide/svelte"
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
-    import { setMessageContent } from 'src/ts/storage/messageContent';
+    import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo';
 
     import { changeChatTo, foldChatToMessage, getFileSrc, createPersistedChatCopy, requestImmediateSave } from "src/ts/globalApi.svelte"
     import { DEFAULT_TEXT_SCREEN_COLOR } from "src/ts/gui/textOutline"
@@ -347,7 +347,10 @@
 
     async function rm(){
         if (generationOwned) return
-        const messages = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message
+        const character = DBState.db.characters[selIdState.selId]
+        const chat = character.chats[getChatPage(character)]
+        const messages = chat.message
+        const targetMessage = messages[idx]
         const cascadeCount = messages.length - idx
 
         const actions: (AlertAction & { id: 'swipe' | 'message' | 'cascade' })[] = []
@@ -377,25 +380,26 @@
         if(DBState.db.confirmMessageDelete && !(await alertConfirm(language.removeConfirm + selectedAction.label))){
             return
         }
+        const currentCharacter = DBState.db.characters[selIdState.selId]
+        const currentChat = currentCharacter?.chats[getChatPage(currentCharacter)]
+        if (generationOwned || currentCharacter?.chaId !== character.chaId || currentChat?.id !== chat.id
+            || currentChat.message[idx] !== targetMessage) return
         const action = selectedAction.id
         if(action === 'swipe'){
             // Reuse swipe navigation so auto translation checks the replacement response.
             changeSwipe(onDeleteSwipe)
             return
         }
-        let msg = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message
-        const removesTail = action === 'cascade' || idx === msg.length - 1
+        const removesTail = action === 'cascade' || idx === currentChat.message.length - 1
         // This component unmounts with its message, so take the controller first.
         const scrollController = removesTail ? getScrollController() : null
-        if(action === 'cascade'){
-            msg = msg.slice(0, idx)
-            notifySuccess(language.messagesRemoved.replace('{}', cascadeCount.toString()))
+        try {
+            deleteMessages(currentCharacter, currentChat, idx,
+                action === 'cascade' ? currentChat.message.length - idx : 1)
+        } catch (error) {
+            notifyError(error)
+            return
         }
-        else{
-            msg.splice(idx, 1)
-            notifySuccess(language.messageRemoved)
-        }
-        DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message = msg
         if(scrollController){
             // The reader scrolled up to reach this message, and the load window
             // now mounts older messages above, so history-read would strand
@@ -406,9 +410,11 @@
     }
 
     async function edit(nextMessage:string){
-        const msg = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message[idx]
+        const character = DBState.db.characters[selIdState.selId]
+        const chat = character.chats[getChatPage(character)]
+        const msg = chat.message[idx]
         const canonicalMessage = canonicalizeInlayTokens(nextMessage)
-        setMessageContent(msg, canonicalMessage)
+        editMessageWithUndo(character, chat, msg, canonicalMessage)
     }
 
     async function preserveMessagePosition(update: () => void | Promise<void>) {
@@ -503,10 +509,9 @@
 
     async function handlePartialEditTranslationSave(event: Event) {
         const { key, data } = (event as CustomEvent<{ key: string; data: string }>).detail
-        await setLLMCache(key, data)
+        await setLLMCache(key, data, { undo: true })
         await preserveMessagePosition(() => {
             if (editTranslationMode) editTranslationText = data
-            if (translated) translationRevision += 1
         })
     }
 
@@ -575,11 +580,10 @@
     async function saveTranslationEdit() {
         const key = editTranslationCacheKey
         if (key === null) return
-        await setLLMCache(key, editTranslationText)
+        await setLLMCache(key, editTranslationText, { undo: true })
         await preserveMessagePosition(() => {
             editTranslationMode = false
             editTranslationCacheKey = null
-            translationRevision += 1
         })
     }
 

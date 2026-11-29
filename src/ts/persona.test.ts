@@ -23,6 +23,8 @@ vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => mocks.database,
     setDatabase: vi.fn(),
 }))
+vi.mock('./stores.svelte', () => ({ DBState: { db: mocks.database } }))
+vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 vi.mock('./util', () => ({
     selectSingleImageFile: vi.fn(),
     selectSingleImportFile: vi.fn(),
@@ -46,6 +48,7 @@ vi.mock('src/lang', () => ({
     language: {
         browserDownloadStarted: 'Download started',
         personaExportEmpty: 'Persona is empty',
+        presetDeleted: 'Preset deleted',
     },
 }))
 

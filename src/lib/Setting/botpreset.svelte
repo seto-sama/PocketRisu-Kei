@@ -15,6 +15,7 @@
     import IconButton from "../UI/components/IconButton.svelte";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
     import { appendPresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
     import { createEntityId } from "src/ts/id";
 
     let selectedFolder = $state<string>('all')
@@ -92,9 +93,10 @@
         const targetIndex = DBState.db.botPresets.findIndex(item => item.id === preset.id)
         const result = removePresetItem(DBState.db.botPresets, -1, targetIndex)
         if (!result.changed) return
-        DBState.db.botPresets = result.items
-        if (removingActive) DBState.db.activePromptPresetId = ''
-        notifySuccess(language.presetDeleted)
+        withPresetUndo(['botPresets'], () => {
+            DBState.db.botPresets = result.items
+            if (removingActive) DBState.db.activePromptPresetId = ''
+        })
     }
 
 
@@ -141,6 +143,7 @@
         folders={tags}
         itemFolderIds={DBState.db.botPresets.map(preset => preset.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['botPresets', 'promptPresetTags']}
         itemNames={DBState.db.botPresets.map(preset => preset.name ?? '')}
         bind:selectedFolder
         itemDragDataKey="presetIndex"

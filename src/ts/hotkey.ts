@@ -17,6 +17,7 @@ import { copySelectionToSystemClipboard, openKeiClipboardPicker } from './clipbo
 import { editableFieldFor, requestPopupEditor } from './gui/editableField'
 import { installMultiFingerTap } from './gui/multiFingerTap'
 import { handleTextEntryEscape, isTextEntryElement, requestDialogCloseAction } from './gui/escapeKey'
+import { canUndo, undoLastAction } from './undo'
 
 let hotkeyInitialized = false
 
@@ -24,8 +25,19 @@ export function initHotkey() {
     if (hotkeyInitialized) return
     hotkeyInitialized = true
 
-    // Handle field overlays before blur or parent dismissal during capture.
+    // Capture app Undo even when a toolbar stops bubbling; text fields retain native Undo.
     window.addEventListener('keydown', (event) => {
+        const hotkeys = getDatabase()?.hotkeys ?? defaultHotkeys
+        const undoHotkey = hotkeys.find(hotkey => hotkey.action === 'undo')
+        if (hotkeyMatches(undoHotkey, event)) {
+            if (!event.defaultPrevented && !isTextEntryElement(document.activeElement)
+                && !event.isComposing && !event.repeat && !doingAlert() && canUndo()) {
+                event.preventDefault()
+                event.stopPropagation()
+                void undoLastAction()
+            }
+            return
+        }
         if (event.key !== 'Escape' || event.isComposing) return
         const activeElement = document.activeElement as HTMLElement | null
         if (!isTextEntryElement(activeElement)) return

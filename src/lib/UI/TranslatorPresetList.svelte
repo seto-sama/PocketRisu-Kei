@@ -20,6 +20,7 @@
         removeTranslatorPreset,
     } from 'src/ts/translator/presets'
     import { selectSingleImportFile } from 'src/ts/util'
+    import { withPresetUndo } from 'src/ts/preset/undo'
 
     interface Props {
         value?: string
@@ -81,7 +82,7 @@
         }
         const preset = presets[index]
         if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return
-        removeTranslatorPreset(DBState.db, index)
+        withPresetUndo(['translatorPresets'], () => removeTranslatorPreset(DBState.db, index))
     }
 
     async function exportPreset(index: number) {
@@ -114,6 +115,7 @@
         folders={tags}
         itemFolderIds={presets.map(preset => preset.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['translatorPresets', 'translatorPresetTags']}
         itemNames={presets.map(preset => preset.name)}
         itemDragDataKey="translatorPresetIndex"
         bind:selectedFolder

@@ -17,6 +17,7 @@
     } from "src/ts/translator/presets";
     import { selectSingleImportFile } from "src/ts/util";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     let pickerOpen = $state(false);
     let selectedFolder = $state("all");
@@ -68,7 +69,7 @@
         }
         const preset = DBState.db.translatorPresets[index];
         if (!await alertConfirm(`${language.removeConfirm}${preset.name}`)) return;
-        removeTranslatorPreset(DBState.db, index);
+        withPresetUndo(['translatorPresets'], () => removeTranslatorPreset(DBState.db, index));
     }
 
     async function exportPreset(index: number) {
@@ -117,6 +118,7 @@
         folders={tags}
         itemFolderIds={DBState.db.translatorPresets.map(preset => preset.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['translatorPresets', 'translatorPresetTags']}
         itemNames={DBState.db.translatorPresets.map(preset => preset.name)}
         itemDragDataKey="translatorPresetIndex"
         bind:selectedFolder bind:searchQuery bind:visibleItemIndexes bind:emptyMessage

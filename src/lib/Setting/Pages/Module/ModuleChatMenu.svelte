@@ -142,6 +142,7 @@
     folders={moduleTags}
     itemFolderIds={DBState.db.modules.map((rmodule) => rmodule.tagIds)}
     organizationKind="tag"
+    organizationUndoKeys={['modules', 'moduleTags']}
     itemNames={DBState.db.modules.map((rmodule) => rmodule.name)}
     itemSearchTexts={DBState.db.modules.map((rmodule) => `${rmodule.name}\n${rmodule.description ?? ''}`)}
     searchPlaceholder={language.search}

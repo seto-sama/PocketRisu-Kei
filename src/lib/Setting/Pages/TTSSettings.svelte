@@ -21,6 +21,7 @@
     import PresetPickerLayout from "../../UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "../../UI/PresetPickerActions.svelte";
     import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     let presetPickerOpen = $state(false);
     let visiblePresetIndexes = $state<number[]>([]);
@@ -104,7 +105,7 @@
         if (ttsPresets.length <= 1) return notifyError(language.errors.onlyOnePreset);
         const preset = ttsPresets[index];
         if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return;
-        removeTTSPreset(DBState.db, index);
+        withPresetUndo(['ttsPresets'], () => removeTTSPreset(DBState.db, index));
     }
 
     async function loadFishAudioModels(apiKey: string) {

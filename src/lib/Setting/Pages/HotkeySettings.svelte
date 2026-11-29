@@ -11,6 +11,7 @@
     import Switch from "../../UI/components/Switch.svelte";
     import { hotkeyChatScreenItems } from "src/ts/setting/hotkeySettingsData";
     import { hotkeyActionGroups, isSupportedHotkey, type Hotkey } from "src/ts/defaulthotkeys";
+    import { isApplePlatform } from "src/ts/platform";
 
     function orderedHotkeys(actions: readonly string[]) {
         return actions.flatMap((action) => {
@@ -26,7 +27,7 @@
     let chatInputHotkeys = $derived(orderedHotkeys(hotkeyActionGroups.chatInput));
 
     // Lucide has no Windows logo, so the four-pane grid stands in for the Win key.
-    const metaKey = /Mac|iPhone|iPad/i.test(navigator.userAgent)
+    const metaKey = isApplePlatform
         ? { icon: CommandIcon, label: 'Command' }
         : { icon: Grid2x2Icon, label: 'Win' };
 

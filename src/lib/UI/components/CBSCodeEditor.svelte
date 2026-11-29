@@ -30,7 +30,7 @@
         WholeWordIcon,
         XIcon,
     } from '@lucide/svelte'
-    import { createRawSnippet, mount, onDestroy, onMount, unmount, type Component } from 'svelte'
+    import { mount, onDestroy, onMount, unmount, type Component } from 'svelte'
     import IconButton from './IconButton.svelte'
     import { getCBSCompletionEntries } from 'src/ts/cbs'
     import { layerZIndexes } from 'src/ts/gui/layers'
@@ -204,16 +204,6 @@
         const iconButton = (Icon: Component, label: string, action: () => void, className = '') => {
             const host = document.createElement('span')
             host.className = 'risu-search-button-host'
-            const children = createRawSnippet(() => ({
-                render: () => '<span></span>',
-                setup: (target) => {
-                    const icon = mount(Icon, {
-                        target,
-                        props: { size: 16, strokeWidth: 1.75, 'aria-hidden': true },
-                    })
-                    return () => { void unmount(icon) }
-                },
-            }))
             mountedButtons.push(mount(IconButton, {
                 target: host,
                 props: {
@@ -222,7 +212,8 @@
                     'aria-label': label,
                     onclick: action,
                     className: `risu-search-action ${className}`.trim(),
-                    children,
+                    icon: Icon,
+                    iconProps: { strokeWidth: 1.75 },
                 },
             }))
             return {

@@ -1,3 +1,5 @@
+import { isApplePlatform } from './platform'
+
 export interface Hotkey {
     key: string
     ctrl?: boolean
@@ -13,7 +15,7 @@ export const hotkeyActionGroups = {
     chatInput: ['focusInput'],
     toolbar: ['translate', 'edit', 'remove', 'reroll', 'unreroll'],
     menu: ['home', 'settings', 'quickMenu', 'previewRequest', 'toggleLog'],
-    features: ['popupEditor', 'toggleCSS', 'keiClipboard', 'systemCopy'],
+    features: ['undo', 'popupEditor', 'toggleCSS', 'keiClipboard', 'systemCopy'],
     sidebar: [
         'quickSettings',
         'toggleSidebarView',
@@ -64,6 +66,7 @@ export const defaultHotkeys: Hotkey[] = [
     { key: ' ', action: 'focusInput' },
     { key: 'g', ctrl: true, action: 'scrollToActiveChar' },
     { key: 'x', ctrl: true, action: 'popupEditor' },
+    { key: 'z', ...(isApplePlatform ? { meta: true } : { ctrl: true }), action: 'undo' },
     { key: 'v', ctrl: true, alt: true, action: 'keiClipboard' },
     { key: 'c', ctrl: true, shift: true, action: 'systemCopy' },
 ]

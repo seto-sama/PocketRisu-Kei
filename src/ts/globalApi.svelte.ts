@@ -1,5 +1,6 @@
 export { globalFetch } from './network/globalFetch';
 import { isDebugEnabled } from './debug'
+import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { sleep } from "./util"
@@ -616,6 +617,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         syncApplying = true
         try {
             if (options?.authoritativeChatReset) {
+                clearUndoHistory()
                 discardAllChatWorkingCopies()
                 discardAllChatGenerationProjections()
                 discardPendingChatSaves()
@@ -1861,14 +1863,15 @@ export async function createPersistedChatCopy(
 export async function createPersistedChat(
     character: character,
     chat: Chat,
+    index = 0,
 ): Promise<Chat> {
-    character.chats.unshift(chat)
+    character.chats.splice(index, 0, chat)
     // Enter immediately. The per-chat save queue snapshots later edits only
     // after this creation commit has acknowledged its canonical ETag.
     changeChatTo(chat.id)
 
     markChatWorkingCopyDirty(character.chaId, chat.id)
-    await saveChatToServer(character.chaId, 0, chat.id, chat)
+    await saveChatToServer(character.chaId, index, chat.id, chat)
     await requestImmediateSave({ characterIds: [character.chaId] })
     return chat
 }

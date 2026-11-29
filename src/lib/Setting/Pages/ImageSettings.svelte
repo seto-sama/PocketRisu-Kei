@@ -14,20 +14,14 @@
     import { selectSingleFile, selectSingleImportFile } from "src/ts/util";
     import { getCharImage } from "src/ts/characters";
     import { saveAsset } from "src/ts/globalApi.svelte";
-    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert.svelte";
+    import { alertError, notifyError } from "src/ts/alert.svelte";
     import { ImageIcon, XIcon } from "@lucide/svelte";
     import PresetHeader from "../../UI/components/PresetHeader.svelte";
     import PresetPickerLayout from "src/lib/UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "src/lib/UI/PresetPickerActions.svelte";
     import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
-    import {
-        appendImageGenerationPreset,
-        createImageGenerationPreset,
-        decodeImageGenerationPresetFile,
-        duplicateImageGenerationPreset,
-        moveImageGenerationPreset,
-        removeImageGenerationPreset,
-    } from "src/ts/imageGeneration/presets";
+    import { moveImageGenerationPreset } from "src/ts/imageGeneration/presets";
+    import { addImagePreset, deleteImagePreset, duplicateImagePreset, importImagePreset } from "src/ts/imageGeneration/presetActions";
     import { untrack } from "svelte";
     import NovelAIImageCoreSettings from "src/lib/UI/NovelAIImageCoreSettings.svelte";
     import ImageStylePresetList from "src/lib/UI/ImageStylePresetList.svelte";
@@ -80,42 +74,21 @@
         presetPickerOpen = false;
     }
 
-    function addImagePreset() {
-        const preset = createImageGenerationPreset(
-            language.imageGenerationPresetNew,
-            settings,
-        );
-        appendImageGenerationPreset(DBState.db, preset);
-    }
-
-    function duplicateImagePreset(index: number) {
-        if (duplicateImageGenerationPreset(DBState.db, index, language.copy)) {
-            notifySuccess(language.presetDuplicated);
-        }
-    }
-
-    async function deleteImagePreset(index: number) {
-        const presets = DBState.db.imageGenerationPresets;
-        if (presets.length <= 1) return notifyError(language.errors.onlyOnePreset);
-        const target = presets[index];
-        if (!target || !await alertConfirm(`${language.removeConfirm}${target.name}`)) return;
-        removeImageGenerationPreset(DBState.db, index);
-    }
-
     function moveImagePreset(fromIndex: number, toIndex: number) {
         moveImageGenerationPreset(DBState.db, fromIndex, toIndex);
     }
 
-    async function importImagePreset() {
-        try {
-            const file = await selectSingleImportFile();
-            if (!file?.data) return;
-            const preset = decodeImageGenerationPresetFile(file.data, settings, language.imageGenerationPresetInvalid);
-            appendImageGenerationPreset(DBState.db, preset);
-            notifySuccess(language.successImport);
-        } catch (error) {
-            alertError(`${error}`);
-        }
+    const vibeModelSelections = [
+        ['nai-diffusion-4-full', 'v4full'],
+        ['nai-diffusion-4-curated', 'v4curated'],
+        ['nai-diffusion-4-5-full', 'v4-5full'],
+        ['nai-diffusion-4-5-curated', 'v4-5curated'],
+    ] as const;
+
+    function firstVibeInformationExtracted(vibeData: any, selection: string | undefined): number | undefined {
+        const encodings = selection ? vibeData?.encodings?.[selection] : undefined;
+        const first: any = encodings && Object.values(encodings)[0];
+        return first ? Number(first.params?.information_extracted) : undefined;
     }
 
     async function uploadVibeFile() {
@@ -124,36 +97,25 @@
 
         try {
             const vibeData = JSON.parse(new TextDecoder().decode(file.data));
-            if (vibeData.version !== 1 || vibeData.identifier !== 'novelai-vibe-transfer') {
+            if (
+                vibeData.version !== 1
+                || vibeData.identifier !== 'novelai-vibe-transfer'
+                || !vibeData.encodings || typeof vibeData.encodings !== 'object'
+            ) {
                 alertError(language.imageSettings.invalidVibeFile);
                 return;
             }
 
-            settings.NAIImgConfig.vibe_data = vibeData;
+            const config = settings.NAIImgConfig;
+            config.vibe_data = vibeData;
             if (vibeData.thumbnail) {
-                settings.NAIImgConfig.reference_image_multiple = [];
-
-                if (settings.NAIImgModel.includes('nai-diffusion-4-full')) {
-                    settings.NAIImgConfig.vibe_model_selection = 'v4full';
-                } else if (settings.NAIImgModel.includes('nai-diffusion-4-curated')) {
-                    settings.NAIImgConfig.vibe_model_selection = 'v4curated';
-                } else if (settings.NAIImgModel.includes('nai-diffusion-4-5-full')) {
-                    settings.NAIImgConfig.vibe_model_selection = 'v4-5full';
-                } else if (settings.NAIImgModel.includes('nai-diffusion-4-5-curated')) {
-                    settings.NAIImgConfig.vibe_model_selection = 'v4-5curated';
-                }
-
-                const selectedModel = settings.NAIImgConfig.vibe_model_selection;
-                if (selectedModel && vibeData.encodings[selectedModel]) {
-                    const encodings = vibeData.encodings[selectedModel];
-                    const firstKey = Object.keys(encodings)[0];
-                    if (firstKey) {
-                        settings.NAIImgConfig.InfoExtracted = Number(encodings[firstKey].params.information_extracted);
-                    }
-                }
+                config.reference_image_multiple = [];
+                config.vibe_model_selection = vibeModelSelections
+                    .find(([model]) => settings.NAIImgModel.includes(model))?.[1] ?? config.vibe_model_selection;
+                config.InfoExtracted = firstVibeInformationExtracted(vibeData, config.vibe_model_selection) ?? config.InfoExtracted;
             }
 
-            settings.NAIImgConfig.reference_strength_multiple ??= [0.7];
+            config.reference_strength_multiple ??= [0.7];
         } catch (error) {
             alertError(language.imageSettings.vibeParseError(error));
         }
@@ -254,17 +216,9 @@
 
                 {#if settings.NAIImgConfig.vibe_data}
 
-                    <SettingLayout variant="row" title={language.imageSettings.vibeModel} description={language.help.naiVibeModel}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.NAIImgConfig.vibe_model_selection} onchange={(e) => {
-                        // When vibe model changes, set InfoExtracted to the first value
-                        if (settings.NAIImgConfig.vibe_data?.encodings &&
-                            settings.NAIImgConfig.vibe_model_selection &&
-                            settings.NAIImgConfig.vibe_data.encodings[settings.NAIImgConfig.vibe_model_selection]) {
-                            const encodings = settings.NAIImgConfig.vibe_data.encodings[settings.NAIImgConfig.vibe_model_selection];
-                            const firstKey = Object.keys(encodings)[0];
-                            if (firstKey) {
-                                settings.NAIImgConfig.InfoExtracted = Number(encodings[firstKey].params.information_extracted);
-                            }
-                        }
+                    <SettingLayout variant="row" title={language.imageSettings.vibeModel} description={language.help.naiVibeModel}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.NAIImgConfig.vibe_model_selection} onchange={() => {
+                        const config = settings.NAIImgConfig;
+                        config.InfoExtracted = firstVibeInformationExtracted(config.vibe_data, config.vibe_model_selection) ?? config.InfoExtracted;
                     }}>
                         {#if settings.NAIImgConfig.vibe_data.encodings?.v4full}
                             <SelectOption value="v4full">nai-diffusion-4-full</SelectOption>
@@ -436,6 +390,7 @@
         folders={imagePresetTags}
         itemFolderIds={DBState.db.imageGenerationPresets.map(item => item.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['imageGenerationPresets', 'imageGenerationPresetTags']}
         itemNames={DBState.db.imageGenerationPresets.map(item => item.name)}
         itemDragDataKey="imageGenerationPresetIndex"
         bind:selectedFolder={selectedPresetFolder}
@@ -471,8 +426,8 @@
             />
         {/snippet}
         <PresetPickerActions
-            onCreate={addImagePreset}
-            onImport={importImagePreset}
+            onCreate={() => addImagePreset(settings)}
+            onImport={() => importImagePreset(settings)}
         />
     </PresetPickerLayout>
 {/if}

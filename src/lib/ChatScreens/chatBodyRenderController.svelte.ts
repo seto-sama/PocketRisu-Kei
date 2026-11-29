@@ -111,15 +111,20 @@ export function createChatBodyRenderController(
         })
     )
 
+    function getCacheRevision() {
+        trackLLMTranslationCache()
+        return cacheRefresh
+    }
+
     function beginRender(options: {
         streaming: boolean
         translationPending: boolean
     }) {
-        trackLLMTranslationCache()
-        const invalidated = cacheRefresh !== lastCacheRefresh
+        const revision = getCacheRevision()
+        const invalidated = revision !== lastCacheRefresh
             || lastStreamingDisplay !== options.streaming
             || lastTranslationPending !== options.translationPending
-        lastCacheRefresh = cacheRefresh
+        lastCacheRefresh = revision
         lastStreamingDisplay = options.streaming
         lastTranslationPending = options.translationPending
 
@@ -331,6 +336,7 @@ export function createChatBodyRenderController(
 
     return {
         beginRender,
+        getCacheRevision,
         dispose,
         getActiveTranslationCacheKey,
         isDisposed: () => disposed,

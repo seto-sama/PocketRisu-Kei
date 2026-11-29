@@ -16,6 +16,8 @@
     import InlineRenameAction from "./components/InlineRenameAction.svelte";
     import { InlineEditableNameController } from "./components/InlineEditableNameController.svelte";
     import { isEventFromInteractiveChild } from "src/lib/utils";
+    import type { Database } from "src/ts/storage/database.svelte";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     interface PresetFolder {
         id: string;
@@ -46,6 +48,7 @@
         itemSearchTexts?: string[];
         searchPlaceholder?: string;
         organizationKind?: 'folder' | 'tag';
+        organizationUndoKeys?: (keyof Database)[];
         folderReadOnly?: boolean;
         folderReorderable?: boolean;
         folderEditable?: boolean;
@@ -105,6 +108,7 @@
         itemSearchTexts = itemNames,
         searchPlaceholder = language.presetSearch,
         organizationKind = 'folder',
+        organizationUndoKeys = [],
         folderReadOnly = false,
         folderReorderable = !folderReadOnly,
         folderEditable = !folderReadOnly,
@@ -223,9 +227,16 @@
 
     async function deleteFolder(id: string) {
         if (!await alertConfirm(folderDeleteConfirm)) return;
-        onDeleteFolder(id);
-        onFoldersChange(folders.filter(folder => folder.id !== id));
+        changeOrganization(() => {
+            onDeleteFolder(id);
+            onFoldersChange(folders.filter(folder => folder.id !== id));
+        }, language.presetTagDeleted);
         if (selectedFolder === id) selectedFolder = 'all';
+    }
+
+    function changeOrganization(change: () => void, message: string) {
+        if (organizationUndoKeys.length) withPresetUndo(organizationUndoKeys, change, message);
+        else change();
     }
 
     async function deleteItem(index: number) {
@@ -249,7 +260,7 @@
             [removeLabel, { label: itemDeleteLabel, variant: 'destructive' }],
         );
         if (selected === 0) {
-            onAssignItem(index, selectedFolder === 'all' ? undefined : selectedFolder);
+            changeOrganization(() => onAssignItem(index, selectedFolder === 'all' ? undefined : selectedFolder), language.presetTagsRemoved);
         }
         else if (selected === 1) {
             onDeleteItem(index);

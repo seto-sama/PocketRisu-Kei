@@ -1,17 +1,12 @@
 <script lang="ts">
     import { SquarePenIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import {
-        appendImageGenerationPreset,
         captureNAIImageCoreSettings,
-        createImageGenerationPreset,
-        decodeImageGenerationPresetFile,
-        duplicateImageGenerationPreset,
         moveImageGenerationPreset,
-        removeImageGenerationPreset,
         type NAIImageCoreSettings,
     } from 'src/ts/imageGeneration/presets'
+    import { addImagePreset, deleteImagePreset, duplicateImagePreset, importImagePreset } from 'src/ts/imageGeneration/presetActions'
     import { openSettings, SettingsRoute } from 'src/ts/routing'
     import { DBState, settingsMenu } from 'src/ts/stores.svelte'
     import IconButton from './components/IconButton.svelte'
@@ -23,7 +18,6 @@
     import PresetPickerActions from './PresetPickerActions.svelte'
     import PresetPickerLayout from './PresetPickerLayout.svelte'
     import { removePresetTag, togglePresetTag } from 'src/ts/preset/tags'
-    import { selectSingleImportFile } from 'src/ts/util'
 
     interface Props {
         compact?: boolean
@@ -112,45 +106,18 @@
     })
 
     async function deletePreset(index: number) {
-        if (presets.length <= 1) {
-            notifyError(language.errors.onlyOnePreset)
-            return
-        }
-        const preset = presets[index]
-        if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return
-        if (removeImageGenerationPreset(DBState.db, index) && editingPresetId === preset.id) {
-            editorOpen = false
-        }
+        const removed = await deleteImagePreset(index)
+        if (removed && editingPresetId === removed.id) editorOpen = false
     }
 
+    const baseSettings = () => (selectedPreset ?? presets[0])?.settings
     function addPreset() {
-        const source = selectedPreset ?? presets[0]
-        if (!source) return
-        const preset = createImageGenerationPreset(language.imageGenerationPresetNew, source.settings)
-        appendImageGenerationPreset(DBState.db, preset)
+        const settings = baseSettings()
+        if (settings) addImagePreset(settings)
     }
-
-    function duplicatePreset(index: number) {
-        if (duplicateImageGenerationPreset(DBState.db, index, language.copy)) {
-            notifySuccess(language.presetDuplicated)
-        }
-    }
-
     async function importPreset() {
-        try {
-            const file = await selectSingleImportFile()
-            const source = selectedPreset ?? presets[0]
-            if (!file?.data || !source) return
-            const preset = decodeImageGenerationPresetFile(
-                file.data,
-                source.settings,
-                language.imageGenerationPresetInvalid,
-            )
-            appendImageGenerationPreset(DBState.db, preset)
-            notifySuccess(language.successImport)
-        } catch (error) {
-            alertError(`${error}`)
-        }
+        const settings = baseSettings()
+        if (settings) await importImagePreset(settings)
     }
 </script>
 
@@ -160,6 +127,7 @@
         folders={tags}
         itemFolderIds={presets.map(preset => preset.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['imageGenerationPresets', 'imageGenerationPresetTags']}
         itemNames={presets.map(preset => preset.name)}
         itemDragDataKey="imageGenerationPresetIndex"
         bind:selectedFolder
@@ -181,7 +149,7 @@
             }))
         }}
         onMoveItem={(fromIndex, toIndex) => { moveImageGenerationPreset(DBState.db, fromIndex, toIndex) }}
-        onDuplicateItem={duplicatePreset}
+        onDuplicateItem={duplicateImagePreset}
         onDeleteItem={deletePreset}
         {selectedItemIndex}
         onSelectItem={selectPreset}

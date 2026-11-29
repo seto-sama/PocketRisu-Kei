@@ -41,6 +41,7 @@
     import { v3ProviderModels } from "src/ts/plugins/apiV3/providerModels.svelte";
     import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
     import { clonePresetWithNewId, duplicatePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
     import { onMount } from "svelte";
 
     let editingId = $state<string | null>(null);
@@ -333,8 +334,9 @@
         if (!ok) return;
         const result = removePresetItem(DBState.db.modelPresets, -1, id, 0);
         if (!result.changed) return;
-        DBState.db.modelPresets = result.items;
-        notifySuccess(language.presetDeleted);
+        withPresetUndo(['modelPresets'], () => {
+            DBState.db.modelPresets = result.items;
+        });
     }
 
     function endPresetDrag() {

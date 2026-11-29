@@ -19,6 +19,7 @@
     import { updateGuisize } from "src/ts/gui/guisize";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
     import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     let selectedFolder = $state('all');
 
@@ -68,9 +69,11 @@
         saveCurrentThemePreset();
         const result = removePresetItem(DBState.db.themePresets, DBState.db.themePresetsId, index);
         if (!result.changed) return;
-        DBState.db.themePresets = result.items;
-        changeToThemePreset(result.selectedIndex, false);
-        applyThemeVisuals();
+        withPresetUndo(['themePresets'], () => {
+            DBState.db.themePresets = result.items;
+            changeToThemePreset(result.selectedIndex, false);
+            applyThemeVisuals();
+        });
     }
 
     function duplicatePreset(index: number) {
@@ -92,6 +95,7 @@
     folders={tags}
     itemFolderIds={DBState.db.themePresets.map(preset => preset.tagIds)}
     organizationKind="tag"
+    organizationUndoKeys={['themePresets', 'themePresetTags']}
     itemNames={DBState.db.themePresets.map(preset => preset.name ?? '')}
     bind:selectedFolder
     itemDragDataKey="presetIndex"

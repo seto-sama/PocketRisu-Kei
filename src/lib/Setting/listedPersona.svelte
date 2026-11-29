@@ -78,6 +78,7 @@
     folders={tags}
     itemFolderIds={DBState.db.personas.map(persona => persona.tagIds)}
     organizationKind="tag"
+    organizationUndoKeys={['personas', 'personaTags']}
     itemNames={DBState.db.personas.map(persona => persona.name ?? '')}
     itemSearchTexts={DBState.db.personas.map(persona => `${persona.name ?? ''}\n${persona.note ?? ''}`)}
     searchPlaceholder={language.personaSearch}
