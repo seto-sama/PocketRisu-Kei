@@ -272,8 +272,6 @@
     })
 </script>
 
-<p class="text-subtext text-sm mb-4">{language.pluginStorageDesc}</p>
-
 <div class="flex flex-col gap-3 mb-4">
     <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen} activeCount={activeFilterCount}>
         <div class="flex flex-nowrap items-start gap-2 overflow-x-auto pb-1">

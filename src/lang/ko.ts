@@ -2069,8 +2069,6 @@ export const languageKorean = {
     "플러그인 업데이트가 발견되었습니다. 업데이트를 설치하시겠습니까?",
   noRequestLogs: "리퀘스트 로그가 없습니다.",
   requestLogs: "리퀘스트 로그",
-  requestLogsDesc:
-    "서버에 보관된 리퀘스트 로그를 확인합니다.",
   requestLogsStorage: "리퀘스트 로그 용량",
   requestLogsStorageUsage: (currentMB: number, maxMB: number) =>
     `현재 ${currentMB}MB · 최대 ${maxMB} MB`,
@@ -2091,7 +2089,6 @@ export const languageKorean = {
   ) =>
     `전체 리퀘스트 로그 ${total}개 중 ${shown}개 표시. (검색 결과 ${filtered}개)`,
   usage: "사용량",
-  usageDesc: "LLM 생성 응답의 토큰 사용량 통계를 확인합니다.",
   usageRequests: "요청",
   usageInputTokens: "입력 토큰",
   usageOutputTokens: "출력 토큰",
@@ -2319,8 +2316,6 @@ export const languageKorean = {
   storageManagement: "저장 공간",
   adminAndStats: "통계",
   systemLogs: "시스템 로그",
-  systemLogsDesc:
-    "서버 및 클라이언트에서 발생한 에러, 경고, 정보 이벤트를 확인합니다.",
   systemLogsEmpty: "로그가 없습니다",
   systemLogsEmptyDesc: "에러나 경고가 발생하면 여기에 기록됩니다.",
   systemLogsEmptyButMore:
@@ -2347,7 +2342,6 @@ export const languageKorean = {
   systemLogsFailedLoad: "로그를 불러오지 못했습니다",
   systemLogsLoading: "불러오는 중...",
   pluginStorageTab: "플러그인 저장소",
-  pluginStorageDesc: "플러그인이 저장한 데이터를 직접 보고 편집·삭제할 수 있습니다.",
   pluginStorageLocation: "저장 위치",
   pluginStorageBackendSave: "세이브에 포함",
   pluginStorageBackendSaveDesc: "pluginStorage로 저장됨 · 원본 리스 호환 백업에 포함",
@@ -2416,8 +2410,6 @@ export const languageKorean = {
 
   // 스토리지 대시보드
   systemDashboard: "대시보드",
-  storageDashboardDesc:
-    "스토리지 사용량을 확인하고, 큰 항목을 찾고, 공간을 회수합니다.",
   storageRefresh: "새로고침",
   storageLoading: "불러오는 중...",
   storageFailedLoad: "스토리지 통계를 불러오지 못했습니다",
@@ -2605,7 +2597,6 @@ export const languageKorean = {
 
   // 시스템 → 백업 탭
   systemBackups: "백업",
-  backupTabDesc: "스냅샷, 백업, 로컬 백업을 한곳에서 관리합니다.",
   backupCreateSection: "백업 관리",
   backupCreateNow: "지금 백업하기",
 

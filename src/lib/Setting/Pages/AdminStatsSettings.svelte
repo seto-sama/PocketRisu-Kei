@@ -441,8 +441,6 @@
     ]} bind:selected={settingsMenu.adminStats} />
 
     {#if settingsMenu.adminStats === 0}
-    <p class="text-subtext text-sm mb-4">{language.systemLogsDesc}</p>
-
     <!-- Toolbar -->
     <div class="flex flex-col gap-3 mb-4">
         <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}

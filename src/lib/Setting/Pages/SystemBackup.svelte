@@ -614,8 +614,6 @@
     })
 </script>
 
-<p class="text-subtext text-sm mb-4">{language.backupTabDesc}</p>
-
 {#if initialLoaded}
 <!-- Backup creation section ──────────────────────────────────────────────── -->
 <SettingLayout variant="panel">

@@ -1175,7 +1175,6 @@ export const languageChineseTraditional = {
     "systemLogsCopied": "已複製到剪貼簿",
     "systemLogsCopyAll": "複製可見項目",
     "systemLogsCopyEntry": "複製",
-    "systemLogsDesc": "檢視此伺服器與已連線瀏覽器捕捉到的錯誤、警告與資訊事件。",
     "systemLogsEmpty": "尚無日誌",
     "systemLogsEmptyButMore": "目前載入的項目中沒有符合用戶端篩選條件的內容。可載入更多以向前搜尋。",
     "systemLogsEmptyDesc": "發生錯誤或警告時會顯示在這裡。",

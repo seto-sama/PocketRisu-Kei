@@ -241,7 +241,6 @@
 </script>
 
 <div class="flex flex-col gap-3 mb-4">
-    <p class="text-subtext text-sm m-0">{language.requestLogsDesc}</p>
     <SettingLayout variant="search">
         <Input bind:value={requestSearch} placeholder={language.requestLogsSearchPlaceholder} />
         {#snippet control()}

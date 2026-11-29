@@ -261,8 +261,8 @@
 
     function formatCost(value?: number): string {
         if (value === undefined || value === null) return ''
-        const roundedUp = Math.ceil(value * 100_000) / 100_000
-        return `$${roundedUp.toFixed(5).replace(/0+$/, '').replace(/\.$/, '')}`
+        const roundedUp = Math.ceil(value * 1_000) / 1_000
+        return `$${roundedUp.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}`
     }
 
     async function fetchUsagePage(
@@ -408,8 +408,6 @@
 </script>
 
 <div class="flex flex-col gap-4">
-    <p class="text-subtext text-sm m-0">{language.usageDesc}</p>
-
     <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}>
         {#snippet control()}
             <Button variant="outline" size="sm" onclick={showCumulativeActivity}>

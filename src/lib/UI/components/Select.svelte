@@ -60,13 +60,16 @@
     }
 
     function handleOpenChange(nextOpen: boolean) {
-        if (nextOpen) extractOptions();
         open = nextOpen;
     }
 
+    // Option labels can change without the value changing, and touch devices never open the popup.
     $effect(() => {
-        void value;
-        if (selectEl) extractOptions();
+        if (!selectEl) return;
+        extractOptions();
+        const observer = new MutationObserver(extractOptions);
+        observer.observe(selectEl, { childList: true, subtree: true, characterData: true, attributes: true });
+        return () => observer.disconnect();
     });
 </script>
 

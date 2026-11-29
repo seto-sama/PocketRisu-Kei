@@ -441,8 +441,6 @@
     $effect(() => { loadStats() })
 </script>
 
-<p class="text-subtext text-sm mb-4">{language.storageDashboardDesc}</p>
-
 {#if loadError}
     <Alert variant="destructive" className="mb-4">
         {#snippet icon()}<TriangleAlertIcon />{/snippet}

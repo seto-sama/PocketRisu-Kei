@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import SelectHarness from './SelectHarness.test.svelte'
 
@@ -12,6 +12,16 @@ afterEach(async () => {
 })
 
 describe('Select', () => {
+    it('shows a renamed label for the selected option', async () => {
+        const target = document.createElement('div')
+        document.body.appendChild(target)
+        mounted.push(mount(SelectHarness, { target }))
+        await tick()
+
+        target.querySelector('option')!.textContent = 'Renamed'
+        await vi.waitFor(() => expect(target.querySelector('[data-slot="select-trigger"]')?.textContent).toContain('Renamed'))
+    })
+
     it('selects an option through the bits-ui listbox', async () => {
         const target = document.createElement('div')
         document.body.appendChild(target)

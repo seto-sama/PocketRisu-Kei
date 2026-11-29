@@ -2162,7 +2162,6 @@ export const languageEnglish = {
     storageManagement: "Storage",
     adminAndStats: "Statistics",
     systemLogs: "System Logs",
-    systemLogsDesc: "View errors, warnings, and info events captured across this server and connected browsers.",
     systemLogsEmpty: "No logs yet",
     systemLogsEmptyDesc: "Errors and warnings will appear here as they occur.",
     systemLogsEmptyButMore: "No entries loaded yet match your client-side filters. Load more to search further back.",
@@ -2187,7 +2186,6 @@ export const languageEnglish = {
     systemLogsFailedLoad: "Failed to load logs",
     systemLogsLoading: "Loading...",
     pluginStorageTab: "Plugin Storage",
-    pluginStorageDesc: "View, edit and delete data saved by plugins.",
     pluginStorageLocation: "Storage location",
     pluginStorageBackendSave: "Included in Save",
     pluginStorageBackendSaveDesc: "Saved through pluginStorage · included in Original RisuAI-compatible backups",
@@ -2254,7 +2252,6 @@ export const languageEnglish = {
     systemLogsExplicitOnly: "Explicit logs only",
     systemLogsExplicitOnlyHint: "Excludes console, uncaught exceptions, framework captures",
     requestLogs: "Request Logs",
-    requestLogsDesc: "View request logs stored on the server.",
     requestLogsStorage: "Request log storage",
     requestLogsStorageUsage: (currentMB: number, maxMB: number) =>
         `Current ${currentMB} MB · max ${maxMB} MB`,
@@ -2267,7 +2264,6 @@ export const languageEnglish = {
     requestLogsClearAll: "Delete metadata and payloads",
     requestLogsKept: (shown: number, filtered: number, total: number) => `Showing ${shown} of ${total} total request logs. (${filtered} search results total).`,
     usage: "Usage",
-    usageDesc: "Token and cache usage from LLM generation responses is stored separately.",
     usageRequests: "Requests",
     usageInputTokens: "Input tokens",
     usageOutputTokens: "Output tokens",
@@ -2295,7 +2291,6 @@ export const languageEnglish = {
 
     // Storage dashboard
     systemDashboard: "Dashboard",
-    storageDashboardDesc: "Inspect storage usage, find large items, and reclaim space.",
     storageRefresh: "Refresh",
     storageLoading: "Loading...",
     storageFailedLoad: "Failed to load storage stats",
@@ -2456,7 +2451,6 @@ export const languageEnglish = {
 
     // System → Backups tab
     systemBackups: "Backups",
-    backupTabDesc: "Manage snapshots, full backups, and local backups in one place.",
     backupCreateSection: "Backup management",
     backupCreateNow: "Back up now",
 
