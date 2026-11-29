@@ -40,9 +40,9 @@
 </script>
 
 {#if ctx.layout === 'row'}
-    <SettingItemRow {item}>
+    <SettingItemRow {item} compact={ctx.compact}>
         {#snippet control()}
-            <Select className="w-48" size="sm" bind:value={() => localValue, commitValue}>
+            <Select className="w-(--risu-control-width)" size="sm" bind:value={() => localValue, commitValue}>
                 {#each processedOptions as opt}
                     <SelectOption value={opt.value}>
                         {opt.labelKey ? (language as any)[opt.labelKey] : opt.label}

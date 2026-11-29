@@ -40,10 +40,8 @@
 </script>
 
 {#if ctx.layout === 'row' || ctx.layout === 'block'}
-    <!-- A number field needs no full-width control, so the block layout is
-         identical to the row layout: label + inline help stacked on the left,
-         compact input vertically centered on the right (SettingItemRow). -->
-    <SettingItemRow {item}>
+    <!-- Number fields reuse the row layout because they need no full-width editor. -->
+    <SettingItemRow {item} compact={ctx.compact}>
         {#snippet control()}
             {#if !item.options?.disableable || numberEnabled}
                 <div class="flex items-center gap-2">

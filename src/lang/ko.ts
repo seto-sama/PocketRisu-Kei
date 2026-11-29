@@ -1904,8 +1904,6 @@ export const languageKorean = {
   modelPresetGlobalSubBinding: "전역 보조 모델 프리셋 바인딩",
   modelPresetOverwriteTitle: "채팅방 바인딩 덮어쓰기",
   modelPresetBindingGroup: "프리셋 바인딩",
-  modelPresetOverwriteModelShort: "모델 덮어쓰기",
-  modelPresetOverwriteSubmodelShort: "보조 모델 덮어쓰기",
   modelPresetOverwriteConfirm: "선택한 모델 프리셋 바인딩을 모든 채팅방에 덮어쓰시겠습니까?",
   modelPresetOverwriteProgress: "바인딩을 덮어쓰는 중...",
   modelPresetOverwriteSuccess: "{count}개 채팅방의 바인딩을 변경했습니다.",
@@ -2601,6 +2599,7 @@ export const languageKorean = {
   backupCreateNow: "지금 백업하기",
 
   backupSnapshot: "스냅샷 (DB만)",
+  backupSnapshotShort: "스냅샷",
   backupSnapshotAutomatic: "자동 스냅샷",
   backupSnapshotManual: "수동 스냅샷",
   backupSnapshotEmpty: "스냅샷이 없습니다.",

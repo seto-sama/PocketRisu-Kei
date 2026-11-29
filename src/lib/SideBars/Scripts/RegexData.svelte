@@ -241,7 +241,7 @@
                     <Help key="regexOrder"/>
                 </span>
                 <NumberInput
-                    className="w-48 h-8 text-sm"
+                    className="w-(--risu-control-width) h-8 text-sm"
                     size="sm"
                     value={getOrder(value.flag)}
                     onChange={(e) => {

@@ -3,7 +3,6 @@
     import { AlignLeftIcon, BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, MenuIcon, SquarePenIcon, SaveIcon, SearchIcon, SendIcon, TextWrapIcon, XIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
     import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
-    import { textAreaTextSize } from 'src/ts/gui/guisize'
     import { DBState, popUpEditorStore } from 'src/ts/stores.svelte'
     import Button from '../UI/components/Button.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
@@ -505,10 +504,10 @@
                         {:else}
                             <pre
                                 class="m-0 font-mono leading-relaxed text-maintext"
-                                class:text-xs={$textAreaTextSize === 0}
-                                class:text-sm={$textAreaTextSize === 1}
-                                class:text-md={$textAreaTextSize === 2}
-                                class:text-lg={$textAreaTextSize === 3}
+                                class:text-xs={DBState.db.textAreaTextSize === 0}
+                                class:text-sm={DBState.db.textAreaTextSize === 1}
+                                class:text-md={DBState.db.textAreaTextSize === 2}
+                                class:text-lg={DBState.db.textAreaTextSize === 3}
                                 class:min-w-0={wordWrap}
                                 class:min-w-max={!wordWrap}
                                 class:whitespace-pre-wrap={wordWrap}
@@ -599,10 +598,10 @@
         {:else if popUpEditorStore.mode === 'cbs' && popUpEditorStore.onCommit}
             <div
                 class="min-h-0 w-full flex-1 font-mono"
-                class:text-xs={$textAreaTextSize === 0}
-                class:text-sm={$textAreaTextSize === 1}
-                class:text-md={$textAreaTextSize === 2}
-                class:text-lg={$textAreaTextSize === 3}
+                class:text-xs={DBState.db.textAreaTextSize === 0}
+                class:text-sm={DBState.db.textAreaTextSize === 1}
+                class:text-md={DBState.db.textAreaTextSize === 2}
+                class:text-lg={DBState.db.textAreaTextSize === 3}
             >
                 <CBSCodeEditor
                     value={popUpEditorStore.value}
@@ -620,10 +619,10 @@
                 readonly={!popUpEditorStore.onCommit}
                 wrap={wordWrap ? 'soft' : 'off'}
                 class="risu-field-border min-h-0 w-full flex-1 resize-none overflow-auto rounded-md bg-lightbg p-3 font-mono leading-relaxed text-maintext outline-none"
-                class:text-xs={$textAreaTextSize === 0}
-                class:text-sm={$textAreaTextSize === 1}
-                class:text-md={$textAreaTextSize === 2}
-                class:text-lg={$textAreaTextSize === 3}
+                class:text-xs={DBState.db.textAreaTextSize === 0}
+                class:text-sm={DBState.db.textAreaTextSize === 1}
+                class:text-md={DBState.db.textAreaTextSize === 2}
+                class:text-lg={DBState.db.textAreaTextSize === 3}
                 class:whitespace-pre-wrap={wordWrap}
                 class:break-all={wordWrap}
                 class:whitespace-pre={!wordWrap}

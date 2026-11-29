@@ -6,6 +6,7 @@
   import SelectOption from "../../UI/components/SelectOption.svelte";
   import Checkbox from '../../UI/components/Checkbox.svelte'
   import Button from '../../UI/components/Button.svelte'
+  import ImageOverlayButton from '../../UI/components/ImageOverlayButton.svelte'
   import Select from '../../UI/components/Select.svelte'
 
   import { language } from 'src/lang'
@@ -353,29 +354,6 @@
   loadAssets()
 </script>
 
-{#snippet cardActionButton(
-  label: string,
-  Icon: typeof CopyIcon,
-  onAction: () => void,
-  iconSize = 12,
-  className = 'bg-selected/70 hover:bg-lightborderc text-maintext',
-)}
-  <Tooltip size="compact">
-    {#snippet trigger(props)}
-      <button
-        {...props}
-        type="button"
-        class={`w-6 h-6 rounded flex items-center justify-center transition-colors ${className}`}
-        onclick={(event) => { event.stopPropagation(); onAction() }}
-        aria-label={label}
-      >
-        <Icon size={iconSize} />
-      </button>
-    {/snippet}
-    {label}
-  </Tooltip>
-{/snippet}
-
 <div class="min-h-0 flex flex-col {settingsMenu.inlayGallery !== 2 ? 'h-full overflow-hidden' : ''}">
   <div class="shrink-0">
     <SettingPage title={language.inlayGallery.inlayImageGallery}>
@@ -552,25 +530,13 @@
                   <p class="text-themewhite/50 text-[10px] truncate leading-tight">{characterName}</p>
                 {/if}
                 <div class="flex justify-between items-end mt-1.5">
-                  {@render cardActionButton(
-                    language.copy,
-                    CopyIcon,
-                    () => copyInlayReference(item.id),
-                    11,
-                  )}
+                  <ImageOverlayButton label={language.copy} icon={CopyIcon} iconSize={11}
+                    onclick={() => copyInlayReference(item.id)} />
                   <div class="flex gap-1.5 justify-end">
-                    {@render cardActionButton(
-                      language.download,
-                      DownloadIcon,
-                      () => downloadInlayAsset(item.id),
-                    )}
-                    {@render cardActionButton(
-                      language.inlayGallery.inlayDelete,
-                      Trash2Icon,
-                      () => deleteAsset(item.id, item.name),
-                      12,
-                      'bg-danger/30 hover:bg-danger/70 text-themewhite',
-                    )}
+                    <ImageOverlayButton label={language.download} icon={DownloadIcon}
+                      onclick={() => downloadInlayAsset(item.id)} />
+                    <ImageOverlayButton label={language.inlayGallery.inlayDelete} icon={Trash2Icon}
+                      tone="destructive" onclick={() => deleteAsset(item.id, item.name)} />
                   </div>
                 </div>
               </div>

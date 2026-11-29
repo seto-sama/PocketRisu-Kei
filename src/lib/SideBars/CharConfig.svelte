@@ -30,6 +30,7 @@
     import SettingsList from "../UI/components/SettingsList.svelte";
     import Switch from "../UI/components/Switch.svelte";
     import IconButton from "../UI/components/IconButton.svelte";
+    import ImageOverlayButton from "../UI/components/ImageOverlayButton.svelte";
     import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
     import ActionBar from "../UI/components/ActionBar.svelte";
     import AdditionalAssetsEditor from "../UI/AdditionalAssetsEditor.svelte";
@@ -193,19 +194,14 @@
                             {#if !im}
                                 <AvatarFallback className="absolute inset-0 rounded-md" iconClass="h-2/5 w-2/5" />
                             {/if}
-                            <button
-                                class="absolute right-2 bottom-2 z-10 w-6 h-6 rounded bg-danger/30 hover:bg-danger/70 flex items-center justify-center text-themewhite opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all"
+                            <ImageOverlayButton label={language.remove} icon={TrashIcon} tone="destructive"
+                                className="absolute right-2 bottom-2 z-10 opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100"
                                 onclick={() => {
                                     DBState.db.characters[selIdState.selId].image = ''
                                     if((DBState.db.characters[selIdState.selId] as character).ccAssets && (DBState.db.characters[selIdState.selId] as character).ccAssets.length > 0){
                                         changeCharImage(selIdState.selId, 0)
                                     }
-                                }}
-                                title={language.remove}
-                                aria-label={language.remove}
-                            >
-                                <TrashIcon size={12} />
-                            </button>
+                                }} />
                         </div>
                     {/await}
                 {:else}
@@ -236,18 +232,12 @@
                                 {#if !im}
                                     <AvatarFallback className="absolute inset-0 rounded-md" iconClass="h-2/5 w-2/5" />
                                 {/if}
-                                <button
-                                    class="absolute right-2 bottom-2 z-10 w-6 h-6 rounded bg-danger/30 hover:bg-danger/70 flex items-center justify-center text-themewhite opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all"
-                                    onclick={(event) => {
-                                        event.stopPropagation()
+                                <ImageOverlayButton label={language.remove} icon={TrashIcon} tone="destructive"
+                                    className="absolute right-2 bottom-2 z-10 opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100"
+                                    onclick={() => {
                                         const char = DBState.db.characters[selIdState.selId] as character
                                         char.ccAssets.splice(i, 1)
-                                    }}
-                                    title={language.remove}
-                                    aria-label={language.remove}
-                                >
-                                    <TrashIcon size={12} />
-                                </button>
+                                    }} />
                             </div>
                         {/await}
                     {/each}

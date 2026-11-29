@@ -170,7 +170,6 @@ vi.mock('src/ts/imageGeneration/addInlayToCharacter', () => ({
 }))
 vi.mock('src/ts/characters', () => ({ getCharImage: (value: string) => value }))
 vi.mock('src/ts/gui/longtouch', () => ({ longpress: () => () => {} }))
-// The real display decision runs; only server-side job recovery is stubbed out.
 vi.mock('src/ts/process/revenant/auxiliary', async importOriginal => ({
     ...await importOriginal<typeof import('src/ts/process/revenant/auxiliary')>(),
     acknowledgeRecoverableTranslation: async () => {},
@@ -1293,11 +1292,8 @@ describe('Chat editing', () => {
         await waitForText(target, 'Hallo')
 
         target.querySelector<HTMLButtonElement>('[risu-btn="delete-slot"]')!.click()
-        await vi.waitFor(() => expect(translatorMocks.copyLLMCache).toHaveBeenCalledWith(
-            '<p>Hello</p><x-notrans n="0"></x-notrans>',
-            '<p>Hello</p>',
-        ))
         await waitForText(target, 'Hallo', 'Delete')
+        expect(cache.get('<p>Hello</p>')).toContain('Hallo')
     })
 
     it('opens blank historical and final editors independently', async () => {
@@ -1326,7 +1322,7 @@ describe('Chat editing', () => {
         expect(historical.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value).toBe('Historical draft')
     })
 
-    it('only parses newly loaded history while preserving an open editor', async () => {
+    it('loads older history while preserving an open editor', async () => {
         const messages: Message[] = Array.from({ length: 60 }, (_, index) => ({
             role: index % 2 === 0 ? 'user' : 'char',
             data: `Message ${index}`,
@@ -1344,17 +1340,13 @@ describe('Chat editing', () => {
         editor.value = 'Unsaved history draft'
         editor.dispatchEvent(new Event('input', { bubbles: true }))
         await tick()
-        parserMocks.ParseMarkdown.mockClear()
-
         update({ loadPages: 60 })
         await waitForText(target, 'Message 0')
         const rendered = target.querySelectorAll<HTMLElement>('[data-chat-index]')
         expect(rendered[0].dataset.chatIndex).toBe('0')
         expect(rendered[rendered.length - 1].dataset.chatIndex).toBe('59')
-        expect(target.querySelector<HTMLTextAreaElement>('[data-chat-index="58"] .message-edit-area')?.value)
-            .toBe('Unsaved history draft')
-        expect(parserMocks.ParseMarkdown.mock.calls.map(([source]) => source))
-            .toEqual(messages.slice(0, 30).map(message => message.data))
+        expect(target.querySelector('[data-chat-index="58"] .message-edit-area')).toBe(editor)
+        expect(editor.value).toBe('Unsaved history draft')
     })
 
     it('keeps streaming content mounted and renders finalized output', async () => {

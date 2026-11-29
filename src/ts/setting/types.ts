@@ -16,17 +16,9 @@ export interface SettingContext {
     db: Database;
     /** Optional binding root. Defaults to DBState.db for backwards compatibility. */
     target?: object;
-    /** Render mode for row-capable wrappers (select/text/slider). 'row' puts the
-     * label + inline help on the left and the control right-aligned & vertically
-     * centered; 'stacked' (default) keeps the label above the control. Multiline
-     * textareas always stay stacked regardless.
-     * 'block' is 'row' (label + inline help stacked left, control vertically
-     * centered right, border-t divider rhythm) plus a full-width control line
-     * below when width is needed: sliders put their enable switch in the row
-     * slot and the Slider (real units) underneath; numbers need no extra
-     * width, so their block rendering IS the row rendering. Currently
-     * implemented by SettingSlider / SettingNumber; others fall back to stacked. */
+    /** Only SettingSlider and SettingNumber implement 'block'; other wrappers fall back to 'stacked'. */
     layout?: 'stacked' | 'row' | 'block';
+    compact?: boolean;
 }
 
 /**

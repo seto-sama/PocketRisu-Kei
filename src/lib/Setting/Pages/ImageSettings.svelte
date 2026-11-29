@@ -151,7 +151,7 @@
         </SettingLayout>
         <SettingLayout variant="row" title={`${language.imageGeneration} ${language.provider}`} description={language.help.sdProvider}>
           {#snippet control()}
-          <Select className="w-48 text-sm" size="sm" bind:value={settings.sdProvider}>
+          <Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.sdProvider}>
             <SelectOption value="" >{language.none}</SelectOption>
             <SelectOption value="novelai" >Novel AI</SelectOption>
             <SelectOption value="comfyui" >ComfyUI</SelectOption>
@@ -167,7 +167,7 @@
                 {#snippet control()}<ApiKeyModeControl bind:mode={imageNovelAIKeyMode} entries={imageNovelAIKeys} selectedId={imageNovelAIKeyRef} bind:directValue={settings.NAIApiKey} onSelect={selectImageKey} placeholder="pst-..." />{/snippet}
             </SettingLayout>
 
-            <SettingLayout variant="row" title={language.model} description={language.help.naiModel}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.NAIImgModel}>
+            <SettingLayout variant="row" title={language.model} description={language.help.naiModel}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgModel}>
                 <SelectOption value="nai-diffusion-5-full">NAI V5 Full</SelectOption>
                 <SelectOption value="nai-diffusion-5-curated">NAI V5 Curated</SelectOption>
                 <SelectOption value="nai-diffusion-4-5-full">NAI V4.5 Full</SelectOption>
@@ -178,7 +178,7 @@
             </Select>{/snippet}</SettingLayout>
             <NovelAIImageCoreSettings {settings} />
 
-            <SettingLayout variant="row" title={language.imageSettings.imageReference} description={language.help.naiImageReference}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.NAIImgConfig.reference_mode}>
+            <SettingLayout variant="row" title={language.imageSettings.imageReference} description={language.help.naiImageReference}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.reference_mode}>
                 <SelectOption value="" >{language.none}</SelectOption>
                 <SelectOption value="vibe" >{language.imageSettings.vibeTransfer}</SelectOption>
                 {#if settings.NAIImgModel === 'nai-diffusion-4-5-full' || settings.NAIImgModel === 'nai-diffusion-4-5-curated'}
@@ -216,7 +216,7 @@
 
                 {#if settings.NAIImgConfig.vibe_data}
 
-                    <SettingLayout variant="row" title={language.imageSettings.vibeModel} description={language.help.naiVibeModel}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.NAIImgConfig.vibe_model_selection} onchange={() => {
+                    <SettingLayout variant="row" title={language.imageSettings.vibeModel} description={language.help.naiVibeModel}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.vibe_model_selection} onchange={() => {
                         const config = settings.NAIImgConfig;
                         config.InfoExtracted = firstVibeInformationExtracted(config.vibe_data, config.vibe_model_selection) ?? config.InfoExtracted;
                     }}>
@@ -234,7 +234,7 @@
                         {/if}
                     </Select>{/snippet}</SettingLayout>
 
-                    <SettingLayout variant="row" title={language.imageSettings.informationExtracted} description={language.help.naiInfoExtracted}>{#snippet control()}<Select className="w-48 text-sm" size="sm" value={String(settings.NAIImgConfig.InfoExtracted)} onchange={(event) => settings.NAIImgConfig.InfoExtracted = Number(event.currentTarget.value)}>
+                    <SettingLayout variant="row" title={language.imageSettings.informationExtracted} description={language.help.naiInfoExtracted}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" value={String(settings.NAIImgConfig.InfoExtracted)} onchange={(event) => settings.NAIImgConfig.InfoExtracted = Number(event.currentTarget.value)}>
                         {#if settings.NAIImgConfig.vibe_model_selection && settings.NAIImgConfig.vibe_data.encodings[settings.NAIImgConfig.vibe_model_selection]}
                             {#each Object.entries(settings.NAIImgConfig.vibe_data.encodings[settings.NAIImgConfig.vibe_model_selection]) as [key, value]}
                                 <SelectOption value={String(value.params.information_extracted)}>{value.params.information_extracted}</SelectOption>
@@ -242,7 +242,7 @@
                         {/if}
                     </Select>{/snippet}</SettingLayout>
 
-                    <SettingLayout variant="row" title={language.imageSettings.referenceStrength} description={language.help.naiRefStrength}>{#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.1} fixed={2} bind:value={settings.NAIImgConfig.reference_strength_multiple[0]} /></div>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.imageSettings.referenceStrength} description={language.help.naiRefStrength}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.1} fixed={2} bind:value={settings.NAIImgConfig.reference_strength_multiple[0]} /></div>{/snippet}</SettingLayout>
                 {/if}
             {/if}
 
@@ -250,7 +250,7 @@
                 (settings.NAIImgModel === 'nai-diffusion-4-5-full' || settings.NAIImgModel === 'nai-diffusion-4-5-curated')}
                 <SettingLayout variant="row" title={language.imageSettings.referenceType} description={language.help.naiReferenceType}>
                     {#snippet control()}
-                        <Select className="w-48 text-sm" size="sm" bind:value={settings.NAIImgConfig.reference_type}>
+                        <Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgConfig.reference_type}>
                             <SelectOption value="character">{language.imageSettings.referenceCharacter}</SelectOption>
                             <SelectOption value="style">{language.imageSettings.referenceStyle}</SelectOption>
                             <SelectOption value="character&style">{language.imageSettings.referenceCharacterAndStyle}</SelectOption>
@@ -288,10 +288,10 @@
                 {/snippet}
                 </SettingLayout>
                 <SettingLayout variant="row" title={language.imageSettings.preciseReferenceStrength} description={language.help.naiReferenceStrength}>
-                    {#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.NAIImgConfig.reference_strength} /></div>{/snippet}
+                    {#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.NAIImgConfig.reference_strength} /></div>{/snippet}
                 </SettingLayout>
                 <SettingLayout variant="row" title={language.imageSettings.referenceFidelity} description={language.help.naiReferenceFidelity}>
-                    {#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.NAIImgConfig.reference_fidelity} /></div>{/snippet}
+                    {#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.NAIImgConfig.reference_fidelity} /></div>{/snippet}
                 </SettingLayout>
 
             {/if}
@@ -365,8 +365,8 @@
                     {/if}
                 </div>
                 </SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.strength}>{#snippet control()}<div class="w-48"><Slider min={0} max={0.99} step={0.01} fixed={2} bind:value={settings.NAIImgConfig.strength}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.imageSettings.noise}>{#snippet control()}<div class="w-48"><Slider min={0} max={0.99} step={0.01} fixed={2} bind:value={settings.NAIImgConfig.noise}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.imageSettings.strength}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={0.99} step={0.01} fixed={2} bind:value={settings.NAIImgConfig.strength}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.imageSettings.noise}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={0.99} step={0.01} fixed={2} bind:value={settings.NAIImgConfig.noise}/></div>{/snippet}</SettingLayout>
 
 
             {/if}
@@ -375,9 +375,9 @@
 
 
         {#if settings.sdProvider === 'comfyui'}
-            <SettingLayout variant="row" title={`ComfyUI ${language.providerURL}`} description={language.help.comfyUrl}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" placeholder="http://127.0.0.1:8188" bind:value={settings.comfyUiUrl}/>{/snippet}</SettingLayout>
-            <SettingLayout variant="row" title={language.imageSettings.workflow} description={language.help.comfyWorkflow}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" bind:value={settings.comfyConfig.workflow}/>{/snippet}</SettingLayout>
-            <SettingLayout variant="row" title={language.imageSettings.timeoutSeconds} description={language.help.comfyTimeout}>{#snippet control()}<NumberInput className="w-48 text-sm" size="sm" bind:value={settings.comfyConfig.timeout} min={1} max={120}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={`ComfyUI ${language.providerURL}`} description={language.help.comfyUrl}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" placeholder="http://127.0.0.1:8188" bind:value={settings.comfyUiUrl}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={language.imageSettings.workflow} description={language.help.comfyWorkflow}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.comfyConfig.workflow}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={language.imageSettings.timeoutSeconds} description={language.help.comfyTimeout}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.comfyConfig.timeout} min={1} max={120}/>{/snippet}</SettingLayout>
         {/if}
 
       </div>

@@ -139,8 +139,8 @@
         title={language.modelPresetOverwriteTitle}
         description={language.help.modelPresetOverwriteDesc}
         actions={[
-            { label: language.modelPresetOverwriteModelShort, onclick: () => overwriteChatBindings('main') },
-            { label: language.modelPresetOverwriteSubmodelShort, onclick: () => overwriteChatBindings('sub') },
+            { label: language.model, onclick: () => overwriteChatBindings('main') },
+            { label: language.submodel, onclick: () => overwriteChatBindings('sub') },
         ]}
     />
 </SettingLayout>

@@ -219,7 +219,7 @@
                     {language.seed}<Help key="imageGenerationSeed" name={language.seed} />
                 </span>
                 <NumberInput
-                    className="box-border h-8 w-48 text-sm"
+                    className="box-border h-8 w-(--risu-control-width) text-sm"
                     size="sm"
                     min={0}
                     allowEmpty

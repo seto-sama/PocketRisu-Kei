@@ -34,7 +34,6 @@
     import type { OrphanAssetStats } from 'src/ts/storage/orphanAssets'
     import { apiErrorCodes } from 'src/ts/network/apiError'
 
-    // ── Types ────────────────────────────────────────────────────────────────
     interface PrefixInfo { totalSize: number; count: number }
     interface Stats {
         files: { db: number; wal: number; shm: number }
@@ -72,7 +71,6 @@
         modules: ModuleBreakdown[]
     }
 
-    // ── State ────────────────────────────────────────────────────────────────
     let stats = $state<Stats | null>(null)
     let loading = $state(false)
     let loadError = $state<string | null>(null)
@@ -95,14 +93,10 @@
     let walCleanupOpen = $state(false)
     let hypaCleanupOpen = $state(false)
 
-    // Default off = show only RisuAI internal breakdown (smaller scope, more
-    // useful at-a-glance). Toggle on to expand the bar to disk-total scale
-    // including "Other (system & apps)" and "Free space".
     let showFullDisk = $state(false)
 
     const PAGE_SIZE = 50
 
-    // ── Format helpers ───────────────────────────────────────────────────────
     function fmtBytes(n: number | null | undefined): string {
         if (n == null) return '—'
         if (n < 1024) return `${n} B`
@@ -110,7 +104,7 @@
         if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
         return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
     }
-    // ── Fetch ────────────────────────────────────────────────────────────────
+
     async function loadStats() {
         loading = true
         loadError = null
@@ -298,8 +292,6 @@
         await loadStats()
     }
 
-    // ── Disk usage rows ──────────────────────────────────────────────────────
-    // Theme-derived categorical colors shared with the rest of the UI.
     interface DiskRow {
         id: string
         label: string
@@ -312,43 +304,24 @@
         if (!stats) return []
         const p = stats.prefixes
         const get = (k: string) => p[k]?.totalSize ?? 0
-        // Two separate quantities for inlay:
-        //  - inlayKvTotal: bytes inside the SQLite kv table (counts against
-        //    kvTotalBytes for uncategorized accounting).
-        //  - inlayTotal:   what we display in the chart, includes fs payload
-        //    that lives in save/inlays/ post-migration.
+        // Inlays can be in SQLite kv or in save/inlays/ after migration.
         const inlayKvTotal = get('inlay/') + get('inlay_thumb/') + get('inlay_meta/') + get('inlay_info/')
         const inlayFsBytes = stats.inlayFsBytes ?? 0
         const inlayTotal = inlayKvTotal + inlayFsBytes
-        // The DB blob is chunked: its bytes (and those of every snapshot, which
-        // share chunks) live in the `chunks` table, not in kv. kv holds only a
-        // tiny marker, so the chart counts the chunk table's physical size here
-        // and excludes database.bin / dbbackup from kv accounting.
+        // Chunked blobs leave only a marker in kv. Snapshots share chunks with the live database.
         const chunkedDbBytes = stats.chunks?.bytes ?? 0
-        // Old chunk versions are intentionally left behind until Optimize runs.
-        // They are not part of the live database or a retained snapshot, so show
-        // them as reclaimable space instead of inflating "database.bin (live)".
+        // Unreferenced chunks stay on disk until Optimize runs.
         const orphanChunkBytes = stats.chunks?.orphanBytes ?? 0
         const retainedChunkBytes = Math.max(0, chunkedDbBytes - orphanChunkBytes)
-        // A small DB (≤ chunk threshold) stays a raw kv value rather than chunks,
-        // so count it here — otherwise the database row reads 0 and its bytes get
-        // mislabeled as "uncategorized". Keyed on whether the *live* blob is
-        // chunked (not whether any chunks exist — snapshots may be chunked while a
-        // shrunken live DB is raw).
+        // Small live DBs remain raw kv values; snapshots may still use chunks after the DB shrinks.
         const rawDbBlob = stats.chunks?.liveChunked ? 0 : get('database/database.bin')
         const dbRowSize = retainedChunkBytes + rawDbBlob
-        // Known kv prefixes I track explicitly — kv-side only. If anything
-        // else lives in kv (test keys, migration leftovers), it shows up
-        // under "uncategorized" so the bar always sums correctly.
         const knownKv =
             get('assets/') + inlayKvTotal + get('cache/hypa-vector/')
             + get('cache/llm-translate/') + rawDbBlob
         const uncategorizedKv = Math.max(0, stats.kvTotalBytes - knownKv)
         const otherData = uncategorizedKv + stats.files.wal + stats.files.shm
-        // SQLite overhead splits into "structural" (always present — indexes,
-        // page headers, alignment) and "reclaimable" (the freelist, removable
-        // by VACUUM). Subtract the chunk table too — it lives in the file but
-        // not in kvTotalBytes, otherwise it would inflate "overhead".
+        // The chunk table occupies space in the file outside kvTotalBytes.
         const reclaimable = stats.sqlite.reclaimable
         const totalReclaimable = reclaimable + orphanChunkBytes
         const structuralOverhead = Math.max(0, stats.files.db - stats.kvTotalBytes - chunkedDbBytes - reclaimable)
@@ -361,10 +334,7 @@
             { id: 'kv-uncat',        label: language.storageRowKvUncategorized, desc: language.storageRowKvUncategorizedDesc, size: otherData,                   color: 'bg-palette-8' },
             { id: 'overhead',        label: language.storageRowSqliteOverhead, desc: language.storageRowSqliteOverheadDesc, size: structuralOverhead,            color: 'bg-palette-9' },
             { id: 'reclaimable',     label: language.storageRowReclaimablePages, desc: language.storageRowReclaimablePagesDesc, size: totalReclaimable,          color: 'bg-palette-3' },
-            // File backups are only on the same disk as save/ when sameAsSaveDir
-            // is true. If user pointed backupsDir at a different mount, those
-            // bytes don't belong in this chart's geometry — they're shown in
-            // the dedicated Backups card instead.
+            // Exclude backups on another mount; they appear in the Backups card instead.
             ...(stats.backupDisk?.sameAsSaveDir !== false
                 ? [{ id: 'file-backup', label: language.storageRowFileBackups, desc: language.storageRowFileBackupsDesc, size: stats.backups.file.totalSize, color: 'bg-palette-4' }]
                 : []),
@@ -372,9 +342,6 @@
         return rows.filter(r => r.size > 0)
     })
 
-    // Footprint relative to save/ disk — file backups counted only when they
-    // live on the same filesystem as save/ (otherwise they're elsewhere and
-    // don't consume save/ space).
     const risuFootprint = $derived(
         stats
             ? stats.files.db + stats.files.wal + stats.files.shm
@@ -390,7 +357,6 @@
     const diskUsedPct = $derived(
         diskTotal != null && diskUsed != null && diskTotal > 0 ? (diskUsed / diskTotal) * 100 : null
     )
-    // 90-94% → yellow warn, 95%+ → red destructive.
     const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
         diskUsedPct == null ? 'none'
             : diskUsedPct >= 95 ? 'crit'
@@ -398,9 +364,6 @@
             : 'none'
     )
 
-    // Bar denominator depends on view mode.
-    //   Disk mode: full disk total — RisuAI slices may be near-invisible slivers.
-    //   Internal mode: RisuAI footprint — every slice expands proportionally.
     const barDenominator = $derived(showFullDisk ? (diskTotal ?? Math.max(1, risuFootprint)) : Math.max(1, risuFootprint))
 
     function slicePct(size: number): number {
@@ -408,7 +371,6 @@
         return (size / barDenominator) * 100
     }
 
-    // ── Per-row helpers ─────────────────────────────────────────────────────
     function pctOf(part: number, whole: number): number {
         if (whole <= 0) return 0
         return Math.max(0, Math.min(100, (part / whole) * 100))
@@ -424,16 +386,13 @@
     const modSlice = $derived(modules?.modules.slice(0, modShown) ?? [])
     const modRemaining = $derived((modules?.modules.length ?? 0) - modShown)
 
-    // Used vs reclaimable inside risuai.db, for the cleanup section bar. This
-    // includes both SQLite freelist pages and unreferenced content chunks; the
-    // Optimize endpoint reclaims both in the same operation.
+    // Optimize reclaims both SQLite freelist pages and unreferenced content chunks.
     const totalReclaimable = $derived(
         stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) : 0,
     )
     const overheadUsed = $derived(stats ? Math.max(0, stats.files.db - totalReclaimable) : 0)
 
-    // ⓘ button: opens a small markdown modal. Works on touch (where hover
-    // tooltips are unreachable) and via keyboard.
+    // The details modal makes the breakdown accessible by touch and keyboard.
     function openRowDetails(label: string, desc: string, size: number) {
         alertMd(`### ${label}\n\n${fmtBytes(size)}\n\n${desc}`)
     }
@@ -449,7 +408,6 @@
 {/if}
 
 {#if stats}
-    <!-- ① Storage (macOS-style) ──────────────────────────────────────────── -->
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
             <div class="flex items-center gap-2 text-maintext">
@@ -479,7 +437,6 @@
             </Alert>
         {/if}
 
-        <!-- Stacked bar — each slice is a Tooltip trigger so hover shows label + size. -->
         <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
             {#each diskRows as row (row.id)}
                 <Tooltip>
@@ -501,7 +458,6 @@
             {/if}
         </div>
 
-        <!-- Detail list -->
         <div class="flex flex-col">
             {#each diskRows as row (row.id)}
                 <div class="flex items-center gap-2 py-1.5 border-b border-darkborderc/30 last:border-b-0">
@@ -542,7 +498,6 @@
             {/if}
         </div>
 
-        <!-- Footer: internal-only switch -->
         <div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-darkborderc/50">
             <label class="flex items-center gap-2 cursor-pointer select-none">
                 <Switch bind:checked={showFullDisk} />
@@ -552,7 +507,6 @@
         </div>
     </SettingLayout>
 
-    <!-- ② Database cleanup -->
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
             <div class="flex items-center gap-2 text-maintext">
@@ -564,7 +518,6 @@
             </span>
         </div>
 
-        <!-- Used vs reclaimable inside risuai.db -->
         <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
             <Tooltip>
                 {#snippet trigger(props)}
@@ -600,10 +553,8 @@
         </div>
     </SettingLayout>
 
-    <!-- ③ Orphan assets -->
     <OrphanAssetCleanupCard orphan={stats.orphan} onPurged={refreshAfterOrphanCleanup} />
 
-    <!-- ④ HypaMemory vector cache cleanup -->
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
             <div class="flex items-center gap-2 text-maintext">
@@ -630,7 +581,6 @@
         </div>
     </SettingLayout>
 
-    <!-- ⑤ Per-character -->
     <SettingLayout variant="panel">
         <div class="flex items-center justify-between gap-2 mb-3">
             <div class="flex items-center gap-2 text-maintext">
@@ -708,7 +658,6 @@
         {/if}
     </SettingLayout>
 
-    <!-- ⑥ Per-module -->
     <SettingLayout variant="panel">
         <div class="flex items-center justify-between gap-2 mb-3">
             <div class="flex items-center gap-2 text-maintext">
@@ -767,7 +716,6 @@
         {/if}
     </SettingLayout>
 
-    <!-- ⑦ Debug -->
     <Accordion name={language.storageDebug} variant="card">
         <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-subtext text-sm font-mono">
             <div>journal_mode</div><div class="text-maintext">{stats.sqlite.journalMode}</div>

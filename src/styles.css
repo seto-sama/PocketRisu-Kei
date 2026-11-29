@@ -133,6 +133,11 @@
   --risu-z-local-popover: calc(var(--risu-z-local-control) + var(--risu-z-step));
 }
 
+:root {
+  /* Phones give the width to row help text instead of the control. */
+  --risu-control-width: min(12rem, 40vw);
+}
+
 @utility risu-layer-sticky {
   z-index: var(--risu-z-sticky);
 }

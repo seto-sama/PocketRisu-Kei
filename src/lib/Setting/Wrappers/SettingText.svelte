@@ -27,11 +27,11 @@
 </script>
 
 {#if ctx.layout === 'row'}
-    <SettingItemRow {item}>
+    <SettingItemRow {item} compact={ctx.compact}>
         {#snippet control()}
             {#if suggestions.length > 0 && !item.options?.hideText}
                 <Combobox
-                    containerClassName="w-48"
+                    containerClassName="w-(--risu-control-width)"
                     className="h-8 w-full text-sm"
                     size="sm"
                     options={suggestions}
@@ -41,7 +41,7 @@
                 />
             {:else}
                 <Input
-                    className="h-8 w-48 text-sm"
+                    className="h-8 w-(--risu-control-width) text-sm"
                     size="sm"
                     bind:value={localValue}
                     placeholder={item.options?.placeholder}

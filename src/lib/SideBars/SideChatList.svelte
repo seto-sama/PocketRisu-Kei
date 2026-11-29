@@ -33,7 +33,7 @@
     import { changeChatTo, createPersistedChat, createPersistedChatCopy } from "src/ts/globalApi.svelte";
     import { getFolderColorStyle } from "./folderColors";
     import { folderIconComponent } from "./folderIcons";
-    import { openChatFolderMenu } from "./sidebarFolderMenu";
+    import { openChatFolderMenu } from "./sidebarFolderMenu.svelte";
 
     interface Props {
         chara: character;
@@ -44,11 +44,8 @@
     const chatSortableOptions = { group: 'chats' };
     const chatFolderIconSize = iconButtonSizeValues.default.icon;
 
-    // Safety net: chats whose folderId references a deleted folder would
-    // otherwise be invisible (excluded from both the no-folder section and
-    // any folder section). Render them in the no-folder section instead.
-    // The server-side fix prevents new orphans; this guard rescues existing
-    // ones until boot-time normalize touches the disk.
+    // Keep existing orphaned chats visible until boot-time normalization. The
+    // server-side fix prevents new ones; this guard restores existing ones.
     const validFolderIds = $derived(
         new Set((chara.chatFolders ?? []).map(f => f.id).filter(Boolean))
     )

@@ -9,7 +9,7 @@
     import { getFolderColorStyle } from "../SideBars/folderColors";
     import { folderDisplayMode } from "../SideBars/folderDisplay";
     import { folderIconComponent } from "../SideBars/folderIcons";
-    import { openSidebarFolderMenu } from "../SideBars/sidebarFolderMenu";
+    import { openSidebarFolderMenu } from "../SideBars/sidebarFolderMenu.svelte";
     import type { folder } from "src/ts/storage/database.svelte";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { changeChar, emptyCharacterTrash, getCharImage, removeChar, restoreCharacterFromTrash } from "../../ts/characters";

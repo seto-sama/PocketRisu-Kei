@@ -42,10 +42,9 @@
     let loadError = $state<string | null>(null)
     let loadProgress = $state(0)
     let loadTotal = $state(0)
-    // Ignore stale loads when the selected backend changes mid-load.
     let loadToken = 0
     let searchQuery = $state('')
-    let ownerFilter = $state('')   // '' = all; UNKNOWN = no recorded origin; else plugin name
+    let ownerFilter = $state('')
     let filtersOpen = $state(false)
 
     const filtered = $derived.by(() => {
@@ -260,7 +259,6 @@
         }
     }
 
-    // Load on mount and whenever the backend selection changes; reset search each time.
     let loadedBackend: PluginStorageBackend | null = null
     $effect(() => {
         const currentBackend = backend
@@ -313,7 +311,6 @@
 
 <SettingLayout variant="status" shownCount={displayed.length} totalCount={filtered.length} />
 
-<!-- List -->
 <SettingLayout variant="list">
     {#if loading}
         <div class="flex flex-col items-center gap-3 text-subtext text-sm py-12">

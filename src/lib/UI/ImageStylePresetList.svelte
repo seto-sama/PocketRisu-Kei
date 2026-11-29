@@ -543,7 +543,7 @@
         <div class="flex flex-col gap-2">
             <label class="flex min-h-8 items-center justify-between gap-3 text-sm text-maintext">
                 <span>{language.imageStylePresetName}</span>
-                <Input bind:value={editorName} commitMode="input" className="w-48 text-sm" size="sm" />
+                <Input bind:value={editorName} commitMode="input" className="w-(--risu-control-width) text-sm" size="sm" />
             </label>
             <label class="flex min-h-8 items-center justify-between gap-3 text-sm text-maintext">
                 <span>{language.imageStylePresetGenerationBinding}</span>

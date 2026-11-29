@@ -198,28 +198,28 @@
 
                 <h3 class="text-base font-bold mt-8 mb-1">{language.hypaV3Settings.memoryConfigurationLabel}</h3>
                 <div class="[&>*:first-child]:border-t-0">
-                <SettingLayout variant="row" title={language.hypaV3Settings.maxMemoryTokensRatioLabel}>{#snippet control()}<div class="w-48">{#await maxMemoryRatio then ratio}<Slider min={0} max={1} step={0.01} fixed={2} disabled value={ratio}/>{:catch}<span class="text-sm text-danger">{language.hypaV3Settings.maxMemoryTokensRatioError}</span>{/await}</div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.memoryTokensRatioLabel} description={help("hypaV3MemoryTokensRatio")}>{#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.01} fixed={2} bind:value={settings.memoryTokensRatio}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.extraSummarizationRatioLabel} description={help("hypaV3ExtraSummarizationRatio")}>{#snippet control()}<div class="w-48"><Slider min={0} max={1 - settings.memoryTokensRatio} step={0.01} fixed={2} bind:value={settings.extraSummarizationRatio}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.recentMemoryRatioLabel} description={help("hypaV3RecentMemoryRatio")}>{#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.01} fixed={2} bind:value={settings.recentMemoryRatio}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.similarMemoryRatioLabel} description={help("hypaV3SimilarMemoryRatio")}>{#snippet control()}<div class="w-48"><Slider min={0} max={1 - settings.recentMemoryRatio} step={0.01} fixed={2} bind:value={settings.similarMemoryRatio}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.randomMemoryRatioLabel} description={help("hypaV3RandomMemoryRatio")}>{#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.01} fixed={2} disabled value={Math.max(0, 1 - settings.recentMemoryRatio - settings.similarMemoryRatio)}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.maxMemoryTokensRatioLabel}>{#snippet control()}<div class="w-(--risu-control-width)">{#await maxMemoryRatio then ratio}<Slider min={0} max={1} step={0.01} fixed={2} disabled value={ratio}/>{:catch}<span class="text-sm text-danger">{language.hypaV3Settings.maxMemoryTokensRatioError}</span>{/await}</div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.memoryTokensRatioLabel} description={help("hypaV3MemoryTokensRatio")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.01} fixed={2} bind:value={settings.memoryTokensRatio}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.extraSummarizationRatioLabel} description={help("hypaV3ExtraSummarizationRatio")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1 - settings.memoryTokensRatio} step={0.01} fixed={2} bind:value={settings.extraSummarizationRatio}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.recentMemoryRatioLabel} description={help("hypaV3RecentMemoryRatio")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.01} fixed={2} bind:value={settings.recentMemoryRatio}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.similarMemoryRatioLabel} description={help("hypaV3SimilarMemoryRatio")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1 - settings.recentMemoryRatio} step={0.01} fixed={2} bind:value={settings.similarMemoryRatio}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.randomMemoryRatioLabel} description={help("hypaV3RandomMemoryRatio")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.01} fixed={2} disabled value={Math.max(0, 1 - settings.recentMemoryRatio - settings.similarMemoryRatio)}/></div>{/snippet}</SettingLayout>
                 <SettingLayout variant="row" title={language.hypaV3Settings.preserveOrphanedMemoryLabel} description={help("hypaV3PreserveOrphanedMemory")}>{#snippet control()}<Switch bind:checked={settings.preserveOrphanedMemory}/>{/snippet}</SettingLayout>
                 </div>
 
                 <h3 class="text-base font-bold mt-8 mb-1">{language.hypaV3Settings.summaryCreationLabel}</h3>
                 <div class="[&>*:first-child]:border-t-0">
-                <SettingLayout variant="row" title={language.hypaV3Settings.summarizationMaxConcurrentLabel} description={help("hypaV3SummarizationMaxConcurrent")}>{#snippet control()}<div class="w-48"><Slider min={HYPA_CONCURRENT_REQUEST_MIN} max={HYPA_CONCURRENT_REQUEST_MAX} step={1} bind:value={settings.summarizationMaxConcurrent}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.maxChatsPerSummaryLabel} description={help("hypaV3MaxChatsPerSummary")}>{#snippet control()}<div class="w-48"><Slider min={HYPA_CHAT_COUNT_MIN} max={HYPA_CHAT_COUNT_MAX} step={1} bind:value={settings.maxChatsPerSummary}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.summarizationMaxConcurrentLabel} description={help("hypaV3SummarizationMaxConcurrent")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={HYPA_CONCURRENT_REQUEST_MIN} max={HYPA_CONCURRENT_REQUEST_MAX} step={1} bind:value={settings.summarizationMaxConcurrent}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.maxChatsPerSummaryLabel} description={help("hypaV3MaxChatsPerSummary")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={HYPA_CHAT_COUNT_MIN} max={HYPA_CHAT_COUNT_MAX} step={1} bind:value={settings.maxChatsPerSummary}/></div>{/snippet}</SettingLayout>
                 <SettingLayout variant="row" title={language.hypaV3Settings.doNotSummarizeUserMessageLabel} description={help("hypaV3DoNotSummarizeUserMessage")}>{#snippet control()}<Switch bind:checked={settings.doNotSummarizeUserMessage}/>{/snippet}</SettingLayout>
                 <SettingLayout variant="row" title={language.hypaV3Settings.applyRegexScriptWhenRerollingLabel} description={help("hypaV3ProcessRegexScript")}>{#snippet control()}<Switch bind:checked={settings.processRegexScript}/>{/snippet}</SettingLayout>
                 </div>
 
                 <h3 class="text-base font-bold mt-8 mb-1">{language.hypaV3Settings.similaritySearchLabel}</h3>
                 <div class="[&>*:first-child]:border-t-0">
-                <SettingLayout variant="row" title={language.hypaV3Settings.embeddingMaxConcurrentLabel} description={help("hypaV3EmbeddingMaxConcurrent")}>{#snippet control()}<div class="w-48"><Slider min={HYPA_CONCURRENT_REQUEST_MIN} max={HYPA_CONCURRENT_REQUEST_MAX} step={1} bind:value={settings.embeddingMaxConcurrent}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.queryChatCountLabel} description={help("hypaV3QueryChatCount")}>{#snippet control()}<div class="w-48"><Slider min={HYPA_CHAT_COUNT_MIN} max={HYPA_CHAT_COUNT_MAX} step={1} bind:value={settings.queryChatCount}/></div>{/snippet}</SettingLayout>
-                <SettingLayout variant="row" title={language.hypaV3Settings.summaryChunkSeparatorLabel} description={help("hypaV3SummaryChunkSeparator")}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" bind:value={settings.summaryChunkSeparator}/>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.embeddingMaxConcurrentLabel} description={help("hypaV3EmbeddingMaxConcurrent")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={HYPA_CONCURRENT_REQUEST_MIN} max={HYPA_CONCURRENT_REQUEST_MAX} step={1} bind:value={settings.embeddingMaxConcurrent}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.queryChatCountLabel} description={help("hypaV3QueryChatCount")}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={HYPA_CHAT_COUNT_MIN} max={HYPA_CHAT_COUNT_MAX} step={1} bind:value={settings.queryChatCount}/></div>{/snippet}</SettingLayout>
+                <SettingLayout variant="row" title={language.hypaV3Settings.summaryChunkSeparatorLabel} description={help("hypaV3SummaryChunkSeparator")}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.summaryChunkSeparator}/>{/snippet}</SettingLayout>
                 <SettingLayout variant="row" title={language.hypaV3Settings.useExperimentalImplLabel} description={help("hypaV3UseExperimentalImpl")}>{#snippet control()}<Switch bind:checked={settings.useExperimentalImpl}/>{/snippet}</SettingLayout>
                 {#if !settings.useExperimentalImpl}
                     <SettingLayout variant="row" title={language.hypaV3Settings.enableSimilarityCorrectionLabel} description={help("hypaV3EnableSimilarityCorrection")}>{#snippet control()}<Switch bind:checked={settings.enableSimilarityCorrection}/>{/snippet}</SettingLayout>
@@ -233,14 +233,14 @@
     <SettingLayout variant="section" title={language.embedding}>
         <div class="[&>*:first-child]:border-t-0">
         <SettingLayout variant="row" title={language.hypaV3Settings.embeddingProviderLabel} description={help("embedding")}>
-            {#snippet control()}<Select className="w-48 text-sm" size="sm" value={embeddingProvider} onchange={(e) => selectEmbeddingProvider(e.currentTarget.value)}>
+            {#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" value={embeddingProvider} onchange={(e) => selectEmbeddingProvider(e.currentTarget.value)}>
                 <SelectOption value="openai">OpenAI</SelectOption>
                 <SelectOption value="voyage">Voyage</SelectOption>
                 <SelectOption value="custom">Custom (OpenAI-Compatible)</SelectOption>
             </Select>{/snippet}
         </SettingLayout>
         {#if embeddingProvider !== "custom"}<SettingLayout variant="row" title={language.hypaV3Settings.embeddingModelLabel} description={language.help.hypaV3EmbeddingModel}>
-            {#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={DBState.db.hypaModel}>
+            {#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={DBState.db.hypaModel}>
                 {#if embeddingProvider === "openai"}
                     <SelectOption value="openai3small">text-embedding-3-small</SelectOption>
                     <SelectOption value="openai3large">text-embedding-3-large</SelectOption>
@@ -261,8 +261,8 @@
                 {#snippet control()}<ApiKeyModeControl bind:mode={voyageKeyMode} entries={voyageKeys} selectedId={voyageKeyRef} bind:directValue={DBState.db.voyageApiKey} onSelect={(id) => useKey(id, "voyage")} />{/snippet}
             </SettingLayout>
         {:else if embeddingProvider === "custom"}
-            <SettingLayout variant="row" title={language.hypaV3Settings.urlLabel} description={help("embeddingCustomURL")}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" bind:value={DBState.db.hypaCustomSettings.url}/>{/snippet}</SettingLayout>
-            <SettingLayout variant="row" title={language.hypaV3Settings.requestModelLabel} description={help("embeddingCustomModel")}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" bind:value={DBState.db.hypaCustomSettings.model}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={language.hypaV3Settings.urlLabel} description={help("embeddingCustomURL")}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" bind:value={DBState.db.hypaCustomSettings.url}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={language.hypaV3Settings.requestModelLabel} description={help("embeddingCustomModel")}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" bind:value={DBState.db.hypaCustomSettings.model}/>{/snippet}</SettingLayout>
             <SettingLayout variant="row" title={language.hypaV3Settings.keyPasswordLabel} description={help("embeddingCustomKey")}>
                 {#snippet control()}<ApiKeyModeControl bind:mode={customKeyMode} entries={allKeys} selectedId={customKeyRef} bind:directValue={DBState.db.hypaCustomSettings.key} onSelect={(id) => useKey(id, "custom")} showProvider />{/snippet}
             </SettingLayout>

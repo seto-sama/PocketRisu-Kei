@@ -8,22 +8,18 @@
         items: SettingItem[];
         /** Optional object used as the root for bindKey/bindPath. */
         target?: object;
-        /** 'row' renders row-capable wrappers (select/text/slider) with the label
-         * + inline help on the left and the control right-aligned. 'block' renders
-         * the ModelPreset-editor field grammar (label row + full-width control).
-         * Default 'stacked'. */
         layout?: 'stacked' | 'row' | 'block';
-        /** Whether a row/block group starts without a divider. */
         hideFirstDivider?: boolean;
+        compact?: boolean;
     }
 
-    let { items, target, layout = 'stacked', hideFirstDivider = true }: Props = $props();
+    let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props();
 
-    // Build context for condition checks
     let ctx: SettingContext = $derived({
         db: DBState.db,
         target,
         layout,
+        compact,
     });
 </script>
 

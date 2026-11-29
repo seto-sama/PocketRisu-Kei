@@ -401,9 +401,7 @@
             return
         }
         if(scrollController){
-            // The reader scrolled up to reach this message, and the load window
-            // now mounts older messages above, so history-read would strand
-            // them mid-room instead of at the new end.
+            // Loading older messages above the reader's position would strand them mid-room.
             await tick()
             scrollController.scrollToEdge('bottom', 'instant')
         }
@@ -603,6 +601,7 @@
         return isTranslationBusy() || !revenantTranslationInspectionReady
     }
 
+    // Keep ChatBody mounted during edits because remounting leaves it empty until the next commit.
     const currentTextEditActive = $derived(editMode || editTranslationMode)
     const controlDisabled = $derived.by(() => ({
         translationToggle: generationOwned || currentTextEditActive
@@ -639,8 +638,7 @@
 
         if (cached === null && revenantTranslationRecoverySnapshot.pending) return
 
-        // Mobile suspension can delay DOM updates after cache writes.
-        // On resume, settle completed tasks and restore the original for missing results.
+        // Mobile suspension can delay DOM updates after cache writes. Reconcile translation state on resume.
         activeTranslationTasks = 0
         translating = false
         cancelTranslationRequest = null
@@ -659,8 +657,7 @@
         translationCacheOnly = false
     }
 
-    // Reset translation when local edits or canonical sync replace the source,
-    // so an old swipe cannot trigger translation of the new one.
+    // Reset translation when the source changes so an old swipe cannot translate the replacement.
     $effect.pre(() => {
         const nextSource = {
             identity: translationSourceIdentity,
@@ -702,8 +699,7 @@
                 resetTranslationState()
                 return
             }
-            // Turning a completed translation off is also an explicit request
-            // to keep showing the original. Turning it on clears that intent.
+            // Turning translation off also suppresses auto-translation for the original.
             autoTranslationSuppressed = translated
             toggleTranslation()
         })
@@ -823,7 +819,7 @@
 
     let outputPreviewRun = 0
     $effect.pre(() => {
-        // Script-driven display reloads can change the result without changing `message`.
+        // Script-driven display reloads can change the result without changing the source message.
         void renderRevision.display
         const run = ++outputPreviewRun
         if (!isStreamingDisplay) {
@@ -899,10 +895,9 @@
         chatId: string,
         run: () => Promise<{ chat: Chat, chatSaved?: boolean } | null | undefined>,
     ) {
-        // Upstream keeps translation on across triggers. Keep it too, but only
-        // from cache, so trigger output never starts a new translation request.
+        // Keep translated output across triggers only when its translation is cached.
         translationCacheOnly = translated
-        // Read before the trigger can change the message; awaited after it.
+        // Capture the source key before the trigger can change the message.
         const sourceKey = translated && DBState.db.translatorType === 'llm'
             ? getTranslationCacheKey().catch(() => null)
             : null
@@ -911,7 +906,7 @@
             if (result && (result.chatSaved || await commitTriggerChat({ characterId, chatId }, result.chat))) {
                 invalidateChatMessageRender(idx)
             }
-            // Let the committed message render while still cache-only.
+            // Wait for the new message to render before leaving cache-only mode.
             await tick()
             const resolvedSourceKey = await sourceKey
             if (resolvedSourceKey) await keepTranslationLinkAcrossUntranslatableEdit(resolvedSourceKey)
@@ -1145,7 +1140,10 @@
     <div
         class="chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer"
         class:chat-toolbar-above-fixed-composer={DBState.db.fixedChatTextarea}
-        class:chat-toolbar-stable-origin={!isMobile}
+        class:chat-toolbar-stable-origin={
+            // Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
+            !isMobile
+        }
         {@attach trackStickyFooterHeight}
     >
         <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
@@ -1171,7 +1169,6 @@
             void cancelOriginalEdit()
         }} />
     {/if}
-    <!-- Stay mounted while editing: a remounted ChatBody is empty until its next commit frame. -->
     {#if isComment}
         <div hidden={currentTextEditActive} class={{
             "flex justify-center text-subtext italic": true,
@@ -1203,11 +1200,11 @@
             {language.noMessage}
         </div>
     {:else}
-        <!-- Preserve ChatBody during streaming to keep the reader's scroll anchor. -->
-        {const chatReloadPointer = $derived(`${renderRevision.display}|${isStreamingDisplay ? 0 : (renderRevision.messages[idx] ?? 0)}`)}
+        {const chatReloadPointer = $derived(
+            // Preserve ChatBody during streaming to keep the reader's scroll anchor.
+            `${renderRevision.display}|${isStreamingDisplay ? 0 : (renderRevision.messages[idx] ?? 0)}`
+        )}
         {const totalLengthPointer = $derived((idx > totalLength - 6) ? totalLength : 0)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <span class="text chat-width chattext prose minw-0"
             hidden={currentTextEditActive}
             bind:this={bodyRoot}
@@ -1996,11 +1993,7 @@
         --chat-toolbar-sticky-bottom: var(--chat-fixed-composer-height, 0px);
     }
 
-    /* Keep the footer's normal-flow origin independent of body growth.
-       Firefox otherwise changes the raster phase of its descendants while stuck.
-       Mobile stays bottom-anchored: while a collapsing browser toolbar moves
-       mid-scroll, mobile browsers shift only bottom-anchored sticky boxes, so a
-       top-anchored footer floats or drops off-screen until scrolling ends. */
+    /* A stable flow origin prevents Firefox raster shifts as the message grows. */
     :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-sticky-footer-layer.chat-toolbar-stable-origin {
         order: -1;
         top: calc(100% - var(--chat-toolbar-footer-height, 0px) - var(--chat-toolbar-sticky-bottom));

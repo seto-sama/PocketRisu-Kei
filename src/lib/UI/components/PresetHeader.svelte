@@ -37,7 +37,7 @@
     <Button
         {variant}
         size="sm"
-        className={`h-8 w-48 min-w-0 justify-start ${className}`}
+        className={`h-8 w-(--risu-control-width) min-w-0 justify-start ${className}`}
         aria-label={`${label}: ${activeName}`}
         {disabled}
         onclick={onManage}

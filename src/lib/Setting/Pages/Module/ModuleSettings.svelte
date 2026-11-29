@@ -333,7 +333,6 @@
             <EmptyState title={view === 'mcp' ? language.noMCP : language.noModules} description="" layout="section" />
         {:else}
             {#each visibleModules as { rmodule, index } (rmodule.id)}
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div
                     data-sortable-key={rmodule.id}
                     class={`flex ${modelBindingMode ? 'flex-wrap' : ''} items-center text-maintext border border-darkborderc rounded-md p-3 risu-interactive-surface transition-colors text-left cursor-grab active:cursor-grabbing`}

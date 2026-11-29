@@ -90,26 +90,16 @@
         }
     }
 
-    // submenu lives in a store so other pages can deep-link via openSettings;
-    // routing sends storage tabs and administration tabs to their respective page.
     let entries = $state<LogEntry[]>([])
     let totalCount = $state(0)
     let loading = $state(false)
     let loadingMore = $state(false)
+    // Client-side filters can hide an entire page while the server still has more rows.
     let hasMore = $state(false)
     let loadError = $state<string | null>(null)
 
-    // Subtractive filter model: each Set holds tags the user has *deselected*.
-    // Empty Set => no exclusion for that dimension (show all). All tags render
-    // as pressed by default; unpressing adds the key to the excluded set.
-    // Dynamic dimensions (Source/Device) naturally default to "included" for
-    // newly-seen keys because they're absent from the excluded set.
-    //
-    // Background capture sources (console/uncaught/promise/express) are
-    // auto-captured by monkey-patched console / window handlers / Express
-    // error middleware — not explicit logger calls. They're hidden by default
-    // via the `explicitOnly` mode toggle. `server` is an explicit logger.* call
-    // (server-side analog of notifyError) and stays visible.
+    // Console and error handlers capture these sources automatically.
+    // The `server` source comes from explicit logger calls.
     const BACKGROUND_SOURCES = new Set(['console', 'uncaught', 'promise', 'express'])
 
     let levelFilter = $state<LogLevel | ''>('')
@@ -127,14 +117,8 @@
         search = ''
     }
 
-    // ─── Fetch ──────────────────────────────────────────────────────────────
-    // Dimensions that go to the server — pushing these server-side keeps
-    // pagination consistent (the previous all-client filter produced empty
-    // pages when a high-hit filter excluded an entire 200-row window).
-    // Source/Device/search stay client-side because:
-    //   - Source/Device tags are derived from *loaded* entries, so filtering
-    //     them server-side would need a separate "known values" endpoint.
-    //   - Search should stay instant without roundtripping every keystroke.
+    // Filtering before pagination keeps common filters from emptying entire pages.
+    // Source and device choices come from loaded entries, and text search runs locally as you type.
     interface ServerFilter {
         excludeLevels: LogLevel[]
         excludeOrigins: LogOrigin[]
@@ -146,15 +130,11 @@
         excludeBackground: explicitOnly,
     })
 
-    // Generation counter to discard stale fetch results. loadInitial bumps it
-    // (each call starts a fresh pagination); loadMore only snapshots it. If a
-    // fetch resolves after a newer generation began, its result is dropped so
-    // filter changes mid-pagination don't merge results from different filters.
+    // A filter change starts a new fetch generation so in-flight pages cannot mix results.
     let fetchGen = 0
 
     async function loadInitial() {
-        // Snapshot filter BEFORE any await — ensures the $effect tracking this
-        // call picks up serverFilter as a dependency synchronously.
+        // Read before the first await so Svelte tracks serverFilter in the calling effect.
         const filter = serverFilter
         const gen = ++fetchGen
         loading = true
@@ -180,8 +160,7 @@
         const gen = fetchGen
         loadingMore = true
         try {
-            // Use row id as the cursor — server sorts by id DESC, so this matches the
-            // server ordering exactly and avoids skipping entries that share a timestamp.
+            // The server sorts by ID, which keeps entries with identical timestamps pageable.
             const oldestId = entries[entries.length - 1].id
             const data = await fetchLogs({ limit: LIST_LIMIT, beforeId: oldestId, filter })
             if (gen !== fetchGen) return
@@ -194,8 +173,6 @@
             if (gen !== fetchGen) return
             loadError = err instanceof Error ? err.message : String(err)
         } finally {
-            // Always release — loadMore is guarded to one-at-a-time at entry,
-            // and loadInitial tracks its own `loading` flag separately.
             loadingMore = false
         }
     }
@@ -263,7 +240,6 @@
         }
     }
 
-    // Stable key for grouping entries per device/session.
     function deviceKey(e: LogEntry): string {
         if (e.origin === 'server') return `server:${e.platform ?? 'server'}`
         return `${e.platform ?? 'unknown'}#${e.clientId ?? ''}`
@@ -273,8 +249,6 @@
         return e.source ?? '(none)'
     }
 
-    // Unique values derived from loaded entries, ordered by most recent first
-    // so the tag rows reflect what the user is actually seeing.
     const availableSources = $derived.by(() => {
         const seen: string[] = []
         const set = new Set<string>()
@@ -295,15 +269,12 @@
         return seen
     })
 
-    // ─── Client-side filtering ──────────────────────────────────────────────
     const filtered = $derived.by(() => {
         const needle = search.trim().toLowerCase()
         return entries.filter((e) => {
             if (levelFilter && e.level !== levelFilter) return false
             if (originFilter && e.origin !== originFilter) return false
 
-            // Explicit-only mode hides auto-captured sources regardless of
-            // the per-source excluded set (mode takes precedence).
             if (explicitOnly && e.source && BACKGROUND_SOURCES.has(e.source)) return false
 
             if (sourceFilter && sourceKey(e) !== sourceFilter) return false
@@ -323,14 +294,10 @@
     })
     const displayed = $derived(filtered)
 
-    // Active filter count = number of tags the user has *deselected* from the
-    // default (all-on) state. The `explicitOnly` toggle is a mode, not a tag —
-    // it's tracked separately and not added to this count.
     const activeFilterCount = $derived(
         Number(!!levelFilter) + Number(!!originFilter) + Number(!!sourceFilter) + Number(!!deviceFilter)
     )
 
-    // ─── Formatting helpers ─────────────────────────────────────────────────
     let cachedLocale: string | null = null
     let cachedRtf: Intl.RelativeTimeFormat | null = null
     function rtf(): Intl.RelativeTimeFormat {
@@ -402,11 +369,6 @@
         return `${e.platform ?? 'unknown'}${e.clientId ? ` #${e.clientId}` : ''}`
     }
 
-    // Initial load + refetch whenever server-side filter changes.
-    // `loadInitial()` synchronously reads `serverFilter` before its first
-    // await, so Svelte picks up the dependency and reruns this effect on
-    // any change to excludedLevels / excludedOrigins / explicitOnly.
-    // Fetch only while the System Logs tab is active.
     $effect(() => {
         if (settingsMenu.adminStats !== 0) return
         loadInitial()
@@ -441,7 +403,6 @@
     ]} bind:selected={settingsMenu.adminStats} />
 
     {#if settingsMenu.adminStats === 0}
-    <!-- Toolbar -->
     <div class="flex flex-col gap-3 mb-4">
         <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}
             activeCount={activeFilterCount} clearLabel={language.systemLogsFilterClear} onClear={clearAllFilters}>
@@ -483,7 +444,6 @@
             </SettingLayout>
         </SettingLayout>
 
-        <!-- Search + actions -->
         <SettingLayout variant="search">
             <Input bind:value={search} placeholder={language.systemLogsSearchPlaceholder} />
             {#snippet control()}
@@ -499,11 +459,9 @@
         </SettingLayout>
     </div>
 
-    <!-- Status bar -->
     <SettingLayout variant="status" shownCount={displayed.length} totalCount={totalCount} {loading}
         error={loadError ? `${language.systemLogsFailedLoad}: ${loadError}` : null} />
 
-    <!-- List -->
     {#if !loading && !loadError && displayed.length === 0}
         <div class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30">
             <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
@@ -522,7 +480,6 @@
                     >
                         <Collapsible.Trigger class="w-full text-left group">
                             <SettingLayout variant="item" className="gap-2 risu-interactive-surface group-focus-visible:bg-selected/30">
-                            <!-- Level icon + badge -->
                             <Badge variant={levelVariant(entry.level)} className="shrink-0">
                                 {#if entry.level === 'error'}
                                     <CircleXIcon size={12} />
@@ -534,28 +491,24 @@
                                 <span class="hidden sm:inline">{entry.level}</span>
                             </Badge>
 
-                            <!-- Time (relative + absolute tooltip) — render Trigger as <span>
-                                 via child snippet to avoid a <button> inside Collapsible.Trigger. -->
                             <Tooltip className="max-w-none max-h-none overflow-visible break-normal px-2 py-1 leading-normal">
                                 {#snippet trigger(props)}
                                     <span {...props} class="text-subtext text-xs shrink-0 tabular-nums cursor-help">
-                                        {formatRelative(entry.timestamp)}
+                                        {
+                                            // Use a span to avoid nesting a button inside the collapsible trigger.
+                                            formatRelative(entry.timestamp)
+                                        }
                                     </span>
                                 {/snippet}
                                 {formatAbsolute(entry.timestamp)}
                             </Tooltip>
 
-                            <!-- Message -->
                             <span class="flex-1 min-w-0 truncate text-sm text-maintext">{entry.message}</span>
 
-                            <!-- Count -->
                             {#if entry.count > 1}
                                 <Badge variant="outline" className="shrink-0 tabular-nums">×{entry.count}</Badge>
                             {/if}
 
-                            <!-- Device badge (click to filter to this device) -->
-                            <!-- svelte-ignore a11y_click_events_have_key_events -->
-                            <!-- svelte-ignore a11y_no_static_element_interactions -->
                             <span
                                 class="shrink-0 cursor-pointer"
                                 onclick={(e) => { e.stopPropagation(); deviceFilter = deviceFilter === deviceKey(entry) ? '' : deviceKey(entry) }}
@@ -608,9 +561,6 @@
         </SettingLayout>
     {/if}
 
-    <!-- Load More — shown whenever the server reports more matching rows,
-         including the empty-filter-result case (client-side Source/Device/
-         search filters may still collapse a page even after server filter). -->
     {#if hasMore}
         <div class="flex justify-center mt-3">
             <Button variant="outline" size="sm" disabled={loadingMore} onclick={loadMore}>

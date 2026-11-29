@@ -215,7 +215,6 @@ export const displaySizeSettingsItems: SettingItem[] = [
         labelKey: 'textAreaSize',
         helpKey: 'textAreaSize',
         bindKey: 'textAreaSize',
-        onChange: () => updateGuisize(),
         options: {
             min: -5,
             max: 5,
@@ -230,7 +229,6 @@ export const displaySizeSettingsItems: SettingItem[] = [
         helpKey: 'textAreaTextSize',
         getValue: (db) => String(db.textAreaTextSize),
         setValue: (db, v) => { db.textAreaTextSize = Number(v); },
-        onChange: () => updateGuisize(),
         options: {
             selectOptions: [
                 { value: '0', label: '×1.0' },

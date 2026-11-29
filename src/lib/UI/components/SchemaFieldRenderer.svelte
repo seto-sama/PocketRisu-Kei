@@ -194,9 +194,6 @@
         />
     </div>
 {:else if uiField.widget === 'slider' && uiField.layout === 'row'}
-    <!-- Same compact row grammar used by Settings → Prompt → General →
-         Parameters: label/help on the left, fixed-width Slider + numeric
-         input on the right. -->
     <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
         <div class="flex flex-col min-w-0">
             <span class="text-sm text-maintext">
@@ -209,7 +206,7 @@
         </div>
         <div class="flex shrink-0 items-center">
             {#if !uiField.disableable || sliderEnabled}
-                <div class="w-48">
+                <div class="w-(--risu-control-width)">
                     {#if uiField.disableable}
                         <Slider
                             bind:value={readDisableableSlider, writeDisableableSlider}
@@ -278,8 +275,6 @@
         {/if}
     </div>
 {:else if uiField.layout === 'row' && compactRowWidgets.has(uiField.widget)}
-    <!-- Compact setting row shared by the regular settings pages: descriptive
-         copy on the left, a fixed w-48 small control on the right. -->
     <div class="flex items-center justify-between gap-3 py-3 border-t border-darkborderc">
         <div class="flex flex-col min-w-0">
             <span class="text-sm text-maintext">
@@ -290,11 +285,11 @@
                 <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
             {/if}
         </div>
-        <div class="w-48 shrink-0">
+        <div class="w-(--risu-control-width) shrink-0">
             {#if uiField.widget === 'text'}
                 <Input
                     commitMode="blur"
-                    className="h-8 w-48 text-sm"
+                    className="h-8 w-(--risu-control-width) text-sm"
                     size="sm"
                     bind:value={userValues[fieldKey] as string}
                     placeholder={uiField.placeholder ?? ''}
@@ -309,14 +304,14 @@
                 />
             {:else if uiField.widget === 'number-input'}
                 <NumberInput
-                    className="w-48 text-sm"
+                    className="w-(--risu-control-width) text-sm"
                     size="sm"
                     bind:value={userValues[fieldKey] as number}
                     min={schemaField.min}
                     max={schemaField.max}
                 />
             {:else if uiField.widget === 'select' || uiField.widget === 'segmented'}
-                <Select className="w-48" size="sm" bind:value={userValues[fieldKey] as string}>
+                <Select className="w-(--risu-control-width)" size="sm" bind:value={userValues[fieldKey] as string}>
                     {#if !schemaField.required}
                         <SelectOption value="">{language.disabled}</SelectOption>
                     {/if}
@@ -327,14 +322,14 @@
             {:else if uiField.widget === 'combobox'}
                 <Input
                     commitMode="blur"
-                    className="h-8 w-48 text-sm"
+                    className="h-8 w-(--risu-control-width) text-sm"
                     size="sm"
                     bind:value={userValues[fieldKey] as string}
                     placeholder={uiField.placeholder ?? ''}
                 />
                 {#if comboOptions.length > 0}
                     <Select
-                        className="w-48 mt-1"
+                        className="w-(--risu-control-width) mt-1"
                         size="sm"
                         bind:value={comboPick}
                         onchange={(e) => comboSelect(String(e.currentTarget.value))}

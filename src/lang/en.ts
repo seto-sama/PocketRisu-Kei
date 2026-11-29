@@ -1802,8 +1802,6 @@ export const languageEnglish = {
     modelPresetOverwriteTitle: "Overwrite chat bindings",
     modelPresetBindingGroup: "Preset binding",
     modelPresetOverwriteDesc: "Apply the current defaults to every existing chat.",
-    modelPresetOverwriteModelShort: "Overwrite model",
-    modelPresetOverwriteSubmodelShort: "Overwrite submodel",
     modelPresetOverwriteConfirm: "Overwrite the selected model preset binding in every chat?",
     modelPresetOverwriteProgress: "Overwriting bindings...",
     modelPresetOverwriteSuccess: "Updated {count} chats",
@@ -2455,6 +2453,7 @@ export const languageEnglish = {
     backupCreateNow: "Back up now",
 
     backupSnapshot: "Snapshot (DB only)",
+    backupSnapshotShort: "Snapshot",
     backupSnapshotAutomatic: "Automatic snapshots",
     backupSnapshotManual: "Manual snapshots",
     backupSnapshotEmpty: "No snapshots.",

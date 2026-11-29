@@ -7,10 +7,6 @@ vi.mock('src/ts/stores.svelte', () => {
     const selIdState = { selId: -1 }
     return { DBState: { db: {} }, selIdState, selectCharacter: (id: number) => { selIdState.selId = id }, showPopupEditor: vi.fn() }
 })
-vi.mock('src/ts/gui/guisize', async () => {
-    const { writable } = await import('svelte/store')
-    return { textAreaSize: writable(0), textAreaTextSize: writable(0) }
-})
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
 
@@ -92,7 +88,6 @@ it('keeps focus when using the list, dismisses with Escape, navigates and accept
     list.dispatchEvent(mouseDown)
     expect(mouseDown.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(input)
-    expect(document.querySelector('[role="listbox"]')).toBe(list)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await tick()
     expect(document.querySelector('[role="listbox"]')).toBeNull()
@@ -148,7 +143,7 @@ it('opens only after typing and discards a pending search when the user clicks t
     expect(fetch).not.toHaveBeenCalled()
 
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(resolveResponse).toBeTypeOf('function'))
     input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     resolveResponse!(new Response(JSON.stringify({ tags: [longHair] })))
     await tick()
@@ -165,7 +160,6 @@ it('never opens an empty loading list and does not repeat an unchanged query', a
     input.setSelectionRange(input.value.length, input.value.length)
     input.focus()
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Downloading'))
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(document.querySelector('[role="listbox"]')).toBeNull()

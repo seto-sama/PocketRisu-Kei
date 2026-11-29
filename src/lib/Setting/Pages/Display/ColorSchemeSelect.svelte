@@ -38,7 +38,7 @@
 
 <SettingLayout variant="row" title={language.colorScheme} description={language.help.colorScheme}>
     {#snippet control()}
-        <Select className="w-48" size="sm" value={DBState.db.colorSchemeName} onchange={onSchemeInputChange}>
+        <Select className="w-(--risu-control-width)" size="sm" value={DBState.db.colorSchemeName} onchange={onSchemeInputChange}>
             {#each visibleSchemes as scheme}
                 <SelectOption value={scheme}>{optionLabel(scheme)}</SelectOption>
             {/each}

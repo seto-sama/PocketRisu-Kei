@@ -18,7 +18,7 @@
     import { folderColorOptions, getFolderColorStyle } from './folderColors';
     import { FOLDER_ICONS, FOLDER_ICON_NAMES } from './folderIcons';
     import {
-        chatFolderSettingsTarget,
+        closeFolderSettings,
         deleteChatFolder,
         findChatFolder,
         folderSettingsTarget,
@@ -26,13 +26,13 @@
         updateChatFolder,
         updateSidebarFolder,
         pickSidebarFolderImage,
-    } from './sidebarFolderMenu';
+    } from './sidebarFolderMenu.svelte';
 
     type FolderSettingsPatch = Partial<Pick<CharacterFolder, 'name' | 'color' | 'localOnly' | 'displayMode' | 'icon'>>;
 
-    const characterFolder = $derived($folderSettingsTarget ? findSidebarFolder($folderSettingsTarget) : undefined);
-    const chatFolder = $derived($chatFolderSettingsTarget
-        ? findChatFolder($chatFolderSettingsTarget.characterId, $chatFolderSettingsTarget.folderId)
+    const characterFolder = $derived(folderSettingsTarget.sidebar ? findSidebarFolder(folderSettingsTarget.sidebar) : undefined);
+    const chatFolder = $derived(folderSettingsTarget.chat
+        ? findChatFolder(folderSettingsTarget.chat.characterId, folderSettingsTarget.chat.folderId)
         : undefined);
     const target = $derived(characterFolder ?? chatFolder);
     const isChatFolder = $derived(!!chatFolder && !characterFolder);
@@ -42,19 +42,19 @@
     const folderIconSize = iconButtonSizeValues.default.icon;
 
     function updateTarget(patch: FolderSettingsPatch) {
-        if (isChatFolder && $chatFolderSettingsTarget) {
+        if (isChatFolder && folderSettingsTarget.chat) {
             updateChatFolder(
-                $chatFolderSettingsTarget.characterId,
-                $chatFolderSettingsTarget.folderId,
+                folderSettingsTarget.chat.characterId,
+                folderSettingsTarget.chat.folderId,
                 patch,
             );
-        } else if ($folderSettingsTarget) {
-            updateSidebarFolder($folderSettingsTarget, patch);
+        } else if (folderSettingsTarget.sidebar) {
+            updateSidebarFolder(folderSettingsTarget.sidebar, patch);
         }
     }
 
     async function pickImage() {
-        const id = $folderSettingsTarget;
+        const id = folderSettingsTarget.sidebar;
         if (!id || isChatFolder || uploading) return;
         uploading = true;
         try { await pickSidebarFolderImage(id); }
@@ -63,12 +63,12 @@
     }
 
     async function removeChatFolder() {
-        const settingsTarget = $chatFolderSettingsTarget;
+        const settingsTarget = folderSettingsTarget.chat;
         if (!settingsTarget || !await alertConfirm(language.chatFolderDeleteConfirm)) return;
         if (!deleteChatFolder(settingsTarget.characterId, settingsTarget.folderId)) return;
 
         void requestImmediateSave({ characterIds: [settingsTarget.characterId] });
-        chatFolderSettingsTarget.set(null);
+        folderSettingsTarget.chat = null;
     }
 </script>
 
@@ -86,8 +86,7 @@
     footer={isChatFolder ? chatFolderFooter : undefined}
     onOpenChange={(open) => {
         if (!open) {
-            folderSettingsTarget.set(null);
-            chatFolderSettingsTarget.set(null);
+            closeFolderSettings();
         }
     }}
     size="lg"

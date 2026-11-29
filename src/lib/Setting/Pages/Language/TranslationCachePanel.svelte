@@ -15,7 +15,7 @@
     import { downloadFile } from "src/ts/globalApi.svelte";
     import { selectFileByDom } from "src/ts/util";
     import { scanDatabaseContent } from "src/ts/storage/scanDatabaseContent";
-    import { textAreaSize } from "src/ts/gui/guisize";
+    import { DBState } from "src/ts/stores.svelte";
 
     type TranslationCacheEntry = {
         key: string;
@@ -23,7 +23,7 @@
     };
 
     const CACHE_PAGE_SIZE = 100;
-    const cacheEditorHeight = $derived(`${(10 + $textAreaSize) * 2}rem`);
+    const cacheEditorHeight = $derived(`${(10 + DBState.db.textAreaSize) * 2}rem`);
 
     let cacheAllEntries = $state<TranslationCacheEntry[]>([]);
     let cacheSearch = $state('');

@@ -30,9 +30,9 @@
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
-        /** Called right before the body swaps between translation progress and its result; returns a release. */
+        // Hold layout when translation progress appears or clears. Returns a release callback.
         onTranslationLayoutChange?: () => (() => void) | null
-        /** Called right before a settled body is replaced by a new render; returns a release. */
+        // Hold layout before replacing a settled body. Returns a release callback.
         onBodyReplace?: () => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
@@ -78,7 +78,6 @@
         adjacentSwipeMessages = [],
     }: Props =  $props()
 
-    // svelte-ignore non_reactive_update
     let lastParsed = ''
     let lastCharArg:string|simpleCharacterArgument = null
     let lastChatId = -10
@@ -547,10 +546,7 @@
         const charArg = character
         const chatId = idx
         const translatedState = translated
-        // A fresh body may restore both its HTML and translated state from the
-        // room cache. Once this body has rendered, or the requested state has
-        // changed while its first render is in flight, a mismatched cache entry
-        // must not undo the user's translation toggle.
+        // Allow first-render cache restores until the user changes the pending translation toggle.
         const allowCachedTranslationStateRestore = completedRender === null
             && (
                 currentMarkParsingRequest === null
@@ -624,8 +620,7 @@
         const promise = request.streaming || completesStreaming
             ? markParsingQueue.enqueue(request)
             : (() => {
-                // Swipe/edit/translation transitions are user-visible state
-                // changes and must not wait behind a long streaming parse.
+                // User-visible transitions should bypass a long streaming parse.
                 markParsingQueue.clearPending()
                 return runMarkParsingRequest(request)
             })()
@@ -673,8 +668,7 @@
         untrack(() => {
             finishTranslationLayoutHold()
             releaseTranslationLayoutHold = onTranslationLayoutChange()
-            // The result HTML commits through chained microtasks after this flush;
-            // all of them land before the next frame, which still precedes paint.
+            // Chained render microtasks finish before the next frame and paint.
             translationLayoutHoldFrame = requestAnimationFrame(finishTranslationLayoutHold)
         })
     })
@@ -693,8 +687,7 @@
             committedRender = result
             await tick()
             if (releaseBodyReplaceHold) {
-                // The clamp happens in the browser's own layout of the frame
-                // after the swap, so the hold must outlive that frame.
+                // Browser layout clamps scroll after the swap, so release after that frame.
                 requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
             }
             if (committedRenderPromise !== promise) return
@@ -705,6 +698,11 @@
             }
         }, () => {})
     })
+
+    // Keep the fallback cache nonreactive so DOM updates wait for committedRender.
+    function renderFallbackHtml() {
+        return addMetadataToElement(trimMarkdown(lastParsed), modelShortName)
+    }
 </script>
 
 {#if DBState.db.showTranslationLoading && (translationPending || retranslate || (translated && !lastParsedTranslated))}
@@ -719,5 +717,5 @@
         {@html addMetadataToElement(trimMarkdown(committedRender.html), modelShortName)}
     {/if}
 {:else}
-    {@html addMetadataToElement(trimMarkdown(lastParsed), modelShortName)}
+    {@html renderFallbackHtml()}
 {/if}

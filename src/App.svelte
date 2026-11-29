@@ -118,8 +118,6 @@
     })
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <main class="flex bg-lightbg w-full h-full max-w-100vw text-maintext" ondragover={(e) => {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'link'
@@ -286,8 +284,10 @@
             <ServerDrive pick={serverDriveFileRequest.current} />
         {/key}
     {/if}
-    <!-- Keep the modal mounted while a chat is selected so work/results survive closing it. -->
-    {#if selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]}
+    {#if
+        // Keep the modal mounted after closing so its work and results survive.
+        selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
+    }
         {#key `${selIdState.selId}:${getChatPage(DBState.db.characters[selIdState.selId])}:${DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].id ?? ''}`}
             <HypaV3Modal />
         {/key}

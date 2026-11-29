@@ -3,6 +3,7 @@
     import { language } from "src/lang";
     import { DBState, settingsMenu } from "src/ts/stores.svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
+    import SettingRow from "src/lib/Setting/Wrappers/SettingRow.svelte";
     import SettingRenderer from "../SettingRenderer.svelte";
     import SettingPage from "../../UI/components/SettingPage.svelte";
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
@@ -38,10 +39,10 @@
 
 {#snippet hotkeyRows(hotkeys: Hotkey[], firstBorderless: boolean)}
     {#each hotkeys as hotkey, index (hotkey.action)}
-        <SettingLayout
-            variant="row"
+        <SettingRow
             title={language.hotkeyDesc[hotkey.action] ?? hotkey.action}
             className={index === 0 && firstBorderless ? '!border-t-0' : ''}
+            compact
         >
                 {#snippet control()}
                     {#if hotkey.disabled}
@@ -106,7 +107,7 @@
                         </div>
                     {/if}
                 {/snippet}
-        </SettingLayout>
+        </SettingRow>
     {/each}
 {/snippet}
 
