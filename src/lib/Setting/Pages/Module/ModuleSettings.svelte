@@ -39,7 +39,6 @@
         description: '',
         id: createEntityId(),
     })
-    let mode = $state(0)
     let moduleSearch = $state('')
     let modelBindingMode = $state(false)
     let moduleFolderManagementOpen = $state(false)
@@ -64,9 +63,11 @@
     let {
         embedded = false,
         view = 'modules',
+        mode = $bindable(0),
     }: {
         embedded?: boolean;
         view?: 'modules' | 'mcp';
+        mode?: number;
     } = $props();
 
     function filteredModules(modules:RisuModule[], search:string){
@@ -243,7 +244,7 @@
     }
 
     function finishEditingModule() {
-        void requestImmediateSave()
+        if (mode === 2) void requestImmediateSave()
         mode = 0
     }
 
@@ -470,48 +471,47 @@
     {/if}
 
     </SettingPage>
-{:else if mode === 1}
-    <SettingPage title={language.createModule}>
-    <ModuleMenu bind:currentModule={tempModule}/>
-    <Button className="mt-6" onclick={() => {
-        DBState.db.modules = appendPresetItem(DBState.db.modules, tempModule).items
-        moduleFolderManagementOpen = false
-        notifySuccess(language.moduleCreated)
-        mode = 0
-    }}>{language.createModule}</Button>
-    </SettingPage>
-{:else if mode === 2}
-    <SettingPage title={language.editModule}>
-    {#snippet control()}
-        <IconButtonGroup size="xl">
-            {#if tempModule.name !== ''}
+{:else}
+    <SettingPage>
+    <ModuleMenu bind:currentModule={tempModule}>
+        {#snippet control()}
+            <IconButtonGroup size="lg">
+                {#if mode === 2 && tempModule.name !== ''}
+                    <IconButton
+                        className="text-subtext"
+                        title={language.convertToCharacter}
+                        aria-label={language.convertToCharacter}
+                        onclick={async () => {
+                            if (!await alertConfirm(language.convertModuleToCharacterConfirm.replace('{}', tempModule.name))) return
+                            const char = convertModuleToCharacter(tempModule)
+                            DBState.db.characters.push(char)
+                            checkCharOrder()
+                            void requestImmediateSave()
+                            notifySuccess(language.successfullyConverted)
+                        }}
+                    >
+                        <UserRoundIcon />
+                    </IconButton>
+                {/if}
                 <IconButton
                     className="text-subtext"
-                    title={language.convertToCharacter}
-                    aria-label={language.convertToCharacter}
-                    onclick={async () => {
-                        if (!await alertConfirm(language.convertModuleToCharacterConfirm.replace('{}', tempModule.name))) return
-                        const char = convertModuleToCharacter(tempModule)
-                        DBState.db.characters.push(char)
-                        checkCharOrder()
-                        void requestImmediateSave()
-                        notifySuccess(language.successfullyConverted)
-                    }}
+                    title={language.backToList}
+                    aria-label={language.backToList}
+                    onclick={finishEditingModule}
                 >
-                    <UserRoundIcon />
+                    <Undo2Icon />
                 </IconButton>
-            {/if}
-            <IconButton
-                className="text-subtext"
-                title={language.backToList}
-                aria-label={language.backToList}
-                onclick={finishEditingModule}
-            >
-                <Undo2Icon />
-            </IconButton>
-        </IconButtonGroup>
-    {/snippet}
-    <ModuleMenu bind:currentModule={tempModule}/>
+            </IconButtonGroup>
+        {/snippet}
+    </ModuleMenu>
+    {#if mode === 1}
+        <Button className="mt-6" onclick={() => {
+            DBState.db.modules = appendPresetItem(DBState.db.modules, tempModule).items
+            moduleFolderManagementOpen = false
+            notifySuccess(language.moduleCreated)
+            mode = 0
+        }}>{language.createModule}</Button>
+    {/if}
     </SettingPage>
 {/if}
 

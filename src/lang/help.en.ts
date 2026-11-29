@@ -79,6 +79,8 @@ export const helpEn = {
         insertAssetPrompt: "Adds asset output instructions and an image list to the end of the preset's Global Note. Requires a Global Note block.",
         assetPrompt: "This prompt is inserted only while Insert Asset Prompt is on.",
         assetStyle: "Sets how assets inserted through the asset prompt are displayed. Static keeps the image's full aspect ratio. Dynamic keeps the image collapsed and expands it when you hover over it.",
+        additionalAssets:
+            "Image, video, and audio files bundled with the character or module. Chat messages, regex scripts, and background embedding can show them by name with tags like {{image::name}}, {{video::name}}, or {{audio::name}}.",
         backgroundHTML:
             "A Markdown/HTML Data that would be injected to the background of chat screen.\n\n you can also use additional assets. for example, you can use `{{audio::<asset name}}` for background music." +
             "\n\n Additionaly, you can use these with additional assets:" +
@@ -380,14 +382,8 @@ export const helpEn = {
             "Display name of the module. This is for humans in the UI; references between modules and characters use the namespace below.",
         moduleDescription:
             "A note describing the module. It is shown only in the UI and is not sent to the model.",
-        moduleHideChatIcon:
-            "Hide this module's icon in chats where the module is applied. Useful for keeping the UI clean when many modules are active.",
-        moduleBackgroundEmbedding:
-            "Background HTML/CBS attached to this module. When the module is active, it is applied to the chat background. See the global Background HTML help for syntax.",
-        moduleRegexList:
-            "Regex scripts attached to this module. See the global Regex Script help for syntax and behavior.",
-        moduleAdditionalAssets:
-            "Additional assets bundled with this module. They can be referenced by module background HTML, regex scripts, triggers, and prompts.",
+        hideChatIcon:
+            "Hides the sender profile picture and name on chat messages. When set on a module, it applies to chats using that module. Useful when regex or background embedding draws its own chat layout.",
         novelaiToken:
             "Bearer token used with the NovelAI (`https://novelai.net`) API. The same token can be used for text generation, image generation, and speech synthesis.",
         maxContextSize:

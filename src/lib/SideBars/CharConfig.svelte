@@ -170,7 +170,7 @@
         bind:value={viewSubMenu}
         options={[
             { value: 'icon', label: language.charIcon },
-            { value: 'assets', label: language.additionalAssets },
+            { value: 'assets', label: language.additionalAssets, description: language.help.additionalAssets },
             { value: 'settings', label: language.settings },
         ]}
         activeColor="selected"
@@ -458,7 +458,7 @@
                 <Switch bind:checked={DBState.db.characters[selIdState.selId].lowLevelAccess}/>
             </SettingsList>
             <SettingsList variant="row">
-                <span class="min-w-0 text-maintext">{language.hideChatIcon}</span>
+                <span class="min-w-0 text-maintext">{language.hideChatIcon}<Help key="hideChatIcon" name={language.hideChatIcon}/></span>
                 <Switch bind:checked={DBState.db.characters[selIdState.selId].hideChatIcon}/>
             </SettingsList>
             <SettingsList variant="row">

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Buffer } from 'buffer'
+    import type { Snippet } from 'svelte';
     import { language } from "src/lang";
     import Input from "../../../UI/components/Input.svelte";
     import type { loreBook } from "src/ts/storage/database.svelte";
@@ -20,45 +21,44 @@
     import ActionBar from "../../../UI/components/ActionBar.svelte";
     import IconButtonGroup from "../../../UI/components/IconButtonGroup.svelte";
     import AdditionalAssetsEditor from "src/lib/UI/AdditionalAssetsEditor.svelte";
-    import ChoiceGroup from "../../../UI/components/ChoiceGroup.svelte";
+    import SettingTabs from "../../../UI/components/SettingTabs.svelte";
+    import SettingsList from "../../../UI/components/SettingsList.svelte";
     import { createEntityId } from 'src/ts/id';
+    import { createDefaultV2Triggers } from 'src/lib/SideBars/Scripts/triggerScriptMode';
 
-    let submenu = $state('basic')
+    let submenu = $state(0)
     interface Props {
         currentModule: RisuModule;
+        control?: Snippet;
     }
 
-    let { currentModule = $bindable() }: Props = $props();
+    let { currentModule = $bindable(), control }: Props = $props();
 
+    // Tab selection creates each collection before its tab renders.
     function addLorebook(){
-        if(Array.isArray(currentModule.lorebook)){
-            currentModule.lorebook.push({
-                key: '',
-                comment: `New Lore`,
-                content: '',
-                mode: 'normal',
-                insertorder: 100,
-                alwaysActive: false,
-                secondkey: "",
-                selective: false
-            })
-        }
+        currentModule.lorebook!.push({
+            key: '',
+            comment: `New Lore`,
+            content: '',
+            mode: 'normal',
+            insertorder: 100,
+            alwaysActive: false,
+            secondkey: "",
+            selective: false
+        })
     }
 
     function addLorebookFolder(){
-        if(Array.isArray(currentModule.lorebook)){
-            const id = createEntityId()
-            currentModule.lorebook.push({
-                key: '\uf000folder:' + id,
-                comment: `New Folder`,
-                content: '',
-                mode: 'folder',
-                insertorder: 100,
-                alwaysActive: false,
-                secondkey: "",
-                selective: false,
-            })
-        }
+        currentModule.lorebook!.push({
+            key: '\uf000folder:' + createEntityId(),
+            comment: `New Folder`,
+            content: '',
+            mode: 'folder',
+            insertorder: 100,
+            alwaysActive: false,
+            secondkey: "",
+            selective: false,
+        })
     }
 
     async function exportLoreBook(){
@@ -79,7 +79,7 @@
     }
 
     async function importLoreBook(){
-        let lore = currentModule.lorebook
+        const lore = currentModule.lorebook!
         const lorebook = await selectMultipleImportFiles()
         if(!lorebook){
             return
@@ -104,86 +104,59 @@
     }
 
     function addRegex(){
-        if(Array.isArray(currentModule.regex)){
-            currentModule.regex.push({
-                comment: "",
-                in: "",
-                out: "",
-                type: "editinput"
-            })
-        }
+        currentModule.regex!.push({
+            comment: "",
+            in: "",
+            out: "",
+            type: "editinput"
+        })
     }
 
-    function addTrigger(){
-        if(Array.isArray(currentModule.trigger)){
-            currentModule.trigger.push({
-                conditions: [],
-                type: 'start',
-                comment: '',
-                effect: []
-            })
-        }
-    }
-
-    function prepareSubmenu(value: string) {
-        if (value === 'lorebook') currentModule.lorebook ??= [];
-        if (value === 'regex') currentModule.regex ??= [];
-        if (value === 'trigger') {
-            currentModule.trigger ??= [{
-                comment: "",
-                type: "manual",
-                conditions: [],
-                effect: [{
-                    type: "v2Header",
-                    code: "",
-                    indent: 0
-                }]
-            }, {
-                comment: "New Event",
-                type: 'manual',
-                conditions: [],
-                effect: []
-            }];
-        }
-        if (value === 'assets') currentModule.assets ??= [];
+    function selectSubmenu(value: number) {
+        submenu = value
+        if (value === 1) currentModule.lorebook ??= [];
+        if (value === 2) currentModule.regex ??= [];
+        if (value === 3) currentModule.trigger ??= createDefaultV2Triggers();
+        if (value === 4) currentModule.assets ??= [];
     }
 </script>
 
-<ChoiceGroup
-    variant="pill"
-    size="md"
-    name="moduleSubmenu"
-    bind:value={submenu}
-    options={[
-        { value: 'basic', label: language.basicInfo },
-        { value: 'lorebook', label: language.loreBook },
-        { value: 'regex', label: language.moduleRegexLabel },
-        { value: 'trigger', label: language.moduleTriggerLuaLabel },
-        { value: 'assets', label: language.additionalAssets },
+<SettingTabs
+    tabs={[
+        { label: language.basicInfo, value: 0 },
+        { label: language.loreBook, value: 1, description: language.help.lorebook },
+        { label: language.moduleRegexLabel, value: 2 },
+        { label: language.moduleTriggerLuaLabel, value: 3 },
+        { label: language.additionalAssets, value: 4, description: language.help.additionalAssets },
     ]}
-    activeColor="selected"
-    fullWidth
-    divided
-    onValueChange={prepareSubmenu}
-    className="mb-4"
+    bind:selected={() => submenu, selectSubmenu}
+    {control}
 />
 
-{#if submenu === 'basic'}
-    <span>{language.name}<Help key="moduleName" /></span>
-    <Input commitMode="blur" bind:value={currentModule.name} className="mt-2"/>
-    <span class="mt-4">{language.description}<Help key="moduleDescription" /></span>
-    <Input commitMode="blur" bind:value={currentModule.description} className="mt-2"/>
-    <span class="mt-4">{language.namespace}<Help key="namespace" /></span>
-    <Input commitMode="blur" bind:value={currentModule.namespace} className="mt-2"/>
-    <span class="mt-4">{language.customPromptTemplateToggle}<Help key='customPromptTemplateToggle' /></span>
-    <Textarea commitMode="debounce" className="mt-2 mb-4" bind:value={currentModule.customModuleToggle}/>
-    <div class="mt-2 flex min-h-10 w-full items-center justify-between gap-2 px-1">
-        <span class="min-w-0 text-maintext">{language.hideChatIcon}<Help key="moduleHideChatIcon" /></span>
-        <Switch bind:checked={currentModule.hideIcon}/>
-    </div>
+{#if submenu === 0}
+    <span class="mt-2 text-maintext flex min-h-7 items-center">{language.name}<Help key="moduleName" /></span>
+    <Input commitMode="blur" bind:value={currentModule.name} className="mt-2 mb-4"/>
+    <span class="text-maintext flex min-h-7 items-center">{language.description}<Help key="moduleDescription" /></span>
+    <Input commitMode="blur" bind:value={currentModule.description} className="mt-2 mb-4"/>
+    <span class="text-maintext flex min-h-7 items-center">{language.namespace}<Help key="namespace" /></span>
+    <Input commitMode="blur" bind:value={currentModule.namespace} className="mt-2 mb-4"/>
+    <span class="text-maintext flex min-h-7 items-center">{language.customPromptTemplateToggle}<Help key="customPromptTemplateToggle" /></span>
+    <Textarea commitMode="debounce" margin="both" bind:value={currentModule.customModuleToggle}/>
+    <SettingsList spacing="none">
+        <SettingsList variant="row">
+            <span class="min-w-0 text-maintext">{language.hideChatIcon}<Help key="hideChatIcon" name={language.hideChatIcon}/></span>
+            <Switch bind:checked={currentModule.hideIcon}/>
+        </SettingsList>
+        <SettingsList variant="row">
+            <span class="min-w-0 text-maintext">{language.lowLevelAccess}<Help key="lowLevelAccess" name={language.lowLevelAccess}/></span>
+            <Switch bind:checked={currentModule.lowLevelAccess}/>
+        </SettingsList>
+    </SettingsList>
 {/if}
-{#if submenu === 'lorebook' && (Array.isArray(currentModule.lorebook))}
-    <LoreBookList externalLoreBooks={currentModule.lorebook} moduleMode />
+{#if submenu === 1 && currentModule.lorebook}
+    <div class="mt-2">
+        <LoreBookList externalLoreBooks={currentModule.lorebook} moduleMode />
+    </div>
     <ActionBar mode="footer">
         <IconButtonGroup>
             <IconButton onclick={() => {addLorebook()}}>
@@ -204,28 +177,30 @@
     </ActionBar>
 {/if}
 
-{#if submenu === 'regex' && (Array.isArray(currentModule.regex))}
-    <span class="mt-2 flex items-center">{language.backgroundHTML}<Help key="moduleBackgroundEmbedding" /></span>
-    <Textarea commitMode="debounce" bind:value={currentModule.backgroundEmbedding} className="mt-2" placeholder={language.backgroundHTML}/>
-    <span class="mt-4 flex items-center">{language.moduleRegexLabel}<Help key="moduleRegexList" /></span>
-    <RegexList bind:value={currentModule.regex} actionIconSize="default"/>
-    <ActionBar mode="footer">
-        <IconButtonGroup>
-            <IconButton onclick={() => {
-                addRegex()
-            }}><PlusIcon /></IconButton>
-            <IconButton onclick={() => {
-                exportRegex(currentModule.regex)
-            }}><DownloadIcon /></IconButton>
-            <IconButton data-file-picker onclick={async () => {
-                currentModule.regex = await importRegex(currentModule.regex)
-            }}><UploadIcon /></IconButton>
-        </IconButtonGroup>
-    </ActionBar>
+{#if submenu === 2 && currentModule.regex}
+    <span class="mt-2 text-maintext flex min-h-7 items-center">{language.backgroundHTML}<Help key="backgroundHTML" /></span>
+    <Textarea commitMode="debounce" margin="both" bind:value={currentModule.backgroundEmbedding}/>
+
+    <div class="mt-2 text-maintext">
+        <span class="flex min-h-7 items-center">{language.regexScript}<Help key="regexScript" /></span>
+        <RegexList bind:value={currentModule.regex} actionIconSize="default"/>
+        <ActionBar mode="footer">
+            <IconButtonGroup>
+                <IconButton onclick={() => {
+                    addRegex()
+                }}><PlusIcon /></IconButton>
+                <IconButton onclick={() => {
+                    exportRegex(currentModule.regex)
+                }}><DownloadIcon /></IconButton>
+                <IconButton data-file-picker onclick={async () => {
+                    currentModule.regex = await importRegex(currentModule.regex)
+                }}><UploadIcon /></IconButton>
+            </IconButtonGroup>
+        </ActionBar>
+    </div>
 {/if}
 
-{#if submenu === 'assets' && (Array.isArray(currentModule.assets))}
-    <span class="mb-2 flex items-center">{language.additionalAssets}<Help key="moduleAdditionalAssets" /></span>
+{#if submenu === 4 && currentModule.assets}
     <AdditionalAssetsEditor
         assets={currentModule.assets}
         onChange={(assets) => {
@@ -234,11 +209,10 @@
     />
 {/if}
 
-{#if submenu === 'trigger' && (Array.isArray(currentModule.trigger))}
-    <div class="mt-2 flex min-h-10 w-full items-center justify-between gap-2 px-1">
-        <span class="min-w-0 text-maintext">{language.lowLevelAccess}<Help key="lowLevelAccess" name={language.lowLevelAccess}/></span>
-        <Switch bind:checked={currentModule.lowLevelAccess}/>
-    </div>
-
-    <TriggerList bind:value={currentModule.trigger} lowLevelAble={currentModule.lowLevelAccess} />
+{#if submenu === 3 && currentModule.trigger}
+    <TriggerList bind:value={currentModule.trigger} lowLevelAble={currentModule.lowLevelAccess}>
+        {#snippet header()}
+            <span class="text-maintext flex min-h-7 items-center">{language.triggerScript}<Help key="triggerScript"/></span>
+        {/snippet}
+    </TriggerList>
 {/if}

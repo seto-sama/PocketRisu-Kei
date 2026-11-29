@@ -55,8 +55,9 @@
         variant === 'grid' && columns === 2 && 'grid-cols-2',
         variant === 'grid' && columns === 3 && 'grid-cols-3',
         variant === 'grid' && columns === 4 && 'grid-cols-4',
-        variant === 'segment' && 'relative inline-flex w-fit items-center gap-0.5 rounded-lg border border-darkborderc bg-darkbg p-0.5 select-none',
-        variant === 'segment' && (size === 'sm' ? 'h-7' : 'h-8'),
+        variant === 'segment' && 'relative inline-flex w-fit items-center gap-0.5 border border-darkborderc bg-darkbg p-0.5 select-none',
+        variant === 'segment' && (size === 'sm' ? 'h-7 rounded-md' : 'h-8 rounded-lg'),
+        variant === 'segment' && fullWidth && 'flex w-full',
         className,
     ));
 
@@ -95,7 +96,8 @@
             variant === 'grid' && 'flex w-full items-center justify-center text-center',
             variant === 'grid' && index % columns !== columns - 1 && 'border-r border-darkborderc',
             variant === 'grid' && Math.floor(index / columns) < Math.ceil(options.length / columns) - 1 && 'border-b border-darkborderc',
-            variant === 'segment' && 'relative flex h-full items-center justify-center rounded-md font-medium whitespace-nowrap hover:text-maintext data-[state=checked]:text-themewhite',
+            variant === 'segment' && (size === 'sm' ? 'rounded-sm' : 'rounded-md'),
+            variant === 'segment' && 'relative flex h-full items-center justify-center font-medium whitespace-nowrap hover:text-maintext data-[state=checked]:text-on-primary',
             variant !== 'segment' && activeColor === 'primary' && [
                 'risu-interactive-surface',
                 'data-[state=checked]:bg-primary data-[state=checked]:text-themewhite',
@@ -156,7 +158,7 @@
         {#if variant === 'segment'}
             <span
                 aria-hidden="true"
-                class={cn('pointer-events-none absolute inset-y-0.5 left-0 rounded-md bg-primary', indicatorReady && 'transition-[transform,width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]')}
+                class={cn('pointer-events-none absolute inset-y-0.5 left-0 bg-primary', size === 'sm' ? 'rounded-sm' : 'rounded-md', indicatorReady && 'transition-[transform,width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]')}
                 style={indicatorStyle}
             ></span>
         {/if}
