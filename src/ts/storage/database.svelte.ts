@@ -484,46 +484,12 @@ export function setDatabase(data:Database){
             steps:28,
             scale:5,
             cfg_rescale: 0,
-            autoSmea:false,
             legacy_uc:false,
-            use_coords:false,
-            v4_prompt:{
-                caption:{
-                    base_caption:'',
-                    char_captions:[]
-                },
-                use_coords:false,
-                use_order:true
-            },
-            v4_negative_prompt:{
-                caption:{
-                    base_caption:'',
-                    char_captions:[]
-                },
-                legacy_uc:false,
-            },
             variety_plus: false,
         }
     }
-    if(checkNullish(data.NAIImgConfig.v4_prompt)){
-        data.NAIImgConfig.autoSmea = false;
-        data.NAIImgConfig.use_coords = false;
-        data.NAIImgConfig.legacy_uc = false;
-        data.NAIImgConfig.v4_prompt = {
-            caption:{
-                base_caption:"",
-                char_captions:[]
-            },
-            use_coords:false,
-            use_order:true
-        };
-        data.NAIImgConfig.v4_negative_prompt = {
-            caption:{
-                base_caption:"",
-                char_captions:[]
-            },
-            legacy_uc:false,
-        };
+    if(checkNullish(data.NAIImgConfig.legacy_uc)){
+        data.NAIImgConfig.legacy_uc = false
     }
     if(checkNullish(data.customTextTheme)){
         data.customTextTheme = {
@@ -1749,34 +1715,8 @@ export interface NAIImgConfig {
     steps:number,
     scale:number,
     cfg_rescale:number,
-    autoSmea:boolean,
-    use_coords:boolean,
     legacy_uc: boolean,
-    v4_prompt:NAIImgConfigV4Prompt,
-    v4_negative_prompt:NAIImgConfigV4NegativePrompt,
     variety_plus:boolean,
-}
-
-interface NAIImgConfigV4Prompt{
-    caption: NAIImgConfigV4Caption,
-    use_coords: boolean,
-    use_order: boolean
-}
-interface NAIImgConfigV4NegativePrompt{
-    caption: NAIImgConfigV4Caption,
-    legacy_uc: boolean
-}
-interface NAIImgConfigV4Caption{
-    base_caption: string,
-    char_captions: NAIImgConfigV4CharCaption[]
-}
-interface NAIImgConfigV4CharCaption{
-    char_caption: string,
-    centers:
-        {
-            x: number,
-            y: number
-        }[]
 }
 
 

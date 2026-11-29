@@ -35,9 +35,9 @@ it('expands multiple references inside weight wrappers while preserving unknown 
         { name: 'Miku', content: 'boy, {{{tan skin}}}', source: 'Hatsune Miku' },
         { name: 'Black Suit', content: 'black suit, red necktie', source: 'Character' },
     ]
-    const prompt = '{{{### Miku}}}, 1.3::### Black Suit:: | (### Miku:0.8), ### Miku Junior, #### Miku'
+    const prompt = '{{{### Miku}}}, 1.3::### Black Suit:: | (### Miku:0.8), ### Miku Junior, #### Miku, >>C3|### Miku<<'
     expect(expandImageTagBundles(prompt, bundles)).toEqual({
-        prompt: '{{{boy, {{{tan skin}}}}}}, 1.3::black suit, red necktie:: | (boy, {{{tan skin}}}:0.8), ### Miku Junior, #### Miku',
+        prompt: '{{{boy, {{{tan skin}}}}}}, 1.3::black suit, red necktie:: | (boy, {{{tan skin}}}:0.8), ### Miku Junior, #### Miku, >>C3|boy, {{{tan skin}}}<<',
         bundleNames: ['Miku', 'Black Suit'],
     })
 })

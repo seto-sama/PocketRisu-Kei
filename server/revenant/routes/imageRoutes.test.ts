@@ -113,7 +113,7 @@ describe('Node image generation jobs', () => {
         })
         const settings = {
             sdProvider: 'novelai',
-            NAIImgModel: 'nai-diffusion-3',
+            NAIImgModel: 'nai-diffusion-4-5-full',
             NAIImgConfig: { width: 832, height: 1216, steps: 28 },
         }
 
@@ -265,6 +265,8 @@ describe('NovelAI image requests', () => {
             preciseReferences?: Array<{ config: Record<string, unknown>; imageBase64: string }>
             vibeReferences?: unknown[]
             legacyI2I?: boolean
+            prompt?: string
+            negativePrompt?: string
         } = {},
     ) {
         const zipped = await createZip({ 'image.png': new Uint8Array([1]) })
@@ -277,11 +279,42 @@ describe('NovelAI image requests', () => {
         await service.executeImageGeneration({
             jobId: `novelai:${model}`,
             settings: { sdProvider: 'novelai', NAIImgModel: model, NAIImgConfig: config, NAII2I: options.legacyI2I },
-            apiKey: 'secret', prompt: 'portrait', negativePrompt: 'blur', seed: 1,
+            apiKey: 'secret', prompt: options.prompt ?? 'portrait', negativePrompt: options.negativePrompt ?? 'blur', seed: 1,
             references: { mode: options.mode, preciseReferences: options.preciseReferences, vibeReferences: options.vibeReferences },
         })
         return JSON.parse(String((upstream.mock.calls[0]?.[1] as RequestInit).body))
     }
+
+    it('sends >>position|tags<< sections as character prompts paired with negative sections', async () => {
+        const request = await requestFor('nai-diffusion-5-full', {
+            prompt: '2girls, >><<, >>A1|red hair<<, >>blue hair, smile,<<, outdoors',
+            negativePrompt: 'blur, >>ignored<<, >>hat<<',
+        })
+        const centers = [{ x: 0.056, y: 0.056 }, { x: 0.5, y: 0.5 }]
+        expect(request.input).toBe('2girls, outdoors')
+        expect(request.parameters).toMatchObject({
+            negative_prompt: 'blur',
+            use_coords: true,
+            characterPrompts: [
+                { prompt: 'red hair', uc: 'hat', center: centers[0], enabled: true },
+                { prompt: 'blue hair, smile', uc: '', center: centers[1], enabled: true },
+            ],
+            v4_prompt: {
+                caption: { base_caption: '2girls, outdoors', char_captions: [
+                    { char_caption: 'red hair', centers: [centers[0]] },
+                    { char_caption: 'blue hair, smile', centers: [centers[1]] },
+                ] },
+                use_coords: true,
+            },
+            v4_negative_prompt: { caption: { base_caption: 'blur', char_captions: [
+                { char_caption: 'hat', centers: [centers[0]] },
+                { char_caption: '', centers: [centers[1]] },
+            ] } },
+        })
+
+        const v45 = await requestFor('nai-diffusion-4-5-full', { prompt: '>>D7|red hair<<' })
+        expect(v45.parameters.characterPrompts[0].center).toEqual({ x: 0.3, y: 0.7 })
+    })
 
     it('sends the fixed Medium values for every caller without touching saved High settings', async () => {
         const request = await requestFor('nai-diffusion-5-full-medium')

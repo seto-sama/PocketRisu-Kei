@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { BookImageIcon, ImageIcon, ImagesIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
+    import { BookImageIcon, CircleQuestionMarkIcon, Grid3x3Icon, ImageIcon, ImagesIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { language } from 'src/lang'
@@ -23,6 +23,8 @@
     import ImageStylePresetList from 'src/lib/UI/ImageStylePresetList.svelte'
     import ImageReferencePresetList from 'src/lib/UI/ImageReferencePresetList.svelte'
     import NovelAIUsageGauge from 'src/lib/UI/NovelAIUsageGauge.svelte'
+    import CharacterPositionDialog from 'src/lib/UI/CharacterPositionDialog.svelte'
+    import { parseCharacterPrompts } from 'src/ts/imageGeneration/characterPrompts'
     import { applyImageStylePreset, joinImagePrompts, loadImageStylePresets } from 'src/ts/imageGeneration/stylePresets'
     import { parseSDStudioPresets, type SDStudioPrompt } from 'src/ts/imageGeneration/sdStudioPresets'
     import { expandImageTagBundles, getImageTagBundleLorebook, listImageTagBundles, saveImageTagBundleLorebook } from 'src/ts/imageGeneration/tagBundles'
@@ -52,6 +54,8 @@
     let presetPickerOpen = $state(false)
     let stylePresetPickerOpen = $state(false)
     let referencePickerOpen = $state(false)
+    let characterPositionOpen = $state(false)
+    const hasCharacters = $derived(parseCharacterPrompts(prompt).characters.length > 0)
     let sdPreset = $state<{ name: string; prompts: SDStudioPrompt[] } | null>(null)
     let recovering = false
     const imageSettings = $derived(getCurrentImageGenerationPreset(DBState.db).settings)
@@ -249,6 +253,7 @@
             </label>
         </div>
         <ImageReferencePresetList mode="toggle" {character} bind:open={referencePickerOpen} onConfigure={() => { open = false }} />
+        <CharacterPositionDialog bind:open={characterPositionOpen} bind:prompt onChange={cacheDraft} />
     </div>
 
     {#snippet footer()}
@@ -271,6 +276,25 @@
                             <ImagesIcon />
                             <span>{language.imageReferenceSettings}</span>
                         </DropdownMenu.Item>
+                        {#if hasCharacters}
+                            <DropdownMenu.Item onSelect={() => { characterPositionOpen = true }}>
+                                <Grid3x3Icon />
+                                <span>{language.characterPosition}</span>
+                                <DropdownMenuHelp text={language.characterPositionHelp} />
+                            </DropdownMenu.Item>
+                        {:else}
+                            <!-- Without characters the whole item acts as its help button. -->
+                            <Tooltip clickToOpen>
+                                {#snippet trigger(props)}
+                                    <DropdownMenu.Item {...props} closeOnSelect={false} onSelect={(event) => event.preventDefault()}>
+                                        <Grid3x3Icon />
+                                        <span>{language.characterPosition}</span>
+                                        <CircleQuestionMarkIcon class="ml-auto text-subtext" />
+                                    </DropdownMenu.Item>
+                                {/snippet}
+                                {language.characterPositionHelp}
+                            </Tooltip>
+                        {/if}
                         <DropdownMenu.Item onSelect={selectSDPreset} disabled={generating} data-file-picker>
                             <UserPlusIcon />
                             <span>{language.sdPresetGenerate}</span>

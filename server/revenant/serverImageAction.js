@@ -1,6 +1,7 @@
 import nodeCrypto from 'node:crypto';
 import { resolveAssetPayload } from '../utils/mime.js';
 import { formatComfyUIPrompt, formatNovelAIPrompt } from '../imagePromptFormatting.js';
+import { flattenCharacterPrompts } from '../../src/ts/imageGeneration/characterPrompts.ts';
 import {
     getEnabledNAIReferencePresetIds,
     getNAIPreciseReferenceVersion,
@@ -189,9 +190,10 @@ function createServerImageActions(options) {
         const requestPrompt = provider === 'novelai'
             ? formatNovelAIPrompt(rawPrompt, config.settings.animaArtistTagCompatibility === true)
             : provider === 'comfyui'
-                ? formatComfyUIPrompt(rawPrompt, config.settings.animaArtistTagCompatibility === true)
+                ? formatComfyUIPrompt(flattenCharacterPrompts(rawPrompt), config.settings.animaArtistTagCompatibility === true)
                 : rawPrompt;
-        const negativePrompt = String(payload.negativePrompt || '');
+        const rawNegativePrompt = String(payload.negativePrompt || '');
+        const negativePrompt = provider === 'comfyui' ? flattenCharacterPrompts(rawNegativePrompt) : rawNegativePrompt;
         const generated = await imageGenerationJobService.executeImageGeneration({
             jobId,
             settings: provider === 'comfyui' ? {

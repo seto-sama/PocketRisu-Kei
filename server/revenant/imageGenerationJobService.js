@@ -2,6 +2,11 @@ import { Uint8ArrayReader, ZipReader } from '../utils/zip.js';
 import { orientImageDimensions } from '../../src/ts/imageGeneration/orientation.ts';
 import { getNAIImageFixedSettings } from '../../src/ts/imageGeneration/novelaiEffort.ts';
 import {
+    MAX_NAI_CHARACTERS,
+    characterPositionCenter,
+    parseCharacterPrompts,
+} from '../../src/ts/imageGeneration/characterPrompts.ts';
+import {
     MAX_NAI_REFERENCES,
     getNAIPreciseReferenceVersion,
     getNAIPreferSameOutfit,
@@ -192,29 +197,41 @@ function createImageGenerationJobService({
 
     function novelAIRequest(settings, prompt, negativePrompt, seed, apiKey, references = {}, orientation) {
         const config = settings.NAIImgConfig || {};
-        const model = String(settings.NAIImgModel || 'nai-diffusion-3');
+        const model = String(settings.NAIImgModel || 'nai-diffusion-4-5-full');
         // Every image path (dialog, chat, trigger, Lua) reaches this builder.
         const fixed = getNAIImageFixedSettings(model);
         if (fixed) negativePrompt = '';
-        const supportsV3 = model.includes('nai-diffusion-3')
-            || model.includes('nai-diffusion-furry-3')
-            || model.includes('nai-diffusion-2');
         const supportsV4 = model.includes('nai-diffusion-4');
+        const positionGrid = model.includes('nai-diffusion-5') ? 'fine' : 'coarse';
+        const positive = parseCharacterPrompts(prompt);
+        const negative = parseCharacterPrompts(negativePrompt);
+        const characters = positive.characters
+            .map((character, index) => ({
+                ...character,
+                uc: negative.characters[index]?.prompt ?? '',
+                center: characterPositionCenter(character.position, positionGrid),
+            }))
+            .filter(character => character.prompt);
+        const overflow = characters.splice(MAX_NAI_CHARACTERS).map(character => character.prompt);
+        prompt = [positive.base, ...overflow].filter(Boolean).join(', ');
+        negativePrompt = negative.base;
+        const useCoords = characters.some(character => character.position);
+        const characterCaptions = key => characters.map(character => ({
+            char_caption: character[key],
+            centers: [character.center],
+        }));
         const parameters = {
             params_version: 3,
             add_original_image: true,
             cfg_rescale: fixed?.cfg_rescale ?? config.cfg_rescale,
             controlnet_strength: 1,
-            dynamic_thresholding: supportsV3 ? config.decrisp : false,
+            dynamic_thresholding: false,
             n_samples: 1,
             ...orientImageDimensions(config.width, config.height, orientation),
             sampler: fixed?.sampler ?? config.sampler,
             steps: fixed?.steps ?? config.steps,
             scale: config.scale,
             negative_prompt: negativePrompt,
-            sm: supportsV3 ? config.sm : undefined,
-            sm_dyn: model.includes('nai-diffusion-3') || model.includes('nai-diffusion-furry-3')
-                ? config.sm_dyn : undefined,
             noise_schedule: config.noise_schedule,
             normalize_reference_strength_multiple: true,
             ucPreset: fixed?.ucPreset ?? 3,
@@ -223,15 +240,16 @@ function createImageGenerationJobService({
             legacy_v3_extend: false,
             legacy: false,
             autoSmea: false,
-            use_coords: false,
+            use_coords: useCoords,
             legacy_uc: config.legacy_uc,
+            characterPrompts: characters.map(({ prompt, uc, center }) => ({ prompt, uc, center, enabled: true })),
             v4_prompt: {
-                caption: { base_caption: prompt, char_captions: [] },
-                use_coords: false,
+                caption: { base_caption: prompt, char_captions: characterCaptions('prompt') },
+                use_coords: useCoords,
                 use_order: true,
             },
             v4_negative_prompt: {
-                caption: { base_caption: negativePrompt, char_captions: [] },
+                caption: { base_caption: negativePrompt, char_captions: characterCaptions('uc') },
                 legacy_uc: config.legacy_uc,
             },
             reference_image_multiple: [],
@@ -249,7 +267,7 @@ function createImageGenerationJobService({
         if (config.variety_plus) {
             const pixels = Math.sqrt(Number(config.width) * Number(config.height));
             if (model.includes('nai-diffusion-4-5')) parameters.skip_cfg_above_sigma = pixels * 0.05766;
-            else if (supportsV3 || supportsV4) parameters.skip_cfg_above_sigma = pixels * 0.01889;
+            else if (supportsV4) parameters.skip_cfg_above_sigma = pixels * 0.01889;
         }
         if (references.mode === 'vibe' && Array.isArray(references.vibeReferences)) {
             for (const vibeReference of references.vibeReferences) {
