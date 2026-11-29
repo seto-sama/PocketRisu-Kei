@@ -111,7 +111,6 @@
                     options={{
                         direction: 'horizontal',
                         forceFallback: true,
-                        fallbackOnBody: true,
                         fallbackTolerance: 3,
                         fallbackClass: 'persona-sortable-fallback',
                     }}

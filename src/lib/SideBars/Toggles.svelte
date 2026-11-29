@@ -185,17 +185,11 @@
 {/if}
 <div class="flex gap-1 mt-1 items-stretch" class:justify-end={DBState.db.disableToggleBinding}>
     {#if isPinned}
-        <Tooltip>
-            {#snippet trigger(props)}
-                <span {...props}>
-                    <Button variant="primary" size="icon" onclick={pinToChat}>
-                        <PinIcon />
-                    </Button>
-                </span>
-            {/snippet}
-            {language.togglePinRemove}
-        </Tooltip>
-        <Tooltip>
+        <Button variant="primary" size="icon" title={language.togglePinUnbind} onclick={pinToChat}>
+            <PinIcon />
+        </Button>
+        <!-- span wrapper keeps the tooltip reachable while the save button is disabled -->
+        <Tooltip size="compact">
             {#snippet trigger(props)}
                 <span {...props} class="flex-1 min-w-0 flex">
                     <Button
@@ -212,28 +206,14 @@
             {language.togglePinUpdate}
         </Tooltip>
     {:else if !DBState.db.disableToggleBinding}
-        <Tooltip>
-            {#snippet trigger(props)}
-                <span {...props} class="flex-1 min-w-0 flex">
-                    <Button className="w-full" onclick={pinToChat}>
-                        <PinIcon class="shrink-0" />
-                        <span class="truncate">{language.togglePinLabel}</span>
-                    </Button>
-                </span>
-            {/snippet}
-            {language.togglePinToChat}
-        </Tooltip>
+        <Button className="flex-1 min-w-0" title={language.togglePinToChat} onclick={pinToChat}>
+            <PinIcon class="shrink-0" />
+            <span class="truncate">{language.togglePinLabel}</span>
+        </Button>
     {/if}
-    <Tooltip>
-        {#snippet trigger(props)}
-            <span {...props}>
-                <Button size="icon" onclick={() => { overlayState.togglePresetsOpen = true }}>
-                    <FolderHeartIcon />
-                </Button>
-            </span>
-        {/snippet}
-        {language.togglePresetList}
-    </Tooltip>
+    <Button size="icon" title={language.togglePresetList} onclick={() => { overlayState.togglePresetsOpen = true }}>
+        <FolderHeartIcon />
+    </Button>
 </div>
 
 <SettingsList spacing="spaced" className="mt-2">

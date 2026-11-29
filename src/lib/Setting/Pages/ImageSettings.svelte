@@ -14,15 +14,10 @@
     import { selectSingleFile } from "src/ts/util";
     import { notifyError } from "src/ts/alert.svelte";
     import PresetHeader from "../../UI/components/PresetHeader.svelte";
-    import PresetPickerLayout from "src/lib/UI/PresetPickerLayout.svelte";
-    import PresetPickerActions from "src/lib/UI/PresetPickerActions.svelte";
-    import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
-    import { moveImageGenerationPreset } from "src/ts/imageGeneration/presets";
-    import { addImagePreset, deleteImagePreset, duplicateImagePreset, importImagePreset } from "src/ts/imageGeneration/presetActions";
     import { untrack } from "svelte";
     import NovelAIImageCoreSettings from "src/lib/UI/NovelAIImageCoreSettings.svelte";
     import ImageStylePresetList from "src/lib/UI/ImageStylePresetList.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import ImageGenerationPresetPicker from "src/lib/UI/ImageGenerationPresetPicker.svelte";
     import { getNAIImageBaseModel } from "src/ts/imageGeneration/novelaiEffort";
 
     const imagePreset = $derived(DBState.db.imageGenerationPresets[DBState.db.imageGenerationPresetId]);
@@ -31,11 +26,6 @@
     const imageNovelAIKeyRef = $derived(validImageKeyRef(imageNovelAIKeys));
     let imageNovelAIKeyMode = $state<ApiKeyInputMode>('direct');
     let presetPickerOpen = $state(false);
-    let selectedPresetFolder = $state("all");
-    let presetSearchQuery = $state("");
-    let visiblePresetIndexes = $state<number[]>([]);
-    let presetEmptyMessage = $state("");
-    const imagePresetTags = $derived(DBState.db.imageGenerationPresetTags ?? []);
 
     function validImageKeyRef(keys: { id: string }[]): string {
         const ref = settings.imageApiKeyRefs?.novelai ?? '';
@@ -64,17 +54,6 @@
             imageNovelAIKeyMode = getInitialApiKeyInputMode(keyRef, directKey);
         });
     });
-
-    function selectImagePreset(index: number) {
-        const preset = DBState.db.imageGenerationPresets[index];
-        if (!preset) return;
-        DBState.db.imageGenerationPresetId = index;
-        presetPickerOpen = false;
-    }
-
-    function moveImagePreset(fromIndex: number, toIndex: number) {
-        moveImageGenerationPreset(DBState.db, fromIndex, toIndex);
-    }
 
     async function importComfyWorkflow() {
         const config = settings.comfyConfig;
@@ -169,53 +148,4 @@
     </SettingLayout>
 </div>
 
-{#if presetPickerOpen}
-    <PresetPickerLayout
-        title={language.imageGenerationPreset}
-        folders={imagePresetTags}
-        itemFolderIds={DBState.db.imageGenerationPresets.map(item => item.tagIds)}
-        organizationKind="tag"
-        organizationUndoKeys={['imageGenerationPresets', 'imageGenerationPresetTags']}
-        itemNames={DBState.db.imageGenerationPresets.map(item => item.name)}
-        itemDragDataKey="imageGenerationPresetIndex"
-        bind:selectedFolder={selectedPresetFolder}
-        bind:searchQuery={presetSearchQuery}
-        bind:visibleItemIndexes={visiblePresetIndexes}
-        bind:emptyMessage={presetEmptyMessage}
-        bind:open={presetPickerOpen}
-        onFoldersChange={(tags) => DBState.db.imageGenerationPresetTags = tags}
-        onAssignItem={(index, tagId) => {
-            const preset = DBState.db.imageGenerationPresets[index];
-            preset.tagIds = togglePresetTag(preset.tagIds, tagId);
-            DBState.db.imageGenerationPresets = [...DBState.db.imageGenerationPresets];
-        }}
-        onDeleteFolder={(tagId) => DBState.db.imageGenerationPresets = DBState.db.imageGenerationPresets.map(item => ({
-            ...item,
-            tagIds: removePresetTag(item.tagIds, tagId),
-        }))}
-        selectedItemIndex={DBState.db.imageGenerationPresetId}
-        onMoveItem={moveImagePreset}
-        onSelectItem={selectImagePreset}
-        onDuplicateItem={duplicateImagePreset}
-        onDeleteItem={deleteImagePreset}
-        itemRenameable
-    >
-        {#snippet itemContent(index, renameController)}
-            <InlineEditableName
-                controller={renameController}
-                bind:value={DBState.db.imageGenerationPresets[index].name}
-                size="default"
-                editorLeadingInset="row"
-                placeholder={language.imageGenerationPresetNew}
-                onActivate={() => selectImagePreset(index)}
-            />
-        {/snippet}
-        <PresetPickerActions
-            onCreate={() => {
-                addImagePreset(settings);
-                selectImagePreset(DBState.db.imageGenerationPresetId);
-            }}
-            onImport={() => importImagePreset(settings)}
-        />
-    </PresetPickerLayout>
-{/if}
+<ImageGenerationPresetPicker bind:open={presetPickerOpen} />

@@ -3,21 +3,17 @@
     import { language } from 'src/lang'
     import {
         captureNAIImageCoreSettings,
-        moveImageGenerationPreset,
+        type ImageGenerationPreset,
         type NAIImageCoreSettings,
     } from 'src/ts/imageGeneration/presets'
-    import { addImagePreset, deleteImagePreset, duplicateImagePreset, importImagePreset } from 'src/ts/imageGeneration/presetActions'
     import { openSettings, SettingsRoute } from 'src/ts/routing'
     import { DBState, settingsMenu } from 'src/ts/stores.svelte'
-    import IconButton from './components/IconButton.svelte'
     import Button from './components/Button.svelte'
     import Dialog from './components/Dialog.svelte'
     import Input from './components/Input.svelte'
     import NovelAIImageCoreSettings from './NovelAIImageCoreSettings.svelte'
+    import ImageGenerationPresetPicker from './ImageGenerationPresetPicker.svelte'
     import PresetBindingTrigger from './PresetBindingTrigger.svelte'
-    import PresetPickerActions from './PresetPickerActions.svelte'
-    import PresetPickerLayout from './PresetPickerLayout.svelte'
-    import { removePresetTag, togglePresetTag } from 'src/ts/preset/tags'
 
     interface Props {
         compact?: boolean
@@ -33,23 +29,13 @@
         onConfigure = () => {},
     }: Props = $props()
 
-    let selectedFolder = $state('all')
-    let visibleItemIndexes = $state<number[]>([])
     let editorOpen = $state(false)
     let editingPresetId = $state('')
     let editorName = $state('')
     let editorSettings = $state<NAIImageCoreSettings>()
     const presets = $derived(DBState.db.imageGenerationPresets ?? [])
-    const tags = $derived(DBState.db.imageGenerationPresetTags ?? [])
     const selectedItemIndex = $derived(DBState.db.imageGenerationPresetId)
     const selectedPreset = $derived(presets[selectedItemIndex])
-
-    function selectPreset(index: number) {
-        const preset = presets[index]
-        if (!preset) return
-        DBState.db.imageGenerationPresetId = index
-        open = false
-    }
 
     function configure() {
         open = false
@@ -106,69 +92,17 @@
         editorName = ''
     })
 
-    async function deletePreset(index: number) {
-        const removed = await deleteImagePreset(index)
-        if (removed && editingPresetId === removed.id) editorOpen = false
-    }
-
-    const baseSettings = () => (selectedPreset ?? presets[0])?.settings
-    function addPreset() {
-        const settings = baseSettings()
-        if (settings) {
-            addImagePreset(settings)
-            selectPreset(DBState.db.imageGenerationPresetId)
-        }
-    }
-    async function importPreset() {
-        const settings = baseSettings()
-        if (settings) await importImagePreset(settings)
+    function closeEditorFor(removed: ImageGenerationPreset) {
+        if (editingPresetId === removed.id) editorOpen = false
     }
 </script>
 
-{#if open}
-    <PresetPickerLayout
-        title={language.imageGenerationPreset}
-        folders={tags}
-        itemFolderIds={presets.map(preset => preset.tagIds)}
-        organizationKind="tag"
-        organizationUndoKeys={['imageGenerationPresets', 'imageGenerationPresetTags']}
-        itemNames={presets.map(preset => preset.name)}
-        itemDragDataKey="imageGenerationPresetIndex"
-        bind:selectedFolder
-        bind:visibleItemIndexes
-        bind:open
-        configure={showConfigure ? configure : undefined}
-        onFoldersChange={(nextTags) => { DBState.db.imageGenerationPresetTags = nextTags }}
-        onAssignItem={(index, tagId) => {
-            const preset = presets[index]
-            if (!preset) return
-            DBState.db.imageGenerationPresets = presets.map((item, presetIndex) => presetIndex === index
-                ? { ...item, tagIds: togglePresetTag(item.tagIds, tagId) }
-                : item)
-        }}
-        onDeleteFolder={(tagId) => {
-            DBState.db.imageGenerationPresets = presets.map(preset => ({
-                ...preset,
-                tagIds: removePresetTag(preset.tagIds, tagId),
-            }))
-        }}
-        onMoveItem={(fromIndex, toIndex) => { moveImageGenerationPreset(DBState.db, fromIndex, toIndex) }}
-        onDuplicateItem={duplicateImagePreset}
-        onDeleteItem={deletePreset}
-        {selectedItemIndex}
-        onSelectItem={selectPreset}
-    >
-        {#snippet itemContent(index)}
-            <span class="truncate flex-1">{presets[index].name}</span>
-        {/snippet}
-        {#snippet itemActions(index)}
-            <IconButton onclick={() => startEdit(index)} aria-label={language.edit} title={language.edit}>
-                <SquarePenIcon />
-            </IconButton>
-        {/snippet}
-        <PresetPickerActions onCreate={addPreset} onImport={importPreset} />
-    </PresetPickerLayout>
-{/if}
+<ImageGenerationPresetPicker
+    bind:open
+    configure={showConfigure ? configure : undefined}
+    onDeleted={closeEditorFor}
+    itemActions={(index) => [{ label: language.edit, icon: SquarePenIcon, onSelect: () => startEdit(index) }]}
+/>
 
 <PresetBindingTrigger
     {compact}

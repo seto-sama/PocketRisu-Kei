@@ -47,8 +47,9 @@
   function handleContextMenu(e: MouseEvent & {
     currentTarget: EventTarget & HTMLDivElement;
   }) {
+    // -webkit-touch-callout is iOS-only; Android long-press opens the native image menu via contextmenu.
     e.preventDefault();
-    oncontextmenu?.(e);
+    if (interactive) oncontextmenu?.(e);
   }
 </script>
 
@@ -70,7 +71,7 @@
   {#snippet trigger(props)}
   <span {...props} class="flex shrink-0 items-center justify-center avatar avatar-state-border sidebar-touch-target rounded-md"
       style:--risu-folder-color={folderColorStyle.accent}
-      oncontextmenu={interactive ? handleContextMenu : undefined}
+      oncontextmenu={handleContextMenu}
       onclick={interactive ? onClick : undefined}
       role={interactive ? "button" : undefined}
       tabindex={interactive ? 0 : undefined}

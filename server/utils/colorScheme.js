@@ -34,7 +34,6 @@ export const defaultColorScheme = {
 }
 
 /**
- * Converts persisted/imported legacy schemes to the canonical token names.
  * @param {unknown} input
  * @returns {ColorScheme | null}
  */
@@ -119,7 +118,6 @@ export function exportColorSchemeWithAliases(input) {
     return withLegacyColorSchemeAliases({ ...source, ...normalized });
 }
 
-/** Copy the database/preset color boundaries only; never mutate stored objects. */
 export function withExportColorSchemes(data) {
     const copy = { ...data, colorScheme: exportColorSchemeWithAliases(data.colorScheme) };
     if (Array.isArray(data.themePresets)) {

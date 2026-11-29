@@ -1,7 +1,18 @@
+<script lang="ts" module>
+    import type { LucideIcon } from "@lucide/svelte";
+
+    export interface PresetItemAction {
+        label: string;
+        icon: LucideIcon;
+        onSelect: () => void;
+        tone?: 'destructive';
+    }
+</script>
+
 <script lang="ts">
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import type { ComponentProps, Snippet } from "svelte";
-    import { CopyIcon, DownloadIcon, FolderIcon, FolderPlusIcon, PackageIcon, PencilIcon, SearchIcon, SettingsIcon, TagIcon, TagsIcon, TrashIcon, XIcon } from "@lucide/svelte";
+    import { CopyIcon, DownloadIcon, FolderIcon, FolderPlusIcon, PackageIcon, PencilIcon, SearchIcon, SettingsIcon, TagIcon, TagsIcon, TrashIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import { alertConfirm, alertConfirmMulti, alertInput } from "src/ts/alert.svelte";
     import { createEntityId } from 'src/ts/id';
@@ -11,9 +22,11 @@
     import IconButton from "./components/IconButton.svelte";
     import IconButtonGroup from "./components/IconButtonGroup.svelte";
     import ActionBar from "./components/ActionBar.svelte";
-    import OverlayPortal from "./components/overlay/OverlayPortal.svelte";
-    import OverlayBackdrop from "./components/overlay/OverlayBackdrop.svelte";
+    import Dialog from "./components/Dialog.svelte";
     import InlineRenameAction from "./components/InlineRenameAction.svelte";
+    import PopupButton from "./PopupButton.svelte";
+    import { Item as DropdownMenuItem } from "./components/dropdown-menu";
+    import { mdViewport } from "src/ts/gui/breakpoints";
     import { InlineEditableNameController } from "./components/InlineEditableNameController.svelte";
     import { isEventFromInteractiveChild } from "src/lib/utils";
     import type { Database } from "src/ts/storage/database.svelte";
@@ -79,7 +92,7 @@
         showDuplicateItem?: (index: number) => boolean;
         showExportItem?: (index: number) => boolean;
         itemContent?: Snippet<[number, InlineEditableNameController]>;
-        itemActions?: Snippet<[number]>;
+        itemActions?: (index: number) => PresetItemAction[];
         listFooter?: Snippet;
         onSelectNone?: () => void;
         noneSelected?: boolean;
@@ -91,7 +104,7 @@
         open = $bindable(true),
         onOpenChange,
         onRequestClose,
-        title,
+        title: pickerTitle,
         titleHelpKey,
         folders,
         itemFolderIds,
@@ -146,14 +159,6 @@
         noneLabel = language.bindingNone,
         children,
     }: Props = $props();
-
-    function close() {
-        if (onRequestClose) onRequestClose()
-        else {
-            open = false
-            onOpenChange?.(false)
-        }
-    }
 
     let draggingFolderId = $state<string | null>(null);
     let itemDropTarget = $state<string | null>(null);
@@ -239,6 +244,21 @@
         else change();
     }
 
+    function rowActions(index: number): PresetItemAction[] {
+        return [
+            ...(itemActions?.(index) ?? []),
+            ...(onDuplicateItem && showDuplicateItem(index)
+                ? [{ label: language.presetDuplicate, icon: CopyIcon, onSelect: () => onDuplicateItem(index) }]
+                : []),
+            ...(onExportItem && showExportItem(index)
+                ? [{ label: language.presetExport, icon: DownloadIcon, onSelect: () => onExportItem(index) }]
+                : []),
+            ...(onDeleteItem
+                ? [{ label: itemDeleteLabel, icon: TrashIcon, tone: 'destructive' as const, onSelect: () => { void deleteItem(index) } }]
+                : []),
+        ];
+    }
+
     async function deleteItem(index: number) {
         if (!onDeleteItem) return;
         if (organizationKind !== 'tag' || selectedFolder === 'uncategorized') {
@@ -263,25 +283,67 @@
         }
     }
 
+    function canDropOnFolders() {
+        return !folderReadOnly || allowItemDropOnReadOnlyFolders;
+    }
+
+    function assignItemToFolder(index: number, folderId: string) {
+        itemDroppedOnFolder = true;
+        const assignmentId = folderId === 'all' || folderId === 'uncategorized'
+            ? undefined
+            : folderId;
+        if (organizationKind !== 'tag'
+            || !assignmentId
+            || !itemHasFolder(itemFolderIds[index], assignmentId)) {
+            onAssignItem(index, assignmentId);
+        }
+    }
+
     function dropOnFolder(folderId: string, e: DragEvent) {
-        if (folderReadOnly && !allowItemDropOnReadOnlyFolders) return;
+        if (!canDropOnFolders()) return;
         e.preventDefault();
         e.stopPropagation();
         if (draggingFolderId) return;
         const rawIndex = e.dataTransfer?.getData(itemDragDataKey);
         const index = rawIndex ? Number(rawIndex) : -1;
-        if (Number.isInteger(index) && index >= 0) {
-            itemDroppedOnFolder = true;
-            const assignmentId = folderId === 'all' || folderId === 'uncategorized'
-                ? undefined
-                : folderId;
-            if (organizationKind !== 'tag'
-                || !assignmentId
-                || !itemHasFolder(itemFolderIds[index], assignmentId)) {
-                onAssignItem(index, assignmentId);
-            }
-        }
+        if (Number.isInteger(index) && index >= 0) assignItemToFolder(index, folderId);
         itemDropTarget = null;
+    }
+
+    // Sortable emulates touch drags, so folders never receive native drag events there.
+    let touchDragPoint: { x: number; y: number } | null = null;
+    let stopTouchDragTracking: (() => void) | null = null;
+
+    function folderAtPoint(point: { x: number; y: number } | null) {
+        if (!point || !canDropOnFolders()) return null;
+        return document.elementFromPoint(point.x, point.y)
+            ?.closest<HTMLElement>('[data-preset-folder-drop]')?.dataset.presetFolderDrop ?? null;
+    }
+
+    function trackTouchDrag() {
+        const update = (point: { x: number; y: number }) => {
+            touchDragPoint = point;
+            itemDropTarget = folderAtPoint(point);
+            if (itemDropTarget) restoreItemDragPosition();
+        };
+        const onPointerMove = (e: PointerEvent) => {
+            if (e.pointerType !== 'mouse') update({ x: e.clientX, y: e.clientY });
+        };
+        const onTouchMove = (e: TouchEvent) => {
+            const touch = e.touches[0];
+            if (touch) update({ x: touch.clientX, y: touch.clientY });
+        };
+        document.addEventListener('pointermove', onPointerMove, true);
+        document.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
+        return () => {
+            document.removeEventListener('pointermove', onPointerMove, true);
+            document.removeEventListener('touchmove', onTouchMove, true);
+            touchDragPoint = null;
+        };
+    }
+
+    function touchDropFolder() {
+        return itemDroppedOnFolder ? null : folderAtPoint(touchDragPoint);
     }
 
     function restoreItemDragPosition() {
@@ -289,7 +351,7 @@
     }
 
     function dragItemOverFolder(folderId: string, e: DragEvent) {
-        if (folderReadOnly && !allowItemDropOnReadOnlyFolders) return;
+        if (!canDropOnFolders()) return;
         e.preventDefault();
         e.stopPropagation();
         restoreItemDragPosition();
@@ -310,30 +372,27 @@
     }
 </script>
 
-<OverlayPortal>
-<OverlayBackdrop
-    class="risu-modal-backdrop risu-layer-overlay pointer-events-auto flex justify-center items-center"
+<Dialog
     bind:open
     {onOpenChange}
     {onRequestClose}
+    contentClass="p-0 gap-0 w-[min(56rem,calc(100%-1rem))] max-w-none h-[min(44rem,calc(100%-1rem))] overflow-hidden"
+    headerClass="p-4"
+    titleClass="text-base font-normal leading-normal"
+    bodyClass="flex min-h-0 grow flex-col break-any"
 >
-<div
-    class="bg-darkbg break-any rounded-md flex flex-col w-[min(56rem,calc(100%-1rem))] h-[min(44rem,calc(100%-1rem))] overflow-hidden border border-darkborderc"
->
-    <div class="p-4 pb-0">
-        <div class="flex items-center text-maintext mb-4">
-            <h2 class="mt-0 mb-0">{title}</h2>
-            {#if titleHelpKey}<Help key={titleHelpKey} name={title} />{/if}
-            <IconButtonGroup className="ml-auto shrink-0">
-                {#if configure}
-                    <IconButton onclick={configure} title={language.settings}>
-                        <SettingsIcon />
-                    </IconButton>
-                {/if}
-                <IconButton onclick={close} aria-label={language.close}><XIcon /></IconButton>
-            </IconButtonGroup>
-        </div>
-    </div>
+    {#snippet title()}
+        <span class="inline-flex items-center">
+            {pickerTitle}{#if titleHelpKey}<Help key={titleHelpKey} name={pickerTitle} />{/if}
+        </span>
+    {/snippet}
+    {#snippet headerActions()}
+        {#if configure}
+            <IconButton onclick={configure} title={language.settings}>
+                <SettingsIcon />
+            </IconButton>
+        {/if}
+    {/snippet}
 
     <div class="flex min-h-0 grow border-t border-darkborderc max-sm:flex-col">
         <aside
@@ -353,6 +412,7 @@
                     ] as folder}
                         <button class="risu-interactive-surface w-full h-9 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-maintext"
                             data-selected={selectedFolder === folder.id}
+                            data-preset-folder-drop={folder.id}
                             class:folder-drop-target={itemDropTarget === folder.id}
                             ondragover={(e) => dragItemOverFolder(folder.id, e)}
                             ondragleave={() => { itemDropTarget = null }}
@@ -390,6 +450,7 @@
                         data-sortable-key={folder.sortable === false ? undefined : folder.id}
                         data-sortable-no-scale
                         data-selected={selectedFolder === folder.id}
+                        data-preset-folder-drop={folder.id}
                         style:padding-left={`${8 + (folder.depth ?? 0) * 16}px`}
                         class:folder-drop-target={itemDropTarget === folder.id}
                         role="button" tabindex="0"
@@ -467,7 +528,9 @@
                     dataTransferKey={itemDragDataKey}
                     dragPreviewText={(key) => itemNames[Number(key)] || 'Unnamed Preset'}
                     onReorder={(orderedKeys, event) => {
-                        if (!itemDroppedOnFolder) reorderItems(orderedKeys, event.item.getAttribute('data-sortable-key') ?? '');
+                        if (!itemDroppedOnFolder && !touchDropFolder()) {
+                            reorderItems(orderedKeys, event.item.getAttribute('data-sortable-key') ?? '');
+                        }
                     }}
                     onDragStart={(_key, event) => {
                         itemDroppedOnFolder = false;
@@ -476,8 +539,13 @@
                             parent: event.from,
                             nextSibling: event.item.nextSibling,
                         };
+                        stopTouchDragTracking = trackTouchDrag();
                     }}
-                    onDragEnd={() => {
+                    onDragEnd={(key) => {
+                        const folderId = touchDropFolder();
+                        if (folderId) assignItemToFolder(Number(key), folderId);
+                        stopTouchDragTracking?.();
+                        stopTouchDragTracking = null;
                         itemDropTarget = null;
                         itemDroppedOnFolder = false;
                         itemDragOrigin = null;
@@ -498,13 +566,36 @@
                                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectItem(index) }
                             }}>
                             {@render itemContent(index, renameController)}
-                            {#if itemRenameable || itemActions || onDuplicateItem || onExportItem || onDeleteItem}
-                                <IconButtonGroup className="ml-3 self-stretch shrink-0" onclick={(e) => e.stopPropagation()}>
-                                    {#if itemRenameable}<InlineRenameAction controller={renameController} />{/if}
-                                    {@render itemActions?.(index)}
-                                    {#if onDuplicateItem && showDuplicateItem(index)}<IconButton title={language.presetDuplicate} aria-label={language.presetDuplicate} onclick={() => onDuplicateItem(index)}><CopyIcon /></IconButton>{/if}
-                                    {#if onExportItem && showExportItem(index)}<IconButton title={language.presetExport} aria-label={language.presetExport} onclick={() => onExportItem(index)}><DownloadIcon /></IconButton>{/if}
-                                    {#if onDeleteItem}<IconButton tone="destructive" title={itemDeleteLabel} aria-label={itemDeleteLabel} onclick={() => { void deleteItem(index) }}><TrashIcon /></IconButton>{/if}
+                            {const actions = $derived(rowActions(index))}
+                            {#if itemRenameable || actions.length > 0}
+                                <IconButtonGroup
+                                    className="ml-3 self-stretch shrink-0"
+                                    onclick={(e) => e.stopPropagation()}
+                                    onkeydown={(e) => e.stopPropagation()}
+                                >
+                                    {#if !mdViewport.current && actions.length + (itemRenameable ? 1 : 0) > 1}
+                                        <PopupButton>
+                                            {#if itemRenameable && renameController.connected && !renameController.disabled}
+                                                <DropdownMenuItem onSelect={() => renameController.startEditing()}>
+                                                    <PencilIcon />
+                                                    <span>{language.togglePresetMenuRename}</span>
+                                                </DropdownMenuItem>
+                                            {/if}
+                                            {#each actions as action (action.label)}
+                                                <DropdownMenuItem variant={action.tone} onSelect={action.onSelect}>
+                                                    <action.icon />
+                                                    <span>{action.label}</span>
+                                                </DropdownMenuItem>
+                                            {/each}
+                                        </PopupButton>
+                                    {:else}
+                                        {#if itemRenameable}<InlineRenameAction controller={renameController} />{/if}
+                                        {#each actions as action (action.label)}
+                                            <IconButton tone={action.tone} title={action.label} aria-label={action.label} onclick={action.onSelect}>
+                                                <action.icon />
+                                            </IconButton>
+                                        {/each}
+                                    {/if}
                                 </IconButtonGroup>
                             {/if}
                         </div>
@@ -535,9 +626,7 @@
             {@render children?.()}
         </section>
     </div>
-</div>
-</OverlayBackdrop>
-</OverlayPortal>
+</Dialog>
 
 <style>
     /* Ellipses inherit the truncating element's color; match the secondary details. */

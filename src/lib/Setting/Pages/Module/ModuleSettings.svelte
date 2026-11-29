@@ -30,7 +30,7 @@
     import SelectOption from "../../../UI/components/SelectOption.svelte";
     import ModuleChatMenu from "src/lib/Setting/Pages/Module/ModuleChatMenu.svelte";
     import AvatarFallback from "src/lib/UI/AvatarFallback.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { isEventFromInteractiveChild } from "src/lib/utils";
     import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, reorderPresetSubset } from "src/ts/preset/collection";
     import { createEntityId } from "src/ts/id";
@@ -424,16 +424,12 @@
                 void requestImmediateSave()
             }}
             onAssignItem={(index, tagId) => {
-                const persona = DBState.db.personas[index]
-                if (!persona) return
-                persona.tagIds = togglePresetTag(persona.tagIds, tagId)
-                DBState.db.personas = [...DBState.db.personas]
+                if (!DBState.db.personas[index]) return
+                DBState.db.personas = toggleItemTag(DBState.db.personas, index, tagId)
                 void requestImmediateSave()
             }}
             onDeleteFolder={(tagId) => {
-                DBState.db.personas = DBState.db.personas.map(persona =>
-                    ({ ...persona, tagIds: removePresetTag(persona.tagIds, tagId) })
-                )
+                DBState.db.personas = removeTagFromItems(DBState.db.personas, tagId)
                 void requestImmediateSave()
             }}
             configure={openPersonaSettings}

@@ -16,8 +16,7 @@
     import Settings from './lib/Setting/Settings.svelte';
     import { showRealmInfoStore, importCharacterProcess, importModule } from './ts/characterCards';
     import { setDatabase } from './ts/storage/database.svelte';
-    import { importPreset } from './ts/preset/presetFiles';
-    import { notifySuccess } from './ts/alert.svelte';
+    import { importPresets } from './ts/preset/transfer';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
     import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
@@ -132,8 +131,7 @@
 
         if (name.endsWith('.risup')) {
             const data = new Uint8Array(await file.arrayBuffer())
-            await importPreset({ name: file.name, data })
-            notifySuccess(language.successImport)
+            await importPresets('prompt', [{ name: file.name, data }])
         } else if (name.endsWith('.risum')) {
             await importModule({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })
         } else {

@@ -84,7 +84,7 @@ vi.mock('./util', () => ({
     sleep: mocks.sleep,
 }))
 
-vi.mock('./preset/presetFiles', () => ({ importPreset: vi.fn(), isSupportedPromptPresetJSON: vi.fn() }))
+vi.mock('./preset/presetFiles', () => ({ isSupportedPromptPresetJSON: vi.fn() }))
 vi.mock('./storage/database.svelte', () => ({
     getDatabase: vi.fn(() => mocks.db),
     newChatModelDefaults: () => ({}),

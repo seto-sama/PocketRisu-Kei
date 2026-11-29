@@ -23,7 +23,7 @@
         moveNAIReferencePreset,
         removeNAIReferencePreset,
     } from 'src/ts/imageGeneration/referencePresets'
-    import { removePresetTag, togglePresetTag } from 'src/ts/preset/tags'
+    import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
     import { withPresetUndo } from 'src/ts/preset/undo'
     import { openSettings, SettingsRoute } from 'src/ts/routing'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
@@ -33,11 +33,12 @@
     import InlineEditableName from './components/InlineEditableName.svelte'
     import Switch from './components/Switch.svelte'
     import PresetPickerActions from './PresetPickerActions.svelte'
+    import { exportPreset, importPresets } from 'src/ts/preset/transfer'
     import PresetPickerLayout from './PresetPickerLayout.svelte'
 
     interface Props {
         open?: boolean
-        /** `toggle` switches presets on for the chat; `manage` picks one to edit in settings. */
+        // `toggle` switches presets on for the chat; `manage` picks one to edit in settings.
         mode: 'toggle' | 'manage'
         character?: Character
         selectedId?: string
@@ -130,13 +131,11 @@
     }
 
     function assignTag(index: number, tagId: string | undefined) {
-        DBState.db.imageReferencePresets = presets.map((preset, presetIndex) => presetIndex === index
-            ? { ...preset, tagIds: togglePresetTag(preset.tagIds, tagId) }
-            : preset)
+        DBState.db.imageReferencePresets = toggleItemTag(presets, index, tagId)
     }
 
     function deleteTag(tagId: string) {
-        DBState.db.imageReferencePresets = presets.map(preset => ({ ...preset, tagIds: removePresetTag(preset.tagIds, tagId) }))
+        DBState.db.imageReferencePresets = removeTagFromItems(presets, tagId)
     }
 
     function addPreset() {
@@ -177,6 +176,7 @@
         onSelectItem={selectItem}
         onDuplicateItem={mode === 'manage' ? duplicatePreset : undefined}
         onDeleteItem={mode === 'manage' ? deletePreset : undefined}
+        onExportItem={mode === 'manage' ? (index) => exportPreset('imageReference', index) : undefined}
         selectedItemIndex={mode === 'manage' ? presets.findIndex(preset => preset.id === selectedId) : undefined}
         itemRenameable={mode === 'manage'}
     >
@@ -232,7 +232,7 @@
                 </span>
             </ActionBar>
         {:else}
-            <PresetPickerActions onCreate={addPreset} />
+            <PresetPickerActions onCreate={addPreset} onImport={() => importPresets('imageReference')} />
         {/if}
     </PresetPickerLayout>
 {/if}

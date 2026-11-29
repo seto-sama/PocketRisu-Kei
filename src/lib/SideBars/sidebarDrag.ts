@@ -84,7 +84,6 @@ function uniqueCharacterIds(ids: string[], seen: Set<string>) {
     })
 }
 
-/** Hidden entries keep their slots while visible entries follow the new DOM order. */
 function preserveHiddenSlots<T>(current: readonly T[], visible: readonly T[], isHidden: (entry: T) => boolean): T[] {
     const result: T[] = []
     let index = 0
@@ -410,7 +409,6 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
         swapThreshold: INVERTED_SWAP_THRESHOLD,
         invertedSwapThreshold: INVERTED_SWAP_THRESHOLD,
         forceFallback: true,
-        fallbackOnBody: true,
         fallbackTolerance: 3,
         fallbackClass: FALLBACK_CLASS,
         onMove: move,

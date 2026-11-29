@@ -16,7 +16,7 @@ export function createNAIReferencePreset(name: string, mode: NAIReferenceMode = 
     return { id: createEntityId(), name, mode, preciseReferences: [], vibeReferences: [] }
 }
 
-function normalizeNAIReferencePreset(value: unknown, fallbackName: string): NAIReferencePreset | undefined {
+export function normalizeNAIReferencePreset(value: unknown, fallbackName: string): NAIReferencePreset | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
     const preset = normalizePresetTagFields(value as NAIReferencePreset)
     if (typeof preset.name !== 'string') preset.name = fallbackName

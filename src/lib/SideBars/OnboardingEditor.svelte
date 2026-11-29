@@ -80,11 +80,10 @@
                 {#each character.onboarding.questions as question, i (question.id)}
                     <div data-sortable-key={question.id} class="flex flex-col gap-2 rounded-md border border-darkborderc bg-darkbg p-3">
                         <div class="flex items-center gap-2">
-                            <span data-onboarding-question-handle class="cursor-grab text-subtext" aria-hidden="true">
-                                <GripVerticalIcon class="size-4" />
-                            </span>
-                            <span class="text-xs font-medium uppercase tracking-wider text-subtext">{language.onboardingQuestion} {i + 1}</span>
-                            <div class="flex-1"></div>
+                            <div data-onboarding-question-handle class="flex min-w-0 flex-1 cursor-grab items-center gap-2 self-stretch select-none text-subtext">
+                                <GripVerticalIcon class="size-4 shrink-0" aria-hidden="true" />
+                                <span class="text-xs font-medium uppercase tracking-wider">{language.onboardingQuestion} {i + 1}</span>
+                            </div>
                             <IconButton size="sm" tone="destructive" title={language.remove} aria-label={language.remove} onclick={() => { character.onboarding.questions.splice(i, 1) }}>
                                 <TrashIcon />
                             </IconButton>

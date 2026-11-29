@@ -10,7 +10,7 @@
     import { requestImmediateSave } from "src/ts/globalApi.svelte";
     import { AddonSettingsTab, openAddonSettings } from "src/ts/routing";
     import { DBState, invalidateDisplay, selIdState } from "src/ts/stores.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { movePresetItem } from "src/ts/preset/collection";
 
     interface Props {
@@ -111,10 +111,8 @@
     }
 
     function assignModuleToTag(index: number, tagId: string | undefined) {
-        const rmodule = DBState.db.modules[index];
-        if (!rmodule) return;
-        rmodule.tagIds = togglePresetTag(rmodule.tagIds, tagId);
-        DBState.db.modules = [...DBState.db.modules];
+        if (!DBState.db.modules[index]) return;
+        DBState.db.modules = toggleItemTag(DBState.db.modules, index, tagId);
         void requestImmediateSave();
     }
 
@@ -167,9 +165,7 @@
     }}
     onAssignItem={assignModuleToTag}
     onDeleteFolder={(tagId) => {
-        DBState.db.modules = DBState.db.modules.map((rmodule) =>
-            ({ ...rmodule, tagIds: removePresetTag(rmodule.tagIds, tagId) })
-        );
+        DBState.db.modules = removeTagFromItems(DBState.db.modules, tagId);
         void requestImmediateSave();
     }}
     configure={folderManagement ? undefined : openModuleSettings}

@@ -7,7 +7,7 @@
     import PresetPickerActions from "./PresetPickerActions.svelte";
     import InlineEditableName from "./components/InlineEditableName.svelte";
     import { ModelPresetTab, openSettings, SettingsRoute } from "src/ts/routing";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
     import { withPresetUndo } from "src/ts/preset/undo";
 
@@ -79,9 +79,7 @@
     }
 
     function assignPresetToTag(index: number, tagId: string | undefined) {
-        if (!presets[index]) return;
-        presets[index].tagIds = togglePresetTag(presets[index].tagIds, tagId);
-        DBState.db.modelPresets = [...presets];
+        DBState.db.modelPresets = toggleItemTag(presets, index, tagId);
     }
 
     function duplicatePreset(index: number) {
@@ -135,9 +133,7 @@
         onFoldersChange={(next) => { DBState.db.modelPresetTags = next }}
         onAssignItem={assignPresetToTag}
         onDeleteFolder={(tagId) => {
-            DBState.db.modelPresets = presets.map(preset =>
-                ({ ...preset, tagIds: removePresetTag(preset.tagIds, tagId) })
-            )
+            DBState.db.modelPresets = removeTagFromItems(presets, tagId)
         }}
         {selectedItemIndex}
         onMoveItem={movePreset}

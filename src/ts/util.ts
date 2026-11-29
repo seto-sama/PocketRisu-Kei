@@ -196,7 +196,6 @@ export function getAuthorNoteDefaultText(){
 }
 
 export async function encryptBuffer(data:Uint8Array, keys:string){
-    // Derive a fixed-length AES-GCM key from the supplied password.
     const keyArray = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keys))
 
     const key = await window.crypto.subtle.importKey(
@@ -220,7 +219,6 @@ export async function encryptBuffer(data:Uint8Array, keys:string){
 }
 
 export async function decryptBuffer(data:Uint8Array, keys:string){
-    // Derive the same fixed-length AES-GCM key used during encryption.
     const keyArray = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keys))
 
     const key = await window.crypto.subtle.importKey(
@@ -278,7 +276,7 @@ export function parseMultilangString(data:string){
 export const toLangName = (code:string) => {
     try {
         switch(code){
-            case 'xx':{ //Special case for unknown language
+            case 'xx':{
                 return 'Unknown Language'
             }
             default:{
@@ -322,14 +320,12 @@ export function uuidtoNumber(uuid:string){
     return result
 }
 
-/** Join a URL and path after trimming their boundary slashes. */
 export function appendLastPath(url, lastPath) {
     url = url.replace(/\/$/, '');
     lastPath = lastPath.replace(/^\//, '');
     return url + '/' + lastPath;
 }
 
-/** Convert text and basic formatting elements to markdown-like plain text. */
 export function getNodetextToSentence(node: Node): string {
     let result = '';
     for (const child of node.childNodes) {
@@ -341,14 +337,12 @@ export function getNodetextToSentence(node: Node): string {
                 continue;
             }
             
-            // If a child has a style it's not for a markdown formatting
             const childStyle = (child as HTMLElement)?.style;
             if (childStyle?.cssText!== '') {
                 result += getNodetextToSentence(child);
                 continue;
             }
             
-            // convert HTML elements to markdown format
             if (child.nodeName === 'DEL') {
                 result += '~' + getNodetextToSentence(child) + '~';
             } else if (child.nodeName === 'STRONG' || child.nodeName === 'B') {
@@ -729,9 +723,11 @@ export { parseKeyValue } from './util/keyValue'
 export { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup, type sidebarToggleGroupEnd } from './util/toggleSyntax'
 
 export const sortableOptions = {
-	delay: 300, // time in milliseconds to define when the sorting should start
+	delay: 300,
 	delayOnTouchOnly: true,
     filter: '.no-sort',
+    // Touch ghosts are fixed; a transformed/translated ancestor (e.g. Dialog) would offset and clip them.
+    fallbackOnBody: true,
     onMove: (event) => {
         return event.related.className.indexOf('no-sort') === -1
     }
@@ -844,7 +840,6 @@ export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Ui
     }
 }
 
-/** Queue acquisitions that exceed the configured concurrency limit. */
 export class Semaphore {
     private available: number
     private readonly max: number
@@ -886,7 +881,6 @@ export function base64url(source: Uint8Array | ArrayBuffer): string {
 
 let agoFormatter: Intl.RelativeTimeFormat | null = null;
 
-/** Format a past timestamp (ms) as a localized "n minutes ago" string. */
 export function makeAgoText(time: number): string {
     if (time === 0) {
         return "Unknown";

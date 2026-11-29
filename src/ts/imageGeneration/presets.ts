@@ -189,6 +189,17 @@ export function createImageGenerationPreset(
     }
 }
 
+const IMAGE_GENERATION_PRESET_FILE_TYPE = 'risu-image-generation-preset'
+
+// API keys stay on this device; importing fills them in from the current preset instead.
+export function encodeImageGenerationPresetFile(preset: ImageGenerationPreset): string {
+    const { NAIApiKey: _apiKey, imageApiKeyRefs: _apiKeyRefs, ...settings } = preset.settings
+    return JSON.stringify({
+        type: IMAGE_GENERATION_PRESET_FILE_TYPE,
+        data: { name: preset.name, tagIds: preset.tagIds, settings },
+    }, null, 2)
+}
+
 export function decodeImageGenerationPresetFile(
     data: Uint8Array,
     fallback: ImageGenerationPresetSettings,
@@ -196,7 +207,7 @@ export function decodeImageGenerationPresetFile(
 ): ImageGenerationPreset {
     const container = JSON.parse(new TextDecoder().decode(data))
     const imported = container?.data
-    if (container?.type !== 'risu-image-generation-preset'
+    if (container?.type !== IMAGE_GENERATION_PRESET_FILE_TYPE
         || typeof imported?.name !== 'string'
         || typeof imported?.settings?.sdProvider !== 'string'
         || typeof imported?.settings?.NAIImgConfig !== 'object'

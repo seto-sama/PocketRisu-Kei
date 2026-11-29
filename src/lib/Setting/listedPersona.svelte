@@ -11,7 +11,7 @@
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
     import AvatarFallback from "../UI/AvatarFallback.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { clonePresetWithNewId, duplicatePresetItem } from "src/ts/preset/collection";
 
     interface Props {
@@ -44,10 +44,8 @@
     }
 
     function assignPersonaToTag(index: number, tagId: string | undefined) {
-        const persona = DBState.db.personas[index];
-        if (!persona) return;
-        persona.tagIds = togglePresetTag(persona.tagIds, tagId);
-        DBState.db.personas = [...DBState.db.personas];
+        if (!DBState.db.personas[index]) return;
+        DBState.db.personas = toggleItemTag(DBState.db.personas, index, tagId);
         void requestImmediateSave();
     }
 
@@ -117,9 +115,7 @@
     }}
     onAssignItem={assignPersonaToTag}
     onDeleteFolder={(tagId) => {
-        DBState.db.personas = DBState.db.personas.map(persona =>
-            ({ ...persona, tagIds: removePresetTag(persona.tagIds, tagId) })
-        );
+        DBState.db.personas = removeTagFromItems(DBState.db.personas, tagId);
         void requestImmediateSave();
     }}
     configure={!uiState.settingsOpen ? () => {

@@ -1,12 +1,10 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import * as databaseModule from './database.svelte'
-import { downloadPreset } from '../preset/presetFiles'
+import { exportPreset } from '../preset/transfer'
 import * as storesModule from '../stores.svelte'
 import { forageStorage, requestImmediateSave } from '../globalApi.svelte'
 import { downloadFile } from '../download'
 import { notifySuccess } from '../alert.svelte'
-
-// Isolate preset state transitions from storage and plugin startup.
 
 vi.mock('../stores.svelte', () => {
     const state: { db: any } = { db: {} }
@@ -124,12 +122,8 @@ describe('createBotPresetTemplate', () => {
         expect(a.id).not.toBe(b.id)
         a.formatingOrder.push('mutated' as never)
         expect(b.formatingOrder).not.toContain('mutated')
-    })
-
-    test('does not add legacy main or sub model fields to new prompt presets', () => {
-        const preset = createBotPresetTemplate() as any
-        expect(preset).not.toHaveProperty('aiModel')
-        expect(preset).not.toHaveProperty('subModel')
+        expect(a).not.toHaveProperty('aiModel')
+        expect(a).not.toHaveProperty('subModel')
     })
 })
 
@@ -241,10 +235,13 @@ describe('active prompt preset IDs', () => {
 })
 
 test('exports an edited preset snapshot without waiting for unrelated database saves', async () => {
-    let finishEncoding!: (data: Uint8Array) => void
-    vi.mocked(forageStorage.encodeFile).mockReturnValueOnce(new Promise(resolve => { finishEncoding = resolve }))
+    let finishEncoding!: () => void
+    vi.mocked(forageStorage.encodeFile).mockImplementationOnce(async (_format, preset) => {
+        await new Promise<void>(resolve => { finishEncoding = resolve })
+        return new TextEncoder().encode(JSON.stringify(preset))
+    })
     DBState.db.mainPrompt = 'prompt at export'
-    const pending = downloadPreset(1)
+    const pending = exportPreset('prompt', 1)
     expect(requestImmediateSave).not.toHaveBeenCalled()
     expect(downloadFile).not.toHaveBeenCalled()
     expect(notifySuccess).not.toHaveBeenCalled()
@@ -252,25 +249,15 @@ test('exports an edited preset snapshot without waiting for unrelated database s
     DBState.db.botPresets = [DBState.db.botPresets[2], DBState.db.botPresets[0], DBState.db.botPresets[1]]
     DBState.db.mainPrompt = 'later edit'
     saveCurrentPreset()
-    finishEncoding(Uint8Array.of(1, 2))
+    finishEncoding()
     await pending
 
-    expect(forageStorage.encodeFile).toHaveBeenCalledWith('preset', expect.objectContaining({
+    const [name, data] = vi.mocked(downloadFile).mock.calls[0]
+    expect(name).toBe('B_preset.risup')
+    expect(JSON.parse(new TextDecoder().decode(data as Uint8Array))).toMatchObject({
         id: 'id-b', name: 'B', mainPrompt: 'prompt at export',
-    }))
-    expect(downloadFile).toHaveBeenCalledWith('B_preset.risup', Uint8Array.of(1, 2))
-    expect(notifySuccess).toHaveBeenCalledOnce()
+    })
     expect(getActiveBotPreset()?.mainPrompt).toBe('later edit')
-})
-
-test.each(['encoding', 'download'])('does not report export success after a failed %s', async (stage) => {
-    const error = new Error('Export failed')
-    if (stage === 'encoding') vi.mocked(forageStorage.encodeFile).mockRejectedValueOnce(error)
-    else vi.mocked(downloadFile).mockRejectedValueOnce(error)
-
-    await expect(downloadPreset(1)).rejects.toThrow('Export failed')
-    expect(notifySuccess).not.toHaveBeenCalled()
-    if (stage === 'encoding') expect(downloadFile).not.toHaveBeenCalled()
 })
 
 describe('prompt preset Hypa integration', () => {

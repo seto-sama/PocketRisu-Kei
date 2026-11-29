@@ -3,7 +3,7 @@
     import { alertConfirm, notifyError, notifySuccess } from "../../ts/alert.svelte";
     import { language } from "../../lang";
     import { changeToPreset, copyPreset, getCurrentChat, saveCurrentPreset } from "../../ts/storage/database.svelte";
-    import { downloadPreset, importPreset } from "../../ts/preset/presetFiles";
+    import { exportPreset, importPresets } from "../../ts/preset/transfer";
     import { DBState, overlayState, uiState } from 'src/ts/stores.svelte';
     import { openSettings, SettingsRoute } from 'src/ts/routing';
     import { GitCompareIcon } from "@lucide/svelte";
@@ -13,7 +13,7 @@
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import IconButton from "../UI/components/IconButton.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { appendPresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
     import { withPresetUndo } from "src/ts/preset/undo";
     import { createEntityId } from "src/ts/id";
@@ -29,8 +29,7 @@
         : -1)
 
     function assignPresetToTag(index: number, tagId: string | undefined) {
-        DBState.db.botPresets[index].tagIds = togglePresetTag(DBState.db.botPresets[index].tagIds, tagId)
-        DBState.db.botPresets = [...DBState.db.botPresets]
+        DBState.db.botPresets = toggleItemTag(DBState.db.botPresets, index, tagId)
     }
 
     let { open = $bindable(true) }: { open?: boolean } = $props();
@@ -159,9 +158,7 @@
         onFoldersChange={(next) => { DBState.db.promptPresetTags = next }}
         onAssignItem={assignPresetToTag}
         onDeleteFolder={(tagId) => {
-            DBState.db.botPresets = DBState.db.botPresets.map(preset =>
-                ({ ...preset, tagIds: removePresetTag(preset.tagIds, tagId) })
-            )
+            DBState.db.botPresets = removeTagFromItems(DBState.db.botPresets, tagId)
         }}
         selectedItemIndex={compareMode ? (firstPresetIndex ?? -1) : selectedPresetIndex}
         onSelectNone={overlayState.presetSelectCallback ? () => selectPreset(-1) : undefined}
@@ -169,7 +166,7 @@
         onMoveItem={movePreset}
         onSelectItem={handlePresetClick}
         onDuplicateItem={duplicatePreset}
-        onExportItem={downloadPreset}
+        onExportItem={(index) => exportPreset('prompt', index)}
         onDeleteItem={deletePreset}
         itemRenameable
     >
@@ -199,16 +196,8 @@
                 close()
             }}
             onImport={async () => {
-                const before = DBState.db.botPresets.length
-                await importPreset()
-                const after = DBState.db.botPresets.length
-                if (after > before) {
-                    const id = DBState.db.botPresets[after - 1]?.id
-                    if (id) {
-                        activatePreset(id)
-                        notifySuccess(language.presetImported)
-                    }
-                }
+                const preset = await importPresets('prompt')
+                if (preset) activatePreset(preset.id)
             }}
         >
             <IconButton

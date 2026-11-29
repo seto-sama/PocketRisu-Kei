@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { Buffer } from "buffer";
     import { language } from "src/lang";
     import Help from "src/lib/Others/Help.svelte";
     import PresetPickerActions from "src/lib/UI/PresetPickerActions.svelte";
@@ -14,14 +13,13 @@
     import Textarea from "../../UI/components/Textarea.svelte";
     import Input from "../../UI/components/Input.svelte";
     import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
-    import { alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert.svelte";
-    import { exportPresetFile } from "src/ts/preset/export";
+    import { alertConfirm, notifyError, notifySuccess } from "src/ts/alert.svelte";
+    import { exportPreset, importPresets } from "src/ts/preset/transfer";
     import { listApiKeys } from "src/ts/preset/apiKeyPool";
     import { createHypaV3Preset } from "src/ts/process/memory/hypav3Preset";
     import { HYPA_CHAT_COUNT_MAX, HYPA_CHAT_COUNT_MIN, HYPA_CONCURRENT_REQUEST_MAX, HYPA_CONCURRENT_REQUEST_MIN } from "src/ts/process/memory/hypav3";
     import { DBState } from "src/ts/stores.svelte";
-    import { selectSingleImportFile } from "src/ts/util";
-    import { normalizeTagIds, removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
     import { withPresetUndo } from "src/ts/preset/undo";
 
@@ -128,28 +126,6 @@
             DBState.db.hypaV3Presets = result.items;
             DBState.db.hypaV3PresetId = result.selectedIndex;
         });
-    }
-
-    async function exportPreset(index: number) {
-        try {
-            const target = DBState.db.hypaV3Presets[index];
-            await exportPresetFile(`hypaV3_export_${target.name}.json`, JSON.stringify({ type: "risu", ver: 1, data: target }));
-        } catch (error) { alertError(`${error}`); }
-    }
-
-    async function importPreset() {
-        try {
-            const file = await selectSingleImportFile();
-            if (!file?.data) return;
-            const obj = JSON.parse(Buffer.from(file.data).toString("utf-8"));
-            if (obj.type !== "risu" || !obj.data) throw new Error(language.hypaV3Settings.invalidPresetError);
-            const next = createHypaV3Preset(obj.data.name || "Imported Preset", obj.data.settings || {});
-            next.tagIds = normalizeTagIds(obj.data.tagIds ?? obj.data.folderId);
-            const result = appendPresetItem(DBState.db.hypaV3Presets, next);
-            DBState.db.hypaV3Presets = result.items;
-            DBState.db.hypaV3PresetId = result.selectedIndex;
-            notifySuccess(language.successImport);
-        } catch (error) { alertError(`${error}`); }
     }
 
     function useKey(id: string, target: "openai" | "custom" | "voyage") {
@@ -283,20 +259,13 @@
         bind:selectedFolder bind:searchQuery bind:visibleItemIndexes bind:emptyMessage
         bind:open={pickerOpen}
         onFoldersChange={(next) => DBState.db.hypaV3PresetTags = next}
-        onAssignItem={(index, tagId) => {
-            const preset = DBState.db.hypaV3Presets[index];
-            preset.tagIds = togglePresetTag(preset.tagIds, tagId);
-            DBState.db.hypaV3Presets = [...DBState.db.hypaV3Presets];
-        }}
-        onDeleteFolder={(tagId) => DBState.db.hypaV3Presets = DBState.db.hypaV3Presets.map(item => ({
-            ...item,
-            tagIds: removePresetTag(item.tagIds, tagId),
-        }))}
+        onAssignItem={(index, tagId) => DBState.db.hypaV3Presets = toggleItemTag(DBState.db.hypaV3Presets, index, tagId)}
+        onDeleteFolder={(tagId) => DBState.db.hypaV3Presets = removeTagFromItems(DBState.db.hypaV3Presets, tagId)}
         selectedItemIndex={DBState.db.hypaV3PresetId}
         onMoveItem={movePreset}
         onSelectItem={selectPreset}
         onDuplicateItem={duplicatePreset}
-        onExportItem={exportPreset}
+        onExportItem={(index) => exportPreset('hypaV3', index)}
         onDeleteItem={removePreset}
         itemRenameable
     >
@@ -310,6 +279,6 @@
                     onActivate={() => selectPreset(index)}
                 />
         {/snippet}
-        <PresetPickerActions onCreate={addPreset} onImport={importPreset}/>
+        <PresetPickerActions onCreate={addPreset} onImport={() => importPresets('hypaV3')}/>
     </PresetPickerLayout>
 {/if}

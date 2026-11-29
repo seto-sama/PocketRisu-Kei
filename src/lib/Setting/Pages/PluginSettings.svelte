@@ -8,6 +8,7 @@
     import { DBState, showPopupEditor } from "src/ts/stores.svelte";
     import { checkPluginUpdate, createBlankPlugin, getBlankPluginSource, importPlugin, isSupportedPlugin, loadPlugins, updatePlugin, type RisuPlugin } from "src/ts/plugins/plugins.svelte";
     import { downloadFile, requestImmediateSave } from "src/ts/globalApi.svelte";
+    import { sanitizeFileName } from "src/ts/download";
     import { resetPluginPermission } from "src/ts/plugins/apiV3/v3.svelte";
     import Input from "../../UI/components/Input.svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
@@ -108,11 +109,6 @@
                 return created
             },
         })
-    }
-
-    function pluginFileName(plugin: RisuPlugin) {
-        const safeName = plugin.name.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_').trim()
-        return `${safeName || 'plugin'}.js`
     }
 </script>
 
@@ -291,7 +287,7 @@
                 aria-label={language.exportPlugin}
                 onclick={async (e) => {
                     e.stopPropagation()
-                    await downloadFile(pluginFileName(plugin), plugin.script)
+                    await downloadFile(`${sanitizeFileName(plugin.name, 'plugin')}.js`, plugin.script)
                 }}
             >
                 <DownloadIcon />
