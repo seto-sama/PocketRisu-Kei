@@ -794,6 +794,7 @@ export const languageEnglish = {
     imageGenerationQuotaHelp: "This is the remaining allowance for the usage limit introduced in NAI V5. The allowance replenishes a little every minute.",
     imageGenerationQuotaRemainingTime: "Time until fully recharged (estimated)",
     imageGenerationQuotaTimeUnavailable: "Recovery time is unavailable.",
+    imageGenerationRemainingAnlas: (subscription: string, paid: string) => `Remaining Anlas: Subscription ${subscription} / Paid ${paid}`,
     imageGenerationPreset: "Image Generation Preset",
     imageGenerationPresetNew: "New Image Preset",
     imageGenerationPresetDefault: "Default Image Preset",

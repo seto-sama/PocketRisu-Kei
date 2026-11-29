@@ -31,7 +31,7 @@
     import NumberInput from '../UI/components/NumberInput.svelte'
     import Help from 'src/lib/Others/Help.svelte'
     import { getActiveImageGenerationWorkflow } from 'src/ts/process/revenant/workflow'
-    import { generateImageWorkflowSequence, observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
+    import { generateImageWorkflowSequence, nextNovelAIRequestDelayMs, observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
     import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
     import type { RevenantWorkflow } from 'src/ts/process/revenant'
 
@@ -189,6 +189,7 @@
                 onActivate: activateWorkflow,
                 onStart: pending => { queuedImages = pending },
                 shouldStop: () => cancelRequested,
+                delayMs: currentPreset.settings.sdProvider === 'novelai' ? nextNovelAIRequestDelayMs : undefined,
             })
             if (!cancelRequested) open = false
         }

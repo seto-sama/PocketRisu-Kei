@@ -855,6 +855,7 @@ export const languageKorean = {
   imageGenerationQuotaHelp: "NAI V5 전용 할당량의 잔량입니다. 할당량은 매 분마다 조금씩 충전됩니다.",
   imageGenerationQuotaRemainingTime: "완충까지 남은 시간(추정치)",
   imageGenerationQuotaTimeUnavailable: "남은 시간을 확인할 수 없습니다.",
+  imageGenerationRemainingAnlas: (subscription: string, paid: string) => `잔여 Anlas: 구독 ${subscription} / 유료 ${paid}`,
   imageGenerationPreset: "이미지 생성 세팅",
   imageGenerationPresetNew: "새 생성 세팅",
   imageGenerationPresetDefault: "기본 이미지 생성 세팅",

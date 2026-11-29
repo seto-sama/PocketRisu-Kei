@@ -171,15 +171,25 @@ export function observeRevenantImageGenerationWorkflow(
     return promise
 }
 
+export function nextNovelAIRequestDelayMs(random = Math.random): number {
+    const delay = 1000 + random() * 1000
+    return Math.round(random() < 0.02 ? delay * (1.5 + random() * 0.5) : delay)
+}
+
 export async function generateImageWorkflowSequence(
     requests: Parameters<typeof beginImageGenerationWorkflow>[0][],
     options: {
         onActivate?: (workflow: RevenantWorkflow) => void
         onStart?: (pendingCount: number) => void
         shouldStop?: () => boolean
+        delayMs?: () => number
     } = {},
 ): Promise<void> {
     for (const [index, request] of requests.entries()) {
+        if (index > 0 && options.delayMs) {
+            const delay = options.delayMs()
+            await new Promise(resolve => setTimeout(resolve, delay))
+        }
         if (options.shouldStop?.()) break
         options.onStart?.(requests.length - index - 1)
         const workflow = await beginImageGenerationWorkflow(request)
