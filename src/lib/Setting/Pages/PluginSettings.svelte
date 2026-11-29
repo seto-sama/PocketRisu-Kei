@@ -162,7 +162,6 @@
                 : pluginPoweredOn
                     ? language.disablePlugin
                     : language.enablePlugin)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
             data-sortable-key={pluginKey(plugin, index)}
             class="flex items-center text-maintext border border-darkborderc rounded-md p-3 risu-interactive-surface transition-colors text-left cursor-grab active:cursor-grabbing"
@@ -187,17 +186,22 @@
             {#if plugin.customLink}
                 {#each plugin.customLink as link}
                     {#if typeof link.link === "string" && (link.link.startsWith("http://") || link.link.startsWith("https://"))}
-                        <a
-                            href={link.link}
-                            target="_blank"
-                            rel="nofollow noopener noreferrer"
-                            class="inline-flex size-6 shrink-0 items-center justify-center text-subtext risu-interactive-accent"
-                            title={link.hoverText ?? link.link}
-                            aria-label={link.hoverText ?? link.link}
-                            onclick={(e) => { e.stopPropagation() }}
-                        >
-                            <LinkIcon></LinkIcon>
-                        </a>
+                        <Tooltip size="compact">
+                            {#snippet trigger(props)}
+                                <a
+                                    {...props}
+                                    href={link.link}
+                                    target="_blank"
+                                    rel="nofollow noopener noreferrer"
+                                    class="inline-flex size-6 shrink-0 items-center justify-center text-subtext risu-interactive-accent"
+                                    aria-label={link.hoverText ?? link.link}
+                                    onclick={(e) => { e.stopPropagation() }}
+                                >
+                                    <LinkIcon></LinkIcon>
+                                </a>
+                            {/snippet}
+                            <span class="risu-plain-text">{link.hoverText ?? link.link}</span>
+                        </Tooltip>
                     {/if}
                 {/each}
             {/if}
@@ -293,7 +297,6 @@
                 <DownloadIcon />
             </IconButton>
 
-            <!--Also, remove button.-->
             <IconButton
                 title={language.removePlugin}
                 aria-label={language.removePlugin}
@@ -323,7 +326,6 @@
                     .replace("{{plugin_version}}", "API V1")
                     .replace("{{required_version}}", "API V3")}
             </span>
-            <!--List up args-->
         {:else if Object.keys(plugin.arguments).filter((i) => !i.startsWith("hidden_")).length > 0 && showParams.includes(pluginKey(plugin, index))}
             <div class="flex flex-col bg-dark-900/50 p-3 rounded-md border border-darkborderc">
                 {#each Object.keys(plugin.arguments) as arg}

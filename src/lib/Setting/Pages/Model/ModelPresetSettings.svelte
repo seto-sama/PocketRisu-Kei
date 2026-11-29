@@ -9,6 +9,7 @@
     import ActionBar from "../../../UI/components/ActionBar.svelte";
     import IconButton from "../../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../../UI/components/IconButtonGroup.svelte";
+    import Tooltip from "../../../UI/components/Tooltip.svelte";
     import SortableList from "../../../UI/components/SortableList.svelte";
     import SchemaFormRenderer from "../../../UI/components/SchemaFormRenderer.svelte";
     import Textarea from "../../../UI/components/Textarea.svelte";
@@ -630,7 +631,12 @@
                             <div class="flex flex-col min-w-0 grow">
                                 <span class="text-sm text-maintext truncate flex items-center gap-1.5">
                                     {#if getPresetUpdateStatus(preset) === 'updatable'}
-                                        <span class="w-2 h-2 rounded-full bg-highlight shrink-0" title={language.profileUpdateAvailable}></span>
+                                        <Tooltip size="compact">
+                                            {#snippet trigger(props)}
+                                                <span {...props} class="w-2 h-2 rounded-full bg-highlight shrink-0"></span>
+                                            {/snippet}
+                                            <span class="risu-plain-text">{language.profileUpdateAvailable}</span>
+                                        </Tooltip>
                                     {/if}
                                     <span class="truncate">{preset.name}</span>
                                 </span>

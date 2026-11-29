@@ -115,7 +115,6 @@
     }
 
     async function copyToClipboard(text: string, key: string) {
-        // Stack traces are copied for bug reports outside the app.
         try {
             await writeSystemClipboard(text)
         } catch (error) {
@@ -192,7 +191,6 @@
 />
 
 {#if alertState.current.type === 'cardexport'}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div {@attach overlayLayer} class="risu-modal-backdrop risu-layer-overlay flex flex-col items-center justify-center" role="button" tabindex="0" onclick={cancelCardExport}>
         <div class="bg-darkbg rounded-md p-4 max-w-full flex flex-col w-2xl" role="button" tabindex="0" onclick={(e) => {
             e.stopPropagation()
@@ -408,11 +406,11 @@
     }}
 >
     <div class="overflow-y-auto">
-        <span class="chattext prose chattext2">
+        <div class="chattext prose chattext2 risu-rich-text">
             {#await ParseMarkdown(alertState.current.msg) then msg}
                 {@html msg}
             {/await}
-        </span>
+        </div>
     </div>
 
 </Dialog>
@@ -649,10 +647,6 @@
                 {/if}
             {/if}
 
-            <!-- Add new / import: live alongside the list rather than as a
-                 dialog footer, since they create new entries instead of
-                 closing the dialog. Mobile stacks vertically so the long
-                 Korean labels don't wrap inside narrow flex-1 cells. -->
             <div class="flex flex-col sm:flex-row gap-2 mt-1">
                 <Button
                     variant="outline"

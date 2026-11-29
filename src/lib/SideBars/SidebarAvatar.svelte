@@ -66,9 +66,7 @@
   </div>
 {/snippet}
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex: role and tabindex are both omitted for noninteractive avatar reuse -->
-<Tooltip side="right" variant="glass" disabled={!showTooltip || !name.trim()}>
+<Tooltip side="right" variant="glass" disabled={!showTooltip || !name.trim()} longPressToOpen={!interactive || !oncontextmenu}>
   {#snippet trigger(props)}
   <span {...props} class="flex shrink-0 items-center justify-center avatar avatar-state-border sidebar-touch-target rounded-md"
       style:--risu-folder-color={folderColorStyle.accent}

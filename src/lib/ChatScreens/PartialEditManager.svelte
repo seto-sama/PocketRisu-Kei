@@ -1,12 +1,14 @@
 <script lang="ts">
-    import { CheckIcon, SaveIcon, Trash2Icon } from '@lucide/svelte';
-    import { onDestroy, tick, untrack } from 'svelte';
+    import { CheckIcon, PencilIcon, SaveIcon, Trash2Icon } from '@lucide/svelte';
+    import { tick, untrack } from 'svelte';
     import type { Attachment } from 'svelte/attachments';
     import { DBState, invalidateChatMessageRender } from 'src/ts/stores.svelte';
     import type { Message } from 'src/ts/storage/database.svelte';
     import { editMessageWithUndo } from 'src/ts/chatUndo';
     import { language } from 'src/lang';
     import { iconButtonSizeValues } from '../UI/components/IconButton.svelte';
+    import Tooltip from '../UI/components/Tooltip.svelte';
+    import Portal from '../UI/components/overlay/Portal.svelte';
     import Button from '../UI/components/Button.svelte';
     import Badge, { type BadgeVariant } from '../UI/components/Badge.svelte';
     import Dialog from '../UI/components/Dialog.svelte';
@@ -81,15 +83,19 @@
     let matchingRequest: object | null = null;
 
     let activeTarget: PartialEditTarget | null = null;
-    let blockButtonWrapper: HTMLDivElement | null = null;
+    let blockButtonWrapper = $state<HTMLDivElement | null>(null);
     let currentHoveredBlock: HTMLElement | null = null;
-    let dragButtonWrapper: HTMLDivElement | null = null;
+    let dragButtonWrapper = $state<HTMLDivElement | null>(null);
     let currentDragSelectedText = '';
     let rafId: number | null = null;
     let lastMouseX = 0;
     let lastMouseY = 0;
     let selectionTimer: ReturnType<typeof setTimeout> | null = null;
     let focusTimer: ReturnType<typeof setTimeout> | null = null;
+    const editActions = [
+        { action: 'edit', Icon: PencilIcon, help: 'editButtonTooltip' },
+        { action: 'delete', Icon: Trash2Icon, help: 'deleteButtonTooltip' },
+    ] as const;
 
     function emptyMatchingState() {
         return {
@@ -118,9 +124,8 @@
         return !!clone.textContent?.trim();
     }
 
-    function createButton(
+    function createButtonWrapper(
         className: string,
-        onAction: (action: EditAction) => void,
         onMouseLeave?: (e: MouseEvent) => void,
     ): HTMLDivElement {
         const wrapper = document.createElement('div');
@@ -130,40 +135,6 @@
         wrapper.style.position = 'fixed';
         wrapper.style.gap = `${PARTIAL_EDIT_BUTTON_GAP}px`;
         wrapper.style.zIndex = layerZIndexes.overlay;
-        wrapper.innerHTML = `
-            <button type="button" class="partial-edit-btn partial-edit-btn-edit">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
-                    <path d="m15 5 4 4"/>
-                </svg>
-            </button>
-            <button type="button" class="partial-edit-btn partial-edit-btn-delete">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 6h18"/>
-                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
-                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
-                    <line x1="10" y1="11" x2="10" y2="17"/>
-                    <line x1="14" y1="11" x2="14" y2="17"/>
-                </svg>
-            </button>
-        `;
-
-        const editBtn = wrapper.querySelector('.partial-edit-btn-edit')!;
-        editBtn.setAttribute('title', language.partialEdit.editButtonTooltip);
-        editBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            onAction('edit');
-        });
-
-        const deleteBtn = wrapper.querySelector('.partial-edit-btn-delete')!;
-        deleteBtn.setAttribute('title', language.partialEdit.deleteButtonTooltip);
-        deleteBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            onAction('delete');
-        });
-
         if (onMouseLeave) wrapper.addEventListener('mouseleave', onMouseLeave);
         document.body.appendChild(wrapper);
         return wrapper;
@@ -304,9 +275,8 @@
         currentHoveredBlock = block;
 
         if (!blockButtonWrapper) {
-            blockButtonWrapper = createButton(
+            blockButtonWrapper = createButtonWrapper(
                 'partial-edit-btn-wrapper',
-                action => findAndProcessMatches(action, currentHoveredBlock),
                 (e: MouseEvent) => {
                     const relatedTarget = e.relatedTarget as HTMLElement | null;
                     if (!relatedTarget || !currentHoveredBlock?.contains(relatedTarget)) hideBlockButton();
@@ -326,9 +296,8 @@
     function showDragButton(anchor: DOMRect, target: PartialEditTarget) {
         setActiveTarget(target);
         if (!dragButtonWrapper) {
-            dragButtonWrapper = createButton(
+            dragButtonWrapper = createButtonWrapper(
                 'partial-edit-btn-wrapper partial-edit-drag-btn-wrapper',
-                action => findAndProcessMatches(action, currentDragSelectedText),
             );
         }
 
@@ -668,8 +637,41 @@
         return () => observer.disconnect();
     });
 
-    onDestroy(() => resetInteraction(true));
 </script>
+
+{#snippet editButtons(onAction: (action: EditAction) => void)}
+    {#each editActions as { action, Icon, help }}
+        <Tooltip size="compact">
+            {#snippet trigger(props)}
+                <button
+                    {...props}
+                    type="button"
+                    class={`partial-edit-btn partial-edit-btn-${action}`}
+                    aria-label={language.partialEdit[help]}
+                    onclick={(event) => {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        onAction(action);
+                    }}
+                >
+                    <Icon />
+                </button>
+            {/snippet}
+            {language.partialEdit[help]}
+        </Tooltip>
+    {/each}
+{/snippet}
+
+{#if blockButtonWrapper}
+    <Portal target={blockButtonWrapper}>
+        {@render editButtons(action => findAndProcessMatches(action, currentHoveredBlock))}
+    </Portal>
+{/if}
+{#if dragButtonWrapper}
+    <Portal target={dragButtonWrapper}>
+        {@render editButtons(action => findAndProcessMatches(action, currentDragSelectedText))}
+    </Portal>
+{/if}
 
 {#snippet MatchConfidenceBadge(match: RangeResult | null, className = '')}
     {#if match}

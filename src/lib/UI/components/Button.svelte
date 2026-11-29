@@ -1,6 +1,4 @@
 <script lang="ts">
-    // Button — vega-derived spec, sizes shifted +1 step for mixed desktop/mobile use.
-    // Sizes are coordinated with Input, Toggle, and Select.
     import type { Snippet } from 'svelte';
     import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
     import { cn } from 'src/lib/utils';
@@ -28,11 +26,6 @@
         ...rest
     }: Props = $props();
 
-    // Layout + interaction base (identical for every variant/size).
-    // text-base: 16px constant across all viewports — avoids the 768px jump
-    // that the previous `text-base md:text-sm` rule introduced and keeps
-    // type alignment with sidebar buttons. xs/sm sizes override below
-    // for dense areas.
     const base =
         "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-base font-medium shrink-0 " +
         "transition-colors select-none " +
@@ -48,9 +41,6 @@
         attention:   'bg-highlight/20 text-highlight border border-highlight/40 hover:bg-highlight/30',
         warning:     'bg-warning/20 text-warning border border-warning/40 hover:bg-warning/30',
         success:     'bg-success/20 text-success border border-success/40 hover:bg-success/30',
-        // Primary: filled-solid (shadcn vega original pattern, NOT muted).
-        // Pairs with Switch checked-track which is also a full bg-primary fill,
-        // so the visual weight matches when both appear in the same form.
         primary:     'bg-primary text-themewhite border border-transparent risu-interactive-primary',
         link:        'bg-transparent text-subtext border border-transparent underline-offset-4 hover:underline',
     };
@@ -80,7 +70,6 @@
             tabindex={disabled ? -1 : undefined}
             class={classes}
             data-slot="button"
-            title={iconOnly ? undefined : title}
             {...rest}
         >
             {@render children?.()}
@@ -93,7 +82,6 @@
             aria-label={ariaLabel ?? (iconOnly ? title : undefined)}
             class={classes}
             data-slot="button"
-            title={iconOnly ? undefined : title}
             {...rest}
         >
             {@render children?.()}
@@ -101,7 +89,7 @@
     {/if}
 {/snippet}
 
-{#if iconOnly && title}
+{#if title}
     <Tooltip size="compact">
         {#snippet trigger(props)}
             {@render button(props)}

@@ -27,6 +27,11 @@ type LorebookSearchText = {
     }
 }
 
+type LorebookSearchEntry = {
+    source: string
+    text: LorebookSearchText
+}
+
 export function addLorebook(type:number) {
     const selectedID = selIdState.selId
     if(type === 0){
@@ -99,17 +104,15 @@ export async function loadLoreBookV3Prompt(options: {
     const chatLore = chat.localLore ?? []
     const moduleLorebook = options.includeModuleLorebooks === false ? [] : getModuleLorebooks(char, chat)
     const fullLore = characterLore.concat(chatLore, moduleLorebook).map(entry => ({ ...entry }))
+    const messageIndexes = new WeakMap(chat.message.map((message, index) => [message, index]))
     const currentChat = chat.message.filter(message => message.kind !== 'imageGeneration')
     const loreDepth = char.loreSettings?.scanDepth ?? DBState.db.loreBookDepth
     const loreToken = char.loreSettings?.tokenBudget ?? DBState.db.loreBookToken
     const fullWordMatchingSetting = char.loreSettings?.fullWordMatching ?? false
-    const chatLength = currentChat.length + 1 //includes first message
+    const chatLength = currentChat.length + 1 // Include the greeting.
     const recursiveScanning = char.loreSettings?.recursiveScanning ?? !DBState.db.disableGlobalLorebookRecursiveScanning
-    const recursivePrompt:{
-        source: string,
-        text: LorebookSearchText
-    }[] = []
-    const messageTexts = new WeakMap<Message, LorebookSearchText>()
+    const recursivePrompt: LorebookSearchEntry[] = []
+    const messageEntries = new WeakMap<Message, LorebookSearchEntry>()
     const normalizeText = (text: string) => text.toLocaleLowerCase()
         .replace(/\{\{\/\/(.+?)\}\}/g, '').replace(/\{\{comment:(.+?)\}\}/g, '')
     const matchLog:{
@@ -134,18 +137,23 @@ export async function loadLoreBookV3Prompt(options: {
                 keys.push(trimmed)
             }
         }
-        const mList = sliced.map((msg, i) => {
-            let text = messageTexts.get(msg)
-            if(!text){
+        const mList = sliced.map((msg) => {
+            let entry = messageEntries.get(msg)
+            if(!entry){
                 const name = msg.role === 'user' ? DBState.db.username
                     : msg.name ?? (msg.saying ? findCharacterbyId(msg.saying)?.name : null) ?? char.name
-                text = {
-                    prompt: `\x01{{${name}}}:` + msg.data + '\x01',
-                    data: msg.data,
+                entry = {
+                    source: language.devToolPreview.messageSource
+                        .replace('{index}', String(messageIndexes.get(msg)))
+                        .replace('{name}', () => name),
+                    text: {
+                        prompt: `\x01{{${name}}}:` + msg.data + '\x01',
+                        data: msg.data,
+                    },
                 }
-                messageTexts.set(msg, text)
+                messageEntries.set(msg, entry)
             }
-            return { source: `message ${i} by ${msg.role === 'user' ? 'user' : 'char'}`, text }
+            return entry
         })
         if(!arg.dontSearchWhenRecursive){
             for(const prompt of recursivePrompt) mList.push(prompt)
@@ -337,12 +345,6 @@ export async function loadLoreBookV3Prompt(options: {
                         pos = name === 'depth' ? 'depth' : 'reverse_depth'
                         return
                     }
-                    case 'instruct_depth':
-                    case 'reverse_instruct_depth':
-                    case 'instruct_scan_depth':{
-                        // Risu has no instruct mode.
-                        return false
-                    }
                     case 'role':{
                         if(arg[0] === 'user' || arg[0] === 'assistant' || arg[0] === 'system'){
                             role = arg[0]
@@ -449,10 +451,6 @@ export async function loadLoreBookV3Prompt(options: {
                     case 'match_partial_word':{
                         fullWordMatching = false
                         return
-                    }
-                    case 'is_user_icon':{
-                        // TODO: Implement the is_user_icon directive.
-                        return false
                     }
                     case 'activate':{
                         forceState = 'activate'
@@ -572,7 +570,9 @@ export async function loadLoreBookV3Prompt(options: {
                     matching = true
                     recursivePrompt.push({
                         text: { prompt: content, data: content },
-                        source: 'lorebook ' + (fullLore[i].comment || `lorebook ${i}`),
+                        source: language.devToolPreview.recursiveLorebookSource.replace(
+                            '{name}', () => fullLore[i].comment || `${language.loreBook} ${i + 1}`,
+                        ),
                     })
                 }
             }

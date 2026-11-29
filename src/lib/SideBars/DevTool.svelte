@@ -2,7 +2,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { uiState, overlayState, selIdState } from "src/ts/stores.svelte";
+    import { DBState, uiState, overlayState, selIdState } from "src/ts/stores.svelte";
     import Input from "../UI/components/Input.svelte";
     import NumberInput from "../UI/components/NumberInput.svelte";
     import { alertConfirm, alertMd } from "src/ts/alert.svelte";
@@ -14,7 +14,6 @@
     import { getChatToken, tokenize } from "src/ts/tokenizer";
     import { tokenizePreset } from "src/ts/process/prompt";
     
-    import { DBState } from 'src/ts/stores.svelte';
     import { language } from 'src/lang';
     import SettingsList from "../UI/components/SettingsList.svelte";
     import Textarea from "../UI/components/Textarea.svelte";
@@ -23,7 +22,7 @@
     import { doingChat, sendChat } from "src/ts/process/index.svelte";
     import { loadLoreBookV3Prompt } from "src/ts/process/lorebook.svelte";
     import { risuChatParser } from "src/ts/process/scripts";
-    import { getModules } from "src/ts/process/modules";
+    import { escapeHtml } from "src/ts/util/html";
 
     const variableInputClass = 'box-border h-6 min-h-6 min-w-0 max-w-full w-full py-0';
     let autopilotOpen = $state(false);
@@ -287,21 +286,18 @@
                 onclick={async () => {
                     const lorebookResult = await loadLoreBookV3Prompt()
                     const html = `
-                    <table>
+                    <table style="margin: 0; table-layout: fixed">
                         <thead>
                             <tr>
                                 <th>${language.devToolPreview.keyword}</th>
                                 <th>${language.devToolPreview.source}</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            ${lorebookResult.matchLog.map((v) => {
-                                return `<tr>
-                                    <td><pre>${v.activated.trim()}</pre></td>
-                                    <td><pre>${v.source.trim()}</pre></td>
-                                </tr>`
-                            }).join('\n')}
-                        </tbody>
+                        <tbody>${lorebookResult.matchLog.map((v) => {
+                            return `<tr>${[v.activated, v.source].map(value =>
+                                `<td style="white-space: pre-wrap; overflow-wrap: anywhere">${escapeHtml(value.trim()).replaceAll('\n', '&#10;')}</td>`
+                            ).join('')}</tr>`
+                        }).join('\n')}</tbody>
                     </table>
                     `.trim()
                     alertMd(html)

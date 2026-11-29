@@ -200,14 +200,11 @@
         </InlineEditableName>
 
         {#if !alertMode && !folderManagement}
-            <!-- The switch is chat-scoped on left click and character-scoped on right click/long press. -->
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
                 class="mr-1 flex shrink-0 items-center"
                 role="presentation"
                 onclick={(event) => event.stopPropagation()}
                 oncontextmenu={(event) => toggleScoped(rmodule.id, event)}
-                title={language.chatModulesInfo}
             >
                 <Switch
                     checked={isPrimary(rmodule.id) || isScoped(rmodule.id)}
