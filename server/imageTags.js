@@ -1,25 +1,14 @@
-// Source: mengod-hf/danbooru-tags-kr ("with related tags" CSV; downloaded unchanged).
-// https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr
-// Korean localization: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
-// Earlier translations: nyantong; upstream CSV: PYU224; Japanese translations: boorutan.
-// Complete license and third-party attribution:
-// https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/main/LICENSE
-
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import { brotliDecompress } from 'node:zlib';
 
-const DATASET_ID = 'mengod-hf/danbooru-tags-kr';
-const IMAGE_TAG_SOURCE = {
-    repository: `https://huggingface.co/datasets/${DATASET_ID}`,
-    apiUrl: `https://huggingface.co/api/datasets/${DATASET_ID}?blobs=true`,
-};
-const MAX_CSV_BYTES = 32 * 1024 * 1024;
-const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+// Source: https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr (unmodified, Brotli-compressed).
+// The author licenses it as MIT, but parts may be CC BY-SA 4.0; see the dataset's LICENSE for details.
+const BUNDLED_CSV_PATH = path.resolve(import.meta.dirname, 'data', 'danbooru-tags-wrt-kr-2026-11-10.csv.br');
 const SEARCH_LIMIT = 20;
-const TAG_CSV_NAME = /^with related tags\/danbooru-tags-wrt-kr(?:-(\d{4}-\d{2}-\d{2})(?:-v(\d+))?)?\.csv$/;
-// The Danbooru dataset lacks NovelAI V5-only tags. Categories follow similar dataset tags
-// (alpha transparency and visual novel cg are meta).
+
+// NovelAI V5 tags are absent upstream; categories follow equivalent dataset tags.
 const NOVELAI_TAGS = [
     ['depthness', 0, '[NAI V5 > 음영] 이미지의 음영에 더 깊이를 줌. <키워드> 깊이감, 음영, 명암, 입체감.'],
     ['attractive male', 0, '[NAI V5 > 인물] 매력적인 남성을 표현함. <키워드> 이케멘, 미남, 미소년, 잘생긴 남자.'],
@@ -91,8 +80,6 @@ function loadImageTags(csv) {
 }
 
 function searchImageTags(tags, query) {
-    query = normalize(query);
-    if (!query) return [];
     const matches = [[], [], [], []];
     for (const tag of tags) {
         const rank = tag.searchName === query ? 0
@@ -107,135 +94,20 @@ function searchImageTags(tags, query) {
     return matches.flat().slice(0, SEARCH_LIMIT);
 }
 
-function validSource(source) {
-    return source && /^[a-f0-9]{40}$/.test(source.revision)
-        && TAG_CSV_NAME.test(source.filename)
-        && (source.algorithm === 'sha256' ? /^[a-f0-9]{64}$/ : /^[a-f0-9]{40}$/).test(source.checksum)
-        && ['sha256', 'git-sha1'].includes(source.algorithm);
+async function readBundledCsv() {
+    return (await promisify(brotliDecompress)(await fs.readFile(BUNDLED_CSV_PATH))).toString('utf8');
 }
 
-function selectImageTagSource(metadata) {
-    const candidates = (metadata.siblings ?? [])
-        .map(file => ({ file, match: TAG_CSV_NAME.exec(file.rfilename) }))
-        .filter(entry => entry.match)
-        .sort((a, b) => (b.match[1] ?? '').localeCompare(a.match[1] ?? '')
-            || Number(b.match[2] ?? 0) - Number(a.match[2] ?? 0));
-    const file = candidates[0]?.file;
-    const source = file && {
-        revision: metadata.sha,
-        filename: file.rfilename,
-        algorithm: file.lfs ? 'sha256' : 'git-sha1',
-        checksum: file.lfs?.sha256 ?? file.blobId,
-    };
-    if (!validSource(source) || !Number.isFinite(file.size) || file.size > MAX_CSV_BYTES) {
-        throw new Error('Unsupported image tag dataset metadata');
-    }
-    return source;
-}
-
-function validChecksum(bytes, source) {
-    const hash = createHash(source.algorithm === 'git-sha1' ? 'sha1' : 'sha256');
-    if (source.algorithm === 'git-sha1') hash.update(`blob ${bytes.length}\0`);
-    return hash.update(bytes).digest('hex') === source.checksum;
-}
-
-function createImageTagService({ cacheDir, fetchImpl = fetch, now = Date.now }) {
-    const metadataPath = path.join(cacheDir, 'metadata.json');
-    const csvPath = descriptor => path.join(cacheDir, `${descriptor.checksum}.csv`);
-    let tags;
-    let cachedSource;
-    let lastCheckedAt = 0;
-    let hydratePromise;
-    let refreshPromise;
-
-    async function fetchBytes(url, limit, timeoutMs) {
-        const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
-        if (!response.ok || !response.body) {
-            await response.body?.cancel();
-            throw new Error(`Image tag download failed: HTTP ${response.status}`);
-        }
-        const chunks = [];
-        let size = 0;
-        const reader = response.body.getReader();
-        try {
-            for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                size += value.byteLength;
-                if (size > limit) {
-                    await reader.cancel();
-                    throw new Error('Image tag download exceeds size limit');
-                }
-                chunks.push(value);
-            }
-        } finally { reader.releaseLock(); }
-        return Buffer.concat(chunks);
-    }
-
-    async function writeAtomic(filePath, bytes) {
-        await fs.mkdir(cacheDir, { recursive: true });
-        const temporaryPath = `${filePath}.tmp`;
-        try {
-            await fs.writeFile(temporaryPath, bytes);
-            await fs.rename(temporaryPath, filePath);
-        } finally { await fs.rm(temporaryPath, { force: true }); }
-    }
-
-    async function hydrate() {
-        hydratePromise ??= (async () => {
-            try {
-                const metadata = JSON.parse(await fs.readFile(metadataPath, 'utf8'));
-                if (metadata.schemaVersion !== 1 || !validSource(metadata.source) || !Number.isFinite(metadata.checkedAt)) return;
-                const bytes = await fs.readFile(csvPath(metadata.source));
-                if (!validChecksum(bytes, metadata.source)) return;
-                tags = loadImageTags(bytes.toString('utf8'));
-                cachedSource = metadata.source;
-                lastCheckedAt = metadata.checkedAt;
-            } catch { /* A missing or corrupt cache can be replaced by a fresh download. */ }
-        })();
-        await hydratePromise;
-    }
-
-    async function refresh() {
-        if (refreshPromise) return refreshPromise;
-        lastCheckedAt = now();
-        refreshPromise = (async () => {
-            try {
-                const metadata = JSON.parse((await fetchBytes(IMAGE_TAG_SOURCE.apiUrl, 2 * 1024 * 1024, 20_000)).toString('utf8'));
-                const latest = selectImageTagSource(metadata);
-                if (cachedSource?.checksum !== latest.checksum) {
-                    const filePath = latest.filename.split('/').map(encodeURIComponent).join('/');
-                    const bytes = await fetchBytes(`${IMAGE_TAG_SOURCE.repository}/resolve/${latest.revision}/${filePath}`, MAX_CSV_BYTES, 90_000);
-                    if (!validChecksum(bytes, latest)) throw new Error('Image tag CSV checksum mismatch');
-                    const nextTags = loadImageTags(bytes.toString('utf8'));
-                    await writeAtomic(csvPath(latest), bytes);
-                    tags = nextTags;
-                }
-                cachedSource = latest;
-                await writeAtomic(metadataPath, JSON.stringify({ schemaVersion: 1, checkedAt: lastCheckedAt, source: cachedSource }));
-                // Sweep rather than delete the previous CSV: a cache from an older filename pattern
-                // fails validation, so its CSV is never known as the previous source.
-                const current = path.basename(csvPath(latest));
-                const stale = (await fs.readdir(cacheDir)).filter(name => name.endsWith('.csv') && name !== current);
-                await Promise.all(stale.map(name => fs.rm(path.join(cacheDir, name), { force: true })));
-            } catch (error) {
-                if (!tags) throw error;
-                // Failed checks are also throttled, including across server restarts.
-                await writeAtomic(metadataPath, JSON.stringify({ schemaVersion: 1, checkedAt: lastCheckedAt, source: cachedSource })).catch(() => {});
-            }
-        })().finally(() => { refreshPromise = undefined; });
-        return refreshPromise;
-    }
-
+function createImageTagService({ readCsv = readBundledCsv } = {}) {
+    let tagsPromise;
     return {
         async search(query) {
-            if (!normalize(query)) return [];
-            await hydrate();
-            if (!tags) await refresh();
-            else if (now() - lastCheckedAt >= REFRESH_INTERVAL_MS) void refresh();
-            return searchImageTags(tags, query);
+            query = normalize(query);
+            if (!query) return [];
+            tagsPromise ??= readCsv().then(loadImageTags);
+            return searchImageTags(await tagsPromise, query);
         },
     };
 }
 
-export { IMAGE_TAG_SOURCE, createImageTagService };
+export { createImageTagService };

@@ -890,7 +890,7 @@ export const languageKorean = {
   sdPresetCount: (count: number) => `프리셋 씬 수량: ${count} 개`,
   imageTagAutocomplete: {
     label: "단부루 태그",
-    loading: "단부루 태그 목록을 다운로드하는 중입니다.",
+    loading: "단부루 태그 목록을 불러오는 중입니다.",
     error: "자동완성을 사용할 수 없습니다. 태그를 직접 입력해 이미지를 생성할 수 있습니다.",
     categories: {
       general: "일반",

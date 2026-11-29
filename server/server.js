@@ -472,10 +472,7 @@ installImageGenerationJobRoutes(app, {
     checkProxyAuth: checkAuth, requireSyncClientId, service: imageGenerationJobService,
 });
 
-installImageTagRoutes(app, {
-    checkAuth,
-    cacheDir: path.join(savePath, 'cache', 'image-tags'),
-});
+installImageTagRoutes(app, { checkAuth });
 
 installRevenantGenerationRoutes(app, {
     checkProxyAuth: checkAuth,

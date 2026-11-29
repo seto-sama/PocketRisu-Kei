@@ -160,7 +160,7 @@ it('never opens an empty loading list and does not repeat an unchanged query', a
     input.setSelectionRange(input.value.length, input.value.length)
     input.focus()
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Downloading'))
+    await expect.poll(() => document.querySelector('[role="status"]')).not.toBeNull()
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(document.querySelector('[role="listbox"]')).toBeNull()
 

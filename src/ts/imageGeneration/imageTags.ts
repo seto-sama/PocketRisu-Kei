@@ -1,5 +1,4 @@
-// Tag names and Korean descriptions: https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr
-// Download metadata and license links are in server/imageTags.js.
+// Tag data source and license: server/imageTags.js.
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { language } from 'src/lang'
 import { forageStorage } from '../storage/autoStorage'

@@ -829,7 +829,7 @@ export const languageEnglish = {
     sdPresetCount: (count: number) => `Preset scene count: ${count}`,
     imageTagAutocomplete: {
         label: "Danbooru tags",
-        loading: "Downloading the Danbooru tag list.",
+        loading: "Loading the Danbooru tag list.",
         error: "Autocomplete is unavailable. You can still enter tags and generate an image.",
         categories: {
             general: "General",
