@@ -6,6 +6,7 @@
     import Button from "../../UI/components/Button.svelte";
     import NumberInput from "../../UI/components/NumberInput.svelte";
     import Input from "../../UI/components/Input.svelte";
+    import Textarea from "../../UI/components/Textarea.svelte";
     import Select from "../../UI/components/Select.svelte";
     import SelectOption from "../../UI/components/SelectOption.svelte";
     import Slider from "../../UI/components/Slider.svelte";
@@ -26,6 +27,7 @@
     import NovelAIImageCoreSettings from "src/lib/UI/NovelAIImageCoreSettings.svelte";
     import ImageStylePresetList from "src/lib/UI/ImageStylePresetList.svelte";
     import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { getNAIImageBaseModel } from "src/ts/imageGeneration/novelaiEffort";
 
     const imagePreset = $derived(DBState.db.imageGenerationPresets[DBState.db.imageGenerationPresetId]);
     const settings = $derived(imagePreset.settings);
@@ -129,6 +131,19 @@
         delete settings.NAIImgConfig.character_base64image;
     }
 
+    async function importComfyWorkflow() {
+        const config = settings.comfyConfig;
+        try {
+            const file = await selectSingleFile(['json']);
+            if (!file) return;
+            const workflow = new TextDecoder().decode(file.data);
+            JSON.parse(workflow);
+            config.workflow = workflow;
+        } catch (error) {
+            notifyError(error instanceof SyntaxError ? language.imageSettings.invalidWorkflowJson : error);
+        }
+    }
+
 </script>
 
 <div class="flex flex-col w-full">
@@ -167,7 +182,7 @@
                 {#snippet control()}<ApiKeyModeControl bind:mode={imageNovelAIKeyMode} entries={imageNovelAIKeys} selectedId={imageNovelAIKeyRef} bind:directValue={settings.NAIApiKey} onSelect={selectImageKey} placeholder="pst-..." />{/snippet}
             </SettingLayout>
 
-            <SettingLayout variant="row" title={language.model} description={language.help.naiModel}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.NAIImgModel}>
+            <SettingLayout variant="row" title={language.model} description={language.help.naiModel}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" value={getNAIImageBaseModel(settings.NAIImgModel)} onchange={(event) => settings.NAIImgModel = event.currentTarget.value}>
                 <SelectOption value="nai-diffusion-5-full">NAI V5 Full</SelectOption>
                 <SelectOption value="nai-diffusion-5-curated">NAI V5 Curated</SelectOption>
                 <SelectOption value="nai-diffusion-4-5-full">NAI V4.5 Full</SelectOption>
@@ -376,8 +391,15 @@
 
         {#if settings.sdProvider === 'comfyui'}
             <SettingLayout variant="row" title={`ComfyUI ${language.providerURL}`} description={language.help.comfyUrl}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" placeholder="http://127.0.0.1:8188" bind:value={settings.comfyUiUrl}/>{/snippet}</SettingLayout>
-            <SettingLayout variant="row" title={language.imageSettings.workflow} description={language.help.comfyWorkflow}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.comfyConfig.workflow}/>{/snippet}</SettingLayout>
-            <SettingLayout variant="row" title={language.imageSettings.timeoutSeconds} description={language.help.comfyTimeout}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.comfyConfig.timeout} min={1} max={120}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={language.imageSettings.comfyTimeout} description={language.help.comfyTimeout}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.comfyConfig.timeout} min={1} max={120}/>{/snippet}</SettingLayout>
+            <SettingLayout variant="row" title={language.imageSettings.workflow} description={language.help.comfyWorkflow} stacked>
+                <Textarea commitMode="blur" size="sm" fullwidth height="32" bind:value={settings.comfyConfig.workflow}/>
+            </SettingLayout>
+            <SettingLayout variant="row" title={language.imageSettings.importWorkflow}>
+                {#snippet control()}
+                    <Button variant="outline" size="sm" onclick={importComfyWorkflow} data-file-picker>{language.select}</Button>
+                {/snippet}
+            </SettingLayout>
         {/if}
 
       </div>

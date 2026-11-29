@@ -1,5 +1,6 @@
 import { Uint8ArrayReader, ZipReader } from '../utils/zip.js';
 import { orientImageDimensions } from '../../src/ts/imageGeneration/orientation.ts';
+import { getNAIImageFixedSettings } from '../../src/ts/imageGeneration/novelaiEffort.ts';
 
 import {
     MAX_IMAGE_RESULT_BYTES as MAX_RESULT_BYTES,
@@ -184,6 +185,9 @@ function createImageGenerationJobService({
     function novelAIRequest(settings, prompt, negativePrompt, seed, apiKey, references = {}, orientation) {
         const config = settings.NAIImgConfig || {};
         const model = String(settings.NAIImgModel || 'nai-diffusion-3');
+        // Every image path (dialog, chat, trigger, Lua) reaches this builder.
+        const fixed = getNAIImageFixedSettings(model);
+        if (fixed) negativePrompt = '';
         const supportsV3 = model.includes('nai-diffusion-3')
             || model.includes('nai-diffusion-furry-3')
             || model.includes('nai-diffusion-2');
@@ -191,13 +195,13 @@ function createImageGenerationJobService({
         const parameters = {
             params_version: 3,
             add_original_image: true,
-            cfg_rescale: config.cfg_rescale,
+            cfg_rescale: fixed?.cfg_rescale ?? config.cfg_rescale,
             controlnet_strength: 1,
             dynamic_thresholding: supportsV3 ? config.decrisp : false,
             n_samples: 1,
             ...orientImageDimensions(config.width, config.height, orientation),
-            sampler: config.sampler,
-            steps: config.steps,
+            sampler: fixed?.sampler ?? config.sampler,
+            steps: fixed?.steps ?? config.steps,
             scale: config.scale,
             negative_prompt: negativePrompt,
             sm: supportsV3 ? config.sm : undefined,
@@ -205,7 +209,7 @@ function createImageGenerationJobService({
                 ? config.sm_dyn : undefined,
             noise_schedule: config.noise_schedule,
             normalize_reference_strength_multiple: true,
-            ucPreset: 3,
+            ucPreset: fixed?.ucPreset ?? 3,
             uncond_scale: 1,
             qualityToggle: false,
             legacy_v3_extend: false,

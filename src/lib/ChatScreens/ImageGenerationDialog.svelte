@@ -18,6 +18,7 @@
     import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'
     import ImageGenerationPresetList from 'src/lib/UI/ImageGenerationPresetList.svelte'
     import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
+    import { getNAIImageEffort } from 'src/ts/imageGeneration/novelaiEffort'
     import ImageStylePresetList from 'src/lib/UI/ImageStylePresetList.svelte'
     import NovelAIUsageGauge from 'src/lib/UI/NovelAIUsageGauge.svelte'
     import { applyImageStylePreset, joinImagePrompts, loadImageStylePresets } from 'src/ts/imageGeneration/stylePresets'
@@ -50,6 +51,8 @@
     let stylePresetPickerOpen = $state(false)
     let sdPreset = $state<{ name: string; prompts: SDStudioPrompt[] } | null>(null)
     let recovering = false
+    const imageSettings = $derived(getCurrentImageGenerationPreset(DBState.db).settings)
+    const mediumEffort = $derived(imageSettings.sdProvider === 'novelai' && getNAIImageEffort(imageSettings.NAIImgModel) === 'medium')
 
     onMount(() => {
         const cached = draftStore.load() as (Omit<ImageGenerationDraft, 'seed'> & {
@@ -237,7 +240,7 @@
             </label>
             <label class="flex flex-col gap-1 text-sm text-maintext">
                 <span>{language.negativePrompt}</span>
-                <Textarea bind:value={negativePrompt} fullwidth commitMode="input" onInput={cacheDraft} imageTags />
+                <Textarea bind:value={negativePrompt} fullwidth commitMode="input" onInput={cacheDraft} imageTags readonly={mediumEffort} className={mediumEffort ? 'opacity-50' : ''} />
             </label>
         </div>
     </div>

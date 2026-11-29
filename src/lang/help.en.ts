@@ -573,7 +573,7 @@ export const helpEn = {
         comfyUrl:
             "URL of the local ComfyUI server accessed by this browser (e.g. `http://localhost:8188`). During generation, the browser uses this URL and its local workflow to contact ComfyUI while Node coordinates only job state and the result, so no external firewall port is required.",
         comfyTimeout:
-            "Maximum seconds to wait for a ComfyUI response. Use a longer value for complex workflows. (1–120)",
+            "If ComfyUI does not return a response within this time, the request is treated as failed.",
 
 
 

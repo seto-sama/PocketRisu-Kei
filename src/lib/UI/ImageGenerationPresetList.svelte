@@ -80,6 +80,7 @@
             name,
             settings: {
                 ...preset.settings,
+                NAIImgModel: draft.NAIImgModel,
                 NAIImgSizePreset: draft.NAIImgSizePreset,
                 NAIImgOrientation: draft.NAIImgOrientation,
                 NAIImgConfig: {

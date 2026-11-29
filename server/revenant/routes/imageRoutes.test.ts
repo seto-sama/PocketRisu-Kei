@@ -255,3 +255,39 @@ describe('Node image generation jobs', () => {
         expect(service.jobs.get('workflow-cancel:image').status).toBe('interrupted')
     })
 })
+
+describe('NovelAI effort level', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    async function requestFor(model: string) {
+        const zipped = await createZip({ 'image.png': new Uint8Array([1]) })
+        const upstream = vi.fn(async () => new Response(zipped, { status: 200 }))
+        vi.stubGlobal('fetch', upstream)
+        const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
+        const config = { width: 832, height: 1216, steps: 28, sampler: 'k_dpmpp_2m', cfg_rescale: 0.4, scale: 6 }
+        await service.executeImageGeneration({
+            jobId: `effort:${model}`,
+            settings: { sdProvider: 'novelai', NAIImgModel: model, NAIImgConfig: config, NAII2I: false },
+            apiKey: 'secret', prompt: 'portrait', negativePrompt: 'blur', seed: 1,
+        })
+        expect(config).toEqual({ width: 832, height: 1216, steps: 28, sampler: 'k_dpmpp_2m', cfg_rescale: 0.4, scale: 6 })
+        return JSON.parse(String((upstream.mock.calls[0]?.[1] as RequestInit).body))
+    }
+
+    it('sends the fixed Medium values for every caller without touching saved High settings', async () => {
+        const request = await requestFor('nai-diffusion-5-full-medium')
+        expect(request.model).toBe('nai-diffusion-5-full-medium')
+        expect(request.parameters).toMatchObject({
+            steps: 14, sampler: 'k_euler_ancestral', cfg_rescale: 0, ucPreset: 0, scale: 6,
+            negative_prompt: '',
+            v4_negative_prompt: { caption: { base_caption: '' } },
+        })
+    })
+
+    it('keeps the saved values for High', async () => {
+        const request = await requestFor('nai-diffusion-5-full')
+        expect(request.parameters).toMatchObject({
+            steps: 28, sampler: 'k_dpmpp_2m', cfg_rescale: 0.4, ucPreset: 3, negative_prompt: 'blur',
+        })
+    })
+})

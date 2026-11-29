@@ -363,7 +363,7 @@ export const helpKo = {
 
 
         "comfyUrl": "이 브라우저에서 접근할 로컬 ComfyUI 서버 URL (예: `http://localhost:8188`). 이미지 생성 시 브라우저가 이 주소와 로컬 워크플로우를 사용해 ComfyUI와 통신하며, Node는 작업 상태와 결과만 중계합니다. 따라서 외부 방화벽 포트를 열 필요가 없습니다.",
-        "comfyTimeout": "ComfyUI 응답 대기 최대 시간(초). 복잡한 워크플로우는 더 길게 (1–120).",
+        "comfyTimeout": "ComfyUI가 해당 시간 동안 응답을 반환하지 않으면 실패한 것으로 처리합니다.",
 
 
 
