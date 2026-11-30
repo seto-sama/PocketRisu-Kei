@@ -53,9 +53,9 @@
 {#if character.onboarding?.enabled}
     <div class="mt-2 flex flex-col gap-2 rounded-md border border-darkborderc p-3">
         <div class="flex flex-wrap items-center gap-2">
-            <ChoiceGroup variant="segment" size="md" bind:value={character.onboarding.mode} options={modeOptions} />
+            <ChoiceGroup variant="segment" size="sm" bind:value={character.onboarding.mode} options={modeOptions} />
             <div class="flex-1"></div>
-            <Button size="sm" variant="outline" onclick={() => { previewOpen = true }}>
+            <Button size="xs" variant="outline" onclick={() => { previewOpen = true }}>
                 <EyeIcon />{language.preview}
             </Button>
         </div>

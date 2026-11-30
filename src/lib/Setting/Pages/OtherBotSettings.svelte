@@ -1,6 +1,7 @@
 <script lang="ts">
     import SettingPage from "../../UI/components/SettingPage.svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
 
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
     import { language } from "src/lang";
@@ -68,12 +69,10 @@
         const recentMessages = selectedMessages.messages;
         if (recentMessages.length < settings.queryChatCount
             && !selectedMessages.startsAfterCutoff && !chat.firstMessageDisabled) {
-            const firstMessage = (chat.fmIndex ?? -1) === -1
-                ? char.firstMessage
-                : char.alternateGreetings[chat.fmIndex ?? 0];
+            const firstMessage = selectedFirstMessage(char, chat.fmIndex);
             recentCandidates.push({
                 role: "assistant",
-                content: risuChatParser(firstMessage ?? "", { chara: char }),
+                content: risuChatParser(firstMessage, { chara: char }),
             });
         }
         recentCandidates.push(...recentMessages.map(message => ({

@@ -1,5 +1,6 @@
 import type { Chat, customscript } from '../storage/database.svelte.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
+import { selectedFirstMessage } from './selectedFirstMessage.ts'
 
 // Regex script execution shared by the browser (scripts.ts) and the server
 // postprocess pipeline so both apply scripts identically.
@@ -120,7 +121,7 @@ export function applyRegexScripts(data: string, scripts: customscript[], mode: S
                     if((outScript.startsWith('@@repeat_back') || pscript.actions.includes('repeat_back'))  && chatID !== -1){
                         const v = outScript.split(' ', 2)[1]
                         const { chat, character } = env.getTarget()
-                        let lastChat = chat.fmIndex === -1 ? character.firstMessage : character.alternateGreetings[chat.fmIndex]
+                        let lastChat = selectedFirstMessage(character, chat.fmIndex)
                         let pointer = chatID - 1
                         while(pointer >= 0){
                             if(chat.message[pointer].role === chat.message[chatID].role){

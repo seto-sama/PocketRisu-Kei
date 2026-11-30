@@ -1,6 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
+import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
 import { get, writable } from "svelte/store";
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, type Message, normalizeChat, initializeToggleValues, getToggleTemplate, getActiveBotPreset } from "../storage/database.svelte";
 import { DBState, selIdState } from '../stores.svelte';
@@ -964,7 +965,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     let ms:Message[] = makeMs(currentChat)
 
     if(!msReseted && !currentChat.firstMessageDisabled){
-        const firstMsg = currentChat.fmIndex === -1 ? nowChatroom.firstMessage : nowChatroom.alternateGreetings[currentChat.fmIndex]
+        const firstMsg = selectedFirstMessage(nowChatroom, currentChat.fmIndex)
 
         const chat:OpenAIChat = {
             role: 'assistant',

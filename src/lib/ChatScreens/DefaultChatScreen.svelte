@@ -2,6 +2,7 @@
     import { getChatBoundPersona } from "src/ts/chatBindingState";
 
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
     import { setMessageContent } from 'src/ts/storage/messageContent';
     import { removeActiveSwipe } from 'src/ts/storage/messageSwipes';
 
@@ -155,7 +156,10 @@ import { isMobile } from 'src/ts/platform'
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
-    let currentChatFmIndex = $derived(currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1)
+    let currentChatFmIndex = $derived.by(() => {
+        const index = currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1
+        return Number.isInteger(index) && index >= 0 && index < (currentCharacter?.alternateGreetings.length ?? 0) ? index : -1
+    })
     let loadPagesRoomKey = $state('')
     let currentChatRoomKey = $derived(`${selIdState.selId}:${currentCharacter ? getChatPage(currentCharacter) : -1}:${currentChatSlot?.id ?? ''}`)
     let currentRoomHasImageReroll = $derived(imageRerollingTarget?.roomId === currentChatSlot?.id)
@@ -173,9 +177,7 @@ import { isMobile } from 'src/ts/platform'
 
     function getDisplayedFirstMessage(): string {
         if (!currentCharacter) return ''
-        return currentChatFmIndex === -1
-            ? currentCharacter.firstMessage
-            : (currentCharacter.alternateGreetings[currentChatFmIndex] ?? '')
+        return selectedFirstMessage(currentCharacter, currentChatFmIndex)
     }
 
     function collectCurrentRoomInlayEntries(): ChatInlayViewerEntry[] {
@@ -1819,8 +1821,7 @@ import { isMobile } from 'src/ts/platform'
                 <Chat
                     character={createSimpleCharacter(DBState.db.characters[selIdState.selId])}
                     name={DBState.db.characters[selIdState.selId].name}
-                    message={currentChatFmIndex === -1 ? DBState.db.characters[selIdState.selId].firstMessage :
-                        DBState.db.characters[selIdState.selId].alternateGreetings[currentChatFmIndex]}
+                    message={selectedFirstMessage(currentCharacter, currentChatFmIndex)}
                     role='char'
                     img={getCharImage(DBState.db.characters[selIdState.selId].image, 'css')}
                     idx={-1}
@@ -1829,22 +1830,14 @@ import { isMobile } from 'src/ts/platform'
                     largePortrait={DBState.db.characters[selIdState.selId].largePortrait}
                     firstMessage={true}
                     onReroll={() => {
-                        const cha = DBState.db.characters[selIdState.selId]
-                        const chat = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])]
-                        if (chat._placeholder) return
-                        const cur = Number.isFinite(chat.fmIndex as number) ? (chat.fmIndex as number) : -1
-                        chat.fmIndex = (cur >= cha.alternateGreetings.length - 1) ? -1 : cur + 1
-                        DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])] = chat
+                        if (!currentChatReady) return
+                        currentChatSlot.fmIndex = currentChatFmIndex >= currentCharacter.alternateGreetings.length - 1 ? -1 : currentChatFmIndex + 1
                     }}
                     unReroll={() => {
-                        const cha = DBState.db.characters[selIdState.selId]
-                        const chat = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])]
-                        if (chat._placeholder) return
-                        const cur = Number.isFinite(chat.fmIndex as number) ? (chat.fmIndex as number) : -1
-                        chat.fmIndex = (cur === -1) ? cha.alternateGreetings.length - 1 : cur - 1
-                        DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])] = chat
+                        if (!currentChatReady) return
+                        currentChatSlot.fmIndex = currentChatFmIndex === -1 ? currentCharacter.alternateGreetings.length - 1 : currentChatFmIndex - 1
                     }}
-                    currentPage={(Number.isFinite(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].fmIndex as number) ? (DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].fmIndex as number) : -1) + 2}
+                    currentPage={currentChatFmIndex + 2}
                     totalPages={DBState.db.characters[selIdState.selId].alternateGreetings.length + 1}
                     renderCacheKey={`${currentChatRoomKey}:first-message`}
                     translationRecoveryScope={currentCharacter.chaId && currentChatSlot?.id

@@ -1,5 +1,6 @@
 import type { Attachment } from "svelte/attachments";
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
 
 import { parseChatDisplayMessage, processScriptFull, risuChatParser } from "src/ts/process/scripts";
 import { type Message } from "src/ts/storage/database.svelte";
@@ -70,9 +71,7 @@ export const handleDualAction = (params: DualActionParams): Attachment<HTMLEleme
 
 export function getFirstMessage(): string | null {
   const char = DBState.db.characters[selIdState.selId];
-  const fmIndex = char.chats[getChatPage(char)].fmIndex ?? -1;
-
-  return (fmIndex === -1 ? char.firstMessage : char.alternateGreetings?.[fmIndex]) || null;
+  return selectedFirstMessage(char, char.chats[getChatPage(char)].fmIndex) || null;
 }
 
 // Messages are addressed by chat index; -1 is the greeting.

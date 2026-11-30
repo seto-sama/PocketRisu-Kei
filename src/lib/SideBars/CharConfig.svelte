@@ -8,7 +8,7 @@
     import { alertConfirm, notifySuccess } from "src/ts/alert.svelte";
     import { requestImmediateSave } from "src/ts/globalApi.svelte";
     import { DBState, uiState, selIdState } from 'src/ts/stores.svelte';
-    import { PlusIcon, TrashIcon, DownloadIcon, UploadIcon, ArrowUpIcon, ArrowDownIcon, TriangleAlertIcon } from '@lucide/svelte'
+    import { PlusIcon, TrashIcon, DownloadIcon, UploadIcon, TriangleAlertIcon, GripVerticalIcon } from '@lucide/svelte'
     import { getCharImage, selectCharImg, removeChar, changeCharImage } from "../../ts/characters";
     import LoreBook from "./LoreBook/LoreBookSetting.svelte";
     import { getAuthorNoteDefaultText } from "../../ts/util";
@@ -30,6 +30,7 @@
     import SettingsList from "../UI/components/SettingsList.svelte";
     import Switch from "../UI/components/Switch.svelte";
     import IconButton from "../UI/components/IconButton.svelte";
+    import SortableList from "../UI/components/SortableList.svelte";
     import ImageOverlayButton from "../UI/components/ImageOverlayButton.svelte";
     import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
     import ActionBar from "../UI/components/ActionBar.svelte";
@@ -54,26 +55,14 @@
         if (licensed === 'private' && uiState.charConfigSubMenu !== 0) uiState.charConfigSubMenu = 0
     })
 
-    function moveAlternateGreetingUp(index: number) {
-        if(index === 0) return
-        if(DBState.db.characters[selIdState.selId].type === 'character'){
-            let alternateGreetings = DBState.db.characters[selIdState.selId].alternateGreetings
-            let temp = alternateGreetings[index]
-            alternateGreetings[index] = alternateGreetings[index - 1]
-            alternateGreetings[index - 1] = temp
-            DBState.db.characters[selIdState.selId].alternateGreetings = alternateGreetings
-        }
+    function removeAlternateGreeting(index: number) {
+        DBState.db.characters[selIdState.selId].alternateGreetings.splice(index, 1)
     }
 
-    function moveAlternateGreetingDown(index: number) {
-        if(index === DBState.db.characters[selIdState.selId].alternateGreetings.length - 1) return
-        if(DBState.db.characters[selIdState.selId].type === 'character'){
-            let alternateGreetings = DBState.db.characters[selIdState.selId].alternateGreetings
-            let temp = alternateGreetings[index]
-            alternateGreetings[index] = alternateGreetings[index + 1]
-            alternateGreetings[index + 1] = temp
-            DBState.db.characters[selIdState.selId].alternateGreetings = alternateGreetings
-        }
+    function reorderAlternateGreetings(orderedIndexes: string[]) {
+        const char = DBState.db.characters[selIdState.selId]
+        const greetings = char.alternateGreetings
+        char.alternateGreetings = orderedIndexes.map(index => greetings[Number(index)])
     }
 
 </script>
@@ -84,15 +73,15 @@
 
 {#if uiState.charConfigSubMenu === 0}
     {#if licensed !== 'private'}
-        <span class="text-maintext">{language.characterName}</span>
+        <span class="text-maintext flex min-h-7 items-center">{language.characterName}</span>
         <Input className="mt-2 mb-4" autocomplete="off" placeholder={language.characterName} bind:value={DBState.db.characters[selIdState.selId].name} />
-        <span class="text-maintext">{language.nickname}<Help key="nickname" /></span>
+        <span class="text-maintext flex min-h-7 items-center">{language.nickname}<Help key="nickname" /></span>
         <Input className="mt-2 mb-4" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].nickname}/>
-        <span class="text-maintext">{language.description}<Help key="charDesc"/></span>
+        <span class="text-maintext flex min-h-7 items-center">{language.description}<Help key="charDesc"/></span>
         <Textarea margin="both" autocomplete="off" bind:value={(DBState.db.characters[selIdState.selId] as character).desc}></Textarea>
         <TokenCount value={(DBState.db.characters[selIdState.selId] as character).desc} className="mb-4" />
     {/if}
-    <span class="text-maintext">{language.authorNote}<Help key="chatNote"/></span>
+    <span class="text-maintext flex min-h-7 items-center">{language.authorNote}<Help key="chatNote"/></span>
     <Textarea
         margin="both"
         autocomplete="off"
@@ -101,53 +90,38 @@
     />
     <TokenCount value={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].note} className="mb-4" />
     {#if licensed !== 'private'}
-        <span class="text-maintext">{language.firstMessage}<Help key="charFirstMessage"/></span>
+        <span class="text-maintext flex min-h-7 items-center">{language.firstMessage}<Help key="charFirstMessage"/></span>
         <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].firstMessage}></Textarea>
         <TokenCount value={DBState.db.characters[selIdState.selId].firstMessage} className="mb-4" />
 
-        <div class="flex w-full items-center justify-between text-maintext">
+        <div class="flex min-h-7 w-full items-center justify-between text-maintext">
             <span>{language.altGreet}</span>
-            <button class="risu-interactive-accent" onclick={() => {
-                if(DBState.db.characters[selIdState.selId].type === 'character'){
-                    let alternateGreetings = DBState.db.characters[selIdState.selId].alternateGreetings
-                    alternateGreetings.push('')
-                    DBState.db.characters[selIdState.selId].alternateGreetings = alternateGreetings
-                }
-            }}>
-                <PlusIcon size={18} />
-            </button>
+            <IconButton title={language.add} onclick={() => DBState.db.characters[selIdState.selId].alternateGreetings.push('')}>
+                <PlusIcon />
+            </IconButton>
         </div>
         {#if DBState.db.characters[selIdState.selId].alternateGreetings.length === 0}
             <EmptyState title={language.noAlternateGreetings} description="" layout="section" density="compact" size="sm" />
+        {:else}
+            <SortableList className="mt-2 flex flex-col gap-2" handle="[data-alt-greeting-handle]" onReorder={reorderAlternateGreetings}>
+                {#each DBState.db.characters[selIdState.selId].alternateGreetings as greeting, i}
+                    <div data-sortable-key={String(i)} class="flex flex-col gap-2 rounded-md border border-darkborderc bg-darkbg p-3">
+                        <div class="flex items-center gap-2">
+                            <div data-alt-greeting-handle class="flex min-w-0 flex-1 cursor-grab items-center gap-1 self-stretch select-none text-xs font-medium text-subtext">
+                                <GripVerticalIcon class="mr-1 size-4 shrink-0" aria-hidden="true" />
+                                <span class="truncate">{language.altGreet} {i + 1}</span>
+                                <span aria-hidden="true">·</span>
+                                <TokenCount value={greeting} className="text-xs" />
+                            </div>
+                            <IconButton size="sm" tone="destructive" title={language.remove} onclick={() => removeAlternateGreeting(i)}>
+                                <TrashIcon />
+                            </IconButton>
+                        </div>
+                        <Textarea margin="none" bind:value={DBState.db.characters[selIdState.selId].alternateGreetings[i]} popupTitle={`${language.altGreet} ${i + 1}`} placeholder="..." fullwidth />
+                    </div>
+                {/each}
+            </SortableList>
         {/if}
-        {#each DBState.db.characters[selIdState.selId].alternateGreetings as greeting, i}
-            <div class="mt-2">
-                <div class="flex items-center gap-1">
-                    <div class="min-w-0 flex-1">
-                        <Textarea bind:value={DBState.db.characters[selIdState.selId].alternateGreetings[i]} popupTitle={`${language.altGreet} ${i + 1}`} placeholder="..." fullwidth />
-                    </div>
-                    <div class="flex flex-col items-center text-subtext">
-                        <button class="p-1 risu-interactive-accent disabled:opacity-30" onclick={() => moveAlternateGreetingUp(i)} disabled={i === 0}>
-                            <ArrowUpIcon size={16} />
-                        </button>
-                        <button class="p-1 risu-interactive-accent disabled:opacity-30" onclick={() => moveAlternateGreetingDown(i)} disabled={i === DBState.db.characters[selIdState.selId].alternateGreetings.length - 1}>
-                            <ArrowDownIcon size={16} />
-                        </button>
-                        <button class="p-1 risu-interactive-danger" onclick={() => {
-                            if(DBState.db.characters[selIdState.selId].type === 'character'){
-                                DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].fmIndex = -1
-                                let alternateGreetings = DBState.db.characters[selIdState.selId].alternateGreetings
-                                alternateGreetings.splice(i, 1)
-                                DBState.db.characters[selIdState.selId].alternateGreetings = alternateGreetings
-                            }
-                        }}>
-                            <TrashIcon size={16} />
-                        </button>
-                    </div>
-                </div>
-                <TokenCount value={DBState.db.characters[selIdState.selId].alternateGreetings[i]} />
-            </div>
-        {/each}
     {/if}
     <div class="mt-6">
         <Button
@@ -278,11 +252,11 @@
                 }}
             />
     {:else if viewSubMenu === 'settings'}
-        <span class="text-maintext">{language.replaceGlobalNote}<Help key="replaceGlobalNote"/></span>
+        <span class="text-maintext flex min-h-7 items-center">{language.replaceGlobalNote}<Help key="replaceGlobalNote"/></span>
         <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].replaceGlobalNote}></Textarea>
 
         {#if DBState.db.characters[selIdState.selId].prebuiltAssetCommand}
-            <span class="mt-4 block text-maintext">{language.assetPrompt}<Help key="assetPrompt"/></span>
+            <span class="mt-4 text-maintext flex min-h-7 items-center">{language.assetPrompt}<Help key="assetPrompt"/></span>
             <Textarea margin="both" readonly value={renderPrebuiltAssetCommand(DBState.db.characters[selIdState.selId] as character)}></Textarea>
         {/if}
 
@@ -309,11 +283,11 @@
     <LoreBook />
 {:else if uiState.charConfigSubMenu === 4}
     {#if DBState.db.characters[selIdState.selId].type === 'character'}
-        <span class="block text-maintext">{language.backgroundHTML}<Help key="backgroundHTML" /></span>
+        <span class="text-maintext flex min-h-7 items-center">{language.backgroundHTML}<Help key="backgroundHTML" /></span>
         <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].backgroundHTML}></Textarea>
 
         <div class="mt-2 text-maintext">
-            <span>{language.regexScript}<Help key="regexScript"/></span>
+            <span class="flex min-h-7 items-center">{language.regexScript}<Help key="regexScript"/></span>
             <RegexList bind:value={DBState.db.characters[selIdState.selId].customscript} actionIconSize="default" />
             <ActionBar mode="footer">
                 <IconButtonGroup>
@@ -341,7 +315,7 @@
 
         <TriggerList bind:value={(DBState.db.characters[selIdState.selId] as character).triggerscript} lowLevelAble={DBState.db.characters[selIdState.selId].lowLevelAccess}>
             {#snippet header()}
-                <span class="text-maintext">{language.triggerScript}<Help key="triggerScript"/></span>
+                <span class="text-maintext flex min-h-7 items-center">{language.triggerScript}<Help key="triggerScript"/></span>
             {/snippet}
         </TriggerList>
 
@@ -355,19 +329,17 @@
         || DBState.db.characters[selIdState.selId].license === 'CC BY-NC-ND 4.0')
     }
 
-    <span class="text-maintext">{language.creator}</span>
+    <span class="text-maintext flex min-h-7 items-center">{language.creator}</span>
     <Input className="mt-2 mb-4" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].additionalData.creator} />
 
-    <span class="text-maintext">{language.CharVersion}</span>
+    <span class="text-maintext flex min-h-7 items-center">{language.CharVersion}</span>
     <Input className="mt-2 mb-4" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].additionalData.character_version}/>
 
-    <div class="flex w-full items-center justify-between text-maintext">
+    <div class="flex min-h-7 w-full items-center justify-between text-maintext">
         <span>{language.creatorNotes}<Help key="creatorQuotes"/></span>
-        <button class="risu-interactive-accent" aria-label={language.add} title={language.add} onclick={() => {
-            addingCreatorNotesLang = !addingCreatorNotesLang
-        }}>
-            <PlusIcon size={18} />
-        </button>
+        <IconButton title={language.add} onclick={() => { addingCreatorNotesLang = !addingCreatorNotesLang }}>
+            <PlusIcon />
+        </IconButton>
     </div>
     <MultiLangInput bind:value={DBState.db.characters[selIdState.selId].creatorNotes} bind:addingLang={addingCreatorNotesLang} className="my-2" onInput={() => {
         DBState.db.characters[selIdState.selId].removedQuotes = false
@@ -432,13 +404,13 @@
     {/if}
 
 {:else if uiState.charConfigSubMenu === 2}
-        <span class="text-maintext">{language.translatorNote}<Help key="translatorNote" /></span>
+        <span class="text-maintext flex min-h-7 items-center">{language.translatorNote}<Help key="translatorNote" /></span>
         <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].translatorNote}></Textarea>
 
-        <span class="text-maintext mt-2">{language.customPromptTemplateToggle}<Help key="customPromptTemplateToggle" /></span>
+        <span class="text-maintext mt-2 flex min-h-7 items-center">{language.customPromptTemplateToggle}<Help key="customPromptTemplateToggle" /></span>
         <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].customModuleToggle}></Textarea>
 
-        <span class="text-maintext mt-2">{language.defaultVariables}<Help key="defaultVariables" /></span>
+        <span class="text-maintext mt-2 flex min-h-7 items-center">{language.defaultVariables}<Help key="defaultVariables" /></span>
         <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].defaultVariables}></Textarea>
 
         {#if DBState.db.characters[selIdState.selId].type === 'character'}
@@ -470,22 +442,22 @@
         <div class="mt-4 w-full shrink-0">
         <Accordion name={language.legacySettings} extras={legacySettingsHelp}>
             <div class="flex flex-col">
-            <span class="mt-2 block text-maintext">{language.systemPrompt}<Help key="systemPrompt"/></span>
+            <span class="mt-2 text-maintext flex min-h-7 items-center">{language.systemPrompt}<Help key="systemPrompt"/></span>
             <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].systemPrompt}></Textarea>
 
-            <span class="mt-2 block text-maintext">{language.additionalText}<Help key="additionalText" /></span>
+            <span class="mt-2 text-maintext flex min-h-7 items-center">{language.additionalText}<Help key="additionalText" /></span>
             <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].additionalText}></Textarea>
 
-            <span class="mt-2 block text-maintext">{language.personality}<Help key="personality" unrecommended/></span>
+            <span class="mt-2 text-maintext flex min-h-7 items-center">{language.personality}<Help key="personality" unrecommended/></span>
             <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].personality}></Textarea>
 
-            <span class="mt-2 block text-maintext">{language.scenario}<Help key="scenario" unrecommended/></span>
+            <span class="mt-2 text-maintext flex min-h-7 items-center">{language.scenario}<Help key="scenario" unrecommended/></span>
             <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].scenario}></Textarea>
 
-            <span class="mt-2 block text-maintext">{language.exampleMessage}<Help key="exampleMessage"/></span>
+            <span class="mt-2 text-maintext flex min-h-7 items-center">{language.exampleMessage}<Help key="exampleMessage"/></span>
             <Textarea margin="both" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].exampleMessage}></Textarea>
 
-            <span class="mt-2 block text-maintext">{language.depthPrompt}</span>
+            <span class="mt-2 text-maintext flex min-h-7 items-center">{language.depthPrompt}</span>
             <Textarea className="mt-2" autocomplete="off" bind:value={DBState.db.characters[selIdState.selId].depth_prompt.prompt}/>
             </div>
         </Accordion>
