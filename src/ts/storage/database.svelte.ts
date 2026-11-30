@@ -493,7 +493,7 @@ export function setDatabase(data:Database){
     data.personaTags ??= []
     data.classicMaxWidth ??= false
     data.assetWidth ??= -1
-    data.animationSpeed ??= 0.4
+    data.animationDurationMultiplier ??= 1
     data.colorScheme = normalizeColorScheme(data.colorScheme) ?? structuredClone(defaultColorScheme)
     data.colorSchemeName ??= 'default'
     if (!(remoteHypaModels as readonly string[]).includes(data.hypaModel)) {
@@ -960,7 +960,7 @@ export interface Database{
     personas:RisuPersona[]
     personaTags?:PresetTag[]
     assetWidth:number
-    animationSpeed:number
+    animationDurationMultiplier:number
     botSettingAtStart:false
     blockedRealmCreators: RealmMuteEntry[]
     blockedRealmCharacters: RealmMuteEntry[]
@@ -1470,7 +1470,7 @@ export interface themePreset extends PresetTagFields {
     textAreaTextSize: number
     sideBarSize: number
     assetWidth: number
-    animationSpeed: number
+    animationDurationMultiplier: number
     settingsCloseButtonSize: number
     showFirstMessagePages: boolean
     hideRealm: boolean
@@ -1788,7 +1788,7 @@ export const themePresetTemplate: themePreset = {
     textAreaTextSize: 0,
     sideBarSize: 0,
     assetWidth: -1,
-    animationSpeed: 0.4,
+    animationDurationMultiplier: 1,
     settingsCloseButtonSize: 24,
     showFirstMessagePages: false,
     hideRealm: false,
@@ -1890,54 +1890,23 @@ export function setPreset(db:Database, newPres: botPreset){
     return db
 }
 
-// Theme preset functions
+const themePresetFields = (Object.keys(themePresetTemplate) as (keyof themePreset)[])
+    .filter(key => key !== 'id' && key !== 'name')
 
 export function saveCurrentThemePreset(db: Database = getDatabase()){
-    let pres = db.themePresets
-    const saved: themePreset = {
-        id: pres[db.themePresetsId]?.id ?? createEntityId(),
-        name: pres[db.themePresetsId]?.name ?? "Default",
-        tagIds: structuredClone(pres[db.themePresetsId]?.tagIds),
-        theme: normalizeTheme(db.theme),
-        standardChatWidth: db.standardChatWidth,
-        guiHTML: db.guiHTML,
-        customCSS: db.customCSS,
-        waifuWidth: db.waifuWidth,
-        colorSchemeName: db.colorSchemeName,
-        colorScheme: structuredClone(db.colorScheme),
-        textTheme: normalizeTextTheme(db.textTheme),
-        customTextTheme: structuredClone(db.customTextTheme),
-        font: db.font,
-        customFont: db.customFont,
-        zoomsize: db.zoomsize,
-        lineHeight: db.lineHeight,
-        iconsize: db.iconsize,
-        textAreaSize: db.textAreaSize,
-        textAreaTextSize: db.textAreaTextSize,
-        sideBarSize: db.sideBarSize,
-        assetWidth: db.assetWidth,
-        animationSpeed: db.animationSpeed,
-        settingsCloseButtonSize: db.settingsCloseButtonSize,
-        showFirstMessagePages: db.showFirstMessagePages,
-        hideRealm: db.hideRealm,
-        hideAllImages: db.hideAllImages,
-        preloadChatImages: db.preloadChatImages,
-        customBackground: db.customBackground,
-        textScreenColor: db.textScreenColor,
-        textBorder: db.textBorder,
-        textBorderColor: db.textBorderColor,
-        showSavingIcon: db.showSavingIcon,
-        useAdditionalAssetsPreview: db.useAdditionalAssetsPreview,
-        useLegacyGUI: db.useLegacyGUI,
-        unformatQuotes: db.unformatQuotes,
-        blockquoteStyling: db.blockquoteStyling,
-        cornerBracketStyling: db.cornerBracketStyling,
-        customQuotes: db.customQuotes,
-        customQuotesData: db.customQuotesData ? [...db.customQuotesData] as [string,string,string,string] : ['"','"','\u2018','\u2019'],
+    const pres = Array.isArray(db.themePresets) ? db.themePresets : []
+    const current = pres[db.themePresetsId]
+    const source = db as unknown as FieldRecord
+    const saved = {
+        id: current?.id ?? createEntityId(),
+        name: current?.name ?? "Default",
+        tagIds: cloneChatValue(current?.tagIds),
+    } as themePreset
+    for (const key of themePresetFields) {
+        (saved as unknown as FieldRecord)[key] = cloneChatValue(source[key])
     }
-    if(!Array.isArray(pres)){
-        pres = []
-    }
+    saved.theme = normalizeTheme(db.theme)
+    saved.textTheme = normalizeTextTheme(db.textTheme)
     if(db.themePresetsId >= pres.length){
         pres.push(saved)
     } else {
@@ -1950,58 +1919,20 @@ export function changeToThemePreset(id = 0, savecurrent = true){
     if(savecurrent){
         saveCurrentThemePreset()
     }
-    let db = getDatabase()
-    const pres = db.themePresets
-    const p = pres[id]
+    const db = getDatabase()
+    const p = db.themePresets[id]
     if(!p) return
     db.themePresetsId = id
-    db.theme = normalizeTheme(p.theme ?? db.theme)
-    db.standardChatWidth = p.standardChatWidth ?? db.standardChatWidth
-    db.guiHTML = p.guiHTML ?? db.guiHTML
-    db.customCSS = p.customCSS ?? db.customCSS
-    db.waifuWidth = p.waifuWidth ?? db.waifuWidth
-    db.colorSchemeName = p.colorSchemeName ?? db.colorSchemeName
-    db.colorScheme = normalizeColorScheme(p.colorScheme ?? db.colorScheme) ?? db.colorScheme
-    db.textTheme = normalizeTextTheme(p.textTheme ?? db.textTheme)
-    db.customTextTheme = structuredClone(p.customTextTheme ?? db.customTextTheme)
-    db.font = p.font ?? db.font
-    db.customFont = p.customFont ?? db.customFont
-    db.zoomsize = p.zoomsize ?? db.zoomsize
-    db.lineHeight = p.lineHeight ?? db.lineHeight
-    db.iconsize = p.iconsize ?? db.iconsize
-    db.textAreaSize = p.textAreaSize ?? db.textAreaSize
-    db.textAreaTextSize = p.textAreaTextSize ?? db.textAreaTextSize
-    db.sideBarSize = p.sideBarSize ?? db.sideBarSize
-    db.assetWidth = p.assetWidth ?? db.assetWidth
-    db.animationSpeed = p.animationSpeed ?? db.animationSpeed
-    db.settingsCloseButtonSize = p.settingsCloseButtonSize ?? db.settingsCloseButtonSize
-    db.showFirstMessagePages = p.showFirstMessagePages ?? db.showFirstMessagePages
-    db.hideRealm = p.hideRealm ?? db.hideRealm
-    db.hideAllImages = p.hideAllImages ?? db.hideAllImages
-    db.preloadChatImages = p.preloadChatImages ?? db.preloadChatImages
-    db.customBackground = p.customBackground ?? db.customBackground
-    db.textScreenColor = p.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR
-    db.textBorder = p.textBorder
-    db.textBorderColor = p.textBorderColor ?? DEFAULT_TEXT_BORDER_COLOR
-    db.showSavingIcon = p.showSavingIcon ?? db.showSavingIcon
-    db.useAdditionalAssetsPreview = p.useAdditionalAssetsPreview ?? db.useAdditionalAssetsPreview
-    db.useLegacyGUI = p.useLegacyGUI ?? db.useLegacyGUI
-    db.unformatQuotes = p.unformatQuotes ?? db.unformatQuotes
-    db.blockquoteStyling = p.blockquoteStyling ?? db.blockquoteStyling
-    db.cornerBracketStyling = p.cornerBracketStyling ?? db.cornerBracketStyling
-    db.customQuotes = p.customQuotes ?? db.customQuotes
-    db.customQuotesData = p.customQuotesData ? [...p.customQuotesData] as [string,string,string,string] : db.customQuotesData
-}
-
-export function copyThemePreset(id: number){
-    saveCurrentThemePreset()
-    let db = getDatabase()
-    const result = duplicatePresetItem(db.themePresets, id, source => {
-        const copy = clonePresetWithNewId(source)
-        copy.name += " Copy"
-        return copy
-    })
-    if (result.changed) db.themePresets = result.items
+    const target = db as unknown as FieldRecord
+    const source = p as unknown as FieldRecord
+    const defaults = themePresetTemplate as unknown as FieldRecord
+    // Fields missing from older presets reset to defaults instead of leaking from the previous preset.
+    for (const key of themePresetFields) {
+        target[key] = cloneChatValue(source[key] ?? defaults[key])
+    }
+    db.theme = normalizeTheme(db.theme)
+    db.textTheme = normalizeTextTheme(db.textTheme)
+    db.colorScheme = normalizeColorScheme(db.colorScheme) ?? structuredClone(defaultColorScheme)
 }
 
 import type { RisuModule } from '../process/modules';

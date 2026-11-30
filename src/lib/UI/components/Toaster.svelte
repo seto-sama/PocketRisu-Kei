@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Toaster as SonnerToaster, type ToasterProps } from 'svelte-sonner';
     import { isTouchDevice } from 'src/ts/gui/breakpoints';
-    import { ColorSchemeTypeStore } from 'src/ts/gui/colorscheme';
+    import { DBState } from 'src/ts/stores.svelte';
 
     let { ...rest }: ToasterProps = $props();
 
@@ -9,7 +9,7 @@
 </script>
 
 <SonnerToaster
-    theme={$ColorSchemeTypeStore}
+    theme={DBState.db.colorScheme?.type ?? 'dark'}
     class="risu-toaster"
     {position}
     richColors

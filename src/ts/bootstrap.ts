@@ -13,7 +13,7 @@ import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
 import { characterURLImport } from "./characterCards";
 import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
 import { decodeRisuSave, encodeRisuSaveLegacy } from "./storage/risuSave";
-import { updateAnimationSpeed } from "./gui/animation";
+import { updateAnimationDurationMultiplier } from "./gui/animation";
 import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { applyEarlyLanguage, changeLanguage, language } from "src/lang";
 import { startObserveDom } from "./observer.svelte";
@@ -173,7 +173,6 @@ export async function loadData() {
             LoadingStatusState.text = "Checking For Format Update..."
             await checkNewFormat()
 
-            // Convert server stubs to runtime chat placeholders.
             {
                 const dbForConvert = getDatabase()
                 for (const char of dbForConvert.characters) {
@@ -186,7 +185,7 @@ export async function loadData() {
             LoadingStatusState.text = "Updating States..."
             updateColorScheme()
             updateTextThemeAndCSS()
-            updateAnimationSpeed()
+            updateAnimationDurationMultiplier()
             updateErrorHandling()
             updateGuisize()
             initHotkey()
@@ -194,7 +193,6 @@ export async function loadData() {
             if (db.botSettingAtStart) {
                 uiState.botMakerMode = true
             }
-            // Run configured backups before the UI when their interval has elapsed.
             let scheduledBackupRan = false
             try {
                 scheduledBackupRan = await maybeRunScheduledBackups()
@@ -234,7 +232,6 @@ export async function loadData() {
                 })
             }
             moduleUpdate()
-            // Defer asset cleanup until after the UI loads.
             setTimeout(() => {
                 cleanChunks().catch(console.error)
             }, 5_000)
@@ -331,7 +328,6 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     return ran
 }
 
-/** Prompt before startup completes when the boot backup reminder is enabled. */
 async function maybeRunBootBackupReminder() {
     let enabled = false
     try {
@@ -443,7 +439,7 @@ async function checkNewFormat(): Promise<void> {
                             timestamp: new Date().toISOString(),
                             moduleName: v.name || 'Unknown',
                             lorebookType: typeof v.lorebook,
-                            lorebookValue: JSON.stringify(v.lorebook).substring(0, 500), // First 500 chars only
+                            lorebookValue: JSON.stringify(v.lorebook).substring(0, 500),
                             isArray: Array.isArray(v.lorebook),
                             keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
                             formatVersion: db.formatversion || 'Unknown'
@@ -547,7 +543,6 @@ async function checkNewFormat(): Promise<void> {
     setDatabase(db);
     checkCharOrder();
 
-    // Remove drafts whose chats disappeared through deletion, trash purge, or imports.
     const validDraftKeys = new Set<string>();
     for (const char of db.characters) {
         if (!char?.chaId) continue;

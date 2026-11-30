@@ -821,7 +821,9 @@
         border-radius: 6px;
         cursor: pointer;
         box-shadow: 0 2px 8px color-mix(in srgb, var(--risu-theme-maintext) 15%, transparent);
-        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        transition-property: color, background-color, border-color;
+        transition-duration: var(--risu-duration-fast);
+        transition-timing-function: ease;
         color: var(--risu-theme-lightbg);
     }
 
@@ -872,7 +874,9 @@
         background: var(--risu-theme-lightbg);
         color: var(--risu-theme-maintext);
         cursor: pointer;
-        transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        transition-property: background-color, border-color, box-shadow;
+        transition-duration: var(--risu-duration-fast);
+        transition-timing-function: ease;
     }
 
     .match-item:is(:hover, :focus-visible) {

@@ -126,7 +126,7 @@ async function processInlayQueue() {
             if (img) {
                 img.loading = 'lazy'
                 img.decoding = 'async'
-                img.style.animation = 'risu-fade-in 0.3s ease-out'
+                img.style.animation = 'risu-fade-in calc(0.3s * var(--risu-animation-duration-multiplier)) ease-out'
             }
             fillInlayPlaceholder(el, id, content)
             if (img) observeInlayImageFailure(img, id, cached.url)

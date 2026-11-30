@@ -448,7 +448,7 @@
             cursor: 'pointer',
         },
         '.risu-search-expand svg': {
-            transition: 'transform 120ms ease',
+            transition: 'transform calc(120ms * var(--risu-animation-duration-multiplier)) ease',
         },
         '.risu-search-expand[aria-expanded="true"] svg': {
             transform: 'rotate(90deg)',

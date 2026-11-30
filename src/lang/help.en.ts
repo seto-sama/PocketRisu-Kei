@@ -310,7 +310,7 @@ export const helpEn = {
         waifuWidth: "Width of the chat area in the Waifulike theme.",
         standardChatWidth: "Maximum chat card width in the PocketRisu Standard theme.",
         colorScheme: "Color palette used across the Risu UI.",
-        colorSchemeTransferDesc: "Import or export a color palette JSON file.",
+        darkMode: "Turn on if your custom palette has a dark background; turn off for a light background. With the default or high-contrast text colors, chat body text is light when on and dark when off. Toast backgrounds and color swatch borders also change, and text on Primary-colored buttons uses White Tone when on and Black Tone when off. Your palette colors and custom text colors stay unchanged.",
         textColor: "Message text color theme.",
         font: "Message font.",
         customFont: "Font name to use.",
@@ -322,6 +322,7 @@ export const helpEn = {
         sideBarSize: "Sidebar width step.",
         assetWidth: "Maximum width for in-chat asset images.",
         animationSpeed: "UI animation speed multiplier.",
+        animationDurationMultiplier: "Duration multiplier for UI transitions and animations. 0 makes transitions instant, 1 uses the default durations, and 2 doubles them. Loading indicators and character particles are unaffected.",
         hideRecentChats: "Hide the recent-chats list shown in the sidebar while no character is selected.",
         hideRealm:
             "Start the Recently Uploaded section on the home screen collapsed. While collapsed it skips the RisuRealm fetch, speeding up initial load. You can expand it any time from the home screen.",

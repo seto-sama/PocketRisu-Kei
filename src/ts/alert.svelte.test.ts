@@ -7,7 +7,6 @@ import Toaster from '../lib/UI/components/Toaster.svelte'
 
 vi.mock('./log', () => ({ addLog: vi.fn() }))
 vi.mock('./log-capture', () => ({ nativeConsoleError: vi.fn() }))
-vi.mock('./gui/colorscheme', async () => ({ ColorSchemeTypeStore: (await import('svelte/store')).writable('light') }))
 
 it('returns the dismissing answer even when a follow-up alert replaces it in the same tick', async () => {
     const selection = alertSelect(['a', 'b'])

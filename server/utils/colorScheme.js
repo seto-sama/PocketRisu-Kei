@@ -101,8 +101,7 @@ export function withLegacyColorSchemeAliases(colorScheme) {
     }
 }
 
-/** Normalize only an export copy, retaining extension tokens and repairing partial saves. */
-export function exportColorSchemeWithAliases(input) {
+function exportColorSchemeWithAliases(input) {
     const source = input && typeof input === 'object' ? input : {};
     // Legacy-only values must take precedence over defaults, but canonical values win
     // over stale aliases.

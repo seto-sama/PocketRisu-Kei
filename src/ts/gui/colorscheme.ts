@@ -1,9 +1,5 @@
-import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases, exportColorSchemeWithAliases } from "../../../server/utils/colorScheme.js";
-import { writable } from "svelte/store";
+import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases } from "../../../server/utils/colorScheme.js";
 import { getDatabase } from "../storage/database.svelte";
-import { exportPresetFile } from "../preset/export";
-import { BufferToText, selectSingleImportFile } from "../util";
-import { notifyError } from "../alert.svelte";
 import { applyCustomCSS, uiState } from "../stores.svelte";
 import { normalizeTextTheme } from "./textTheme";
 import { applyFontPreference } from "./fontPreference";
@@ -312,8 +308,6 @@ export const colorSchemes = {
 
 } as const satisfies Record<string, { label: string; legacy: boolean; colors: ColorScheme }>
 
-export const ColorSchemeTypeStore = writable('dark' as 'dark'|'light')
-
 const EARLY_COLOR_SCHEME_CACHE_KEY = 'risu-early-color-scheme'
 
 function cacheColorSchemeForNextLoad(colorScheme: ColorScheme) {
@@ -358,7 +352,6 @@ export function updateColorScheme(){
         colorScheme.white ??= defaultColorScheme.white
         colorScheme.black ??= defaultColorScheme.black
 
-        //set css variables
         document.documentElement.style.setProperty("--risu-theme-lightbg", colorScheme.lightbg);
         document.documentElement.style.setProperty("--risu-theme-darkbg", colorScheme.darkbg);
         document.documentElement.style.setProperty("--risu-theme-lightborderc", colorScheme.lightborderc);
@@ -384,7 +377,7 @@ export function updateColorScheme(){
         }
         themeColor.content = colorScheme.lightbg
         cacheColorSchemeForNextLoad(colorScheme)
-        ColorSchemeTypeStore.set(colorScheme.type)
+        document.documentElement.dataset.colorScheme = colorScheme.type
     } catch (error) {}
 }
 
@@ -395,36 +388,6 @@ export function changeColorSchemeType(type: 'light'|'dark'){
         updateColorScheme()
         updateTextThemeAndCSS()
     } catch (error) {}
-}
-
-export async function exportColorScheme(){
-    let db = getDatabase()
-    let json = JSON.stringify(exportColorSchemeWithAliases(db.colorScheme))
-    await exportPresetFile('colorScheme.json', json)
-}
-
-export async function importColorScheme(){
-    const uarray = await selectSingleImportFile()
-    if(uarray == null){
-        return
-    }
-    const string = BufferToText(uarray.data)
-    try{
-        const colorScheme = normalizeColorScheme(JSON.parse(string))
-        if(colorScheme == null){
-            notifyError('Invalid color scheme')
-            return
-        }
-        changeColorScheme('custom')
-        let db = getDatabase()
-        db.colorScheme = colorScheme
-        updateColorScheme()
-    }
-    catch(e){
-        notifyError('Invalid color scheme')
-        return
-    
-    }
 }
 
 export function updateTextThemeAndCSS(){

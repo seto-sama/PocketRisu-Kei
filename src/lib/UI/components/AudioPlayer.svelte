@@ -97,7 +97,7 @@
     <div class="flex min-w-0 items-center gap-2">
         <button
             type="button"
-            class="flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-primary p-0 text-themewhite shadow-none transition-colors risu-interactive-primary"
+            class="flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-primary p-0 text-on-primary shadow-none transition-colors risu-interactive-primary"
             aria-label={isPlaying ? 'Pause' : 'Play'}
             title={isPlaying ? 'Pause' : 'Play'}
             onclick={togglePlayback}
@@ -175,7 +175,7 @@
         border: 0;
         border-radius: 9999px;
         background: var(--risu-theme-maintext);
-        transition: transform 150ms ease;
+        transition: transform var(--risu-duration-fast) ease;
     }
 
     .audio-player-range::-moz-range-thumb {
@@ -184,7 +184,7 @@
         border: 0;
         border-radius: 9999px;
         background: var(--risu-theme-maintext);
-        transition: transform 150ms ease;
+        transition: transform var(--risu-duration-fast) ease;
     }
 
     .audio-player-range:focus-visible {

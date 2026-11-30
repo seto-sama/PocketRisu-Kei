@@ -937,7 +937,7 @@
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
-    transition: color 150ms ease;
+    transition: color var(--risu-duration-fast) ease;
   }
 
   .sidebar-mode-button:is(:hover, :focus-visible):not(.active) {
@@ -967,6 +967,11 @@
 
   .sidebar-mode-button :global(svg) {
     flex: none;
+  }
+
+  .sidebar-layout-slot,
+  .sidebar-dismiss-area {
+    --sidebar-animation-duration: calc(0.4s * var(--risu-animation-duration-multiplier));
   }
 
   .sidebar-layout-slot {
@@ -1054,19 +1059,19 @@
   }
 
   .risu-sidebar-slot:not(.dynamic-sidebar-slot) {
-    animation: sidebar-slot-open var(--risu-animation-speed) ease;
+    animation: sidebar-slot-open var(--sidebar-animation-duration) ease;
   }
 
   .risu-sidebar-slot:not(.dynamic-sidebar-slot) .sidebar-motion-panel {
-    animation: sidebar-panel-open var(--risu-animation-speed) ease;
+    animation: sidebar-panel-open var(--sidebar-animation-duration) ease;
   }
 
   .risu-sidebar-slot-close:not(.dynamic-sidebar-slot) {
-    animation: sidebar-slot-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-slot-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .risu-sidebar-slot-close:not(.dynamic-sidebar-slot) .sidebar-motion-panel {
-    animation: sidebar-panel-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-panel-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .dynamic-sidebar-slot {
@@ -1078,11 +1083,11 @@
   }
 
   .dynamic-sidebar-slot.risu-sidebar-slot {
-    animation: sidebar-panel-open var(--risu-animation-speed) ease;
+    animation: sidebar-panel-open var(--sidebar-animation-duration) ease;
   }
 
   .dynamic-sidebar-slot.risu-sidebar-slot-close {
-    animation: sidebar-panel-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-panel-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .sidebar-dismiss-area {
@@ -1093,12 +1098,12 @@
   }
 
   .sidebar-dark-animation {
-    animation: sidebar-dim-open var(--risu-animation-speed) ease;
+    animation: sidebar-dim-open var(--sidebar-animation-duration) ease;
     opacity: 1;
   }
 
   .sidebar-dark-close-animation {
-    animation: sidebar-dim-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-dim-close var(--sidebar-animation-duration) ease forwards;
     opacity: 0;
   }
   :global(.hamburger-menu) {

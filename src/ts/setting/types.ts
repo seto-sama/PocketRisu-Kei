@@ -25,19 +25,18 @@ export interface SettingContext {
  * Supported setting input types
  */
 export type SettingType = 
-    | 'check'      // Boolean switch
-    | 'text'       // Text input
-    | 'number'     // Number input (NumberInput)
-    | 'textarea'   // Multiline text
-    | 'slider'     // Slider
-    | 'select'     // Select
-    | 'radio'      // Vertical single-choice group (ChoiceGroup)
-    | 'segmented'  // Sliding segmented control (ChoiceGroup variant="segment")
-    | 'color'      // Color picker (ColorInput)
-    | 'header'     // Section header (h2, span, warning)
-    | 'button'     // Action button (Button)
-    | 'accordion'  // Collapsible section (Accordion)
-    | 'custom';    // Custom component from registry
+    | 'check'
+    | 'text'
+    | 'number'
+    | 'textarea'
+    | 'slider'
+    | 'select'
+    | 'radio'
+    | 'segmented'
+    | 'header'
+    | 'button'
+    | 'accordion'
+    | 'custom';
 
 /**
  * Select option for dropdown.
@@ -85,7 +84,6 @@ export interface SettingOptions {
     disableable?: boolean;  // Allow -1000 to disable (slider/number)
     customText?: string | ((value: number) => string); // Custom display text for slider
     multiple?: number;      // Multiplier for display value
-    nullable?: boolean;     // Allow null for color inputs
     
     // select
     selectOptions?: SelectOption[];
@@ -95,9 +93,9 @@ export interface SettingOptions {
     
     // text, textarea
     placeholder?: string;
-    hideText?: boolean;     // For password-like inputs
+    hideText?: boolean;
     suggestions?: string[]; // Optional datalist suggestions; free-form input remains allowed
-    /** Display value when undefined; also restored when a disableable numeric field is enabled. */
+    // Display value when undefined; also restored when a disableable numeric field is enabled.
     defaultValue?: unknown;
     showTokenCount?: boolean; // Show the CBS-expanded token count below a textarea
     commitMode?: InputCommitMode; // DB write policy for text/number/textarea fields

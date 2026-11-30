@@ -16,6 +16,7 @@
     import { untrack, type Snippet } from 'svelte';
     import Sortable, { type Options, type SortableEvent } from 'sortablejs';
     import { sortableOptions } from 'src/ts/util';
+    import { getAnimationDuration } from 'src/ts/gui/animation';
     import { layerZIndexes } from 'src/ts/gui/layers';
 
     interface Props {
@@ -118,7 +119,7 @@
         const sortable = Sortable.create(element, {
             ...sortableOptions,
             preventOnFilter: false,
-            animation: 150,
+            animation: getAnimationDuration(150),
             chosenClass: 'risu-chosen-item',
             dragClass: 'risu-drag-item',
             ghostClass: 'risu-ghost-item',

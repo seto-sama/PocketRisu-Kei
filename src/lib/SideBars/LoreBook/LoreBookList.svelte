@@ -8,6 +8,7 @@
     import LoreBookData from "./LoreBookData.svelte";
     import Sortable from 'sortablejs/modular/sortable.core.esm.js';
     import { sortableOptions } from "src/ts/util";
+    import { getAnimationDuration } from "src/ts/gui/animation";
     import { createEntityId } from 'src/ts/id';
     import DisclosureList from "../../UI/components/DisclosureList.svelte";
     import { restoreSortableDragOrigin, type SortableDragOrigin } from "../../UI/components/SortableList.svelte";
@@ -43,7 +44,7 @@
             onMove: (event) => !(event.dragged.dataset.loreMode === 'folder' && event.to.dataset.showFolder),
             handle: '[data-disclosure-toggle]',
             swapThreshold: 0.9,
-            animation: 150,
+            animation: getAnimationDuration(150),
             chosenClass: "risu-chosen-item",
             dragClass: "risu-drag-item",
             ghostClass: "risu-ghost-item",

@@ -1452,41 +1452,41 @@ import { isMobile } from 'src/ts/platform'
 
     {#if showNewMessageButton && DBState.db.newMessageButtonStyle !== 'off'}
         {#if (DBState.db.newMessageButtonStyle === 'bottom-center' || !DBState.db.newMessageButtonStyle)}
-            <button class="risu-layer-chrome absolute bottom-16 left-1/2 -translate-x-1/2 bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute bottom-16 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'bottom-right'}
-            <button class="risu-layer-chrome absolute bottom-20 right-4 bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute bottom-20 right-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'bottom-left'}
-            <button class="risu-layer-chrome absolute bottom-20 left-4 bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute bottom-20 left-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'floating-circle'}
-            <button class="risu-layer-chrome absolute bottom-36 right-4 bg-primary text-themewhite w-12 h-12 rounded-full shadow-lg flex items-center justify-center risu-interactive-primary transition-colors" onclick={scrollToBottom} title={language.newMessage}>
+            <button class="risu-layer-chrome absolute bottom-36 right-4 bg-primary text-on-primary w-12 h-12 rounded-full shadow-lg flex items-center justify-center risu-interactive-primary transition-colors" onclick={scrollToBottom} title={language.newMessage}>
                 <ArrowDownIcon size={20} />
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'right-center'}
-            <button class="risu-layer-chrome absolute top-1/2 right-2 -translate-y-1/2 bg-primary text-themewhite px-2 py-3 rounded-l-lg shadow-lg flex flex-col items-center gap-1 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute top-1/2 right-2 -translate-y-1/2 bg-primary text-on-primary px-2 py-3 rounded-l-lg shadow-lg flex flex-col items-center gap-1 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={12} />
                 <span class="text-xs writing-mode-vertical">{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'top-bar'}
-            <button class="risu-layer-chrome absolute top-2 left-1/2 -translate-x-1/2 bg-primary text-themewhite px-6 py-1.5 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors text-sm" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-6 py-1.5 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors text-sm" onclick={scrollToBottom}>
                 <ArrowDownIcon size={12} />
                 <span>{language.newMessage}</span>
             </button>
@@ -1667,7 +1667,7 @@ import { isMobile } from 'src/ts/platform'
                     <button
                             onclick={send}
                             aria-label={willResend ? language.reroll : language.send}
-                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-themewhite hover:bg-primary/80 transition-colors button-icon-send"
+                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send"
                     >
                         {#if willResend}
                             <RefreshCcwIcon />
@@ -1916,14 +1916,14 @@ import { isMobile } from 'src/ts/platform'
     <Portal target={portalTarget ?? undefined}>
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
         {#if activeOnboarding?.floatingButton}
-            <button class="bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" title={language.onboarding} aria-label={language.onboarding} onclick={() => {
+            <button class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" title={language.onboarding} aria-label={language.onboarding} onclick={() => {
                 onboardingOpen = true
             }}>
                 <CompassIcon size={20} />
             </button>
         {/if}
         {#each additionalFloatingActionButtons as button}
-            <button class="bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={() => {
+            <button class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={() => {
                 button.callback()
             }}>
                 <PluginDefinedIcon ico={button} />

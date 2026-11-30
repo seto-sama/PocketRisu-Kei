@@ -492,9 +492,9 @@
         border-radius: 0.5rem;
         background-color: transparent;
         color: var(--risu-theme-maintext);
-        transition:
-            background-color 150ms ease,
-            color 150ms ease;
+        transition-property: background-color, color;
+        transition-duration: var(--risu-duration-fast);
+        transition-timing-function: ease;
     }
 
     .add-character-option:is(:hover, :focus-visible) {
@@ -504,7 +504,7 @@
     .add-character-option :global(svg) {
         flex: none;
         color: var(--risu-theme-subtext);
-        transition: color 150ms ease;
+        transition: color var(--risu-duration-fast) ease;
     }
 
     .add-character-option-featured {
@@ -545,7 +545,9 @@
         border-radius: 0.375rem;
         background-color: var(--risu-theme-darkbg);
         color: var(--risu-theme-subtext);
-        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        transition-property: background-color, color, border-color;
+        transition-duration: calc(200ms * var(--risu-animation-duration-multiplier));
+        transition-timing-function: ease;
     }
 
     .stack-trace-copy:is(:hover, :focus-visible) {

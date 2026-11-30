@@ -88,7 +88,6 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     foldChatToMessage: vi.fn(),
     getFileSrc: async (value: string) => value,
 }))
-vi.mock('src/ts/gui/colorscheme', async () => ({ ColorSchemeTypeStore: (await import('svelte/store')).writable('dark') }))
 vi.mock('src/ts/process/scriptings', () => ({ runLuaInteractionTrigger: interactionMocks.runLuaInteractionTrigger }))
 vi.mock('src/ts/process/scripts', () => ({
     risuChatParser: (value: string) => value,

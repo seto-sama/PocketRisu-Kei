@@ -158,7 +158,7 @@
     z-index: 2;
     border-radius: inherit;
     pointer-events: none;
-    transition: border-color 150ms ease;
+    transition: border-color var(--risu-duration-fast) ease;
   }
 
   .avatar-state-border:is(:hover, :focus-visible) > .avatar-border-overlay {

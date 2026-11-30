@@ -42,7 +42,7 @@
     :global([data-inline-rename-action]) {
         opacity: 0;
         pointer-events: none;
-        transition: opacity 150ms ease;
+        transition: opacity var(--risu-duration-fast) ease;
     }
 
     @media (hover: hover) and (pointer: fine) {

@@ -41,7 +41,7 @@
         attention:   'bg-highlight/20 text-highlight border border-highlight/40 hover:bg-highlight/30',
         warning:     'bg-warning/20 text-warning border border-warning/40 hover:bg-warning/30',
         success:     'bg-success/20 text-success border border-success/40 hover:bg-success/30',
-        primary:     'bg-primary text-themewhite border border-transparent risu-interactive-primary',
+        primary:     'bg-primary text-on-primary border border-transparent risu-interactive-primary',
         link:        'bg-transparent text-subtext border border-transparent underline-offset-4 hover:underline',
     };
 

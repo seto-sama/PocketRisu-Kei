@@ -65,16 +65,27 @@
     let indicatorStyle = $state('');
     let indicatorReady = $state(false);
 
-    // The segment indicator slides under the checked item.
+    function measureIndicator() {
+        const item = rootRef?.querySelector<HTMLElement>('[data-state="checked"]');
+        indicatorStyle = item ? `transform: translateX(${item.offsetLeft}px); width: ${item.offsetWidth}px;` : '';
+    }
+
     $effect(() => {
         if (variant !== 'segment') return;
         void value;
         void options;
         tick().then(() => {
-            const item = rootRef?.querySelector<HTMLElement>('[data-state="checked"]');
-            indicatorStyle = item ? `transform: translateX(${item.offsetLeft}px); width: ${item.offsetWidth}px;` : '';
+            measureIndicator();
             if (!indicatorReady) requestAnimationFrame(() => { indicatorReady = true; });
         });
+    });
+
+    // item widths follow the container (e.g. fullWidth), so the indicator must follow resizes too
+    $effect(() => {
+        if (variant !== 'segment' || !rootRef) return;
+        const observer = new ResizeObserver(measureIndicator);
+        observer.observe(rootRef);
+        return () => observer.disconnect();
     });
 
     function defaultItemClass(opt: ChoiceOption) {
@@ -92,6 +103,7 @@
             size === 'sm' ? 'px-2 text-xs' : 'px-3 text-sm',
             variant !== 'segment' && (size === 'sm' ? 'py-1' : 'py-1.5'),
             variant === 'pill' && fullWidth && 'flex min-w-0 flex-1 items-center justify-center text-center',
+            variant === 'segment' && fullWidth && 'min-w-0 flex-1',
             variant === 'pill' && divided && 'border-r border-darkborderc last:border-r-0',
             variant === 'grid' && 'flex w-full items-center justify-center text-center',
             variant === 'grid' && index % columns !== columns - 1 && 'border-r border-darkborderc',
@@ -100,8 +112,8 @@
             variant === 'segment' && 'relative flex h-full items-center justify-center font-medium whitespace-nowrap hover:text-maintext data-[state=checked]:text-on-primary',
             variant !== 'segment' && activeColor === 'primary' && [
                 'risu-interactive-surface',
-                'data-[state=checked]:bg-primary data-[state=checked]:text-themewhite',
-                'data-[state=on]:bg-primary data-[state=on]:text-themewhite',
+                'data-[state=checked]:bg-primary data-[state=checked]:text-on-primary',
+                'data-[state=on]:bg-primary data-[state=on]:text-on-primary',
             ],
             variant !== 'segment' && activeColor === 'selected' && [
                 'data-[state=unchecked]:risu-interactive-surface data-[state=off]:risu-interactive-surface',
@@ -134,7 +146,7 @@
             {#if variant === 'default'}
                 <ToggleGroup.Item value={opt.value} class={defaultItemClass(opt)}>
                     <span class={cn('flex size-4 shrink-0 items-center justify-center rounded border border-darkborderc transition-colors group-data-[state=on]:border-primary group-data-[state=on]:bg-primary', opt.description && 'mt-0.5')}>
-                        <CheckIcon class="size-3 text-themewhite opacity-0 transition-opacity group-data-[state=on]:opacity-100" strokeWidth={4} />
+                        <CheckIcon class="size-3 text-on-primary opacity-0 transition-opacity group-data-[state=on]:opacity-100" strokeWidth={4} />
                     </span>
                     {@render optionText(opt)}
                 </ToggleGroup.Item>

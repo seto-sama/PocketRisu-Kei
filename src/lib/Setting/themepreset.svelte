@@ -12,7 +12,7 @@
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import { updateColorScheme, updateTextThemeAndCSS } from "src/ts/gui/colorscheme";
-    import { updateAnimationSpeed } from "src/ts/gui/animation";
+    import { updateAnimationDurationMultiplier } from "src/ts/gui/animation";
     import { updateGuisize } from "src/ts/gui/guisize";
     import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
@@ -43,7 +43,7 @@
         changeToThemePreset(index, saveCurrent);
         updateColorScheme();
         updateTextThemeAndCSS();
-        updateAnimationSpeed();
+        updateAnimationDurationMultiplier();
         updateGuisize();
     }
 
