@@ -3,7 +3,9 @@
     import {
         changeColorSchemeType,
         updateColorScheme,
+        type ColorScheme,
     } from 'src/ts/gui/colorscheme';
+    import { beginPaletteEdit, commitPaletteEdit, withPaletteUndo } from 'src/ts/gui/paletteUndo';
     import ColorInput from '../../../UI/components/ColorInput.svelte';
     import Switch from '../../../UI/components/Switch.svelte';
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte';
@@ -28,6 +30,18 @@
         'accent',
         'scoped',
     ] as const;
+
+    function setColor(key: typeof colors[number], value: string) {
+        beginPaletteEdit();
+        DBState.db.colorScheme[key] = value;
+        updateColorScheme();
+    }
+
+    function setType(type: ColorScheme['type']) {
+        withPaletteUndo(() => {
+            changeColorSchemeType(type);
+        });
+    }
 </script>
 
 {#if DBState.db.colorSchemeName === 'custom'}
@@ -35,7 +49,7 @@
         {#snippet control()}
             <Switch
                 checked={DBState.db.colorScheme.type === 'dark'}
-                onCheckedChange={(checked) => changeColorSchemeType(checked ? 'dark' : 'light')}
+                onCheckedChange={(checked) => setType(checked ? 'dark' : 'light')}
             />
         {/snippet}
     </SettingLayout>
@@ -44,7 +58,10 @@
         <SettingLayout variant="row" title={language.colorSchemeLabels[color]}>
             {#snippet control()}
                 <div class="shrink-0">
-                    <ColorInput bind:value={DBState.db.colorScheme[color]} oninput={updateColorScheme} />
+                    <ColorInput
+                        bind:value={() => DBState.db.colorScheme[color], (value) => setColor(color, value)}
+                        onchange={commitPaletteEdit}
+                    />
                 </div>
             {/snippet}
         </SettingLayout>

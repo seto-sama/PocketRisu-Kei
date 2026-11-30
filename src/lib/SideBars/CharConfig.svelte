@@ -40,6 +40,7 @@
     import ChoiceGroup from "../UI/components/ChoiceGroup.svelte";
     import AvatarFallback from "../UI/AvatarFallback.svelte";
     import TTSPresetBinding from "../UI/TTSPresetBinding.svelte";
+    import { removeWithUndo } from "src/ts/listUndo";
 
     let pkgIncludeCharacter = $state(true)
     let pkgIncludeChats = $state(true)
@@ -56,7 +57,8 @@
     })
 
     function removeAlternateGreeting(index: number) {
-        DBState.db.characters[selIdState.selId].alternateGreetings.splice(index, 1)
+        const greetings = DBState.db.characters[selIdState.selId].alternateGreetings
+        void removeWithUndo([greetings], () => greetings.splice(index, 1), language.alternateGreetingRemoved, language.removeConfirm + `${language.altGreet} ${index + 1}`)
     }
 
     function reorderAlternateGreetings(orderedIndexes: string[]) {
@@ -209,8 +211,8 @@
                                 <ImageOverlayButton label={language.remove} icon={TrashIcon} tone="destructive"
                                     className="absolute right-2 bottom-2 z-10 opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100"
                                     onclick={() => {
-                                        const char = DBState.db.characters[selIdState.selId] as character
-                                        char.ccAssets.splice(i, 1)
+                                        const ccAssets = (DBState.db.characters[selIdState.selId] as character).ccAssets
+                                        void removeWithUndo([ccAssets], () => ccAssets.splice(i, 1), language.assetRemoved, language.removeConfirm + ccAssets[i].name)
                                     }} />
                             </div>
                         {/await}
@@ -240,10 +242,6 @@
                 assets={(DBState.db.characters[selIdState.selId] as character).additionalAssets ?? []}
                 onChange={(assets) => {
                     (DBState.db.characters[selIdState.selId] as character).additionalAssets = assets
-                }}
-                onDelete={() => {
-                    const char = DBState.db.characters[selIdState.selId] as character
-                    char.chats[getChatPage(char)].fmIndex = -1
                 }}
                 showExclusionToggle={!!DBState.db.characters[selIdState.selId].prebuiltAssetCommand}
                 excludedPaths={DBState.db.characters[selIdState.selId].prebuiltAssetExclude ?? []}

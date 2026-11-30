@@ -42,15 +42,17 @@ export interface NotifyOptions {
     description?: string
     id?: string
     action?: { label: string; icon?: Component; onClick: () => void }
+    duration?: number
     source?: string
     log?: boolean
 }
 
 function toastOptions(opts: NotifyOptions): ExternalToast {
-    const { description, id, action } = opts
+    const { description, id, action, duration } = opts
     return {
         description,
         id,
+        duration,
         action: action?.icon ? (internals) => IconButton(internals, {
             icon: action.icon,
             title: action.label,
@@ -264,7 +266,7 @@ export function notifyInfo(msg: unknown, opts?: NotifyOptions) {
     notify('info', msg, opts)
 }
 
-export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'description' | 'id' | 'action'>) {
+export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'description' | 'id' | 'action' | 'duration'>) {
     notify('success', msg, opts)
 }
 

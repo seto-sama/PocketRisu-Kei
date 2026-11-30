@@ -3,8 +3,7 @@
 
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
     import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
-    import { setMessageContent } from 'src/ts/storage/messageContent';
-    import { removeActiveSwipe } from 'src/ts/storage/messageSwipes';
+    import { deleteMessages, deleteSwipeWithUndo, editMessageWithUndo } from 'src/ts/chatUndo';
 
     import { ChevronUpIcon, ChevronDownIcon, ChevronsUpIcon, ChevronsDownIcon, DatabaseIcon, ImagePlusIcon, LanguagesIcon, MenuIcon, MicOffIcon, PackageIcon, RefreshCcwIcon, SendIcon, XIcon, BrainIcon, ArrowDownIcon, WandSparklesIcon, CompassIcon, ClipboardListIcon } from "@lucide/svelte";
     import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte';
@@ -33,7 +32,7 @@
     import { floorCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel';
     import { language } from "../../lang";
     import { recoverAuxiliaryTranslationJobs } from "../../ts/translator/translator";
-    import { alertConfirm, alertError, notifyError } from "../../ts/alert.svelte";
+    import { alertError, notifyError } from "../../ts/alert.svelte";
     import { playNotificationSound } from '../../ts/notificationSound'
 import { isMobile } from 'src/ts/platform'
     import { processScript } from "src/ts/process/scripts";
@@ -41,7 +40,7 @@ import { isMobile } from 'src/ts/platform'
     import { stopTTS } from "src/ts/process/tts";
     import MainMenu from '../UI/MainMenu.svelte';
     import { CHAT_HISTORY_LOAD_THRESHOLD, createChatScrollController, isChatNearBottom, type ChatScrollController } from './chatScroll';
-    import { aiLawApplies, chatFoldedState, chatFoldedStateMessageIndex, requestImmediateSave } from 'src/ts/globalApi.svelte';
+    import { aiLawApplies, chatFoldedState, chatFoldedStateMessageIndex } from 'src/ts/globalApi.svelte';
     import { isRevenantGenerationLocallyObserved } from 'src/ts/process/revenant/transport';
     import { listRecoverableAuxiliaryGenerations } from 'src/ts/process/revenant/auxiliary';
     import type { RevenantRerollSnapshot } from 'src/ts/process/revenant';
@@ -318,24 +317,21 @@ import { isMobile } from 'src/ts/platform'
 
     async function deleteCurrentInlayReference() {
         const entry = currentInlayViewerEntry
-        const item = currentInlayViewerItem
         if (!entry || entry.messageIndex < 0 || inlayViewerDeleting) return
         inlayViewerDeleting = true
         const deletedViewerIndex = inlayViewerIndex
         try {
-            if (!(await alertConfirm(language.inlayGallery.inlayDeleteConfirm.replace('{name}', item?.name ?? entry.id)))) return
             const message = currentChatSlot?.message?.[entry.messageIndex]
             if (!message) return
             const next = removeChatInlayOccurrence(message.data, entry)
             if (!isEmptyChatInlayMessage(next)) {
-                setMessageContent(message, next)
+                editMessageWithUndo(currentCharacter, currentChatSlot, message, next)
                 invalidateChatMessageRender(entry.messageIndex)
-            } else if (removeActiveSwipe(message)) {
+            } else if (deleteSwipeWithUndo(currentCharacter, currentChatSlot, message)) {
                 invalidateSwipeMessage(message, entry.messageIndex)
-            } else if (currentChatSlot) {
-                currentChatSlot.message = currentChatSlot.message.filter((_, index) => index !== entry.messageIndex)
+            } else {
+                deleteMessages(currentCharacter, currentChatSlot, entry.messageIndex)
             }
-            void requestImmediateSave()
             const nextEntry = refreshInlayViewerEntries(deletedViewerIndex)
             if (nextEntry) {
                 await loadInlayViewerEntries(nextEntry, inlayViewerIndex)
@@ -1208,7 +1204,7 @@ import { isMobile } from 'src/ts/platform'
 
     function deleteSwipe(idx?: number) {
         const lastMsg = getSwipeTargetMsg(idx)
-        if (!lastMsg || !removeActiveSwipe(lastMsg)) return
+        if (!lastMsg || !deleteSwipeWithUndo(currentCharacter, currentChatSlot, lastMsg)) return
         invalidateSwipeMessage(lastMsg, idx)
     }
 

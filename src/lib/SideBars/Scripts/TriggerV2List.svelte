@@ -16,7 +16,8 @@
     import Sortable, { type Options, type SortableEvent } from "sortablejs";
     import { selectFileByDom, sleep, sortableOptions } from "src/ts/util";
     import { getAnimationDuration } from "src/ts/gui/animation";
-    import { alertConfirm } from "src/ts/alert.svelte";
+    import { removeWithUndo } from "src/ts/listUndo";
+    import { escapeHtml } from "src/ts/util/html";
     import TriggerV2EffectData from "./TriggerV2EffectData.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
     import { createTriggerV2Effect, effectCategories } from "./triggerV2EffectRegistry";
@@ -31,9 +32,10 @@
     interface Props {
         value?: triggerscript[];
         lowLevelAble?: boolean;
+        undoSource?: triggerscript[];
     }
 
-    let { value = $bindable([]), lowLevelAble = false }: Props = $props();
+    let { value = $bindable([]), lowLevelAble = false, undoSource }: Props = $props();
     let selectedIndex = $state(0)
     let selectedCategory = $state('Control')
     let triggerListElement = $state<HTMLDivElement | null>(null)
@@ -124,16 +126,16 @@
         }
     }
 
-    const removeTriggerAt = async (index: number) => {
+    const removeTriggerAt = (index: number) => {
         const trigger = value?.[index]
         if (!trigger || index === 0) return
-        const confirmed = await alertConfirm(language.removeConfirm + (trigger.comment || 'Unnamed Trigger'))
-        if (!confirmed) return
-        openedTriggers.delete(trigger)
-        for (const effect of trigger.effect) openedEffects.delete(effect)
-        value = value.filter((_, triggerIndex) => triggerIndex !== index)
-        addingEffectForIndex = -1
-        if (selectedIndex === index) selectedIndex = 0
+        void removeWithUndo([undoSource ?? value], () => {
+            openedTriggers.delete(trigger)
+            for (const effect of trigger.effect) openedEffects.delete(effect)
+            value = value.filter((_, triggerIndex) => triggerIndex !== index)
+            addingEffectForIndex = -1
+            if (selectedIndex === index) selectedIndex = 0
+        }, language.triggerRemoved, language.removeConfirm + (trigger.comment || 'Unnamed Trigger'))
     }
 
     const getTriggerTypeLabel = (type: triggerscript['type']) => {
@@ -206,10 +208,12 @@
     const removeEffectAt = (triggerIndex: number, effectIndex: number) => {
         const effect = value[triggerIndex]?.effect[effectIndex]
         if (!effect) return
-        value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)
-        openedEffects.delete(effect)
-        value = [...value]
-        pruneOpenedEffects()
+        void removeWithUndo([undoSource ?? value], () => {
+            value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)
+            openedEffects.delete(effect)
+            value = [...value]
+            pruneOpenedEffects()
+        }, language.triggerEffectRemoved, language.removeConfirm + (language.triggerDesc[effect.type] || effect.type))
     }
 
     const pruneOpenedEffects = () => {

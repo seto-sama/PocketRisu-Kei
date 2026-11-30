@@ -22,6 +22,7 @@ import PrivacyGuardToggle from 'src/lib/Setting/Pages/Advanced/PrivacyGuardToggl
 import ColorSchemeSelect from 'src/lib/Setting/Pages/Display/ColorSchemeSelect.svelte';
 import CustomColorSchemeEditor from 'src/lib/Setting/Pages/Display/CustomColorSchemeEditor.svelte';
 import CustomTextThemeEditor from 'src/lib/Setting/Pages/Display/CustomTextThemeEditor.svelte';
+import TextThemeSelect from 'src/lib/Setting/Pages/Display/TextThemeSelect.svelte';
 import CustomBackgroundToggle from 'src/lib/Setting/Pages/Display/CustomBackgroundToggle.svelte';
 import NullableTextColorToggle from 'src/lib/Setting/Pages/Display/NullableTextColorToggle.svelte';
 import NotificationToggle from 'src/lib/Setting/Pages/Display/NotificationToggle.svelte';
@@ -41,6 +42,7 @@ export const customComponents: Record<string, Component<any>> = {
     'ColorSchemeSelect': ColorSchemeSelect,
     'CustomColorSchemeEditor': CustomColorSchemeEditor,
     'CustomTextThemeEditor': CustomTextThemeEditor,
+    'TextThemeSelect': TextThemeSelect,
     'CustomBackgroundToggle': CustomBackgroundToggle,
     'NullableTextColorToggle': NullableTextColorToggle,
     'NotificationToggle': NotificationToggle,

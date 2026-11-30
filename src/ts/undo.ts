@@ -12,10 +12,16 @@ export function canUndo() {
     return !restoring && history.length > 0
 }
 
+// Touch devices have no undo hotkey, so the toast button must stay reachable a while.
+const undoToastDuration = 10_000
+
 function notifyUndo(message: string) {
     notifySuccess(message, {
         id: toastId,
-        action: history.length ? { label: language.undoAction, icon: Undo2Icon, onClick: undoLastAction } : undefined,
+        ...(history.length ? {
+            action: { label: language.undoAction, icon: Undo2Icon, onClick: undoLastAction },
+            duration: undoToastDuration,
+        } : {}),
     })
 }
 

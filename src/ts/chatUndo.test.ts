@@ -18,7 +18,7 @@ vi.mock('./storage/chatStorage', () => ({ ensureChatHydrated: mocks.hydrate, sav
 vi.mock('./alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 
-import { deleteChat, deleteMessages, editMessageWithUndo } from './chatUndo'
+import { deleteChat, deleteMessages, deleteSwipeWithUndo, editMessageWithUndo } from './chatUndo'
 import { canUndo, clearUndoHistory, undoLastAction } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 
@@ -120,5 +120,25 @@ describe('deleted messages and chats', () => {
         expect(canUndo()).toBe(true)
         chat.isStreaming = false
         expect(await undoLastAction()).toBe(true)
+    })
+
+    it('restores a deleted swipe with its selection and metadata, retrying after a failed save', async () => {
+        const character = mocks.DBState.db.characters[0]
+        const chat = character.chats[0]
+        const message = chat.message[3]
+        Object.assign(message, {
+            role: 'char', data: 'second', swipes: ['first', 'second'], swipeId: 1,
+            swipeMetadata: [{ chatId: 'first-id' }, { chatId: 'd' }],
+        })
+        const snapshot = structuredClone(message)
+
+        expect(deleteSwipeWithUndo(character, chat, message)).toBe(true)
+        expect(chat.message[3]).toMatchObject({ chatId: 'first-id', data: 'first' })
+        expect(chat.message[3].swipes).toBeUndefined()
+
+        mocks.save.mockRejectedValueOnce(new Error('offline'))
+        expect(await undoLastAction()).toBe(false)
+        expect(await undoLastAction()).toBe(true)
+        expect(chat.message[3]).toEqual(snapshot)
     })
 })

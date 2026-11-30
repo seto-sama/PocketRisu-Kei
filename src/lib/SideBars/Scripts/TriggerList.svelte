@@ -109,7 +109,7 @@
         <div class="mt-2 text-sm text-subtext">{language.loading}</div>
     {:then TriggerV2List}
         {#if needsV2Projection}
-            <TriggerV2List bind:value={projectedV2Value} lowLevelAble={lowLevelAble}/>
+            <TriggerV2List bind:value={projectedV2Value} undoSource={value} lowLevelAble={lowLevelAble}/>
         {:else}
             <TriggerV2List bind:value={value} lowLevelAble={lowLevelAble}/>
         {/if}

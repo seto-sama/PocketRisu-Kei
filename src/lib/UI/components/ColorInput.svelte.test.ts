@@ -12,7 +12,7 @@ afterEach(async () => {
 })
 
 async function openPicker(value: string) {
-    const props = $state({ value, oninput: vi.fn() })
+    const props = $state({ value, oninput: vi.fn(), onchange: vi.fn() })
     const target = document.createElement('div')
     document.body.appendChild(target)
     mounted.push(mount(ColorInput, { target, props }))
@@ -21,6 +21,14 @@ async function openPicker(value: string) {
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
     await tick()
     return props
+}
+
+async function commitChannel(label: string, channel: string) {
+    const input = document.querySelector<HTMLInputElement>(`[role="dialog"] input[aria-label="${label}"]`)!
+    input.value = channel
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await tick()
 }
 
 async function selectFormat(label: string) {
@@ -48,12 +56,22 @@ describe('ColorInput', () => {
         const props = await openPicker('#ffaa00')
         await selectFormat(format)
 
-        const input = document.querySelector<HTMLInputElement>(`[role="dialog"] input[aria-label="${label}"]`)!
-        input.value = channel
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-        await tick()
+        await commitChannel(label, channel)
 
         expect(props.value).toBe(expected)
+    })
+
+    it('fires change once when a picker session that edited the value closes', async () => {
+        const props = await openPicker('#ffaa00')
+        await selectFormat('RGB')
+        await commitChannel('Red', '10')
+        await commitChannel('Green', '20')
+        expect(props.oninput).toHaveBeenCalledTimes(2)
+        expect(props.onchange).not.toHaveBeenCalled()
+
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
+
+        expect(props.onchange).toHaveBeenCalledTimes(1)
     })
 })

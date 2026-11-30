@@ -2,6 +2,7 @@
     import { language } from 'src/lang';
     import { DBState } from 'src/ts/stores.svelte';
     import { changeColorScheme, colorSchemeList, colorSchemes } from 'src/ts/gui/colorscheme';
+    import { withPaletteUndo } from 'src/ts/gui/paletteUndo';
     import Select from '../../../UI/components/Select.svelte';
     import SelectOption from '../../../UI/components/SelectOption.svelte';
     import Switch from '../../../UI/components/Switch.svelte';
@@ -10,7 +11,8 @@
     let showLegacy = $state(false);
 
     const onSchemeInputChange = (e: Event) => {
-        changeColorScheme((e.target as HTMLInputElement).value);
+        const name = (e.target as HTMLInputElement).value;
+        withPaletteUndo(() => changeColorScheme(name));
     };
 
     // Non-legacy schemes are always listed. Legacy schemes appear only when the

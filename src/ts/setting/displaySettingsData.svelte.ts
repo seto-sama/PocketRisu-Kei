@@ -154,18 +154,10 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
 export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
     {
         id: 'display.textTheme',
-        type: 'select',
+        type: 'custom',
+        componentId: 'TextThemeSelect',
         labelKey: 'textColor',
         helpKey: 'textColor',
-        bindKey: 'textTheme',
-        onChange: () => updateTextThemeAndCSS(),
-        options: {
-            selectOptions: [
-                { value: 'standard', labelKey: 'classicRisu' },
-                { value: 'highcontrast', labelKey: 'highcontrast' },
-                { value: 'custom', label: 'Custom' },
-            ],
-        },
         keywords: ['text', 'color', 'theme'],
     },
     {

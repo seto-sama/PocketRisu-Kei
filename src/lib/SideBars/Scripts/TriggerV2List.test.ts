@@ -4,6 +4,7 @@ import TriggerV2List from './TriggerV2List.svelte';
 import type { triggerscript } from 'src/ts/process/triggers';
 import { language } from 'src/lang';
 import { alertConfirm } from 'src/ts/alert.svelte';
+import { DBState } from 'src/ts/stores.svelte';
 
 vi.mock('src/ts/alert.svelte', async (importOriginal) => ({
     ...await importOriginal<typeof import('src/ts/alert.svelte')>(),
@@ -30,6 +31,8 @@ describe('Trigger V2 effect picker', () => {
             },
             { comment: 'Last event', type: 'manual', conditions: [], effect: [] },
         ];
+        // An unstored list falls back to confirming instead of offering undo.
+        DBState.db = { modules: [], characters: [] } as never;
         mounted.push(mount(TriggerV2List, { target, props: { value } }));
         await tick();
 

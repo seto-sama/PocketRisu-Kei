@@ -178,14 +178,23 @@
     interface Props {
         value?: string | null
         oninput?: () => void
+        /** Fires once per picker session that emitted input, like a native color input's change event. */
+        onchange?: () => void
     }
 
-    let { value = $bindable(), oninput }: Props = $props()
+    let { value = $bindable(), oninput, onchange }: Props = $props()
 
     const color = $derived(value ?? '#000000')
     let hsva = $state.raw<Hsva>(untrack(() => parseColor(color)) ?? { h: 0, s: 0, v: 0, a: 1 })
     let format = $state<ColorFormat>('hex')
     let lastEmitted: string | undefined
+    let edited = false
+
+    function onOpenChange(open: boolean) {
+        if (open || !edited) return
+        edited = false
+        onchange?.()
+    }
 
     $effect(() => {
         const next = color
@@ -203,6 +212,7 @@
         hsva = { ...hsva, ...next }
         lastEmitted = toHex(hsva)
         value = lastEmitted
+        edited = true
         oninput?.()
     }
 
@@ -298,7 +308,7 @@
     const thumbClass = 'block size-4 rounded-full border-2 border-white shadow-md ring-1 ring-black/10 outline-hidden transition-transform focus-visible:scale-125'
 </script>
 
-<Popover.Root>
+<Popover.Root {onOpenChange}>
     <Popover.Trigger
         aria-label={language.colorPicker}
         class="block size-8 shrink-0 cursor-pointer rounded-md border-2 border-white transition-transform hover:scale-110 in-data-[color-scheme=light]:border-black"

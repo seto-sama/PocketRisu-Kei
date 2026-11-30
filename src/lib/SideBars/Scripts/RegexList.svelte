@@ -2,6 +2,7 @@
     import { SvelteSet } from "svelte/reactivity";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { language } from "src/lang";
+    import { removeWithUndo } from "src/ts/listUndo";
     import type { customscript } from "src/ts/storage/database.svelte";
     import RegexData from "./RegexData.svelte";
     import Sortable from "sortablejs";
@@ -121,8 +122,10 @@
                         openedScripts.delete(customscript)
                     }}
                     onRemove={() => {
-                        openedScripts.delete(customscript)
-                        value = removeRegexScriptGroup(value, group)
+                        void removeWithUndo([value], () => {
+                            openedScripts.delete(customscript)
+                            value = removeRegexScriptGroup(value, group)
+                        }, language.regexScriptRemoved, language.removeConfirm + customscript.comment)
                     }} />
             {/if}
         {/each}

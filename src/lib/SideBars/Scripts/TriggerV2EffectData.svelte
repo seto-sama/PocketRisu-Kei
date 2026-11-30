@@ -1,7 +1,6 @@
 <script lang="ts">
     import { TrashIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { alertConfirm } from "src/ts/alert.svelte";
     import type { triggerEffectV2 } from "src/ts/process/triggers";
     import Checkbox from "../../UI/components/Checkbox.svelte";
     import IconButton from "../../UI/components/IconButton.svelte";
@@ -135,10 +134,6 @@
         return null;
     }
 
-    async function removeEffect() {
-        const name = language.triggerDesc[value.type] || value.type;
-        if (await alertConfirm(language.removeConfirm + name)) onRemove();
-    }
 </script>
 
 <DisclosureList
@@ -156,9 +151,9 @@
     {/snippet}
     {#snippet actions()}
         {#if removable}
-            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={async (event) => {
+            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={(event) => {
                 event.stopPropagation();
-                await removeEffect();
+                onRemove();
             }}>
                 <TrashIcon />
             </IconButton>
