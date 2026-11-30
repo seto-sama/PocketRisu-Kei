@@ -71,10 +71,26 @@ export const defaultHotkeys: Hotkey[] = [
     { key: 'c', ctrl: true, shift: true, action: 'systemCopy' },
 ]
 
-const supportedHotkeyActions: ReadonlySet<string> = new Set(
-    defaultHotkeys.map((hotkey) => hotkey.action),
-)
+export const hotkeyActions: readonly string[] = Object.values(hotkeyActionGroups).flat()
+
+const supportedHotkeyActions: ReadonlySet<string> = new Set(hotkeyActions)
 
 export function isSupportedHotkey(hotkey: Hotkey): boolean {
     return supportedHotkeyActions.has(hotkey.action)
+}
+
+export interface MobileGestures {
+    twoFingerTap: string
+    threeFingerTap: string
+    fourFingerTap: string
+    shake: string
+    shakeConfirm: boolean
+}
+
+export const defaultMobileGestures: MobileGestures = {
+    twoFingerTap: 'keiClipboard',
+    threeFingerTap: 'quickMenu',
+    fourFingerTap: 'popupEditor',
+    shake: 'undo',
+    shakeConfirm: true,
 }

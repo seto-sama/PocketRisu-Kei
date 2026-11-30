@@ -31,6 +31,7 @@ export const searchManifestEntries: ManualSearchEntry[] = [
     { id: 'manual.addons.mcp', label: () => 'MCP', keywords: ['mcp', 'model context protocol'], route: SettingsRoute.Addons, subTab: 2 },
     { id: 'manual.display.sound', label: () => language.soundAndNotification, keywords: ['sound', 'notification', 'volume', '소리', '알림'], route: SettingsRoute.Display, subTab: 3 },
     { id: 'manual.page.hotkeys', label: () => language.hotkey, keywords: ['hotkey', 'shortcut', '단축키', '핫키'], route: SettingsRoute.Hotkeys, subTab: 0 },
+    { id: 'manual.hotkeys.mobile', label: () => language.hotkeyMobile, keywords: ['gesture', 'shake', 'finger tap', '제스처', '흔들기', '손가락'], route: SettingsRoute.Hotkeys, subTab: 2 },
     { id: 'manual.page.advanced', label: () => language.advancedSettings, keywords: ['advanced', 'developer', '고급', '개발자'], route: SettingsRoute.Advanced },
     { id: 'manual.inlay.images', label: () => language.inlayGallery.inlayImageList, keywords: ['inlay image', '인레이 이미지'], route: SettingsRoute.InlayImageGallery, subTab: 0 },
     { id: 'manual.inlay.media', label: () => language.inlayGallery.inlayMediaList, keywords: ['inlay media', 'video', 'audio', '인레이 미디어'], route: SettingsRoute.InlayImageGallery, subTab: 1 },

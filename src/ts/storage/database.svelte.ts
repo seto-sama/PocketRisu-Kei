@@ -20,7 +20,7 @@ import { createEntityId, ensureDatabasePresetIds } from 'src/ts/id';
 import { applyModelPresetDefaults } from '../preset/dbDefaults';
 import type { ApiKeyPoolEntry, ModelBindingFields, ModelBindingSet, ModelPreset, ModelPresetMigrationSummary, RegistryCache } from '../preset/types';
 import { emptyModelBinding } from '../preset/types';
-import { defaultHotkeys, type Hotkey } from '../defaulthotkeys';
+import { defaultHotkeys, defaultMobileGestures, type Hotkey, type MobileGestures } from '../defaulthotkeys';
 import { ensureMessageId } from './messageIdentity';
 import { isChatStub } from './chatStub';
 import { normalizeTextTheme } from '../gui/textTheme';
@@ -626,6 +626,7 @@ export function setDatabase(data:Database){
             data.hotkeys.push(...structuredClone(missingHotkeys))
         }
     }
+    data.mobileGestures = { ...defaultMobileGestures, ...data.mobileGestures }
     data.authRefreshes ??= []
     data.rememberToolUsage ??= true
     data.simplifiedToolUse ??= false
@@ -1108,6 +1109,7 @@ export interface Database{
         otherAx: string
     }
     hotkeys: Hotkey[]
+    mobileGestures: MobileGestures
     modelPresets: ModelPreset[]
     modelPresetTags?: PresetTag[]
     // Global default binding copied into new chats. Existing chats without a
