@@ -183,7 +183,7 @@
                     {@const ratio = previewAspectRatios.get(image)}
                     {#if ratio && ratio !== 1}
                         <img src={image} alt="" aria-hidden="true"
-                            class="pointer-events-none absolute inset-0 size-full scale-110 object-fill blur-xl" />
+                            class="pointer-events-none absolute inset-0 size-full scale-110 object-fill blur-md" />
                     {/if}
                     <img src={image} alt={language.imageSettings.imagePreview}
                         class="relative max-h-full max-w-full bg-button object-contain {ratio ? (ratio < 1 ? 'h-full w-auto' : 'h-auto w-full') : 'size-full'}"

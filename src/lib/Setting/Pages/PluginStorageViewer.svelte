@@ -27,9 +27,9 @@
     }
 
     const BACKENDS: { id: PluginStorageBackend; label: () => string; desc: () => string }[] = [
-        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.pluginStorageBackendSaveDesc },
-        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.pluginStorageBackendLocalDesc },
-        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.pluginStorageBackendIdbDesc },
+        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.help.pluginStorageBackendSaveDesc },
+        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.help.pluginStorageBackendLocalDesc },
+        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.help.pluginStorageBackendIdbDesc },
     ]
 
     const safeLocal = new SafeLocalStorage()

@@ -124,7 +124,8 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     {
         id: 'display.customFont',
         type: 'text',
-        fallbackLabel: '',
+        labelKey: 'customFont',
+        helpKey: 'customFont',
         bindKey: 'customFont',
         condition: (ctx) => ctx.db.font === 'custom',
         onChange: () => updateTextThemeAndCSS(),

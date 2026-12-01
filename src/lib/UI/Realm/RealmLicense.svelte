@@ -4,15 +4,17 @@
     import { openURL } from "src/ts/globalApi.svelte";
     import Button from "../components/Button.svelte";
     import Tooltip from "../components/Tooltip.svelte";
+    import { language } from "src/lang";
 
     interface Props {
         license?: string;
     }
 
     let { license = "" }: Props = $props();
+    const data = $derived(Object.hasOwn(CCLicenseData, license) ? CCLicenseData[license] : undefined);
 </script>
 
-{#if Object.keys(CCLicenseData).includes(license)}
+{#if data}
     <Tooltip>
         {#snippet trigger(props)}
             <Button
@@ -21,13 +23,15 @@
                 size="sm"
                 className="px-0"
                 onclick={() => {
-                    openURL(`https://creativecommons.org/licenses/${CCLicenseData[license][0]}/4.0/`)
+                    openURL(`https://creativecommons.org/licenses/${data.terms}/4.0/`)
                 }}
             >
                 <CreativeCommonsIcon />
-                Licensed with {CCLicenseData[license][2]}
+                {language.realmLicense.licensedWith(data.label)}
             </Button>
         {/snippet}
-        {CCLicenseData[license][1]}. The license only applies to the text.
+        {language.realmLicense.description(language.realmLicense.terms[data.terms])}
+        {#if data.privatePrompts}{language.realmLicense.privatePrompts}{/if}
+        {language.realmLicense.textOnly}
     </Tooltip>
 {/if}

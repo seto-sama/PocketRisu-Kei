@@ -1,26 +1,13 @@
-/**
- * English help texts (`language.help`).
- *
- * Extracted from `src/lang/en.ts` for maintainability. See
- * `.agent/notes/help-audit/` (workspace) for the audit, structure rationale,
- * and the `scripts/check-help-keys.mjs` validator.
- *
- * Convention: keep this object as the canonical source of help-text keys.
- * Other locales (e.g. `help.ko.ts`) override entries by key; the merge happens
- * via the language fallback in `src/lang/index.ts`.
- */
+// English supplies the complete help key set so missing locale entries can fall back to it.
 
 export const helpEn = {
         "shakeGestureConfirm": "Shows a confirmation before running the shake action.",
         "trashAutoDeleteSchedule": "Applies to both character and Server Drive trash. Items are permanently deleted the specified number of days after being moved to trash. Enter 0 to disable automatic deletion.",
-        "trash": "You can restore or permanently delete characters in the trash. Right-click the trash icon to set the permanent deletion schedule.",
         "usageEntryTokens": "Input is shown as total input (cache read | cache creation), and output as total output (reasoning). When no cache is created, only cache read is shown.",
         "translationCacheSearchLimit": "Loads translation cache entries 100 at a time, newest first, and searches the entries loaded so far.",
         "translationDialogClearAfterConfirm": "Clears the translation input after the translated content has been appended to the message input.",
         "translationDialog": "Translates the entered text. After translation, select Confirm to append the result to the chat input.",
         "banCharacterset": "Automatically regenerates the response if it contains any character from a selected character set.",
-        model: "Model option is a main model used in chat.",
-        submodel: "Auxiliary Model is used for tasks such as emotion analysis, translation, and summarization. A smaller model is recommended.",
         tempature:
             "lower values make character follow prompts closely, but it will more likely to response like a machine.\nHigher values will result in creative behavior, but the character's response can break down more easily.",
         frequencyPenalty: "Higher values prevent the use of duplicate words in response, but character's response can break down more easily.",
@@ -32,13 +19,11 @@ export const helpEn = {
         descTranslateSound: "Play a sound when a translation completes.",
         charDesc: "Brief description of the character. This affects characters response.",
         charFirstMessage: "First message of the character. This highly affects characters response.",
-        toggleNsfw: "toggles jailbreak prompt on and off.",
         lorebook: "Lorebook is a user-made dictionary for AI. AI only sees it when where is an activation keys in the context.",
         loreName: "Name of the lore. It doesn't affect the Ai.",
         loreActivationMode: "The chain icon uses activation keys normally. Left-click it to switch to the sun icon and keep this lore always active. Right-click it to switch to the moon icon and require matches from both Activation Keys and Secondary Keys. Click the active icon again to return to normal activation.",
         loreActivationKey: "If one of the activation key exists in context, the lore will be activated and prompt will go in. seperated by commas.",
-        loreorder: "If insert Order is higher, it will effect the model more, and it will more lessly cuted when activated lore are many.",
-        bias: "bias is a key-value data which modifies the likelihood of string appearing.\nit can be -100 to 100, higher values will be more likely to appear, and lower values will be more unlikely to appear. \nAdditionaly, if its set to -101, it would work as 'strong ban word' for some models. \nWarning: if the tokenizer is wrong, it not work properly.",
+        loreorder: "In the normal lore block, higher values place entries later in the prompt. By default, higher values are also considered first for inclusion within the token budget; entries that do not fit may still be excluded.",
         regexScript:
             "Regex Script is a custom regex that replaces string that matches IN to OUT.\n\nThere four type options." +
             "\n\n- **Modify Input** modifies user's input" +
@@ -74,8 +59,6 @@ export const helpEn = {
         scenario: "A brief description about character's scenario. \n\n**It is not recommended to use this option. Describe it in character description instead.**",
         utilityBot: "When activated, it ignores main prompt, jailbreak and other prompts. used for bot made for utility, not for roleplay.",
         loreSelective: "In multiple-key mode, the lore activates only when the context contains at least one match from Activation Keys and at least one match from Secondary Keys. Separate multiple keys in each field with commas.",
-        additionalAssets:
-            "Additional assets to display in your chat. \n\n - use `{{raw::<asset name>}}` to use as path.\n - use `{{image::<asset name>}}` to use as image\n - use `{{video::<asset name>}}` to use as video\n - use `{{audio::<asset name>}}` to use as audio\n    - recommended to put in Background HTML",
         replaceGlobalNote: "If its not blank, it replaces current global note to this.",
         insertAssetPrompt: "Adds asset output instructions and an image list to the end of the preset's Global Note. Requires a Global Note block.",
         assetPrompt: "This prompt is inserted only while Insert Asset Prompt is on.",
@@ -83,13 +66,9 @@ export const helpEn = {
         additionalAssets:
             "Image, video, and audio files bundled with the character or module. Chat messages, regex scripts, and background embedding can show them by name with tags like {{image::name}}, {{video::name}}, or {{audio::name}}.",
         backgroundHTML:
-            "A Markdown/HTML Data that would be injected to the background of chat screen.\n\n you can also use additional assets. for example, you can use `{{audio::<asset name}}` for background music." +
-            "\n\n Additionaly, you can use these with additional assets:" +
-            "\n - `{{bg::<asset name>}}`: inject the background as asset",
+            "Inserts HTML and CSS data.\nYou can use CBS for conditionals, additional assets, and more.",
         additionalText: "The text that would be added to Character Description only when ai thinks its needed, so you can put long texts here. seperate with double newlines.",
-        charjs: "A javascript code that would run with character. for example, you can check `https://github.com/kwaroran/Risuai/blob/main/src/etc/example-char.js` CURRENTLY NOT RECOMMENDED TO USE DUDE TO SECURITY REASONS. EXPORTING WOULD NOT INCLUDE THIS.",
         topP: "Top P is a probability threshold for nucleus sampling. model considers the results of the tokens with top_p probability mass.",
-        openAIFixer: "OpenAI Fixer is a plugin that fixes some of the problems of OpenAI.",
         sayNothing: "If enabled, it will input 'say nothing' when no string inputed.",
         imageCompression: "If enabled, it will compress images when exporting character. if animated images doesn't works, try disabling this option.",
         disableGlobalLorebookRecursiveScanning: "Turns off lorebook recursive scanning. If recursive scanning is enabled in a character's individual settings, that setting takes precedence.",
@@ -111,8 +90,6 @@ export const helpEn = {
         outputRepetitionDetection: "Automatically cancels the request when the same output is repeated at least the specified number of times.",
         chatLoadInitialPages: "Number of recent chat messages to render when a chat screen opens. Higher values show more history immediately but can make long chats heavier to open.",
         chatLoadAdditionalPages: "Number of older chat messages to render each time you scroll to the top. Higher values reduce repeated loading but can make each load heavier.",
-        additionalParams:
-            'Additional parameters that would be added to the request body. if you want to exclude some parameters, you can put `{{none}}` to the value. if you want to add a header instead of body, you can put `header::` in front of the key like `header::Authorization`. if you want value as json, you can put `json::` in front of the value like `json::{"key":"value"}`. otherwise, type of the value would be determined automatically.',
         additionalParamsHelp: "One per line. Supports `key=value`, `key=json::{...}`, `header::Name=value`, `key={{none}}`.",
         tokenizerOverrideHelp: "Used for token counting. Leave Auto to use the profile recommendation.",
         triggerScript:
@@ -129,14 +106,6 @@ export const helpEn = {
             "Here you can define your own default variables. use `<variable name>=<variable value>` format, seperated by newline. for example, `name=PocketRisu Kei`, which then can be used with trigger scripts and variables CBS like `{{getvar::A}}`, `{{setvar::A::B}}` or `{{? $A + 1}}`. if prompt template's default variable and character's default variable has same name, character's default variable will be used.",
         lowLevelAccess:
             "If enabled, it will enable access to features that requires high computing powers and executing AI model via triggers in the character. do not enable this unless you really need these features.",
-        triggerLLMPrompt:
-            "A prompt that would be sent to the model. you can use multi turns and roles by using `@@role user`, `@@role system`, `@@role assistant`. for example, \n```\n@@role system\nrespond as hello\n@@role assistant\nhello\n@@role user\nhi\n```",
-        luaHelp:
-            "You can use Lua scripts as a trigger script. you can define onInput, onOutput, onStart functions. onInput is called when user sends a message, onOutput is called when character sends a message, onStart is called when the chat starts. for more information, see the documentation.",
-        claudeCachingExperimental:
-            "Caching in Claude is experimental feature that can reduce the cost of the model, but it can also increase the cost if you use it without reroll. since this is a experimental feature, it can be unstable and behavior can be changed in the future.",
-        urllora:
-            "You can use direct download link of the model file. you can make direct url from google drive like website like https://sites.google.com/site/gdocs2direct/ , or use civitai URL, copy the the AIR (looks like `urn:air:flux1:lora:civitai:180891@776656` or just `civitai:180891@776656`) and paste it.",
         v2GetAlertSelect: "Options are separated by | (pipe) character.",
         v2RegexTest: "Returns 1 if the regex matches, 0 if it doesn't match.",
         v2Calculate:
@@ -154,7 +123,6 @@ export const helpEn = {
             "You can enable or disable modules for this chat. You can also enable them for this character by right-clicking or long-pressing the enable button.",
         customCSS: "Custom CSS for styling.",
         globalCustomCSS: "Global custom CSS that remains active when switching themes.",
-        unrecommended: "This is a unrecommended setting. it is not recommended to use this setting.",
         jsonSchema:
             "This is a JSON Schema that will be sent to the AI model if AI model supports JSON Schema.\n\nHowever, since JSON Schema is hard to learn, In PocketRisu Kei, you can use subset of TypeScript interface instead of JSON Schema. PocketRisu Kei will convert it in runtime." +
             'For example, if you want to send a JSON like this:\n\n```js\n{\n  "name": "PocketRisu Kei", //name must be PocketRisu Kei,\n  "age": 1, //age must be number,\n  "icon": "slim", //icon must be \'slim\' or \'rounded\'\n  "thoughts": ["Good View!", "Lorem"] //thoughts must be array of strings\n}\n```\n\n' +
@@ -173,7 +141,7 @@ export const helpEn = {
         extractJson:
             'If it is not blank, it will extract specific JSON data from the response. for example, if you want to extract `response.text[0]` in response `{"response": {"text": ["hello"]}}`, you can put `response.text.0`.',
         translatorNote:
-            "Here, you can add a unique translation prompt for each character. This option only applies when using the Ax. model for translation. To apply it, include `{{slot::tnote}}` in the language settings. It doesn't work in group chats.",
+            "Here, you can add a unique translation prompt for each character. This option only applies when using the auxiliary model for translation. To apply it, include `{{slot::tnote}}` in the language settings. It doesn't work in group chats.",
         groupInnerFormat:
             "This defines a format that is used in group chat for characters that isn't speaker. if it is not blank, it will use this format instead of the default format. if `Group Other Bot Role` is `assistant`, it will also be applied to the speaker.",
         chatHTML: "A HTML that would be inserted as each chat.",
@@ -255,7 +223,6 @@ export const helpEn = {
             "Ask for confirmation after choosing a message deletion action. When disabled, the selected deletion action runs without the extra confirmation.",
         showPreviousChatSwipeButtons:
             "Show swipe navigation for older regenerated character messages and first-message alternate greetings. Older messages can be moved between existing swipes and delete the selected regenerated message, but they do not show the regenerate button.",
-        sendWithEnter: "Send the message with Enter.",
         sendKeyPC: "Which key sends a message on desktop.",
         sendKeyMobile: "How messages are sent on mobile.",
         fixedChatTextarea: "Pin the chat input to the bottom of the screen so it stays in place while scrolling.",
@@ -265,7 +232,6 @@ export const helpEn = {
         enableDragPartialEdit: "Allow editing only the text selected by dragging inside a message.",
         botSettingAtStart: "Open the bot settings page automatically whenever the app starts.",
         showMenuChatList: "Show the current character's chat list directly in the sidebar menu.",
-        showMenuHypaMemoryModal: "Show a sidebar button that opens the HypaMemory (HypaV3) management modal.",
         goCharacterOnImport: "After importing a character card, switch to that character automatically.",
         sideMenuRerollButton: "Show a regenerate/reroll button in the chat side menu.",
         localActivationInGlobalLorebook:
@@ -275,7 +241,6 @@ export const helpEn = {
         bulkEnabling: "Show buttons in the lorebook editor for enabling or disabling multiple entries at once.",
         showTranslationLoading: "Show a loading indicator while message translation is in progress.",
         autoScrollToNewMessage: "Automatically scroll to a newly arrived message.",
-        alwaysScrollToNewMessage: "Always scroll down when a new message arrives, even if you have manually scrolled upward.",
         newMessageButtonStyle: "Disable the \"new message\" button or choose where and how it appears.",
         createFolderOnBranch:
             "Automatically create a folder when branching a chat, grouping the original and branched chats together.",
@@ -299,12 +264,10 @@ export const helpEn = {
             "Use Claude Batch API to process requests in batches. Cheaper, but responses are not immediate and may take minutes to hours. Best for background work.",
         rememberToolUsage:
             "Keep tool-use results in chat so later responses can refer to them. When off, tool results are treated as one-off data.",
-        bookmark:
-            "Enable bookmarks on chat messages and collect them in the menu. Useful for finding important messages in long chats.",
         simplifiedToolUse:
             "Show tool-call results in a simplified chat-friendly format. Use this when raw tool output is too long or noisy.",
         unrecommendedNewGoogleTrans:
-            "Use the new experimental Google Translate path. It may be faster than the old path, but can break in some cases.",
+            "An experimental option that changes the translation request endpoint to the Google Translate mobile page.",
         themePresets:
             "Bundle the current Sound & Display settings (layout, color/font, sizes, sound toggles, etc.) as a preset and switch between them. The active preset auto-syncs with edits you make below; clicking opens the preset list to add, switch, rename, or delete.",
         theme: "Overall chat layout theme.",
@@ -313,8 +276,8 @@ export const helpEn = {
         colorScheme: "Color palette used across the Risu UI.",
         darkMode: "Turn on if your custom palette has a dark background; turn off for a light background. With the default or high-contrast text colors, chat body text is light when on and dark when off. Toast backgrounds and color swatch borders also change, and text on Primary-colored buttons uses White Tone when on and Black Tone when off. Your palette colors and custom text colors stay unchanged.",
         textColor: "Message text color theme.",
-        font: "Message font.",
-        customFont: "Font name to use.",
+        font: "Display the interface in the selected font.",
+        customFont: "Place font files in the public/assets/fonts folder to display the interface in that font on all devices.",
         UISize: "Global UI zoom scale.",
         lineHeight: "Line height for message text.",
         iconSize: "Character/persona icon size.",
@@ -322,18 +285,15 @@ export const helpEn = {
         textAreaTextSize: "Text size step inside those editing text boxes. Does not affect the chat input.",
         sideBarSize: "Sidebar width step.",
         assetWidth: "Maximum width for in-chat asset images.",
-        animationSpeed: "UI animation speed multiplier.",
         animationDurationMultiplier: "Duration multiplier for UI transitions and animations. 0 makes transitions instant, 1 uses the default durations, and 2 doubles them. Loading indicators and character particles are unaffected.",
         hideRecentChats: "Hide the recent-chats list shown in the sidebar while no character is selected.",
         hideRealm:
-            "Start the Recently Uploaded section on the home screen collapsed. While collapsed it skips the RisuRealm fetch, speeding up initial load. You can expand it any time from the home screen.",
+            "Start the RisuRealm new-characters section on the home screen collapsed to speed up initial loading.",
         hidePublicStats:
             "Send the PocketRisu identifier to the PocketRisu statistics server and with OpenRouter requests, and show PocketRisu user statistics on the home screen.",
         showRequestStatus:
             "Show a floating toast during model-preset and image-generation requests with the live phase (connecting / thinking / responding / stalled), thinking and response token counts, and tokens-per-second. Memory-only; turning it off stops the display entirely.",
         customBackground: "A custom chat background used by the Waifulike and Mobile Chat themes.",
-        playMessageOnTranslateEnd:
-            "Play a separate notification sound when translation finishes. Useful when automatic translation is enabled and you want an audible completion cue.",
         textScreenColor:
             "Set the message text-area background color used by the Waifulike and Mobile Chat themes.",
         textBorder:
@@ -341,31 +301,31 @@ export const helpEn = {
         showSavingIcon:
             "Show a small saving indicator while data is being saved. Helpful on pages where frequent saves happen.",
         useAdditionalAssetsPreview:
-            "Show thumbnail previews in the character additional-assets list. Large asset collections may load a bit more slowly.",
+            "Show previews when displaying a character's additional-assets list (images/videos/audio).",
         unformatQuotes:
-            "Apply formatting such as italics and colors to dialogue enclosed in quotes. Turn off when using custom CSS.",
+            "Apply formatting such as italics and colors to content enclosed in quotation marks. Colors can be set in the color palette.",
         blockquoteStyling:
-            "Render Markdown `>` blockquotes with the styled quote design. When off, they appear as plain indented text.",
+            "Render content enclosed in quotation marks with a styled design.",
         cornerBracketStyling:
-            "Render corner brackets, double corner brackets, guillemets, and double angle brackets with the styled quote design.",
+            "Render content enclosed in corner brackets and other Japanese-style punctuation with a styled design.",
         customQuotes:
-            "Automatically replace single and double quote marks with custom characters. Useful for forcing language-specific quote marks.",
+            "Replace quotation marks with other characters. Use this to force specific characters, such as Japanese or Korean quotation marks.",
         customQuotesDoubleLeading:
-            "Character to use at the start of double quotes. Examples: `\"`, `“`, `「`, `«`.",
+            "Character to use at the start of double quotes. Examples: \", “, 「, «",
         customQuotesDoubleTrailing:
-            "Character to use at the end of double quotes. Examples: `\"`, `”`, `」`, `»`.",
+            "Character to use at the end of double quotes. Examples: \", ”, `」`, »",
         customQuotesSingleLeading:
-            "Character to use at the start of single quotes. Examples: `'`, `‘`, `『`.",
+            "Character to use at the start of single quotes. Examples: ', ‘, 『",
         customQuotesSingleTrailing:
-            "Character to use at the end of single quotes. Examples: `'`, `’`, `』`.",
+            "Character to use at the end of single quotes. Examples: ', ’, 』",
         notification:
             "Enable browser notifications for new messages. Your browser may ask for permission the first time; if permission is denied, the option is turned back off.",
         UiLanguage:
-            "Risu UI display language. Close the settings once after changing it so the new language fully applies.\n\n- **[Translate in your own language]** downloads the current language JSON so you can translate it and send it to the developer for inclusion.",
+            "Display the UI in the selected language.",
         translatorLanguage:
             "Language to translate character responses into. This is the output language, not your source language. Choose `Disabled` to turn translation off.",
         translatorType:
-            "Translation engine to use.\n\n- **Google**: free, fast, acceptable quality for supported languages\n- **Ax. Model**: LLM translation through the auxiliary model, most natural but slower and costs tokens\n- **Firefox**: browser built-in Bergamot translation, downloads local models",
+            "Translation engine to use.\n\n- **Google**: free, fast, acceptable quality for supported languages\n- **Auxiliary Model**: LLM translation through the auxiliary model, most natural but slower and costs tokens\n- **Firefox**: browser built-in Bergamot translation, downloads local models",
         sourceLanguage:
             "Choose whether Google Translate should auto-detect the source language or assume a fixed source language. Auto is usually best, but fixing it can help short messages that get misdetected.",
         htmlTranslation:
@@ -377,7 +337,7 @@ export const helpEn = {
         postEndInnerFormat:
             "Format appended to model input when a character response ends in group chat. Leave blank to disable. Helps the model recognize the next speaker turn, for example `\\n[end_of_turn]\\n`.",
         maxThoughtTagDepth:
-            "Maximum allowed depth for nested thought tags such as `<thought>...</thought>` in model output. Deep thoughts can waste tokens; `1` to `3` is usually enough. `0` disables thought-tag handling.",
+            "Maximum allowed nesting depth for thought tags such as `<thought>...</thought>` in the response body. Usually, 1–3 is recommended. `0` disables thought-tag handling.",
         predictedOutput:
             "OpenAI Predicted Outputs content. Tells the model what the response is expected to start with so generation can be faster. Useful for low-variance tasks such as code edits; usually minor for roleplay.",
         moduleName:
@@ -392,7 +352,7 @@ export const helpEn = {
             "Maximum input tokens to send to the model. Going over the model's own limit (e.g. 128K for GPT-4o) causes errors, so keep it within bounds. Larger values increase input cost.",
         streamingOverrideHelp: "When enabled, show the response a little at a time as it is generated instead of waiting for the whole answer.",
         decoupledStreamingHelp: "Send the request over the streaming wire but display the full response at once after it completes. Bypasses some providers' non-streaming output limits and timeouts, and avoids token-by-token render cost.",
-        modelPresetToolUseHelp: "Let this preset call your configured tools (MCP). Off by default. Tool runs are sent without streaming.",
+        modelPresetToolUseHelp: "Allow this model to call tools (MCP). Streaming is disabled while tools run.",
         modelPresetProfileReplaceHelp: "Replace this preset's model with another model. Incompatible settings will be kept inactive.",
         modelPresetDeleteHelp: "Delete this model preset configuration.",
         modelCapabilityStreamingHelp: "Supports receiving and displaying the response a little at a time as it is generated.",
@@ -401,25 +361,14 @@ export const helpEn = {
         modelCapabilityToolsHelp: "Supports calling external tools or functions to perform tasks and use their results.",
         modelCapabilityJsonHelp: "Supports generating responses in structured JSON format.",
         modelCapabilityReasoningHelp: "Supports reasoning through a problem before producing the final answer.",
-        modelPresetCustomProfileHelp: "Advanced profile for configuring an endpoint, request format, authentication, generation parameters, body/header values, and compatibility flags directly.",
         modelPresetRequestFormatHelp: "Select the request/response protocol implemented by the endpoint. Compatible servers such as Mistral, Ollama, and vLLM usually use OpenAI Chat Completions.",
         modelPresetServiceTierHelp: "Select the response speed pricing tier. Flex is cheaper but slower, while Priority is faster but more expensive. Vertex AI supports this setting only in the global location.",
-        modelPresetEndpointUrlHelp: "Enter the complete request URL, including the final API path.",
-        modelPresetRequestModelIdHelp: "The actual model identifier used in the request body or Gemini URL.",
         modelPresetPromptCacheModeHelp: "GPT-5.6 and later only. Implicit uses an automatic breakpoint; explicit uses only prompt cache cards and explicit breakpoints.",
-        modelPresetAuthenticationHelp: "Select how the key or password is attached to the request.",
-        modelPresetKeyPasswordHelp: "Select a key/password from the shared key pool or save one directly on this preset.",
-        modelPresetStopSequencesHelp: "Strings that stop response generation. Enter one per line.",
         modelPresetLocationHelp: "Google Cloud location used by Vertex AI. Keep `global` unless the selected model or your project requires a specific region.",
         cloudflareAccountIdHelp: "Cloudflare account identifier used in the Workers AI API endpoint. Find it in the Cloudflare dashboard.",
-        customFlagHasImageOutputHelp: "Treat the model as capable of returning generated images.",
         customFlagHasAudioInputHelp: "Allow audio attachments in model input.",
         customFlagHasAudioOutputHelp: "Treat the model as capable of returning generated audio.",
-        customFlagHasPrefillHelp: "Enable assistant prefill for Custom OpenAI-compatible endpoints. The model ID selects Kimi `partial` or DeepSeek `prefix` automatically.",
         customFlagHasVideoInputHelp: "Allow video attachments in model input.",
-        customFlagOAICompletionTokensHelp: "Use `max_completion_tokens` instead of `max_tokens` for OpenAI Chat Completions.",
-        customFlagDeveloperRoleHelp: "Use OpenAI's developer role for system-level instructions when supported.",
-        customFlagGeminiIncludeThoughtsHelp: "When enabled, show a summary of the Gemini model's reasoning alongside its answer.",
         customFlagDeepSeekThinkingInputHelp: "When enabled, send saved reasoning from the final assistant prefill as `reasoning_content`, falling back to `<think>` tags when needed.",
         customFlagDeepSeekThinkingOutputHelp: "When enabled, show DeepSeek reasoning separately from the final answer, falling back to `<think>` tags when `reasoning_content` is absent.",
         modelPresetImageInputHelp: "Send images to the model. Off by default. Turn on only for models that accept images (e.g. Ollama gemma3, llava).",
@@ -472,16 +421,6 @@ export const helpEn = {
             "For OpenAI o-series reasoning models. Controls how much effort goes into reasoning.\n\n- **-1**: model default\n- **0–2**: low / medium / high (deeper reasoning is slower and more expensive)",
         verbosity:
             "Response-length control on some OpenAI models. `0` is concise, `2` is long-form. Only meaningful on models that support it.",
-        customFlags:
-            "Force capability flags on the current model. For example, even if the model doesn't natively report image input support, turning on `hasImageInput` makes the system assume it does. Useful for compatibility shims and workarounds — set the wrong flag and requests will break.",
-        enableCustomFlags:
-            "Whether the custom flags above actually take effect. When off, the configured flags are stored but not applied.",
-        tools:
-            "Tools the model is allowed to call mid-response (search, function calls, …). The model itself must support tool use, and only some providers honor it.",
-        botRegexScript:
-            "Regex scripts that apply only to this bot configuration, in addition to global regex scripts. See the global regex script help for syntax details.",
-        botIcon:
-            "Default icon for this bot configuration. Independent of the character card's icon — used as the assistant message icon.",
         personaName:
             "Name of the current persona. This fills the `{{user}}` variable in chats and is the name the character uses to address you.",
         personaNote:
@@ -494,25 +433,15 @@ export const helpEn = {
             "Export the current persona as a PNG file.",
         personaDelete:
             "Delete the current persona. Unlike characters, personas are deleted immediately without being moved to the trash.",
-        customStopWords:
-            "Use stop strings. The model's response is cut as soon as one of these strings appears. Useful for blocking patterns where the character impersonates the next speaker (e.g. `{{user}}: ...`).",
 
-        memType:
-            "Long-term memory mode.\n\n- **None**: disabled (chat is sent as-is up to the max context limit)\n- **HypaV3**: PocketRisu's long-term memory that auto-summarizes and retrieves older chat to inject into the context. Slightly more cost / latency, but consistency in long chats improves a lot.",
         hypaV3Description: "HypaMemory V3 is a long-term memory system that uses both summarization and vector search.",
         hypaV3Preset:
             "HypaV3 settings preset. Save and load groups of frequently used summarization and retrieval settings.",
         hypaV3EmbeddingModel: "The embedding model to use from the selected provider.",
-        embeddingOpenAIKey:
-            "API key used when an OpenAI embedding model is selected. Set this only if you want to manage embedding cost separately from the main-model key. If empty, the main OpenAI key is reused.",
+        embeddingApiKey:
+            "The API key used to call the embedding model.",
         embeddingCustomURL:
             "OpenAI-compatible endpoint URL of a custom embedding model. Use this when you self-host or run an open-source embedding server.",
-        embeddingCustomKey:
-            "Auth key for the custom embedding server. Leave blank if your server does not require auth.",
-        embeddingCustomModel:
-            "Model name to send to the custom endpoint, exactly as the server expects (e.g. `nomic-embed-text-v1.5`).",
-        embeddingVoyageKey:
-            "Voyage AI API key (`https://www.voyageai.com/`). Required when the embedding model is set to voyageContext3 etc.",
 
         ttsEnable: "Enable the TTS button and related settings so messages can be played as speech.",
         ttsAutoSpeech:
@@ -581,4 +510,43 @@ export const helpEn = {
         backupLocalRestoreDesc: "Restore from a backup file on your device.",
         updatePopupGit: "Run in the PocketRisu Kei folder, then restart the server.",
         updatePopupDocker: "Run in the folder that contains docker-compose.yml.",
+        "storageOptimizeWhat": "Removes only old save data and empty space. Current chats, characters, and settings remain unchanged.",
+        "storageWalCleanupWhat": "WAL cleanup removes temporary database files.",
+        "storageHypaCleanupWhat": "Compares cached embedding vectors with the HypaMemory summaries currently stored in every chat, then deletes vectors whose source text is no longer present. Summary text and chat data are not deleted.",
+        "storageInternalOnlyHint": "Off shows only PocketRisu Kei items; on includes system & free space relative to the disk.",
+        "storageCharactersDesc": "Approximate card, media, and chat bytes for each character.",
+        "storageModulesDesc": "Body and asset bytes for each module.",
+        "storageRowKvDatabaseDesc": "Space used by chats, characters, settings, and automatic recovery snapshots.",
+        "storageRowKvAssetsDesc": "Character cards, emotion images, additional assets, persona icons, and similar media.",
+        "storageRowKvInlayDesc": "Images embedded inside chat messages (inlay + thumb + metadata).",
+        "storageRowHypaVectorCacheDesc": "Cached embedding vectors generated from HypaMemory text. The source memory text remains in chat data.",
+        "storageRowLlmTranslationCacheDesc": "Cached source and translated text used to avoid repeating LLM translation requests.",
+        "storageRowKvUncategorizedDesc": "Uncategorized save data and temporary database files such as the WAL.",
+        "storageRowSqliteOverheadDesc": "Space required for the database to work. Cleanup cannot reduce it.",
+        "storageRowReclaimablePagesDesc": "Unused save data left behind while using the app. Cleanup does not delete current chats or settings.",
+        "storageRowFileBackupsDesc": "Manual export backups stored on disk under the backups/ folder.",
+        "storageOrphanWhat": "Stored media that is no longer referenced by a character, module, persona, image setting, or plugin.",
+        "storageOrphanWhen": "Deletion cannot be undone, so make a backup before cleaning.",
+        "storageOrphanAutoCleanDesc": "Automatically cleans up orphaned assets whenever you connect to the server.",
+        "storageBackupsAutoDesc": "Fast recovery files that do not include character or inlay assets. They are managed automatically, and can also be created manually from Create backup above.",
+        "backupServerDesc": "A full backup including character assets and inlay images.",
+        "backupLocalDesc": "Download a backup to your device or restore from a file on your device.",
+        "migrationDesc": "Move data between RisuAI (or compatible systems) and PocketRisu Kei: import from upstream, or export to upstream-compatible format.",
+        "backupSettingsOnlyDesc": "Export a settings backup without chats, characters, and similar data.",
+        "remoteAccessDesc": "Use a remote access link to connect to this PocketRisu Kei server from another device.",
+        "appInstallDesc": "Install PocketRisu Kei as an application.",
+        "exportTranslationCacheDesc": "Save the current translation cache as a JSON file.",
+        "importTranslationCacheDesc": "Merge translations from a previously exported JSON cache file.",
+        "cleanupUnusedTranslationCacheDesc": "Delete only cache entries whose source text is no longer used by chats or summaries.",
+        "requestLogsStorageDesc": "When storage is full, the oldest request logs are deleted first.",
+        "ttsGptSoVitsServerUrlDescription": "GPT-SoVITS api_v2.py server (for example, http://127.0.0.1:9880)",
+        "ttsGptSoVitsReferenceAudioPathDescription": "Path visible to the GPT-SoVITS server (3–10 seconds of reference audio recommended)",
+        "pluginStorageBackendSaveDesc": "Saved through pluginStorage · included in Original RisuAI-compatible backups",
+        "pluginStorageBackendLocalDesc": "Saved through safeLocalStorage · excluded from Original RisuAI-compatible backups",
+        "pluginStorageBackendIdbDesc": "Saved through getLocalPluginStorage · excluded from Original RisuAI-compatible backups",
+        "modelPresetCredentialHelp": "Select credentials from the API key list or enter them directly.",
+        "trashDesc": "You can restore or permanently delete characters in the trash. Right-click the trash icon to set the permanent deletion schedule.",
+        "popularityLevelDesc": "Popularity increases with downloads, etc. to estimate, 3.7 popularity is about 1 downloads.",
+        "onboardingHTMLHint": "Use risu-change-var-name and risu-change-var-value on elements to set chat variables. Clicked elements get the .selected class.",
+        "privacyGuardMode": "Privacy mode. Hides folders marked to hide, their inlay images and the Server Drive private folder, and asks for the password on every visit.",
 }

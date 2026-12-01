@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { language } from "src/lang";
     import { EyeIcon, EyeOffIcon } from "@lucide/svelte";
     import Input from "./Input.svelte";
     import type { ComponentProps } from "svelte";
@@ -50,7 +51,7 @@
     <button
         type="button"
         class="absolute right-2 top-1/2 -translate-y-1/2 text-subtext risu-interactive-foreground transition-colors"
-        title={revealed ? 'hide' : 'show'}
+        title={revealed ? language.secretInputHide : language.secretInputShow}
         onclick={() => { revealed = !revealed }}
         tabindex="-1"
     >

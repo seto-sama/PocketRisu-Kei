@@ -474,8 +474,7 @@
                             <span class="text-xs text-subtext group-hover:hidden">{folderCount(folder.id)}</span>
                             <IconButtonGroup size="sm" className="no-sort hidden shrink-0 group-hover:flex">
                                 <IconButton
-                                    title={folderRenamePrompt}
-                                    aria-label={folderRenamePrompt}
+                                    aria-label={language.togglePresetMenuRename}
                                     onclick={(e) => { e.stopPropagation(); renameFolder(folder.id, folder.name) }}
                                 >
                                     <PencilIcon />

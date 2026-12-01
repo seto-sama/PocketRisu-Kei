@@ -1071,7 +1071,6 @@
                 expanded
                 className={`text-sm ${generationInfoAlignsLeft ? '' : 'order-last'}`}
                 aria-label={modelLabel}
-                title={modelLabel}
                 onclick={() => {
                     alertRequestData({
                         genInfo: diagnosticGenerationInfo ?? {},
@@ -1094,7 +1093,6 @@
                     activeColor="primary"
                     disabled={generationOwned || isTranslationBusy()}
                     aria-label={language.keepTranslation}
-                    title={language.keepTranslation}
                     onclick={() => { editTranslationKeyMode = !editTranslationKeyMode }}
                 >
                     <LinkIcon />
@@ -1106,7 +1104,6 @@
                     className="text-sm"
                     disabled={controlDisabled.translationAction}
                     aria-label={language.retranslate}
-                    title={language.retranslate}
                     onclick={requestRetranslation}
                 >
                     <RefreshCcwIcon />
@@ -1489,7 +1486,6 @@
              className={"button-icon-translate " + translationDisabledClasses + (translationPending ? ' translating' : '')}
              disabled={controlDisabled.translationToggle}
             aria-label={cancelTranslationRequest ? language.cancel : language.translate}
-            title={cancelTranslationRequest ? language.cancel : language.translate}
             onclick={handleTranslationButton}>
             <LanguagesIcon />
             {#if showNames}
@@ -1506,7 +1502,6 @@
             className={"button-icon-edit " + translationDisabledClasses}
             disabled={controlDisabled.edit}
             aria-label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
-            title={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
             onclick={toggleCurrentTextEdit}
             oncontextmenu={editOppositeText}>
             <SquarePenIcon />

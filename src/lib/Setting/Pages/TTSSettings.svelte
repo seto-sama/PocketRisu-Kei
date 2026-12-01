@@ -203,10 +203,10 @@
                         <SettingLayout variant="row" title={language.ttsIntonationScale}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevox.intonationScale}/>{/snippet}</SettingLayout>
                     {/if}
                 {:else if settings.provider === 'gptsovits'}
-                    <SettingLayout variant="row" title={language.ttsGptSoVitsServerUrl} description={language.ttsGptSoVitsServerUrlDescription}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.url}/>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsGptSoVitsServerUrl} description={language.help.ttsGptSoVitsServerUrlDescription}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.url}/>{/snippet}</SettingLayout>
                     <SettingLayout variant="row" title={language.ttsUseReferenceAudio}>{#snippet control()}<Switch bind:checked={settings.gptSoVits.useReferenceAudio}/>{/snippet}</SettingLayout>
                     {#if settings.gptSoVits.useReferenceAudio}
-                        <SettingLayout variant="row" title={language.ttsReferenceAudioPath} description={language.ttsGptSoVitsReferenceAudioPathDescription}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.referenceAudioPath}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsReferenceAudioPath} description={language.help.ttsGptSoVitsReferenceAudioPathDescription}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.referenceAudioPath}/>{/snippet}</SettingLayout>
                         <SettingLayout variant="row" title={language.ttsReferenceAudioScript} stacked><Textarea height="20" bind:value={settings.gptSoVits.referenceAudioScript}/></SettingLayout>
                         <SettingLayout variant="row" title={language.ttsReferenceAudioLanguage}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.gptSoVits.referenceAudioLanguage}>{#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
                     {/if}

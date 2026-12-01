@@ -168,7 +168,7 @@ export const languageSettingsItems: SettingItem[] = [
     {
         id: 'lang.experimentalGoogleTranslator',
         type: 'check',
-        fallbackLabel: 'New Google Translate Experimental',
+        labelKey: 'useExperimentalGoogleTranslator',
         bindKey: 'useExperimentalGoogleTranslator',
         helpKey: 'unrecommendedNewGoogleTrans',
         helpUnrecommended: true,

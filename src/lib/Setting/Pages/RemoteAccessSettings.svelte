@@ -187,7 +187,7 @@
         <SmartphoneIcon size={16} />
         <span class="font-medium">{language.remoteAccess}</span>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.remoteAccessDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.remoteAccessDesc}</p>
 
     {#if platform === 'android'}
         <Alert variant="destructive">
@@ -270,7 +270,7 @@
             <DownloadIcon size={16} />
             <span class="font-medium">{language.appInstall}</span>
         </div>
-        <p class="text-subtext text-sm leading-relaxed mb-3">{language.appInstallDesc}</p>
+        <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.appInstallDesc}</p>
 
         <div class="flex justify-end">
             <Button variant="outline" onclick={requestPwaInstall}>

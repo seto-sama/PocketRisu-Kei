@@ -182,7 +182,7 @@
             if (!files?.length) return;
             const data = JSON.parse(await files[0].text());
             if (typeof data !== "object" || data === null || Array.isArray(data)
-                || Object.entries(data).some(([key, value]) => typeof key !== "string" || typeof value !== "string")) {
+                || Object.values(data).some((value) => typeof value !== "string")) {
                 alertError(language.invalidTranslationCacheFile);
                 return;
             }
@@ -268,12 +268,11 @@
             <ArrowDownUpIcon size={16}/>
             <span class="font-medium">{language.translationCacheManagement}</span>
         </div>
-        <p class="text-subtext text-sm leading-relaxed mb-3">{language.translationCacheManagementDesc}</p>
         <div class="flex flex-col gap-3">
             {#each [
-                { title: language.exportTranslationCache, desc: language.exportTranslationCacheDesc, icon: DownloadIcon, action: exportCache, variant: "outline" as const },
-                { title: language.importTranslationCache, desc: language.importTranslationCacheDesc, icon: UploadIcon, action: importCache, variant: "outline" as const, filePicker: true },
-                { title: language.cleanupUnusedTranslationCache, desc: language.cleanupUnusedTranslationCacheDesc, icon: Trash2Icon, action: cleanupUnusedCache, variant: "outline" as const },
+                { title: language.exportTranslationCache, desc: language.help.exportTranslationCacheDesc, icon: DownloadIcon, action: exportCache, variant: "outline" as const },
+                { title: language.importTranslationCache, desc: language.help.importTranslationCacheDesc, icon: UploadIcon, action: importCache, variant: "outline" as const, filePicker: true },
+                { title: language.cleanupUnusedTranslationCache, desc: language.help.cleanupUnusedTranslationCacheDesc, icon: Trash2Icon, action: cleanupUnusedCache, variant: "outline" as const },
             ] as operation}
                 <SettingLayout
                     variant="action"

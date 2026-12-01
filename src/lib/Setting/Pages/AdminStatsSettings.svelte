@@ -392,7 +392,7 @@
             {/if}
         {/snippet}
     </SettingLayout>
-    <p class="text-xs text-subtext mt-2">{language.requestLogsStorageDesc}</p>
+    <p class="text-xs text-subtext mt-2">{language.help.requestLogsStorageDesc}</p>
 {/snippet}
 
 <SettingPage title={language.adminAndStats}>

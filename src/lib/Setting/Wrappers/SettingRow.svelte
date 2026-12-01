@@ -48,6 +48,6 @@
     {#if stacked}
         <div class="mt-2">{@render control?.()}</div>
     {:else}
-        <div class="flex items-center shrink-0">{@render control?.()}</div>
+        <div class="flex items-center shrink-0 ml-auto">{@render control?.()}</div>
     {/if}
 </div>

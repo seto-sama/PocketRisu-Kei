@@ -658,7 +658,7 @@
             <span class="font-medium">{language.backupServer}</span>
         </div>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.backupServerDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.backupServerDesc}</p>
     {#if serverBackupSummary}
         <div class="flex items-start gap-2 mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
             <span class="text-subtext text-xs leading-relaxed">
@@ -680,7 +680,7 @@
             <span class="font-medium">{language.backupSnapshot}</span>
         </div>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.storageBackupsAutoDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageBackupsAutoDesc}</p>
 
     {#if limits}
         <div class="flex items-center gap-2 mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
@@ -795,7 +795,7 @@
         <DownloadIcon size={16} />
         <span class="font-medium">{language.backupLocal}</span>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.backupLocalDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.backupLocalDesc}</p>
 
     <div class="flex flex-col gap-3">
         <SettingLayout variant="action" title={language.backupLocalDownload} description={language.help.backupLocalDownloadDesc}>
@@ -830,10 +830,10 @@
         <TruckIcon size={16} />
         <span class="font-medium">{language.migration}</span>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.migrationDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.migrationDesc}</p>
 
     <div class="flex flex-col gap-3">
-        <SettingLayout variant="action" title={language.backupSettingsOnly} description={language.backupSettingsOnlyDesc}>
+        <SettingLayout variant="action" title={language.backupSettingsOnly} description={language.help.backupSettingsOnlyDesc}>
             {#snippet control()}
             <Button variant="outline" size="sm" onclick={SaveSettingsOnlyBackup}>
                 <SettingsIcon />

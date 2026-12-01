@@ -136,7 +136,7 @@
         </Button>
     </div>
 {:else if licensed === 'private'}
-    <span>You are not allowed</span>
+    <span class="text-subtext">{language.privateCharacterRestricted}</span>
 {:else if uiState.charConfigSubMenu === 1}
     <div class="w-full shrink-0">
     <ChoiceGroup

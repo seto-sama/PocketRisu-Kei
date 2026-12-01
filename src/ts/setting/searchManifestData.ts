@@ -41,7 +41,7 @@ export const searchManifestEntries: ManualSearchEntry[] = [
     {
         id: 'manual.system.backups.settingsExport',
         label: () => language.backupSettingsOnly,
-        help: () => language.backupSettingsOnlyDesc,
+        help: () => language.help.backupSettingsOnlyDesc,
         keywords: ['settings export', 'settings backup', '설정 내보내기', '설정 백업'],
         route: SettingsRoute.System,
         subTab: 1,

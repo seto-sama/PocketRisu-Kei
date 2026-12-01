@@ -326,17 +326,17 @@
         const totalReclaimable = reclaimable + orphanChunkBytes
         const structuralOverhead = Math.max(0, stats.files.db - stats.kvTotalBytes - chunkedDbBytes - reclaimable)
         const rows: DiskRow[] = [
-            { id: 'kv-database',     label: language.storageRowKvDatabase,     desc: language.storageRowKvDatabaseDesc,     size: dbRowSize,                     color: 'bg-palette-5' },
-            { id: 'kv-assets',       label: language.storageRowKvAssets,       desc: language.storageRowKvAssetsDesc,       size: get('assets/'),                color: 'bg-palette-2' },
-            { id: 'kv-inlay',        label: language.storageRowKvInlay,        desc: language.storageRowKvInlayDesc,        size: inlayTotal,                    color: 'bg-palette-1' },
-            { id: 'hypa-vector',      label: language.storageRowHypaVectorCache, desc: language.storageRowHypaVectorCacheDesc, size: get('cache/hypa-vector/'), color: 'bg-palette-7' },
-            { id: 'llm-translation',  label: language.storageRowLlmTranslationCache, desc: language.storageRowLlmTranslationCacheDesc, size: get('cache/llm-translate/'), color: 'bg-palette-6' },
-            { id: 'kv-uncat',        label: language.storageRowKvUncategorized, desc: language.storageRowKvUncategorizedDesc, size: otherData,                   color: 'bg-palette-8' },
-            { id: 'overhead',        label: language.storageRowSqliteOverhead, desc: language.storageRowSqliteOverheadDesc, size: structuralOverhead,            color: 'bg-palette-9' },
-            { id: 'reclaimable',     label: language.storageRowReclaimablePages, desc: language.storageRowReclaimablePagesDesc, size: totalReclaimable,          color: 'bg-palette-3' },
+            { id: 'kv-database',     label: language.storageRowKvDatabase,     desc: language.help.storageRowKvDatabaseDesc,     size: dbRowSize,                     color: 'bg-palette-5' },
+            { id: 'kv-assets',       label: language.storageRowKvAssets,       desc: language.help.storageRowKvAssetsDesc,       size: get('assets/'),                color: 'bg-palette-2' },
+            { id: 'kv-inlay',        label: language.storageRowKvInlay,        desc: language.help.storageRowKvInlayDesc,        size: inlayTotal,                    color: 'bg-palette-1' },
+            { id: 'hypa-vector',      label: language.storageRowHypaVectorCache, desc: language.help.storageRowHypaVectorCacheDesc, size: get('cache/hypa-vector/'), color: 'bg-palette-7' },
+            { id: 'llm-translation',  label: language.storageRowLlmTranslationCache, desc: language.help.storageRowLlmTranslationCacheDesc, size: get('cache/llm-translate/'), color: 'bg-palette-6' },
+            { id: 'kv-uncat',        label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, size: otherData,                   color: 'bg-palette-8' },
+            { id: 'overhead',        label: language.storageRowSqliteOverhead, desc: language.help.storageRowSqliteOverheadDesc, size: structuralOverhead,            color: 'bg-palette-9' },
+            { id: 'reclaimable',     label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, size: totalReclaimable,          color: 'bg-palette-3' },
             // Exclude backups on another mount; they appear in the Backups card instead.
             ...(stats.backupDisk?.sameAsSaveDir !== false
-                ? [{ id: 'file-backup', label: language.storageRowFileBackups, desc: language.storageRowFileBackupsDesc, size: stats.backups.file.totalSize, color: 'bg-palette-4' }]
+                ? [{ id: 'file-backup', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, size: stats.backups.file.totalSize, color: 'bg-palette-4' }]
                 : []),
         ]
         return rows.filter(r => r.size > 0)
@@ -503,7 +503,7 @@
                 <Switch bind:checked={showFullDisk} />
                 <span class="text-maintext text-sm">{language.storageInternalOnly}</span>
             </label>
-            <span class="text-subtext text-xs hidden sm:inline">{language.storageInternalOnlyHint}</span>
+            <span class="text-subtext text-xs hidden sm:inline">{language.help.storageInternalOnlyHint}</span>
         </div>
     </SettingLayout>
 
@@ -539,8 +539,8 @@
             <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {fmtBytes(totalReclaimable)}</span>
         </div>
 
-        <p class="text-subtext text-sm leading-relaxed mb-2">{language.storageOptimizeWhat}</p>
-        <p class="text-subtext text-sm leading-relaxed mb-3">{language.storageWalCleanupWhat}</p>
+        <p class="text-subtext text-sm leading-relaxed mb-2">{language.help.storageOptimizeWhat}</p>
+        <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageWalCleanupWhat}</p>
         <div class="flex justify-end gap-2">
             <Button variant="outline" onclick={runWalCleanup} disabled={walCleanupOpen}>
                 <HardDriveIcon />
@@ -568,7 +568,7 @@
                 )}
             </span>
         </div>
-        <p class="text-subtext text-sm leading-relaxed mb-3">{language.storageHypaCleanupWhat}</p>
+        <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageHypaCleanupWhat}</p>
         <div class="flex justify-end">
             <Button
                 variant="outline"
@@ -592,7 +592,7 @@
             </Button>
         </div>
         {#if !characters && !charError && !charLoading}
-            <div class="text-subtext text-sm">{language.storageCharactersDesc}</div>
+            <div class="text-subtext text-sm">{language.help.storageCharactersDesc}</div>
         {/if}
         {#if charError}
             <Alert variant="destructive">
@@ -669,7 +669,7 @@
             </Button>
         </div>
         {#if !modules && !modError && !modLoading}
-            <div class="text-subtext text-sm">{language.storageModulesDesc}</div>
+            <div class="text-subtext text-sm">{language.help.storageModulesDesc}</div>
         {/if}
         {#if modError}
             <Alert variant="destructive">

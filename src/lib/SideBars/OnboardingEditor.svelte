@@ -71,7 +71,7 @@
         {#if character.onboarding.mode === 'html'}
             <span class="text-sm text-subtext">HTML</span>
             <Textarea margin="none" autocomplete="off" bind:value={character.onboarding.html} placeholder={'<button risu-change-var-name="route" risu-change-var-value="a">A</button>'} />
-            <span class="text-xs text-subtext">{language.onboardingHTMLHint}</span>
+            <span class="text-xs text-subtext">{language.help.onboardingHTMLHint}</span>
         {:else}
             <span class="text-sm text-subtext">{language.description}</span>
             <Textarea margin="none" autocomplete="off" bind:value={character.onboarding.description} />

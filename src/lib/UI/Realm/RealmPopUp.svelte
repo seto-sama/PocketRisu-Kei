@@ -1,7 +1,6 @@
 <script lang="ts">
     import { BookIcon, ExternalLinkIcon, ImageIcon, SmileIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { notifyInfo } from "src/ts/alert.svelte";
     import { realmURL, type hubType, downloadRisuHub, getRealmInfo } from "src/ts/characterCards";
     import { getRealmProxyUrl } from "src/ts/network/proxy";
     
@@ -42,7 +41,7 @@
         <span class="flex min-w-0 flex-col gap-0.5">
             <span class="block truncate text-2xl">{openedData.name}</span>
             {#if openedData.authorname}
-                <span class="truncate text-sm font-normal text-subtext">Made by {openedData.authorname}</span>
+                <span class="truncate text-sm font-normal text-subtext">{language.realmMadeBy(openedData.authorname)}</span>
             {/if}
         </span>
     {/snippet}
@@ -53,7 +52,7 @@
                 const original = openedData.original
                 close()
                 getRealmInfo(original)
-            }}>Forked</Button>
+            }}>{language.realmViewOriginal}</Button>
         {/if}
         <div class="mt-4 flex min-h-36 flex-1 items-start justify-start gap-4 overflow-hidden max-sm:flex-col">
             {#if DBState.db.hideAllImages}
@@ -72,30 +71,25 @@
         <div class="mt-4 flex min-h-8 w-full items-center justify-between gap-2">
             <RealmLicense license={openedData.license}/>
             <div class="ml-auto flex items-center gap-1">
-                <IconButtonGroup size="xl">
-                    {#if openedData.hasEmotion}
-                        <IconButton onclick={() => {
-                            notifyInfo("This character includes emotion images")
-                        }} aria-label="Emotion images"><SmileIcon /></IconButton>
-                    {/if}
-                    {#if openedData.hasAsset}
-                        <IconButton onclick={() => {
-                            notifyInfo("This character includes additional Assets")
-                        }} aria-label="Additional assets"><ImageIcon /></IconButton>
-                    {/if}
-                    {#if openedData.hasLore}
-                        <IconButton onclick={() => {
-                            notifyInfo("This character includes lorebook")
-                        }} aria-label="Lorebook"><BookIcon /></IconButton>
-                    {/if}
-                </IconButtonGroup>
+                {#each [
+                    { show: openedData.hasEmotion, Icon: SmileIcon, label: language.realmHasEmotion },
+                    { show: openedData.hasAsset, Icon: ImageIcon, label: language.realmHasAsset },
+                    { show: openedData.hasLore, Icon: BookIcon, label: language.realmHasLore },
+                ].filter(item => item.show) as { Icon, label }}
+                    <Tooltip size="compact">
+                        {#snippet trigger(props)}
+                            <span {...props} class="inline-flex size-8 items-center justify-center text-subtext" aria-label={label}><Icon size={24} /></span>
+                        {/snippet}
+                        {label}
+                    </Tooltip>
+                {/each}
                 <Tooltip>
                     {#snippet trigger(props)}
                         <span {...props} class="whitespace-nowrap text-subtext">
                             {language.popularityLevel.replace('{}', openedData.download.toString())}
                         </span>
                     {/snippet}
-                    {language.popularityLevelDesc}
+                    {language.help.popularityLevelDesc}
                 </Tooltip>
             </div>
         </div>
@@ -118,7 +112,7 @@
         </Button>
         <IconButtonGroup size="xl">
             <IconButton
-                title="Realm에서 열기"
+                title={language.realmOpenInRealm}
                 onclick={() => window.open(realmCharacterUrl, '_blank', 'noopener,noreferrer')}
             >
                 <ExternalLinkIcon />

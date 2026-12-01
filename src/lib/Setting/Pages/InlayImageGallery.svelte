@@ -496,7 +496,6 @@
               <div
                 class="absolute top-1.5 left-1.5 z-10 size-5 transition-opacity
                   {selection.has(item.id) ? '' : 'opacity-0 group-hover:opacity-100'}"
-                title={selection.has(item.id) ? language.inlayGallery.inlayDeselectAll : language.inlayGallery.inlaySelectAll}
               >
                 <Checkbox
                   card
