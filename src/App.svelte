@@ -23,6 +23,7 @@
     import Botpreset from './lib/Setting/botpreset.svelte';
     import QuickModelPresetPicker from './lib/UI/QuickModelPresetPicker.svelte';
     import RequestPreviewModal from './lib/Others/RequestPreviewModal.svelte';
+    import ActiveLorebookModal from './lib/Others/ActiveLorebookModal.svelte';
     import ModelProfileBrowser from './lib/Setting/modelProfileBrowser.svelte';
     import Themepreset from './lib/Setting/themepreset.svelte';
     import ListedPersona from './lib/Setting/listedPersona.svelte';
@@ -251,6 +252,9 @@
     {/if}
     {#if overlayState.requestPreviewOpen}
         <RequestPreviewModal bind:open={overlayState.requestPreviewOpen} />
+    {/if}
+    {#if overlayState.activeLorebookOpen}
+        <ActiveLorebookModal bind:open={overlayState.activeLorebookOpen} />
     {/if}
     {#if overlayState.modelProfileBrowserOpen}
         <ModelProfileBrowser bind:open={overlayState.modelProfileBrowserOpen} />

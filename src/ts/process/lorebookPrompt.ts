@@ -16,6 +16,10 @@ export function renderLorebookContent(content: string, char: character): string 
     return risuChatParser(content, { chara: char })
 }
 
+export function countLorebookPromptTokens(content: string, char: character): Promise<number> {
+    return tokenize(renderLorebookContent(content, char))
+}
+
 // Budget CBS output so hidden template text does not consume tokens.
 export async function selectLorebookPromptsWithinBudget<T extends LorebookPromptCandidate>(
     candidates: readonly T[],
@@ -27,8 +31,7 @@ export async function selectLorebookPromptsWithinBudget<T extends LorebookPrompt
     let usedTokens = 0
 
     for(const candidate of prioritized){
-        const rendered = renderLorebookContent(candidate.prompt, char)
-        const tokens = await tokenize(rendered)
+        const tokens = await countLorebookPromptTokens(candidate.prompt, char)
 
         if(usedTokens + tokens <= tokenBudget){
             usedTokens += tokens

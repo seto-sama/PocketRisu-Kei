@@ -54,6 +54,7 @@ export const overlayState = $state({
     presetSelectCallback: null as ((id: string) => void) | null,
     modelPresetListOpen: false,
     requestPreviewOpen: false,
+    activeLorebookOpen: false,
     modelProfileBrowserOpen: false,
     modelPresetCreateCallback: null as ((id: string) => void) | null,
     // When set to a preset id, the profile browser replaces that preset's profile
