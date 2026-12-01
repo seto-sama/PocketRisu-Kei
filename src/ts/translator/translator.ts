@@ -20,6 +20,7 @@ import { getNodetextToSentence } from "../util"
 import { processScriptFull } from "../process/scripts"
 import { playNotificationSound } from '../notificationSound'
 import { language } from '../../lang'
+import { recordPatchUndo } from '../undo'
 import {
     completeRevenantTranslation,
     decodeRevenantTranslation,
@@ -70,12 +71,12 @@ export const llmTranslateCachePrefix = 'cache/llm-translate/'
 let llmTranslationCacheRevision = 0
 // Keep cache invalidation outside Svelte's global reactive graph: a single
 // translation must not reparse every visible chat message.
-const llmTranslationCacheListeners = new Set<(key: string | null) => void>()
+const llmTranslationCacheListeners = new Set<(key: string | null, value: string | null) => void>()
 
-function notifyLLMTranslationCacheChanged(key: string | null) {
+function notifyLLMTranslationCacheChanged(key: string | null, value: string | null) {
     llmTranslationCacheRevision += 1
     for (const listener of llmTranslationCacheListeners) {
-        listener(key)
+        listener(key, value)
     }
 }
 
@@ -83,7 +84,7 @@ export function getLLMTranslationCacheRevision(): number {
     return llmTranslationCacheRevision
 }
 
-export function subscribeLLMTranslationCache(listener: (key: string | null) => void) {
+export function subscribeLLMTranslationCache(listener: (key: string | null, value: string | null) => void) {
     llmTranslationCacheListeners.add(listener)
     return () => {
         llmTranslationCacheListeners.delete(listener)
@@ -190,9 +191,9 @@ async function storeLLMTranslation(
     // without usable content. A blank source has nothing to translate, and an
     // entry under it would attach to every empty message.
     if (!key.trim() || !isUsableTranslationResult(value)) return false
-    llmTranslateCache.set(key, value)
     await setPersistentLLMCache(key, value)
-    if (notify) notifyLLMTranslationCacheChanged(key)
+    llmTranslateCache.set(key, value)
+    if (notify) notifyLLMTranslationCacheChanged(key, value)
     return true
 }
 
@@ -697,7 +698,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
 export async function clearLLMCache(): Promise<void> {
     llmTranslateCache.clear()
     await clearPersistentPrefix(llmTranslateCachePrefix)
-    notifyLLMTranslationCacheChanged(null)
+    notifyLLMTranslationCacheChanged(null, null)
 }
 
 export async function getLLMCache(text:string):Promise<string | null>{
@@ -742,14 +743,25 @@ export async function searchLLMCache(partialKey:string):Promise<LLMCacheEntry[]>
     return results
 }
 
-export async function setLLMCache(key:string, value:string):Promise<void>{
-    await storeLLMTranslation(key, value)
+export async function setLLMCache(key: string, value: string, options?: { undo?: boolean }): Promise<void> {
+    const before = options?.undo ? await getLLMCache(key) : null
+    if (options?.undo && before === value) return
+    if (!await storeLLMTranslation(key, value)) return
+    if (options?.undo) {
+        recordPatchUndo({
+            before,
+            after: value,
+            read: () => getLLMCache(key),
+            write: restored => restored === null ? deleteLLMCache(key) : setLLMCache(key, restored),
+            message: language.translationCacheEntrySaved,
+        })
+    }
 }
 
 export async function deleteLLMCache(key:string):Promise<void>{
-    llmTranslateCache.delete(key)
     await removePersistentKey(await makeHashedStorageKey(llmTranslateCachePrefix, key))
-    notifyLLMTranslationCacheChanged(key)
+    llmTranslateCache.delete(key)
+    notifyLLMTranslationCacheChanged(key, null)
 }
 
 export type LLMCacheEntry = {key: string, value: string}
@@ -762,7 +774,7 @@ export function loadedLLMCacheEntries(): LLMCacheEntry[] {
 export function cacheLoadedLLMEntry(key:string, value:string): void {
     if (!isUsableTranslationResult(value)) return
     llmTranslateCache.set(key, value)
-    notifyLLMTranslationCacheChanged(key)
+    notifyLLMTranslationCacheChanged(key, value)
 }
 
 export async function exportLLMCacheAsJSON():Promise<Record<string, string>>{
@@ -783,7 +795,7 @@ export async function importLLMCacheFromJSON(data:Record<string, string>):Promis
         }
     }
     if (count > 0) {
-        notifyLLMTranslationCacheChanged(null)
+        notifyLLMTranslationCacheChanged(null, null)
     }
     return {count, failed}
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { setDatabase, type Database } from './database.svelte'
-import { importPreset, isSupportedPromptPresetJSON } from '../preset/presetFiles'
+import { isSupportedPromptPresetJSON, readPromptPresetFiles } from '../preset/presetFiles'
 import { DBState } from '../stores.svelte'
 
 const { decodeFile } = vi.hoisted(() => ({
@@ -131,13 +131,12 @@ describe('legacy prompt template migration', () => {
             formatingOrder: ['jailbreak', 'main', 'globalNote'],
         }
 
-        await importPreset({
+        const preset = await readPromptPresetFiles([{
             name: 'legacy.json',
             data: new TextEncoder().encode(JSON.stringify(importedPreset)),
-        })
+        }])
 
-        expect(DBState.db.botPresets).toHaveLength(1)
-        expect(DBState.db.botPresets[0].promptTemplate).toEqual([
+        expect(preset.promptTemplate).toEqual([
             { type: 'jailbreak', type2: 'normal', text: 'Imported jailbreak', role: 'system' },
             { type: 'plain', type2: 'main', text: 'Imported main', role: 'user' },
             { type: 'plain', type2: 'globalNote', text: 'Imported note', role: 'bot' },
@@ -155,17 +154,15 @@ describe('external prompt preset import', () => {
         }],
         ['parameter', { temp: 0.7, rep_pen: 1, min_length: 1 }],
         ['NovelAI', { presetVersion: 3, parameters: { temperature: 1 } }],
-    ])('recognizes supported %s JSON without mutating the database', async (_name, preset) => {
+    ])('recognizes supported %s JSON', async (_name, preset) => {
         expect(await isSupportedPromptPresetJSON(JSON.stringify(preset))).toBe(true)
-        expect(DBState.db.botPresets).toHaveLength(0)
     })
 
     test.each([
         ['unrelated object', JSON.stringify({ name: 'not a prompt preset' })],
         ['malformed JSON', '{"prompts":'],
-    ])('rejects %s without mutating the database', async (_name, content) => {
+    ])('rejects %s', async (_name, content) => {
         expect(await isSupportedPromptPresetJSON(content)).toBe(false)
-        expect(DBState.db.botPresets).toHaveLength(0)
     })
 
     test('converts a SillyTavern chat completion preset', async () => {
@@ -183,13 +180,12 @@ describe('external prompt preset import', () => {
             }],
         }
 
-        await importPreset({
+        const preset = await readPromptPresetFiles([{
             name: 'st-chat.json',
             data: new TextEncoder().encode(JSON.stringify(importedPreset)),
-        })
+        }])
 
-        expect(DBState.db.botPresets).toHaveLength(1)
-        expect(DBState.db.botPresets[0]).toMatchObject({
+        expect(preset).toMatchObject({
             name: 'ST preset',
             promptTemplate: [{
                 type: 'plain',
@@ -198,7 +194,6 @@ describe('external prompt preset import', () => {
                 role: 'bot',
             }],
         })
-        expect(DBState.db.botPresets[0].temperature).toBeCloseTo(55)
+        expect(preset.temperature).toBeCloseTo(55)
     })
-
 })

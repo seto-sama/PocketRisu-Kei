@@ -22,7 +22,8 @@ describe('asset references', () => {
                 trashFolder: { id: 'F', name: 'Folder', color: '', imgFile: 'assets/trashed-folder.png' },
             }],
             personas: [{ image: 'assets/legacy-persona.png' }],
-            NAIImgConfig: { character_image: 'assets/nai.png' },
+            NAIImgConfig: { character_image: 'assets/legacy-nai.png' },
+            imageReferencePresets: [{ preciseReferences: [{ image: 'assets/nai.png' }, {}] }],
             pluginCustomStorage: { nested: { path: 'assets/plugin-db.webp' } },
         })
 

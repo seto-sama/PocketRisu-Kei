@@ -30,9 +30,9 @@
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
-        /** Called right before the body swaps between translation progress and its result; returns a release. */
+        // Hold layout when translation progress appears or clears. Returns a release callback.
         onTranslationLayoutChange?: () => (() => void) | null
-        /** Called right before a settled body is replaced by a new render; returns a release. */
+        // Hold layout before replacing a settled body. Returns a release callback.
         onBodyReplace?: () => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
@@ -78,7 +78,6 @@
         adjacentSwipeMessages = [],
     }: Props =  $props()
 
-    // svelte-ignore non_reactive_update
     let lastParsed = ''
     let lastCharArg:string|simpleCharacterArgument = null
     let lastChatId = -10
@@ -113,6 +112,7 @@
         translated: boolean
         retranslate: boolean
         translationRevision: number
+        cacheRevision: number
         renderRevision: string
         renderCacheKey: string
         translationTaskKey: string
@@ -546,10 +546,7 @@
         const charArg = character
         const chatId = idx
         const translatedState = translated
-        // A fresh body may restore both its HTML and translated state from the
-        // room cache. Once this body has rendered, or the requested state has
-        // changed while its first render is in flight, a mismatched cache entry
-        // must not undo the user's translation toggle.
+        // Allow first-render cache restores until the user changes the pending translation toggle.
         const allowCachedTranslationStateRestore = completedRender === null
             && (
                 currentMarkParsingRequest === null
@@ -562,6 +559,7 @@
             translated: translatedState,
             retranslate,
             translationRevision,
+            cacheRevision: renderController.getCacheRevision(),
             renderRevision,
             renderCacheKey,
             translationTaskKey,
@@ -577,15 +575,11 @@
         if (
             currentMarkParsingPromise
             && skipNextTranslatedRender === translatedState
+            && currentMarkParsingRequest?.cacheRevision === request.cacheRevision
         ) {
             skipNextTranslatedRender = null
             // Update the active request in place so revisions settled this tick apply to its cached HTML.
-            if (currentMarkParsingRequest) {
-                Object.assign(currentMarkParsingRequest, request)
-            }
-            else {
-                currentMarkParsingRequest = request
-            }
+            Object.assign(currentMarkParsingRequest, request)
             return currentMarkParsingPromise
         }
         skipNextTranslatedRender = null
@@ -598,8 +592,7 @@
             && currentMarkParsingRequest.translated === request.translated
             && currentMarkParsingRequest.retranslate === request.retranslate
             && currentMarkParsingRequest.translationRevision === request.translationRevision
-            && currentMarkParsingRequest.renderRevision === request.renderRevision
-            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
+            && currentMarkParsingRequest.cacheRevision === request.cacheRevision
             && currentMarkParsingRequest.translationTaskKey === request.translationTaskKey
             && currentMarkParsingRequest.streaming === request.streaming
             && isEqual(currentMarkParsingRequest.recoverySnapshot, request.recoverySnapshot)
@@ -607,28 +600,12 @@
             && currentMarkParsingRequest.firstMessage === request.firstMessage
             && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
             && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
+            && (!currentMarkParsingSettled || (
+                currentMarkParsingRequest.renderRevision === request.renderRevision
+                && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
+            ))
         ) {
-            return currentMarkParsingPromise
-        }
-        if (
-            currentMarkParsingPromise
-            && !currentMarkParsingSettled
-            && currentMarkParsingRequest
-            && currentMarkParsingRequest.data === request.data
-            && isEqual(currentMarkParsingRequest.charArg, request.charArg)
-            && currentMarkParsingRequest.chatId === request.chatId
-            && currentMarkParsingRequest.translated === request.translated
-            && currentMarkParsingRequest.retranslate === request.retranslate
-            && currentMarkParsingRequest.translationRevision === request.translationRevision
-            && currentMarkParsingRequest.translationTaskKey === request.translationTaskKey
-            && currentMarkParsingRequest.streaming === request.streaming
-            && isEqual(currentMarkParsingRequest.recoverySnapshot, request.recoverySnapshot)
-            && currentMarkParsingRequest.role === request.role
-            && currentMarkParsingRequest.firstMessage === request.firstMessage
-            && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
-            && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
-        ) {
-            // The in-flight render already uses the selected room's state; restarting it would duplicate work.
+            // Reuse matching work; an in-flight render can also adopt the room's latest revision and cache key.
             currentMarkParsingRequest.renderRevision = request.renderRevision
             currentMarkParsingRequest.renderCacheKey = request.renderCacheKey
             return currentMarkParsingPromise
@@ -643,8 +620,7 @@
         const promise = request.streaming || completesStreaming
             ? markParsingQueue.enqueue(request)
             : (() => {
-                // Swipe/edit/translation transitions are user-visible state
-                // changes and must not wait behind a long streaming parse.
+                // User-visible transitions should bypass a long streaming parse.
                 markParsingQueue.clearPending()
                 return runMarkParsingRequest(request)
             })()
@@ -692,8 +668,7 @@
         untrack(() => {
             finishTranslationLayoutHold()
             releaseTranslationLayoutHold = onTranslationLayoutChange()
-            // The result HTML commits through chained microtasks after this flush;
-            // all of them land before the next frame, which still precedes paint.
+            // Chained render microtasks finish before the next frame and paint.
             translationLayoutHoldFrame = requestAnimationFrame(finishTranslationLayoutHold)
         })
     })
@@ -712,8 +687,7 @@
             committedRender = result
             await tick()
             if (releaseBodyReplaceHold) {
-                // The clamp happens in the browser's own layout of the frame
-                // after the swap, so the hold must outlive that frame.
+                // Browser layout clamps scroll after the swap, so release after that frame.
                 requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
             }
             if (committedRenderPromise !== promise) return
@@ -724,6 +698,11 @@
             }
         }, () => {})
     })
+
+    // Keep the fallback cache nonreactive so DOM updates wait for committedRender.
+    function renderFallbackHtml() {
+        return addMetadataToElement(trimMarkdown(lastParsed), modelShortName)
+    }
 </script>
 
 {#if DBState.db.showTranslationLoading && (translationPending || retranslate || (translated && !lastParsedTranslated))}
@@ -738,5 +717,5 @@
         {@html addMetadataToElement(trimMarkdown(committedRender.html), modelShortName)}
     {/if}
 {:else}
-    {@html addMetadataToElement(trimMarkdown(lastParsed), modelShortName)}
+    {@html renderFallbackHtml()}
 {/if}

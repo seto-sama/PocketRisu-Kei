@@ -27,9 +27,9 @@
     }
 
     const BACKENDS: { id: PluginStorageBackend; label: () => string; desc: () => string }[] = [
-        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.pluginStorageBackendSaveDesc },
-        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.pluginStorageBackendLocalDesc },
-        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.pluginStorageBackendIdbDesc },
+        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.help.pluginStorageBackendSaveDesc },
+        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.help.pluginStorageBackendLocalDesc },
+        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.help.pluginStorageBackendIdbDesc },
     ]
 
     const safeLocal = new SafeLocalStorage()
@@ -42,10 +42,9 @@
     let loadError = $state<string | null>(null)
     let loadProgress = $state(0)
     let loadTotal = $state(0)
-    // Ignore stale loads when the selected backend changes mid-load.
     let loadToken = 0
     let searchQuery = $state('')
-    let ownerFilter = $state('')   // '' = all; UNKNOWN = no recorded origin; else plugin name
+    let ownerFilter = $state('')
     let filtersOpen = $state(false)
 
     const filtered = $derived.by(() => {
@@ -260,7 +259,6 @@
         }
     }
 
-    // Load on mount and whenever the backend selection changes; reset search each time.
     let loadedBackend: PluginStorageBackend | null = null
     $effect(() => {
         const currentBackend = backend
@@ -271,8 +269,6 @@
         load()
     })
 </script>
-
-<p class="text-subtext text-sm mb-4">{language.pluginStorageDesc}</p>
 
 <div class="flex flex-col gap-3 mb-4">
     <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen} activeCount={activeFilterCount}>
@@ -315,7 +311,6 @@
 
 <SettingLayout variant="status" shownCount={displayed.length} totalCount={filtered.length} />
 
-<!-- List -->
 <SettingLayout variant="list">
     {#if loading}
         <div class="flex flex-col items-center gap-3 text-subtext text-sm py-12">

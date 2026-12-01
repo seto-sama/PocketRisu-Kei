@@ -38,13 +38,15 @@
     } from "src/ts/preset/pluginModels";
     import Input from "../UI/components/Input.svelte";
     import Badge from "../UI/components/Badge.svelte";
-    import { onMount } from "svelte";
+    import { onDestroy, onMount } from "svelte";
 
     let { open = $bindable(true) }: { open?: boolean } = $props();
 
     function close() {
         open = false
     }
+
+    onDestroy(() => { overlayState.modelPresetCreateCallback = null; });
 
     // Developer profiles exist synchronously; the models.dev catalog is
     // hydrated from its separate cache/network at runtime. Plugins merge below.
@@ -82,7 +84,6 @@
         return out;
     }
 
-    // API 3.0 registrations become self-contained preset snapshots.
     const pluginRegistry = $derived(buildPluginRegistry(
         listPluginModels(v3ProviderModels),
         language.pluginModelProfileDescription,
@@ -147,8 +148,6 @@
         return [...buckets.values()].sort((a, b) => a.label.localeCompare(b.label));
     });
 
-    // Providers default collapsed; an active search force-expands everything so
-    // matches are always visible.
     const expandedProviders = new SvelteSet<string>();
     const searching = $derived(query.trim() !== '');
     function isProviderExpanded(id: string): boolean {
@@ -179,6 +178,7 @@
         DBState.db.modelPresets = appendPresetItem(DBState.db.modelPresets, preset).items;
         notifySuccess(language.modelPresetCreated);
         overlayState.modelPresetEditId = preset.id;
+        overlayState.modelPresetCreateCallback?.(preset.id);
         close();
     }
 
@@ -201,8 +201,7 @@
             alertError(language.profileDataIncomplete);
             return false;
         }
-        // Replacing the profile can move incompatible settings out of the active
-        // form — always confirm, with a stronger warning when that will happen.
+        // Profile replacement can hide incompatible settings.
         const warn = result.droppedKeys.length > 0 ? language.profileReplaceWarn : language.profileUpdateLossWarn;
         if (!(await alertConfirm(warn))) {
             return false;

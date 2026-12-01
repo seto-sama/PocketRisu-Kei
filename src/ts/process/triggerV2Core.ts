@@ -1,5 +1,6 @@
 import { calculateExpression } from './calculate.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
+import { selectedFirstMessage } from './selectedFirstMessage.ts'
 import type { Message } from '../storage/database.svelte.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
@@ -349,11 +350,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
                 break
             case 'v2GetFirstMessage':
                 if (!adapter.chat || !adapter.character) return { handled: false, nextIndex: index, visit }
-                setOutput(effect, (adapter.chat.fmIndex ?? -1) < 0
-                    ? adapter.character.firstMessage ?? ''
-                    : adapter.character.alternateGreetings?.[adapter.chat.fmIndex!]
-                        ?? adapter.character.firstMessage
-                        ?? '')
+                setOutput(effect, selectedFirstMessage(adapter.character, adapter.chat.fmIndex))
                 break
             case 'v2GetCharAt':
                 setOutput(effect, read(effect, 'source', 'sourceType')[Number(read(effect, 'index', 'indexType'))] ?? 'null')

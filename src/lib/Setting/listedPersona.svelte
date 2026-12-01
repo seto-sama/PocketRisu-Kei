@@ -11,7 +11,7 @@
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
     import AvatarFallback from "../UI/AvatarFallback.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { clonePresetWithNewId, duplicatePresetItem } from "src/ts/preset/collection";
 
     interface Props {
@@ -44,15 +44,13 @@
     }
 
     function assignPersonaToTag(index: number, tagId: string | undefined) {
-        const persona = DBState.db.personas[index];
-        if (!persona) return;
-        persona.tagIds = togglePresetTag(persona.tagIds, tagId);
-        DBState.db.personas = [...DBState.db.personas];
+        if (!DBState.db.personas[index]) return;
+        DBState.db.personas = toggleItemTag(DBState.db.personas, index, tagId);
         void requestImmediateSave();
     }
 
     function duplicatePersona(index: number) {
-        if (index === DBState.db.selectedPersona) saveUserPersona();
+        saveUserPersona();
         const result = duplicatePresetItem(DBState.db.personas, index, source => {
             const copy = clonePresetWithNewId(source);
             copy.name = `${source.name} ${language.copy}`;
@@ -60,7 +58,19 @@
         });
         if (!result.changed) return;
         DBState.db.personas = result.items;
+        changeUserPersona(result.selectedIndex, 'noSave');
+        onSelect?.(result.selectedIndex);
         void requestImmediateSave();
+    }
+
+    function createPersona() {
+        createUserPersona();
+        onSelect?.(DBState.db.selectedPersona);
+        close();
+    }
+
+    async function deletePersona(index: number) {
+        if (await deleteUserPersona(index)) onSelect?.(DBState.db.selectedPersona);
     }
 
     async function importPersona() {
@@ -69,6 +79,7 @@
         if (DBState.db.personas.length <= previousLength) return;
         const importedIndex = DBState.db.personas.length - 1;
         changeUserPersona(importedIndex);
+        onSelect?.(importedIndex);
         void requestImmediateSave();
     }
 </script>
@@ -78,6 +89,7 @@
     folders={tags}
     itemFolderIds={DBState.db.personas.map(persona => persona.tagIds)}
     organizationKind="tag"
+    organizationUndoKeys={['personas', 'personaTags']}
     itemNames={DBState.db.personas.map(persona => persona.name ?? '')}
     itemSearchTexts={DBState.db.personas.map(persona => `${persona.name ?? ''}\n${persona.note ?? ''}`)}
     searchPlaceholder={language.personaSearch}
@@ -93,7 +105,7 @@
     onSelectItem={selectPersona}
     onDuplicateItem={duplicatePersona}
     onExportItem={exportUserPersona}
-    onDeleteItem={deleteUserPersona}
+    onDeleteItem={deletePersona}
     itemDeleteLabel={language.personaDeleteAction}
     bind:open
     {onOpenChange}
@@ -103,9 +115,7 @@
     }}
     onAssignItem={assignPersonaToTag}
     onDeleteFolder={(tagId) => {
-        DBState.db.personas = DBState.db.personas.map(persona =>
-            ({ ...persona, tagIds: removePresetTag(persona.tagIds, tagId) })
-        );
+        DBState.db.personas = removeTagFromItems(DBState.db.personas, tagId);
         void requestImmediateSave();
     }}
     configure={!uiState.settingsOpen ? () => {
@@ -142,7 +152,7 @@
     {/snippet}
 
     <PresetPickerActions
-        onCreate={createUserPersona}
+        onCreate={createPersona}
         onImport={importPersona}
     />
 </PresetPickerLayout>

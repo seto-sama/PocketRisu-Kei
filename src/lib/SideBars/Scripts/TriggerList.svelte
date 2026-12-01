@@ -4,8 +4,9 @@
     import { language } from "src/lang";
     import { alertConfirm } from "src/ts/alert.svelte";
     import Textarea from "../../UI/components/Textarea.svelte";
+    import ChoiceGroup from "../../UI/components/ChoiceGroup.svelte";
     import type { Snippet } from "svelte";
-    import { getDisplayedTriggerScriptMode, getTriggerScriptMode } from "./triggerScriptMode";
+    import { createDefaultV2Triggers, getDisplayedTriggerScriptMode, getTriggerScriptMode } from "./triggerScriptMode";
     import { hasDeprecatedTriggerV2, migrateTriggersToCurrentV2 } from "src/ts/process/triggerDeprecatedV2Migration";
 
     interface Props {
@@ -61,50 +62,16 @@
         value = structuredClone(projectedV2Value)
         projectionSource = null
     })
-</script>
+    const selectedMode = $derived(displayedTriggerMode === 'v2' ? 'v2' : triggerMode === 'lua' ? 'lua' : '')
 
-<div class="mt-2 flex items-center gap-2">
-    {#if header}
-        <div class="min-w-0">
-            {@render header()}
-        </div>
-    {/if}
-    <div class="flex items-center gap-2" class:ml-auto={!!header}>
-    <button class="border bg-lightbg py-1 rounded-md text-sm px-2 text-maintext {displayedTriggerMode === 'v2' ? 'border-primary' : 'border-darkborderc'}" onclick={(async (e) => {
-        e.stopPropagation()
-        if(needsV2Projection) return
-        const codeType = value?.[0]?.effect?.[0]?.type
-        if(codeType !== 'v2Header'){
-            const t = await alertConfirm(language.triggerSwitchWarn)
-            if(!t){
-                return
-            }
-            value = [{
-                comment: "",
-                type: "manual",
-                conditions: [],
-                effect: [{
-                    type: "v2Header",
-                    code: "",
-                    indent: 0
-                }]
-            }, {
-                comment: "New Event",
-                type: 'manual',
-                conditions: [],
-                effect: []
-            }]
-        }
-    })}>V2</button>
-    <button class="border bg-lightbg py-1 rounded-md text-sm px-2 text-maintext {triggerMode === 'lua' ? 'border-primary' : 'border-darkborderc'}" onclick={(async (e) => {
-        e.stopPropagation()
-        if(value?.[0]?.effect?.[0]?.type !== 'triggerlua'){
-            if(value && value.length > 0){
-                const t = await alertConfirm(language.triggerSwitchWarn)
-                if(!t){
-                    return
-                }
-            }
+    async function switchMode(mode: string) {
+        if (mode === 'v2') {
+            if (needsV2Projection || value?.[0]?.effect?.[0]?.type === 'v2Header') return
+            if (!await alertConfirm(language.triggerSwitchWarn)) return
+            value = createDefaultV2Triggers()
+        } else if (mode === 'lua') {
+            if (value?.[0]?.effect?.[0]?.type === 'triggerlua') return
+            if (value && value.length > 0 && !await alertConfirm(language.triggerSwitchWarn)) return
             value = [{
                 comment: "",
                 type: "start",
@@ -115,8 +82,25 @@
                 }]
             }]
         }
-    })}>Lua</button>
-    </div>
+    }
+</script>
+
+<div class="mt-2 flex items-center gap-2">
+    {#if header}
+        <div class="min-w-0">
+            {@render header()}
+        </div>
+    {/if}
+    <ChoiceGroup
+        variant="segment"
+        size="sm"
+        className={header ? 'ml-auto' : ''}
+        bind:value={() => selectedMode, (mode) => { void switchMode(mode) }}
+        options={[
+            { value: 'v2', label: 'V2' },
+            { value: 'lua', label: 'Lua' },
+        ]}
+    />
 </div>
 {#if triggerMode === 'lua'}
     <Textarea margin="both" autocomplete="off" bind:value={(value[0].effect[0] as triggerCode).code}></Textarea>
@@ -125,7 +109,7 @@
         <div class="mt-2 text-sm text-subtext">{language.loading}</div>
     {:then TriggerV2List}
         {#if needsV2Projection}
-            <TriggerV2List bind:value={projectedV2Value} lowLevelAble={lowLevelAble}/>
+            <TriggerV2List bind:value={projectedV2Value} undoSource={value} lowLevelAble={lowLevelAble}/>
         {:else}
             <TriggerV2List bind:value={value} lowLevelAble={lowLevelAble}/>
         {/if}

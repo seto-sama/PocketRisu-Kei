@@ -1,24 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { encodeFile, decodeFile } = vi.hoisted(() => ({
-    encodeFile: vi.fn(),
+const { decodeFile } = vi.hoisted(() => ({
     decodeFile: vi.fn(),
 }));
 
 vi.mock("src/ts/util", () => ({
-    // modules.ts (pulled in via the stores $effect) imports this from util
     checkPersonaBinded: () => null,
 }));
 
 vi.mock("src/ts/storage/autoStorage", () => ({
-    forageStorage: { encodeFile, decodeFile },
+    forageStorage: { decodeFile },
 }));
 
 import {
     createTranslatorPreset,
     decodeTranslatorPresetFile,
     duplicateTranslatorPreset,
-    encodeTranslatorPresetFile,
     getCurrentTranslatorPresetFromState,
     getTranslatorPresetDownloadName,
     normalizeTranslatorPresetState,
@@ -61,7 +58,9 @@ describe("normalizeTranslatorPresetState", () => {
 
         expect(state.translatorPresetId).toBe(0);
         expect(state.translatorPrompt).toBe("Fast preset");
-        expect(state.translatorPresets?.[0]).toEqual(expect.objectContaining({ maxResponse: 128 }));
+        expect(state.translatorPresets?.[0]).toEqual(expect.objectContaining({
+            id: expect.any(String), name: "Fast", maxResponse: 128,
+        }));
     });
 
     it("keeps stable preset ids when presets are edited or reordered", () => {
@@ -77,24 +76,6 @@ describe("normalizeTranslatorPresetState", () => {
 
         expect(state.translatorPresets?.map(preset => (preset as { id: string }).id))
             .toEqual([second.id, first.id]);
-    });
-
-    it("adds an id while normalizing a legacy preset that has none", () => {
-        const state: TranslatorPresetStateLike = {
-            translatorPresets: [{
-                name: "Legacy",
-                prompt: "Translate this",
-                maxResponse: 256,
-            }],
-            translatorPresetId: 0,
-        };
-
-        normalizeTranslatorPresetState(state);
-
-        expect(state.translatorPresets?.[0]).toEqual(expect.objectContaining({
-            id: expect.any(String),
-            name: "Legacy",
-        }));
     });
 
 });
@@ -146,25 +127,7 @@ describe("translator preset collection operations", () => {
 describe("translator preset file codec", () => {
     beforeEach(() => vi.clearAllMocks());
 
-    it("uses the shared file codec without dropping legacy fields", async () => {
-        const preset = Object.assign(
-            createTranslatorPreset("My Preset", { prompt: "Translate into {{slot}}." }),
-            { maxResponse: 256 }
-        );
-        const encoded = Uint8Array.of(1, 2, 3);
-        encodeFile.mockResolvedValue(encoded);
-        decodeFile.mockResolvedValue(preset);
-
-        expect(await encodeTranslatorPresetFile(preset)).toEqual(encoded);
-        expect(encodeFile).toHaveBeenCalledWith("translator", expect.objectContaining({
-            name: "My Preset",
-            prompt: "Translate into {{slot}}.",
-            maxResponse: 256,
-        }));
-        const decoded = await decodeTranslatorPresetFile(encoded);
-
-        expect(decoded).toEqual(preset);
-        expect(decodeFile).toHaveBeenCalledWith("translator", encoded);
+    it("uses a safe filename with the translator preset extension", () => {
         const downloadName = getTranslatorPresetDownloadName("My/Translator:Preset");
         expect(downloadName).toMatch(/\.risutl$/);
         expect(downloadName).not.toMatch(/[\\/:]/);

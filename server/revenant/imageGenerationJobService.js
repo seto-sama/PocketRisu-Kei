@@ -1,5 +1,19 @@
 import { Uint8ArrayReader, ZipReader } from '../utils/zip.js';
 import { orientImageDimensions } from '../../src/ts/imageGeneration/orientation.ts';
+import { getNAIImageFixedSettings } from '../../src/ts/imageGeneration/novelaiEffort.ts';
+import {
+    MAX_NAI_CHARACTERS,
+    characterPositionCenter,
+    parseCharacterPrompts,
+} from '../../src/ts/imageGeneration/characterPrompts.ts';
+import {
+    MAX_NAI_REFERENCES,
+    getNAIPreciseReferenceVersion,
+    getNAIPreferSameOutfit,
+    getNAIReferenceStrength,
+    getNAIReferenceType,
+    getNAIVibeEncoding,
+} from '../../src/ts/imageGeneration/novelaiReference.ts';
 
 import {
     MAX_IMAGE_RESULT_BYTES as MAX_RESULT_BYTES,
@@ -183,52 +197,64 @@ function createImageGenerationJobService({
 
     function novelAIRequest(settings, prompt, negativePrompt, seed, apiKey, references = {}, orientation) {
         const config = settings.NAIImgConfig || {};
-        const model = String(settings.NAIImgModel || 'nai-diffusion-3');
-        const supportsV3 = model.includes('nai-diffusion-3')
-            || model.includes('nai-diffusion-furry-3')
-            || model.includes('nai-diffusion-2');
+        const model = String(settings.NAIImgModel || 'nai-diffusion-4-5-full');
+        // Every image path (dialog, chat, trigger, Lua) reaches this builder.
+        const fixed = getNAIImageFixedSettings(model);
+        if (fixed) negativePrompt = '';
         const supportsV4 = model.includes('nai-diffusion-4');
+        const positionGrid = model.includes('nai-diffusion-5') ? 'fine' : 'coarse';
+        const positive = parseCharacterPrompts(prompt);
+        const negative = parseCharacterPrompts(negativePrompt);
+        const characters = positive.characters
+            .map((character, index) => ({
+                ...character,
+                uc: negative.characters[index]?.prompt ?? '',
+                center: characterPositionCenter(character.position, positionGrid),
+            }))
+            .filter(character => character.prompt);
+        const overflow = characters.splice(MAX_NAI_CHARACTERS).map(character => character.prompt);
+        prompt = [positive.base, ...overflow].filter(Boolean).join(', ');
+        negativePrompt = negative.base;
+        const useCoords = characters.some(character => character.position);
+        const characterCaptions = key => characters.map(character => ({
+            char_caption: character[key],
+            centers: [character.center],
+        }));
         const parameters = {
             params_version: 3,
             add_original_image: true,
-            cfg_rescale: config.cfg_rescale,
+            cfg_rescale: fixed?.cfg_rescale ?? config.cfg_rescale,
             controlnet_strength: 1,
-            dynamic_thresholding: supportsV3 ? config.decrisp : false,
+            dynamic_thresholding: false,
             n_samples: 1,
             ...orientImageDimensions(config.width, config.height, orientation),
-            sampler: config.sampler,
-            steps: config.steps,
+            sampler: fixed?.sampler ?? config.sampler,
+            steps: fixed?.steps ?? config.steps,
             scale: config.scale,
             negative_prompt: negativePrompt,
-            sm: supportsV3 ? config.sm : undefined,
-            sm_dyn: model.includes('nai-diffusion-3') || model.includes('nai-diffusion-furry-3')
-                ? config.sm_dyn : undefined,
             noise_schedule: config.noise_schedule,
             normalize_reference_strength_multiple: true,
-            ucPreset: 3,
+            ucPreset: fixed?.ucPreset ?? 3,
             uncond_scale: 1,
             qualityToggle: false,
             legacy_v3_extend: false,
             legacy: false,
             autoSmea: false,
-            use_coords: false,
+            use_coords: useCoords,
             legacy_uc: config.legacy_uc,
+            characterPrompts: characters.map(({ prompt, uc, center }) => ({ prompt, uc, center, enabled: true })),
             v4_prompt: {
-                caption: { base_caption: prompt, char_captions: [] },
-                use_coords: false,
+                caption: { base_caption: prompt, char_captions: characterCaptions('prompt') },
+                use_coords: useCoords,
                 use_order: true,
             },
             v4_negative_prompt: {
-                caption: { base_caption: negativePrompt, char_captions: [] },
+                caption: { base_caption: negativePrompt, char_captions: characterCaptions('uc') },
                 legacy_uc: config.legacy_uc,
             },
             reference_image_multiple: [],
             reference_strength_multiple: [],
-            image: undefined,
-            strength: undefined,
-            noise: undefined,
             seed,
-            extra_noise_seed: settings.NAII2I ? seed : undefined,
             prefer_brownian: true,
             deliberate_euler_ancestral_bug: false,
             skip_cfg_above_sigma: null,
@@ -241,40 +267,49 @@ function createImageGenerationJobService({
         if (config.variety_plus) {
             const pixels = Math.sqrt(Number(config.width) * Number(config.height));
             if (model.includes('nai-diffusion-4-5')) parameters.skip_cfg_above_sigma = pixels * 0.05766;
-            else if (supportsV3 || supportsV4) parameters.skip_cfg_above_sigma = pixels * 0.01889;
+            else if (supportsV4) parameters.skip_cfg_above_sigma = pixels * 0.01889;
         }
-        if (config.reference_mode === 'vibe' && config.vibe_data?.encodings) {
-            const modelKey = config.vibe_model_selection
-                || (model.includes('nai-diffusion-4-5-full') ? 'v4-5full'
-                    : model.includes('nai-diffusion-4-5-curated') ? 'v4-5curated'
-                        : model.includes('nai-diffusion-4-full') ? 'v4full'
-                            : model.includes('nai-diffusion-4-curated') ? 'v4curated' : null);
-            const encodings = modelKey ? config.vibe_data.encodings[modelKey] : undefined;
-            const encodingKey = encodings && (config.vibe_model_selection
-                ? Object.keys(encodings).find(key => encodings[key]?.params?.information_extracted
-                    === (config.InfoExtracted || 1))
-                : Object.keys(encodings)[0]);
-            if (encodingKey) {
-                parameters.reference_image_multiple.push(encodings[encodingKey].encoding);
-                parameters.reference_strength_multiple.push(config.reference_strength_multiple?.[0] ?? 0.5);
+        if (references.mode === 'vibe' && Array.isArray(references.vibeReferences)) {
+            for (const vibeReference of references.vibeReferences) {
+                const encoding = getNAIVibeEncoding(vibeReference, model);
+                if (!encoding?.encoding) continue;
+                parameters.reference_image_multiple.push(encoding.encoding);
+                parameters.reference_strength_multiple.push(
+                    Number.isFinite(vibeReference.strength) ? vibeReference.strength : 0.5,
+                );
             }
         }
-        if (settings.NAII2I && references.initImageBase64) {
-            parameters.image = references.initImageBase64;
-            parameters.strength = config.strength || 0.7;
-            parameters.noise = config.noise || 0;
-        }
-        if (config.reference_mode === 'reference' && references.directorReferenceBase64) {
-            const referenceType = ['character', 'style', 'character&style'].includes(config.reference_type)
-                ? config.reference_type : 'character';
-            parameters.director_reference_images = [references.directorReferenceBase64];
-            parameters.director_reference_descriptions = [{
-                caption: { base_caption: referenceType, char_captions: [] },
-                legacy_uc: config.legacy_uc,
-            }];
-            parameters.director_reference_information_extracted = [1];
-            parameters.director_reference_strength_values = [Math.min(1, Math.max(0, config.reference_strength ?? 1))];
-            parameters.director_reference_secondary_strength_values = [Math.min(1, Math.max(0, config.reference_fidelity ?? 1))];
+        const referenceVersion = getNAIPreciseReferenceVersion(model);
+        const preciseReferences = Array.isArray(references.preciseReferences)
+            ? references.preciseReferences.slice(0, MAX_NAI_REFERENCES)
+            : [];
+        if (referenceVersion && references.mode === 'reference') {
+            const isV5 = referenceVersion === 5;
+            for (const preciseReference of preciseReferences) {
+                if (!preciseReference?.imageBase64) continue;
+                const referenceConfig = preciseReference.config || {};
+                const referenceType = getNAIReferenceType(referenceConfig.type, isV5);
+                let referenceCaption = referenceType;
+                if (isV5) {
+                    const sameOutfit = getNAIPreferSameOutfit(referenceType, referenceConfig.preferSameOutfit);
+                    if (referenceType === 'outfit') referenceCaption = 'costume';
+                    if (referenceType === 'character' && sameOutfit) referenceCaption = 'character_mainoutfit';
+                    if (referenceType === 'character&style' && !sameOutfit) referenceCaption = 'character&style_anyoutfit';
+                }
+                parameters.director_reference_images.push(preciseReference.imageBase64);
+                parameters.director_reference_descriptions.push({
+                    caption: { base_caption: referenceCaption, char_captions: [] },
+                    legacy_uc: isV5 ? false : config.legacy_uc,
+                });
+                parameters.director_reference_information_extracted.push(1);
+                parameters.director_reference_strength_values.push(
+                    getNAIReferenceStrength(referenceVersion, referenceConfig.strength),
+                );
+                // NovelAI sends zero for the secondary strength on V5.
+                parameters.director_reference_secondary_strength_values.push(
+                    isV5 ? 0 : Math.min(1, Math.max(0, referenceConfig.fidelity ?? 1)),
+                );
+            }
         }
         return {
             provider: 'novelai',
@@ -283,7 +318,7 @@ function createImageGenerationJobService({
                 body: {
                     input: prompt,
                     model,
-                    action: settings.NAII2I ? 'img2img' : 'generate',
+                    action: 'generate',
                     parameters,
                 },
             },

@@ -198,9 +198,16 @@ export async function getCharToken(char?:character|null){
 export async function getChatToken(chat:Chat) {
     const preset = getGenerationModelPreset('model')
     const config = getModelPresetChatTokenizerConfig(preset)
-    return getRecentChatToken(
-        chat,
-        chat.message.length,
-        new ChatTokenizer(config.chatAdditionalTokens, config.useName, config.tokenizer),
-    )
+    const tokenizer = new ChatTokenizer(config.chatAdditionalTokens, config.useName, config.tokenizer)
+    // Large chats can monopolize the main thread even with an async tokenizer.
+    let sliceStart = performance.now()
+    return getRecentChatToken(chat, chat.message.length, {
+        async tokenizeChat(message) {
+            if (performance.now() - sliceStart > 16) {
+                await new Promise(resolve => setTimeout(resolve))
+                sliceStart = performance.now()
+            }
+            return tokenizer.tokenizeChat(message)
+        },
+    })
 }

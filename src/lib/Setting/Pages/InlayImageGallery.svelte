@@ -6,6 +6,7 @@
   import SelectOption from "../../UI/components/SelectOption.svelte";
   import Checkbox from '../../UI/components/Checkbox.svelte'
   import Button from '../../UI/components/Button.svelte'
+  import ImageOverlayButton from '../../UI/components/ImageOverlayButton.svelte'
   import Select from '../../UI/components/Select.svelte'
 
   import { language } from 'src/lang'
@@ -32,6 +33,7 @@
   import IconButton from '../../UI/components/IconButton.svelte'
   import AssetViewerActions from '../../UI/components/AssetViewerActions.svelte'
   import InlayViewerMetadata from '../../UI/components/InlayViewerMetadata.svelte'
+  import Tooltip from '../../UI/components/Tooltip.svelte'
   import { createIncrementalList } from '../../UI/incrementalList.svelte'
   import { copyInlayReference, downloadInlayAsset } from '../../UI/inlayViewerActions'
   import { isEventFromInteractiveChild } from 'src/lib/utils'
@@ -39,7 +41,6 @@
   type SortKey = 'created-desc' | 'created-asc' | 'updated-desc' | 'updated-asc'
   type SpecialFilter = 'all' | 'meta-missing' | 'orphan-character' | 'orphan-chat' | 'orphan-message'
 
-  // Data state
   let allItems = $state<InlayExplorerItem[]>([])
   let characterIndex = $state<CharacterChatIndexItem[]>([])
   let loading = $state(true)
@@ -47,20 +48,17 @@
   let selection = $state<Set<string>>(new SvelteSet())
   let failedVideoThumbnails = $state<Set<string>>(new SvelteSet())
 
-  // Filter/sort state
   let sortKey = $state<SortKey>('updated-desc')
   let characterFilter = $state('')
   let chatFilter = $state('')
   let specialFilter = $state<SpecialFilter>('all')
   let filtersOpen = $state(false)
 
-  // Scan state
   let scanResult = $state<InlayScanResult | null>(null)
   let scanning = $state(false)
   let scanError = $state('')
   let scanSequence = 0
 
-  // Viewer state
   let viewerOpen = $state(false)
   let viewerId = $state('')
   let viewerUrl = $state('')
@@ -74,7 +72,6 @@
   })
   const observePagingSentinel = incrementalList.observeSentinel
 
-  // --- Derived ---
   const activeFilterCount = $derived(
     (characterFilter !== '' ? 1 : 0) +
     (chatFilter !== '' ? 1 : 0) +
@@ -116,7 +113,6 @@
   const canGoPrev = $derived(viewerIndex >= 0 && sortedItems.length > 1)
   const canGoNext = $derived(viewerIndex >= 0 && sortedItems.length > 1)
 
-  // --- Helpers ---
   function getSortTimestamp(item: InlayExplorerItem, key: SortKey): number {
     if (key.startsWith('created')) return item.meta?.createdAt ?? 0
     return item.meta?.updatedAt ?? 0
@@ -308,7 +304,6 @@
     }
   }
 
-  // --- Effects ---
   $effect(() => {
     settingsMenu.inlayGallery
     selection.clear()
@@ -501,7 +496,6 @@
               <div
                 class="absolute top-1.5 left-1.5 z-10 size-5 transition-opacity
                   {selection.has(item.id) ? '' : 'opacity-0 group-hover:opacity-100'}"
-                title={selection.has(item.id) ? language.inlayGallery.inlayDeselectAll : language.inlayGallery.inlaySelectAll}
               >
                 <Checkbox
                   card
@@ -515,12 +509,14 @@
               </div>
 
               {#if statusLabel}
-                <div
-                  class="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-warning text-darkbg flex items-center justify-center"
-                  title={statusLabel}
-                >
-                  <span class="text-[9px] font-bold leading-none">!</span>
-                </div>
+                <Tooltip size="compact">
+                  {#snippet trigger(props)}
+                    <div {...props} class="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-warning text-darkbg flex items-center justify-center">
+                      <span class="text-[9px] font-bold leading-none">!</span>
+                    </div>
+                  {/snippet}
+                  {statusLabel}
+                </Tooltip>
               {/if}
 
               <div
@@ -533,28 +529,13 @@
                   <p class="text-themewhite/50 text-[10px] truncate leading-tight">{characterName}</p>
                 {/if}
                 <div class="flex justify-between items-end mt-1.5">
-                  <button
-                    class="w-6 h-6 rounded bg-selected/70 hover:bg-lightborderc flex items-center justify-center text-maintext transition-colors"
-                    onclick={(e) => { e.stopPropagation(); copyInlayReference(item.id) }}
-                    title={language.copy}
-                  >
-                    <CopyIcon size={11} />
-                  </button>
+                  <ImageOverlayButton label={language.copy} icon={CopyIcon} iconSize={11}
+                    onclick={() => copyInlayReference(item.id)} />
                   <div class="flex gap-1.5 justify-end">
-                    <button
-                      class="w-6 h-6 rounded bg-selected/70 hover:bg-lightborderc flex items-center justify-center text-maintext transition-colors"
-                      onclick={(e) => { e.stopPropagation(); downloadInlayAsset(item.id) }}
-                      title={language.download}
-                    >
-                      <DownloadIcon size={12} />
-                    </button>
-                    <button
-                      class="w-6 h-6 rounded bg-danger/30 hover:bg-danger/70 flex items-center justify-center text-themewhite transition-colors"
-                      onclick={(e) => { e.stopPropagation(); deleteAsset(item.id, item.name) }}
-                      title={language.inlayGallery.inlayDelete}
-                    >
-                      <Trash2Icon size={12} />
-                    </button>
+                    <ImageOverlayButton label={language.download} icon={DownloadIcon}
+                      onclick={() => downloadInlayAsset(item.id)} />
+                    <ImageOverlayButton label={language.inlayGallery.inlayDelete} icon={Trash2Icon}
+                      tone="destructive" onclick={() => deleteAsset(item.id, item.name)} />
                   </div>
                 </div>
               </div>
@@ -572,7 +553,6 @@
   {/if}
 </div>
 
-<!-- Fullscreen viewer -->
 <FullscreenImageViewer
   bind:open={viewerOpen}
   src={viewerUrl}
@@ -583,11 +563,8 @@
   total={sortedItems.length}
   loading={viewerLoading}
   error={viewerError}
-  loadingLabel={language.inlayGallery.inlayLoadingOriginal}
   {canGoPrev}
   {canGoNext}
-  metadataLabel={language.inlayGallery.inlayInfo}
-  closeLabel={language.goback}
   onOpenChange={(open) => { if (!open) closeViewer() }}
   onPrev={() => goToNeighbor(-1)}
   onNext={() => goToNeighbor(1)}
@@ -600,7 +577,6 @@
 >
   {#snippet viewerContent()}
     {#if currentViewerItem?.type === 'video'}
-      <!-- svelte-ignore a11y_media_has_caption: user-provided inlay media has no caption source -->
       <video
         src={viewerUrl}
         controls

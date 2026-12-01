@@ -18,7 +18,13 @@
   }
 }
 
+@utility duration-* {
+  --tw-duration: calc(--value(integer) * 1ms * var(--risu-animation-duration-multiplier));
+  transition-duration: calc(--value(integer) * 1ms * var(--risu-animation-duration-multiplier));
+}
+
 @theme {
+  --default-transition-duration: var(--risu-duration-fast);
   --color-lightbg: var(--risu-theme-lightbg);
   --color-darkbg: var(--risu-theme-darkbg);
   --color-lightborderc: var(--risu-theme-lightborderc);
@@ -28,6 +34,7 @@
   --color-subtext: var(--risu-theme-subtext);
   --color-themewhite: var(--risu-theme-white);
   --color-themeblack: var(--risu-theme-black);
+  --color-on-primary: var(--risu-theme-on-primary);
   --color-darkborderc: var(--risu-theme-darkborderc);
   --color-button: var(--risu-theme-button);
 
@@ -57,7 +64,6 @@
   --color-palette-8: var(--risu-theme-lightborderc);
   --color-palette-9: var(--risu-theme-darkborderc);
 
-  /* Non-nesting syntax roles reuse the same theme hues. */
   --color-syntax-comment: var(--risu-theme-subtext);
   --color-syntax-type: var(--risu-theme-primary);
   --color-syntax-keyword: var(--risu-theme-accent);
@@ -133,6 +139,11 @@
   --risu-z-local-popover: calc(var(--risu-z-local-control) + var(--risu-z-step));
 }
 
+:root {
+  /* Phones give the width to row help text instead of the control. */
+  --risu-control-width: min(12rem, 40vw);
+}
+
 @utility risu-layer-sticky {
   z-index: var(--risu-z-sticky);
 }
@@ -193,11 +204,6 @@
   white-space: normal;
 }
 
-/*
-  Shared interaction vocabulary. These classes describe intent while the
-  hover variant above keeps pointer hover and keyboard focus-visible aligned.
-  Component-specific motion and layout effects should remain local.
-*/
 @utility risu-interactive-accent {
   @apply hover:text-primary;
 }
@@ -416,7 +422,7 @@
   @apply hover:opacity-100;
 }
 
-/* Full-viewport modal scrim. 100dvh follows mobile browser chrome as it
+/* 100dvh follows mobile browser chrome as it
    expands and collapses; 100vh remains the fallback for older engines. */
 @utility risu-modal-backdrop {
   position: fixed;
@@ -427,8 +433,6 @@
   background-color: var(--risu-black-50);
 }
 
-/* Shared dialog geometry. Center and constrain content against the same
-   dynamic viewport used by the backdrop on both mobile and desktop. */
 @utility risu-modal-content-viewport {
   top: 50vh;
   top: 50dvh;
@@ -436,7 +440,6 @@
   max-height: calc(100dvh - var(--risu-dialog-viewport-inset));
 }
 
-/* Keep unqualified border utilities aligned with the active theme. */
 @layer base {
   *,
   ::after,
@@ -500,7 +503,8 @@ body {
   --FontColorItalicBold: #8c8d93;
   --FontColorQuote1: #8c8d93;
   --FontColorQuote2: #8c8d93;
-  --risu-animation-speed: 0.2s;
+  --risu-animation-duration-multiplier: 1;
+  --risu-duration-fast: calc(150ms * var(--risu-animation-duration-multiplier));
   --risu-theme-lightbg: #282a36;
   --risu-theme-darkbg: #21222c;
   --risu-theme-lightborderc: #6272a4;
@@ -509,7 +513,6 @@ body {
   --risu-theme-button: #374151;
   --risu-theme-maintext: #f5f5f5;
   --risu-theme-subtext: #64748b;
-  /* Legacy CSS variable aliases. */
   --risu-theme-bgcolor: var(--risu-theme-lightbg);
   --risu-theme-borderc: var(--risu-theme-lightborderc);
   --risu-theme-darkbutton: var(--risu-theme-button);
@@ -518,13 +521,12 @@ body {
   --risu-theme-draculared: var(--risu-theme-danger);
   --risu-theme-white: #ffffff;
   --risu-theme-black: #000000;
+  --risu-theme-on-primary: var(--risu-theme-white);
   --risu-theme-danger: #ef4444;
   --risu-theme-highlight: #f59e0b;
   --risu-theme-warning: #ffca1e;
   --risu-theme-success: #4ade80;
-  /* Primary — dynamic color for "active/on" fills (toggle track, primary CTA).
-     Part of ColorScheme: updateColorScheme() overrides it per theme. The default
-     here is a fallback for the brief boot window before updateColorScheme runs. */
+  /* Fallback for the boot window before updateColorScheme() applies the theme. */
   --risu-theme-primary: #3b82f6;
   --risu-theme-accent: #7581ff;
   --risu-theme-scoped: #a470ff;
@@ -543,6 +545,11 @@ body {
   --risu-dialog-padding: calc(4 * var(--spacing));
   --risu-dialog-border-width: 1px;
   --risu-dialog-default-body-width: calc(min(var(--risu-dialog-default-width), calc(100vw - var(--risu-dialog-viewport-inset))) - 2 * var(--risu-dialog-padding) - 2 * var(--risu-dialog-border-width));
+}
+
+/* Text on primary follows the palette mode: white on dark palettes, black on light ones. */
+:root[data-color-scheme="light"] {
+  --risu-theme-on-primary: var(--risu-theme-black);
 }
 
 .risu-status-danger {
@@ -688,33 +695,26 @@ body {
   text-shadow: 0 0 12px color-mix(in srgb, transparent 70%, var(--FontColorBold) 30%);
 }
 
-/* Track */
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* Handle — global auto-hide. Transparent by default; fades in on hover.
-   The tint is a translucent form of the theme's secondary text color, so it
-   adapts to every theme. `visibility`/`opacity` are avoided: on a webkit thumb
-   they make Chrome fall back to the default system gray bar instead of hiding,
-   so we toggle the thumb's background-color instead. */
+/* Using visibility/opacity on WebKit thumbs makes Chrome fall back to the
+   system gray bar instead of hiding it, so change background-color instead. */
 ::-webkit-scrollbar-thumb {
   background-color: transparent;
   border-radius: 9999px;
-  transition: background-color 0.3s linear;
+  transition: background-color calc(0.3s * var(--risu-animation-duration-multiplier)) linear;
 }
 
-/* Hovering any scrollable area (hover bubbles to ancestors) reveals the thumb. */
 *:hover::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--color-subtext) 35%, transparent);
 }
 
-/* Stronger when pointing directly at the thumb. */
 ::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--color-subtext) 55%, transparent);
 }
 
-/* Firefox: thin neutral scrollbar (inherits from root; no per-element auto-hide). */
 html {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-subtext) 35%, transparent) transparent;
@@ -762,10 +762,9 @@ html {
   height: 100%;
 }
 
-/* Shared border treatment for text fields and compound input frames. */
 .risu-field-border {
   border: 1px solid var(--risu-theme-darkborderc);
-  transition: border-color 200ms ease;
+  transition: border-color calc(200ms * var(--risu-animation-duration-multiplier)) ease;
 }
 
 .risu-field-border:focus-within {
@@ -800,8 +799,7 @@ html {
   height: 1rem;
   border-top: 0.4rem solid var(--risu-theme-lightborderc);
   border-left: 0.4rem solid var(--risu-theme-lightborderc);
-  /* transition colors */
-  transition: border-color 0.5s;
+  transition: border-color calc(0.5s * var(--risu-animation-duration-multiplier));
 }
 
 .x-risu-risu-comment {
@@ -988,7 +986,7 @@ html {
 
 .x-risu-asset-prompt-image-dynamic {
   max-height: 14rem;
-  transition: max-height 0.5s ease;
+  transition: max-height calc(0.5s * var(--risu-animation-duration-multiplier)) ease;
   object-fit: cover;
   object-position: top;
 }

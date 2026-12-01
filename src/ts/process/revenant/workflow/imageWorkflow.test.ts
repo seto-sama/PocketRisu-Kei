@@ -67,7 +67,10 @@ function imageWorkflow(status: 'active' | 'completed' = 'active', label = 'Novel
 
 describe('server-owned image workflow observer', () => {
     beforeEach(() => vi.clearAllMocks())
-    afterEach(() => vi.unstubAllGlobals())
+    afterEach(() => {
+        vi.unstubAllGlobals()
+        vi.useRealTimers()
+    })
 
     it('observes server progress and preserves the workflow label in status', async () => {
         workflowMocks.getRevenantWorkflow.mockResolvedValue(imageWorkflow('completed'))
@@ -167,6 +170,24 @@ describe('server-owned image workflow observer', () => {
         workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(imageWorkflow('completed'))
         await generateImageWorkflowSequence([requests[0]], { onStart: queued })
         expect(queued.mock.calls).toEqual([[2], [1], [0]])
+    })
+
+    it.each([false, true])('waits between sequence requests and respects cancellation during the wait (cancel: %s)', async cancel => {
+        vi.useFakeTimers()
+        workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(imageWorkflow('completed'))
+        const request = { characterId: 'character-1', roomId: 'room-1', prompt: 'smile', negativePrompt: '', label: 'NovelAI' }
+        let cancelRequested = false
+        const sequence = generateImageWorkflowSequence([request, { ...request, prompt: 'angry' }], {
+            delayMs: () => 1000,
+            shouldStop: () => cancelRequested,
+        })
+        await vi.advanceTimersByTimeAsync(999)
+        expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledOnce()
+        cancelRequested = cancel
+        await vi.advanceTimersByTimeAsync(1)
+        await sequence
+        expect(workflowMocks.beginImageGenerationWorkflow.mock.calls.map(([request]) => request.prompt))
+            .toEqual(cancel ? ['smile'] : ['smile', 'angry'])
     })
 
     it('stops the sequence when an image fails', async () => {

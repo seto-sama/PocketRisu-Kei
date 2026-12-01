@@ -8,6 +8,7 @@
     import { changeChatTo, createPersistedChat, requestImmediateSave } from "src/ts/globalApi.svelte";
     import { newChatModelDefaults, type ChatFolder } from "src/ts/storage/database.svelte";
     import { DBState, selIdState } from "src/ts/stores.svelte";
+    import { deleteChat as deleteChatWithUndo } from "src/ts/chatUndo";
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
@@ -89,17 +90,14 @@
             notifyError(language.errors.onlyOneChat);
             return;
         }
+        const characterId = character.chaId;
         const chat = character.chats[index];
         if (!chat || !(await alertConfirm(`${language.removeConfirm}${chat.name}`))) return;
-
-        const activeChat = character.chats[getChatPage(character)];
-        const nextChats = character.chats.filter((_, chatIndex) => chatIndex !== index);
-        const nextActive = activeChat === chat
-            ? nextChats[Math.min(index, nextChats.length - 1)]
-            : activeChat;
-        character.chats = nextChats;
-        if (nextActive?.id) changeChatTo(nextActive.id);
-        persistListChange();
+        try {
+            await deleteChatWithUndo(characterId, chat.id);
+        } catch (error) {
+            notifyError(error);
+        }
     }
 
     async function createNewChat() {

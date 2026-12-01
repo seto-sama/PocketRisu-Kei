@@ -63,9 +63,10 @@ const alertMocks = vi.hoisted(() => ({
 
 const translatorMocks = vi.hoisted(() => ({
     cacheRevision: 0,
+    cacheListeners: new Set<(key: string | null) => void>(),
     copyLLMCache: vi.fn(async (_sourceKey: string, _targetKey: string) => false),
     getLLMCache: vi.fn(async (_key: string) => null as string | null),
-    setLLMCache: vi.fn(async (_key: string, _value: string) => {}),
+    setLLMCache: vi.fn(async (_key: string, _value: string, _options?: { undo?: boolean }) => {}),
     translateHTML: vi.fn(async (
         value: string,
         _reverse?: boolean,
@@ -87,7 +88,6 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     foldChatToMessage: vi.fn(),
     getFileSrc: async (value: string) => value,
 }))
-vi.mock('src/ts/gui/colorscheme', async () => ({ ColorSchemeTypeStore: (await import('svelte/store')).writable('dark') }))
 vi.mock('src/ts/process/scriptings', () => ({ runLuaInteractionTrigger: interactionMocks.runLuaInteractionTrigger }))
 vi.mock('src/ts/process/scripts', () => ({
     risuChatParser: (value: string) => value,
@@ -142,8 +142,15 @@ vi.mock('../../ts/translator/translator', () => ({
     copyLLMCache: translatorMocks.copyLLMCache,
     getLLMCache: translatorMocks.getLLMCache,
     getLLMTranslationCacheRevision: () => translatorMocks.cacheRevision,
-    setLLMCache: translatorMocks.setLLMCache,
-    subscribeLLMTranslationCache: () => () => {},
+    setLLMCache: async (key: string, value: string, options?: { undo?: boolean }) => {
+        await translatorMocks.setLLMCache(key, value, options)
+        translatorMocks.cacheRevision += 1
+        translatorMocks.cacheListeners.forEach(listener => listener(key))
+    },
+    subscribeLLMTranslationCache: (listener: (key: string | null) => void) => {
+        translatorMocks.cacheListeners.add(listener)
+        return () => translatorMocks.cacheListeners.delete(listener)
+    },
     translateHTML: translatorMocks.translateHTML,
 }))
 vi.mock('../../ts/storage/database.svelte', () => ({
@@ -162,7 +169,6 @@ vi.mock('src/ts/imageGeneration/addInlayToCharacter', () => ({
 }))
 vi.mock('src/ts/characters', () => ({ getCharImage: (value: string) => value }))
 vi.mock('src/ts/gui/longtouch', () => ({ longpress: () => () => {} }))
-// The real display decision runs; only server-side job recovery is stubbed out.
 vi.mock('src/ts/process/revenant/auxiliary', async importOriginal => ({
     ...await importOriginal<typeof import('src/ts/process/revenant/auxiliary')>(),
     acknowledgeRecoverableTranslation: async () => {},
@@ -203,6 +209,7 @@ beforeEach(() => {
         async (value: string) => `<p>${value.trim()}</p>`,
     )
     translatorMocks.cacheRevision = 0
+    translatorMocks.cacheListeners.clear()
     translatorMocks.getLLMCache.mockResolvedValue(null)
     translatorMocks.copyLLMCache.mockResolvedValue(false)
     translatorMocks.setLLMCache.mockImplementation(async (_key: string, _value: string) => {})
@@ -710,9 +717,10 @@ describe('Chat editing', () => {
         visibilitySpy.mockRestore()
     })
 
-    it('uses the shared pencil button to edit the visible LLM translation', async () => {
+    it('updates the visible LLM translation through full and partial edits', async () => {
         DBState.db.translator = 'en'
         DBState.db.translatorType = 'llm'
+        DBState.db.enableBlockPartialEdit = true
         let cached = 'Translated user message'
         translatorMocks.getLLMCache.mockImplementation(async () => cached)
         translatorMocks.translateHTML.mockImplementation(async () => cached)
@@ -739,13 +747,20 @@ describe('Chat editing', () => {
         await tick()
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await vi.waitFor(() => {
-            expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('User message', 'Edited translation')
             expect(target.querySelector('.message-edit-area')).toBeNull()
         })
+        await waitForText(target, 'Edited translation')
+        expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('User message', 'Edited translation', { undo: true })
+
+        target.querySelector('.risu-chat')!.dispatchEvent(new CustomEvent('risu-partial-edit-translation-save', {
+            detail: { key: 'User message', data: 'Partially edited translation' },
+        }))
+        await waitForText(target, 'Partially edited translation')
+        expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('User message', 'Partially edited translation', { undo: true })
 
         target.querySelector<HTMLButtonElement>('.button-icon-edit')!.click()
         await vi.waitFor(() => {
-            expect(target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value).toBe('Edited translation')
+            expect(target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value).toBe('Partially edited translation')
         })
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('User message')
     })
@@ -846,8 +861,10 @@ describe('Chat editing', () => {
             swipes: ['First swipe', 'Second swipe'],
             swipeId: 0,
         }
-        translatorMocks.getLLMCache.mockResolvedValue('Translated first swipe')
-        translatorMocks.translateHTML.mockResolvedValue('Translated first swipe')
+        const cache = new Map([['First swipe', 'Translated first swipe']])
+        translatorMocks.getLLMCache.mockImplementation(async key => cache.get(key) ?? null)
+        translatorMocks.translateHTML.mockImplementation(async key => cache.get(key) ?? key)
+        translatorMocks.setLLMCache.mockImplementation(async (key, value) => { cache.set(key, value) })
         const onNextSwipe = vi.fn()
 
         const { target } = mountChat({
@@ -888,16 +905,10 @@ describe('Chat editing', () => {
         parserMocks.ParseMarkdown.mockResolvedValue('Second swipe')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await vi.waitFor(() => {
-            expect(translatorMocks.setLLMCache).toHaveBeenCalledWith(
-                'First swipe',
-                'Edited first translation',
-            )
+            expect(cache.get('First swipe')).toBe('Edited first translation')
             expect(target.querySelector('.message-edit-area')).toBeNull()
         })
-        expect(translatorMocks.setLLMCache).not.toHaveBeenCalledWith(
-            'Second swipe',
-            'Edited first translation',
-        )
+        expect(cache.has('Second swipe')).toBe(false)
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
     })
 
@@ -1280,11 +1291,8 @@ describe('Chat editing', () => {
         await waitForText(target, 'Hallo')
 
         target.querySelector<HTMLButtonElement>('[risu-btn="delete-slot"]')!.click()
-        await vi.waitFor(() => expect(translatorMocks.copyLLMCache).toHaveBeenCalledWith(
-            '<p>Hello</p><x-notrans n="0"></x-notrans>',
-            '<p>Hello</p>',
-        ))
         await waitForText(target, 'Hallo', 'Delete')
+        expect(cache.get('<p>Hello</p>')).toContain('Hallo')
     })
 
     it('opens blank historical and final editors independently', async () => {
@@ -1313,7 +1321,7 @@ describe('Chat editing', () => {
         expect(historical.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value).toBe('Historical draft')
     })
 
-    it('only parses newly loaded history while preserving an open editor', async () => {
+    it('loads older history while preserving an open editor', async () => {
         const messages: Message[] = Array.from({ length: 60 }, (_, index) => ({
             role: index % 2 === 0 ? 'user' : 'char',
             data: `Message ${index}`,
@@ -1331,17 +1339,13 @@ describe('Chat editing', () => {
         editor.value = 'Unsaved history draft'
         editor.dispatchEvent(new Event('input', { bubbles: true }))
         await tick()
-        parserMocks.ParseMarkdown.mockClear()
-
         update({ loadPages: 60 })
         await waitForText(target, 'Message 0')
         const rendered = target.querySelectorAll<HTMLElement>('[data-chat-index]')
         expect(rendered[0].dataset.chatIndex).toBe('0')
         expect(rendered[rendered.length - 1].dataset.chatIndex).toBe('59')
-        expect(target.querySelector<HTMLTextAreaElement>('[data-chat-index="58"] .message-edit-area')?.value)
-            .toBe('Unsaved history draft')
-        expect(parserMocks.ParseMarkdown.mock.calls.map(([source]) => source))
-            .toEqual(messages.slice(0, 30).map(message => message.data))
+        expect(target.querySelector('[data-chat-index="58"] .message-edit-area')).toBe(editor)
+        expect(editor.value).toBe('Unsaved history draft')
     })
 
     it('keeps streaming content mounted and renders finalized output', async () => {

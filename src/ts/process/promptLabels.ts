@@ -17,6 +17,15 @@ export function promptTypeLabel(type: PromptItem['type']): string {
     }
 }
 
+export function promptItemName(item: PromptItem): string {
+    return item.name || promptTypeLabel(item.type)
+}
+
+export function promptItemKind(item: PromptItem): string {
+    const type2 = item.type === 'plain' || item.type === 'jailbreak' ? promptType2Label(item.type2) : null
+    return type2 ? `${promptTypeLabel(item.type)} · ${type2}` : promptTypeLabel(item.type)
+}
+
 export function promptType2Label(type2: PromptItemPlain['type2']): string | null {
     switch (type2) {
         case 'main': return language.mainPrompt

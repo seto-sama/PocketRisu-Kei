@@ -135,7 +135,6 @@
         class="flex min-h-24 flex-col gap-1.5 overflow-y-auto"
     >
         {#each filtered as entry, index (entry.id)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
                 id={`kei-clipboard-${entry.id}`}
                 data-index={index}
@@ -159,8 +158,6 @@
                         <span>{entry.text.length.toLocaleString()}</span>
                     </p>
                 </div>
-                <!-- The card is padded px-3 but py-2; pull the actions out to match the top gap. -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="-mr-1" onclick={(event) => event.stopPropagation()}>
                     <IconButtonGroup size="sm" className="shrink-0 opacity-70 group-hover:opacity-100">
                         <IconButton

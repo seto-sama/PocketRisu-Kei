@@ -21,6 +21,7 @@
     import PresetPickerLayout from "../../UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "../../UI/PresetPickerActions.svelte";
     import InlineEditableName from "../../UI/components/InlineEditableName.svelte";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     let presetPickerOpen = $state(false);
     let visiblePresetIndexes = $state<number[]>([]);
@@ -93,7 +94,7 @@
     }
 
     function addTTSPreset() {
-        appendTTSPreset(DBState.db, createTTSPreset(language.ttsPresetNew, settings));
+        selectTTSPreset(appendTTSPreset(DBState.db, createTTSPreset(language.ttsPresetNew, settings)));
     }
 
     function duplicatePreset(index: number) {
@@ -104,7 +105,7 @@
         if (ttsPresets.length <= 1) return notifyError(language.errors.onlyOnePreset);
         const preset = ttsPresets[index];
         if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return;
-        removeTTSPreset(DBState.db, index);
+        withPresetUndo(['ttsPresets'], () => removeTTSPreset(DBState.db, index));
     }
 
     async function loadFishAudioModels(apiKey: string) {
@@ -146,7 +147,7 @@
                 </SettingLayout>
                 <SettingLayout variant="row" title={language.ttsProvider}>
                     {#snippet control()}
-                        <Select className="w-48 text-sm" size="sm" bind:value={settings.provider} onchange={() => { settings.voice = ''; settings.voicevox.speaker = ''; }}>
+                        <Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.provider} onchange={() => { settings.voice = ''; settings.voicevox.speaker = ''; }}>
                             <SelectOption value="fishspeech">Fish Audio</SelectOption>
                             <SelectOption value="elevenlab">ElevenLabs</SelectOption>
                             <SelectOption value="gptsovits">GPT-SoVITS</SelectOption>
@@ -162,18 +163,18 @@
                     </SettingLayout>
                     {#if fishAudioApiKey}
                         <SettingLayout variant="row" title={language.ttsSynthesisModel}>
-                            {#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.fishAudio.engine}><SelectOption value="s2.1-pro">S2.1 Pro</SelectOption><SelectOption value="s2.1-pro-free">S2.1 Pro Free</SelectOption></Select>{/snippet}
+                            {#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.fishAudio.engine}><SelectOption value="s2.1-pro">S2.1 Pro</SelectOption><SelectOption value="s2.1-pro-free">S2.1 Pro Free</SelectOption></Select>{/snippet}
                         </SettingLayout>
                         <SettingLayout variant="row" title={language.ttsVoiceModel}>
                             {#snippet control()}
-                                <Select className="w-48 text-sm" size="sm" bind:value={settings.fishAudio.model._id}>
+                                <Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.fishAudio.model._id}>
                                     {#await loadFishAudioModels(fishAudioApiKey)}<SelectOption value="">{language.loading}</SelectOption>
                                     {:then models}<SelectOption value="">{language.ttsNotSelected}</SelectOption>{#each models as model}<SelectOption value={model._id}>{model.title}</SelectOption>{/each}
                                     {:catch}<SelectOption value="">{language.ttsFishModelsLoadError}</SelectOption>{/await}
                                 </Select>
                             {/snippet}
                         </SettingLayout>
-                        <SettingLayout variant="row" title={language.ttsChunkLength}>{#snippet control()}<NumberInput className="w-48 text-sm" size="sm" bind:value={settings.fishAudio.chunkLength}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsChunkLength}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.fishAudio.chunkLength}/>{/snippet}</SettingLayout>
                         <SettingLayout variant="row" title={language.ttsNormalize}>{#snippet control()}<Switch bind:checked={settings.fishAudio.normalize}/>{/snippet}</SettingLayout>
                     {/if}
                 {:else if settings.provider === 'elevenlab'}
@@ -182,41 +183,41 @@
                     </SettingLayout>
                     {#if elevenLabsApiKey}
                         <SettingLayout variant="row" title={language.Speech}>
-                            {#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.voice}>{#await getElevenTTSVoices(elevenLabsApiKey)}<SelectOption value="">{language.loading}</SelectOption>{:then voices}<SelectOption value="">{language.ttsVoiceUnset}</SelectOption>{#each voices as voice}<SelectOption value={voice.voice_id}>{voice.name}</SelectOption>{/each}{:catch}<SelectOption value="">{language.ttsElevenLabsVoicesLoadError}</SelectOption>{/await}</Select>{/snippet}
+                            {#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voice}>{#await getElevenTTSVoices(elevenLabsApiKey)}<SelectOption value="">{language.loading}</SelectOption>{:then voices}<SelectOption value="">{language.ttsVoiceUnset}</SelectOption>{#each voices as voice}<SelectOption value={voice.voice_id}>{voice.name}</SelectOption>{/each}{:catch}<SelectOption value="">{language.ttsElevenLabsVoicesLoadError}</SelectOption>{/await}</Select>{/snippet}
                         </SettingLayout>
                     {/if}
                 {:else if settings.provider === 'VOICEVOX'}
                     <SettingLayout variant="row" title={language.ttsVoicevoxUrl} description={language.help.ttsVoicevoxUrl}>
-                        {#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" bind:value={settings.voicevoxUrl}/>{/snippet}
+                        {#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevoxUrl}/>{/snippet}
                     </SettingLayout>
                     {#if settings.voicevoxUrl.trim()}
                         <SettingLayout variant="row" title={language.ttsSpeaker}>
-                            {#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.voicevox.speaker}>{#await getVOICEVOXVoices(settings.voicevoxUrl) then voices}{#each voices as voice}<SelectOption value={voice.list}>{voice.name}</SelectOption>{/each}{:catch}<SelectOption value="">{language.ttsVoicevoxLoadError}</SelectOption>{/await}</Select>{/snippet}
+                            {#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevox.speaker}>{#await getVOICEVOXVoices(settings.voicevoxUrl) then voices}{#each voices as voice}<SelectOption value={voice.list}>{voice.name}</SelectOption>{/each}{:catch}<SelectOption value="">{language.ttsVoicevoxLoadError}</SelectOption>{/await}</Select>{/snippet}
                         </SettingLayout>
                         <SettingLayout variant="row" title={language.ttsStyle}>
-                            {#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.voice}><SelectOption value="">{language.ttsNotSelected}</SelectOption>{#each voicevoxStyles as style}<SelectOption value={style.id}>{style.name}</SelectOption>{/each}</Select>{/snippet}
+                            {#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voice}><SelectOption value="">{language.ttsNotSelected}</SelectOption>{#each voicevoxStyles as style}<SelectOption value={style.id}>{style.name}</SelectOption>{/each}</Select>{/snippet}
                         </SettingLayout>
-                        <SettingLayout variant="row" title={language.ttsSpeedScale}>{#snippet control()}<NumberInput className="w-48 text-sm" size="sm" bind:value={settings.voicevox.speedScale}/>{/snippet}</SettingLayout>
-                        <SettingLayout variant="row" title={language.ttsPitchScale}>{#snippet control()}<NumberInput className="w-48 text-sm" size="sm" bind:value={settings.voicevox.pitchScale}/>{/snippet}</SettingLayout>
-                        <SettingLayout variant="row" title={language.ttsVolumeScale}>{#snippet control()}<NumberInput className="w-48 text-sm" size="sm" bind:value={settings.voicevox.volumeScale}/>{/snippet}</SettingLayout>
-                        <SettingLayout variant="row" title={language.ttsIntonationScale}>{#snippet control()}<NumberInput className="w-48 text-sm" size="sm" bind:value={settings.voicevox.intonationScale}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsSpeedScale}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevox.speedScale}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsPitchScale}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevox.pitchScale}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsVolumeScale}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevox.volumeScale}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsIntonationScale}>{#snippet control()}<NumberInput className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voicevox.intonationScale}/>{/snippet}</SettingLayout>
                     {/if}
                 {:else if settings.provider === 'gptsovits'}
-                    <SettingLayout variant="row" title={language.ttsGptSoVitsServerUrl} description={language.ttsGptSoVitsServerUrlDescription}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.url}/>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsGptSoVitsServerUrl} description={language.help.ttsGptSoVitsServerUrlDescription}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.url}/>{/snippet}</SettingLayout>
                     <SettingLayout variant="row" title={language.ttsUseReferenceAudio}>{#snippet control()}<Switch bind:checked={settings.gptSoVits.useReferenceAudio}/>{/snippet}</SettingLayout>
                     {#if settings.gptSoVits.useReferenceAudio}
-                        <SettingLayout variant="row" title={language.ttsReferenceAudioPath} description={language.ttsGptSoVitsReferenceAudioPathDescription}>{#snippet control()}<Input commitMode="blur" className="w-48 text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.referenceAudioPath}/>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsReferenceAudioPath} description={language.help.ttsGptSoVitsReferenceAudioPathDescription}>{#snippet control()}<Input commitMode="blur" className="w-(--risu-control-width) text-sm" size="sm" autocomplete="off" bind:value={settings.gptSoVits.referenceAudioPath}/>{/snippet}</SettingLayout>
                         <SettingLayout variant="row" title={language.ttsReferenceAudioScript} stacked><Textarea height="20" bind:value={settings.gptSoVits.referenceAudioScript}/></SettingLayout>
-                        <SettingLayout variant="row" title={language.ttsReferenceAudioLanguage}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.gptSoVits.referenceAudioLanguage}>{#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
+                        <SettingLayout variant="row" title={language.ttsReferenceAudioLanguage}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.gptSoVits.referenceAudioLanguage}>{#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
                     {/if}
-                    <SettingLayout variant="row" title={language.ttsTextLanguage}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.gptSoVits.textLanguage}>{#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
-                    <SettingLayout variant="row" title={language.ttsTextSplitMethod}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.gptSoVits.textSplitMethod}>{#each gptSoVitsTextSplitOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
-                    <SettingLayout variant="row" title={language.ttsTemperature}>{#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.gptSoVits.temperature}/></div>{/snippet}</SettingLayout>
-                    <SettingLayout variant="row" title={language.ttsSpeed}>{#snippet control()}<div class="w-48"><Slider min={0.6} max={1.65} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.gptSoVits.speed}/></div>{/snippet}</SettingLayout>
-                    <SettingLayout variant="row" title={language.ttsTopK}>{#snippet control()}<div class="w-48"><Slider min={1} max={100} step={1} inputWidth="w-16" bind:value={settings.gptSoVits.topK}/></div>{/snippet}</SettingLayout>
-                    <SettingLayout variant="row" title={language.ttsTopP}>{#snippet control()}<div class="w-48"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.gptSoVits.topP}/></div>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsTextLanguage}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.gptSoVits.textLanguage}>{#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsTextSplitMethod}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.gptSoVits.textSplitMethod}>{#each gptSoVitsTextSplitOptions as [value, label]}<SelectOption {value}>{label}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsTemperature}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.gptSoVits.temperature}/></div>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsSpeed}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0.6} max={1.65} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.gptSoVits.speed}/></div>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsTopK}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={1} max={100} step={1} inputWidth="w-16" bind:value={settings.gptSoVits.topK}/></div>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.ttsTopP}>{#snippet control()}<div class="w-(--risu-control-width)"><Slider min={0} max={1} step={0.05} fixed={2} inputWidth="w-16" bind:value={settings.gptSoVits.topP}/></div>{/snippet}</SettingLayout>
                 {:else if settings.provider === 'webspeech'}
-                    <SettingLayout variant="row" title={language.Speech}>{#snippet control()}<Select className="w-48 text-sm" size="sm" bind:value={settings.voice}><SelectOption value="">{language.ttsVoiceAuto}</SelectOption>{#each getWebSpeechTTSVoices() as voice}<SelectOption value={voice}>{voice}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
+                    <SettingLayout variant="row" title={language.Speech}>{#snippet control()}<Select className="w-(--risu-control-width) text-sm" size="sm" bind:value={settings.voice}><SelectOption value="">{language.ttsVoiceAuto}</SelectOption>{#each getWebSpeechTTSVoices() as voice}<SelectOption value={voice}>{voice}</SelectOption>{/each}</Select>{/snippet}</SettingLayout>
                 {/if}
             </div>
         </SettingLayout>

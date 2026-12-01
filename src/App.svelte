@@ -16,14 +16,14 @@
     import Settings from './lib/Setting/Settings.svelte';
     import { showRealmInfoStore, importCharacterProcess, importModule } from './ts/characterCards';
     import { setDatabase } from './ts/storage/database.svelte';
-    import { importPreset } from './ts/preset/presetFiles';
-    import { notifySuccess } from './ts/alert.svelte';
+    import { importPresets } from './ts/preset/transfer';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
     import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
     import Botpreset from './lib/Setting/botpreset.svelte';
     import QuickModelPresetPicker from './lib/UI/QuickModelPresetPicker.svelte';
     import RequestPreviewModal from './lib/Others/RequestPreviewModal.svelte';
+    import ActiveLorebookModal from './lib/Others/ActiveLorebookModal.svelte';
     import ModelProfileBrowser from './lib/Setting/modelProfileBrowser.svelte';
     import Themepreset from './lib/Setting/themepreset.svelte';
     import ListedPersona from './lib/Setting/listedPersona.svelte';
@@ -118,8 +118,6 @@
     })
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <main class="flex bg-lightbg w-full h-full max-w-100vw text-maintext" ondragover={(e) => {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'link'
@@ -134,8 +132,7 @@
 
         if (name.endsWith('.risup')) {
             const data = new Uint8Array(await file.arrayBuffer())
-            await importPreset({ name: file.name, data })
-            notifySuccess(language.successImport)
+            await importPresets('prompt', [{ name: file.name, data }])
         } else if (name.endsWith('.risum')) {
             await importModule({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })
         } else {
@@ -256,6 +253,9 @@
     {#if overlayState.requestPreviewOpen}
         <RequestPreviewModal bind:open={overlayState.requestPreviewOpen} />
     {/if}
+    {#if overlayState.activeLorebookOpen}
+        <ActiveLorebookModal bind:open={overlayState.activeLorebookOpen} />
+    {/if}
     {#if overlayState.modelProfileBrowserOpen}
         <ModelProfileBrowser bind:open={overlayState.modelProfileBrowserOpen} />
     {/if}
@@ -286,8 +286,10 @@
             <ServerDrive pick={serverDriveFileRequest.current} />
         {/key}
     {/if}
-    <!-- Keep the modal mounted while a chat is selected so work/results survive closing it. -->
-    {#if selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]}
+    {#if
+        // Keep the modal mounted after closing so its work and results survive.
+        selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
+    }
         {#key `${selIdState.selId}:${getChatPage(DBState.db.characters[selIdState.selId])}:${DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].id ?? ''}`}
             <HypaV3Modal />
         {/key}

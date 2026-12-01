@@ -17,6 +17,7 @@ export const isNodeServer: boolean = !!(globalThis as typeof globalThis & { __NO
 // Fixed per page load: toggling the guard reloads every connected client.
 export const isPrivacyGuardActive: boolean = !!(globalThis as typeof globalThis & { __PRIVACY_GUARD__?: boolean }).__PRIVACY_GUARD__
 export const isMobile: boolean = /Android|iPhone|iPad|iPod|webOS/i.test(browserNavigator.userAgent);
+export const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(browserNavigator.userAgent);
 
 function normalizeOSVersion(version?: string | null): string | null {
     if (!version) {

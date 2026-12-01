@@ -24,7 +24,7 @@
 </script>
 
 <script lang="ts">
-    import type { ComponentProps, Snippet } from 'svelte';
+    import type { Component, ComponentProps, Snippet } from 'svelte';
     import type { HTMLButtonAttributes } from 'svelte/elements';
     import { cn } from 'src/lib/utils';
     import Tooltip from './Tooltip.svelte';
@@ -37,7 +37,9 @@
         expanded?: boolean;
         tooltipSide?: ComponentProps<typeof Tooltip>['side'];
         className?: string;
-        children: Snippet;
+        icon?: Component;
+        iconProps?: Record<string, unknown>;
+        children?: Snippet;
     };
 
     let {
@@ -53,6 +55,8 @@
         title,
         'aria-label': ariaLabel,
         style,
+        icon: Icon,
+        iconProps = {},
         children,
         ...rest
     }: Props = $props();
@@ -84,7 +88,8 @@
         aria-label={ariaLabel ?? title}
         {...rest}
     >
-        {@render children()}
+        {#if Icon}<Icon aria-hidden="true" {...iconProps} />{/if}
+        {@render children?.()}
     </button>
 {/snippet}
 

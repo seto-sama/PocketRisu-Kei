@@ -193,14 +193,14 @@
                     <IconButton disabled={page === 0} onclick={() => {
                         page -= 1
                         getHub()
-                    }} aria-label="Previous page" className="text-maintext">
+                    }} aria-label={language.realmPreviousPage} className="text-maintext">
                         <ChevronLeftIcon />
                     </IconButton>
                     <span class="min-w-6 text-center text-xs tabular-nums text-maintext">{page + 1}</span>
                     <IconButton onclick={() => {
                         page += 1
                         getHub()
-                    }} aria-label="Next page" className="text-maintext">
+                    }} aria-label={language.realmNextPage} className="text-maintext">
                         <ChevronRightIcon />
                     </IconButton>
                 </IconButtonGroup>

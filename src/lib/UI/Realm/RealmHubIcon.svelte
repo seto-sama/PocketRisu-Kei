@@ -49,27 +49,27 @@
                     <div class="grow"></div>
                     <div class="flex flex-wrap w-full flex-row-reverse gap-1">
                         {#if chara.hasEmotion}
-                            <Tooltip>
+                            <Tooltip size="compact">
                                 {#snippet trigger(props)}
                                     <span {...props} class="inline-flex text-subtext"><SmileIcon /></span>
                                 {/snippet}
-                                This character includes emotion images
+                                {language.realmHasEmotion}
                             </Tooltip>
                         {/if}
                         {#if chara.hasAsset}
-                            <Tooltip>
+                            <Tooltip size="compact">
                                 {#snippet trigger(props)}
                                     <span {...props} class="inline-flex text-subtext"><ImageIcon /></span>
                                 {/snippet}
-                                This character includes additional assets
+                                {language.realmHasAsset}
                             </Tooltip>
                         {/if}
                         {#if chara.hasLore}
-                            <Tooltip>
+                            <Tooltip size="compact">
                                 {#snippet trigger(props)}
                                     <span {...props} class="inline-flex text-subtext"><BookIcon /></span>
                                 {/snippet}
-                                This character includes lorebook
+                                {language.realmHasLore}
                             </Tooltip>
                         {/if}
                     </div>

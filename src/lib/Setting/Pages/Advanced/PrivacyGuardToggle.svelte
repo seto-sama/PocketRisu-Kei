@@ -37,7 +37,7 @@
     }
 </script>
 
-<SettingRow title={language.privacyGuardMode} description={language.privacyGuard.description}>
+<SettingRow title={language.privacyGuardMode} description={language.help.privacyGuardMode}>
     {#snippet control()}
         <Switch bind:checked disabled={busy} onCheckedChange={onToggle} ariaLabel={language.privacyGuardMode} />
     {/snippet}

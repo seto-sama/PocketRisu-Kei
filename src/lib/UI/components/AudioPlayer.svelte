@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { language } from "src/lang";
     import { onMount } from 'svelte';
     import { PauseIcon, PlayIcon, Volume2Icon, VolumeXIcon } from '@lucide/svelte';
 
@@ -97,9 +98,9 @@
     <div class="flex min-w-0 items-center gap-2">
         <button
             type="button"
-            class="flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-primary p-0 text-themewhite shadow-none transition-colors risu-interactive-primary"
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            title={isPlaying ? 'Pause' : 'Play'}
+            class="flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-primary p-0 text-on-primary shadow-none transition-colors risu-interactive-primary"
+            aria-label={isPlaying ? language.audioPause : language.audioPlay}
+            title={isPlaying ? language.audioPause : language.audioPlay}
             onclick={togglePlayback}
         >
             {#if isPlaying}
@@ -129,8 +130,8 @@
         <button
             type="button"
             class="flex size-5 shrink-0 items-center justify-center border-0 bg-transparent p-0 text-maintext shadow-none"
-            aria-label={volume > 0 ? 'Mute' : 'Unmute'}
-            title={volume > 0 ? 'Mute' : 'Unmute'}
+            aria-label={volume > 0 ? language.audioMute : language.audioUnmute}
+            title={volume > 0 ? language.audioMute : language.audioUnmute}
             onclick={toggleMute}
         >
             {#if volume > 0}
@@ -175,7 +176,7 @@
         border: 0;
         border-radius: 9999px;
         background: var(--risu-theme-maintext);
-        transition: transform 150ms ease;
+        transition: transform var(--risu-duration-fast) ease;
     }
 
     .audio-player-range::-moz-range-thumb {
@@ -184,7 +185,7 @@
         border: 0;
         border-radius: 9999px;
         background: var(--risu-theme-maintext);
-        transition: transform 150ms ease;
+        transition: transform var(--risu-duration-fast) ease;
     }
 
     .audio-player-range:focus-visible {

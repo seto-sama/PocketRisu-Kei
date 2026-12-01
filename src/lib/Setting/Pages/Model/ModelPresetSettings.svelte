@@ -2,20 +2,24 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { ArrowLeftIcon, CopyIcon, PlusIcon, RefreshCwIcon, TrashIcon, TriangleAlertIcon } from "@lucide/svelte";
     import SettingPage from "../../../UI/components/SettingPage.svelte";
-    import Accordion from "../../../UI/components/Accordion.svelte";
     import Alert from "../../../UI/components/Alert.svelte";
     import SettingTabs from "../../../UI/components/SettingTabs.svelte";
     import Button from "../../../UI/components/Button.svelte";
     import ActionBar from "../../../UI/components/ActionBar.svelte";
     import IconButton from "../../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../../UI/components/IconButtonGroup.svelte";
+    import Tooltip from "../../../UI/components/Tooltip.svelte";
     import SortableList from "../../../UI/components/SortableList.svelte";
     import SchemaFormRenderer from "../../../UI/components/SchemaFormRenderer.svelte";
+    import SchemaFieldRenderer from "../../../UI/components/SchemaFieldRenderer.svelte";
     import Textarea from "../../../UI/components/Textarea.svelte";
-    import SettingRenderer from "../../SettingRenderer.svelte";
     import SettingLayout from "../../Wrappers/SettingLayout.svelte";
-    import type { SettingItem } from "src/ts/setting/types";
-    import type { RegistryFieldSchema, RegistryUiField, RegistryUiGroup } from "src/ts/preset/types";
+    import SettingRow from "../../Wrappers/SettingRow.svelte";
+    import Switch from "../../../UI/components/Switch.svelte";
+    import NumberInput from "../../../UI/components/NumberInput.svelte";
+    import Select from "../../../UI/components/Select.svelte";
+    import SelectOption from "../../../UI/components/SelectOption.svelte";
+    import type { RegistryFieldSchema, RegistryTokenizer, RegistryUiField } from "src/ts/preset/types";
     import { tokenizerList } from "src/ts/tokenizer";
     import ModelPresetBasicInfo from "./ModelPresetBasicInfo.svelte";
     import ApiKeyPoolManager from "./ApiKeyPoolManager.svelte";
@@ -40,18 +44,17 @@
     } from "src/ts/preset/pluginModels";
     import { v3ProviderModels } from "src/ts/plugins/apiV3/providerModels.svelte";
     import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
+    import { GEMINI_CACHE_DEFAULTS } from "src/ts/preset/cache/geminiContextCache";
     import { clonePresetWithNewId, duplicatePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
     import { onMount } from "svelte";
 
     let editingId = $state<string | null>(null);
     let submenu = $state(0);
 
-    // "Test" tab state: a one-shot request through the current preset to verify
-    // its credentials/endpoint respond. Reset whenever the edited preset changes.
     let testMessage = $state(language.modelPresetTestDefault);
     let testing = $state(false);
     let testResult = $state<ModelPresetTestResult | null>(null);
-    // Top-level page tabs are shared so settings search can open Options.
     let suppressPresetClick = $state(false);
     let refreshingAllPresets = $state(false);
 
@@ -74,237 +77,50 @@
     });
     const editingAdapterKind = $derived(editingCompiled?.adapterKind);
 
-    // If the preset being edited disappears (deleted elsewhere), fall back to list.
     $effect(() => {
         if (editingId && !editingPreset) {
             editingId = null;
         }
     });
 
-    // Visibility of the advanced "model abilities" toggles. Image input only when
-    // the adapter implements vision wire and the snapshot does not already declare
-    // 'vision' (declared profiles auto-send, so the toggle would be redundant).
-    // System-prompt folding only for openai-compatible (literal role passthrough);
-    // anthropic/gemini extract system natively, so folding would strip their system
-    // instruction. Sequence shaping (alternate role / user-first) is adapter-agnostic
-    // and shows for every preset. Tool use mirrors the prior gate (moved here from
-    // the basic-settings tab).
-    const showImageInputToggle = $derived(
-        !!editingPreset
-        && editingCompiled?.availability.vision === true
-        && !(editingPreset.profileSnapshot.capabilities ?? []).includes('vision')
-    );
+    const declaresVision = $derived((editingPreset?.profileSnapshot.capabilities ?? []).includes('vision'));
+    const showImageInputToggle = $derived(editingCompiled?.availability.vision === true && !declaresVision);
     const showVisionQuality = $derived(
-        !!editingPreset
-        && (
-            (editingPreset.profileSnapshot.capabilities ?? []).includes('vision')
-            || editingPreset.imageInput === true
-        )
+        (declaresVision || editingPreset?.imageInput === true)
         && editingCompiled?.features.vision === true
     );
-    const showFoldToggles = $derived(
-        !!editingPreset && editingCompiled?.behavior.canFoldSystemPrompt === true
-    );
-    const showSequenceToggles = $derived(!!editingPreset);
-    const showToolUseToggle = $derived(
-        !!editingPreset
-        && editingCompiled?.availability.tools === true
-    );
-    // Gemini context caching section. Gated like the tool-use toggle: the profile
-    // must declare the 'cache' capability AND the adapter must be the one that
-    // implements the cache wire (google-gemini). v1 main-chat scope; see
-    // gemini-cache-keeper-internalization.md §4-3.
-    const showCacheSection = $derived(
-        !!editingPreset
-        && editingCompiled?.availability.cache === true
-    );
+    const visionQualityOptions = $derived([
+        'auto', 'low', ...(editingAdapterKind === 'google-gemini' ? ['medium'] : []), 'high',
+    ]);
+    const showFoldToggles = $derived(editingCompiled?.behavior.canFoldSystemPrompt === true);
+    const showToolUseToggle = $derived(editingCompiled?.availability.tools === true);
+    const showCacheSection = $derived(editingCompiled?.availability.cache === true);
     const showAnthropicRequestControls = $derived(
-        !!editingPreset
-        && editingAdapterKind === 'anthropic-messages'
-        && editingPreset.profileSnapshot.providerBaseId === 'anthropic'
+        editingAdapterKind === 'anthropic-messages'
+        && editingPreset?.profileSnapshot.providerBaseId === 'anthropic'
     );
 
-    const anthropicRequestSchema = $derived.by((): RegistryFieldSchema[] =>
-        showAnthropicRequestControls ? [
-            {
-                key: 'claude1HourCaching',
-                type: 'boolean',
-                label: language.claude1HourCaching,
-                description: language.help.claude1HourCaching,
-                default: false,
-            },
-            {
-                key: 'claudeBatching',
-                type: 'boolean',
-                label: language.claudeBatching,
-                description: language.help.claudeBatching,
-                default: false,
-            },
-        ] : []
-    );
-    const anthropicRequestUiFields = $derived.by((): RegistryUiField[] =>
-        showAnthropicRequestControls ? [
-            { key: 'claude1HourCaching', widget: 'toggle', visibility: 'advanced', group: 'control', order: 1.1 },
-            { key: 'claudeBatching', widget: 'toggle', visibility: 'advanced', group: 'control', order: 1.2 },
-        ] : []
-    );
-
-    const parameterMaxContext = $derived.by(() => {
+    const maxContextLimit = $derived.by(() => {
         const catalogLimit = editingPreset?.profileSnapshot.limits?.contextWindowTokens;
         return catalogLimit && catalogLimit > 0 ? catalogLimit : 256000;
     });
-    const parameterDefaultMaxContext = $derived(
-        Math.min(DBState.db.modelPresetDefaultMaxContext ?? 65000, parameterMaxContext)
+    const defaultMaxContext = $derived(
+        Math.min(DBState.db.modelPresetDefaultMaxContext ?? 65000, maxContextLimit)
     );
-    const parameterPresetSchema = $derived.by((): RegistryFieldSchema[] =>
-        editingPreset ? [
-            {
-                key: 'maxContext',
-                type: 'integer',
-                label: 'Max Context Size',
-                labelKey: 'maxContextSize',
-                helpKey: 'maxContextSize',
-                default: parameterDefaultMaxContext,
-                min: 1,
-                max: parameterMaxContext,
-                step: 1,
-            },
-        ] : []
-    );
-    const parameterPresetUiFields = $derived.by((): RegistryUiField[] =>
-        parameterPresetSchema.length > 0 ? [
-            {
-                key: 'maxContext',
-                widget: 'slider',
-                visibility: 'basic',
-                layout: 'row',
-                disableable: true,
-                group: 'generation',
-                order: 0,
-                placeholder: String(parameterDefaultMaxContext),
-            },
-        ] : []
-    );
-
-    // Editor-owned model controls join the registry's "capabilities" group so
-    // the former "Model abilities" section and provider-declared features are
-    // rendered as one ordered feature section. Values still bind to the preset
-    // object, not userValues, preserving the existing persisted shape.
-    const abilityControls = $derived.by((): {
-        schema: RegistryFieldSchema[];
-        uiFields: RegistryUiField[];
-        groups: RegistryUiGroup[];
-    } => {
-        if (!editingPreset) return { schema: [], uiFields: [], groups: [] };
-
-        const schema: RegistryFieldSchema[] = [];
-        const uiFields: RegistryUiField[] = [];
-        const addToggle = (
-            key: string,
-            label: string,
-            labelKey: string,
-            helpKey: string,
-            order: number,
-        ) => {
-            schema.push({ key, type: 'boolean', label, labelKey, helpKey, default: false });
-            uiFields.push({
-                key,
-                widget: 'toggle',
-                visibility: 'advanced',
-                group: 'capabilities',
-                order,
-            });
-        };
-
-        if (showFoldToggles) {
-            addToggle('foldSystemPrompt', 'System Role Replacement', 'systemRoleReplacement', 'modelPresetFoldSystemHelp', 1);
-            if (editingPreset.foldSystemPrompt) {
-                addToggle('keepFirstSystemPrompt', 'Keep First System Prompt', 'modelPresetKeepFirstSystem', 'modelPresetKeepFirstSystemHelp', 2);
-            }
-        }
-        if (showSequenceToggles) {
-            addToggle('alternateRole', 'Force Alternating Roles', 'modelPresetAlternateRole', 'modelPresetAlternateRoleHelp', 3);
-            addToggle('startWithUserInput', 'Start With User Input', 'modelPresetStartWithUser', 'modelPresetStartWithUserHelp', 4);
-        }
-        if (showImageInputToggle) {
-            addToggle('imageInput', 'Image Input', 'modelPresetImageInput', 'modelPresetImageInputHelp', 5);
-        }
-        if (showVisionQuality) {
-            schema.push({
-                key: 'gptVisionQuality',
-                type: 'string',
-                label: 'Vision Quality',
-                labelKey: 'gptVisionQuality',
-                helpKey: 'gptVisionQuality',
-                default: 'auto',
-                enum: [
-                    { value: 'auto', label: 'Auto' },
-                    { value: 'low', label: 'Low' },
-                    ...(editingAdapterKind === 'google-gemini'
-                        ? [{ value: 'medium', label: 'Medium' }]
-                        : []),
-                    { value: 'high', label: 'High' },
-                ],
-            });
-            uiFields.push({
-                key: 'gptVisionQuality',
-                widget: 'select',
-                visibility: 'advanced',
-                layout: 'row',
-                group: 'capabilities',
-                order: 5.1,
-            });
-        }
-        if (showToolUseToggle) {
-            addToggle('toolUse', 'Tool Use', 'modelPresetToolUse', 'modelPresetToolUseHelp', 14.1);
-        }
-
-        return {
-            schema,
-            uiFields,
-            groups: schema.length > 0 ? [{
-                id: 'capabilities',
-                label: 'Features',
-                labelKey: 'modelPresetFeaturesGroup',
-                order: 3,
-            }] : [],
-        };
+    // Rendered by the registry field renderer so it shares the max output slider row.
+    const maxContextField = $derived<RegistryFieldSchema>({
+        key: 'maxContext', type: 'integer', label: 'Max Context Size', labelKey: 'maxContextSize', helpKey: 'maxContextSize',
+        default: defaultMaxContext, min: 1, max: maxContextLimit, step: 1,
+    });
+    const maxContextUiField = $derived<RegistryUiField>({
+        key: 'maxContext', widget: 'slider', visibility: 'basic', layout: 'row', disableable: true,
+        placeholder: String(defaultMaxContext),
     });
 
-    const advancedExtraGroups = $derived.by((): RegistryUiGroup[] => [
-        ...abilityControls.groups,
-        {
-            id: 'flags',
-            label: 'Custom Flags',
-            labelKey: 'modelPresetCustomFlagsGroup',
-            order: 4,
-        },
-        ...(showAnthropicRequestControls ? [{
-            id: 'control',
-            label: 'Controls',
-            labelKey: 'modelPresetControlsGroup',
-            order: 2.5,
-        }] : []),
-    ]);
+    type PresetToggleKey =
+        | 'foldSystemPrompt' | 'keepFirstSystemPrompt' | 'alternateRole' | 'startWithUserInput'
+        | 'imageInput' | 'toolUse' | 'claude1HourCaching' | 'claudeBatching';
 
-    const cacheItems = $derived.by((): SettingItem[] => editingPreset ? [
-        { id: 'modelPreset.cache.enabled', type: 'check', labelKey: 'modelPresetCacheEnable', helpKey: 'modelPresetCacheEnableHelp', bindPath: 'promptCaching.enabled', options: { defaultValue: false } },
-        { id: 'modelPreset.cache.ttl', type: 'number', labelKey: 'modelPresetCacheTtl', helpKey: 'modelPresetCacheTtlHelp', condition: () => !!editingPreset.promptCaching?.enabled, bindPath: 'promptCaching.ttlSec', options: { min: 1, placeholder: '600', defaultValue: 600 } },
-        { id: 'modelPreset.cache.extend', type: 'check', labelKey: 'modelPresetCacheExtend', helpKey: 'modelPresetCacheExtendHelp', condition: () => !!editingPreset.promptCaching?.enabled, bindPath: 'promptCaching.extendTtlOnHit', options: { defaultValue: true } },
-        { id: 'modelPreset.cache.minTokens', type: 'number', labelKey: 'modelPresetCacheMinTokens', helpKey: 'modelPresetCacheMinTokensHelp', condition: () => !!editingPreset.promptCaching?.enabled, bindPath: 'promptCaching.minPromptTokens', options: { min: 1, placeholder: '4096', defaultValue: 4096 } },
-        { id: 'modelPreset.cache.growthTokens', type: 'number', labelKey: 'modelPresetCacheGrowth', helpKey: 'modelPresetCacheGrowthHelp', condition: () => !!editingPreset.promptCaching?.enabled, bindPath: 'promptCaching.growthTokens', options: { min: 1, placeholder: '4096', defaultValue: 4096 } },
-    ] : []);
-
-    const advancedPresetItems = $derived.by((): SettingItem[] => editingPreset ? [
-        {
-            id: 'modelPreset.tokenizer', type: 'select', labelKey: 'tokenizerOverride', helpKey: 'tokenizerOverrideHelp',
-            bindPath: 'tokenizerOverride',
-            options: { defaultValue: '', selectOptions: [{ value: '', label: `${language.tokenizerAuto}${editingPreset.profileSnapshot.recommendedTokenizer ? ` (${editingPreset.profileSnapshot.recommendedTokenizer})` : ''}` }, ...tokenizerList.map(([value, label]) => ({ value, label }))] },
-        },
-        { id: 'modelPreset.additionalParams', type: 'textarea', labelKey: 'additionalParams', helpKey: 'additionalParamsHelp', bindPath: 'additionalParamsText', options: { defaultValue: '', placeholder: 'reasoning=json::{"effort":"max"}\nheader::X-Trace-Id=abc' } },
-    ] : []);
-
-    // Open a freshly-created preset directly in its editor.
     $effect(() => {
         if (overlayState.modelPresetEditId) {
             editingId = overlayState.modelPresetEditId;
@@ -321,8 +137,9 @@
             copy.updatedAt = Date.now();
             return copy;
         });
-        if (!result.changed) return;
+        if (!result.item) return;
         DBState.db.modelPresets = result.items;
+        editingId = result.item.id;
         notifySuccess(language.presetDuplicated);
     }
 
@@ -333,8 +150,10 @@
         if (!ok) return;
         const result = removePresetItem(DBState.db.modelPresets, -1, id, 0);
         if (!result.changed) return;
-        DBState.db.modelPresets = result.items;
-        notifySuccess(language.presetDeleted);
+        withPresetUndo(['modelPresets'], () => {
+            DBState.db.modelPresets = result.items;
+            editingId = null;
+        });
     }
 
     function endPresetDrag() {
@@ -354,8 +173,7 @@
 
         refreshingAllPresets = true;
         try {
-            // Force a download even when the catalog content/version markers
-            // appear current. UI-only profile revisions may keep those markers.
+            // UI-only profile revisions may keep the catalog version markers.
             const syncResult = await syncRemoteRegistry(true);
             const officialRegistry = getOfficialRegistry();
             const officialRegistryId = getOfficialRegistryId();
@@ -391,8 +209,7 @@
                         transient: true,
                     };
                 } else {
-                    // Backfill old self-contained presets that predate
-                    // sourceProfile by their stable snapshot profile id.
+                    // Presets created before sourceProfile only have the snapshot profile ID.
                     const profileId = preset.profileSnapshot.profileId;
                     if (officialRegistry.registries[officialRegistryId]?.profiles?.[profileId]) {
                         target = {
@@ -466,7 +283,6 @@
         }
     }
 
-    // Clear any prior test result when the edited preset changes.
     $effect(() => {
         editingId;
         testResult = null;
@@ -510,45 +326,145 @@
                     onDelete={remove}
                 />
             {:else if submenu === 1}
+                {#snippet maxContextRow()}
+                    <SchemaFieldRenderer schemaField={maxContextField} uiField={maxContextUiField} userValues={editingPreset as unknown as Record<string, unknown>} />
+                {/snippet}
                 <SchemaFormRenderer
                     schema={editingPreset.profileSnapshot.schema}
                     uiSchema={editingPreset.profileSnapshot.uiSchema}
                     userValues={editingPreset.userValues}
                     visibility="basic"
                     preset={editingPreset}
-                    extraSchema={parameterPresetSchema}
-                    extraUiFields={parameterPresetUiFields}
-                    extraValues={editingPreset}
+                    leading={{ groupId: 'generation', content: maxContextRow }}
                 />
             {:else if submenu === 2}
+                {#snippet presetSwitch(key: PresetToggleKey, title: string, description: string)}
+                    <SettingRow {title} {description}>
+                        {#snippet control()}
+                            <Switch checked={!!editingPreset[key]} ariaLabel={title} onCheckedChange={(value) => { editingPreset[key] = value }} />
+                        {/snippet}
+                    </SettingRow>
+                {/snippet}
+                {#snippet numberRow(title: string, description: string, placeholder: number, value: number | undefined, set: (value: number | undefined) => void)}
+                    <SettingRow {title} {description}>
+                        {#snippet control()}
+                            <NumberInput bind:value={() => value, set} min={1} allowEmpty placeholder={String(placeholder)} size="sm" className="w-24" />
+                        {/snippet}
+                    </SettingRow>
+                {/snippet}
+
+                <SettingLayout variant="section" title={language.modelPresetFeaturesGroup} first>
+                    <div class="[&>*:first-child]:border-t-0">
+                        {#if showFoldToggles}
+                            {@render presetSwitch('foldSystemPrompt', language.systemRoleReplacement, language.help.modelPresetFoldSystemHelp)}
+                            {#if editingPreset.foldSystemPrompt}
+                                {@render presetSwitch('keepFirstSystemPrompt', language.modelPresetKeepFirstSystem, language.help.modelPresetKeepFirstSystemHelp)}
+                            {/if}
+                        {/if}
+                        {@render presetSwitch('alternateRole', language.modelPresetAlternateRole, language.help.modelPresetAlternateRoleHelp)}
+                        {@render presetSwitch('startWithUserInput', language.modelPresetStartWithUser, language.help.modelPresetStartWithUserHelp)}
+                        {#if showImageInputToggle}
+                            {@render presetSwitch('imageInput', language.modelPresetImageInput, language.help.modelPresetImageInputHelp)}
+                        {/if}
+                        {#if showVisionQuality}
+                            <SettingRow title={language.gptVisionQuality} description={language.help.gptVisionQuality}>
+                                {#snippet control()}
+                                    <Select className="w-(--risu-control-width)" size="sm" bind:value={() => editingPreset.gptVisionQuality ?? 'auto', (value) => { editingPreset.gptVisionQuality = value as typeof editingPreset.gptVisionQuality }}>
+                                        {#each visionQualityOptions as option}
+                                            <SelectOption value={option}>{option[0].toUpperCase() + option.slice(1)}</SelectOption>
+                                        {/each}
+                                    </Select>
+                                {/snippet}
+                            </SettingRow>
+                        {/if}
+                        {#if showToolUseToggle}
+                            {@render presetSwitch('toolUse', language.modelPresetToolUse, language.help.modelPresetToolUseHelp)}
+                        {/if}
+                    </div>
+                </SettingLayout>
+
+                {#if showAnthropicRequestControls}
+                    <SettingLayout variant="section" title={language.modelPresetControlsGroup}>
+                        <div class="[&>*:first-child]:border-t-0">
+                            {@render presetSwitch('claude1HourCaching', language.claude1HourCaching, language.help.claude1HourCaching)}
+                            {@render presetSwitch('claudeBatching', language.claudeBatching, language.help.claudeBatching)}
+                        </div>
+                    </SettingLayout>
+                {/if}
+
                 {#if showCacheSection}
-                    <SettingLayout variant="section" title={language.modelPresetCacheSection} first>
-                        <SettingRenderer items={cacheItems.slice(0, 3)} target={editingPreset} layout="row" />
-                        <Alert variant="warning">
+                    <SettingLayout variant="section" title={language.modelPresetCacheSection}>
+                        <div class="[&>*:first-child]:border-t-0">
+                            <SettingRow title={language.modelPresetCacheEnable} description={language.help.modelPresetCacheEnableHelp}>
+                                {#snippet control()}
+                                    <Switch
+                                        checked={!!editingPreset.promptCaching?.enabled}
+                                        ariaLabel={language.modelPresetCacheEnable}
+                                        onCheckedChange={(enabled) => { editingPreset.promptCaching = { ...editingPreset.promptCaching, enabled } }}
+                                    />
+                                {/snippet}
+                            </SettingRow>
+                            {#if editingPreset.promptCaching?.enabled}
+                                {const caching = $derived(editingPreset.promptCaching)}
+                                {@render numberRow(language.modelPresetCacheTtl, language.help.modelPresetCacheTtlHelp, GEMINI_CACHE_DEFAULTS.ttlSec, caching.ttlSec, (value) => { caching.ttlSec = value })}
+                                <SettingRow title={language.modelPresetCacheExtend} description={language.help.modelPresetCacheExtendHelp}>
+                                    {#snippet control()}
+                                        <Switch
+                                            checked={caching.extendTtlOnHit ?? GEMINI_CACHE_DEFAULTS.extendTtlOnHit}
+                                            ariaLabel={language.modelPresetCacheExtend}
+                                            onCheckedChange={(value) => { caching.extendTtlOnHit = value }}
+                                        />
+                                    {/snippet}
+                                </SettingRow>
+                                {@render numberRow(language.modelPresetCacheMinTokens, language.help.modelPresetCacheMinTokensHelp, GEMINI_CACHE_DEFAULTS.minPromptTokens, caching.minPromptTokens, (value) => { caching.minPromptTokens = value })}
+                                {@render numberRow(language.modelPresetCacheGrowth, language.help.modelPresetCacheGrowthHelp, GEMINI_CACHE_DEFAULTS.growthTokens, caching.growthTokens, (value) => { caching.growthTokens = value })}
+                            {/if}
+                        </div>
+                        <Alert variant="warning" className="mt-1 break-keep">
                             {#snippet icon()}<TriangleAlertIcon />{/snippet}
                             {language.modelPresetCachePluginWarning}
                         </Alert>
-                        {#if editingPreset.promptCaching?.enabled}
-                            <Accordion name={language.modelPresetCacheAdvanced} variant="card" class="ml-4">
-                                <div class="p-2"><SettingRenderer items={cacheItems.slice(3)} target={editingPreset} layout="row" /></div>
-                            </Accordion>
-                        {/if}
                     </SettingLayout>
                 {/if}
+
                 <SchemaFormRenderer
                     schema={editingPreset.profileSnapshot.schema}
                     uiSchema={editingPreset.profileSnapshot.uiSchema}
                     userValues={editingPreset.userValues}
                     visibility="advanced"
-                    first={!showCacheSection}
+                    first={false}
                     preset={editingPreset}
-                    extraSchema={[...abilityControls.schema, ...anthropicRequestSchema]}
-                    extraUiGroups={advancedExtraGroups}
-                    extraUiFields={[...abilityControls.uiFields, ...anthropicRequestUiFields]}
-                    extraValues={editingPreset}
                 />
+
                 <SettingLayout variant="section" title={language.modelPresetOtherGroup}>
-                    <SettingRenderer items={advancedPresetItems} target={editingPreset} layout="row" />
+                    <div class="[&>*:first-child]:border-t-0">
+                        <SettingRow title={language.tokenizerOverride} description={language.help.tokenizerOverrideHelp}>
+                            {#snippet control()}
+                                <Select
+                                    className="w-(--risu-control-width)"
+                                    size="sm"
+                                    bind:value={() => editingPreset.tokenizerOverride ?? '', (value) => { editingPreset.tokenizerOverride = (value || undefined) as RegistryTokenizer | undefined }}
+                                >
+                                    <SelectOption value="">
+                                        {language.tokenizerAuto}{editingPreset.profileSnapshot.recommendedTokenizer ? ` (${editingPreset.profileSnapshot.recommendedTokenizer})` : ''}
+                                    </SelectOption>
+                                    {#each tokenizerList as [value, label]}
+                                        <SelectOption {value}>{label}</SelectOption>
+                                    {/each}
+                                </Select>
+                            {/snippet}
+                        </SettingRow>
+                        <SettingRow title={language.additionalParams} description={language.help.additionalParamsHelp} stacked>
+                            {#snippet control()}
+                                <Textarea
+                                    bind:value={editingPreset.additionalParamsText}
+                                    placeholder={'reasoning=json::{"effort":"max"}\nheader::X-Trace-Id=abc'}
+                                    fullwidth
+                                    autocomplete="off"
+                                />
+                            {/snippet}
+                        </SettingRow>
+                    </div>
                 </SettingLayout>
             {:else if submenu === 3}
                 <SettingLayout variant="section" title={language.modelPresetTestTitle} first>
@@ -628,7 +544,12 @@
                             <div class="flex flex-col min-w-0 grow">
                                 <span class="text-sm text-maintext truncate flex items-center gap-1.5">
                                     {#if getPresetUpdateStatus(preset) === 'updatable'}
-                                        <span class="w-2 h-2 rounded-full bg-highlight shrink-0" title={language.profileUpdateAvailable}></span>
+                                        <Tooltip size="compact">
+                                            {#snippet trigger(props)}
+                                                <span {...props} class="w-2 h-2 rounded-full bg-highlight shrink-0"></span>
+                                            {/snippet}
+                                            <span class="risu-plain-text">{language.profileUpdateAvailable}</span>
+                                        </Tooltip>
                                     {/if}
                                     <span class="truncate">{preset.name}</span>
                                 </span>
@@ -641,7 +562,7 @@
                                     e.stopPropagation()
                                     duplicate(i)
                                 }} onkeydown={(e) => {
-                                    if (e.key === 'Enter' && e.currentTarget instanceof HTMLElement) {
+                                    if (e.key === 'Enter') {
                                         e.currentTarget.click()
                                     }
                                 }} aria-label="duplicate">
@@ -651,7 +572,7 @@
                                     e.stopPropagation()
                                     remove(preset.id)
                                 }} onkeydown={(e) => {
-                                    if (e.key === 'Enter' && e.currentTarget instanceof HTMLElement) {
+                                    if (e.key === 'Enter') {
                                         e.currentTarget.click()
                                     }
                                 }} aria-label="delete">

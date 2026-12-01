@@ -1,7 +1,7 @@
 <script lang="ts">
     import { ArrowLeftRightIcon, SquarePenIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import { alertConfirm, alertError, notifyError, notifySuccess } from 'src/ts/alert.svelte'
+    import { alertConfirm } from 'src/ts/alert.svelte'
     import {
         createImageStylePreset,
         createImageStyleLorebookFolder,
@@ -24,19 +24,13 @@
     import Dialog from './components/Dialog.svelte'
     import Textarea from './components/Textarea.svelte'
     import Input from './components/Input.svelte'
-    import InlineEditableName from './components/InlineEditableName.svelte'
     import { createEntityId } from 'src/ts/id';
     import { removePresetTag, togglePresetTag } from 'src/ts/preset/tags'
-    import {
-        appendImageGenerationPreset,
-        createImageGenerationPreset,
-        decodeImageGenerationPresetFile,
-        duplicateImageGenerationPreset as duplicateStoredImageGenerationPreset,
-        moveImageGenerationPreset,
-        removeImageGenerationPreset,
-    } from 'src/ts/imageGeneration/presets'
-    import { selectSingleImportFile } from 'src/ts/util'
+    import type { ImageGenerationPreset } from 'src/ts/imageGeneration/presets'
+    import { exportPreset, importPresets } from 'src/ts/preset/transfer'
     import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
+    import { withPresetUndo } from 'src/ts/preset/undo'
+    import ImageGenerationPresetPicker from './ImageGenerationPresetPicker.svelte'
     import { onMount } from 'svelte'
 
     interface Props {
@@ -45,7 +39,6 @@
     }
 
     let { compact = false, open = $bindable(false) }: Props = $props()
-    let visibleItemIndexes = $state<number[]>([])
     let editorOpen = $state(false)
     let editingPresetId = $state('')
     let editorName = $state('')
@@ -54,8 +47,6 @@
     let editorNegative = $state('')
     let editorImageGenerationPresetId = $state('')
     let bindingPickerOpen = $state(false)
-    let bindingVisibleItemIndexes = $state<number[]>([])
-    let bindingSelectedFolder = $state('all')
     let viewMode = $state<'tag' | 'module'>('tag')
     let selectedGroup = $state('all')
     let creationModuleId = $state('')
@@ -95,8 +86,6 @@
     const selectedPreset = $derived(presets[selectedItemIndex])
     const selectedModuleTarget = $derived(viewMode === 'module' ? parseModuleGroupId(selectedGroup) : undefined)
     const imageGenerationPresets = $derived(DBState.db.imageGenerationPresets ?? [])
-    const imageGenerationPresetTags = $derived(DBState.db.imageGenerationPresetTags ?? [])
-    const imageGenerationPresetFolderIds = $derived(imageGenerationPresets.map(preset => preset.tagIds))
     const boundImageGenerationPresetIndex = $derived(
         imageGenerationPresets.findIndex(preset => preset.id === editorImageGenerationPresetId),
     )
@@ -209,6 +198,7 @@
             ]
             DBState.db.modules = [...DBState.db.modules]
             DBState.db.imageStylePresetId = created.id
+            open = false
         } else {
             const preset = presets.find(item => item.id === editingPresetId)
             const module = preset && DBState.db.modules.find(item => item.id === preset.moduleId)
@@ -234,53 +224,24 @@
         if (!module?.lorebook?.[preset.lorebookIndex]) return
         const result = removePresetItem(module.lorebook, -1, preset.lorebookIndex, 0)
         if (!result.changed) return
-        module.lorebook = result.items
-        DBState.db.modules = [...DBState.db.modules]
-        const nextBindings = { ...DBState.db.imageStylePresetTagBindings }
-        delete nextBindings[preset.id]
-        DBState.db.imageStylePresetTagBindings = nextBindings
-        DBState.db.imageStylePresetOrder = DBState.db.imageStylePresetOrder.filter(id => id !== preset.id)
-        if (DBState.db.imageStylePresetId === preset.id) DBState.db.imageStylePresetId = ''
+        const nextSelectedId = presets.filter(item => item.id !== preset.id).at(-1)?.id ?? ''
+        withPresetUndo(['modules', 'imageStylePresetTagBindings', 'imageStylePresetOrder'], () => {
+            module.lorebook = result.items
+            DBState.db.modules = [...DBState.db.modules]
+            const nextBindings = { ...DBState.db.imageStylePresetTagBindings }
+            delete nextBindings[preset.id]
+            DBState.db.imageStylePresetTagBindings = nextBindings
+            DBState.db.imageStylePresetOrder = DBState.db.imageStylePresetOrder.filter(id => id !== preset.id)
+            DBState.db.imageStylePresetId = nextSelectedId
+        })
     }
 
-    function addImageGenerationPreset() {
-        const source = imageGenerationPresets[DBState.db.imageGenerationPresetId] ?? imageGenerationPresets[0]
-        if (!source) return
-        const preset = createImageGenerationPreset(language.imageGenerationPresetNew, source.settings)
-        appendImageGenerationPreset(DBState.db, preset)
+    function bindImageGenerationPreset(preset: ImageGenerationPreset | undefined) {
+        editorImageGenerationPresetId = preset?.id ?? ''
     }
 
-    function duplicateImageGenerationPreset(index: number) {
-        if (duplicateStoredImageGenerationPreset(DBState.db, index, language.copy)) {
-            notifySuccess(language.presetDuplicated)
-        }
-    }
-
-    async function deleteImageGenerationPreset(index: number) {
-        if (imageGenerationPresets.length <= 1) {
-            notifyError(language.errors.onlyOnePreset)
-            return
-        }
-        const preset = imageGenerationPresets[index]
-        if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return
-        removeImageGenerationPreset(DBState.db, index)
-    }
-
-    async function importImageGenerationPreset() {
-        try {
-            const file = await selectSingleImportFile()
-            const source = imageGenerationPresets[DBState.db.imageGenerationPresetId] ?? imageGenerationPresets[0]
-            if (!file?.data || !source) return
-            const preset = decodeImageGenerationPresetFile(
-                file.data,
-                source.settings,
-                language.imageGenerationPresetInvalid,
-            )
-            appendImageGenerationPreset(DBState.db, preset)
-            notifySuccess(language.successImport)
-        } catch (error) {
-            alertError(`${error}`)
-        }
+    function unbindDeletedImageGenerationPreset(removed: ImageGenerationPreset) {
+        if (editorImageGenerationPresetId === removed.id) editorImageGenerationPresetId = ''
     }
 
     function movePreset(sourceIndex: number, targetIndex: number) {
@@ -469,10 +430,10 @@
         folders={activeGroups}
         itemFolderIds={itemGroupIds}
         organizationKind={viewMode === 'tag' ? 'tag' : 'folder'}
+        organizationUndoKeys={['imageStylePresetTagBindings', 'imageStylePresetTags']}
         itemNames={presets.map(item => item.name)}
         itemSearchTexts={presets.map(item => `${item.name}\n${item.moduleName}`)}
         itemDragDataKey="imageStylePresetIndex"
-        bind:visibleItemIndexes
         bind:selectedFolder={selectedGroup}
         bind:open
         folderReadOnly={viewMode === 'module'}
@@ -493,8 +454,10 @@
         onDeleteFolder={deletePresetTag}
         onMoveItem={movePreset}
         onDeleteItem={(index) => { void deletePreset(presets[index]) }}
+        onExportItem={(index) => exportPreset('imageStyle', rawPresets.findIndex(item => item.id === presets[index]?.id))}
         {selectedItemIndex}
         onSelectItem={selectPreset}
+        itemActions={(index) => [{ label: language.edit, icon: SquarePenIcon, onSelect: () => startEdit(presets[index]) }]}
         onSelectNone={selectNone}
         noneSelected={!DBState.db.imageStylePresetId}
         noneLabel={language.imageStylePresetNone}
@@ -516,13 +479,7 @@
                 {#if item.moduleName}<span class="text-subtext"> / {item.moduleName}</span>{/if}
             </span>
         {/snippet}
-        {#snippet itemActions(index)}
-            {const item = $derived(presets[index])}
-            <IconButton onclick={() => startEdit(item)} aria-label={language.edit} title={language.edit}>
-                <SquarePenIcon />
-            </IconButton>
-        {/snippet}
-        <PresetPickerActions onCreate={startCreate} />
+        <PresetPickerActions onCreate={startCreate} onImport={() => importPresets('imageStyle')} />
     </PresetPickerLayout>
 {/if}
 
@@ -545,7 +502,7 @@
         <div class="flex flex-col gap-2">
             <label class="flex min-h-8 items-center justify-between gap-3 text-sm text-maintext">
                 <span>{language.imageStylePresetName}</span>
-                <Input bind:value={editorName} commitMode="input" className="w-48 text-sm" size="sm" />
+                <Input bind:value={editorName} commitMode="input" className="w-(--risu-control-width) text-sm" size="sm" />
             </label>
             <label class="flex min-h-8 items-center justify-between gap-3 text-sm text-maintext">
                 <span>{language.imageStylePresetGenerationBinding}</span>
@@ -574,65 +531,17 @@
     {/snippet}
 </Dialog>
 
-{#if bindingPickerOpen}
-    <PresetPickerLayout
-        title={language.imageStylePresetGenerationBinding}
-        folders={imageGenerationPresetTags}
-        itemFolderIds={imageGenerationPresetFolderIds}
-        organizationKind="tag"
-        itemNames={imageGenerationPresets.map(preset => preset.name)}
-        itemDragDataKey="imageStyleGenerationBindingIndex"
-        bind:selectedFolder={bindingSelectedFolder}
-        bind:visibleItemIndexes={bindingVisibleItemIndexes}
-        bind:open={bindingPickerOpen}
-        onFoldersChange={(folders) => { DBState.db.imageGenerationPresetTags = folders }}
-        onAssignItem={(index, tagId) => {
-            const preset = imageGenerationPresets[index]
-            if (!preset) return
-            DBState.db.imageGenerationPresets = imageGenerationPresets.map((item, presetIndex) => presetIndex === index
-                ? { ...item, tagIds: togglePresetTag(item.tagIds, tagId) }
-                : item)
-        }}
-        onDeleteFolder={(tagId) => {
-            DBState.db.imageGenerationPresets = imageGenerationPresets.map(preset => ({
-                ...preset,
-                tagIds: removePresetTag(preset.tagIds, tagId),
-            }))
-        }}
-        selectedItemIndex={boundImageGenerationPresetIndex}
-        onSelectNone={() => {
-            editorImageGenerationPresetId = ''
-            bindingPickerOpen = false
-        }}
-        noneSelected={!editorImageGenerationPresetId}
-        noneLabel={language.imageStylePresetBindingNone}
-        onMoveItem={(fromIndex, toIndex) => {
-            moveImageGenerationPreset(DBState.db, fromIndex, toIndex)
-        }}
-        onSelectItem={(index) => {
-            editorImageGenerationPresetId = imageGenerationPresets[index]?.id ?? ''
-            bindingPickerOpen = false
-        }}
-        onDuplicateItem={duplicateImageGenerationPreset}
-        onDeleteItem={deleteImageGenerationPreset}
-        itemRenameable
-    >
-        {#snippet itemContent(index, renameController)}
-            <InlineEditableName
-                controller={renameController}
-                bind:value={DBState.db.imageGenerationPresets[index].name}
-                size="default"
-                editorLeadingInset="row"
-                placeholder={language.imageGenerationPresetNew}
-                onActivate={() => {
-                    editorImageGenerationPresetId = imageGenerationPresets[index]?.id ?? ''
-                    bindingPickerOpen = false
-                }}
-            />
-        {/snippet}
-        <PresetPickerActions
-            onCreate={addImageGenerationPreset}
-            onImport={importImageGenerationPreset}
-        />
-    </PresetPickerLayout>
-{/if}
+<ImageGenerationPresetPicker
+    bind:open={bindingPickerOpen}
+    title={language.imageStylePresetGenerationBinding}
+    selectedIndex={boundImageGenerationPresetIndex}
+    onSelect={(index) => bindImageGenerationPreset(imageGenerationPresets[index])}
+    onAdded={bindImageGenerationPreset}
+    onDeleted={unbindDeletedImageGenerationPreset}
+    onSelectNone={() => {
+        bindImageGenerationPreset(undefined)
+        bindingPickerOpen = false
+    }}
+    noneSelected={!editorImageGenerationPresetId}
+    noneLabel={language.imageStylePresetBindingNone}
+/>

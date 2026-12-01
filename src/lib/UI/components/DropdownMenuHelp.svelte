@@ -5,7 +5,7 @@
     let { text }: { text: string } = $props()
 </script>
 
-<Tooltip>
+<Tooltip clickToOpen>
     {#snippet trigger(props)}
         <button
             {...props}
@@ -17,7 +17,7 @@
                 event.preventDefault()
                 event.stopPropagation()
             }}
-            onclick={(event) => event.stopPropagation()}
+            onpointerup={(event) => event.stopPropagation()}
         >
             <CircleQuestionMarkIcon />
         </button>

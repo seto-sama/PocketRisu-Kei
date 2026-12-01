@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { BookImageIcon, ImageIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
+    import { BookImageIcon, CircleQuestionMarkIcon, Grid3x3Icon, ImageIcon, ImagesIcon, MenuIcon, UserPlusIcon, XIcon } from '@lucide/svelte'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { language } from 'src/lang'
@@ -13,20 +13,25 @@
     import { selectSingleFile } from 'src/ts/util'
     import type { character as Character } from 'src/ts/storage/database.svelte'
     import { notifyError } from 'src/ts/alert.svelte'
+    import { requestImmediateSave } from 'src/ts/globalApi.svelte'
     import { DBState, showPopupEditor } from 'src/ts/stores.svelte'
     import { onDestroy, onMount, untrack } from 'svelte'
     import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'
     import ImageGenerationPresetList from 'src/lib/UI/ImageGenerationPresetList.svelte'
     import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
+    import { getNAIImageEffort } from 'src/ts/imageGeneration/novelaiEffort'
     import ImageStylePresetList from 'src/lib/UI/ImageStylePresetList.svelte'
+    import ImageReferencePresetList from 'src/lib/UI/ImageReferencePresetList.svelte'
     import NovelAIUsageGauge from 'src/lib/UI/NovelAIUsageGauge.svelte'
+    import CharacterPositionDialog from 'src/lib/UI/CharacterPositionDialog.svelte'
+    import { parseCharacterPrompts } from 'src/ts/imageGeneration/characterPrompts'
     import { applyImageStylePreset, joinImagePrompts, loadImageStylePresets } from 'src/ts/imageGeneration/stylePresets'
     import { parseSDStudioPresets, type SDStudioPrompt } from 'src/ts/imageGeneration/sdStudioPresets'
     import { expandImageTagBundles, getImageTagBundleLorebook, listImageTagBundles, saveImageTagBundleLorebook } from 'src/ts/imageGeneration/tagBundles'
     import NumberInput from '../UI/components/NumberInput.svelte'
     import Help from 'src/lib/Others/Help.svelte'
     import { getActiveImageGenerationWorkflow } from 'src/ts/process/revenant/workflow'
-    import { generateImageWorkflowSequence, observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
+    import { generateImageWorkflowSequence, nextNovelAIRequestDelayMs, observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
     import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
     import type { RevenantWorkflow } from 'src/ts/process/revenant'
 
@@ -48,8 +53,13 @@
     let queuedImages = $state(0)
     let presetPickerOpen = $state(false)
     let stylePresetPickerOpen = $state(false)
+    let referencePickerOpen = $state(false)
+    let characterPositionOpen = $state(false)
+    const hasCharacters = $derived(parseCharacterPrompts(prompt).characters.length > 0)
     let sdPreset = $state<{ name: string; prompts: SDStudioPrompt[] } | null>(null)
     let recovering = false
+    const imageSettings = $derived(getCurrentImageGenerationPreset(DBState.db).settings)
+    const mediumEffort = $derived(imageSettings.sdProvider === 'novelai' && getNAIImageEffort(imageSettings.NAIImgModel) === 'medium')
 
     onMount(() => {
         const cached = draftStore.load() as (Omit<ImageGenerationDraft, 'seed'> & {
@@ -157,6 +167,8 @@
                 : { prompt: trimmedPrompt, negativePrompt: trimmedNegativePrompt }
             const bundles = listImageTagBundles(DBState.db, character)
             void draftStore.flush({ prompt, negativePrompt, seed })
+            // The server reads presets and enabled references from the saved data.
+            await requestImmediateSave()
             const currentPreset = getCurrentImageGenerationPreset(DBState.db)
             const expandedNegativePrompt = expandImageTagBundles(requestPrompt.negativePrompt, bundles).prompt
             const requests = (sdPreset?.prompts ?? [{ name: '', prompt: '' }]).map((scene, index) => {
@@ -177,6 +189,7 @@
                 onActivate: activateWorkflow,
                 onStart: pending => { queuedImages = pending },
                 shouldStop: () => cancelRequested,
+                delayMs: currentPreset.settings.sdProvider === 'novelai' ? nextNovelAIRequestDelayMs : undefined,
             })
             if (!cancelRequested) open = false
         }
@@ -219,7 +232,7 @@
                     {language.seed}<Help key="imageGenerationSeed" name={language.seed} />
                 </span>
                 <NumberInput
-                    className="box-border h-8 w-48 text-sm"
+                    className="box-border h-8 w-(--risu-control-width) text-sm"
                     size="sm"
                     min={0}
                     allowEmpty
@@ -237,9 +250,11 @@
             </label>
             <label class="flex flex-col gap-1 text-sm text-maintext">
                 <span>{language.negativePrompt}</span>
-                <Textarea bind:value={negativePrompt} fullwidth commitMode="input" onInput={cacheDraft} imageTags />
+                <Textarea bind:value={negativePrompt} fullwidth commitMode="input" onInput={cacheDraft} imageTags readonly={mediumEffort} className={mediumEffort ? 'opacity-50' : ''} />
             </label>
         </div>
+        <ImageReferencePresetList mode="toggle" {character} bind:open={referencePickerOpen} onConfigure={() => { open = false }} />
+        <CharacterPositionDialog bind:open={characterPositionOpen} bind:prompt onChange={cacheDraft} />
     </div>
 
     {#snippet footer()}
@@ -258,6 +273,29 @@
                             <BookImageIcon />
                             <span>{language.imageCharacterPresetSettings}</span>
                         </DropdownMenu.Item>
+                        <DropdownMenu.Item onSelect={() => { referencePickerOpen = true }}>
+                            <ImagesIcon />
+                            <span>{language.imageReferenceSettings}</span>
+                        </DropdownMenu.Item>
+                        {#if hasCharacters}
+                            <DropdownMenu.Item onSelect={() => { characterPositionOpen = true }}>
+                                <Grid3x3Icon />
+                                <span>{language.characterPosition}</span>
+                                <DropdownMenuHelp text={language.characterPositionHelp} />
+                            </DropdownMenu.Item>
+                        {:else}
+                            <!-- Without characters the whole item acts as its help button. -->
+                            <Tooltip clickToOpen>
+                                {#snippet trigger(props)}
+                                    <DropdownMenu.Item {...props} closeOnSelect={false} onSelect={(event) => event.preventDefault()}>
+                                        <Grid3x3Icon />
+                                        <span>{language.characterPosition}</span>
+                                        <CircleQuestionMarkIcon class="ml-auto text-subtext" />
+                                    </DropdownMenu.Item>
+                                {/snippet}
+                                {language.characterPositionHelp}
+                            </Tooltip>
+                        {/if}
                         <DropdownMenu.Item onSelect={selectSDPreset} disabled={generating} data-file-picker>
                             <UserPlusIcon />
                             <span>{language.sdPresetGenerate}</span>

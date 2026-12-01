@@ -165,6 +165,31 @@ describe('buildModelsDevRegistry', () => {
             .toEqual({ target: 'body', path: 'generationConfig.maxOutputTokens' })
     })
 
+    test('declares context caching only for Google-hosted Gemini models with a cache_read price', () => {
+        const cost = { input: 1, output: 2, cache_read: 0.1 }
+        const registry = buildModelsDevRegistry({
+            google: provider({
+                id: 'google',
+                npm: '@ai-sdk/google',
+                models: {
+                    cached: model({ id: 'cached', family: 'gemini', cost }),
+                    uncached: model({ id: 'uncached', family: 'gemini', cost: { input: 1, output: 2 } }),
+                } as any,
+            }),
+            proxy: provider({
+                id: 'proxy',
+                npm: '@ai-sdk/google',
+                models: { gemini: model({ id: 'gemini', family: 'gemini', cost }) } as any,
+            }),
+        })
+        const proxied = resolveSnapshot(registry, 'proxy:gemini')
+
+        expect(resolveSnapshot(registry, 'google:cached').capabilities).toContain('cache')
+        expect(resolveSnapshot(registry, 'google:uncached').capabilities).not.toContain('cache')
+        expect(proxied.adapterKind).toBe('google-gemini')
+        expect(proxied.capabilities).not.toContain('cache')
+    })
+
     test.each([
         {
             providerId: 'openai',

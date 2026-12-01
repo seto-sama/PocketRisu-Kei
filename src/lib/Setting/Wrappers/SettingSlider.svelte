@@ -92,10 +92,10 @@
 </script>
 
 {#if ctx.layout === 'row'}
-    <SettingItemRow {item}>
+    <SettingItemRow {item} compact={ctx.compact}>
         {#snippet control()}
             {#if !item.options?.disableable || sliderEnabled}
-                <div class="w-48">
+                <div class="w-(--risu-control-width)">
                     <Slider
                         min={rowSliderMin}
                         max={sliderMax}

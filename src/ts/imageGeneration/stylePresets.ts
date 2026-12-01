@@ -3,7 +3,7 @@ import type { RisuModule } from '../process/modules'
 import type { loreBook } from '../storage/database.svelte'
 
 export const IMAGE_STYLE_PRESET_MODULE_NAMESPACE = 'Kei_Img_Preset'
-export const IMAGE_STYLE_PRESET_MODULE_NAME = '그림체 프리셋'
+const IMAGE_STYLE_PRESET_MODULE_NAME = '그림체 프리셋'
 export const IMAGE_STYLE_PRESET_PREFIX = '프리셋 '
 
 export interface ImageStylePresetEntry {
@@ -78,7 +78,7 @@ export function listImageStylePresets(db: ImageStylePresetDatabase): ImageStyleP
     }))
 }
 
-/** Loads style presets, assigning persisted IDs to legacy or manually-cleared entries first. */
+// Loads style presets, assigning persisted IDs to legacy or manually-cleared entries first.
 export function loadImageStylePresets(
     db: ImageStylePresetDatabase,
 ): ImageStylePresetEntry[] {
@@ -123,6 +123,7 @@ export function createImageStylePreset(
         moduleId?: string
         lorebookFolder?: string
         imageGenerationPresetId?: string
+        preamble?: string
     } = {},
 ): ImageStylePresetEntry {
     const module = db.modules.find(item => item.id === target.moduleId)
@@ -135,7 +136,7 @@ export function createImageStylePreset(
         secondkey: createEntityId(),
         insertorder: 1000,
         comment: `${IMAGE_STYLE_PRESET_PREFIX}${trimmedName}`,
-        content: formatImageStylePresetContent(positive, negative, target.imageGenerationPresetId),
+        content: formatImageStylePresetContent(positive, negative, target.imageGenerationPresetId, target.preamble),
         mode: 'normal',
         alwaysActive: false,
         selective: false,

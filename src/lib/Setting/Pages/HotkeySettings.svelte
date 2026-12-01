@@ -3,14 +3,20 @@
     import { language } from "src/lang";
     import { DBState, settingsMenu } from "src/ts/stores.svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
+    import SettingRow from "src/lib/Setting/Wrappers/SettingRow.svelte";
     import SettingRenderer from "../SettingRenderer.svelte";
     import SettingPage from "../../UI/components/SettingPage.svelte";
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
     import Button from "../../UI/components/Button.svelte";
     import Input from "../../UI/components/Input.svelte";
     import Switch from "../../UI/components/Switch.svelte";
+    import Select from "../../UI/components/Select.svelte";
+    import SelectOption from "../../UI/components/SelectOption.svelte";
+    import { notifyError } from "src/ts/alert.svelte";
+    import { needsMotionPermission, requestMotionPermission } from "src/ts/gui/shakeGesture";
     import { hotkeyChatScreenItems } from "src/ts/setting/hotkeySettingsData";
-    import { hotkeyActionGroups, isSupportedHotkey, type Hotkey } from "src/ts/defaulthotkeys";
+    import { hotkeyActionGroups, hotkeyActions, isSupportedHotkey, type Hotkey, type MobileGestures } from "src/ts/defaulthotkeys";
+    import { isApplePlatform } from "src/ts/platform";
 
     function orderedHotkeys(actions: readonly string[]) {
         return actions.flatMap((action) => {
@@ -26,9 +32,21 @@
     let chatInputHotkeys = $derived(orderedHotkeys(hotkeyActionGroups.chatInput));
 
     // Lucide has no Windows logo, so the four-pane grid stands in for the Win key.
-    const metaKey = /Mac|iPhone|iPad/i.test(navigator.userAgent)
+    const metaKey = isApplePlatform
         ? { icon: CommandIcon, label: 'Command' }
         : { icon: Grid2x2Icon, label: 'Win' };
+
+    const tapGestures = [
+        ['twoFingerTap', 'twoFingerTap'],
+        ['threeFingerTap', 'threeFingerTap'],
+        ['fourFingerTap', 'fourFingerTap'],
+    ] as const satisfies readonly (readonly [keyof MobileGestures, keyof typeof language])[];
+
+    const showMotionPermission = needsMotionPermission();
+
+    async function allowMotion() {
+        if (!await requestMotionPermission()) notifyError(language.motionPermissionDenied);
+    }
 
     function formatHotkeyKey(key: string) {
         return key === ' ' ? 'SPACE' : (key?.toLocaleUpperCase() ?? '');
@@ -37,10 +55,10 @@
 
 {#snippet hotkeyRows(hotkeys: Hotkey[], firstBorderless: boolean)}
     {#each hotkeys as hotkey, index (hotkey.action)}
-        <SettingLayout
-            variant="row"
+        <SettingRow
             title={language.hotkeyDesc[hotkey.action] ?? hotkey.action}
             className={index === 0 && firstBorderless ? '!border-t-0' : ''}
+            compact
         >
                 {#snippet control()}
                     {#if hotkey.disabled}
@@ -105,15 +123,29 @@
                         </div>
                     {/if}
                 {/snippet}
-        </SettingLayout>
+        </SettingRow>
     {/each}
+{/snippet}
+
+{#snippet gestureRow(gesture: Exclude<keyof MobileGestures, 'shakeConfirm'>, title: string, first: boolean)}
+    <SettingRow {title} className={first ? '!border-t-0' : ''} compact>
+        {#snippet control()}
+            <Select className="w-(--risu-control-width)" size="sm" bind:value={DBState.db.mobileGestures[gesture]}>
+                <SelectOption value="">{language.none}</SelectOption>
+                {#each hotkeyActions as action (action)}
+                    <SelectOption value={action}>{language.hotkeyDesc[action] ?? action}</SelectOption>
+                {/each}
+            </Select>
+        {/snippet}
+    </SettingRow>
 {/snippet}
 
 <SettingPage title={language.hotkey}>
     <SettingTabs
         tabs={[
             { label: language.sectionChatView, value: 0 },
-            { label: language.others, value: 1 },
+            { label: language.hotkeyGlobal, value: 1 },
+            { label: language.hotkeyMobile, value: 2 },
         ]}
         bind:selected={settingsMenu.hotkey}
     />
@@ -128,6 +160,29 @@
         </SettingLayout>
         <SettingLayout variant="section" title={language.accTabSidebar}>
             {@render hotkeyRows(sidebarHotkeys, true)}
+        </SettingLayout>
+    {:else if settingsMenu.hotkey === 2}
+        <SettingLayout variant="section" title={language.hotkeyTap} first>
+            {#each tapGestures as [gesture, labelKey], index (gesture)}
+                {@render gestureRow(gesture, language[labelKey], index === 0)}
+            {/each}
+        </SettingLayout>
+        <SettingLayout variant="section" title={language.shakeGesture}>
+            {@render gestureRow('shake', language.shakeGestureAction, true)}
+            {#if DBState.db.mobileGestures.shake}
+                <SettingRow title={language.shakeGestureConfirmToggle} description={language.help.shakeGestureConfirm} compact>
+                    {#snippet control()}
+                        <Switch bind:checked={DBState.db.mobileGestures.shakeConfirm} ariaLabel={language.shakeGestureConfirmToggle} />
+                    {/snippet}
+                </SettingRow>
+                {#if showMotionPermission}
+                    <SettingRow title={language.motionPermission} compact>
+                        {#snippet control()}
+                            <Button variant="outline" size="sm" onclick={allowMotion}>{language.motionPermissionAllow}</Button>
+                        {/snippet}
+                    </SettingRow>
+                {/if}
+            {/if}
         </SettingLayout>
     {:else}
         <SettingLayout variant="section" title={language.menu} first>

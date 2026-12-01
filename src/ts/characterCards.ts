@@ -3,7 +3,8 @@ import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/b
 import { writable, type Writable } from "svelte/store"
 import { alertCardExport, alertClear, alertConfirm, alertError, alertInput, alertNormal, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
 import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, setDatabaseLite, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
-import { importPreset, isSupportedPromptPresetJSON } from "./preset/presetFiles"
+import { isSupportedPromptPresetJSON } from "./preset/presetFiles"
+import { importPresets } from "./preset/transfer"
 import { checkNullish, decryptBuffer, isKnownUri, selectSingleImportFile, sleep } from "./util"
 import { language } from "src/lang"
 import { createEntityId } from 'src/ts/id';
@@ -51,7 +52,6 @@ function isCharacterImportJSON(value:unknown):boolean{
         || isOffspecCharacterImportJSON(value)
 }
 
-/** Character card format embedded in a PNG/JPEG image, or null for an ordinary image. */
 export async function getCharacterImageFormat(data:Uint8Array):Promise<'png'|'charx'|null>{
     const chunks = getImageType(data) === 'PNG' ? PngChunk.read(data, ['chara', 'ccv3']) : {}
     if(chunks.chara || chunks.ccv3) return 'png'
@@ -97,9 +97,8 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
     if(type !== 'preset' && type !== 'module') return false
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
     if(type === 'preset'){
-        if(await importPreset({ name, data: bytes })){
+        if(await importPresets('prompt', [{ name, data: bytes }])){
             openSettings(SettingsRoute.PromptPreset)
-            notifySuccess(language.successImport)
         }
     } else if(await importModule({ name, data: bytes })){
         openAddonSettings(AddonSettingsTab.Module)
@@ -243,7 +242,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             break
         }
         if(chunk.key === 'chara'){
-            //For memory reason, limit to 5MB
+            // Limit the retained card payload to 5 MB to reduce import memory use.
             if(readedChara.length < 5 * 1024 * 1024){
                 readedChara = chunk.value
             }
@@ -348,7 +347,6 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         }
     }
     const parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara)))
-    // Normalize numeric character_version values in imported cards.
     if(typeof (parsed as CharacterCardV2Risu)?.data?.character_version === 'number'){
         (parsed as CharacterCardV2Risu).data.character_version = (parsed as CharacterCardV2Risu).data.character_version.toString()
     }
@@ -459,10 +457,10 @@ export async function characterURLImport() {
     if(hash.startsWith('#import_preset=')){
         const data = hash.replace('#import_preset=', '')
         const importData =base64ToBytes(decodeURIComponent(data))
-        await importPreset({
+        await importPresets('prompt', [{
             name: 'imported.risupreset',
             data: importData
-        })
+        }])
         openSettings(SettingsRoute.PromptPreset)
         return
     }
@@ -493,10 +491,10 @@ export async function characterURLImport() {
             return
         }
         const preset = new Uint8Array(await data.arrayBuffer())
-        await importPreset({
+        await importPresets('prompt', [{
             name: 'shared.risup',
             data: preset
-        })
+        }])
         openSettings(SettingsRoute.PromptPreset)
     }
     if ("launchQueue" in window) {
@@ -918,7 +916,6 @@ function convertCharbook(arg:{
             book.use_regex = false
         }
 
-        //extention migration
         const extensions = book.extensions ?? {}
 
         if(extensions.useProbability && extensions.probability !== undefined && extensions.probability !== 100){
@@ -1229,7 +1226,6 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
                             ? `assets/${type}/image`
                             : `assets/${type}/${itype}`
 
-                        // Generate unique path to avoid duplicate filenames
                         let uniqueName = name
                         let suffix = 0
                         while(seenPaths.has(`${baseDir}/${uniqueName}.${ext}`)){
@@ -1517,7 +1513,6 @@ export async function downloadRisuHub(id:string, arg:{
             : beforeFormat.characters[importedIndex]
         if (!importedCharacter) return null
 
-        // Normalize chat identities before persisting the imported character.
         characterFormatUpdate(importedIndex)
         checkCharOrder()
         const db = getDatabase()
@@ -1620,7 +1615,7 @@ export function isCharacterHasAssets(char:character){
 
 type CharacterCardV2Risu = {
     spec: 'chara_card_v2'
-    spec_version: '2.0' // May 8th addition
+    spec_version: '2.0'
     data: {
         name: string
         description: string
@@ -1688,21 +1683,19 @@ interface charBookEntry{
     enabled: boolean
     insertion_order: number // if two entries inserted, lower "insertion order" = inserted higher
 
-    // FIELDS WITH NO CURRENT EQUIVALENT IN SILLY
     name?: string // not used in prompt engineering
     priority?: number // if token budget reached, lower priority value = discarded first
 
-    // FIELDS WITH NO CURRENT EQUIVALENT IN AGNAI
     id?: number // not used in prompt engineering
     comment?: string // not used in prompt engineering
     selective?: boolean // if `true`, require a key from both `keys` and `secondary_keys` to trigger the entry
     secondary_keys?: Array<string> // see field `selective`. ignored if selective == false
     constant?: boolean // if true, always inserted in the prompt (within budget limit)
-    position?: 'before_char' | 'after_char' // whether the entry is placed before or after the character defs
+    position?: 'before_char' | 'after_char'
     case_sensitive?:boolean
     use_regex?:boolean
-    mode?: string // Risuai mode field
-    folder?: string // Risuai folder field
+    mode?: string
+    folder?: string
 }
 
 interface RccCardMetaData{

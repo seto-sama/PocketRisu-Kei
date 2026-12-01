@@ -84,7 +84,7 @@
     const toggleRowClass = 'rounded-md gap-0 px-0'
     const dirtyToggleControlClass = '!border-danger/40 !bg-danger/20 hover:!bg-danger/30 [&_[data-icon-button]]:!text-danger [&_svg]:!text-danger'
 
-    function toggleControlClass(key: string, baseClass = ''): string {
+    function toggleControlClass(key: string, baseClass = 'flex-1 min-w-32'): string {
         return dirtyToggleKeys.has(`toggle_${key}`)
             ? `${baseClass} ${dirtyToggleControlClass}`
             : baseClass
@@ -111,6 +111,17 @@
 
 </script>
 
+{#snippet toggleLabel(text: string, className = '')}
+    {#if text?.trim()}
+        <Tooltip overflowOnly className="break-normal wrap-anywhere">
+            {#snippet trigger(props)}
+                <span {...props} class={`min-w-0 truncate pl-1 pr-2 ${className}`}>{text}</span>
+            {/snippet}
+            {text}
+        </Tooltip>
+    {/if}
+{/snippet}
+
 {#snippet toggles(items: sidebarToggle[])}
     {#each items as toggle, index}
         {#if toggle.type === 'group' && toggle.children.length > 0}
@@ -123,10 +134,8 @@
             </div>
         {:else if toggle.type === 'select'}
             <SettingsList variant="row" className={toggleRowClass}>
-                {#if toggle.value?.trim()}
-                    <span class="min-w-0 wrap-break-word pl-1 pr-2">{toggle.value}</span>
-                {/if}
-                <Select className={toggleControlClass(toggle.key, 'flex-1 min-w-0')} bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}>
+                {@render toggleLabel(toggle.value)}
+                <Select className={toggleControlClass(toggle.key)} bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]}>
                     {#each toggle.options as option, i}
                         <SelectOption value={i.toString()}>{option}</SelectOption>
                     {/each}
@@ -134,17 +143,13 @@
             </SettingsList>
         {:else if toggle.type === 'text'}
             <SettingsList variant="row" className={toggleRowClass}>
-                {#if toggle.value?.trim()}
-                    <span class="min-w-0 wrap-break-word pl-1 pr-2">{toggle.value}</span>
-                {/if}
-                <Input className={toggleControlClass(toggle.key, 'flex-1 min-w-0')} bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]} />
+                {@render toggleLabel(toggle.value)}
+                <Input className={toggleControlClass(toggle.key)} bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]} />
             </SettingsList>
         {:else if toggle.type === 'textarea'}
             <SettingsList variant="row" align="start" className={toggleRowClass}>
-                {#if toggle.value?.trim()}
-                    <span class="min-w-0 wrap-break-word mt-1.5 pl-1 pr-2">{toggle.value}</span>
-                {/if}
-                <Textarea className={toggleControlClass(toggle.key, 'flex-1 min-w-0')} height='20' bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]} />
+                {@render toggleLabel(toggle.value, 'mt-1.5')}
+                <Textarea className={toggleControlClass(toggle.key)} height='20' bind:value={DBState.db.globalChatVariables[`toggle_${toggle.key}`]} />
             </SettingsList>
         {:else if toggle.type === 'caption'}
             <div class="w-full mt-1 pl-1 text-xs text-subtext">
@@ -162,9 +167,7 @@
             {/if}
         {:else}
             <SettingsList variant="row" className={toggleRowClass}>
-                {#if toggle.value?.trim()}
-                    <span class="min-w-0 wrap-break-word pl-1 pr-2">{toggle.value}</span>
-                {/if}
+                {@render toggleLabel(toggle.value)}
                 <Switch
                     className={toggleControlClass(toggle.key, 'shrink-0')}
                     checked={DBState.db.globalChatVariables[`toggle_${toggle.key}`] === '1'}
@@ -182,17 +185,11 @@
 {/if}
 <div class="flex gap-1 mt-1 items-stretch" class:justify-end={DBState.db.disableToggleBinding}>
     {#if isPinned}
-        <Tooltip>
-            {#snippet trigger(props)}
-                <span {...props}>
-                    <Button variant="primary" size="icon" onclick={pinToChat}>
-                        <PinIcon />
-                    </Button>
-                </span>
-            {/snippet}
-            {language.togglePinRemove}
-        </Tooltip>
-        <Tooltip>
+        <Button variant="primary" size="icon" title={language.togglePinUnbind} onclick={pinToChat}>
+            <PinIcon />
+        </Button>
+        <!-- span wrapper keeps the tooltip reachable while the save button is disabled -->
+        <Tooltip size="compact">
             {#snippet trigger(props)}
                 <span {...props} class="flex-1 min-w-0 flex">
                     <Button
@@ -209,34 +206,20 @@
             {language.togglePinUpdate}
         </Tooltip>
     {:else if !DBState.db.disableToggleBinding}
-        <Tooltip>
-            {#snippet trigger(props)}
-                <span {...props} class="flex-1 min-w-0 flex">
-                    <Button className="w-full" onclick={pinToChat}>
-                        <PinIcon class="shrink-0" />
-                        <span class="truncate">{language.togglePinLabel}</span>
-                    </Button>
-                </span>
-            {/snippet}
-            {language.togglePinToChat}
-        </Tooltip>
+        <Button className="flex-1 min-w-0" title={language.togglePinToChat} onclick={pinToChat}>
+            <PinIcon class="shrink-0" />
+            <span class="truncate">{language.togglePinLabel}</span>
+        </Button>
     {/if}
-    <Tooltip>
-        {#snippet trigger(props)}
-            <span {...props}>
-                <Button size="icon" onclick={() => { overlayState.togglePresetsOpen = true }}>
-                    <FolderHeartIcon />
-                </Button>
-            </span>
-        {/snippet}
-        {language.togglePresetList}
-    </Tooltip>
+    <Button size="icon" title={language.togglePresetList} onclick={() => { overlayState.togglePresetsOpen = true }}>
+        <FolderHeartIcon />
+    </Button>
 </div>
 
 <SettingsList spacing="spaced" className="mt-2">
     {#if hasJailbreakPrompt}
     <SettingsList variant="row" className="gap-0 px-0">
-        <span class="min-w-0 wrap-break-word pl-1 pr-2">{language.jailbreakToggle}</span>
+        {@render toggleLabel(language.jailbreakToggle)}
         <Switch className="shrink-0" bind:checked={DBState.db.jailbreakToggle} />
     </SettingsList>
     {/if}

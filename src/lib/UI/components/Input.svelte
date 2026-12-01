@@ -4,6 +4,8 @@
     import { cn } from 'src/lib/utils';
     import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence';
     import { INPUT_COMMIT_DEBOUNCE_MS, type InputCommitMode } from 'src/ts/inputCommit';
+    import { onPopupEditorRequest } from 'src/ts/gui/editableField';
+    import { showPopupEditor } from 'src/ts/stores.svelte';
 
     type InputEvent = Event & { currentTarget: EventTarget & HTMLInputElement };
     type InputFocusEvent = globalThis.FocusEvent & { currentTarget: EventTarget & HTMLInputElement };
@@ -142,6 +144,20 @@
         scheduleCommit();
     }
 
+    function openPopupEditor() {
+        const input = ref!;
+        showPopupEditor({
+            value: draftValue,
+            title: input.labels?.[0]?.textContent?.trim() || input.getAttribute('aria-label') || input.placeholder,
+            mode: 'plain',
+            onCommit: (nextValue) => {
+                input.value = nextValue;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            },
+        });
+    }
+
     $effect(() => {
         const externalValue = value ?? '';
         if (!dirty && externalValue !== draftValue) draftValue = externalValue;
@@ -172,4 +188,5 @@
     aria-autocomplete={ariaAutocomplete}
     aria-activedescendant={ariaActiveDescendant}
     {...rest}
+    {@attach onPopupEditorRequest(openPopupEditor)}
 />

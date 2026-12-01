@@ -20,14 +20,13 @@
         size?: DialogSize;
         fullscreen?: boolean;
         closable?: boolean;
-        /** Escape and backdrop dismissal; disable only for blocking workflows. */
         dismissible?: boolean;
-        /** Lets callers confirm a user-initiated close before changing `open`. */
         onRequestClose?: () => void;
-        /** Called for an unmodified Enter press while this is the top overlay. */
         onConfirm?: () => void;
         role?: 'dialog' | 'alertdialog';
         contentClass?: string;
+        headerClass?: string;
+        titleClass?: string;
         bodyClass?: string;
         overlayClass?: string;
         onOpenAutoFocus?: (event: Event) => void;
@@ -37,7 +36,6 @@
         description?: Snippet;
         footer?: Snippet;
         children?: Snippet;
-        /** Accessible title used when no visible `title` snippet is provided. */
         ariaLabel?: string;
     }
 
@@ -52,6 +50,8 @@
         onConfirm,
         role = 'dialog',
         contentClass = '',
+        headerClass = '',
+        titleClass = '',
         bodyClass = '',
         overlayClass = '',
         onOpenAutoFocus,
@@ -236,11 +236,11 @@
             onCloseAutoFocus={handleCloseAutoFocus}
         >
             {#if title || description || closable || headerActions}
-                <div class="flex flex-col gap-1">
+                <div class={cn('flex flex-col gap-1', headerClass)}>
                     {#if title || headerActions || closable}
                         <div class="flex items-center justify-between gap-2">
                             {#if title}
-                                <Dialog.Title class="text-lg font-semibold text-maintext leading-tight">
+                                <Dialog.Title class={cn('text-lg font-semibold text-maintext leading-tight', titleClass)}>
                                     {@render title()}
                                 </Dialog.Title>
                             {/if}

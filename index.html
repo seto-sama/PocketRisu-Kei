@@ -3,9 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <script>
-      // Restore the last applied palette before styles and the app database load.
-      // The database remains authoritative; this cache only prevents a default-
-      // palette flash while the loading screen is visible.
+      // This cache prevents a default-palette flash while the loading screen is
+      // visible; the database remains authoritative.
       try {
         const cachedTheme = JSON.parse(localStorage.getItem('risu-early-color-scheme') || 'null');
         const themeProperties = {
@@ -35,6 +34,9 @@
               document.documentElement.style.setProperty(property, value);
             }
           }
+          if (cachedTheme.type === 'light' || cachedTheme.type === 'dark') {
+            document.documentElement.dataset.colorScheme = cachedTheme.type;
+          }
           if (typeof cachedTheme.lightbg === 'string' && CSS.supports('color', cachedTheme.lightbg)) {
             const themeColor = document.createElement('meta');
             themeColor.name = 'theme-color';
@@ -57,7 +59,6 @@
     <meta name="description" content="PocketRisu Kei — a nightly self-hosted AI roleplay chat frontend.">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link href="https://fonts.googleapis.com/css2?family=Tilt+Prism&family=Yellowtail&display=swap" rel="stylesheet">
-    <!-- <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; object-src 'none'; require-trusted-types-for 'script'; trusted-types plugin-policy;"> -->
     <title>PocketRisu Kei</title>
   </head>
 
@@ -70,7 +71,6 @@
         </div>
       </noscript>
     </div>
-    <!-- Loading screen, will be removed when /src/main.ts is loaded -->
     <div id="preloading" class="w-full h-full flex justify-center items-center text-textcolor text-xl bg-bgcolor flex-col absolute top-0 left-0 z-50">
       <div class="flex flex-row items-center">
           <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-textcolor" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">

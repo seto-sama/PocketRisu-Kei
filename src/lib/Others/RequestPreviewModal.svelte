@@ -5,13 +5,16 @@
         doingChat,
         previewBody,
         previewFormated,
+        previewSources,
         sendChat,
         type OpenAIChat,
+        type PromptSource,
     } from 'src/ts/process/index.svelte'
     import { formatChatML } from 'src/ts/process/templates/chatTemplate'
     import IconButton from '../UI/components/IconButton.svelte'
     import ChoiceGroup from '../UI/components/ChoiceGroup.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
+    import EmptyState from '../UI/components/EmptyState.svelte'
 
     interface Props {
         open?: boolean
@@ -25,8 +28,10 @@
     let loading = $state(false)
     let error = $state('')
     let messages = $state<OpenAIChat[] | null>(null)
+    let sources = $state<PromptSource[][]>([])
     let chatml = $state<string | null>(null)
     let requestJson = $state<string | null>(null)
+    const hasContent = $derived(!!error || (displayedMode === 'json' ? requestJson : displayedMode === 'chatml' ? chatml : messages) !== null)
 
     const typeOptions = [
         { value: 'chat', label: language.devToolPromptPreview.chat },
@@ -75,6 +80,7 @@
             }
 
             messages = structuredClone(previewFormated)
+            sources = previewSources
             chatml = formatChatML(messages)
             displayedMode = mode
         } catch (cause) {
@@ -100,7 +106,7 @@
     bodyClass="min-h-0 flex flex-col"
     ariaLabel={language.devToolPreview.request}
 >
-    <div class="flex flex-wrap items-center gap-3 border-b border-darkborderc px-4 py-3">
+    <div class="flex flex-wrap items-center gap-3 px-4 py-3">
         <h2 class="shrink-0 text-lg font-semibold text-maintext">{language.devToolPreview.request}</h2>
 
         <span class="text-xs text-subtext">{language.promptDiff.viewMode}</span>
@@ -118,7 +124,7 @@
     </div>
 
     <div class="relative min-h-80 flex-1 overflow-y-auto px-3 py-4">
-        {#if loading}
+        {#if loading && hasContent}
             <div class="absolute inset-0 z-10 flex min-h-72 items-center justify-center bg-darkbg/60 text-sm text-subtext backdrop-blur-[1px]">
                 {language.devToolTokens.loading}
             </div>
@@ -132,17 +138,22 @@
         {:else if displayedMode === 'chat' && messages !== null}
             <div class="grid gap-3">
                 {#each messages as message, index (index)}
-                    <article class="rounded-xl border border-darkborderc bg-lightbg p-3">
-                        <div class="mb-2 flex flex-wrap items-center gap-2 text-xs text-subtext">
-                            <span class="rounded-md bg-darkbg px-2 py-1 font-medium uppercase">{message.role}</span>
-                            {#if message.multimodals?.length}
-                                <span>{message.multimodals.length} non-text</span>
-                            {/if}
-                            {#if message.thoughts?.length}
-                                <span>{message.thoughts.length} thought</span>
-                            {/if}
+                    {@const messageSources = sources[index] ?? []}
+                    <article class="flex flex-col gap-2 rounded-xl border border-darkborderc bg-lightbg p-3">
+                        <div class="flex min-w-0 flex-col gap-0.5">
+                            <h3 class="text-base text-maintext [overflow-wrap:anywhere]">
+                                {messageSources.length ? messageSources.map(source => source.name).join(' + ') : message.role}
+                            </h3>
+                            <span class="text-xs text-subtext">
+                                {[
+                                    ...new Set(messageSources.map(source => source.kind)),
+                                    messageSources.length > 0 && message.role,
+                                    message.multimodals?.length && `${message.multimodals.length} non-text`,
+                                    message.thoughts?.length && `${message.thoughts.length} thought`,
+                                ].filter(Boolean).join(' · ')}
+                            </span>
                         </div>
-                        <pre class="max-w-full overflow-auto whitespace-pre-wrap text-sm text-maintext"><code>{message.content}</code></pre>
+                        <pre class="mt-2 max-w-full overflow-auto whitespace-pre-wrap border-t border-darkborderc pt-2 text-sm text-maintext"><code>{message.content}</code></pre>
                     </article>
                     {#if message.cachePoint}
                         <div class="rounded-xl border border-dashed border-darkborderc bg-darkbg/40 px-3 py-2 text-xs font-medium text-subtext">
@@ -152,9 +163,7 @@
                 {/each}
             </div>
         {:else}
-            <div class="flex min-h-72 items-center justify-center text-sm text-subtext">
-                {language.devToolPreview.request}
-            </div>
+            <EmptyState title={loading ? language.devToolTokens.loading : language.devToolPreview.request} description="" size="sm" className="min-h-72" />
         {/if}
     </div>
 </Dialog>

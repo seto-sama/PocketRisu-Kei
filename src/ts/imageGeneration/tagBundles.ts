@@ -74,7 +74,7 @@ export function expandImageTagBundles(prompt: string, bundles: ImageTagBundle[])
     const byName = new Map(bundles.map(bundle => [bundle.name.toLowerCase(), bundle]))
     const names = [...byName.keys()].sort((left, right) => right.length - left.length)
         .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    const references = new RegExp(`(?<!#)###[\\t ]*(${names.join('|')})(?=[\\t ]*(?:$|[,|.\\r\\n:}\\])]))`, 'gi')
+    const references = new RegExp(`(?<!#)###[\\t ]*(${names.join('|')})(?=[\\t ]*(?:$|[,|.\\r\\n:}\\])<]))`, 'gi')
     const bundleNames = new Set<string>()
     const expanded = prompt.replace(references, (_reference, name: string) => {
         const bundle = byName.get(name.toLowerCase())!

@@ -47,8 +47,9 @@
   function handleContextMenu(e: MouseEvent & {
     currentTarget: EventTarget & HTMLDivElement;
   }) {
+    // -webkit-touch-callout is iOS-only; Android long-press opens the native image menu via contextmenu.
     e.preventDefault();
-    oncontextmenu?.(e);
+    if (interactive) oncontextmenu?.(e);
   }
 </script>
 
@@ -66,13 +67,11 @@
   </div>
 {/snippet}
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex: role and tabindex are both omitted for noninteractive avatar reuse -->
-<Tooltip side="right" variant="glass" disabled={!showTooltip || !name.trim()}>
+<Tooltip side="right" variant="glass" disabled={!showTooltip || !name.trim()} longPressToOpen={!interactive || !oncontextmenu}>
   {#snippet trigger(props)}
   <span {...props} class="flex shrink-0 items-center justify-center avatar avatar-state-border sidebar-touch-target rounded-md"
       style:--risu-folder-color={folderColorStyle.accent}
-      oncontextmenu={interactive ? handleContextMenu : undefined}
+      oncontextmenu={handleContextMenu}
       onclick={interactive ? onClick : undefined}
       role={interactive ? "button" : undefined}
       tabindex={interactive ? 0 : undefined}
@@ -159,7 +158,7 @@
     z-index: 2;
     border-radius: inherit;
     pointer-events: none;
-    transition: border-color 150ms ease;
+    transition: border-color var(--risu-duration-fast) ease;
   }
 
   .avatar-state-border:is(:hover, :focus-visible) > .avatar-border-overlay {

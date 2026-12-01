@@ -3,7 +3,7 @@
     import { XIcon } from "@lucide/svelte"
     import { getDatabase, type PromptDiffPrefs } from "../../ts/storage/database.svelte"
     import type { PromptItem } from "src/ts/process/prompt";
-    import { promptRoleLabel, promptType2Label, promptTypeLabel } from "src/ts/process/promptLabels";
+    import { promptItemName, promptRoleLabel, promptType2Label, promptTypeLabel } from "src/ts/process/promptLabels";
     import Checkbox from "../UI/components/Checkbox.svelte";
     import ChoiceGroup from "../UI/components/ChoiceGroup.svelte";
     import Slider from "../UI/components/Slider.svelte";
@@ -332,7 +332,7 @@
         return (preset.promptTemplate ?? []).map((item): PromptCard => {
             const card = (body: string | null | undefined, ...details: (string | null | false | undefined)[]): PromptCard => ({
                 type: item.type,
-                name: item.name || promptTypeLabel(item.type),
+                name: promptItemName(item),
                 header: [promptTypeLabel(item.type), ...details].filter(Boolean).join(' · '),
                 body: body || null,
             })

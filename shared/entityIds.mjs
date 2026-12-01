@@ -40,7 +40,7 @@ export function ensureUniqueEntityIds(items, createId = createEntityId, key = 'i
 
 const presetCollections = [
     'botPresets', 'themePresets', 'imageGenerationPresets', 'translatorPresets',
-    'hypaV3Presets', 'modelPresets', 'ttsPresets', 'personas',
+    'hypaV3Presets', 'modelPresets', 'ttsPresets', 'personas', 'imageReferencePresets',
 ]
 
 export function ensureDatabasePresetIds(database) {

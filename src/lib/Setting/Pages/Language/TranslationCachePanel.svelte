@@ -10,12 +10,12 @@
     import { language } from "src/lang";
     import { alertClear, alertConfirm, alertError, alertNormal, alertProgress, alertWait, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { clearLLMCache, deleteLLMCache, exportLLMCacheAsJSON, importLLMCacheFromJSON, setLLMCache } from "src/ts/translator/translator";
+    import { clearLLMCache, deleteLLMCache, exportLLMCacheAsJSON, importLLMCacheFromJSON, setLLMCache, subscribeLLMTranslationCache } from "src/ts/translator/translator";
     import { listLLMCacheEntries, loadLLMCacheEntriesInBackground } from "./translationCacheEntries";
     import { downloadFile } from "src/ts/globalApi.svelte";
     import { selectFileByDom } from "src/ts/util";
     import { scanDatabaseContent } from "src/ts/storage/scanDatabaseContent";
-    import { textAreaSize } from "src/ts/gui/guisize";
+    import { DBState } from "src/ts/stores.svelte";
 
     type TranslationCacheEntry = {
         key: string;
@@ -23,7 +23,7 @@
     };
 
     const CACHE_PAGE_SIZE = 100;
-    const cacheEditorHeight = $derived(`${(10 + $textAreaSize) * 2}rem`);
+    const cacheEditorHeight = $derived(`${(10 + DBState.db.textAreaSize) * 2}rem`);
 
     let cacheAllEntries = $state<TranslationCacheEntry[]>([]);
     let cacheSearch = $state('');
@@ -123,9 +123,6 @@
 
         try {
             await deleteLLMCache(entry.key);
-            cacheAllEntries = cacheAllEntries.filter((cacheEntry) => cacheEntry.key !== entry.key);
-            cacheNextOffset = Math.max(0, cacheNextOffset - 1);
-            cacheTotal = Math.max(0, cacheTotal - 1);
             const nextExpanded = { ...expandedCacheEntries };
             delete nextExpanded[entry.key];
             expandedCacheEntries = nextExpanded;
@@ -157,13 +154,8 @@
 
         try {
             const key = editingCacheKey;
-            await setLLMCache(key, editingCacheValue);
-            cacheAllEntries = cacheAllEntries.map((entry) => entry.key === key
-                ? { ...entry, value: editingCacheValue }
-                : entry);
+            await setLLMCache(key, editingCacheValue, { undo: true });
             resetTranslationCacheEditState();
-            await loadTranslationCacheEntries();
-            notifySuccess(language.translationCacheEntrySaved);
         } catch (error) {
             notifyError(error);
         }
@@ -190,14 +182,13 @@
             if (!files?.length) return;
             const data = JSON.parse(await files[0].text());
             if (typeof data !== "object" || data === null || Array.isArray(data)
-                || Object.entries(data).some(([key, value]) => typeof key !== "string" || typeof value !== "string")) {
+                || Object.values(data).some((value) => typeof value !== "string")) {
                 alertError(language.invalidTranslationCacheFile);
                 return;
             }
             if (!await alertConfirm(language.importTranslationCacheConfirm)) return;
             alertWait(language.loading);
             const { count, failed } = await importLLMCacheFromJSON(data);
-            if (count > 0) await loadTranslationCacheEntries();
             if (failed) {
                 alertError(language.importTranslationCacheFailed.replace("{0}", String(count)).replace("{1}", String(failed)));
             } else {
@@ -213,10 +204,6 @@
         alertWait(language.loading);
         try {
             await clearLLMCache();
-            cacheAllEntries = [];
-            cacheHasMore = false;
-            cacheNextOffset = 0;
-            cacheTotal = 0;
             expandedCacheEntries = {};
             originalVisibleCacheEntries = {};
             resetTranslationCacheEditState();
@@ -257,6 +244,22 @@
             loadTranslationCacheEntries();
         }
     });
+
+    $effect(() => subscribeLLMTranslationCache((key, value) => {
+        if (key === null) {
+            void loadTranslationCacheEntries();
+            return;
+        }
+        const index = cacheAllEntries.findIndex(entry => entry.key === key);
+        if (index < 0) return;
+        if (value === null) {
+            cacheAllEntries.splice(index, 1);
+            cacheNextOffset = Math.max(0, cacheNextOffset - 1);
+            cacheTotal = Math.max(0, cacheTotal - 1);
+        } else {
+            cacheAllEntries[index].value = value;
+        }
+    }));
 </script>
 
 <div class="flex flex-col w-full">
@@ -265,12 +268,11 @@
             <ArrowDownUpIcon size={16}/>
             <span class="font-medium">{language.translationCacheManagement}</span>
         </div>
-        <p class="text-subtext text-sm leading-relaxed mb-3">{language.translationCacheManagementDesc}</p>
         <div class="flex flex-col gap-3">
             {#each [
-                { title: language.exportTranslationCache, desc: language.exportTranslationCacheDesc, icon: DownloadIcon, action: exportCache, variant: "outline" as const },
-                { title: language.importTranslationCache, desc: language.importTranslationCacheDesc, icon: UploadIcon, action: importCache, variant: "outline" as const, filePicker: true },
-                { title: language.cleanupUnusedTranslationCache, desc: language.cleanupUnusedTranslationCacheDesc, icon: Trash2Icon, action: cleanupUnusedCache, variant: "outline" as const },
+                { title: language.exportTranslationCache, desc: language.help.exportTranslationCacheDesc, icon: DownloadIcon, action: exportCache, variant: "outline" as const },
+                { title: language.importTranslationCache, desc: language.help.importTranslationCacheDesc, icon: UploadIcon, action: importCache, variant: "outline" as const, filePicker: true },
+                { title: language.cleanupUnusedTranslationCache, desc: language.help.cleanupUnusedTranslationCacheDesc, icon: Trash2Icon, action: cleanupUnusedCache, variant: "outline" as const },
             ] as operation}
                 <SettingLayout
                     variant="action"

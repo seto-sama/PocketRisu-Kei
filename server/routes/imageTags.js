@@ -1,7 +1,7 @@
 import { createImageTagService } from '../imageTags.js';
 
-function installImageTagRoutes(app, { checkAuth, cacheDir }) {
-    const service = createImageTagService({ cacheDir });
+function installImageTagRoutes(app, { checkAuth }) {
+    const service = createImageTagService();
     app.get('/api/image-tags', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const query = req.query.q;

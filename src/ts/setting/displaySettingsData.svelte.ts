@@ -1,11 +1,5 @@
-/**
- * Display Settings Data
- *
- * Data-driven definition for DisplaySettings page.
- */
-
 import type { SettingContext, SettingItem } from './types';
-import { updateAnimationSpeed } from '../gui/animation';
+import { normalizeAnimationDurationMultiplier, updateAnimationDurationMultiplier } from '../gui/animation';
 import { updateGuisize } from '../gui/guisize';
 import { updateTextThemeAndCSS } from '../gui/colorscheme';
 import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline';
@@ -130,7 +124,8 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
     {
         id: 'display.customFont',
         type: 'text',
-        fallbackLabel: '',
+        labelKey: 'customFont',
+        helpKey: 'customFont',
         bindKey: 'customFont',
         condition: (ctx) => ctx.db.font === 'custom',
         onChange: () => updateTextThemeAndCSS(),
@@ -155,20 +150,15 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
         condition: (ctx) => ctx.db.colorSchemeName === 'custom',
         keywords: ['custom', 'color', 'scheme'],
     },
+];
+
+export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
     {
         id: 'display.textTheme',
-        type: 'select',
+        type: 'custom',
+        componentId: 'TextThemeSelect',
         labelKey: 'textColor',
         helpKey: 'textColor',
-        bindKey: 'textTheme',
-        onChange: () => updateTextThemeAndCSS(),
-        options: {
-            selectOptions: [
-                { value: 'standard', labelKey: 'classicRisu' },
-                { value: 'highcontrast', labelKey: 'highcontrast' },
-                { value: 'custom', label: 'Custom' },
-            ],
-        },
         keywords: ['text', 'color', 'theme'],
     },
     {
@@ -215,7 +205,6 @@ export const displaySizeSettingsItems: SettingItem[] = [
         labelKey: 'textAreaSize',
         helpKey: 'textAreaSize',
         bindKey: 'textAreaSize',
-        onChange: () => updateGuisize(),
         options: {
             min: -5,
             max: 5,
@@ -230,7 +219,6 @@ export const displaySizeSettingsItems: SettingItem[] = [
         helpKey: 'textAreaTextSize',
         getValue: (db) => String(db.textAreaTextSize),
         setValue: (db, v) => { db.textAreaTextSize = Number(v); },
-        onChange: () => updateGuisize(),
         options: {
             selectOptions: [
                 { value: '0', label: '×1.0' },
@@ -275,13 +263,14 @@ export const displaySizeSettingsItems: SettingItem[] = [
         keywords: ['asset', 'width'],
     },
     {
-        id: 'display.animationSpeed',
+        id: 'display.animationDurationMultiplier',
         type: 'slider',
-        labelKey: 'animationSpeed',
-        helpKey: 'animationSpeed',
-        bindKey: 'animationSpeed',
-        onChange: () => updateAnimationSpeed(),
-        options: { min: 0, max: 1, step: 0.05, fixed: 2 },
+        labelKey: 'animationDurationMultiplier',
+        helpKey: 'animationDurationMultiplier',
+        bindKey: 'animationDurationMultiplier',
+        setValue: (db, value) => { db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value); },
+        onChange: () => updateAnimationDurationMultiplier(),
+        options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
         keywords: ['animation', 'speed'],
     },
     {
@@ -417,6 +406,7 @@ export const displayOtherQuoteItems: SettingItem[] = [
 export const displaySettingsItems: SettingItem[] = [
     ...displayThemeGeneralSettingsItems,
     ...displayThemePaletteSettingsItems,
+    ...displayThemeTextPaletteSettingsItems,
     ...displaySizeSettingsItems,
     ...displayOtherHomeItems,
     ...displayOtherChatItems,

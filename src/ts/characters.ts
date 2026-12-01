@@ -1,6 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
+import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
 import { type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
 import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
@@ -317,7 +318,7 @@ export async function exportChat(page:number){
                             <div class="chat">
                                 <h2>${char.name}</h2>
                                 <div>${await htmlChatParse(
-                                    chat.fmIndex === -1 ? char.firstMessage : char.alternateGreetings?.[chat.fmIndex ?? 0]
+                                    selectedFirstMessage(char, chat.fmIndex)
                                 )}</div>
                             </div>
                             ${chatContentHTML}

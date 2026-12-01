@@ -2,10 +2,10 @@
     import { getChatBoundPersona } from "src/ts/chatBindingState";
 
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
-    import { setMessageContent } from 'src/ts/storage/messageContent';
-    import { removeActiveSwipe } from 'src/ts/storage/messageSwipes';
+    import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
+    import { deleteMessages, deleteSwipeWithUndo, editMessageWithUndo } from 'src/ts/chatUndo';
 
-    import { ChevronUpIcon, ChevronDownIcon, ChevronsUpIcon, ChevronsDownIcon, DatabaseIcon, ImagePlusIcon, LanguagesIcon, MenuIcon, MicOffIcon, PackageIcon, RefreshCcwIcon, SendIcon, XIcon, BrainIcon, ArrowDownIcon, Maximize2Icon, WandSparklesIcon, CompassIcon, ClipboardListIcon } from "@lucide/svelte";
+    import { ChevronUpIcon, ChevronDownIcon, ChevronsUpIcon, ChevronsDownIcon, DatabaseIcon, ImagePlusIcon, LanguagesIcon, MenuIcon, MicOffIcon, PackageIcon, RefreshCcwIcon, SendIcon, XIcon, BrainIcon, ArrowDownIcon, WandSparklesIcon, CompassIcon, ClipboardListIcon } from "@lucide/svelte";
     import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte';
     import { onPopupEditorRequest } from 'src/ts/gui/editableField';
     import * as DropdownMenu from '../UI/components/dropdown-menu';
@@ -32,7 +32,7 @@
     import { floorCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel';
     import { language } from "../../lang";
     import { recoverAuxiliaryTranslationJobs } from "../../ts/translator/translator";
-    import { alertConfirm, alertError, notifyError } from "../../ts/alert.svelte";
+    import { alertError, notifyError } from "../../ts/alert.svelte";
     import { playNotificationSound } from '../../ts/notificationSound'
 import { isMobile } from 'src/ts/platform'
     import { processScript } from "src/ts/process/scripts";
@@ -40,7 +40,7 @@ import { isMobile } from 'src/ts/platform'
     import { stopTTS } from "src/ts/process/tts";
     import MainMenu from '../UI/MainMenu.svelte';
     import { CHAT_HISTORY_LOAD_THRESHOLD, createChatScrollController, isChatNearBottom, type ChatScrollController } from './chatScroll';
-    import { aiLawApplies, chatFoldedState, chatFoldedStateMessageIndex, requestImmediateSave } from 'src/ts/globalApi.svelte';
+    import { aiLawApplies, chatFoldedState, chatFoldedStateMessageIndex } from 'src/ts/globalApi.svelte';
     import { isRevenantGenerationLocallyObserved } from 'src/ts/process/revenant/transport';
     import { listRecoverableAuxiliaryGenerations } from 'src/ts/process/revenant/auxiliary';
     import type { RevenantRerollSnapshot } from 'src/ts/process/revenant';
@@ -107,7 +107,7 @@ import { isMobile } from 'src/ts/platform'
             case 'enter': return !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
             case 'ctrl-enter': return (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
             case 'shift-enter': return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
-            default: return false; // 'button'
+            default: return false;
         }
     }
 
@@ -155,7 +155,10 @@ import { isMobile } from 'src/ts/platform'
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
-    let currentChatFmIndex = $derived(currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1)
+    let currentChatFmIndex = $derived.by(() => {
+        const index = currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1
+        return Number.isInteger(index) && index >= 0 && index < (currentCharacter?.alternateGreetings.length ?? 0) ? index : -1
+    })
     let loadPagesRoomKey = $state('')
     let currentChatRoomKey = $derived(`${selIdState.selId}:${currentCharacter ? getChatPage(currentCharacter) : -1}:${currentChatSlot?.id ?? ''}`)
     let currentRoomHasImageReroll = $derived(imageRerollingTarget?.roomId === currentChatSlot?.id)
@@ -173,9 +176,7 @@ import { isMobile } from 'src/ts/platform'
 
     function getDisplayedFirstMessage(): string {
         if (!currentCharacter) return ''
-        return currentChatFmIndex === -1
-            ? currentCharacter.firstMessage
-            : (currentCharacter.alternateGreetings[currentChatFmIndex] ?? '')
+        return selectedFirstMessage(currentCharacter, currentChatFmIndex)
     }
 
     function collectCurrentRoomInlayEntries(): ChatInlayViewerEntry[] {
@@ -316,24 +317,21 @@ import { isMobile } from 'src/ts/platform'
 
     async function deleteCurrentInlayReference() {
         const entry = currentInlayViewerEntry
-        const item = currentInlayViewerItem
         if (!entry || entry.messageIndex < 0 || inlayViewerDeleting) return
         inlayViewerDeleting = true
         const deletedViewerIndex = inlayViewerIndex
         try {
-            if (!(await alertConfirm(language.inlayGallery.inlayDeleteConfirm.replace('{name}', item?.name ?? entry.id)))) return
             const message = currentChatSlot?.message?.[entry.messageIndex]
             if (!message) return
             const next = removeChatInlayOccurrence(message.data, entry)
             if (!isEmptyChatInlayMessage(next)) {
-                setMessageContent(message, next)
+                editMessageWithUndo(currentCharacter, currentChatSlot, message, next)
                 invalidateChatMessageRender(entry.messageIndex)
-            } else if (removeActiveSwipe(message)) {
+            } else if (deleteSwipeWithUndo(currentCharacter, currentChatSlot, message)) {
                 invalidateSwipeMessage(message, entry.messageIndex)
-            } else if (currentChatSlot) {
-                currentChatSlot.message = currentChatSlot.message.filter((_, index) => index !== entry.messageIndex)
+            } else {
+                deleteMessages(currentCharacter, currentChatSlot, entry.messageIndex)
             }
-            void requestImmediateSave()
             const nextEntry = refreshInlayViewerEntries(deletedViewerIndex)
             if (nextEntry) {
                 await loadInlayViewerEntries(nextEntry, inlayViewerIndex)
@@ -620,7 +618,6 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    /** Await hydration of active chat. Returns full Chat or null on failure. */
     async function ensureActiveChatReady(
         selectedChar = selIdState.selId,
         roomId?: string,
@@ -1207,7 +1204,7 @@ import { isMobile } from 'src/ts/platform'
 
     function deleteSwipe(idx?: number) {
         const lastMsg = getSwipeTargetMsg(idx)
-        if (!lastMsg || !removeActiveSwipe(lastMsg)) return
+        if (!lastMsg || !deleteSwipeWithUndo(currentCharacter, currentChatSlot, lastMsg)) return
         invalidateSwipeMessage(lastMsg, idx)
     }
 
@@ -1453,41 +1450,41 @@ import { isMobile } from 'src/ts/platform'
 
     {#if showNewMessageButton && DBState.db.newMessageButtonStyle !== 'off'}
         {#if (DBState.db.newMessageButtonStyle === 'bottom-center' || !DBState.db.newMessageButtonStyle)}
-            <button class="risu-layer-chrome absolute bottom-16 left-1/2 -translate-x-1/2 bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute bottom-16 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'bottom-right'}
-            <button class="risu-layer-chrome absolute bottom-20 right-4 bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute bottom-20 right-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'bottom-left'}
-            <button class="risu-layer-chrome absolute bottom-20 left-4 bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute bottom-20 left-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'floating-circle'}
-            <button class="risu-layer-chrome absolute bottom-36 right-4 bg-primary text-themewhite w-12 h-12 rounded-full shadow-lg flex items-center justify-center risu-interactive-primary transition-colors" onclick={scrollToBottom} title={language.newMessage}>
+            <button class="risu-layer-chrome absolute bottom-36 right-4 bg-primary text-on-primary w-12 h-12 rounded-full shadow-lg flex items-center justify-center risu-interactive-primary transition-colors" onclick={scrollToBottom} title={language.newMessage}>
                 <ArrowDownIcon size={20} />
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'right-center'}
-            <button class="risu-layer-chrome absolute top-1/2 right-2 -translate-y-1/2 bg-primary text-themewhite px-2 py-3 rounded-l-lg shadow-lg flex flex-col items-center gap-1 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute top-1/2 right-2 -translate-y-1/2 bg-primary text-on-primary px-2 py-3 rounded-l-lg shadow-lg flex flex-col items-center gap-1 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
                 <ArrowDownIcon size={12} />
                 <span class="text-xs writing-mode-vertical">{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'top-bar'}
-            <button class="risu-layer-chrome absolute top-2 left-1/2 -translate-x-1/2 bg-primary text-themewhite px-6 py-1.5 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors text-sm" onclick={scrollToBottom}>
+            <button class="risu-layer-chrome absolute top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-6 py-1.5 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors text-sm" onclick={scrollToBottom}>
                 <ArrowDownIcon size={12} />
                 <span>{language.newMessage}</span>
             </button>
@@ -1586,9 +1583,6 @@ import { isMobile } from 'src/ts/platform'
                                         <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
                                     </DropdownMenu.Item>
                                 {/if}
-                                <DropdownMenu.Item onSelect={openMessageInputPopupEditor}>
-                                    <Maximize2Icon /><span>{language.chatInputPopupEditor}</span>
-                                </DropdownMenu.Item>
                                 {#if DBState.db.sideMenuRerollButton}
                                     <DropdownMenu.Item onSelect={() => { reroll() }}>
                                         <RefreshCcwIcon /><span>{language.reroll}</span>
@@ -1671,7 +1665,7 @@ import { isMobile } from 'src/ts/platform'
                     <button
                             onclick={send}
                             aria-label={willResend ? language.reroll : language.send}
-                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-themewhite hover:bg-primary/80 transition-colors button-icon-send"
+                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send"
                     >
                         {#if willResend}
                             <RefreshCcwIcon />
@@ -1823,8 +1817,7 @@ import { isMobile } from 'src/ts/platform'
                 <Chat
                     character={createSimpleCharacter(DBState.db.characters[selIdState.selId])}
                     name={DBState.db.characters[selIdState.selId].name}
-                    message={currentChatFmIndex === -1 ? DBState.db.characters[selIdState.selId].firstMessage :
-                        DBState.db.characters[selIdState.selId].alternateGreetings[currentChatFmIndex]}
+                    message={selectedFirstMessage(currentCharacter, currentChatFmIndex)}
                     role='char'
                     img={getCharImage(DBState.db.characters[selIdState.selId].image, 'css')}
                     idx={-1}
@@ -1833,22 +1826,14 @@ import { isMobile } from 'src/ts/platform'
                     largePortrait={DBState.db.characters[selIdState.selId].largePortrait}
                     firstMessage={true}
                     onReroll={() => {
-                        const cha = DBState.db.characters[selIdState.selId]
-                        const chat = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])]
-                        if (chat._placeholder) return
-                        const cur = Number.isFinite(chat.fmIndex as number) ? (chat.fmIndex as number) : -1
-                        chat.fmIndex = (cur >= cha.alternateGreetings.length - 1) ? -1 : cur + 1
-                        DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])] = chat
+                        if (!currentChatReady) return
+                        currentChatSlot.fmIndex = currentChatFmIndex >= currentCharacter.alternateGreetings.length - 1 ? -1 : currentChatFmIndex + 1
                     }}
                     unReroll={() => {
-                        const cha = DBState.db.characters[selIdState.selId]
-                        const chat = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])]
-                        if (chat._placeholder) return
-                        const cur = Number.isFinite(chat.fmIndex as number) ? (chat.fmIndex as number) : -1
-                        chat.fmIndex = (cur === -1) ? cha.alternateGreetings.length - 1 : cur - 1
-                        DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])] = chat
+                        if (!currentChatReady) return
+                        currentChatSlot.fmIndex = currentChatFmIndex === -1 ? currentCharacter.alternateGreetings.length - 1 : currentChatFmIndex - 1
                     }}
-                    currentPage={(Number.isFinite(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].fmIndex as number) ? (DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].fmIndex as number) : -1) + 2}
+                    currentPage={currentChatFmIndex + 2}
                     totalPages={DBState.db.characters[selIdState.selId].alternateGreetings.length + 1}
                     renderCacheKey={`${currentChatRoomKey}:first-message`}
                     translationRecoveryScope={currentCharacter.chaId && currentChatSlot?.id
@@ -1920,14 +1905,14 @@ import { isMobile } from 'src/ts/platform'
     <Portal target={portalTarget ?? undefined}>
     <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
         {#if activeOnboarding?.floatingButton}
-            <button class="bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" title={language.onboarding} aria-label={language.onboarding} onclick={() => {
+            <button class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" title={language.onboarding} aria-label={language.onboarding} onclick={() => {
                 onboardingOpen = true
             }}>
                 <CompassIcon size={20} />
             </button>
         {/if}
         {#each additionalFloatingActionButtons as button}
-            <button class="bg-primary text-themewhite px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={() => {
+            <button class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={() => {
                 button.callback()
             }}>
                 <PluginDefinedIcon ico={button} />
@@ -1947,8 +1932,6 @@ import { isMobile } from 'src/ts/platform'
     total={inlayViewerEntries.length}
     canGoPrev={inlayViewerIndex > 0}
     canGoNext={inlayViewerIndex >= 0 && inlayViewerIndex < inlayViewerEntries.length - 1}
-    metadataLabel={language.inlayGallery.inlayInfo}
-    closeLabel={language.goback}
     onOpenChange={(open) => { if (!open) closeInlayViewer() }}
     onPrev={() => moveInlayViewer(-1)}
     onNext={() => moveInlayViewer(1)}
@@ -2036,7 +2019,7 @@ import { isMobile } from 'src/ts/platform'
     }
     /* Place gemini-cache-keeper's injected timer beside the send button. */
     :global(.plugin-compat-items-stretch #gck-cache-timer) {
-        position: relative !important;  /* Anchor the timer's popup. */
+        position: relative !important;
         inset: auto !important;
         transform: none !important;
         margin-left: auto;

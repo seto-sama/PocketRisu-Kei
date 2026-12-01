@@ -1,4 +1,5 @@
 import type {
+    AdapterKind,
     AuthKind,
     BaseProviderDefinition,
     EndpointKind,
@@ -146,9 +147,7 @@ export function buildModelsDevRegistry(catalog: ModelsDevCatalog, fetchedAt = Da
     const profiles: Record<string, ModelProfile> = {}
 
     for (const provider of Object.values(catalog)) {
-        // Private account integrations are not distributable providers. Keep
-        // this explicit guard even without a provider recipe: models.dev may
-        // otherwise rebuild them through a generic package fallback.
+        // Private account integrations must stay excluded even through package fallback.
         if (EXCLUDED_PROVIDER_IDS.has(provider.id)) continue
         for (const model of Object.values(provider.models)) {
             const built = buildProfile(provider, model)
@@ -196,7 +195,6 @@ function buildProfile(
         ...(effective.sourceUrls ?? []),
         DEFAULT_SOURCE,
     ])
-    const capabilities = capabilitiesFor(model)
     const protocolProfile = buildProtocolProfile(
         effective.protocol,
         {
@@ -217,6 +215,7 @@ function buildProfile(
             outputModalities: model.modalities?.output ?? [],
         },
     )
+    const capabilities = capabilitiesFor(model, provider.id, protocolProfile.adapterKind)
     const updatedAt = Math.max(
         parseDate(model.last_updated) ?? 0,
         protocolProfile.updatedAt,
@@ -290,10 +289,7 @@ function resolveRecipe(provider: ModelsDevProvider, model: ModelsDevModel): Effe
     const npm = model.provider?.npm ?? provider.npm
     const fromPackage = recipes.packages[npm] ?? {}
     const providerRecipe = recipes.providers[provider.id]
-    // A per-model SDK override means the model uses a different wire protocol
-    // than its provider default (for example Claude/OpenAI routes through
-    // Google Vertex). An explicit provider recipe describes only that default
-    // wire, so do not guess at the alternate route.
+    // Provider recipes describe the default wire; model SDK overrides need an explicit route.
     const providerRecipeDefinesWire = providerRecipe !== undefined && (
         providerRecipe.protocol !== undefined
         || providerRecipe.auth !== undefined
@@ -433,13 +429,21 @@ function reasoningEfforts(model: ModelsDevModel): string[] {
         : []
 }
 
-function capabilitiesFor(model: ModelsDevModel): RegistryCapability[] {
+const GEMINI_CACHE_PROVIDER_IDS = new Set(['google', 'google-vertex'])
+
+function capabilitiesFor(model: ModelsDevModel, providerId: string, adapterKind: AdapterKind): RegistryCapability[] {
     const capabilities: RegistryCapability[] = ['streaming']
     if (model.modalities?.input?.includes('image') || model.attachment) capabilities.push('vision')
     if (model.modalities?.output?.includes('image')) capabilities.push('image-output')
     if (model.tool_call) capabilities.push('tools')
     if (model.structured_output) capabilities.push('json')
     if (model.reasoning) capabilities.push('reasoning')
+    // A cache price signals support; Gemini proxies may not implement cachedContents.
+    if (
+        adapterKind === 'google-gemini'
+        && GEMINI_CACHE_PROVIDER_IDS.has(providerId)
+        && model.cost?.cache_read != null
+    ) capabilities.push('cache')
     return capabilities
 }
 

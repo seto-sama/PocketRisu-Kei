@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
+    import { language } from 'src/lang';
     import { ChevronLeftIcon, ChevronRightIcon, InfoIcon, LoaderCircleIcon, XIcon } from '@lucide/svelte';
     import OverlayPortal from './overlay/OverlayPortal.svelte';
     import OverlayBackdrop from './overlay/OverlayBackdrop.svelte';
@@ -17,13 +18,8 @@
         total?: number;
         loading?: boolean;
         error?: string;
-        loadingLabel?: string;
         canGoPrev?: boolean;
         canGoNext?: boolean;
-        metadataLabel?: string;
-        closeLabel?: string;
-        previousLabel?: string;
-        nextLabel?: string;
         onOpenChange?: (open: boolean) => void;
         onPrev?: () => void;
         onNext?: () => void;
@@ -44,13 +40,8 @@
         total = 0,
         loading = false,
         error = '',
-        loadingLabel = 'Loading...',
         canGoPrev = false,
         canGoNext = false,
-        metadataLabel = 'Info',
-        closeLabel = 'Close',
-        previousLabel = 'Previous image',
-        nextLabel = 'Next image',
         onOpenChange,
         onPrev,
         onNext,
@@ -96,7 +87,6 @@
 
 {#if open}
     <OverlayPortal>
-    <!-- Base tier keeps blocking alerts such as delete confirmation above the viewer. -->
     <div class="risu-layer-overlay fixed inset-0 flex h-dvh overflow-hidden bg-lightbg text-maintext">
         <div class="relative flex flex-1 min-w-0 items-center justify-center overflow-hidden">
             <div class="absolute top-0 inset-x-0 z-10 flex items-center gap-3 px-4 py-3 bg-gradient-to-b from-darkbg/90 to-transparent pointer-events-none">
@@ -114,8 +104,7 @@
                     {#if metadataOverlay}
                         <IconButton
                             onclick={() => (metadataOpen = !metadataOpen)}
-                            title={metadataLabel}
-                            aria-label={metadataLabel}
+                            title={language.inlayGallery.inlayInfo}
                             aria-pressed={metadataOpen}
                             active={metadataOpen}
                             className="text-maintext"
@@ -128,8 +117,7 @@
                     {/if}
                     <IconButton
                         onclick={close}
-                        title={closeLabel}
-                        aria-label={closeLabel}
+                        title={language.close}
                         className="text-maintext"
                     >
                         <XIcon />
@@ -142,7 +130,7 @@
                     type="button"
                     class="absolute left-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
                     onclick={onPrev}
-                    aria-label={previousLabel}
+                    aria-label={language.inlayGallery.inlayPreviousImage}
                 >
                     <ChevronLeftIcon size={20} class="-translate-x-px" />
                 </button>
@@ -156,7 +144,7 @@
                 {#if loading}
                     <div class="flex flex-col items-center gap-4">
                         <LoaderCircleIcon class="size-12 animate-spin text-primary" />
-                        <p class="text-subtext text-sm">{loadingLabel}</p>
+                        <p class="text-subtext text-sm">{language.inlayGallery.inlayLoadingOriginal}</p>
                     </div>
                 {:else if error}
                     <p class="text-danger text-sm">{error}</p>
@@ -176,7 +164,7 @@
                     type="button"
                     class="absolute right-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
                     onclick={onNext}
-                    aria-label={nextLabel}
+                    aria-label={language.inlayGallery.inlayNextImage}
                 >
                     <ChevronRightIcon size={20} class="translate-x-px" />
                 </button>

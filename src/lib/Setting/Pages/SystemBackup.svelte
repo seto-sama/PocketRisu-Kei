@@ -1,7 +1,5 @@
 <script lang="ts">
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-    // System → Backups tab. Single home for snapshot management, full server
-    // backups, local backup actions, and migration-style import/export tools.
     import Button from '../../UI/components/Button.svelte'
     import Alert from '../../UI/components/Alert.svelte'
     import Dialog from '../../UI/components/Dialog.svelte'
@@ -44,7 +42,6 @@
     import { exportAsDataset } from 'src/ts/storage/exportAsDataset'
     import { promoteAutomaticSnapshot, updateBackupNote } from 'src/ts/drive/backupNotes'
 
-    // ── Types ────────────────────────────────────────────────────────────────
     interface Snapshot { key: string; size: number; timestamp: number | null }
     interface ManualSnapshot { filename: string; size: number; timestamp: number | null; note: string }
     interface BackupPathInfo { path: string; default: string; isDefault: boolean }
@@ -60,7 +57,6 @@
 
     const SNAPSHOT_PAGE_SIZE = 20
 
-    // ── State ────────────────────────────────────────────────────────────────
     let snapshots = $state<Snapshot[]>([])
     let manualSnapshots = $state<ManualSnapshot[]>([])
     let snapshotsShown = $state(SNAPSHOT_PAGE_SIZE)
@@ -95,7 +91,6 @@
 
     let limits = $state<SnapshotLimits | null>(null)
     let limitsDialogOpen = $state(false)
-    // Input is string-typed; we parse in submitLimits.
     let limitsDraftCount = $state('20')
     let limitsDraftMB = $state('500')
     let limitsDialogError = $state<string | null>(null)
@@ -155,10 +150,7 @@
     }
     const backupScheduleItems = [bootReminderItem, scheduleToggleItem, scheduleServerItem, scheduleSnapshotItem]
 
-    // Stats subset for warnings — fetched alongside snapshots/limits.
-    // Uses backupDisk (the backup destination) rather than save/ — the user
-    // may have pointed backupsDir at a different mount/external drive, in
-    // which case save/'s free space is irrelevant for the backup guard.
+    // Check free space on the backup destination, which may be on another mount than save/.
     let diskFree = $state<number | null>(null)
     let diskTotal = $state<number | null>(null)
     let estimatedBackupSize = $state<number | null>(null)
@@ -168,7 +160,6 @@
             ? ((diskTotal - diskFree) / diskTotal) * 100
             : null
     )
-    // 90-94% → yellow warn, 95%+ → red crit.
     const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
         diskUsedPct == null ? 'none'
             : diskUsedPct >= 95 ? 'crit'
@@ -179,7 +170,6 @@
         estimatedBackupSize != null && diskFree != null && estimatedBackupSize > diskFree
     )
 
-    // ── Format helpers ───────────────────────────────────────────────────────
     function fmtBytes(n: number): string {
         if (n < 1024) return `${n} B`
         if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
@@ -187,7 +177,6 @@
         return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
     }
 
-    // ── Snapshots ────────────────────────────────────────────────────────────
     async function loadSnapshots() {
         snapshotLoading = true
         snapshotError = null
@@ -296,10 +285,7 @@
         if (!(await alertConfirm(language.backupLoadConfirm2))) return
         alertWait(language.serverBackupRestoring)
         try {
-            // Server-side atomic restore: copies snapshot blob → live blob,
-            // invalidates caches, rebuilds chat store. Avoids the race where
-            // a client-side setDatabase + reload could lose data because the
-            // debounced save hadn't flushed yet.
+            // Server-side atomic restore avoids losing data to an unflushed debounced save.
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/db/snapshots/restore', {
                 method: 'POST',
@@ -337,7 +323,6 @@
         }
     }
 
-    // ── Snapshot limits ──────────────────────────────────────────────────────
     async function loadLimits() {
         try {
             const auth = await forageStorage.createAuth()
@@ -397,7 +382,6 @@
         }
     }
 
-    // ── Backup path ──────────────────────────────────────────────────────────
     async function loadPath() {
         try {
             const auth = await forageStorage.createAuth()
@@ -405,7 +389,6 @@
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             pathInfo = await res.json()
         } catch (err) {
-            // Non-fatal — path display will show '—'.
             console.error('[Backup path]', err)
         }
     }
@@ -439,7 +422,6 @@
             pathInfo = json
             pathDialogOpen = false
             notifySuccess(language.backupServerPathSuccess)
-            // Refresh backup list since the dir changed (now empty unless user moved files).
             backupListEl?.loadBackups()
             loadManualSnapshots()
         } catch (err) {
@@ -449,23 +431,22 @@
         }
     }
 
-    // ── Stats (for disk warnings + insufficient guard) ──────────────────────
     async function loadStats() {
         try {
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/db/stats?scope=backup', { headers: { 'risu-auth': auth } })
             if (!res.ok) return
             const json = await res.json()
-            // Prefer backupDisk (mounts to actual backup destination); fall
-            // back to disk for older servers that don't yet expose it.
+            // Fall back for older servers that don't expose the backup destination disk.
             const d = json?.backupDisk ?? json?.disk
             if (typeof d?.free === 'number') diskFree = d.free
             if (typeof d?.total === 'number') diskTotal = d.total
             if (typeof json?.estimatedBackupSize === 'number') estimatedBackupSize = json.estimatedBackupSize
-        } catch { /* non-fatal */ }
+        } catch {
+            // Disk stats are optional for backup actions.
+        }
     }
 
-    // ── Boot reminder ────────────────────────────────────────────────────────
     async function loadBootReminder() {
         try {
             const auth = await forageStorage.createAuth()
@@ -489,13 +470,11 @@
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             notifySuccess(next ? language.backupBootReminderToggledOn : language.backupBootReminderToggledOff)
         } catch (err) {
-            // Optimistic update revert on PUT failure.
             bootReminder = !next
             notifyError('Failed to save: ' + (err instanceof Error ? err.message : String(err)))
         }
     }
 
-    // ── Automatic backup schedule ──────────────────────────────────────────
     async function loadBackupSchedule() {
         try {
             const auth = await forageStorage.createAuth()
@@ -553,7 +532,6 @@
         saveBackupSchedule({ enabled: next })
     }
 
-    // ── Backup creation actions ─────────────────────────────────────────────
     function openCreateNoteEditor(target: 'snapshot' | 'server') {
         createNoteTarget = target
         createNoteEditorOpen = true
@@ -614,10 +592,7 @@
     })
 </script>
 
-<p class="text-subtext text-sm mb-4">{language.backupTabDesc}</p>
-
 {#if initialLoaded}
-<!-- Backup creation section ──────────────────────────────────────────────── -->
 <SettingLayout variant="panel">
     <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <div class="flex items-center gap-2 text-maintext">
@@ -649,11 +624,11 @@
                 <div class="flex items-center gap-2 flex-wrap justify-end">
                     <Button variant="outline" size="sm" onclick={() => openCreateNoteEditor('snapshot')} disabled={manualSnapshotSaving}>
                         <CameraIcon />
-                        {language.manualSnapshotCreate}
+                        {language.backupSnapshotShort}
                     </Button>
                     <Button variant="primary" size="sm" onclick={() => openCreateNoteEditor('server')} disabled={backupSaving || insufficientForBackup}>
                         <SaveIcon />
-                        {language.backupServerCreate}
+                        {language.backupServer}
                     </Button>
                 </div>
             {/snippet}
@@ -661,7 +636,6 @@
         <SettingRenderer items={backupScheduleItems} target={backupScheduleTarget} layout="row" hideFirstDivider={false} />
     </div>
 
-    <!-- Path control -->
     <div class="w-full flex items-center gap-2 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
         <FolderIcon size={12} class="text-subtext shrink-0" />
         <span class="text-subtext text-xs shrink-0">{language.backupServerPath}:</span>
@@ -677,7 +651,6 @@
     </div>
 </SettingLayout>
 
-<!-- Server backup section ────────────────────────────────────────────────── -->
 <SettingLayout variant="panel">
     <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <div class="flex items-center gap-2 text-maintext">
@@ -685,7 +658,7 @@
             <span class="font-medium">{language.backupServer}</span>
         </div>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.backupServerDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.backupServerDesc}</p>
     {#if serverBackupSummary}
         <div class="flex items-start gap-2 mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
             <span class="text-subtext text-xs leading-relaxed">
@@ -700,7 +673,6 @@
     />
 </SettingLayout>
 
-<!-- Snapshot section ─────────────────────────────────────────────────────── -->
 <SettingLayout variant="panel">
     <div class="flex items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2 text-maintext">
@@ -708,13 +680,10 @@
             <span class="font-medium">{language.backupSnapshot}</span>
         </div>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.storageBackupsAutoDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageBackupsAutoDesc}</p>
 
-    <!-- Retention limits row -->
     {#if limits}
         <div class="flex items-center gap-2 mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
-            <!-- Stacked so the (now longer) "current/savings" line wraps to as many
-                 lines as it needs on a narrow phone instead of being truncated. -->
             <div class="flex flex-col gap-0.5 flex-1 min-w-0">
                 <span class="text-subtext text-xs">{language.backupSnapshotLimits(limits.maxCount, limits.maxBytes)}</span>
                 <span class="text-subtext text-xs opacity-70 wrap-break-word">
@@ -821,13 +790,12 @@
     {/if}
 </SettingLayout>
 
-<!-- Local backup section ────────────────────────────────────────────────── -->
 <SettingLayout variant="panel">
     <div class="flex items-center gap-2 text-maintext mb-3">
         <DownloadIcon size={16} />
         <span class="font-medium">{language.backupLocal}</span>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.backupLocalDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.backupLocalDesc}</p>
 
     <div class="flex flex-col gap-3">
         <SettingLayout variant="action" title={language.backupLocalDownload} description={language.help.backupLocalDownloadDesc}>
@@ -857,16 +825,15 @@
     </div>
 </SettingLayout>
 
-<!-- Data migration section ──────────────────────────────────────────────── -->
 <SettingLayout variant="panel">
     <div class="flex items-center gap-2 text-maintext mb-3">
         <TruckIcon size={16} />
         <span class="font-medium">{language.migration}</span>
     </div>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.migrationDesc}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.migrationDesc}</p>
 
     <div class="flex flex-col gap-3">
-        <SettingLayout variant="action" title={language.backupSettingsOnly} description={language.backupSettingsOnlyDesc}>
+        <SettingLayout variant="action" title={language.backupSettingsOnly} description={language.help.backupSettingsOnlyDesc}>
             {#snippet control()}
             <Button variant="outline" size="sm" onclick={SaveSettingsOnlyBackup}>
                 <SettingsIcon />
@@ -921,7 +888,6 @@
     onSave={createBackupWithNote}
 />
 
-<!-- Path-change dialog ──────────────────────────────────────────────────── -->
 <Dialog bind:open={pathDialogOpen} size="lg">
     {#snippet title()}{language.backupServerPathDialog}{/snippet}
     <p class="text-subtext text-sm leading-relaxed mb-3">{language.backupServerPathDialogDesc}</p>
@@ -944,7 +910,6 @@
     {/snippet}
 </Dialog>
 
-<!-- Snapshot limits dialog ──────────────────────────────────────────────── -->
 <Dialog bind:open={limitsDialogOpen} size="lg">
     {#snippet title()}{language.backupSnapshotLimitsDialog}{/snippet}
     <p class="text-subtext text-sm leading-relaxed mb-3">{language.backupSnapshotLimitsDialogDesc}</p>

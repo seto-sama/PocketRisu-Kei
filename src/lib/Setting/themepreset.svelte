@@ -6,19 +6,17 @@
         saveCurrentThemePreset,
         themePresetTemplate,
     } from "../../ts/storage/database.svelte";
-    import {
-        downloadThemePreset,
-        importThemePreset,
-    } from "../../ts/preset/presetFiles";
+    import { exportPreset, importPresets } from "../../ts/preset/transfer";
     import { DBState } from 'src/ts/stores.svelte';
     import InlineEditableName from "../UI/components/InlineEditableName.svelte";
     import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
     import PresetPickerActions from "../UI/PresetPickerActions.svelte";
     import { updateColorScheme, updateTextThemeAndCSS } from "src/ts/gui/colorscheme";
-    import { updateAnimationSpeed } from "src/ts/gui/animation";
+    import { updateAnimationDurationMultiplier } from "src/ts/gui/animation";
     import { updateGuisize } from "src/ts/gui/guisize";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     let selectedFolder = $state('all');
 
@@ -38,22 +36,19 @@
     }
 
     function assignPresetToTag(index: number, tagId: string | undefined) {
-        const preset = DBState.db.themePresets[index];
-        if (!preset) return;
-        preset.tagIds = togglePresetTag(preset.tagIds, tagId);
-        DBState.db.themePresets = [...DBState.db.themePresets];
+        DBState.db.themePresets = toggleItemTag(DBState.db.themePresets, index, tagId);
     }
 
-    function applyThemeVisuals() {
+    function activatePreset(index: number, saveCurrent = true) {
+        changeToThemePreset(index, saveCurrent);
         updateColorScheme();
         updateTextThemeAndCSS();
-        updateAnimationSpeed();
+        updateAnimationDurationMultiplier();
         updateGuisize();
     }
 
     function selectPreset(index: number) {
-        changeToThemePreset(index);
-        applyThemeVisuals();
+        activatePreset(index);
         close();
     }
 
@@ -68,9 +63,10 @@
         saveCurrentThemePreset();
         const result = removePresetItem(DBState.db.themePresets, DBState.db.themePresetsId, index);
         if (!result.changed) return;
-        DBState.db.themePresets = result.items;
-        changeToThemePreset(result.selectedIndex, false);
-        applyThemeVisuals();
+        withPresetUndo(['themePresets'], () => {
+            DBState.db.themePresets = result.items;
+            activatePreset(result.selectedIndex, false);
+        });
     }
 
     function duplicatePreset(index: number) {
@@ -82,6 +78,7 @@
         });
         if (!result.changed) return;
         DBState.db.themePresets = result.items;
+        activatePreset(result.selectedIndex, false);
     }
 
 </script>
@@ -92,6 +89,7 @@
     folders={tags}
     itemFolderIds={DBState.db.themePresets.map(preset => preset.tagIds)}
     organizationKind="tag"
+    organizationUndoKeys={['themePresets', 'themePresetTags']}
     itemNames={DBState.db.themePresets.map(preset => preset.name ?? '')}
     bind:selectedFolder
     itemDragDataKey="presetIndex"
@@ -99,15 +97,13 @@
     onFoldersChange={(next) => { DBState.db.themePresetTags = next }}
     onAssignItem={assignPresetToTag}
     onDeleteFolder={(tagId) => {
-        DBState.db.themePresets = DBState.db.themePresets.map(preset =>
-            ({ ...preset, tagIds: removePresetTag(preset.tagIds, tagId) })
-        )
+        DBState.db.themePresets = removeTagFromItems(DBState.db.themePresets, tagId)
     }}
     selectedItemIndex={DBState.db.themePresetsId}
     onMoveItem={movePreset}
     onSelectItem={selectPreset}
     onDuplicateItem={duplicatePreset}
-    onExportItem={downloadThemePreset}
+    onExportItem={(index) => exportPreset('theme', index)}
     onDeleteItem={deletePreset}
     itemRenameable
 >
@@ -127,10 +123,12 @@
             const newPreset = clonePresetWithNewId(themePresetTemplate);
             newPreset.name = 'New Theme';
             newPreset.tagIds = undefined;
-            DBState.db.themePresets = appendPresetItem(DBState.db.themePresets, newPreset).items;
+            const result = appendPresetItem(DBState.db.themePresets, newPreset);
+            DBState.db.themePresets = result.items;
+            selectPreset(result.selectedIndex);
         }}
         onImport={async () => {
-            await importThemePreset();
+            if (await importPresets('theme')) activatePreset(DBState.db.themePresets.length - 1);
         }}
     />
 </PresetPickerLayout>

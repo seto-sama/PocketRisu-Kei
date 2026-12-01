@@ -1,5 +1,6 @@
 export { globalFetch } from './network/globalFetch';
 import { isDebugEnabled } from './debug'
+import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { sleep } from "./util"
@@ -47,7 +48,7 @@ import {
 import { ConflictError, getSyncClientId } from "./storage/nodeStorage";
 import { ChatSaveError, SaveConflictError, SaveRetryPolicy, isCancelledSaveConflict, type SaveAttemptResult } from './storage/storageRequest';
 import { isNodeServer } from "./platform";
-import { updateAnimationSpeed } from "./gui/animation";
+import { updateAnimationDurationMultiplier } from "./gui/animation";
 import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { language } from "src/lang";
 import { updateGuisize } from "./gui/guisize";
@@ -382,7 +383,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 },
             }).catch(() => {})
         } catch {
-            // ignore best-effort flush failures
         }
     }
 
@@ -616,6 +616,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         syncApplying = true
         try {
             if (options?.authoritativeChatReset) {
+                clearUndoHistory()
                 discardAllChatWorkingCopies()
                 discardAllChatGenerationProjections()
                 discardPendingChatSaves()
@@ -624,7 +625,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             await replaceRuntimeDatabase(data, options?.serverAppliedChats)
             updateColorScheme()
             updateTextThemeAndCSS()
-            updateAnimationSpeed()
+            updateAnimationDurationMultiplier()
             updateGuisize()
             if (!isNodeServer) {
                 encoder = new RisuSaveEncoder()
@@ -882,7 +883,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
             const chatIndex = char.chats.findIndex(c => c.id === chatId)
             if (chatIndex === -1) return
             const chat = char.chats[chatIndex]
-            // Skip placeholders — they have no real data to save
             if (chat._placeholder) return
             try {
                 if (options?.establishServerBaseline) {
@@ -1544,14 +1544,12 @@ export class AppendableBuffer {
         this.#byteLength += data.length
     }
 
-    /** Discard leading bytes while preserving absolute offsets for slice(). */
     deappend(length: number) {
         this.#buffer = this.#buffer.slice(length)
         this.deapended += length
         this.#byteLength -= length
     }
 
-    /** Slice using absolute offsets, including bytes already deappended. */
     slice(start: number, end: number) {
         return this.buffer.slice(start - this.deapended, end - this.deapended)
     }
@@ -1763,10 +1761,6 @@ export function foldChatToMessage(targetMessageIdOrIndex: string | number) {
     }
 }
 
-/**
- * Hydrate a just-selected placeholder chat behind a cancellable loading overlay.
- * Toggles load only if the same character and chat are still active afterwards.
- */
 export function hydrateSelectedChat(char: character, index: number, source: string) {
     const capturedCharacterId = char.chaId
     const capturedChatId = char.chats[index].id
@@ -1861,14 +1855,15 @@ export async function createPersistedChatCopy(
 export async function createPersistedChat(
     character: character,
     chat: Chat,
+    index = 0,
 ): Promise<Chat> {
-    character.chats.unshift(chat)
+    character.chats.splice(index, 0, chat)
     // Enter immediately. The per-chat save queue snapshots later edits only
     // after this creation commit has acknowledged its canonical ETag.
     changeChatTo(chat.id)
 
     markChatWorkingCopyDirty(character.chaId, chat.id)
-    await saveChatToServer(character.chaId, 0, chat.id, chat)
+    await saveChatToServer(character.chaId, index, chat.id, chat)
     await requestImmediateSave({ characterIds: [character.chaId] })
     return chat
 }

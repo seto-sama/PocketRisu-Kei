@@ -9,7 +9,7 @@
     import { getFolderColorStyle } from "../SideBars/folderColors";
     import { folderDisplayMode } from "../SideBars/folderDisplay";
     import { folderIconComponent } from "../SideBars/folderIcons";
-    import { openSidebarFolderMenu } from "../SideBars/sidebarFolderMenu";
+    import { openSidebarFolderMenu } from "../SideBars/sidebarFolderMenu.svelte";
     import type { folder } from "src/ts/storage/database.svelte";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { changeChar, emptyCharacterTrash, getCharImage, removeChar, restoreCharacterFromTrash } from "../../ts/characters";
@@ -298,7 +298,7 @@
 
         <div class="min-h-0 grow overflow-y-auto px-4 pt-2 pb-4 sm:px-6">
             {#if section === 1}
-                <p class="mb-4 text-sm text-subtext">{language.trashDesc}</p>
+                <p class="mb-4 text-sm text-subtext">{language.help.trashDesc}</p>
                 <div class="flex flex-col gap-2">
                     {#each visibleCharacters as char (char.chaId)}
                         {@render characterRow(char, true)}

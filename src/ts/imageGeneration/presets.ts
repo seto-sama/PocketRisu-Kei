@@ -2,6 +2,7 @@ import type { Database, NAIImgConfig } from '../storage/database.svelte'
 import { normalizePresetTagFields, normalizeTagIds, type PresetTagFields } from '../preset/tags'
 import { appendPresetItem, duplicatePresetItem, movePresetItem, removePresetItem } from '../preset/collection'
 import { createEntityId } from '../id'
+import { cloneChatValue } from '../storage/chatWorkingCopy'
 
 export type NAIImageSizePreset = 'small' | 'normal' | 'large' | 'custom'
 export type NAIImageOrientation = 'landscape' | 'portrait' | 'square'
@@ -46,7 +47,6 @@ export interface ImageGenerationPresetSettings {
     NAIImgConfig: NAIImgConfig
     NAIImgSizePreset: NAIImageSizePreset
     NAIImgOrientation: NAIImageOrientation
-    NAII2I: boolean
     animaArtistTagCompatibility: boolean
     comfyUiUrl: string
     comfyConfig: Database['comfyConfig']
@@ -115,7 +115,7 @@ export function duplicateImageGenerationPreset(
 ): ImageGenerationPreset | undefined {
     const result = duplicatePresetItem(db.imageGenerationPresets, index, source => {
         const preset = createImageGenerationPreset(`${source.name} ${copyLabel}`, source.settings)
-        preset.tagIds = structuredClone(source.tagIds)
+        preset.tagIds = cloneChatValue(source.tagIds)
         return preset
     })
     if (!result.changed) return undefined
@@ -147,14 +147,6 @@ export function moveImageGenerationPreset(
     return result.changed
 }
 
-function removeEmbeddedReferenceImages(
-    settings: ImageGenerationPresetSettings,
-): ImageGenerationPresetSettings {
-    delete settings.NAIImgConfig.base64image
-    delete settings.NAIImgConfig.character_base64image
-    return settings
-}
-
 type ImageGenerationDatabase = Pick<
     Database,
     | 'sdProvider'
@@ -162,7 +154,6 @@ type ImageGenerationDatabase = Pick<
     | 'imageApiKeyRefs'
     | 'NAIImgModel'
     | 'NAIImgConfig'
-    | 'NAII2I'
     | 'comfyUiUrl'
     | 'comfyConfig'
     | 'imageGenerationPresets'
@@ -170,22 +161,21 @@ type ImageGenerationDatabase = Pick<
     | 'imageGenerationPresetId'
 >
 
-export function captureImageGenerationPresetSettings(
+function captureImageGenerationPresetSettings(
     db: ImageGenerationDatabase,
 ): ImageGenerationPresetSettings {
-    return removeEmbeddedReferenceImages({
+    return {
         sdProvider: normalizeImageGenerationProvider(db.sdProvider),
         NAIApiKey: db.NAIApiKey,
-        imageApiKeyRefs: structuredClone(db.imageApiKeyRefs ?? {}),
+        imageApiKeyRefs: cloneChatValue(db.imageApiKeyRefs ?? {}),
         NAIImgModel: db.NAIImgModel,
-        NAIImgConfig: structuredClone(db.NAIImgConfig),
+        NAIImgConfig: cloneChatValue(db.NAIImgConfig),
         NAIImgSizePreset: 'custom',
         NAIImgOrientation: 'landscape',
-        NAII2I: db.NAII2I,
         animaArtistTagCompatibility: false,
         comfyUiUrl: db.comfyUiUrl,
-        comfyConfig: structuredClone(db.comfyConfig),
-    })
+        comfyConfig: cloneChatValue(db.comfyConfig),
+    }
 }
 
 export function createImageGenerationPreset(
@@ -195,8 +185,19 @@ export function createImageGenerationPreset(
     return {
         id: createEntityId(),
         name,
-        settings: removeEmbeddedReferenceImages(structuredClone(settings)),
+        settings: cloneChatValue(settings),
     }
+}
+
+const IMAGE_GENERATION_PRESET_FILE_TYPE = 'risu-image-generation-preset'
+
+// API keys stay on this device; importing fills them in from the current preset instead.
+export function encodeImageGenerationPresetFile(preset: ImageGenerationPreset): string {
+    const { NAIApiKey: _apiKey, imageApiKeyRefs: _apiKeyRefs, ...settings } = preset.settings
+    return JSON.stringify({
+        type: IMAGE_GENERATION_PRESET_FILE_TYPE,
+        data: { name: preset.name, tagIds: preset.tagIds, settings },
+    }, null, 2)
 }
 
 export function decodeImageGenerationPresetFile(
@@ -206,7 +207,7 @@ export function decodeImageGenerationPresetFile(
 ): ImageGenerationPreset {
     const container = JSON.parse(new TextDecoder().decode(data))
     const imported = container?.data
-    if (container?.type !== 'risu-image-generation-preset'
+    if (container?.type !== IMAGE_GENERATION_PRESET_FILE_TYPE
         || typeof imported?.name !== 'string'
         || typeof imported?.settings?.sdProvider !== 'string'
         || typeof imported?.settings?.NAIImgConfig !== 'object'
@@ -224,18 +225,20 @@ export function decodeImageGenerationPresetFile(
     return preset
 }
 
-export function normalizeImageGenerationPresetSettings(
+function normalizeImageGenerationPresetSettings(
     value: Partial<ImageGenerationPresetSettings> | undefined,
     fallback: ImageGenerationPresetSettings,
 ): ImageGenerationPresetSettings {
-    const normalized = {
-        ...structuredClone(fallback),
-        ...structuredClone(value ?? {}),
+    const defaults = cloneChatValue(fallback)
+    const saved = cloneChatValue(value ?? {})
+    return {
+        ...defaults,
+        ...saved,
         sdProvider: normalizeImageGenerationProvider(value?.sdProvider),
-        imageApiKeyRefs: structuredClone(value?.imageApiKeyRefs ?? fallback.imageApiKeyRefs),
+        imageApiKeyRefs: saved.imageApiKeyRefs ?? defaults.imageApiKeyRefs,
         NAIImgConfig: {
-            ...structuredClone(fallback.NAIImgConfig),
-            ...structuredClone(value?.NAIImgConfig ?? {}),
+            ...defaults.NAIImgConfig,
+            ...saved.NAIImgConfig,
         },
         NAIImgSizePreset: normalizeNAIImageSizePreset(value?.NAIImgSizePreset),
         NAIImgOrientation: normalizeNAIImageOrientation(value?.NAIImgOrientation),
@@ -244,7 +247,6 @@ export function normalizeImageGenerationPresetSettings(
             timeout: value?.comfyConfig?.timeout ?? fallback.comfyConfig.timeout,
         },
     }
-    return removeEmbeddedReferenceImages(normalized)
 }
 
 export function normalizeImageGenerationPresetState(
@@ -278,8 +280,6 @@ export function normalizeImageGenerationPresetState(
         Math.max(selectedIndex, 0),
         db.imageGenerationPresets.length - 1,
     )
-    delete db.NAIImgConfig.base64image
-    delete db.NAIImgConfig.character_base64image
 }
 
 export function getCurrentImageGenerationPreset(

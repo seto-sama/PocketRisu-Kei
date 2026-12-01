@@ -7,15 +7,16 @@
     import PresetPickerActions from "./PresetPickerActions.svelte";
     import InlineEditableName from "./components/InlineEditableName.svelte";
     import { ModelPresetTab, openSettings, SettingsRoute } from "src/ts/routing";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { clonePresetWithNewId, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
+    import { withPresetUndo } from "src/ts/preset/undo";
 
     interface Props {
         value?: string;
         onChange?: (v: string) => void;
-        blankable?: boolean;       // aux slots: empty = "use default sub model"
+        blankable?: boolean;
         blankLabel?: string;
-        warnIfEmpty?: boolean;     // main/sub slots: empty = block, show warning
+        warnIfEmpty?: boolean;
         disabled?: boolean;
         compact?: boolean;
         showConfigure?: boolean;
@@ -45,8 +46,6 @@
     let visibleItemIndexes = $state<number[]>([]);
     let bound = $derived(value ? (presets.find(p => p.id === value) ?? null) : null);
     let selectedItemIndex = $derived(value ? presets.findIndex(preset => preset.id === value) : -1);
-    // value set but no matching preset → dangling (deleted). Treated as unset by
-    // the resolver; surfaced here as a warning so the user can rebind.
     let dangling = $derived(!!value && !bound);
 
     let label = $derived(
@@ -57,12 +56,14 @@
         : language.none
     );
 
-    function pick(id: string) {
+    function setBinding(id: string) {
         value = id;
-        open = false;
         onChange(id);
-        // Toast only on binding a real preset, not on clearing to the blank
-        // ("use default sub model") option.
+    }
+
+    function pick(id: string) {
+        setBinding(id);
+        open = false;
         if (id) notifySuccess(language.modelPresetBindedSuccess);
     }
 
@@ -78,9 +79,7 @@
     }
 
     function assignPresetToTag(index: number, tagId: string | undefined) {
-        if (!presets[index]) return;
-        presets[index].tagIds = togglePresetTag(presets[index].tagIds, tagId);
-        DBState.db.modelPresets = [...presets];
+        DBState.db.modelPresets = toggleItemTag(presets, index, tagId);
     }
 
     function duplicatePreset(index: number) {
@@ -91,8 +90,9 @@
             copy.updatedAt = Date.now();
             return copy;
         });
-        if (!result.changed) return;
+        if (!result.item) return;
         DBState.db.modelPresets = result.items;
+        setBinding(result.item.id);
         notifySuccess(language.presetDuplicated);
     }
 
@@ -101,12 +101,17 @@
         if (!preset || !(await alertConfirm(`${language.removeConfirm}${preset.name}`))) return;
         const result = removePresetItem(presets, selectedItemIndex, index, 0);
         if (!result.changed) return;
-        DBState.db.modelPresets = result.items;
-        notifySuccess(language.presetDeleted);
+        withPresetUndo(['modelPresets'], () => {
+            DBState.db.modelPresets = result.items;
+            setBinding(result.items.at(-1)?.id ?? '');
+        });
     }
 
     function createPreset() {
-        open = false;
+        overlayState.modelPresetCreateCallback = (id) => {
+            setBinding(id);
+            open = false;
+        };
         overlayState.modelProfileReplaceTarget = null;
         overlayState.modelProfileBrowserOpen = true;
     }
@@ -118,6 +123,7 @@
         folders={tags}
         itemFolderIds={presets.map(preset => preset.tagIds)}
         organizationKind="tag"
+        organizationUndoKeys={['modelPresets', 'modelPresetTags']}
         itemNames={presets.map(preset => preset.name)}
         bind:visibleItemIndexes
         bind:selectedFolder
@@ -127,9 +133,7 @@
         onFoldersChange={(next) => { DBState.db.modelPresetTags = next }}
         onAssignItem={assignPresetToTag}
         onDeleteFolder={(tagId) => {
-            DBState.db.modelPresets = presets.map(preset =>
-                ({ ...preset, tagIds: removePresetTag(preset.tagIds, tagId) })
-            )
+            DBState.db.modelPresets = removeTagFromItems(presets, tagId)
         }}
         {selectedItemIndex}
         onMoveItem={movePreset}

@@ -46,7 +46,7 @@
     import { createEntityId } from 'src/ts/id';
     import { checkCharOrder, getFileSrc } from "src/ts/globalApi.svelte";
     import SideChatList from "./SideChatList.svelte";
-    import { openSidebarFolderMenu } from "./sidebarFolderMenu";
+    import { openSidebarFolderMenu } from "./sidebarFolderMenu.svelte";
     import {
       applySidebarDrop,
       createSidebarDragController,
@@ -58,7 +58,6 @@
       type SidebarDropTarget,
     } from "./sidebarDrag";
 
-  import { sideBarSize } from "src/ts/gui/guisize";
   import { isTouchDevice, mdViewport } from "src/ts/gui/breakpoints";
   import DevTool from "./DevTool.svelte";
   import CharConfigHeader from "./CharConfigHeader.svelte";
@@ -104,9 +103,6 @@
   type sortTypeNormal = { type:'normal',img: string, chaId: string, name:string }
   type sortType =  sortTypeNormal|{type:'folder',settings:CharacterFolder,folder:sortTypeNormal[],id:string, name:string, color:string}
   const selectedCharacterId = $derived(DBState.db.characters[selIdState.selId]?.chaId);
-  // Recently interacted characters for the home sidebar. Character-level
-  // `lastInteraction` is already in memory (no chat hydration needed), so this
-  // sort is cheap; the $derived is only read while on the home screen.
   let recentChars = $derived(
     DBState.db.characters
       .flatMap(c => !c.trashTime && c.lastInteraction > 0
@@ -189,8 +185,7 @@
 
   uiState.sideBarClosing = false
 
-  // Keeps the previous array while the content is unchanged, so unrelated DB
-  // writes do not hand every sidebar item a fresh object.
+  // Preserve item identities when content is unchanged, avoiding fresh objects on unrelated DB writes.
   let previousCharImages: sortType[] = []
   const charImages: sortType[] = $derived.by(() => {
     let newCharImages: sortType[] = [];
@@ -375,8 +370,7 @@
         const listRect = characterListElement.getBoundingClientRect()
         const activeRect = activeElement.getBoundingClientRect()
 
-        // Keep the scroll confined to the character list. scrollIntoView() can
-        // also scroll page-level ancestors and displace the chat input layout.
+        // Keep scrolling inside the list because scrollIntoView() can move the chat input.
         characterListElement.scrollTo({
           top: characterListElement.scrollTop + activeRect.top - listRect.top,
           behavior: 'smooth'
@@ -600,7 +594,6 @@
       <div class="group relative flex items-center"
         role="listitem"
       >
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
             role="button" tabindex="0"
             onclick={() => {
@@ -674,7 +667,6 @@
               data-sidebar-kind="character"
               data-sortable-no-scale
             >
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <div
                   role="button" tabindex="0"
                   onclick={() => {
@@ -725,14 +717,14 @@
 <div
   class="setting-area risu-layer-chrome risu-list-action-scroll-root risu-surface-dark h-full max-md:relative flex-col overflow-y-auto overflow-x-hidden py-6 text-maintext max-h-full"
   bind:this={sidebarScrollElement}
-  class:w-96={$sideBarSize === 0}
-  class:w-110={$sideBarSize === 1}
-  class:w-124={$sideBarSize === 2}
-  class:w-138={$sideBarSize === 3}
-  class:min-w-96={!DynamicGUI.current && $sideBarSize === 0}
-  class:min-w-110={!DynamicGUI.current && $sideBarSize === 1}
-  class:min-w-124={!DynamicGUI.current && $sideBarSize === 2}
-  class:min-w-138={!DynamicGUI.current && $sideBarSize === 3}
+  class:w-96={DBState.db.sideBarSize === 0}
+  class:w-110={DBState.db.sideBarSize === 1}
+  class:w-124={DBState.db.sideBarSize === 2}
+  class:w-138={DBState.db.sideBarSize === 3}
+  class:min-w-96={!DynamicGUI.current && DBState.db.sideBarSize === 0}
+  class:min-w-110={!DynamicGUI.current && DBState.db.sideBarSize === 1}
+  class:min-w-124={!DynamicGUI.current && DBState.db.sideBarSize === 2}
+  class:min-w-138={!DynamicGUI.current && DBState.db.sideBarSize === 3}
   class:px-2={DynamicGUI.current}
   class:px-4={!DynamicGUI.current}
   class:hidden={hidden}
@@ -747,7 +739,6 @@
       uiState.sideBarClosing = true;
     }}
   >
-    <!-- <button class="border-none bg-transparent p-0 text-maintext"><X /></button> -->
   </button>
   {#if uiState.leftBarCollapsed}
     <button
@@ -761,9 +752,7 @@
   {#if sideBarMode === 0}
     {#if selIdState.selId < 0 || uiState.settingsOpen}
       <span class="block text-base font-semibold text-maintext mt-2">{language.recentChatsTitle}</span>
-      {#if DBState.db.hideRecentChats}
-        <!-- list hidden by user preference -->
-      {:else if recentChars.length === 0}
+      {#if DBState.db.hideRecentChats}{:else if recentChars.length === 0}
         <EmptyState title={language.noRecentChatsDesc} description="" className="mt-2" />
       {:else}
         <div class="relative mt-2">
@@ -948,7 +937,7 @@
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
-    transition: color 150ms ease;
+    transition: color var(--risu-duration-fast) ease;
   }
 
   .sidebar-mode-button:is(:hover, :focus-visible):not(.active) {
@@ -978,6 +967,11 @@
 
   .sidebar-mode-button :global(svg) {
     flex: none;
+  }
+
+  .sidebar-layout-slot,
+  .sidebar-dismiss-area {
+    --sidebar-animation-duration: calc(0.4s * var(--risu-animation-duration-multiplier));
   }
 
   .sidebar-layout-slot {
@@ -1065,19 +1059,19 @@
   }
 
   .risu-sidebar-slot:not(.dynamic-sidebar-slot) {
-    animation: sidebar-slot-open var(--risu-animation-speed) ease;
+    animation: sidebar-slot-open var(--sidebar-animation-duration) ease;
   }
 
   .risu-sidebar-slot:not(.dynamic-sidebar-slot) .sidebar-motion-panel {
-    animation: sidebar-panel-open var(--risu-animation-speed) ease;
+    animation: sidebar-panel-open var(--sidebar-animation-duration) ease;
   }
 
   .risu-sidebar-slot-close:not(.dynamic-sidebar-slot) {
-    animation: sidebar-slot-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-slot-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .risu-sidebar-slot-close:not(.dynamic-sidebar-slot) .sidebar-motion-panel {
-    animation: sidebar-panel-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-panel-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .dynamic-sidebar-slot {
@@ -1089,11 +1083,11 @@
   }
 
   .dynamic-sidebar-slot.risu-sidebar-slot {
-    animation: sidebar-panel-open var(--risu-animation-speed) ease;
+    animation: sidebar-panel-open var(--sidebar-animation-duration) ease;
   }
 
   .dynamic-sidebar-slot.risu-sidebar-slot-close {
-    animation: sidebar-panel-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-panel-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .sidebar-dismiss-area {
@@ -1104,12 +1098,12 @@
   }
 
   .sidebar-dark-animation {
-    animation: sidebar-dim-open var(--risu-animation-speed) ease;
+    animation: sidebar-dim-open var(--sidebar-animation-duration) ease;
     opacity: 1;
   }
 
   .sidebar-dark-close-animation {
-    animation: sidebar-dim-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-dim-close var(--sidebar-animation-duration) ease forwards;
     opacity: 0;
   }
   :global(.hamburger-menu) {

@@ -14,6 +14,7 @@
         displaySizeSettingsItems,
         displayThemeGeneralSettingsItems,
         displayThemePaletteSettingsItems,
+        displayThemeTextPaletteSettingsItems,
     } from "src/ts/setting/displaySettingsData.svelte";
 
 </script>
@@ -40,6 +41,9 @@
     </SettingLayout>
     <SettingLayout variant="section" title={language.colorScheme}>
         <SettingRenderer items={displayThemePaletteSettingsItems} layout="row" />
+    </SettingLayout>
+    <SettingLayout variant="section" title={language.textColorPalette}>
+        <SettingRenderer items={displayThemeTextPaletteSettingsItems} layout="row" />
     </SettingLayout>
 {:else if settingsMenu.display === 1}
     <SettingRenderer items={displaySizeSettingsItems} layout="row" />

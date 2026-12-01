@@ -4,7 +4,7 @@
     import Textarea from "./components/Textarea.svelte";
     import Select from "./components/Select.svelte";
     import { language } from "src/lang";
-    import { promptRoleLabel, promptType2Label, promptTypeLabel } from "src/ts/process/promptLabels";
+    import { promptItemName, promptRoleLabel, promptType2Label, promptTypeLabel } from "src/ts/process/promptLabels";
     import NumberInput from "./components/NumberInput.svelte";
     import { TrashIcon } from "@lucide/svelte";
     import Input from "./components/Input.svelte";
@@ -55,13 +55,9 @@
     const promptRoles: PromptRole[] = ['user', 'bot', 'system']
     const cacheRoles: PromptItemCache['role'][] = ['all', 'user', 'assistant', 'system']
 
-    function getName(promptItem:PromptItem){
-        return promptItem.name || promptTypeLabel(promptItem.type)
-    }
-
 </script>
 
-<DisclosureList className="mb-2" data-risu-idx={currentIndex} data-disclosure-drag-name={getName(promptItem)}>
+<DisclosureList className="mb-2" data-risu-idx={currentIndex} data-disclosure-drag-name={promptItemName(promptItem)}>
 <DisclosureList
     variant="item"
     open={isOpened}
@@ -70,7 +66,7 @@
     {onToggle}
 >
     {#snippet header()}
-        <span>{getName(promptItem)}</span>
+        <span>{promptItemName(promptItem)}</span>
     {/snippet}
     {#snippet actions()}
         <IconButtonGroup size="default">
@@ -175,7 +171,7 @@
     {#if promptItem.type === 'plain' || promptItem.type === 'jailbreak' || promptItem.type === 'chatML'}
         <div data-disclosure-field>
             <div data-disclosure-label>{language.prompt}</div>
-            <div data-disclosure-control><Textarea bind:value={promptItem.text} popupTitle={getName(promptItem)} /></div>
+            <div data-disclosure-control><Textarea bind:value={promptItem.text} popupTitle={promptItemName(promptItem)} /></div>
         </div>
     {/if}
 
@@ -231,7 +227,7 @@
         {#if promptItem.innerFormat}
             <div data-disclosure-field>
                 <div data-disclosure-label>{language.innerFormat}</div>
-                <div data-disclosure-control><Textarea bind:value={promptItem.innerFormat} popupTitle={getName(promptItem)}/></div>
+                <div data-disclosure-control><Textarea bind:value={promptItem.innerFormat} popupTitle={promptItemName(promptItem)}/></div>
             </div>
         {/if}
         <div data-disclosure-row>

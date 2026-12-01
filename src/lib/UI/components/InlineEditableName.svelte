@@ -11,6 +11,7 @@
         placeholder?: string;
         disabled?: boolean;
         className?: string;
+        // Lets a separate rename action start editing.
         controller?: InlineEditableNameController;
         display?: Snippet;
         onActivate?: () => void;
@@ -128,8 +129,6 @@
     }
 </script>
 
-<!-- This composite control owns its label/input gestures; the rename action can live in a sibling action group. -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
     bind:this={root}
     role="group"

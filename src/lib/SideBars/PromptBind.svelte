@@ -5,15 +5,15 @@
     import { DBState, selIdState, overlayState } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import { changeToPreset } from "src/ts/storage/database.svelte";
-    import { ChevronDownIcon, PinIcon, PinOffIcon, SlidersHorizontalIcon } from "@lucide/svelte";
+    import { PinIcon, PinOffIcon, SlidersHorizontalIcon } from "@lucide/svelte";
     import Button from "../UI/components/Button.svelte";
-    import Switch from "../UI/components/Switch.svelte";
-    import Help from "../Others/Help.svelte";
+    import Tooltip from "../UI/components/Tooltip.svelte";
+    import { helpTooltipClass } from "../Others/Help.svelte";
+    import { parseMarkdownSafe } from "src/ts/parser/htmlSanitize";
     import { bindPromptPresetToCurrentChat } from "src/ts/chatBindings";
 
     let currentChat = $derived(DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])])
 
-    let paramsExpanded = $state(false);
     let globalPromptParamsOn = $derived(DBState.db.modelPresetPromptParamsFirst === true);
     let promptParamsOn = $derived(globalPromptParamsOn || currentChat?.usePromptPresetParams === true);
 
@@ -53,30 +53,25 @@
         {/if}
         <span class="truncate">{displayPreset?.name ?? language.none}</span>
     </Button>
-    <Button
-        size="icon"
-        variant={promptParamsOn ? 'primary' : 'default'}
-        className="shrink-0"
-        onclick={() => { paramsExpanded = !paramsExpanded }}
-        title={language.promptPresetParamsUse}
-    >
-        {#if promptParamsOn}
-            <SlidersHorizontalIcon />
-        {:else}
-            <ChevronDownIcon class={`transition-transform${paramsExpanded ? ' rotate-180' : ''}`} />
-        {/if}
-    </Button>
+    <Tooltip className={helpTooltipClass}>
+        {#snippet trigger(props)}
+            <!-- aria-disabled instead of disabled so the help tooltip still opens while the global setting forces this on -->
+            <Button
+                {...props}
+                size="icon"
+                variant={promptParamsOn ? 'primary' : 'default'}
+                className={`shrink-0 ${globalPromptParamsOn ? 'opacity-60 cursor-not-allowed' : ''}`}
+                aria-label={language.promptPresetParamsUse}
+                aria-pressed={promptParamsOn}
+                aria-disabled={globalPromptParamsOn}
+                onclick={() => {
+                    if (currentChat && !globalPromptParamsOn) currentChat.usePromptPresetParams = !promptParamsOn
+                }}
+            >
+                <SlidersHorizontalIcon />
+            </Button>
+        {/snippet}
+        <div class="mb-1 font-semibold">{language.promptPresetParamsUse}</div>
+        <div class="risu-rich-text">{@html parseMarkdownSafe(language.help.promptPresetParams)}</div>
+    </Tooltip>
 </div>
-{#if paramsExpanded && currentChat}
-    <div class="flex flex-col gap-1 mt-1 pl-2 border-l border-selected">
-        <div class="w-full flex items-center justify-between gap-2 min-h-10 rounded-md px-1">
-            <span class="min-w-0">{language.promptPresetParamsUse}<Help key="promptPresetParams" name={language.promptPresetParamsUse}/></span>
-            <Switch
-                className="shrink-0"
-                checked={promptParamsOn}
-                disabled={globalPromptParamsOn}
-                onCheckedChange={(v) => { if (currentChat) currentChat.usePromptPresetParams = v }}
-            />
-        </div>
-    </div>
-{/if}

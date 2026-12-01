@@ -8,6 +8,7 @@
     import type { Chat, ChatFolder, character } from "src/ts/storage/database.svelte";
     import { newChatModelDefaults } from "src/ts/storage/database.svelte";
     import { ensureChatHydrated } from "src/ts/storage/chatStorage";
+    import { deleteChat } from "src/ts/chatUndo";
     import { DBState, selIdState, uiState, overlayState } from 'src/ts/stores.svelte';
 
     import Button from "../UI/components/Button.svelte";
@@ -29,10 +30,10 @@
     import PersonaBind from "./PersonaBind.svelte";
     import PromptBind from "./PromptBind.svelte";
     import ModelBind from "./ModelBind.svelte";
-    import { changeChatTo, createPersistedChat, createPersistedChatCopy, requestImmediateSave } from "src/ts/globalApi.svelte";
+    import { changeChatTo, createPersistedChat, createPersistedChatCopy } from "src/ts/globalApi.svelte";
     import { getFolderColorStyle } from "./folderColors";
     import { folderIconComponent } from "./folderIcons";
-    import { openChatFolderMenu } from "./sidebarFolderMenu";
+    import { openChatFolderMenu } from "./sidebarFolderMenu.svelte";
 
     interface Props {
         chara: character;
@@ -43,11 +44,8 @@
     const chatSortableOptions = { group: 'chats' };
     const chatFolderIconSize = iconButtonSizeValues.default.icon;
 
-    // Safety net: chats whose folderId references a deleted folder would
-    // otherwise be invisible (excluded from both the no-folder section and
-    // any folder section). Render them in the no-folder section instead.
-    // The server-side fix prevents new orphans; this guard rescues existing
-    // ones until boot-time normalize touches the disk.
+    // Keep existing orphaned chats visible until boot-time normalization. The
+    // server-side fix prevents new ones; this guard restores existing ones.
     const validFolderIds = $derived(
         new Set((chara.chatFolders ?? []).map(f => f.id).filter(Boolean))
     )
@@ -172,14 +170,11 @@
         }
         if (!await alertConfirm(`${language.removeConfirm}${chat.name}`)) return
         if (chara.chaId !== characterId || !chara.chats.some(item => item.id === chatId)) return
-        // The list can change while the confirmation dialog is open.
-        if (chara.chats.length === 1) {
-            notifyError(language.errors.onlyOneChat)
-            return
+        try {
+            await deleteChat(characterId, chatId)
+        } catch (error) {
+            notifyError(error)
         }
-        changeChatTo(0)
-        chara.chats = chara.chats.filter(item => item.id !== chatId)
-        void requestImmediateSave()
     }
 </script>
 

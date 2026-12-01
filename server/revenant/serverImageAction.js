@@ -1,6 +1,35 @@
 import nodeCrypto from 'node:crypto';
 import { resolveAssetPayload } from '../utils/mime.js';
 import { formatComfyUIPrompt, formatNovelAIPrompt } from '../imagePromptFormatting.js';
+import { flattenCharacterPrompts } from '../../src/ts/imageGeneration/characterPrompts.ts';
+import {
+    getEnabledNAIReferencePresetIds,
+    getNAIPreciseReferenceVersion,
+    resolveNAIReferencePresets,
+    usesNAICharacterImage,
+} from '../../src/ts/imageGeneration/novelaiReference.ts';
+
+function novelAIV5ReferenceSize(sourceWidth, sourceHeight) {
+    // NovelAI V5 uses 64-pixel steps and caps reference images at 1 Mi pixels.
+    // A valid bucket's short side cannot be increased by another step within that cap.
+    const pixelLimit = 1024 ** 2;
+    const step = 64;
+    const minSide = 256;
+    const aspect = Math.log(sourceWidth / sourceHeight);
+    let closest;
+    let closestDistance = Infinity;
+    for (let width = minSide; width <= pixelLimit / minSide; width += step) {
+        for (let height = Math.floor(pixelLimit / (width * step)) * step; height >= minSide; height -= step) {
+            if ((Math.min(width, height) + step) * Math.max(width, height) <= pixelLimit) continue;
+            const distance = Math.abs(aspect - Math.log(width / height));
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closest = { width, height };
+            }
+        }
+    }
+    return closest;
+}
 
 function imageGenerationSeed(provider, requestedSeed) {
     if (Number.isFinite(requestedSeed) && requestedSeed >= 0) return requestedSeed;
@@ -86,22 +115,27 @@ function createServerImageActions(options) {
         return Buffer.from(stored);
     }
 
-    async function prepareNovelAIDirectorReference(buffer) {
+    async function prepareNovelAIDirectorReference(buffer, version) {
         const vips = await getVips();
         const source = vips.Image.newFromBuffer(buffer);
         let rotated = null;
         let resized = null;
-        let embedded = null;
+        let image = null;
         try {
             rotated = source.autorot();
-            const scale = Math.min(1472 / rotated.width, 1472 / rotated.height);
-            resized = scale === 1 ? rotated : rotated.resize(scale, { kernel: vips.Kernel.lanczos3 });
-            const x = Math.floor((1472 - resized.width) / 2);
-            const y = Math.floor((1472 - resized.height) / 2);
-            embedded = resized.embed(x, y, 1472, 1472, { extend: vips.Extend.black });
-            return Buffer.from(embedded.writeToBuffer('.png', { Q: 100 }));
+            if (version === 5) {
+                const { width, height } = novelAIV5ReferenceSize(rotated.width, rotated.height);
+                image = rotated.thumbnailImage(width, { height, crop: vips.Interesting.centre, no_rotate: true });
+            } else {
+                const scale = Math.min(1472 / rotated.width, 1472 / rotated.height);
+                resized = scale === 1 ? rotated : rotated.resize(scale, { kernel: vips.Kernel.lanczos3 });
+                const x = Math.floor((1472 - resized.width) / 2);
+                const y = Math.floor((1472 - resized.height) / 2);
+                image = resized.embed(x, y, 1472, 1472, { extend: vips.Extend.black });
+            }
+            return Buffer.from(image.writeToBuffer('.png', { Q: 100 }));
         } finally {
-            if (embedded) embedded.delete();
+            if (image) image.delete();
             if (resized && resized !== rotated) resized.delete();
             if (rotated) rotated.delete();
             source.delete();
@@ -126,31 +160,40 @@ function createServerImageActions(options) {
         let references;
         if (provider === 'novelai') {
             const character = database.characters?.find(item => item?.chaId === target.characterId);
-            const imageConfig = config.settings.NAIImgConfig || {};
+            const chat = character?.chats?.find(item => item?.id === target.roomId);
+            const model = config.settings.NAIImgModel;
+            const resolved = resolveNAIReferencePresets(database.imageReferencePresets, getEnabledNAIReferencePresetIds(
+                database.imageReferencePresetIds, chat?.imageReferencePresetIds,
+            ), model);
+            const referenceVersion = getNAIPreciseReferenceVersion(model);
             const fallbackImage = character?.image;
-            const initImage = config.settings.NAII2I
-                ? await readServerImageReference(imageConfig.image || fallbackImage)
-                : null;
-            const rawDirectorReference = imageConfig.reference_mode === 'reference'
-                ? await readServerImageReference(imageConfig.character_image || fallbackImage)
-                : null;
-            const directorReference = rawDirectorReference
-                ? await prepareNovelAIDirectorReference(rawDirectorReference)
-                : null;
+            const preciseReferences = [];
+            if (referenceVersion && resolved.mode === 'reference') {
+                for (const referenceConfig of resolved.preciseReferences) {
+                    const imagePath = usesNAICharacterImage(referenceConfig) ? fallbackImage : referenceConfig.image;
+                    const rawReference = await readServerImageReference(imagePath);
+                    if (!rawReference) continue;
+                    const preparedReference = await prepareNovelAIDirectorReference(rawReference, referenceVersion);
+                    preciseReferences.push({
+                        config: referenceConfig,
+                        imageBase64: preparedReference.toString('base64'),
+                    });
+                }
+            }
             references = {
-                ...(initImage ? { initImageBase64: initImage.toString('base64') } : {}),
-                ...(directorReference
-                    ? { directorReferenceBase64: directorReference.toString('base64') }
-                    : {}),
+                mode: resolved.mode,
+                preciseReferences,
+                vibeReferences: resolved.vibeReferences,
             };
         }
         const rawPrompt = String(payload.prompt || '');
         const requestPrompt = provider === 'novelai'
             ? formatNovelAIPrompt(rawPrompt, config.settings.animaArtistTagCompatibility === true)
             : provider === 'comfyui'
-                ? formatComfyUIPrompt(rawPrompt, config.settings.animaArtistTagCompatibility === true)
+                ? formatComfyUIPrompt(flattenCharacterPrompts(rawPrompt), config.settings.animaArtistTagCompatibility === true)
                 : rawPrompt;
-        const negativePrompt = String(payload.negativePrompt || '');
+        const rawNegativePrompt = String(payload.negativePrompt || '');
+        const negativePrompt = provider === 'comfyui' ? flattenCharacterPrompts(rawNegativePrompt) : rawNegativePrompt;
         const generated = await imageGenerationJobService.executeImageGeneration({
             jobId,
             settings: provider === 'comfyui' ? {

@@ -43,6 +43,7 @@ const PRESET_FIELDS = new Map([
     ['togglePresets', 'toggle'],
     ['imageGenerationPresets', 'image-generation'],
     ['imageStylePresets', 'image-style'],
+    ['imageReferencePresets', 'image-reference'],
     ['translatorPresets', 'translator'],
     ['hypaV3Presets', 'hypa-v3'],
     ['modelPresets', 'model'],

@@ -8,6 +8,7 @@
     
     import { applyHypaPresetIntegration } from "src/ts/storage/database.svelte";
     import { DBState } from 'src/ts/stores.svelte';
+    import { deletePromptBlockWithUndo } from 'src/ts/settingsUndo';
     import SettingRenderer from "src/lib/Setting/SettingRenderer.svelte";
     import type { SettingItem } from "src/ts/setting/types";
     import { getAbortSignal, onDestroy, onMount } from "svelte";
@@ -155,8 +156,7 @@
                     }}
                     currentIndex={originalIndex}
                     onRemove={() => {
-                        DBState.db.promptTemplate.splice(originalIndex, 1)
-                        openedItems.delete(prompt)
+                        if (deletePromptBlockWithUndo(originalIndex)) openedItems.delete(prompt)
                     }}
                 />
         {/each}

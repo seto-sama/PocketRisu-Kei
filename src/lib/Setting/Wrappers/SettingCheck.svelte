@@ -14,7 +14,7 @@
     let disabled = $derived(typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled);
 </script>
 
-<SettingItemRow {item}>
+<SettingItemRow {item} compact={ctx.compact}>
     {#snippet control()}
         <Switch
             checked={!!getSettingValue(item, ctx)}

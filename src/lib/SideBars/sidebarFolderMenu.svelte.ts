@@ -1,20 +1,21 @@
-import { writable } from 'svelte/store'
 import { saveAsset } from 'src/ts/globalApi.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 import type { ChatFolder, folder } from 'src/ts/storage/database.svelte'
 import { selectSingleImageFile } from 'src/ts/util'
 
-export const folderSettingsTarget = writable<string | null>(null)
 export interface ChatFolderSettingsTarget {
     characterId: string
     folderId: string
 }
 
-export const chatFolderSettingsTarget = writable<ChatFolderSettingsTarget | null>(null)
+export const folderSettingsTarget = $state({
+    sidebar: null as string | null,
+    chat: null as ChatFolderSettingsTarget | null,
+})
 
-function clearFolderSettingsTargets() {
-    folderSettingsTarget.set(null)
-    chatFolderSettingsTarget.set(null)
+export function closeFolderSettings() {
+    folderSettingsTarget.sidebar = null
+    folderSettingsTarget.chat = null
 }
 
 export function findSidebarFolder(id: string) {
@@ -28,8 +29,8 @@ export function updateSidebarFolder(id: string, patch: Partial<Omit<folder, 'id'
 
 export function openSidebarFolderMenu(id: string) {
     if (findSidebarFolder(id)) {
-        clearFolderSettingsTargets()
-        folderSettingsTarget.set(id)
+        closeFolderSettings()
+        folderSettingsTarget.sidebar = id
     }
 }
 
@@ -48,8 +49,8 @@ export function updateChatFolder(
 
 export function openChatFolderMenu(characterId: string, folderId: string) {
     if (findChatFolder(characterId, folderId)) {
-        clearFolderSettingsTargets()
-        chatFolderSettingsTarget.set({ characterId, folderId })
+        closeFolderSettings()
+        folderSettingsTarget.chat = { characterId, folderId }
     }
 }
 

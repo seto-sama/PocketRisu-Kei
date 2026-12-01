@@ -54,12 +54,13 @@ export const overlayState = $state({
     presetSelectCallback: null as ((id: string) => void) | null,
     modelPresetListOpen: false,
     requestPreviewOpen: false,
+    activeLorebookOpen: false,
     modelProfileBrowserOpen: false,
+    modelPresetCreateCallback: null as ((id: string) => void) | null,
     // When set to a preset id, the profile browser replaces that preset's profile
     // (migrating matching userValues) instead of creating a new preset. null = create.
     modelProfileReplaceTarget: null as string | null,
-    // Set to a newly-created preset id so the ModelPreset settings page opens it
-    // for editing immediately. Consumed (cleared) by ModelPresetSettings.
+    // Consumed by ModelPresetSettings to open the newly created preset.
     modelPresetEditId: null as string | null,
     moduleListOpen: false,
     themePresetListOpen: false,
@@ -119,10 +120,8 @@ export function selectCharacter(id: number) {
     }
 }
 
-// Message and background rendering runs through async regex/CBS/Lua pipelines
-// whose inputs Svelte cannot track, so script APIs (Lua `reloadDisplay` /
-// `reloadChat`, trigger `v2UpdateGUI` / `v2UpdateChatAt`) and edits that change
-// rendered output bump these revisions explicitly.
+// Svelte cannot track async regex/CBS/Lua rendering; edits and script reload APIs
+// must invalidate these revisions explicitly.
 let displayRevision = $state(0)
 let chatRoomRevision = $state(0)
 let messageRevisions = $state.raw<Record<number, number>>({})

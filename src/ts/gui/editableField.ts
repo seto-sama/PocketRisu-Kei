@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments'
+import { popUpEditorStore } from '../stores.svelte'
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', ''])
 
@@ -31,8 +32,9 @@ export function editableFieldFor(target: EventTarget | null): HTMLElement | null
 
 /** Returns whether a component took the request; plain fields have no popup editor. */
 export function requestPopupEditor(field: HTMLElement | null): boolean {
-    if (!field) return false
-    return !field.dispatchEvent(new CustomEvent(POPUP_EDITOR_REQUEST_EVENT, { cancelable: true }))
+    const editable = writable(field)
+    if (!editable || popUpEditorStore.open) return false
+    return !editable.dispatchEvent(new CustomEvent(POPUP_EDITOR_REQUEST_EVENT, { cancelable: true }))
 }
 
 export function onPopupEditorRequest(open: () => void): Attachment<HTMLElement> {

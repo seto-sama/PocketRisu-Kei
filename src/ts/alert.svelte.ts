@@ -1,4 +1,5 @@
-import { toast } from "svelte-sonner"
+import { toast, type ExternalToast } from "svelte-sonner"
+import type { Component } from 'svelte'
 import { language } from "../lang"
 import type { MessageGenerationInfo } from "./storage/database.svelte"
 import { pocketKeiVer } from "./version"
@@ -6,6 +7,7 @@ import { addLog } from "./log"
 import { PRODUCT_NAME } from "./branding"
 import { nativeConsoleError } from "./log-capture"
 import type { ButtonVariant } from "../lib/UI/components/Button.types"
+import IconButton from '../lib/UI/components/IconButton.svelte'
 
 export interface AlertAction {
     label: string
@@ -38,8 +40,26 @@ export interface alertData{
 
 export interface NotifyOptions {
     description?: string
+    id?: string
+    action?: { label: string; icon?: Component; onClick: () => void }
+    duration?: number
     source?: string
     log?: boolean
+}
+
+function toastOptions(opts: NotifyOptions): ExternalToast {
+    const { description, id, action, duration } = opts
+    return {
+        description,
+        id,
+        duration,
+        action: action?.icon ? (internals) => IconButton(internals, {
+            icon: action.icon,
+            title: action.label,
+            onclick: action.onClick,
+            className: 'ml-auto text-current',
+        }) : action,
+    }
 }
 
 export const requestDiagnosticsTabs = {
@@ -224,39 +244,30 @@ function clearTransitionalAlert() {
     }
 }
 
-export function notifyError(msg: unknown, opts?: NotifyOptions) {
+function notify(type: 'error' | 'warning' | 'info' | 'success', msg: unknown, opts?: NotifyOptions) {
     clearTransitionalAlert()
     const { message, stack } = normalizeErrorMessage(msg)
-    const description = opts?.description ?? stack
-    if (opts?.log !== false) {
-        addLog({ level: 'error', message, description, source: opts?.source })
+    const description = opts?.description ?? ((type === 'error' || type === 'warning') ? stack : undefined)
+    if (type !== 'success' && opts?.log !== false) {
+        addLog({ level: type, message, description, source: opts?.source })
     }
-    toast.error(message, description ? { description } : undefined)
+    toast[type](message, toastOptions({ ...opts, description }))
+}
+
+export function notifyError(msg: unknown, opts?: NotifyOptions) {
+    notify('error', msg, opts)
 }
 
 export function notifyWarning(msg: unknown, opts?: NotifyOptions) {
-    clearTransitionalAlert()
-    const { message, stack } = normalizeErrorMessage(msg)
-    const description = opts?.description ?? stack
-    if (opts?.log !== false) {
-        addLog({ level: 'warning', message, description, source: opts?.source })
-    }
-    toast.warning(message, description ? { description } : undefined)
+    notify('warning', msg, opts)
 }
 
 export function notifyInfo(msg: unknown, opts?: NotifyOptions) {
-    clearTransitionalAlert()
-    const { message } = normalizeErrorMessage(msg)
-    if (opts?.log !== false) {
-        addLog({ level: 'info', message, description: opts?.description, source: opts?.source })
-    }
-    toast.info(message, opts?.description ? { description: opts.description } : undefined)
+    notify('info', msg, opts)
 }
 
-export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'description'>) {
-    clearTransitionalAlert()
-    const { message } = normalizeErrorMessage(msg)
-    toast.success(message, opts?.description ? { description: opts.description } : undefined)
+export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'description' | 'id' | 'action' | 'duration'>) {
+    notify('success', msg, opts)
 }
 
 export interface AlertProgressOptions {

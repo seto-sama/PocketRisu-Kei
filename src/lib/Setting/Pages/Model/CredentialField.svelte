@@ -83,7 +83,7 @@
             {localizedLabel}
             {#if schemaField.required}<span class="text-danger">*</span>{/if}
         </span>
-        <span class="text-xs text-subtext mt-0.5">{language.modelPresetCredentialHelp}</span>
+        <span class="text-xs text-subtext mt-0.5">{language.help.modelPresetCredentialHelp}</span>
         {#if localizedDescription}
             <span class="text-xs text-subtext mt-0.5">{localizedDescription}</span>
         {/if}
