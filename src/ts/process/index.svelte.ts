@@ -92,6 +92,8 @@ import {
 } from './revenant/recovery';
 import { pluginRuntime } from '../plugins/pluginRuntime';
 import type { PromptItem, PromptItemChat } from './prompt';
+import { promptItemKind, promptItemName } from './promptLabels';
+import { relinkPromptSources, type PromptSource } from './promptSources';
 
 export { recoverRevenantGenerationsForChat } from "./revenant/recovery";
 
@@ -149,7 +151,9 @@ configureRevenantGenerationChatRecovery({
 })
 export const chatProcessStage = writable(0)
 export const abortChat = writable(false)
+export type { PromptSource } from './promptSources';
 export let previewFormated:OpenAIChat[] = []
+export let previewSources:PromptSource[][] = []
 export let previewBody:string = ''
 
 export async function sendChat(chatProcessIndex = -1,arg:{
@@ -1273,8 +1277,17 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 
     
     let formated:OpenAIChat[] = []
+    // Kept off the message objects so preview-only metadata never reaches a provider request body.
+    const promptSources = arg.preview ? new WeakMap<OpenAIChat, PromptSource[]>() : undefined
 
-    function pushPrompts(cha:OpenAIChat[]){
+    function addPromptSource(chat:OpenAIChat, source:PromptSource | undefined){
+        if(!promptSources || !source) return
+        const sources = promptSources.get(chat)
+        if(!sources) promptSources.set(chat, [source])
+        else if(!sources.some(s => s.name === source.name && s.kind === source.kind)) sources.push(source)
+    }
+
+    function pushPrompts(cha:OpenAIChat[], source:PromptSource | undefined){
         for(const chat of cha){
             // Drop payload-less turns before system merging and cache-depth
             // accounting; the shared request boundary repeats this after all
@@ -1282,22 +1295,16 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             if(!hasMessagePayload(chat)){
                 continue
             }
-            if(!mergesAdjacentSystemPrompts){
-                formated.push(chat)
-                continue
-            }
-            if(chat.role === 'system'){
-                const endf = formated.at(-1)
-                if(endf && endf.role === 'system' && endf.memo === chat.memo && endf.name === chat.name){
-                    formated[formated.length - 1].content += '\n\n' + chat.content
-                }
-                else{
-                    formated.push(chat)
-                }
-                formated.at(-1).content += ''
+            const endf = formated.at(-1)
+            if(mergesAdjacentSystemPrompts && chat.role === 'system' && endf && endf.role === 'system' && endf.memo === chat.memo && endf.name === chat.name){
+                endf.content += '\n\n' + chat.content
+                addPromptSource(endf, source)
             }
             else{
-                formated.push(chat)
+                // Overlapping cards need independent content, source metadata and cache points.
+                const entry = { ...chat }
+                formated.push(entry)
+                addPromptSource(entry, source)
             }
         }
     }
@@ -1313,6 +1320,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     }
 
     for(const card of template){
+        const source = arg.preview ? { name: promptItemName(card), kind: promptItemKind(card) } : undefined
         if(card.type === 'memory'){
             const pmt = structuredClone(memories)
             applyPromptBlockRole(pmt, card.role)
@@ -1321,7 +1329,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                     chat.content = risuChatParser(card.innerFormat, {chara: currentChar}).replace('{{slot}}', chat.content)
                 }
             }
-            pushPrompts(pmt)
+            pushPrompts(pmt, source)
             continue
         }
         if(card.type === 'cache'){
@@ -1330,7 +1338,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
         const prompts = renderTemplateCard(card)
         if(!prompts) continue
-        pushPrompts(prompts)
+        pushPrompts(prompts, source)
         if(card.type === 'chat' && DBState.db.automaticCachePoint && !hasCachePoint){
             markCachePoints(3, chat => chat.role === 'user')
         }
@@ -1342,7 +1350,9 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         return v
     })
 
+    const assembled = arg.preview ? [...formated] : []
     formated = await runLuaEditTrigger(currentChar, 'editRequest', formated)
+    if(promptSources) relinkPromptSources(assembled, formated, promptSources)
 
     let inputTokens = 0
 
@@ -1388,6 +1398,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     if(!revenantMainDependency) chatProcessStage.set(3)
     if(arg.preview){
         previewFormated = formated
+        previewSources = formated.map(chat => promptSources?.get(chat) ?? [])
         return true
     }
 
