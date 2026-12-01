@@ -1,12 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SandboxHost } from './factory'
+import { loadV3Plugins, resetAllPluginPermissions } from './v3.svelte'
+import { DBState } from '../../stores.svelte'
+import { forageStorage } from '../../storage/autoStorage'
+import { applyKeiClipboardChoice, keiClipboard, keiClipboardPicker } from '../../clipboard/keiClipboard.svelte'
+import * as alerts from '../../alert.svelte'
+import { tick } from 'svelte'
+
+afterEach(async () => {
+    await loadV3Plugins([])
+    keiClipboard.entries = []
+    keiClipboardPicker.open = false
+    vi.restoreAllMocks()
+    document.body.replaceChildren()
+    localStorage.clear()
+})
 
 describe('SandboxHost lifecycle', () => {
-    afterEach(() => {
-        vi.restoreAllMocks()
-        document.body.replaceChildren()
-    })
-
     it('stops serving RPC requests after the plugin is terminated', async () => {
         const iframe = document.createElement('iframe')
         document.body.appendChild(iframe)
@@ -88,58 +98,86 @@ describe('SandboxHost lifecycle', () => {
     })
 })
 
-// happy-dom does not load iframe documents, so the srcdoc bootstrap runs against a fake guest window.
 function runGuestBridge(host: SandboxHost, userCode: string) {
     const iframe = document.createElement('iframe')
     document.body.appendChild(iframe)
     host.run(iframe, userCode)
-    const hostWindow = iframe.contentWindow!
-    const guestEvents = new EventTarget()
-    const toHost = {
-        postMessage: (data: unknown, _origin: string, transfer: Transferable[] = []) => {
-            window.dispatchEvent(new MessageEvent('message', { source: hostWindow, data: structuredClone(data, { transfer }) }))
-        },
-    }
-    vi.spyOn(hostWindow, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
-        guestEvents.dispatchEvent(new MessageEvent('message', { source: toHost as any, data: structuredClone(data, { transfer }) }))
+    return startGuestBridge(iframe)
+}
+
+// Execute srcdoc manually; happy-dom's postMessage omits MessageEvent.source.
+function startGuestBridge(iframe: HTMLIFrameElement) {
+    const guestWindow = iframe.contentWindow! as typeof window
+    const guestGlobal = guestWindow.eval('window') as Window
+    const parentGlobal = guestWindow.eval('window.parent') as Window
+    const guestDocument = iframe.contentDocument!
+    guestDocument.execCommand = vi.fn(() => false)
+    const messages: any[] = []
+    vi.spyOn(parentGlobal, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
+        messages.push(data)
+        window.dispatchEvent(new MessageEvent('message', { source: guestWindow, data: structuredClone(data, { transfer }) }))
     }) as any)
-    const guest = {
-        parent: toHost,
-        postMessage: () => {},
-        addEventListener: guestEvents.addEventListener.bind(guestEvents),
-        removeEventListener: guestEvents.removeEventListener.bind(guestEvents),
-    }
+    vi.spyOn(guestGlobal, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
+        guestGlobal.dispatchEvent(new MessageEvent('message', { source: parentGlobal, data: structuredClone(data, { transfer }) }))
+    }) as any)
     const script = new DOMParser().parseFromString(iframe.srcdoc, 'text/html').querySelector('script[nonce]')!.textContent!
-    new Function('window', script)(guest)
+    guestWindow.eval(script)
+    return { events: guestGlobal, messages, document: guestDocument }
 }
 
-class FakeSafeArray<T> {
-    __classType = 'REMOTE_REQUIRED' as const
-    private items: T[]
-    constructor(items: T[]) { this.items = items }
-    at(index: number) { return this.items.at(index) }
-    length() { return this.items.length }
-}
-
-class FakeSafeElement {
-    __classType = 'REMOTE_REQUIRED' as const
-    private name: string
-    constructor(name: string) { this.name = name }
-    nodeName() { return this.name }
-}
-
-class FakeMutationRecord {
-    __classType = 'REMOTE_REQUIRED' as const
-    getType() { return 'childList' }
-    getTarget() { return new FakeSafeElement('BODY') }
-    getAddedNodes() { return new FakeSafeArray([new FakeSafeElement('DIV')]) }
-    getRemovedNodes() { return new FakeSafeArray([new FakeSafeElement('SPAN'), new FakeSafeElement('P')]) }
+async function runPluginGuest(script = '') {
+    await loadV3Plugins([{
+        name: 'synthetic-plugin', version: '3.0', enabled: true,
+        arguments: {}, realArg: {}, customLink: [], argMeta: {},
+        script: `${script}\nwindow.parent.postMessage({ type: 'test-ready' }, '*')`,
+    }])
+    const iframe = document.querySelector('iframe')!
+    const bridge = startGuestBridge(iframe)
+    await vi.waitFor(() => expect(bridge.messages.map(message => message.type)).toContain('test-ready'))
+    return { ...bridge, iframe }
 }
 
 describe('SandboxHost guest bridge', () => {
-    afterEach(() => {
-        vi.restoreAllMocks()
-        document.body.replaceChildren()
+    it('bridges paste and history choices into plugin fields and follows the clipboard setting', async () => {
+        const entry = { id: 'synthetic', text: 'Kei text', createdAt: 1, pinned: false }
+        DBState.db.keiClipboard = true
+        DBState.db.hotkeys = [{ action: 'keiClipboard', key: 'v', ctrl: true, shift: true }]
+        keiClipboard.entries = [entry]
+        await forageStorage.Init()
+        vi.spyOn(forageStorage.realStorage, 'fetchKeiClipboard').mockResolvedValue({ entries: [entry] })
+        const { events, document: guestDocument, iframe } = await runPluginGuest()
+        const field = guestDocument.createElement('textarea')
+        field.value = 'before after'
+        guestDocument.body.appendChild(field)
+        field.focus()
+        field.setSelectionRange(7, 7)
+        const paste = (text = '') => {
+            const clipboardData = new DataTransfer()
+            clipboardData.setData('text/plain', text)
+            const event = new ClipboardEvent('paste', { clipboardData, cancelable: true })
+            Object.defineProperty(event, 'isTrusted', { value: true })
+            events.dispatchEvent(event)
+            return event
+        }
+        iframe.focus()
+        expect(paste().defaultPrevented).toBe(true)
+        await vi.waitFor(() => expect(field.value).toBe('before Kei textafter'))
+
+        field.setSelectionRange(7, 15)
+        const keydown = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, shiftKey: true, cancelable: true })
+        Object.defineProperty(keydown, 'isTrusted', { value: true })
+        events.dispatchEvent(keydown)
+        await vi.waitFor(() => expect(keiClipboardPicker.open).toBe(true))
+        const search = document.createElement('input')
+        document.body.appendChild(search)
+        search.focus()
+        keiClipboardPicker.open = false
+        applyKeiClipboardChoice({ ...entry, text: 'history' })
+        await vi.waitFor(() => expect(field.value).toBe('before historyafter'))
+
+        DBState.db.keiClipboard = false
+        await tick()
+        expect(paste().defaultPrevented).toBe(false)
     })
 
     async function hostWithHungCallback() {
@@ -179,18 +217,20 @@ describe('SandboxHost guest bridge', () => {
         }
     })
 
-    it('passes host safe classes to plugin callbacks as usable remote refs', async () => {
-        let observerCallback!: (records: unknown) => Promise<unknown>
-        let report!: (value: unknown) => void
-        const reported = new Promise<unknown>(resolve => { report = resolve })
-        const host = new SandboxHost({
-            _getPropertiesForInitialization: () => ({ list: [] }),
-            _getAliases: () => ({}),
-            observe: (callback: typeof observerCallback) => { observerCallback = callback },
-            report: (value: unknown) => report(value),
-        })
-        runGuestBridge(host, `
-            await window.risuai.observe(async (mutations) => {
+    it('reports added and removed elements through plugin mutation callbacks', async () => {
+        await forageStorage.Init()
+        vi.spyOn(forageStorage, 'getItem').mockResolvedValue(null)
+        vi.spyOn(forageStorage, 'setItem').mockResolvedValue(null)
+        vi.spyOn(forageStorage, 'removeItem').mockResolvedValue(undefined)
+        vi.spyOn(alerts, 'alertConfirm').mockResolvedValue(true)
+        const target = document.createElement('div')
+        target.id = 'observed'
+        target.appendChild(document.createElement('p'))
+        document.body.appendChild(target)
+        const { messages } = await runPluginGuest(`
+            const root = await window.risuai.getRootDocument();
+            const target = await root.querySelector('#observed');
+            const observer = await window.risuai.createMutationObserver(async (mutations) => {
                 const records = await window.risuai.unwarpSafeArray(mutations)
                 const summary = []
                 for (const record of records) {
@@ -203,16 +243,17 @@ describe('SandboxHost guest bridge', () => {
                         removed: await names(await record.getRemovedNodes()),
                     })
                 }
-                await window.risuai.report(summary)
-            })
+                window.parent.postMessage({ type: 'test-records', summary }, '*')
+            });
+            await observer.observe(target, { childList: true });
         `)
-        await vi.waitFor(() => expect(observerCallback).toBeTypeOf('function'))
-
-        await observerCallback(new FakeSafeArray([new FakeMutationRecord()]))
-
-        await expect(reported).resolves.toEqual([
-            { type: 'childList', target: 'BODY', added: ['DIV'], removed: ['SPAN', 'P'] },
-        ])
-        host.terminate()
+        target.replaceChildren(document.createElement('span'))
+        await vi.waitFor(() => {
+            const records = messages.find(message => message.type === 'test-records')?.summary
+            expect(records?.flatMap((record: { added: string[] }) => record.added)).toEqual(['SPAN'])
+            expect(records?.flatMap((record: { removed: string[] }) => record.removed)).toEqual(['P'])
+            expect(records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'childList', target: 'DIV' })]))
+        })
+        await resetAllPluginPermissions()
     })
 })

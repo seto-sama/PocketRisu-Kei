@@ -1,5 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { createEntityId } from 'src/ts/id';
+import { captureClipboardTarget, textInputOf } from 'src/ts/gui/editableField';
+import { hotkeyMatches } from 'src/ts/defaulthotkeys';
 
 type MsgType =
     | 'CALL_ROOT'
@@ -83,7 +85,7 @@ await (async function() {
     const callbackRegistry = new Map();
     const callbackIdByFunction = new WeakMap();
     const proxyRefRegistry = new WeakMap();
-    // Each host ref backs exactly one proxy, so a collected proxy frees its host instance.
+    // Release the host instance when its guest proxy is collected.
     const releaseOnCollect = typeof FinalizationRegistry === 'function'
         ? new FinalizationRegistry(id => send({ type: 'RELEASE_INSTANCE', id }))
         : null;
@@ -361,7 +363,6 @@ await (async function() {
                         if (a.metadata) { abortSignalMetadata.set(controller.signal, a.metadata); }
                         return controller.signal;
                     }
-                    // Host-side safe classes (observer records, element arrays) arrive as refs.
                     return deserializeResult(a);
                 });
                 const result = await fn(...deserializedArgs);
@@ -407,6 +408,38 @@ await (async function() {
 
     try {
         const propsToInit = await window.risuai._getPropertiesForInitialization();
+        if (propsToInit._supportsKeiClipboard) {
+            let clipboard = { enabled: false, hasText: false };
+            const captureTarget = element => (${captureClipboardTarget.toString()})(element, (${textInputOf.toString()})(element));
+            const matchesHotkey = ${hotkeyMatches.toString()};
+            void window.risuai._subscribeKeiClipboard(state => { clipboard = state; }).catch(() => {});
+
+            window.addEventListener('paste', event => {
+                if (!event.isTrusted || !clipboard.enabled || !clipboard.hasText) return;
+                if (Array.from(event.clipboardData?.items ?? []).some(item => item.kind === 'file')) return;
+                const element = document.activeElement;
+                const apply = captureTarget(element);
+                if (!apply) return;
+                const osText = event.clipboardData?.getData('text/plain') ?? '';
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                void window.risuai._resolveKeiClipboardPaste(osText)
+                    .catch(() => null)
+                    .then(text => {
+                        if (document.activeElement === element) apply(text ?? osText);
+                    });
+            }, true);
+
+            window.addEventListener('keydown', event => {
+                if (!event.isTrusted || !clipboard.enabled || event.isComposing || event.repeat
+                    || !matchesHotkey(clipboard.hotkey, event)) return;
+                const apply = captureTarget(document.activeElement);
+                if (!apply) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                void window.risuai._openKeiClipboardPicker().then(apply).catch(() => {});
+            }, true);
+        }
         ${isDebugEnabled() ? "console.debug('Initializing risuai properties:', propsToInit.list);" : ''}
         for (let i = 0; i < propsToInit.list.length; i++) {
             const key = propsToInit.list[i];
@@ -444,7 +477,7 @@ await (async function() {
 })();
 `;
 
-// Marked handled like the calls terminate() rejects.
+// Callbacks may be fire-and-forget, so mark rejection handled before returning it.
 function quietSandboxTerminated(): Promise<never> {
     const failed = Promise.reject(new Error('Sandbox terminated'));
     failed.catch(() => {});
@@ -465,16 +498,13 @@ export class SandboxHost {
     private pendingCallbacks = new Map<string, { resolve: Function, reject: Function, call?: Promise<unknown> }>();
     private terminated = false;
 
-    // Teardown hooks for streams bridged over MessagePort. MessagePort has no
-    // 'close' event in stable browsers, so without these the other side of an
-    // active stream would wait forever once the iframe is gone.
+    // Close bridged streams on termination so peers do not wait for an iframe that is gone.
     private activeStreamCleanups = new Set<() => void>();
 
     constructor(apiFactory: any) {
         this.apiFactory = apiFactory;
         const appOrigin = new URL(window.location.href).origin;
         const resourceOrigin = appOrigin === 'null' ? '' : `${appOrigin}/assets/ `;
-        // Google Fonts serves its stylesheets separately from font files.
         this.csp = `connect-src 'none'; script-src 'nonce-${this.nonce}' 'wasm-unsafe-eval'; frame-src 'none'; object-src 'none'; style-src ${resourceOrigin}https://fonts.googleapis.com 'unsafe-inline'; default-src 'none'; img-src ${resourceOrigin}data: blob:; font-src * data: blob:; media-src ${resourceOrigin}data: blob:; form-action 'none'; base-uri 'none';`;
     }
 
@@ -557,9 +587,7 @@ export class SandboxHost {
                     const call = new Promise((resolve, reject) => {
                         this.pendingCallbacks.set(reqId, { resolve, reject });
 
-                        // AbortSignal cannot be structured-cloned for postMessage.
-                        // Convert to a serializable ref and forward abort events
-                        // via a separate ABORT_SIGNAL message.
+                        // Explicit signal references let aborts cross the iframe boundary.
                         const sanitizedArgs = innerArgs.map(arg => {
                             if (arg instanceof AbortSignal) {
                                 const abortId = 'abort_' + Math.random().toString(36).substring(2);
@@ -576,12 +604,11 @@ export class SandboxHost {
                                                 type: 'ABORT_SIGNAL',
                                                 abortId
                                             } as RpcMessage, '*');
-                                        } catch (_) { /* iframe already removed */ }
+                                        } catch (_) {}
                                     }, { once: true });
                                 }
                                 return ref;
                             }
-                            // Safe classes cannot be structured-cloned, so they travel as refs.
                             return this.serialize(arg);
                         });
 
@@ -936,8 +963,7 @@ export class SandboxHost {
         }
         this.closeActiveStreams();
         this.instanceRegistry.clear();
-        // Provider and replacer callers await with no timeout; listener callers never
-        // await, so each call is marked handled to avoid unhandled rejection alerts.
+        // Unawaited listener callbacks still need their termination rejection handled.
         for (const pending of this.pendingCallbacks.values()) {
             pending.call?.catch(() => {});
             pending.reject(new Error('Sandbox terminated'));

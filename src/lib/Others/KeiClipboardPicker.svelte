@@ -19,8 +19,6 @@
 
     let query = $state('')
     let activeIndex = $state(0)
-    // Pointer hover is pure CSS; the selected look marks the keyboard cursor only after
-    // an arrow key, so opening the picker leaves the search field as the one focus cue.
     let keyboardNavigating = $state(false)
     let listRef = $state<HTMLElement | null>(null)
     let chosen: KeiClipboardEntry | null = null
@@ -84,11 +82,9 @@
             event.preventDefault()
             if (!filtered.length) return
             const step = event.key === 'ArrowDown' ? 1 : -1
-            // The first arrow press only reveals the cursor (top entry, or the one under the pointer).
             if (keyboardNavigating) activeIndex = (activeIndex + step + filtered.length) % filtered.length
             keyboardNavigating = true
         } else if (event.key === 'Enter' && (cursorEntry ?? filtered[0])) {
-            // Like a launcher, Enter without a cursor takes the top match.
             event.preventDefault()
             choose(cursorEntry ?? filtered[0])
         } else if (event.key === 'Delete' && event.shiftKey && cursorEntry) {

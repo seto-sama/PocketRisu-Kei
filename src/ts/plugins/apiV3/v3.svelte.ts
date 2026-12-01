@@ -11,6 +11,9 @@ import { SafeLocalPluginStorage, tagWhitelist } from "../pluginSafeClass";
 import { recordOwner, removeOwner, clearOwners } from "../pluginStorageMeta";
 import DOMPurify from 'dompurify';
 import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, type MenuDef, selIdState } from "src/ts/stores.svelte";
+import { keiClipboard, keiClipboardEnabled, openKeiClipboardPickerFor, resolveKeiClipboardPaste } from 'src/ts/clipboard/keiClipboard.svelte';
+import type { PluginClipboardState } from 'src/ts/clipboard/keiClipboardTypes';
+import { defaultHotkeys } from 'src/ts/defaulthotkeys';
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
 import { sleep } from "src/ts/util";
@@ -561,7 +564,6 @@ const unloadV3Plugin = async (pluginName: string) => {
     for(const [id, entry] of pluginEventListeners){
         if(entry.pluginName === pluginName) removePluginEventListener(id);
     }
-    // Failed registration may leave channels without an unload callback.
     pluginChannels.delete(pluginName);
     try {
         instance?.host?.terminate();        
@@ -570,7 +572,7 @@ const unloadV3Plugin = async (pluginName: string) => {
     }
 }
 
-// PocketRisu keeps both decisions until reset; scope them to the executing code.
+// Cache grants and denials by script hash and permission until reset.
 const pluginPermissions = new Map<string, boolean>();
 const pluginPermissionStateKey = 'cache/plugin-permissions/state.json';
 let pluginPermissionLoadPromise: Promise<void> | null = null;
@@ -626,7 +628,7 @@ const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) 
     inlay: pluginName => language.inlayPermissionConsent(pluginName),
 }
 
-// Serializes permission prompts so a queued request rechecks the decision an earlier prompt saved.
+// Recheck cached permissions after earlier prompts finish.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
 const getPluginPermission = async (
@@ -730,8 +732,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                     ...requestContext.generationRequest.job,
                     adapterKind: requestContext.generationRequest.job.adapterKind
                         ?? classification.responseDecoder?.adapterKind,
-                    // The plugin parses the raw response; the server decodes
-                    // a copy for recovery.
+                    // The server decodes a copy for recovery; the plugin parses the raw response.
                     responseDecoder: classification.responseDecoder,
                 },
             } : undefined,
@@ -912,7 +913,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
         installPlugin: handlePluginInstallViaPlugin,
 
-        // --- Color Scheme APIs ---
         changeColorScheme: (name: string) => {
             changeColorScheme(name)
         },
@@ -934,7 +934,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
         },
 
-        // --- Text Theme APIs ---
         changeTextTheme: (name: string) => {
             if (!['standard','highcontrast'].includes(name)) {
                 throw new Error(`Invalid text theme: ${name}`)
@@ -1373,11 +1372,28 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         requestPluginPermission: (permission:string) => {
             return getPermission(permission as PluginPermissionDesc);
         },
-        //Internal use APIs
+        _subscribeKeiClipboard: (callback: (state: PluginClipboardState) => Promise<unknown>) => {
+            const dispose = $effect.root(() => {
+                $effect(() => {
+                    void callback({
+                        enabled: keiClipboardEnabled(),
+                        hasText: keiClipboard.entries.length > 0,
+                        hotkey: $state.snapshot((DBState.db.hotkeys ?? defaultHotkeys).find(key => key.action === 'keiClipboard')),
+                    }).catch(() => {})
+                })
+            })
+            addPluginUnloadCallback(plugin.name, dispose)
+        },
+        _resolveKeiClipboardPaste: (osText: string) => document.activeElement === iframe
+            ? resolveKeiClipboardPaste(osText) : null,
+        _openKeiClipboardPicker: () => new Promise<string | null>(resolve => {
+            if (document.activeElement !== iframe || !openKeiClipboardPickerFor(resolve)) resolve(null)
+        }),
         _getPropertiesForInitialization: () => {
             const v = {
                 apiVersion: "3.0",
                 apiVersionCompatibleWith: ["3.0"],
+                _supportsKeiClipboard: true,
             } as any;
 
             v.list = Object.keys(v);
@@ -1385,7 +1401,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return v;
         },
         _getPluginStorage: apis.pluginStorage.getItem,
-        // Track storage ownership for plugin management.
         _setPluginStorage: (key: string, value: any) => {
             apis.pluginStorage.setItem(key, value)
             recordOwner(key, plugin.name)
@@ -1475,8 +1490,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
             const binding = resolveChatModelBinding(chat, 'model');
             if(binding.kind === 'modelPreset' && binding.preset.profileSnapshot.adapterKind === 'plugin'){
-                // Keep the existing provider-to-sendChat loop guard effective
-                // when the chat selects its plugin through ModelPreset.
+                // Prevent a provider plugin from recursively triggering itself through sendChat.
                 throw new Error("Sending chat with plugin-based model is currently blocked");
             }
 
@@ -1491,8 +1505,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             try {
                 await processSendChat(-1, {});
             } finally {
-                // Plugin API path does not pass through the UI unlock logic,
-                // so release doingChat here on both success and failure.
+                // Plugin calls bypass the UI path that normally releases this lock.
                 doingChat.set(false);
             }
 
@@ -1557,7 +1570,6 @@ export async function loadV3Plugins(plugins:RisuPlugin[]){
     await Promise.all([...v3PluginInstances].map(async (instance) => {
         await unloadV3Plugin(instance.name);
     }));
-    // Failed startup may leave resources without a recorded runtime instance.
     for(const id of pluginEventListeners.keys()){
         removePluginEventListener(id);
     }
