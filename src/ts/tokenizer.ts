@@ -25,13 +25,12 @@ function setCachedEncoding(key: string, value: EncodedTokens): void {
     encodeCache.set(key, value);
 
     if (encodeCache.size > MAX_CACHE_SIZE) {
-        const oldestKey = encodeCache.keys().next().value;
-        if (oldestKey !== undefined) encodeCache.delete(oldestKey);
+        encodeCache.delete(encodeCache.keys().next().value!);
     }
 }
 
 export const tokenizerList = [
-    ['tik', 'Tiktoken (OpenAI, o200k_base)'],
+    ['tik', 'Tiktoken'],
     ['claude', 'Claude'],
     ['llama3', 'Llama3'],
     ['gemma', 'Gemma 3'],

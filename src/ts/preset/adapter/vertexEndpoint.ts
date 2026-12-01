@@ -23,7 +23,9 @@ function vertexBase(input: VertexEndpointInput): string {
     const host =
         location === 'global'
             ? 'aiplatform.googleapis.com'
-            : `${location}-aiplatform.googleapis.com`
+            : location === 'us' || location === 'eu'
+                ? `aiplatform.${location}.rep.googleapis.com`
+                : `${location}-aiplatform.googleapis.com`
     return `https://${host}/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(location)}`
 }
 

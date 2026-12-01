@@ -20,7 +20,7 @@ const RETRYABLE_RATE_LIMIT_CODES = new Set([
     'throttlingexception',
     'toomanyrequests',
 ])
-const RETRYABLE_RATE_LIMIT_MESSAGE_PATTERN = /(?:\bhttp\s+(?:429|503|529)\b|too[\s_-]*many[\s_-]*requests|rate[\s_-]*limit|throttl(?:e|ed|ing)|overload(?:ed)?|\b(?:rpm|tpm)\b|requests?\s+per\s+(?:second|minute)|tokens?\s+per\s+minute|capacity.{0,24}(?:temporar|exceed|unavailable))/i
+const RETRYABLE_RATE_LIMIT_MESSAGE_PATTERN = /(?:\bhttp\s+(?:429|503|529)\b|too[\s_-]*many[\s_-]*requests|rate[\s_-]*limit|throttl(?:e|ed|ing)|overload(?:ed)?|resource[_\s-]*exhausted|\b(?:rpm|tpm)\b|requests?\s+per\s+(?:second|minute)|tokens?\s+per\s+minute|capacity.{0,24}(?:temporar|exceed|unavailable))/i
 
 function isRetryableRateLimitSignal(message: string, providerCode?: string): boolean {
     const hasRetryableCode = providerCode?.split(/\s+/u).some((code) => (

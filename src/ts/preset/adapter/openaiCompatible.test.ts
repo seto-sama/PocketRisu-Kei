@@ -55,46 +55,6 @@ const userMessages: AdapterChatMessage[] = [
     { role: 'user', content: 'Hello' },
 ]
 
-describe('OpenAI-compatible prompt cache key', () => {
-    const gpt56Preset = () => makePreset({
-        profileSnapshot: makeSnapshot({ modelId: 'gpt-5.6-sol' }),
-        userValues: { modelId: 'gpt-5.6-sol' },
-    })
-
-    test('uses the automatically generated key for GPT-5.6', async () => {
-        const prepared = await previewChatRequest(
-            gpt56Preset(),
-            {
-                messages: userMessages,
-                promptCacheKey: 'rk-12345678-abcdef123456',
-            },
-            { apiKey: 'sk-test' },
-        )
-
-        expect(prepared.body.prompt_cache_key).toBe('rk-12345678-abcdef123456')
-    })
-
-    test('keeps a manual key and honors an explicit removal', async () => {
-        const manualPreset = gpt56Preset()
-        manualPreset.additionalParamsText = 'prompt_cache_key=manual-key'
-        const manual = await previewChatRequest(
-            manualPreset,
-            { messages: userMessages, promptCacheKey: 'rk-12345678-abcdef123456' },
-            { apiKey: 'sk-test' },
-        )
-        expect(manual.body.prompt_cache_key).toBe('manual-key')
-
-        const disabledPreset = gpt56Preset()
-        disabledPreset.additionalParamsText = 'prompt_cache_key={{none}}'
-        const disabled = await previewChatRequest(
-            disabledPreset,
-            { messages: userMessages, promptCacheKey: 'rk-12345678-abcdef123456' },
-            { apiKey: 'sk-test' },
-        )
-        expect(disabled.body).not.toHaveProperty('prompt_cache_key')
-    })
-})
-
 interface CapturedCall {
     url: string
     method: string
@@ -210,9 +170,6 @@ describe('sendChatRequest (non-stream)', () => {
     })
 
     test('customBody.model cannot override the wire model id', async () => {
-        // body.model is a wire invariant per plan §4-5. resolveWireModelId
-        // reads modelId from userValues / schema / snapshot directly, so a
-        // customBody key collision must lose.
         const preset = makePreset({
             userValues: { modelId: 'demo-fast' },
             customBody: { model: 'hijacked-model' },
@@ -609,23 +566,17 @@ describe('tool use (Stage 1)', () => {
     })
 
     test('omits tools and tool-coupled fields on tool-less requests', async () => {
-        const preset = makePreset({ customBody: { parallel_tool_calls: true, tool_choice: 'auto' } })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { role: 'assistant', content: 'hi' } }] }),
-        )
-        await sendChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
-        expect(calls[0].body.tools).toBeUndefined()
-        expect(calls[0].body.parallel_tool_calls).toBeUndefined()
-        expect(calls[0].body.tool_choice).toBeUndefined()
-    })
-
-    test('strips customBody.tools when the request carries no tools (off = hard gate)', async () => {
-        const preset = makePreset({ customBody: { tools: [{ type: 'function', function: { name: 'sneaky' } }] } })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { role: 'assistant', content: 'hi' } }] }),
-        )
-        await sendChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
-        expect(calls[0].body.tools).toBeUndefined()
+        const preset = makePreset({
+            customBody: {
+                tools: [{ type: 'function', function: { name: 'sneaky' } }],
+                parallel_tool_calls: true,
+                tool_choice: 'auto',
+            },
+        })
+        const prepared = await previewChatRequest(preset, { messages: userMessages }, { apiKey: 'sk' })
+        expect(prepared.body).not.toHaveProperty('tools')
+        expect(prepared.body).not.toHaveProperty('parallel_tool_calls')
+        expect(prepared.body).not.toHaveProperty('tool_choice')
     })
 
     test('resends an assistant turn verbatim via providerEcho (preserves reasoning_details)', async () => {

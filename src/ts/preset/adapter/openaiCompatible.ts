@@ -33,7 +33,11 @@ import type {
     AdapterUsage,
 } from './types.ts'
 import { resolveWireModelId } from './wireInvariants.ts'
-import { applyOpenAiApiModeEndpoint, resolveModelPresetAdapterKind } from './openaiApiMode.ts'
+import {
+    applyOpenAiApiModeEndpoint,
+    resolveModelPresetAdapterKind,
+    supportsOpenAiPromptCacheControls,
+} from './openaiApiMode.ts'
 import {
     applyBedrockAuthentication,
     resolveBedrockRegion,
@@ -49,8 +53,6 @@ interface WireToolCall {
     extra_content?: { google?: { thought_signature?: string } }
 }
 
-// Content is a plain string for text turns, or the OpenAI multimodal content-part
-// array `[{type:'text'...}, {type:'image_url'...}]` when a user turn carries images.
 type WireContentPart =
     | { type: 'text'; text: string; prompt_cache_breakpoint?: { mode: 'explicit' } }
     | { type: 'image_url'; image_url: { url: string; detail?: OpenAiImageDetail }; prompt_cache_breakpoint?: { mode: 'explicit' } }
@@ -157,15 +159,11 @@ export async function* decodeChatCompletionStream(
             }
         }
     } catch (err) {
-        // Intentional domain errors (parse, etc.) pass through;
-        // fetch/abort/network failures during stream body read get normalized.
         if (err instanceof ModelPresetAdapterError) throw err
         throw normalizeFetchError(err)
     }
 }
 
-// Build the request without sending it (previewBody). Must never hit the network
-// or the tool loop.
 export function previewChatRequest(
     preset: ModelPreset,
     options: AdapterChatOptions,
@@ -182,7 +180,7 @@ async function prepareOpenAiBody(
 ): Promise<AdapterPreparedRequest> {
     const modelId = resolveWireModelId(preset, { vendorName: 'OpenAI-compatible' })
     const directImageGeneration = isDirectImageGenerationPreset(preset)
-    const supportsPromptCacheBreakpoints = !directImageGeneration && modelId.startsWith('gpt-5.6')
+    const supportsPromptCacheBreakpoints = supportsOpenAiPromptCacheControls(modelId)
     const prepared = await prepareAdapterRequest({
         preset,
         credential,
@@ -193,10 +191,7 @@ async function prepareOpenAiBody(
             : undefined,
     })
     applyOpenAiApiModeEndpoint(preset, prepared)
-    // messages, model, and stream are wire invariants per plan §4-5 and must
-    // not be overridden by customBody. Resolve modelId from the preset's user
-    // values / schema (not the customBody-merged body), then overwrite the
-    // body fields after the shared merge so customBody collisions lose.
+    // Apply wire fields after merging preset parameters so they cannot be overridden.
     if (directImageGeneration) {
         prepared.body = {
             model: modelId,
@@ -248,24 +243,11 @@ async function prepareOpenAiBody(
         delete prepared.body.response_format
     }
     if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
-    // `tools` is a wire invariant when the caller supplies them: the request
-    // builder must own tool declaration so customBody cannot smuggle a
-    // conflicting list. When absent, leave any profile-declared tools untouched.
-    if (options.tools && options.tools.length > 0) {
+    // Tool availability follows the request, including when the toggle is off.
+    if (options.tools?.length) {
         prepared.body.tools = options.tools.map(toWireToolDef)
     } else {
-        // Tools are gated by the request, not customBody. With no tools on the
-        // request (toggle off), strip any customBody-provided tools so the OFF
-        // state is a hard gate — otherwise the model could emit tool calls the
-        // inactive text path would silently drop.
         delete prepared.body.tools
-    }
-    // Tool-coupled fields are rejected by OpenAI-compatible APIs when no tools
-    // are present ("parallel_tool_calls is only allowed when tools are
-    // specified"). Profiles may default these (e.g. gpt-5.5 ships
-    // parallel_tool_calls: true), so strip them on tool-less (text) requests.
-    const hasTools = Array.isArray(prepared.body.tools) && prepared.body.tools.length > 0
-    if (!hasTools) {
         delete prepared.body.parallel_tool_calls
         delete prepared.body.tool_choice
     }
@@ -304,8 +286,6 @@ function toWireMessage(
     }
     const wire: WireMessage = {
         role: message.role,
-        // A user turn with images becomes a content-part array; otherwise the
-        // plain string (unchanged from text-only behavior).
         content: (message.role === 'user' && message.images && message.images.length > 0)
             || (message.cachePoint && supportsPromptCacheBreakpoints)
             ? toContentParts(
@@ -406,9 +386,6 @@ function applyDirectDeepSeekPrefillEndpoint(
     }
 }
 
-// Build the OpenAI multimodal content array: the text part (when non-empty)
-// followed by one image_url part per image. The image_url URL is the `data:` URL
-// reconstructed from the raw base64 + mime (OpenAI accepts data URLs directly).
 function toContentParts(
     text: string,
     images: AdapterImagePart[],

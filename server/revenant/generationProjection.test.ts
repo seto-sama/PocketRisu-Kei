@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { once } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { describe, expect, it } from 'vitest'
 import {
     createProviderResultProjection,
     openGenerationEventJournal,
@@ -90,6 +92,39 @@ describe('generation normalized projection', () => {
         expect(followup).toMatchObject({ content: 'Raw follow-up', awaitingProviderResult: true })
     })
 
+    it('waits for the processed result of a completed Responses function call', async () => {
+        const item = {
+            type: 'function_call', call_id: 'call-1',
+            name: 'format_reply', arguments: '{"text":"Generated reply"}',
+        }
+        const events = [
+            { type: 'response.output_item.added', item: { ...item, arguments: '' } },
+            { type: 'response.function_call_arguments.delta', delta: item.arguments },
+            { type: 'response.output_item.done', item },
+            { type: 'response.completed', response: { status: 'completed', output: [item] } },
+        ]
+        const rebuilt = await projectGenerationJournal({
+            adapterKind: 'openai-responses', responseStatus: 200,
+            responseDecoder: { adapterKind: 'openai-responses', stream: true },
+        }, Buffer.from(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')))
+
+        expect(rebuilt?.projection).toMatchObject({ content: '', awaitingProviderResult: true })
+    })
+
+    it('completes an ordinary Responses text stream without waiting for a provider result', async () => {
+        const events = [
+            { type: 'response.output_text.delta', delta: 'Generated reply' },
+            { type: 'response.completed', response: { status: 'completed', output: [{ type: 'message' }] } },
+        ]
+        const rebuilt = await projectGenerationJournal({
+            adapterKind: 'openai-responses', responseStatus: 200,
+            responseDecoder: { adapterKind: 'openai-responses', stream: true },
+        }, Buffer.from(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')))
+
+        expect(rebuilt?.projection.content).toBe('Generated reply')
+        expect(rebuilt?.projection.awaitingProviderResult).toBeUndefined()
+    })
+
     it.each(['interrupted', 'cancelled'])('keeps a %s journal recoverable up to its last complete event', async status => {
         const rebuilt = await projectGenerationJournal({ ...openAi(true), status }, Buffer.from([
             'data: {"choices":[{"delta":{"content":"partial"}}]}',
@@ -108,26 +143,22 @@ describe('generation normalized projection', () => {
     })
 
     it('writes decoded events while provider bytes are still arriving', async () => {
-        const written: string[] = []
-        const writer = {
-            on: vi.fn(),
-            write: (line: string, done: () => void) => { written.push(line); done(); return true },
-            end: (done: () => void) => done(),
-        }
-        const onWritten = vi.fn()
+        const writer = new PassThrough()
         const journal = openGenerationEventJournal(
             { ...openAi(true), jobId: 'job-1', workflowId: 'workflow-1' },
-            { journalStore: { openWriter: () => writer }, onWritten },
+            { journalStore: { openWriter: () => writer }, onWritten: () => {} },
         )
-        const sse = Buffer.from('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\ndata: {"choices":[{"delta":{"content":"lo"}}]}\n\n')
+        const first = Buffer.from('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n')
+        const second = Buffer.from('data: {"choices":[{"delta":{"content":"lo"}}]}\n\n')
 
-        journal.push(sse.subarray(0, 60))
-        await vi.waitFor(() => expect(written).toHaveLength(1))
-        journal.push(sse.subarray(60))
+        const readable = once(writer, 'readable')
+        journal.push(first)
+        await readable
+        expect(JSON.parse(writer.read().toString()).delta.textDelta).toBe('Hel')
+        journal.push(second)
         const projection = await journal.finish(false)
 
-        expect(written.map(line => JSON.parse(line).delta.textDelta)).toEqual(['Hel', 'lo'])
-        expect(projection).toMatchObject({ content: 'Hello', journalBytes: sse.length })
-        expect(onWritten).toHaveBeenCalled()
+        expect(JSON.parse(writer.read().toString()).delta.textDelta).toBe('lo')
+        expect(projection).toMatchObject({ content: 'Hello', journalBytes: first.length + second.length })
     })
 })

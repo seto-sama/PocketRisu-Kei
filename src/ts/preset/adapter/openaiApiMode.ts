@@ -9,6 +9,15 @@ export const OPENAI_API_MODE_KEY = 'openaiApiMode'
 
 export type OpenAiApiMode = 'completions' | 'responses'
 
+export function supportsOpenAiPromptCacheControls(modelId: string): boolean {
+    const version = /(?:^|\/)gpt-(\d+)(?:\.(\d+))?(?:[-.]|$)/i.exec(modelId)
+    if (!version) return false
+
+    const major = Number(version[1])
+    const minor = Number(version[2] ?? 0)
+    return major > 5 || (major === 5 && minor >= 6)
+}
+
 export function resolveOpenAiApiMode(preset: ModelPreset): OpenAiApiMode | undefined {
     const field = preset.profileSnapshot.schema.find(
         candidate => candidate.key === OPENAI_API_MODE_KEY,

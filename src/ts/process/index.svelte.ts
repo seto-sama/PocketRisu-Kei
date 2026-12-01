@@ -25,7 +25,7 @@ import { getGenerationModelString, getModelPresetMetadata } from "./models/model
 import { hasLuaEditRequestListener, runLuaEditTrigger } from "./scriptings";
 import { applyPromptPresetParams, resolveChatMaxContextTokens, resolveChatMaxResponseTokens, resolveChatModelBinding } from "./request/modelPresetBinding";
 import { hasMessagePayload } from "./request/shared";
-import { type RevenantChatWorkflowContext, type RevenantWorkflowDependency, type RevenantWorkflowStepStatus, type RevenantRerollSnapshot } from "./revenant";
+import { type RevenantChatWorkflowContext, type RevenantWorkflowDependency, type RevenantRerollSnapshot } from "./revenant";
 import { getComfyBridgeId } from './revenant/workflow/comfyBridgeId';
 import {
     cancelRevenantGeneration,
@@ -72,6 +72,7 @@ import {
     fetchChatFromServer,
     getFetchedChatState,
     setChatServerEtag,
+    withChatCommitQueue,
 } from "../storage/chatStorage";
 import {
     acknowledgeChatCommit,
@@ -79,6 +80,7 @@ import {
     beginChatGenerationProjection,
     endChatGenerationProjection,
     markChatSyncApplied,
+    prepareChatGenerationInput,
     resolveChatGenerationCanonical,
     type ChatCommitSnapshot,
 } from '../storage/chatWorkingCopy';
@@ -150,7 +152,6 @@ configureRevenantGenerationChatRecovery({
     isChatBusy: () => get(doingChat),
 })
 export const chatProcessStage = writable(0)
-export const abortChat = writable(false)
 export type { PromptSource } from './promptSources';
 export let previewFormated:OpenAIChat[] = []
 export let previewSources:PromptSource[][] = []
@@ -162,7 +163,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     preview?:boolean
     previewPrompt?:boolean
     rerollSnapshot?: RevenantRerollSnapshot
-    /** Must be captured before any prompt-only mutation. */
+    /** Preserve the original messages before reroll trims the prompt branch. */
     durableInputCommit?: ChatCommitSnapshot
     messageChatId?: string
     detachSignal?: AbortSignal
@@ -188,7 +189,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     let revenantMainDependency:RevenantWorkflowDependency|undefined
     let plannedHypaExecution:Record<string, unknown>|undefined
     let revenantMainBackend:'http'|'plugin'|'echo'|undefined
-    let revenantMainJobCreated = false
     let revenantMainJobId:string|undefined
     let revenantMainRegistrationError:unknown
     let generationDetached = false
@@ -250,22 +250,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         alertError(error)
     }
 
-    async function setWorkflowStep(
-        stepKey:string,
-        status:RevenantWorkflowStepStatus,
-        metadata?:Record<string, unknown>,
-    ){
-        await workflowSession.setStep(stepKey, status, metadata)
-    }
-
-    async function finishWorkflow(status:'completed'|'cancelled'|'failed'){
-        await workflowSession.finish(status)
-    }
-
     async function finishCancelledGeneration(content?:string):Promise<false>{
         finishStreamingDisplay()
         preserveFailedGenerationMessage(content)
-        await finishWorkflow('cancelled')
+        await workflowSession.finish('cancelled')
         doingChat.set(false)
         return false
     }
@@ -298,8 +286,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 observeRevenantServerImageActions(workflow)
                 if(workflow.status === 'completed'){
                     updateWaiter.cancel()
-                    // Workflow step metadata is a pre-merge projection. Install
-                    // only the canonical body exposed by the chat storage API.
+                    // Step metadata is pre-merge; install the canonical body from chat storage.
                     awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
                     let runtimeCharacter = DBState.db.characters.find(character =>
                         character?.chaId === nowChatroom.chaId)
@@ -368,11 +355,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                         && typeof error === 'string'
                         && !shouldSuppressGenerationErrorModal(error)
                     ) throwError(error)
-                    // A server-side postprocess/materialization failure can
-                    // arrive after the provider stream already updated the
-                    // placeholder. Commit that visible projection (or restore
-                    // the pre-reroll snapshot when it is still empty) before
-                    // sync cleanup tears down the workflow state.
                     preserveFailedGenerationMessage()
                     awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
                     workflowSession.clear()
@@ -394,11 +376,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 
     const isDoing = get(doingChat)
 
-    // `doingChat` is a legacy process-wide activity signal. A UI submission
-    // with an explicit room target is instead guarded by that room's local
-    // foreground/workflow ownership and by the server's one-main-workflow-per-
-    // room constraint. Applying this global lock to it prevents unrelated
-    // rooms from starting their own main generation.
+    // A room target has its own lock, so another room's generation must not block it.
     if(isDoing && !arg.generationTarget){
         if(chatProcessIndex === -1){
             return false
@@ -501,7 +479,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         || generationModelMetadata.format === 'amazon-bedrock'
     let compiledMainPreset:CompiledModelPreset|undefined
     if(!arg.preview && !arg.previewPrompt){
-        // Chat generation runs only as a server workflow, which needs a main model preset.
         if(claimBinding.kind !== 'modelPreset'){
             alertError(language.modelPresetBindingMainUnset)
             doingChat.set(false)
@@ -738,7 +715,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         })
     }
 
-    //Since assistant needs to be prefill, we need to add assistant lorebooks after user/system lorebooks
+    // Assistant lorebooks form a prefill and must remain last.
     const postEverythingAssistantLorebooks = lorepmt.actives.filter(v => {
         return v.pos === 'depth' && v.depth === 0 && v.role === 'assistant'
     })
@@ -762,7 +739,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     let currentTokens = 0
     let supaMemoryCardUsed = false
     
-    // Leave a small buffer for token accounting differences.
+    // Account for token-counting variance.
     currentTokens += 50
     
     const positionParser = (text:string, loc:string) => {
@@ -882,8 +859,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             : chats
     }
 
-    // Shared by the token-budget pass and the final assembly pass. Each pass reads
-    // prompt state at call time: history selection and trigger prompts land in between.
+    // Recompute from prompt state because history selection and trigger prompts change between passes.
     function renderTemplateCard(card:PromptItem):OpenAIChat[]|null{
         switch(card.type){
             case 'persona':
@@ -994,16 +970,13 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     const triggerResult = await runTrigger(currentChar, 'start', {chat: currentChat})
     if(triggerResult){
         currentChat = triggerResult.chat
-        // Generation owns the room captured at submission time. The user
-        // may switch rooms while this trigger is awaiting; setCurrentChat
-        // would then overwrite the newly selected room and make navigation
-        // appear to snap back to the generating chat.
+        // Keep writes scoped to the submitted room if the user navigates while the trigger awaits.
         DBState.db.characters[selectedChar].chats[selectedChat] = normalizeChat(currentChat)
         ms = makeMs(currentChat)
         currentTokens += triggerResult.tokens
         triggerAdditionalSysPrompt = triggerResult.additonalSysPrompt
         if(triggerResult.stopSending){
-            await finishWorkflow('cancelled')
+            await workflowSession.finish('cancelled')
             doingChat.set(false)
             return false
         }
@@ -1184,7 +1157,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             }
             if(abortSignal.aborted) return finishCancelledGeneration()
             throwError(sp.error)
-            await finishWorkflow('failed')
+            await workflowSession.finish('failed')
             return false
         }
         plannedHypaExecution = sp.serverExecution
@@ -1211,7 +1184,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         while(currentTokens > maxContextTokens){
             if(chats.length <= 1){
                 throwError(language.errors.toomuchtoken + "\n\nRequired Tokens: " + currentTokens)
-                await finishWorkflow('failed')
+                await workflowSession.finish('failed')
                 return false
             }
 
@@ -1289,9 +1262,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 
     function pushPrompts(cha:OpenAIChat[], source:PromptSource | undefined){
         for(const chat of cha){
-            // Drop payload-less turns before system merging and cache-depth
-            // accounting; the shared request boundary repeats this after all
-            // prompt/trigger transforms as a final safety net.
+            // Empty turns would shift cache depth and prevent adjacent system-message merging.
             if(!hasMessagePayload(chat)){
                 continue
             }
@@ -1365,7 +1336,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         while(inputTokens > maxContextTokens){
             if(pointer >= formated.length){
                 throwError(language.errors.toomuchtoken + "\n\nAt token rechecking. Required Tokens: " + inputTokens)
-                await finishWorkflow('failed')
+                await workflowSession.finish('failed')
                 return false
             }
             if(formated[pointer].removable){
@@ -1383,8 +1354,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         model: generationModel,
         generationId: messageChatId,
         inputTokens: inputTokens,
-        // Historical field name: this stores the configured response limit,
-        // not actual generated tokens.
+        // outputTokens retains its historical meaning: the configured response limit.
         outputTokens: maxResponseTokens,
         maxContext: maxContextTokens,
         stageTiming: {
@@ -1445,96 +1415,103 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 messageChatId,
                 rerollSnapshot,
             }
-            const postprocessChat = structuredClone(currentChat)
-            ensureGenerationMessageTarget(postprocessChat, {
-                messageChatId,
-                characterId: currentChar.chaId,
-                generationInfo,
-                promptInfo,
-                rerollSnapshot,
-            })
-            const {
-                chats: _postprocessChats,
-                ...postprocessCharacterState
-            } = nowChatroom
-            const postprocessCharacter = structuredClone(postprocessCharacterState)
-            const workflowContext:RevenantChatWorkflowContext = {
-                schemaVersion: 1,
-                kind: 'chat-generation',
-                comfyBridgeId: getComfyBridgeId(),
-                inputCommit: {
-                    schemaVersion: 1,
-                    chat: structuredClone(durableInputChat),
-                    changes: durableInputCommit.changes,
-                },
-                resume: {
-                    schemaVersion: 1,
-                    chatProcessIndex,
-                    messageChatId,
-                    rerollSnapshot,
-                },
-                postprocess: {
-                    schemaVersion: 1,
-                    messageChatId,
-                    rerollSnapshot,
-                    providerBackend: mainProvider.backend,
-                    modelPreset: mainProvider.modelPreset,
-                    auxProviders: Object.fromEntries(LUA_AX_LLM_MODES.map(mode => [mode, snapshotProvider(mode)])),
-                    moduleProviders,
-                    character: postprocessCharacter,
-                    chatPatch: compare(
-                        durableInputChat,
-                        postprocessChat,
-                    ) as RevenantChatWorkflowContext['postprocess']['chatPatch'],
-                    database: {
-                        presetRegex: structuredClone(DBState.db.presetRegex ?? []),
-                        templateDefaultVariables: DBState.db.templateDefaultVariables ?? '',
-                        globalChatVariables: structuredClone(DBState.db.globalChatVariables ?? {}),
-                        username: DBState.db.username ?? 'User',
-                        userIcon: DBState.db.userIcon ?? '',
-                        personaPrompt: DBState.db.personaPrompt ?? '',
-                        selectedPersona: DBState.db.selectedPersona ?? 0,
-                        showPersonaInSidebar: DBState.db.showPersonaInSidebar,
-                        personas: structuredClone(DBState.db.personas ?? []),
-                        notification: DBState.db.notification ?? false,
-                        ttsEnabled: DBState.db.ttsEnabled ?? false,
-                        ttsAutoSpeech: !arg.suppressTts && (DBState.db.ttsAutoSpeech ?? false),
-                    },
-                    modules: structuredClone(getModules(currentChar, currentChat)),
-                    moduleRegexScripts: structuredClone(getModuleRegexScripts(currentChar, currentChat)),
-                    moduleTriggers: structuredClone(moduleTriggers),
-                    pluginEditOutput: pluginRuntime.editoutput.size > 0,
-                },
-            }
             const plan = completeChatGenerationPreModelPlan(createChatGenerationWorkflowPlan({
                 resumeContext,
                 hypaEnabled,
-                // Main provider dispatch remains on the page that built the
-                // prompt. Plugin transports register their durable nativeFetch
-                // job through the same ordinary request path as HTTP adapters.
+                // Keep dispatch on the page that built this prompt; plugin requests register through the shared transport.
                 pluginProvider: false,
             }), !!plannedHypaExecution)
-            beginChatGenerationProjection(nowChatroom.chaId, durableInputChat, {
-                messageChatId,
-                rerollSnapshot,
-            })
-            const workflow = await beginRevenantWorkflow({
-                characterId: nowChatroom.chaId,
-                roomId: outgoingChat.id,
-                context: workflowContext,
-                plan,
+            const workflow = await withChatCommitQueue(nowChatroom.chaId, selectedChat, outgoingChat.id, async () => {
+                currentChat = DBState.db.characters[selectedChar].chats[selectedChat]
+                const postprocessChat = structuredClone(currentChat)
+                const preparedInputChat = prepareChatGenerationInput(durableInputChat, postprocessChat, {
+                    messageChatId,
+                    rerollSnapshot,
+                })
+                const inputCommit = createChatCommitSnapshot(nowChatroom.chaId, preparedInputChat)
+                ensureGenerationMessageTarget(postprocessChat, {
+                    messageChatId,
+                    characterId: currentChar.chaId,
+                    generationInfo,
+                    promptInfo,
+                    rerollSnapshot,
+                })
+                const {
+                    chats: _postprocessChats,
+                    ...postprocessCharacterState
+                } = nowChatroom
+                const postprocessCharacter = structuredClone(postprocessCharacterState)
+                const workflowContext:RevenantChatWorkflowContext = {
+                    schemaVersion: 1,
+                    kind: 'chat-generation',
+                    inputCommit: {
+                        schemaVersion: 1,
+                        chat: inputCommit.chat,
+                        changes: inputCommit.changes,
+                    },
+                    comfyBridgeId: getComfyBridgeId(),
+                    resume: {
+                        schemaVersion: 1,
+                        chatProcessIndex,
+                        messageChatId,
+                        rerollSnapshot,
+                    },
+                    postprocess: {
+                        schemaVersion: 1,
+                        messageChatId,
+                        rerollSnapshot,
+                        providerBackend: mainProvider.backend,
+                        modelPreset: mainProvider.modelPreset,
+                        auxProviders: Object.fromEntries(LUA_AX_LLM_MODES.map(mode => [mode, snapshotProvider(mode)])),
+                        moduleProviders,
+                        character: postprocessCharacter,
+                        chatPatch: compare(
+                            inputCommit.chat,
+                            postprocessChat,
+                        ) as RevenantChatWorkflowContext['postprocess']['chatPatch'],
+                        database: {
+                            presetRegex: structuredClone(DBState.db.presetRegex ?? []),
+                            templateDefaultVariables: DBState.db.templateDefaultVariables ?? '',
+                            globalChatVariables: structuredClone(DBState.db.globalChatVariables ?? {}),
+                            username: DBState.db.username ?? 'User',
+                            userIcon: DBState.db.userIcon ?? '',
+                            personaPrompt: DBState.db.personaPrompt ?? '',
+                            selectedPersona: DBState.db.selectedPersona ?? 0,
+                            showPersonaInSidebar: DBState.db.showPersonaInSidebar,
+                            personas: structuredClone(DBState.db.personas ?? []),
+                            notification: DBState.db.notification ?? false,
+                            ttsEnabled: DBState.db.ttsEnabled ?? false,
+                            ttsAutoSpeech: !arg.suppressTts && (DBState.db.ttsAutoSpeech ?? false),
+                        },
+                        modules: structuredClone(getModules(currentChar, currentChat)),
+                        moduleRegexScripts: structuredClone(getModuleRegexScripts(currentChar, currentChat)),
+                        moduleTriggers: structuredClone(moduleTriggers),
+                        pluginEditOutput: pluginRuntime.editoutput.size > 0,
+                    },
+                }
+                beginChatGenerationProjection(nowChatroom.chaId, postprocessChat, {
+                    messageChatId,
+                    rerollSnapshot,
+                })
+                const workflow = await beginRevenantWorkflow({
+                    characterId: nowChatroom.chaId,
+                    roomId: outgoingChat.id,
+                    context: workflowContext,
+                    plan,
+                })
+                const committedInputEtag = workflow.steps
+                    .find(step => step.key === 'input.commit' && step.status === 'completed')
+                    ?.metadata?.etag
+                if (typeof committedInputEtag === 'string') {
+                    setChatServerEtag(nowChatroom.chaId, outgoingChat.id, committedInputEtag)
+                    acknowledgeChatCommit(inputCommit, committedInputEtag)
+                }
+                return workflow
             })
             workflowSession.adopt(workflow.workflowId)
             observeRevenantWorkflowRequests(workflow.workflowId, arg.detachSignal
                 ? AbortSignal.any([abortSignal, arg.detachSignal]) : abortSignal)
             arg.onWorkflowStarted?.(workflow.workflowId)
-            const committedInputEtag = workflow.steps
-                .find(step => step.key === 'input.commit' && step.status === 'completed')
-                ?.metadata?.etag
-            if (typeof committedInputEtag === 'string') {
-                setChatServerEtag(nowChatroom.chaId, outgoingChat.id, committedInputEtag)
-                acknowledgeChatCommit(durableInputCommit, committedInputEtag)
-            }
         }
         catch(error){
             endChatGenerationProjection(nowChatroom.chaId, outgoingChat.id)
@@ -1589,7 +1566,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             revenantWorkflowDependency: revenantMainDependency,
             revenantRoomId: outgoingChat.id,
             onRevenantJobCreated: (jobId, createdAt) => {
-                revenantMainJobCreated = true
                 revenantMainJobId = jobId
                 registerRevenantRequestStatus({
                     jobId,
@@ -1631,10 +1607,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             const mainGeneration = coordinateRevenantGeneration(
                 requestMainGeneration,
                 {
-                    // HTTP adapters return a ReadableStream before their lazy async
-                    // generator reaches fetchNative. Keep registration open for
-                    // that known transport. Plugin providers must register before
-                    // returning so a stream-only provider still fails promptly.
+                    // HTTP streams return before lazy fetch; keep registration open for that path. Plugins must register before returning.
                     resultKeepsRegistrationOpen: result =>
                         result.type === 'streaming' && revenantMainBackend === 'http',
                     onProviderStarted: revenantMainDependency
@@ -1642,9 +1615,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                         : undefined,
                 },
             )
-            // The result promise is already running. Waiting on registration first
-            // makes the client/server ownership boundary explicit: once a job id
-            // exists, the server can finish Hypa and dispatch main independently.
             const mainJobId = await mainGeneration.registered
             if (mainJobId && plannedHypaExecution) {
                 await prepareRevenantHypaExecution(workflowSession.workflowId, plannedHypaExecution)
@@ -1658,14 +1628,13 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         if(!shouldSuppressGenerationErrorModal(error)) throwError(message)
         preserveFailedGenerationMessage('')
         finishStreamingDisplay()
-        await setWorkflowStep('model.main', 'failed')
-        await finishWorkflow('failed')
+        await workflowSession.setStep('model.main', 'failed')
+        await workflowSession.finish('failed')
         doingChat.set(false)
         return false
     }
 
-    // Read through a function so TypeScript does not treat AbortSignal.aborted
-    // as permanently false across the async Hypa wait below.
+    // The accessor prevents TypeScript from keeping obsolete AbortSignal narrowing across awaits.
     const generationWasAborted = () => abortSignal.aborted
     if(generationWasAborted()){
         return finishCancelledGeneration()
@@ -1674,20 +1643,20 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         finishStreamingDisplay()
         if(!shouldSuppressGenerationErrorModal(req)) throwError(req.result)
         preserveFailedGenerationMessage('')
-        await setWorkflowStep('model.main', 'failed')
-        await finishWorkflow('failed')
+        await workflowSession.setStep('model.main', 'failed')
+        await workflowSession.finish('failed')
         return false
     }
 
-    if(workflowSession.workflowId && !revenantMainJobCreated){
+    if(workflowSession.workflowId && !revenantMainJobId){
         const message = revenantMainRegistrationError instanceof Error
             ? revenantMainRegistrationError.message
             : 'The configured chat provider completed without dispatching a durable model request. The provider must use the shared LLM transport; plugin providers must issue the model request through nativeFetch or risuFetch.'
         finishStreamingDisplay()
         throwError(message)
         preserveFailedGenerationMessage('')
-        await setWorkflowStep('model.main', 'failed')
-        await finishWorkflow('failed')
+        await workflowSession.setStep('model.main', 'failed')
+        await workflowSession.finish('failed')
         return false
     }
 
@@ -1816,13 +1785,12 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             finishStreamingDisplay()
             if(!shouldSuppressGenerationErrorModal(streamFailure)) throwError(message)
             preserveFailedGenerationMessage(rawResult || '')
-            await setWorkflowStep('model.main', 'failed')
-            await finishWorkflow('failed')
+            await workflowSession.setStep('model.main', 'failed')
+            await workflowSession.finish('failed')
             return false
         }
     }
-    // Server postprocess (Lua aux calls, editoutput) still runs on the raw
-    // text, so the streaming preview stays until the canonical result lands.
+    // Server postprocessing uses raw text; keep the preview until its canonical result arrives.
     return await waitForServerWorkflow(workflowId)
 }
 

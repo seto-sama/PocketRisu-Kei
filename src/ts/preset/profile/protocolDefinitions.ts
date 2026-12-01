@@ -6,7 +6,7 @@ import {
     CLOUDFLARE_ACCOUNT_ID_KEY,
     CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID,
 } from '../adapter/cloudflareEndpoint.ts'
-import { OPENAI_API_MODE_KEY } from '../adapter/openaiApiMode.ts'
+import { OPENAI_API_MODE_KEY, supportsOpenAiPromptCacheControls } from '../adapter/openaiApiMode.ts'
 import type {
     AdapterKind,
     AuthKind,
@@ -65,9 +65,8 @@ interface ProtocolDefinition {
     normalizeModelId?: (modelId: string) => string
 }
 
-// Profile-definition revision. Catalog timestamps describe model metadata, so
-// protocol field/UI changes need their own revision when snapshots are refreshed.
-const PROTOCOL_PROFILE_UPDATED_AT = 1792886400000
+// Profile fields need a revision independent of catalog model timestamps.
+const PROTOCOL_PROFILE_UPDATED_AT = 1795219200000
 
 const PROTOCOL_DEFINITIONS: Record<ProfileProtocol, ProtocolDefinition> = {
     'openai-chat': {
@@ -412,7 +411,7 @@ function buildProfileFields(
         })
     }
 
-    if (hasGptApiMode && /(?:^|\/)gpt-5\.6(?:[-.]|$)/i.test(facts.modelId)) {
+    if (hasGptApiMode && supportsOpenAiPromptCacheControls(facts.modelId)) {
         fields.push({
             key: 'prompt_cache_mode',
             type: 'string',
@@ -462,24 +461,21 @@ function serviceTierConfig(
     protocol: ProfileProtocol,
     facts: ProtocolModelFacts,
 ): { options: string[]; mapsTo: RegistryFieldSchema['mapsTo'] } | undefined {
-    // Service tiers are first-party request fields. Do not surface them on
-    // arbitrary OpenAI-compatible providers merely because they share a wire
-    // protocol. Vertex exposes the same choice through a request header rather
-    // than the request-body field used by the direct OpenAI and Gemini APIs.
     if (facts.providerId === 'google-vertex' && protocol === 'vertex-gemini') {
         return {
             options: ['flex', 'priority'],
             mapsTo: { target: 'header', path: 'X-Vertex-AI-LLM-Shared-Request-Type' },
         }
     }
-    // Direct image-only endpoints use a different request surface.
     if (!facts.outputModalities.includes('text')) return undefined
     if (
-        facts.providerId === 'openai'
+        (facts.providerId === 'openai' || facts.providerId === 'openrouter')
         && (protocol === 'openai-chat' || protocol === 'openai-responses')
     ) {
         return {
-            options: ['auto', 'default', 'flex', 'priority'],
+            options: facts.providerId === 'openai'
+                ? ['auto', 'default', 'flex', 'priority']
+                : ['default', 'flex', 'priority'],
             mapsTo: { target: 'body', path: 'service_tier' },
         }
     }

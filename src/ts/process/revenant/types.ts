@@ -183,7 +183,7 @@ export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRec
 
 export interface RevenantWorkflowInputCommit {
     schemaVersion: 1
-    /** Canonical chat state at the submission boundary, before prompt-only transforms. */
+    /** Prepared input is the merge base for generation output. */
     chat: Chat
     changes: DeltaPatch['changes']
 }

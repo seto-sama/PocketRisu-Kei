@@ -1,8 +1,7 @@
 import type { Chat } from './database.svelte'
-import { createDelta, valuesEqual as chatValuesEqual } from '../../../shared/guardedDelta.mjs'
+import { applyDelta, createDelta, valuesEqual as chatValuesEqual } from '../../../shared/guardedDelta.mjs'
 import { reconcilePendingChanges } from './patchRebase'
 import { chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
-export { valuesEqual as chatValuesEqual } from '../../../shared/guardedDelta.mjs'
 
 export function cloneChatValue<T>(value: T): T {
     try {
@@ -23,6 +22,7 @@ export type ChatCommitSnapshot = ChatWorkingCopyTarget & {
     expectedEtag?: string
     revision?: number
     changes: ReturnType<typeof createDelta>
+    projection?: { messageChatId: string, userOwnedView: Chat }
 }
 
 type DirtyChat = ChatWorkingCopyTarget & {
@@ -40,7 +40,7 @@ function chatWorkingCopyKey(characterId: string, chatId: string) {
     return `${characterId}\u0000${chatId}`
 }
 
-/** Pin the first server version on which a local edit was based. */
+/** Keep original preimages so a later fetch cannot hide a concurrent edit. */
 export function markChatWorkingCopyDirty(
     characterId: string,
     chatId: string,
@@ -63,11 +63,7 @@ export function isChatWorkingCopyDirty(characterId: string, chatId: string) {
     return dirtyChats.has(chatWorkingCopyKey(characterId, chatId))
 }
 
-/**
- * A clean streaming body is a server-owned display projection, not a user
- * edit. A dirty streaming body may still contain edits outside the generated
- * message range and must continue through the canonical merge boundary.
- */
+/** Streaming previews belong to the server; only local edits may be saved. */
 export function shouldPersistTrackedChat(characterId: string, chat: Chat) {
     return chat.isStreaming !== true || isChatWorkingCopyDirty(characterId, chat.id)
 }
@@ -79,7 +75,6 @@ export function listDirtyChatWorkingCopies(): ChatWorkingCopyTarget[] {
     }))
 }
 
-/** Capture an edit and its pre-edit values together after queue admission. */
 export function createChatCommitSnapshot(
     characterId: string,
     chat: Chat,
@@ -88,29 +83,41 @@ export function createChatCommitSnapshot(
     const key = chatWorkingCopyKey(characterId, chat.id)
     const dirty = dirtyChats.get(key)
     const server = serverChats.get(key)
+    const projection = serverProjections.get(key)
     const base = dirty ? dirty.baseChat : server?.chat
     const baseChat = base ? JSON.parse(JSON.stringify(base)) as Chat : undefined
-    const edited = JSON.parse(JSON.stringify(chat)) as Chat
+    let edited = JSON.parse(JSON.stringify(chat)) as Chat
     for (const field of runtimeOnlyChatFields) delete (edited as any)[field]
+    let projectionSave: ChatCommitSnapshot['projection']
+    if (projection && baseChat) {
+        const userOwnedView = userOwnedProjectionView(edited, projection.ownedMessageIds)
+        // A fetched server update must not turn an unchanged local field into an edit.
+        edited = reconcilePendingChanges(projection.savedUserOwnedView, userOwnedView, baseChat, true).mergedValue
+        projectionSave = { messageChatId: projection.messageChatId, userOwnedView }
+    }
     return {
         characterId,
         chatId: chat.id,
-        chat: cloneChatValue(chat),
+        chat: edited,
         baseChat,
+        projection: projectionSave,
         expectedEtag: dirty ? dirty.baseEtag : server?.etag ?? currentServerEtag,
         ...(dirty ? { revision: dirty.revision } : {}),
         changes: createDelta(baseChat, edited, {
             ignoredRootKeys: [...runtimeOnlyChatFields, ...(baseChat ? chatMetadataFields : [])],
-            ignoredMessageIds: [...(serverProjections.get(key)?.ownedMessageIds ?? [])],
+            ignoredMessageIds: [...(projection?.ownedMessageIds ?? [])],
         }),
     }
 }
 
-/** Only the exact revision accepted by the server becomes clean. */
 export function acknowledgeChatCommit(snapshot: ChatCommitSnapshot, committedEtag?: string) {
     recordChatServerState(snapshot.characterId, snapshot.chat, committedEtag)
-    if (snapshot.revision == null) return
     const key = chatWorkingCopyKey(snapshot.characterId, snapshot.chatId)
+    const projection = serverProjections.get(key)
+    if (projection && snapshot.projection?.messageChatId === projection.messageChatId) {
+        projection.savedUserOwnedView = snapshot.projection.userOwnedView
+    }
+    if (snapshot.revision == null) return
     const current = dirtyChats.get(key)
     if (current?.revision === snapshot.revision) {
         dirtyChats.delete(key)
@@ -119,12 +126,10 @@ export function acknowledgeChatCommit(snapshot: ChatCommitSnapshot, committedEta
     }
 }
 
-/** Used by canonical handoff after generation-owned fields are excluded. */
 function clearChatWorkingCopy(characterId: string, chatId: string) {
     dirtyChats.delete(chatWorkingCopyKey(characterId, chatId))
 }
 
-/** Advance a still-dirty local copy onto a freshly fetched canonical base. */
 export function rebaseChatWorkingCopy(characterId: string, chatId: string, baseEtag?: string) {
     const key = chatWorkingCopyKey(characterId, chatId)
     const dirty = dirtyChats.get(key)
@@ -135,7 +140,6 @@ export function rebaseChatWorkingCopy(characterId: string, chatId: string, baseE
     })
 }
 
-/** Keep the accepted body used to derive the next set of changes. */
 export function recordChatServerState(characterId: string, chat: Chat, etag?: string) {
     const key = chatWorkingCopyKey(characterId, chat.id)
     const state = { chat: cloneChatValue(chat), etag }
@@ -147,7 +151,7 @@ export function getChatServerState(characterId: string, chatId: string) {
     return serverChats.get(chatWorkingCopyKey(characterId, chatId))
 }
 
-/** Recreating a deleted chat must use a creation delta, not its old body baseline. */
+/** Recreating this ID must send a creation delta. */
 export function forgetDeletedChatState(characterId: string, chatId: string) {
     const key = chatWorkingCopyKey(characterId, chatId)
     dirtyChats.delete(key)
@@ -166,7 +170,6 @@ export function reconcileChatWorkingCopy(characterId: string, local: Chat, canon
     return mergedValue
 }
 
-/** Release baselines for chats that are no longer hydrated in this page. */
 export function pruneChatServerStates(hydratedTargets: ChatWorkingCopyTarget[]) {
     const retained = new Set(hydratedTargets.map(target => chatWorkingCopyKey(target.characterId, target.chatId)))
     for (const key of serverChats.keys()) {
@@ -174,17 +177,15 @@ export function pruneChatServerStates(hydratedTargets: ChatWorkingCopyTarget[]) 
     }
 }
 
-/** Snapshot restore is the authoritative operation that discards local edits. */
 export function discardAllChatWorkingCopies() {
     dirtyChats.clear()
 }
 
-/** Register a concrete object installed from a canonical server fetch. */
 export function markChatSyncApplied(chat: Chat) {
     syncAppliedChats.set(chat, cloneChatValue(chat))
 }
 
-/** Suppress reactive passes until the canonical object is actually edited. */
+/** Keep the marker until an actual edit; reactive replacement alone must not trigger autosave. */
 export function consumeChatSyncApplied(chat: Chat) {
     const snapshot = syncAppliedChats.get(chat)
     if (!snapshot) return false
@@ -193,7 +194,7 @@ export function consumeChatSyncApplied(chat: Chat) {
     return false
 }
 
-export type ChatGenerationProjection = {
+type ChatGenerationProjection = {
     messageChatId: string
     rerollSnapshot?: {
         targetMessage?: { chatId?: string }
@@ -201,18 +202,38 @@ export type ChatGenerationProjection = {
     }
 }
 
-export type ChatProjectionObservation = 'inactive' | 'projection' | 'edit'
+type ChatProjectionObservation = 'inactive' | 'projection' | 'edit'
 
 type ServerProjection = {
     messageChatId: string
     ownedMessageIds: Set<string>
-    baseChat: Chat
-    baseUserOwnedView: unknown
-    userOwnedView: unknown
+    baseUserOwnedView: Chat
+    savedUserOwnedView: Chat
+    observedUserOwnedView: Chat
     awaitingCanonical: boolean
 }
 
 const serverProjections = new Map<string, ServerProjection>()
+
+function generationOwnedMessageIds(operation: ChatGenerationProjection) {
+    return new Set([
+        operation.messageChatId,
+        operation.rerollSnapshot?.targetMessage?.chatId,
+        ...(operation.rerollSnapshot?.trailingMessages ?? []).map(message => message?.chatId),
+    ].filter((id): id is string => !!id))
+}
+
+export function prepareChatGenerationInput(
+    input: Chat,
+    preparedChat: Chat,
+    operation: ChatGenerationProjection,
+): Chat {
+    // Reroll history stays canonical until the generated response materializes.
+    return applyDelta(input, createDelta(input, preparedChat, {
+        ignoredRootKeys: runtimeOnlyChatFields,
+        ignoredMessageIds: [...generationOwnedMessageIds(operation)],
+    })) as Chat
+}
 
 function userOwnedProjectionView(chat: Chat, ownedMessageIds: Set<string>) {
     const view = cloneChatValue(chat)
@@ -228,7 +249,6 @@ function userOwnedProjectionView(chat: Chat, ownedMessageIds: Set<string>) {
     return view
 }
 
-/** Start tracking the server-owned message range for one generation. */
 export function beginChatGenerationProjection(
     characterId: string,
     baseChat: Chat,
@@ -238,17 +258,14 @@ export function beginChatGenerationProjection(
     const key = chatWorkingCopyKey(characterId, baseChat.id)
     const existing = serverProjections.get(key)
     if (existing?.messageChatId === operation.messageChatId) return
-    const ownedMessageIds = new Set([
-        operation.messageChatId,
-        operation.rerollSnapshot?.targetMessage?.chatId,
-        ...(operation.rerollSnapshot?.trailingMessages ?? []).map(message => message?.chatId),
-    ].filter((id): id is string => !!id))
+    const ownedMessageIds = generationOwnedMessageIds(operation)
+    const userOwnedView = userOwnedProjectionView(baseChat, ownedMessageIds)
     serverProjections.set(key, {
         messageChatId: operation.messageChatId,
         ownedMessageIds,
-        baseChat: cloneChatValue(baseChat),
-        baseUserOwnedView: userOwnedProjectionView(baseChat, ownedMessageIds),
-        userOwnedView: userOwnedProjectionView(baseChat, ownedMessageIds),
+        baseUserOwnedView: userOwnedView,
+        savedUserOwnedView: userOwnedView,
+        observedUserOwnedView: userOwnedView,
         awaitingCanonical: false,
     })
 }
@@ -261,8 +278,8 @@ export function observeChatGenerationProjection(
     const projection = serverProjections.get(chatWorkingCopyKey(characterId, chat.id))
     if (!projection) return 'inactive'
     const nextView = userOwnedProjectionView(chat, projection.ownedMessageIds)
-    if (chatValuesEqual(nextView, projection.userOwnedView)) return 'projection'
-    projection.userOwnedView = nextView
+    if (chatValuesEqual(nextView, projection.observedUserOwnedView)) return 'projection'
+    projection.observedUserOwnedView = nextView
     return 'edit'
 }
 
@@ -283,7 +300,6 @@ export function isChatGenerationProjectionActive(characterId: string, chatId: st
     return serverProjections.has(chatWorkingCopyKey(characterId, chatId))
 }
 
-/** Active display ownership yields only to an explicitly terminal snapshot. */
 export function canApplyChatGenerationCanonical(
     characterId: string,
     chatId: string,
@@ -305,10 +321,6 @@ export function acknowledgeProjectionOnlyChatConflict(characterId: string, chat:
     return true
 }
 
-/**
- * Install the canonical server-owned response range and replay only local
- * edits outside that range.
- */
 export function resolveChatGenerationCanonical(
     characterId: string,
     localChat: Chat,
@@ -321,23 +333,20 @@ export function resolveChatGenerationCanonical(
         return canonicalChat
     }
 
-    const hasLocalEdits = !chatValuesEqual(
-        userOwnedProjectionView(localChat, projection.ownedMessageIds),
-        projection.baseUserOwnedView,
-    )
+    const localView = userOwnedProjectionView(localChat, projection.ownedMessageIds)
     serverProjections.delete(key)
-    if (!hasLocalEdits) {
+    if (chatValuesEqual(localView, projection.baseUserOwnedView)) {
         clearChatWorkingCopy(characterId, canonicalChat.id)
         return canonicalChat
     }
 
     const dirty = dirtyChats.get(key)
     const { mergedValue, baseline } = reconcilePendingChanges(
-        userOwnedProjectionView(dirty?.baseChat ?? projection.baseChat, projection.ownedMessageIds),
-        userOwnedProjectionView(localChat, projection.ownedMessageIds),
+        projection.baseUserOwnedView,
+        localView,
         canonicalChat,
         true,
     )
-    if (dirty) dirtyChats.set(key, { ...dirty, baseChat: baseline as Chat, baseEtag: canonicalEtag })
-    return mergedValue as Chat
+    if (dirty) dirtyChats.set(key, { ...dirty, baseChat: baseline, baseEtag: canonicalEtag })
+    return mergedValue
 }
