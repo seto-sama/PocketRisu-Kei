@@ -39,8 +39,9 @@ export interface StatusBadge {
 export interface RequestStatusEntry {
     id: string                             // per-request key = generationId (issued upstream; we only consume)
     chatId?: string
-    kind: RequestKind                      // chip: main / translate / memory / sub
-    label: string                          // model / preset name
+    characterId?: string
+    kind: RequestKind
+    label: string
     phase: RequestPhase
     thinkingTokens: number
     responseTokens: number
@@ -192,6 +193,7 @@ export interface StartStatusInit {
     kind: RequestKind
     label: string
     chatId?: string
+    characterId?: string
     phase?: RequestPhase
     now: number
     abortSignal?: AbortSignal
@@ -213,6 +215,7 @@ export function startStatus(id: string, init: StartStatusInit): void {
         next.set(id, {
             id,
             chatId: init.chatId,
+            characterId: init.characterId,
             kind: init.kind,
             label: init.label,
             phase: init.phase ?? 'connecting',

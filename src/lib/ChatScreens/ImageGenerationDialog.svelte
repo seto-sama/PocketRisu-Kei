@@ -87,8 +87,8 @@
     function activateWorkflow(workflow: RevenantWorkflow) {
         if (workflow.context?.kind !== 'image-generation') return
         const target = workflow.context.target
-        if (!navigateToRequestStatusChat(workflow.context.messageId)) {
-            navigateToRequestStatusChat(target.roomId)
+        if (!navigateToRequestStatusChat(workflow.context.messageId, target.characterId)) {
+            navigateToRequestStatusChat(target.roomId, target.characterId)
         }
     }
 

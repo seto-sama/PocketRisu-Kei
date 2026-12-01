@@ -1572,6 +1572,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                     statusId: messageChatId,
                     workflowId: workflowSession.workflowId,
                     roomId: outgoingChat.id,
+                    characterId: currentChar.chaId,
                     kind: 'main',
                     label: generationInfo?.model,
                     startedAt: createdAt,

@@ -43,6 +43,7 @@ export function observeRevenantServerImageActions(workflow: RevenantWorkflow): v
                 kind: 'image',
                 label: getCurrentImageGenerationPreset(getDatabase()).name,
                 chatId: workflow.roomId,
+                characterId: workflow.characterId,
                 phase: 'connecting',
                 now: Date.now(),
             })
@@ -102,6 +103,7 @@ async function observe(
             kind: 'image',
             label: context.label,
             chatId: context.messageId,
+            characterId: initial.characterId,
             phase: 'connecting',
             now: Date.now(),
             onActivate,

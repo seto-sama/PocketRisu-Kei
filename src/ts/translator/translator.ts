@@ -577,6 +577,8 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
 }
 
 async function translateLLM(text:string, arg:{to:string, from:string, regenerate?:boolean,cache?:boolean,translatorNote?:string, signal?:AbortSignal, target?:RevenantChatMessageTranslationTarget|null, onCacheState?:(cached:boolean) => void, preset?:TranslatorPreset, modelPresetId?:string, cacheKey?:string, onRequestStatusActivate?:() => void}):Promise<string>{
+    // Capture the owner before cache awaits; the user may switch characters meanwhile.
+    const currentChar = getDatabase().characters[selIdState.selId]
     const cacheKey = arg.cacheKey ?? text
     const shouldCache = arg.cache !== false
     arg.signal?.throwIfAborted()
@@ -613,9 +615,6 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
     text = revenantRequest.requestText
     const revenantJob = { id: null as string | null }
 
-    const db = getDatabase()
-    const charIndex = selIdState.selId
-    const currentChar = db.characters[charIndex]
     let translatorNote = ""
     if(arg.translatorNote){
         translatorNote = arg.translatorNote

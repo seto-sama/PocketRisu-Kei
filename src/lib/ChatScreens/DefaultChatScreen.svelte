@@ -446,7 +446,7 @@ import { isMobile } from 'src/ts/platform'
                 messageId,
             })
             await observeRevenantImageGenerationWorkflow(workflow, () => {
-                if (!navigateToRequestStatusChat(messageId)) navigateToRequestStatusChat(chat.id)
+                if (!navigateToRequestStatusChat(messageId, character.chaId)) navigateToRequestStatusChat(chat.id, character.chaId)
             })
             await tick()
             const isLastActiveMessage = chat.message.findLast(

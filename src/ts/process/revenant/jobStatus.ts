@@ -45,6 +45,7 @@ export function registerRevenantRequestStatus(input: {
     statusId: string
     workflowId?: string
     roomId: string
+    characterId?: string
     kind: RequestKind
     label?: string
     startedAt: number
@@ -63,6 +64,7 @@ export function registerRevenantRequestStatus(input: {
             kind: input.kind,
             label: input.label ?? '',
             chatId: input.roomId,
+            characterId: input.characterId,
             phase: 'connecting',
             now: input.startedAt,
         })
