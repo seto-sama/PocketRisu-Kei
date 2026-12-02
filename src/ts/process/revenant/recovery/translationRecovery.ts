@@ -91,8 +91,7 @@ export async function completeRevenantTranslation(
     jobId?: string | null,
 ): Promise<string> {
     const result = decodeRevenantTranslation(content, request.styleDecodes)
-    // Only usable output is a completed translation cache entry. Keep an older
-    // value intact when a completed request has no content.
+    // Don't replace a cached translation with empty completed output.
     if (isUsableTranslationResult(result)) {
         await cache.store(request.cacheKey, result)
     }

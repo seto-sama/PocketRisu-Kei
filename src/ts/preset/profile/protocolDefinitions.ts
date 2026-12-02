@@ -123,8 +123,7 @@ export function buildProtocolProfile(
 ): BuiltProtocolProfile {
     const protocolDefinition = PROTOCOL_DEFINITIONS[protocol]
     const hasGptApiMode = supportsGptApiMode(protocol, facts)
-    // GPT profiles keep one set of editable generation fields and can switch
-    // wire mode at runtime. Their initial mode follows the catalog protocol.
+    // GPT profiles share editable fields across both wire modes.
     const settingsProtocol = hasGptApiMode
         ? 'openai-chat'
         : protocol

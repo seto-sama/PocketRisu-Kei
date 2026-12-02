@@ -5,13 +5,11 @@ export const NAI_V5_FULL_MODELS = {
 
 export type NAIImageEffort = keyof typeof NAI_V5_FULL_MODELS
 
-// NovelAI fixes these for Medium (https://docs.novelai.net/en/image/effort/). Only the
-// server applies them, so a preset's High values survive switching effort back and forth.
+// Apply NovelAI's fixed Medium settings only on the server to preserve the preset's High values.
 const mediumSettings = Object.freeze({
     steps: 14,
     sampler: 'k_euler_ancestral',
     cfg_rescale: 0,
-    /** Heavy undesired-content preset */
     ucPreset: 0,
 })
 

@@ -32,7 +32,6 @@ function getRawPresetPrefix(promptTemplate: readonly PromptItem[]): readonly Pro
     return throughFinalCachePoint.filter(item => item.type !== 'cache')
 }
 
-/** Hashes raw prompt cards before the final cache marker, or all cards when none exists. */
 export async function createOpenAiPromptCacheKey(
     roomId: string | undefined,
     promptTemplate: readonly PromptItem[] | null | undefined,

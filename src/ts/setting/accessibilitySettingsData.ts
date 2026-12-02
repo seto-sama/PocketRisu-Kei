@@ -1,15 +1,9 @@
-/**
- * Accessibility Settings Data
- * 
- * Data-driven definition of all settings in AccessibilitySettings page.
- */
 
 import type { SettingItem } from './types';
 import { getCurrentChat, getStickyChatToolbarVariant, loadTogglesFromChat } from '../storage/database.svelte';
 import { syncMobileBackNavigationGuard } from '../mobileBackNavigation';
 
 export const accessibilitySettingsItems: SettingItem[] = [
-    // Boolean switches
     {
         id: 'acc.confirmReroll',
         type: 'check',
@@ -272,7 +266,7 @@ export const accessibilitySettingsItems: SettingItem[] = [
     }
 ];
 
-// Tab groupings (the flat array above stays the source of truth + search index).
+// The flat array above stays the source of truth and search index.
 const pick = (ids: string[]): SettingItem[] =>
     ids
         .map((id) => accessibilitySettingsItems.find((i) => i.id === id))

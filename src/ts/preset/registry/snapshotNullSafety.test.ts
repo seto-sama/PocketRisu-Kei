@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { resolveSnapshot } from './snapshot'
 import type { RegistryCache } from '../types'
 
-// Guards against the "Cannot read properties of null (reading 'key')" crash:
-// malformed registry data with null array elements must not break resolution.
 describe('resolveSnapshot null-element tolerance', () => {
     const reg = {
         schemaVersion: 4,

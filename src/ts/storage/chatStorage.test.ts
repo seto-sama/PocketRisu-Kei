@@ -17,11 +17,8 @@ vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }
 type Chat = any
 type ChatStub = any
 
-// Round-trip tests for stub ↔ placeholder conversions. The server merge layer
-// relies on key presence ('in' semantics) to distinguish "user cleared this
-// field" from "field is absent". Both client converters must preserve key
-// presence end-to-end, otherwise null clears get dropped on the way out and
-// stale fullChat metadata resurfaces on the next persist.
+// The server uses key presence to distinguish cleared fields from absent ones.
+// Both converters must preserve that distinction through a round trip.
 
 const blankChat = (overrides: Partial<Chat> = {}): Chat => ({
     message: [],
@@ -170,8 +167,6 @@ describe('chat body hydration failures', () => {
     })
 })
 
-// Explicit null metadata must survive placeholder and stub conversion so the
-// server receives a value change rather than a field removal.
 describe('chat → stub → placeholder → stub round-trip', () => {
     test('null folderId survives the full round-trip', () => {
         const original = blankChat({ folderId: null as any })
@@ -208,8 +203,7 @@ describe('chat → stub → placeholder → stub round-trip', () => {
     })
 })
 
-// Hybrid corruption (v1.4.x): `_stub: true` with a real message array. The
-// body must survive conversion and the corrupt flag must not come back.
+// A v1.4.x stub flag may coexist with a real body; preserve the body.
 describe('hybrid corruption (chat with _stub:true + message)', () => {
     const hybridChat = (overrides: any = {}): any => ({
         message: [{ role: 'user', data: 'hello' }],
@@ -238,7 +232,6 @@ describe('hybrid corruption (chat with _stub:true + message)', () => {
         expect(recovered.message.map((m: any) => m.data)).toEqual(['hello'])
         expect(recovered.note).toBe('old note')
         expect(recovered.localLore.length).toBe(1)
-        // The next save sends metadata only.
         expect(chatToStub(recovered)).toEqual({ id: 'c-hybrid', name: 'h', _stub: true })
     })
 })

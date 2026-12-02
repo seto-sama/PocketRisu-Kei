@@ -6,7 +6,6 @@ export interface DebouncedDraftWriter<T> {
     cancel: () => void
 }
 
-/** Shared debounce/flush lifecycle for composer-like drafts. */
 export function createDebouncedDraftWriter<T>(
     write: (value: T) => void | Promise<void>,
     delayMs: number | (() => number),
@@ -49,7 +48,6 @@ export interface BrowserDraftStore<T> extends DebouncedDraftWriter<T> {
     load: () => T | null
 }
 
-/** Local-only draft storage for lightweight tool dialogs. */
 export function createBrowserDraftStore<T>(
     key: string,
     delayMs = INPUT_COMMIT_DEBOUNCE_MS,

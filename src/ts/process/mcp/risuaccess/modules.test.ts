@@ -9,7 +9,6 @@ import { alertConfirm } from 'src/ts/alert.svelte'
 
 //#region module mocks
 
-// Suppress consoles
 vi.mock(import('katex'), () => ({}))
 
 vi.mock(import('src/ts/alert.svelte'), () => ({

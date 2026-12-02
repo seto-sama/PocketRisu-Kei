@@ -15,7 +15,6 @@ export function getPromptResponseId(message: OpenAIChat): string | undefined {
     return message.responseId ?? message.memo
 }
 
-// Expand saved tool markers into assistant calls and their results.
 export async function expandAdapterMessages(
     formated: OpenAIChat[],
     decode: DecodeToolCall,

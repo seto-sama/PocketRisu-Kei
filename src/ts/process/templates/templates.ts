@@ -99,7 +99,7 @@ export const prebuiltPresets: Record<string, botPreset> = {
     ],
     "bias": [],
   } satisfies botPreset,
-  "OAI2": { //작가 프롬프트 by 하나안, modified by Kwaroran
+  "OAI2": {
     "name": "Default Prompt",
     "mainPrompt": "",
     "jailbreak": "",

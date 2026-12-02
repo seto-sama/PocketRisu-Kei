@@ -3,6 +3,7 @@ import { hasRequestStatus, requestStatusIdForJob, type RequestKind } from '../..
 import { finishRevenantJobRequestStatus, finishRevenantWorkflowRequestStatuses, registerRevenantRequestStatus } from '../jobStatus'
 import type { RevenantWorkflowRequestJob } from '../types'
 import { getRevenantWorkflowRequestStatus } from './workflow'
+import { sleep } from '../../../sleep'
 
 const observations = new Set<string>()
 
@@ -32,7 +33,6 @@ export function updateWorkflowRequestStatus(job: RevenantWorkflowRequestJob): vo
     }
 }
 
-/** One lifecycle snapshot for all provider requests in this workflow. */
 export function observeRevenantWorkflowRequests(workflowId: string, signal?: AbortSignal): void {
     if (getDatabase().showRequestStatus === false || observations.has(workflowId)) return
     observations.add(workflowId)
@@ -49,7 +49,7 @@ export function observeRevenantWorkflowRequests(workflowId: string, signal?: Abo
                 })
                 return
             }
-            await new Promise(resolve => setTimeout(resolve, 500))
+            await sleep(500)
         }
     })().catch(error => {
         if (!signal?.aborted) console.warn('[GenerationJob] Workflow request status unavailable:', error)

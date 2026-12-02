@@ -6,7 +6,6 @@ import {
     setOverlayLayer,
 } from './overlayStack'
 
-/** Connects the overlay allocator to a Svelte component and its descendants. */
 export function provideOverlayLayer(isActive: () => boolean = () => true) {
     const parentLayer = hasOverlayLayer() ? getOverlayLayer() : undefined
     let allocatedZIndex = $state<number>()

@@ -289,7 +289,6 @@ describe('fast-path — no-op detection after each transition', () => {
         await p.init(db)
 
         const changed = clone(db); changed.characters[1].desc = 'edited B'
-        // Save-tracker hints can be absent; real edits must still be detected.
         const r1 = await p.set(clone(changed), emptyToSave())
         expect(r1.patch.some((o: any) => o.path === '/characters/1/desc')).toBe(true)
 
@@ -482,7 +481,6 @@ describe('fast-path — per-root-key granularity', () => {
     })
 
     test('a top-level bigint root value drops cleanly — no undefined baseline / hash stays consistent', async () => {
-        // Unsupported values must be omitted consistently from the baseline and hash.
         const db: any = dbWith([chr('a')])
         db.bsig = 123n
         const p = new RisuSavePatcher()

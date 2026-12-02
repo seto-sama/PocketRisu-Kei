@@ -1,12 +1,6 @@
 import type { AdapterResponseDecoder } from '../preset/adapter/types'
 
-/**
- * Application-level execution policy for an LLM provider call.
- *
- * Workflow jobs and standalone calls are recoverable and therefore execute on
- * the server. Ephemeral calls are intentionally not journaled; they still use
- * the server proxy unless browser-direct access is explicitly requested.
- */
+// Workflow and standalone calls are recoverable so they run on the server; ephemeral calls skip the journal.
 export type LLMExecutionPolicy =
     | {
         kind: 'workflow'
@@ -49,7 +43,6 @@ export interface ServerProviderAuth {
     scope?: string
 }
 
-/** Fetch init understood by the LLM transport in addition to RequestInit. */
 export interface LLMRequestInit extends RequestInit {
     serverProviderAuth?: ServerProviderAuth
     /** Marks a chat response that the server decodes for the adapter. */

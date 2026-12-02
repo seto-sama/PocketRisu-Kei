@@ -14,7 +14,6 @@ export interface OrphanAssetPurgeResult {
     scanned: number
 }
 
-/** Shared mutation used by both the storage dashboard and opt-in boot cleanup. */
 export async function purgeOrphanAssets(): Promise<OrphanAssetPurgeResult> {
     const auth = await forageStorage.createAuth()
     const response = await fetch('/api/db/assets/purge-orphans', {

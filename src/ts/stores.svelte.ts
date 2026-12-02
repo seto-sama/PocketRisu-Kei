@@ -16,8 +16,7 @@ export const uiState = $state({
     leftBarCollapsed: false,
     chatDeselected: false,
     sidebarDevTool: false,
-    // Session-only DevTool state. Keeping this outside the component preserves the
-    // autopilot draft while its sidebar tab is unmounted and mounted again.
+    // Keep the autopilot draft across sidebar tab unmounts.
     devToolAutopilot: [] as string[],
     settingsOpen: false,
     botMakerMode: false,
@@ -57,10 +56,7 @@ export const overlayState = $state({
     activeLorebookOpen: false,
     modelProfileBrowserOpen: false,
     modelPresetCreateCallback: null as ((id: string) => void) | null,
-    // When set to a preset id, the profile browser replaces that preset's profile
-    // (migrating matching userValues) instead of creating a new preset. null = create.
     modelProfileReplaceTarget: null as string | null,
-    // Consumed by ModelPresetSettings to open the newly created preset.
     modelPresetEditId: null as string | null,
     moduleListOpen: false,
     themePresetListOpen: false,
@@ -70,8 +66,7 @@ export const overlayState = $state({
     hypaV3PresetListOpen: false,
     bookmarkListOpen: false,
     hypaV3ModalOpen: false,
-    // Toggle preset selector lives outside the alert state so child alertConfirm /
-    // alertInput overlays can layer on top of it without overwriting state.
+    // Separate state lets child alertConfirm/alertInput overlays open without overwriting the selector.
     togglePresetsOpen: false,
     hypaV3Progress: {
         open: false,
@@ -110,8 +105,7 @@ export const selIdState = {
 export function selectCharacter(id: number) {
     if (id === selectedCharIndex) return
     selectedCharIndex = id
-    // Applied in the same tick as the selection so callers that read the chat
-    // right after selecting already see the always-on memory toggle.
+    // Apply synchronously so callers immediately see the selected chat's always-on memory toggle.
     const char = DBState?.db?.characters?.[id]
     if (char && DBState.db.hypaV3 && DBState.db.hypaV3Presets?.[DBState.db.hypaV3PresetId]?.settings?.alwaysToggleOn) {
         if (char.chats?.[getChatPage(char)]) {
@@ -120,8 +114,7 @@ export function selectCharacter(id: number) {
     }
 }
 
-// Svelte cannot track async regex/CBS/Lua rendering; edits and script reload APIs
-// must invalidate these revisions explicitly.
+// Svelte cannot track async regex/CBS/Lua rendering; edits and script reloads must invalidate explicitly.
 let displayRevision = $state(0)
 let chatRoomRevision = $state(0)
 let messageRevisions = $state.raw<Record<number, number>>({})
@@ -132,14 +125,12 @@ export const renderRevision = {
     get messages() { return messageRevisions },
 }
 
-/** Re-renders every message and the background HTML. */
 export function invalidateDisplay() {
     messageRevisions = {}
     displayRevision++
 }
 
-// Room switches need background/script-cache refreshes, but they must not
-// invalidate every room's parsed-message cache like a real GUI/script edit.
+// Room switches must refresh background/script caches without invalidating every room's parsed messages.
 export function invalidateChatRoom() {
     messageRevisions = {}
     chatRoomRevision++
@@ -167,8 +158,7 @@ export function requestMessageScroll(request: {
     chatId?: string
     messageId?: string
 }) {
-    // Write the numeric trigger last so reactive consumers always observe a
-    // complete target identity when the request becomes active.
+    // Write the numeric trigger last so reactive consumers see a complete target identity.
     ScrollToMessageStore.exact = request.exact ?? false
     ScrollToMessageStore.targetCharacterId = request.characterId ?? ''
     ScrollToMessageStore.targetChatId = request.chatId ?? ''
@@ -305,7 +295,6 @@ export interface PopupEditorOptions {
     submitKind?: 'save' | 'send' | 'download'
     /** Writes through the source field's commit path; omit for a read-only viewer. */
     onCommit?: (value: string) => PopupEditorCommitResult | Promise<PopupEditorCommitResult>
-    /** Optional action after committing editable content (for example, send or download). */
     onSubmit?: (value: string) => PopupEditorCommitResult | Promise<PopupEditorCommitResult>
 }
 

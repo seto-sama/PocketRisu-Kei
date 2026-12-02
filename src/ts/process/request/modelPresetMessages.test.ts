@@ -2,9 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { expandAdapterMessages, toAdapterMessage, toolResponseText, type DecodeToolCall } from './modelPresetMessages'
 import type { OpenAIChat } from '../index.svelte'
 
-// A fake store mirroring encodeToolCall/decodeToolCall: a marker
-// `<tool_call>ID</tool_call>` resolves to a stored record. Keeps the test free of
-// the mcp → database import graph.
+// Mirrors encodeToolCall/decodeToolCall without the mcp → database import graph.
 function makeDecoder(records: Record<string, { name: string; arg: unknown; text: string }>): DecodeToolCall {
     return async (marker: string) => {
         const id = marker.replace(/^<tool_call>/, '').replace(/<\/tool_call>$/, '').trim()
@@ -48,7 +46,6 @@ describe('expandAdapterMessages', () => {
             { role: 'assistant', content: 'pre<tool_call>missing</tool_call>post' },
         ]
         const out = await expandAdapterMessages(formated, makeDecoder({}))
-        // No decode → marker stays inline, no tool-role message invented.
         expect(out).toHaveLength(1)
         expect(out[0].role).toBe('assistant')
         expect(out[0].content).toContain('<tool_call>missing</tool_call>')
@@ -64,7 +61,6 @@ describe('expandAdapterMessages', () => {
             { role: 'assistant', content: 'rolling<tool_call>a</tool_call>and<tool_call>b</tool_call>done' },
         ]
         const out = await expandAdapterMessages(formated, decode)
-        // text → call → result → text → call → result → trailing text
         expect(out.map((m) => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool', 'assistant'])
         expect(out[1]).toMatchObject({ toolCallId: 'a', content: '6' })
         expect(out[3]).toMatchObject({ toolCallId: 'b', content: '3' })

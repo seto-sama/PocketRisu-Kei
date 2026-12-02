@@ -88,7 +88,6 @@ function deniedLuaEffectResult(name: LuaEffectApiName): unknown {
     }
 }
 
-/** Registers browser/server effect APIs through one permission boundary. */
 export function registerLuaEffectApis(
     declare: LuaApiDeclarer,
     getAdapter: () => LuaEffectAdapter,
@@ -148,11 +147,7 @@ function rebuildLuaFullChat(previous: LuaCoreMessage[], entries: unknown[]): Lua
     })
 }
 
-/**
- * Registers APIs whose behavior is independent of browser/server facilities.
- * The adapter is looked up for every call so cached Lua engines never retain a
- * previous invocation's chat, character, permission, or stop flag.
- */
+// Cached Lua engines must use each invocation's adapter to avoid stale state.
 export function registerLuaCoreApis(
     declare: LuaApiDeclarer,
     getAdapter: () => LuaCoreAdapter,
@@ -310,18 +305,14 @@ export async function invokeLuaMode(
     meta: unknown,
 ): Promise<{ result: unknown, data: unknown }> {
     if (LUA_EDIT_MODES.has(mode)) {
-        // The wrapper has already executed the script and registered all edit
-        // listeners. Avoid serializing a potentially huge chat message across
-        // the JS/Lua boundary when this script does not listen to this mode.
+        // Skip JSON serialization without a listener; chat payloads can be huge.
         const hasListener = global.get('hasEditListener')
         if (hasListener && !await hasListener(mode)) {
             return { result: undefined, data }
         }
         const listener = global.get('callListenMain')
         if (!listener) return { result: undefined, data }
-        // editDisplay is a string-only hot path that runs once per rendered
-        // message. Passing it through JSON adds an avoidable encode/decode on
-        // both sides of the JS/Lua boundary.
+        // editDisplay runs per message; JSON round-tripping adds boundary cost.
         const directString = mode === 'editDisplay'
         const value = directString ? data : JSON.stringify(data)
         const result = await listener(mode, accessKey, value, JSON.stringify(meta))

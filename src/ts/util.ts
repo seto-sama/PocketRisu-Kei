@@ -9,9 +9,7 @@ import { pickServerDriveFiles, shouldPickFromServerDrive } from "./serverDriveFi
 import { notifyError } from "./alert.svelte"
 import { language } from "../lang"
 
-export function sleep(ms: number) {
-    return new Promise( resolve => setTimeout(resolve, ms) );
-}
+export { sleep } from './sleep'
 
 export function createFrameScheduler(callback: () => void) {
     let frame: number | null = null

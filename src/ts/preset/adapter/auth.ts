@@ -27,17 +27,11 @@ export function applyAuth(
             return { ...prepared, url: appendQuery(prepared.url, 'key', key) }
         }
         case 'google-service-account': {
-            // The async `resolveAdapterCredential` step is expected to swap the
-            // raw service-account JSON for a freshly-minted access token before
-            // this point. We treat it like bearer auth here.
+            // Credential resolution mints the service-account token before bearer auth.
             const token = requireApiKey(auth.kind, credential)
             return withHeader(prepared, 'Authorization', `Bearer ${token}`)
         }
         case 'aws-bedrock':
-            // Bedrock API keys use bearer auth, while IAM access keys require
-            // an async SigV4 signature over the final serialized request body.
-            // Both are applied by the Bedrock adapter after its wire body is
-            // complete, so the shared builder intentionally leaves auth alone.
             return prepared
         default: {
             const exhaustiveCheck: never = auth.kind

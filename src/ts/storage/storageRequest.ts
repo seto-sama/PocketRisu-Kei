@@ -14,8 +14,7 @@ export class ConflictError extends Error {
     }
 }
 
-// Chat entry only: bound header wait without replaying the request or
-// limiting the time needed to download a large conversation after headers.
+// Bound chat response headers without replaying requests or timing out large downloads.
 export const CHAT_CONTENT_READ_POLICY = Object.freeze({
     firstResponseTimeoutMs: 30_000,
 })
@@ -80,8 +79,7 @@ export class SaveConflictError extends Error {
     }
 }
 
-// One budget for transport failures and successful requests that ask us to
-// rebase. A new edit can start another budget after automatic saving stops.
+// One retry budget covers transport failures and rebases; a new edit starts another after autosave stops.
 const SAVE_RETRY_LIMIT = 4
 const SAVE_RETRY_DELAY_MS = 500
 const SAVE_RETRY_MAX_DELAY_MS = 3000

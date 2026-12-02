@@ -33,7 +33,6 @@ export function applyFontPreference(font: string, customFont: string) {
             localStorage.setItem(FONT_PREFERENCE_KEY, serialized)
         }
     } catch {
-        // Font rendering still works when browser storage is unavailable.
     }
 }
 

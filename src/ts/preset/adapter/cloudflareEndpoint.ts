@@ -4,7 +4,7 @@ export const CLOUDFLARE_ACCOUNT_ID_KEY = 'cloudflareAccountId'
 export const CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID = 'cloudflareAccountId'
 export const CLOUDFLARE_GATEWAY_ID_HEADER = 'cf-aig-gateway-id'
 
-/** Convert catalog aliases to the model IDs accepted by Cloudflare's AI API. */
+// Catalog aliases are not valid API model IDs.
 export function normalizeCloudflareAiModelId(modelId: string): string {
     const withoutWorkersAlias = modelId.replace(/^workers-ai\/(?=@cf\/)/u, '')
     return withoutWorkersAlias.replace(
@@ -13,11 +13,6 @@ export function normalizeCloudflareAiModelId(modelId: string): string {
     )
 }
 
-/**
- * Builds one of Cloudflare's unified AI REST endpoints. The same `/ai/v1` API
- * is used by Workers AI and AI Gateway. Gateway profiles provide the default
- * `cf-aig-gateway-id` header through their profile template.
- */
 export function buildCloudflareAiEndpointUrl(
     accountId: string | undefined,
     path = 'chat/completions',

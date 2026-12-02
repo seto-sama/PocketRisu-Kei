@@ -1410,7 +1410,6 @@ export function registerCBS(arg:CBSRegisterArg) {
                 return f[0]
             }))
         },
-        // Emotion images were merged into additional assets.
         alias: ['emotionlist'],
         description: 'Returns a JSON array of additional asset names for the current character. These are extra images/files beyond the main avatar. Returns empty string for groups or characters without assets.\n\nUsage:: {{assetlist}}',
     });

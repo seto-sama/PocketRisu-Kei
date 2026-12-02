@@ -91,8 +91,7 @@ export function initHotkey() {
         }
     })
 
-    // Touch gestures are the mobile entry points, so they run even when the
-    // matching keyboard hotkey is disabled.
+    // Touch gestures stay available even when the matching keyboard hotkey is disabled.
     installMultiFingerTap((fingers, target) => {
         const gestures = getDatabase()?.mobileGestures ?? defaultMobileGestures
         const action = { 2: gestures.twoFingerTap, 3: gestures.threeFingerTap, 4: gestures.fourFingerTap }[fingers]
@@ -165,8 +164,7 @@ export function runHotkeyAction(action: string, target: EventTarget | null): boo
                 QuickSettings.open = !QuickSettings.open
                 QuickSettings.index = 0
             }
-            // Keep the application shortcut from falling through to a
-            // browser/desktop-host Ctrl+Q action while the chat tab is active.
+            // Prevent Ctrl+Q from falling through to the browser or desktop host while chat is active.
             return true
         case 'toggleSidebarView':
             if (!isSelectedCharacterSidebarAvailable()) return false

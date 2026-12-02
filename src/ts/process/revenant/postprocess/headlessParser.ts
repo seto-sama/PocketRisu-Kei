@@ -26,8 +26,7 @@ type TemplateState = {
     matchers: Map<string, RegisterCallback>
 }
 
-// Mirrors getChatVarOf/getGlobalChatVar from the browser parser so server
-// rendering and Lua resolve variables exactly like the client.
+// Match browser variable lookup so server rendering and Lua resolve the same values.
 export function revenantChatVariable(recipe: RevenantPostprocessRecipe, chat: Chat, key: string): string {
     const value = chat.scriptstate?.[`$${key}`]
     if (value !== undefined && value !== null) return value.toString()

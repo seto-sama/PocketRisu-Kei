@@ -20,7 +20,6 @@ vi.mock(import('../globalApi.svelte'), () => ({
   getFileSrc: () => Promise.resolve(''),
 }))
 
-/** Returns accessed key as the value. */
 const varStorage = vi.hoisted(
   () =>
     new Proxy(

@@ -3,18 +3,12 @@ import type { RevenantGenerationLifecycle } from '../types'
 export type { RevenantGenerationLifecycle } from '../types'
 
 export interface RevenantGenerationCoordinatorOptions<T> extends RevenantGenerationLifecycle {
-    /** True when the returned value is a live stream whose transport is still starting. */
     resultKeepsRegistrationOpen?: (result: T) => boolean
 }
 
 export interface CoordinatedRevenantGeneration<T> {
-    /**
-     * Resolves as soon as the durable server job exists. From this point on the
-     * server owns dispatch even if the originating client disconnects. An
-     * undefined value means the request finished or failed before registration.
-     */
+    // Registration transfers dispatch to the server; undefined means the request ended before registration.
     registered: Promise<string | undefined>
-    /** The ordinary request result, including its streamed provider response. */
     result: Promise<T>
 }
 
@@ -30,10 +24,6 @@ export function combineProviderStartedHandlers(
     }
 }
 
-/**
- * Starts request preparation immediately, while exposing the earlier durable
- * registration boundary separately from the eventual provider result.
- */
 export function coordinateRevenantGeneration<T>(
     start: (lifecycle: Required<RevenantGenerationLifecycle>) => Promise<T>,
     options: RevenantGenerationCoordinatorOptions<T> = {},
@@ -66,9 +56,7 @@ export function coordinateRevenantGeneration<T>(
         },
     }))
 
-    // Request preparation can fail before it reaches the durable endpoint.
-    // A streaming response is only a live handle, so keep waiting until its
-    // transport reports either job creation or registration unavailability.
+    // A live stream handle precedes registration; wait for its transport to report the outcome.
     void result.then(
         value => {
             if (!options.resultKeepsRegistrationOpen?.(value)) settleOnce(undefined)

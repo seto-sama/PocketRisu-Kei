@@ -4,10 +4,6 @@ import { DBState } from 'src/ts/stores.svelte'
 export const cbs = (op: string, ...args: string[]): string =>
   `{{${op}${args.length > 0 ? '::' : ''}${args.join('::')}}}`
 
-/**
- * Resets globalChatVariables and its default values,
- * as well as each character's all scriptstates and their default values.
- */
 export const resetChatVariables = (): void => {
   for (const char of DBState.db.characters) {
     for (const chat of char.chats) {
@@ -36,9 +32,7 @@ export const trimVarPrefix = (key: unknown): string => {
   return 'null'
 }
 
-/** No hashes, colons, curly braces, line breaks */
 export const validCBSArgRegExp = /^[^#:{}\r\n]+$/
-/** {@link validCBSArgRegExp `validCBSArgRegExp`} */
 export const validCBSArgProp = fc.oneof(
   fc.stringMatching(validCBSArgRegExp),
   fc.string({ unit: 'grapheme' }).filter((s) => validCBSArgRegExp.test(s))

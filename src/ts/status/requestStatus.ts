@@ -1,12 +1,7 @@
 import { writable, get } from "svelte/store"
 import { clearRequestStatusAction, setRequestStatusAction } from "./requestStatusActions"
 
-// Request Status Channel — a surface-agnostic store that request producers
-// publish to (phase/tokens/badges) and a renderer subscribes to. Decouples the
-// request pipeline from how status is shown (sonner toast today, a dedicated
-// region tomorrow). See .agent/notes/request-status-toast-infra.md.
-//
-// Non-persistent, memory only: never touches db/localStorage/.bin.
+// Memory-only status store: request producers publish, a renderer subscribes; never persisted.
 
 export type RequestPhase =
     | 'connecting'   // request sent, awaiting first byte
@@ -16,20 +11,13 @@ export type RequestPhase =
     | 'stalled'      // chunks stopped arriving for a while
     | 'done' | 'failed' | 'aborted'
 
-// Request kind = the chip shown after the phase, so the toast says "what" the
-// request is in every state (including done/failed). Maps from the request
-// pipeline's ModelModeExtended: model→main, translate→translate, memory→memory,
-// submodel/otherAx→sub. The renderer maps these to localized chip labels
-// (메인 / 번역 / 메모리 / 보조).
+// The chip shown after the phase, so every state says what the request is.
 export type RequestKind = 'main' | 'translate' | 'memory' | 'sub' | 'image'
 
-// A phase is terminal when the request has finished one way or another; the
-// renderer uses this to decide dismissal/retention.
 export function isTerminalPhase(phase: RequestPhase): boolean {
     return phase === 'done' || phase === 'failed' || phase === 'aborted'
 }
 
-// Extension point for cache-keeper / web-search / tool badges, etc.
 export interface StatusBadge {
     key: string                            // 'cache' | 'grounding' | 'tool' | 'fallback' ...
     text: string
@@ -37,7 +25,7 @@ export interface StatusBadge {
 }
 
 export interface RequestStatusEntry {
-    id: string                             // per-request key = generationId (issued upstream; we only consume)
+    id: string // generationId, issued upstream
     chatId?: string
     characterId?: string
     kind: RequestKind
@@ -53,18 +41,11 @@ export interface RequestStatusEntry {
     badges: StatusBadge[]
     error?: string
     progress?: { value: number, max: number, node?: string }
-    // Accumulated raw text per kind. The render tick tokenizes these with the
-    // injected tokenizer (native, language-accurate) — NOT a char/N estimate —
-    // once per tick instead of per chunk, so cost stays O(text) per tick rather
-    // than O(text) per chunk (which would be O(n²) over a stream). See
-    // .agent/notes/request-status-toast-infra.md §8.3.
+    // Tokenized once per tick rather than per chunk, which would be O(n²) over a stream.
     thinkingText: string
     responseText: string
-    // Marks the texts as changed since the last tokenize so the tick can skip
-    // re-tokenizing idle entries.
     textDirty: boolean
-    // Sliding-window samples of total token count for tok/s. Trimmed to the
-    // window on each recompute; kept on the entry so the timer is stateless.
+    // Trimmed to the window on each recompute; kept here so the timer is stateless.
     tokenSamples: { at: number, tokens: number }[]
 }
 
@@ -77,8 +58,6 @@ export function hasRequestStatus(id: string): boolean {
 export function requestStatusIdForJob(job: { jobId: string, chatId?: string }): string {
     return job.chatId || job.jobId
 }
-
-// --- tuning ---------------------------------------------------------------
 
 // Injected so this store stays free of the tokenizer's WASM import graph.
 let tokenCounter: ((text: string) => Promise<number>) | null = null
@@ -106,17 +85,11 @@ function estimateTokenCount(text: string): number {
 export const STALL_THRESHOLD_MS = 3000
 // tok/s averaged over this trailing window (Yumi uses 3s).
 export const TOK_PER_SEC_WINDOW_MS = 3000
-// how often the render timer recomputes derived fields.
 export const STATUS_TICK_MS = 400
-// hard cap on a non-terminal entry's lifetime — a request that never ends is
-// dropped past this so it can't leak the entry or the render timer. Generous
-// (> the 600s fetch timeout) so it never culls a real in-flight request.
+// Drops entries that never end; above the 600s fetch timeout so a real request is never culled.
 export const STATUS_ABANDON_MS = 20 * 60 * 1000
 
-// --- pure helpers (injected clock; unit-testable without real timers) -----
-
-// tok/s from the trailing window: (latest tokens − oldest-in-window tokens) /
-// elapsed seconds. Returns 0 until there are two samples spanning real time.
+// Returns 0 until two samples span real time.
 export function computeTokPerSec(
     samples: { at: number, tokens: number }[],
     now: number,
@@ -134,9 +107,7 @@ export function computeTokPerSec(
     return delta / elapsedSec
 }
 
-// Drop samples older than the window so the array can't grow unbounded on long
-// streams. Always keeps the most recent sample so a quiet stream still has a
-// reference point.
+// Always keeps the latest sample so a quiet stream still has a reference point.
 export function trimSamples(
     samples: { at: number, tokens: number }[],
     now: number,
@@ -150,9 +121,6 @@ export function trimSamples(
     return trimmed
 }
 
-// Recompute the derived fields (tokPerSec, stalled phase) for one entry given
-// the current time. Returns a new entry; never mutates the input. Pure so the
-// timer below stays trivial and this is the part covered by tests.
 export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestStatusEntry {
     // Terminal entries are frozen — no tok/s decay, no stall flip.
     if (isTerminalPhase(entry.phase)) return entry
@@ -163,8 +131,7 @@ export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestS
     let phase = entry.phase
     const quietFor = now - entry.lastChunkAt
     if (quietFor > STALL_THRESHOLD_MS) {
-        // Only flip live receiving phases to stalled; connecting/retrying keep
-        // their own meaning (no chunk expected yet).
+        // connecting/retrying expect no chunk yet, so only receiving phases stall.
         if (phase === 'thinking' || phase === 'responding') {
             phase = 'stalled'
         }
@@ -172,12 +139,7 @@ export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestS
     return { ...entry, tokenSamples, tokPerSec, phase }
 }
 
-// --- publish API (thin, harmless) -----------------------------------------
-//
-// All publishers are wrapped harmlessly at the call site (try/catch in
-// request.ts): status display must never break a request. These helpers are
-// no-ops when the id is unknown (except startStatus), so out-of-order or
-// duplicate calls can't throw.
+// Callers wrap these in try/catch; unknown ids are no-ops so out-of-order calls can't throw.
 
 function update(id: string, fn: (e: RequestStatusEntry) => RequestStatusEntry): void {
     requestStatuses.update((m) => {
@@ -256,11 +218,7 @@ export function markPhase(id: string, phase: RequestPhase, now: number): void {
     })
 }
 
-// Accumulate raw streamed text per kind. Token COUNTS are not computed here —
-// the render tick tokenizes the accumulated text (once per tick, native
-// tokenizer) so per-chunk cost is just string concat. tok/s still gets a
-// per-chunk sample using the running char estimate so the rate updates
-// smoothly between ticks; the tick overwrites the authoritative counts.
+// Counts come from the tick's tokenizer; the per-chunk char estimate only keeps tok/s smooth between ticks.
 export function appendText(
     id: string,
     delta: { thinking?: string, response?: string },
@@ -271,10 +229,7 @@ export function appendText(
         const thinkingText = e.thinkingText + (delta.thinking ?? '')
         const responseText = e.responseText + (delta.response ?? '')
         const estTotal = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
-        // A chunk arriving means we're live: set the phase from which kind of
-        // text it is. Response wins when a delta carries both. This also RECOVERS
-        // from 'stalled' (the tick flips live→stalled on a quiet gap; the next
-        // chunk flips it back here) — the caller no longer tracks phase itself.
+        // Response wins when a delta carries both; this also recovers from 'stalled'.
         const phase: RequestPhase = delta.response ? 'responding'
             : delta.thinking ? 'thinking'
             : e.phase
@@ -359,9 +314,7 @@ export function endStatus(
     let needFinalCount = false
     let recountBase: EndStatusUsage | undefined
     update(id, (e) => {
-        // Idempotent: a request can end through more than one path (e.g.
-        // decoupledStreaming, where the pump's onFinish fires AND the drained
-        // stream rethrows into the outer catch). First terminal write wins.
+        // A request can end through several paths; the first terminal write wins.
         if (isTerminalPhase(e.phase)) {
             if (!opts.usage && opts.error === undefined) return e
             return {
@@ -371,10 +324,7 @@ export function endStatus(
                 error: opts.error ?? e.error,
             }
         }
-        // Provider usage is authoritative when present (non-streaming paths and
-        // streams whose last chunk carried usageMetadata). Otherwise the last
-        // per-tick tokenization may be up to one tick stale, so flag a final
-        // recount of the accumulated text below.
+        // Provider usage is authoritative; without it the last tick may be stale, so recount below.
         needFinalCount = opts.usage?.responseTokens === undefined && (!!e.thinkingText || !!e.responseText)
         if (needFinalCount) {
             recountBase = {
@@ -396,9 +346,7 @@ export function endStatus(
     if (needFinalCount) trackTokenWork(finalRecount(id, recountBase))
 }
 
-// One last native tokenization of the accumulated text after a request ends
-// without provider usage, so the frozen final counts are accurate (not up to
-// one tick stale). The only token write allowed onto a terminal entry.
+// Recount after an end without provider usage; the only token write allowed on a terminal entry.
 async function finalRecount(id: string, recountBase?: EndStatusUsage): Promise<void> {
     const e = get(requestStatuses).get(id)
     if (!e) return
@@ -413,8 +361,7 @@ async function finalRecount(id: string, recountBase?: EndStatusUsage): Promise<v
             count(responseText),
         ])
         update(id, (cur) => {
-            // Don't clobber a restarted request (same id reused by a retry): only
-            // write if still the same terminal entry with the text we counted.
+            // Don't clobber a retry that reused the id; write only to the same terminal entry.
             if (!isTerminalPhase(cur.phase)) return cur
             if (cur.thinkingText !== thinkingText || cur.responseText !== responseText) return cur
             if (
@@ -429,8 +376,6 @@ async function finalRecount(id: string, recountBase?: EndStatusUsage): Promise<v
     }
 }
 
-// Remove an entry outright (renderer calls this after the retention window for
-// terminal entries; also used to clear aborted/failed immediately if desired).
 export function clearStatus(id: string): void {
     clearAbortBinding(id)
     clearRequestStatusAction(id)
@@ -442,12 +387,7 @@ export function clearStatus(id: string): void {
     })
 }
 
-// --- render timer ---------------------------------------------------------
-//
-// A single timer recomputes derived fields for all live entries while any
-// exist, instead of recomputing per chunk (mobile jank avoidance — same
-// philosophy as STREAM_FLUSH_INTERVAL_MS). It self-stops when the store
-// empties and self-starts on the next startStatus, so there's no leak.
+// One timer for all live entries instead of per-chunk work; it stops when the store empties.
 
 let tickTimer: ReturnType<typeof setInterval> | null = null
 
@@ -458,13 +398,10 @@ function hasLiveEntries(m: Map<string, RequestStatusEntry>): boolean {
     return false
 }
 
-// genIds currently being tokenized, so overlapping ticks don't re-tokenize the
-// same entry concurrently (tokenize is async and may outlast a tick interval).
+// Tokenizing can outlast a tick, so skip entries already in flight.
 const tokenizing = new Set<string>()
 
-// Re-count tokens for entries whose text changed since the last pass. Async and
-// fire-and-forget: failures are swallowed (counts simply keep their last value)
-// so tokenization can never disrupt the request or the timer.
+// Failures are swallowed so tokenization never disrupts the request or the timer.
 export async function refreshRequestStatusTokenCounts(): Promise<void> {
     const snapshot = get(requestStatuses)
     for (const [id, e] of snapshot) {
@@ -485,11 +422,9 @@ export async function refreshRequestStatusTokenCounts(): Promise<void> {
                 count(responseText),
             ])
             update(id, (cur) => {
-                // If the request finished while we were tokenizing, endStatus has
-                // already written the authoritative usage — don't clobber it.
+                // endStatus already wrote the authoritative usage.
                 if (isTerminalPhase(cur.phase)) return cur
-                // Clear dirty only if no new text arrived during tokenization;
-                // otherwise leave it set so the next tick re-counts.
+                // New text during tokenization keeps it dirty for the next tick.
                 const stillCurrent = cur.thinkingText === thinkingText && cur.responseText === responseText
                 return {
                     ...cur,
@@ -514,16 +449,11 @@ function tick(): void {
         if (m.size === 0) return m
         const next = new Map<string, RequestStatusEntry>()
         for (const [id, e] of m) {
-            // Safety net: a request that never ends (no chunk, no finish, no
-            // abort — e.g. a promise that never settles) would keep a
-            // non-terminal entry alive forever, and with it this 400ms timer.
-            // Drop entries that have outlived any realistic request. Normal
-            // requests end via endStatus well before this; the fetch timeout
-            // (fixed 600s for local-network requests) fires the catch path first.
+            // A request that never settles would keep this entry and the timer alive forever.
             if (!isTerminalPhase(e.phase) && now - e.startedAt > STATUS_ABANDON_MS) {
                 changed = true
                 abandonedIds.push(id)
-                continue // omit from next → removed, timer can stop
+                continue // removed, so the timer can stop
             }
             const re = recomputeEntry(e, now)
             if (re !== e) changed = true
@@ -535,7 +465,6 @@ function tick(): void {
         clearAbortBinding(id)
         clearRequestStatusAction(id)
     }
-    // Authoritative token recount (async, off the sync path).
     trackTokenWork(refreshRequestStatusTokenCounts())
     if (!hasLiveEntries(get(requestStatuses))) {
         stopStatusTimer()

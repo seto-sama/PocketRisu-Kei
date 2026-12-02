@@ -55,11 +55,7 @@ export function createServiceAccountTokenCache(
         scope: string,
     ): Promise<ResolvedAccessToken> {
         const entry = entries.get(key) ?? {}
-        // The shared refresh deliberately runs without a caller-supplied
-        // AbortSignal. Token refresh is a shared resource — aborting it because
-        // *one* caller cancelled would also fail every other in-flight caller
-        // and waste the work. Caller-level cancellation is handled in
-        // `getAccessToken` via a race against the caller's signal.
+        // Keep refresh shared; each caller races its own signal against the result.
         const promise = exchange({
             serviceAccount,
             scope,
@@ -75,10 +71,6 @@ export function createServiceAccountTokenCache(
                 return resolved
             },
             (err) => {
-                // Failure: drop the inflight reference so the next caller
-                // retries. Preserve any previously-stored stale token; it will
-                // fail the isFresh check on the next call and trigger a new
-                // exchange anyway.
                 const current = entries.get(key)
                 if (current?.inflight === entry.inflight) {
                     entries.set(key, { token: current.token })
@@ -88,22 +80,13 @@ export function createServiceAccountTokenCache(
         )
         entry.inflight = promise
         entries.set(key, entry)
-        // Defensive: every caller may race against an AbortSignal that wins,
-        // leaving the shared promise without any rejection handler attached
-        // when the exchange later fails. An attached no-op .catch keeps the
-        // original rejection from bubbling to the global unhandledRejection
-        // handler; the original error still flows to every awaiter through
-        // the `.then` chain above and to whichever raceWithAbort caller
-        // resolves first.
+        // A caller can abort before refresh rejects; this catch prevents an unhandled rejection.
         promise.catch(() => undefined)
         return promise
     }
 
     async function getAccessToken(input: GetAccessTokenInput): Promise<ResolvedAccessToken> {
-        // Pre-aborted callers reject immediately without ever starting a new
-        // token exchange. This matters even when the cache is cold: kicking
-        // off a `fetchAndStore` only to throw the result away would still
-        // burn a token exchange call.
+        // Reject first so a pre-aborted request never starts and abandons a token exchange.
         if (input.abortSignal?.aborted) {
             throw makeAbortError()
         }

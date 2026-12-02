@@ -1,9 +1,7 @@
 import type { ModelProfile, RegistryFieldSchema } from './types'
 
-/** Helpers for profile update status and schema-aware user-value migration. */
 export type ProfileUpdateStatus = 'none' | 'updatable' | 'missing'
 
-/** Compare the saved profile revision with the current registry revision. */
 export function getProfileUpdateStatus(
     current: ModelProfile | undefined,
     recordedUpdatedAt: number | undefined,
@@ -20,13 +18,11 @@ export function getProfileUpdateStatus(
 }
 
 export interface MigrateUserValuesOptions {
-    /** When supplied, values whose field type changed are dropped as incompatible. */
     currentSchema?: RegistryFieldSchema[]
     /** Profile replacement seeds defaults; snapshot repair/update leaves them implicit. */
     seedDefaults?: boolean
 }
 
-/** Keep compatible user values and optionally seed defaults for new fields. */
 export function migrateUserValues(
     oldValues: Record<string, unknown> | undefined,
     newSchema: RegistryFieldSchema[],

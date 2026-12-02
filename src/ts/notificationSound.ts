@@ -1,9 +1,4 @@
-// Notification sound registry + playback.
-//
-// A stored sound value is either a bundled preset id (a key of `bundledSounds`)
-// or an uploaded asset path ("assets/<hash>.mp3"). An empty value is silent.
-// Resolution and playback are centralized here so the chat
-// and translator call sites stay one-liners.
+// A stored value is a bundled preset id, an uploaded asset path, or empty for silence.
 
 import { getFileSrc } from './globalApi.svelte'
 
@@ -23,11 +18,10 @@ import pop from '../etc/sounds/pop.mp3'
 import positive from '../etc/sounds/positive.mp3'
 import reveal from '../etc/sounds/reveal.mp3'
 
-// A valid zero-frame WAV keeps "disabled" inside the same playback path as
-// every other notification sound, without conditionals at each call site.
+// A zero-frame WAV keeps "disabled" on the same playback path, without per-call-site conditionals.
 const silentSound = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='
 
-/** Bundled preset id -> playable URL. Object order is the picker display order. */
+/** Object order is the picker display order. */
 export const bundledSounds: Record<string, string> = {
     silent: silentSound,
     default: sendSound,
@@ -47,10 +41,8 @@ export const bundledSounds: Record<string, string> = {
     announce,
 }
 
-/** Preset ids in display order (silent, then default and named sounds). */
 export const bundledSoundIds = Object.keys(bundledSounds)
 
-/** Resolve a stored sound value to a URL playable by `new Audio()`. */
 export async function resolveSoundUrl(value: string | undefined): Promise<string> {
     if (!value) {
         return bundledSounds.silent
@@ -69,7 +61,6 @@ function resolveVolume(volume?: number): number {
 
 const activeNotificationAudio = new Set<HTMLAudioElement>()
 
-/** Fire-and-forget notification sound (message/translation complete). */
 export async function playNotificationSound(value: string | undefined, volume?: number) {
     try {
         const audio = new Audio(await resolveSoundUrl(value))
@@ -80,14 +71,13 @@ export async function playNotificationSound(value: string | undefined, volume?: 
         activeNotificationAudio.add(audio)
         audio.play().catch(release)
     } catch {
-        // ignore playback failures (autoplay policy, missing asset, etc.)
+        // Autoplay policy or a missing asset can reject playback.
     }
 }
 
 // Single preview channel so picking sounds rapidly never overlaps.
 let previewAudio: HTMLAudioElement | null = null
 
-/** Preview a sound in the picker UI; stops any in-flight preview first. */
 export async function playSoundPreview(value: string | undefined, volume?: number) {
     try {
         const url = await resolveSoundUrl(value)
@@ -105,6 +95,5 @@ export async function playSoundPreview(value: string | undefined, volume?: numbe
         audio.onerror = release
         audio.play().catch(release)
     } catch {
-        // ignore
     }
 }

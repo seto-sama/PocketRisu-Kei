@@ -5,9 +5,6 @@ import { getChatVarOf, setChatVarOf } from './parser/chatVar.svelte'
 import { commitTriggerChat, resolveTriggerOrigin } from './process/triggerOrigin'
 import { invalidateDisplay } from './stores.svelte'
 
-// Original RisuAI onboarding (450a598aa), adapted to Kei's chat selection and
-// target-chat commits.
-
 export const onboardingVarNameAttr = 'risu-change-var-name'
 export const onboardingVarValueAttr = 'risu-change-var-value'
 
@@ -35,7 +32,6 @@ export function createOnboardingQuestion(): OnboardingQuestion {
     }
 }
 
-/** The character's onboarding, or null when it is disabled or has nothing to show. */
 export function getActiveOnboarding(char: character | undefined): CharacterOnboarding | null {
     const onboarding = char?.onboarding
     if (!onboarding?.enabled) {
@@ -47,7 +43,6 @@ export function getActiveOnboarding(char: character | undefined): CharacterOnboa
     return onboarding.questions?.length > 0 ? onboarding : null
 }
 
-/** Reads a chat variable, including default variables, or undefined when it has no value. */
 export function readOnboardingVar(char: character, chat: Chat, varName: string): string | undefined {
     const value = getChatVarOf(chat, varName, char.defaultVariables)
     return value === '' ? undefined : value
@@ -97,10 +92,6 @@ export function isQuestionAnswered(question: OnboardingQuestion, answers: Record
     return !!value && value.trim() !== ''
 }
 
-/**
- * Writes the answers to the chat the onboarding was opened for and marks it
- * done. Skipping passes no answers. Returns false when that chat is gone.
- */
 export async function applyOnboardingAnswers(target: ChatWorkingCopyTarget, answers: Record<string, string>): Promise<boolean> {
     const origin = resolveTriggerOrigin(target)
     if (!origin || origin.chat._placeholder) {
@@ -121,7 +112,6 @@ export async function applyOnboardingAnswers(target: ChatWorkingCopyTarget, answ
     return true
 }
 
-/** Coerces onboarding data from an imported card into a well-formed shape, or undefined. */
 export function normalizeOnboarding(raw: unknown): CharacterOnboarding | undefined {
     if (!raw || typeof raw !== 'object') {
         return undefined

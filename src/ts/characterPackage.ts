@@ -449,7 +449,7 @@ export async function exportCharacterPackage(
             + (options.includeChats && char.chats.length > 0 ? 1 : 0)
             + (options.includePersona && boundPersonas.length > 0 ? 1 : 0)
             + (options.includeInlays && inlayIds.size > 0 ? 1 : 0)
-            + 1 // Archive finalization is a separate progress step.
+            + 1
         let currentStep = 0
         const progress = (msg: string) => {
             currentStep++
@@ -620,7 +620,7 @@ export async function importCharacterPackage(selectedFile?: { name: string, data
 
         const progressLabel = language.importCharacterAndPackage
         const importTotalSteps =
-            1 // A character is always created, including for a data-only package.
+            1 // Data-only packages still create a character.
             + (manifest.personas && manifest.personas.length > 0 ? 1 : 0)
             + (manifest.chats ? 1 : 0)
             + (manifest.inlays && manifest.inlays.files.length > 0 ? 1 : 0)

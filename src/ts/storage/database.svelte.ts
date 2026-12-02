@@ -210,8 +210,7 @@ export function normalizePromptTemplate(
     template: PromptItem[]|null|undefined,
     legacySource: LegacyPromptTemplateSource = {},
 ): PromptItem[] {
-    // A missing template selected the legacy formatter. Materialize its fields
-    // before making templates always-on; an explicit [] still means "No Format".
+    // Missing templates use legacy fields; an explicit [] still means "No Format".
     if(!Array.isArray(template)){
         return createPromptTemplateFromLegacy(legacySource)
     }
@@ -850,13 +849,9 @@ export interface Database{
     customBackground:string
     globalCustomCSS:string
     autoTranslate: boolean
-    /** Bundled preset ID or uploaded asset path; empty disables the sound. */
     messageSound:string
-    /** Playback volume from 0 to 100. */
     messageSoundVolume:number
-    /** Same format as messageSound; empty disables the sound. */
     translateSound:string
-    /** Playback volume from 0 to 100. */
     translateSoundVolume:number
     /** Upload IDs stay stable for list identity; paths reference deduplicated, content-hashed assets. */
     customSounds:{ id:string, name:string, path:string }[]
@@ -922,7 +917,6 @@ export interface Database{
         model:string
     }
     sendWithEnter:boolean
-    /** Replaces legacy sendWithEnter. */
     sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
     sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
     fixedChatTextarea:boolean
@@ -1093,8 +1087,7 @@ export interface Database{
     mobileGestures: MobileGestures
     modelPresets: ModelPreset[]
     modelPresetTags?: PresetTag[]
-    // Global default binding copied into new chats. Existing chats without a
-    // binding resolve against it at runtime.
+    // Existing chats without a binding resolve against the global default at runtime.
     defaultModelBinding?: ModelBindingSet
     // Keep local preset IDs outside exported modules; retain dangling IDs so they can reconnect.
     moduleModelBindings?: Record<string, string>
@@ -1103,19 +1096,15 @@ export interface Database{
     modelPresetMigrationReport?: ModelPresetMigrationSummary
     apiKeyPool?: Record<string, ApiKeyPoolEntry>
     modelProfileRegistryCache?: RegistryCache
-    // Small reactivity/revalidation timestamp only. The models.dev catalog is
-    // stored separately in persistent KV and never embedded in this DB.
+    // Keep the models.dev catalog in persistent KV; only its reactivity timestamp belongs here.
     modelProfileRegistryLastFetched?: number
-    // Catalog display level: retired profiles can be hidden from the browser.
-    // Display-only — profiles are still downloaded.
+    // Hidden profiles are still downloaded.
     modelProfileVisibilityLevel?: 'all' | 'hideDeprecated'
-    // models.dev provider-group IDs shown in the official profile browser.
-    // This allowlist makes providers introduced by a later catalog default off.
+    // The allowlist keeps providers introduced by later catalogs off by default.
     modelProfileVisibleProviderIds?: string[]
     // Legacy inverse representation, removed after catalog hydration.
     modelProfileHiddenProviderIds?: string[]
-    // Distinguishes the curated first-run allowlist from an intentional
-    // user-selected empty visible list ("hide all").
+    // Distinguish first-run defaults from an intentional empty list ("hide all").
     modelProfileProviderFilterInitialized?: boolean
     modelPresetDefaultMaxContext?: number
     modelPresetDefaultMaxResponse?: number
@@ -1622,8 +1611,7 @@ export interface MessageGenerationInfo{
     model?: string
     generationId?: string
     inputTokens?: number
-    /** Configured maximum response tokens; retained under the legacy field
-     * name for save compatibility. This is not actual generated usage. */
+    // Save compatibility keeps this name for the configured token limit, not actual usage.
     outputTokens?: number
     maxContext?: number
     stageTiming?: {

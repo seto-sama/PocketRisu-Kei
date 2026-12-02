@@ -27,8 +27,7 @@ export async function withProviderRequestContext<T>(
         const response = await invoke()
         if (response?.content instanceof ReadableStream) {
             const bridge = new TransformStream<string, string>()
-            // pipeTo propagates consumer cancellation, source errors and aborts.
-            // Both outcomes are handled so background pumping cannot reject unhandled.
+            // Handle both outcomes so background pumping never rejects unhandled.
             void response.content.pipeTo(bridge.writable, { signal }).then(cleanup, cleanup)
             streaming = true
             return { ...response, content: bridge.readable }

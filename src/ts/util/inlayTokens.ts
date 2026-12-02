@@ -1,5 +1,4 @@
-// Centralized regex for matching inlay tokens in chat content.
-// Used by both renderer/parsers and summarization sanitizers.
+// Shared token regex keeps rendering, parsing, and sanitization consistent.
 import { inlayTokenRegex } from '../../../shared/contentReferences.mjs';
 export { inlayTokenRegex };
 export const INLAY_VIEWER_ID_ATTRIBUTE = 'data-inlay-viewer-id';

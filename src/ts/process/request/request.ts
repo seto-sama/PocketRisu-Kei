@@ -110,27 +110,20 @@ export interface requestDataArgument{
     forceStreaming?: boolean
     revenantAdapterKind?: string
     blockPlugins?: boolean
-    /** Module that owns this auxiliary LLM request, when applicable. */
     moduleId?: string
-    /** One-request model preset override used by isolated tools such as the translation dialog. */
     modelPresetOverrideId?: string
-    /** Overrides the click behavior of this request's existing status toast. */
     onRequestStatusActivate?: () => void
-    /** Persisted data needed to apply an auxiliary result after a reload. */
     revenantOperationContext?:RevenantOperationContext
-    /** Who acknowledges the durable auxiliary result after provider completion. */
     revenantAuxiliaryResultPolicy?:Exclude<RevenantAuxiliaryResultPolicy, 'automatic'>
     revenantDispatchPolicy?:import('../revenant').RevenantDispatchPolicy
     revenantWorkflowDependency?:import('../revenant').RevenantWorkflowDependency
-    /** Workflow ownership captured when the chat generation was submitted. */
     revenantWorkflowId?:string
-    /** Room captured when the request was submitted; stable across UI navigation. */
+    /** Keep the submitted room stable across UI navigation. */
     revenantRoomId?:string
     onRevenantJobCreated?:RevenantJobCreatedHandler
     onRevenantJobRegistrationUnavailable?:(error?:unknown) => void
     onRevenantProviderStarted?:(startedAt:number) => void
     onRevenantTerminal?:(terminal:import('../revenant').RevenantGenerationTerminal) => void
-    /** Called once when the response stream is stopped by repetition detection. */
     onOutputRepetitionDetected?:() => void
     llmExecutionPolicy?:LLMExecutionPolicy
     revenantClientAction?: {
@@ -138,7 +131,7 @@ export interface requestDataArgument{
         parentStepKey: string
         actionId: string
         executionId: string
-        /** Main plugin dispatch writes its durable provider job to model.main. */
+        /** Main plugin dispatch registers its job under model.main. */
         jobStepKey?: string
     }
 }
@@ -146,9 +139,8 @@ export interface requestDataArgument{
 export interface RequestDataArgumentExtended extends requestDataArgument{
     abortSignal?:AbortSignal
     mode?:ModelModeExtended
-    /** Internal id shared by the wire calls of one auxiliary provider attempt. */
     revenantRequestId?:string
-    /** Stable logical step attempt shared by every provider round in this request. */
+    /** Keep one workflow execution id across provider rounds. */
     revenantStepExecutionId?:string
 }
 
@@ -156,9 +148,7 @@ export type requestDataResponse = {
     type: 'success'|'fail'
     result: string
     noRetry?: boolean,
-    // Set when a ModelPreset request actually executed tools. The outer
-    // requestChatData loop must not re-run such a response (banned-charset /
-    // blank-response retries), or side-effecting tools would fire twice.
+    // Prevent outer retries from re-running tools with side effects.
     toolExecuted?: boolean,
     failByServerError?: boolean
     retryAfterMs?: number
@@ -243,18 +233,15 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
         }, model, abortSignal)
 
         if (da.type === 'streaming') {
-            // Repetition detection must see every snapshot, before pacing
-            // coalesces them.
+            // Detect repetitions before pacing coalesces snapshots.
             da.result = paceSnapshotStream(applyOutputRepetitionDetection(
                 da.result,
                 arg.onOutputRepetitionDetected,
             ))
         }
 
-        // A ModelPreset response that already executed tools must be returned
-        // as-is and NEVER re-run: the side effects (possibly writes) are done.
-        // after-replacers still run (transform only), but in a try/catch so a
-        // throwing plugin cannot lose the side-effect record either.
+        // Never retry after tools run; they may have side effects.
+        // Keep their result even if a post-replacer throws.
         if(da.type === 'success' && da.toolExecuted){
             if(arg.escape) da.result = risuEscape(da.result)
             for(const replacer of pluginRuntime.replacerafterRequest){
@@ -313,9 +300,7 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
 }
 
 export async function requestChatDataMain(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal=null):Promise<requestDataResponse> {
-    // Normalize at the shared request boundary so main and auxiliary callers
-    // behave consistently. Structured tool-call follow-up turns are created
-    // later by the adapter loop and are therefore intentionally unaffected.
+    // Normalize initial messages for every caller; adapter follow-up turns stay intact.
     arg.formated = removeEmptyChatMessages(arg.formated)
 
     const currentChat = arg.currentChat ?? getCurrentChat()
@@ -370,9 +355,7 @@ async function executeModelPresetRequest(
             await consumeRevenantAuxiliaryResults(uniqueJobIds)
         }
         catch (error) {
-            // The retained job is pruned by Revenant if acknowledgement is
-            // temporarily unavailable. Never discard an already-decoded LLM
-            // result merely because the consume receipt failed.
+            // Preserve decoded output if acknowledgement fails; Revenant prunes retained jobs.
             console.error('[GenerationJob] Failed to consume auxiliary result:', error)
         }
     }
@@ -715,9 +698,7 @@ async function requestPluginPresetProvider(
     }
 }
 
-// Provider adapters receive a normal Fetch implementation backed by the shared
-// LLM transport. Execution intent stays explicit while route, recovery,
-// cancellation, timeout, and local-network behavior stay out of adapters.
+// Keep transport policy in the shared fetch wrapper, not provider adapters.
 
 function resolveLLMExecutionPolicy(arg: RequestDataArgumentExtended): LLMExecutionPolicy {
     if (arg.llmExecutionPolicy) return arg.llmExecutionPolicy
@@ -772,9 +753,7 @@ export function modelPresetRequestFailurePolicy(error: unknown): {
     }
 }
 
-// Publish optional ModelPreset request status; reporting failures must not
-// affect generation. Streaming token counts are estimates until provider usage
-// is available.
+// Status failures must not affect generation; token counts are estimates until provider usage arrives.
 
 function statusEnabled(): boolean {
     try {
@@ -784,8 +763,7 @@ function statusEnabled(): boolean {
     }
 }
 
-// Use a fixed local tokenizer for language-aware live estimates; reconcile with
-// provider usage when available.
+// Use the local tokenizer for live estimates; reconcile with provider usage.
 setStatusTokenCounter(async (text) => {
     const encoded = await encodeWithTokenizer(text, 'tik')
     return encoded.length
@@ -795,7 +773,6 @@ function safeStatus(fn: () => void): void {
     try { fn() } catch (e) { console.error('[ModelPreset] status publish failed', e) }
 }
 
-// Map auxiliary ModelPreset calls to the shared 'sub' status kind.
 function toRequestKind(mode: ModelModeExtended): RequestKind {
     switch (mode) {
         case 'translate': return 'translate'
@@ -806,9 +783,7 @@ function toRequestKind(mode: ModelModeExtended): RequestKind {
     }
 }
 
-// Per-preset streaming preference. Adapter/profile support is compiled once and
-// passed in; forceStreaming deliberately overrides the profile declaration for
-// internal callers, while the concrete adapter must still implement streaming.
+// forceStreaming overrides profile preference but cannot add adapter support.
 export function resolvePresetStreaming(
     preset: ModelPreset,
     arg: RequestDataArgumentExtended,
@@ -821,10 +796,7 @@ export function resolvePresetStreaming(
     return !!preset.useStreaming && (arg.useStreaming ?? true)
 }
 
-// Tool-execution rounds allowed per request before we stop and surface a
-// marker. Deliberately separate from the network retry budget (db.requestRetrys,
-// applied by the outer requestChatData loop): conflating them would let a failed
-// follow-up re-run already-executed (possibly write-side) tools.
+// Keep tool rounds separate from network retries to avoid repeating side effects.
 const MODEL_PRESET_MAX_TOOL_STEPS = 8
 
 function toAdapterToolDef(tool: MCPTool): AdapterToolDef {
@@ -872,9 +844,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             model: preset.name,
         }
     }
-    // From here on every policy decision consumes the same compiled view. In
-    // particular, Developer/Custom no longer gets reinterpreted independently
-    // by capability gates, UI policy, and adapter dispatch.
+    // Use the compiled preset for every policy decision to avoid divergent interpretations.
     preset = compiled.preset
     if (compiled.backend === 'plugin') {
         return requestPluginPreset(arg, compiled, abortSignal, mode)
@@ -892,10 +862,8 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
         }
         return requestEchoPreset(arg, preset, abortSignal, compiled.features.streaming)
     }
-    // HTTP streaming adapters expose their ReadableStream before the lazy
-    // async generator reaches fetchNative. Track the durable-registration
-    // boundary independently so the chat workflow can wait for a late job id,
-    // while preparation failures still release that wait with the real error.
+    // Track registration separately because the stream is lazy; workflows may wait for its job id.
+    // Preparation failures must still release that wait.
     let registrationSettled = false
     let statusJobId:string|undefined
     const callerOnJobCreated = arg.onRevenantJobCreated
@@ -921,9 +889,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     const credential = buildModelPresetCredential(preset)
     const usageIdentity = modelsDevUsageIdentity(preset)
     const fetchImpl = makeModelTransportFetch(arg, preset)
-    // Main and auxiliary requests share the same identity with the durable
-    // provider job, so reconnect/recovery adopts the existing status instead
-    // of publishing a second toast under the server job id.
+    // Reuse the request id so recovery attaches to the existing status toast.
     const genId = ensureRequestGenerationId(arg)
     const statusKind = toRequestKind(mode)
     const reportStatus = statusEnabled() && !!genId
@@ -997,9 +963,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             supportsVideoInput,
         ))
     messages = restoreThoughtSignatures(messages, contexts)
-    // OpenAI-compatible endpoints that opt into the historical DeveloperRole
-    // flag receive developer-role instructions instead of system-role ones.
-    // Other wire formats do not accept this role, so the flag is inert there.
+    // Only OpenAI-compatible endpoints accept the historical DeveloperRole mapping.
     if (compiled.behavior.developerRole) {
         for (const message of messages) {
             if (message.role === 'system') message.role = 'developer'
@@ -1021,8 +985,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
         }
     }
 
-    // Preview skips chat requests and tools. Service-account credential resolution
-    // may still refresh an expired OAuth token before reaching this point.
+    // Preview can still refresh an expired service-account token.
     if (arg.previewBody) {
         try {
             const prepared = await adapter.preview(
@@ -1041,8 +1004,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     }
 
     try {
-        // Tool calls need complete structured responses for each round, so this
-        // path does not stream or publish status.
+        // Tool rounds need complete structured responses, so they cannot stream.
         if (tools) {
             const { result, toolsExecuted } = await runModelPresetToolLoop(
                 arg,
@@ -1059,9 +1021,6 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             return { type: 'success', result, model: preset.name, toolExecuted: toolsExecuted }
         }
 
-        // Anthropic's Message Batches API is asynchronous and has no streaming
-        // transport. Keep the preset's streaming preference intact, but force
-        // this request through the non-streaming adapter path while batching is on.
         const useStreaming = producesMedia ? false : adapter.support.streaming
             && resolvePresetStreaming(preset, arg, compiled.features.streaming)
             && !(kind === 'anthropic-messages'
@@ -1109,8 +1068,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             let presetStreamResponseStarted = false
             const createPresetStream = (finalizeFailure: boolean) =>
                 presetSnapshotStream(adapter.stream(preset, options, credential), {
-                    // A user cancellation is reported as an aborted status,
-                    // not logged as an error.
+                    // Don't log user cancellation as a stream error.
                     onError: (err) => {
                         releasePendingRegistration(err)
                         if (abortSignal?.aborted) return
@@ -1165,8 +1123,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                         })
                     },
                 })
-            // Decoupled streaming keeps the provider's streaming limits on the
-            // wire but returns the final snapshot as one non-streaming result.
+            // Decoupled streaming keeps wire limits but returns one final result.
             if(preset.decoupledStreaming){
                 const stream = applyOutputRepetitionDetection(
                     createPresetStream(true),
@@ -1228,14 +1185,12 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                     usage: response.providerUsage ?? response.usage,
                 })
             } catch (usageError) {
-                // Usage accounting must never turn a successful generation into
-                // a failed chat response.
+                // Usage reporting cannot invalidate a successful generation.
                 console.error('[ModelPreset] failed to report deferred batch usage', usageError)
             }
         }
         if (reportStatus) {
             safeStatus(() => {
-                // Cache-hit badge: same rule as the streaming onFinish above.
                 const cachedTokens = response.usage?.cachedTokens ?? 0
                 if (cache && cachedTokens > 0) {
                     addBadge(genId, { key: 'cache', text: language.requestStatus.cacheHit.replace('{n}', cachedTokens.toLocaleString()), tone: 'success' })
@@ -1258,7 +1213,6 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     } catch (err) {
         console.error('[ModelPreset] request failed', describeModelPresetError(err))
         if (reportStatus) {
-            // Distinguish a user cancel from a real failure for the status toast.
             const outcome = terminalOutcome.resolve(abortSignal?.aborted ? 'aborted' : 'failed')
             safeStatus(() => endStatus(genId, outcome, { now: Date.now(), error: outcome === 'failed' ? (err instanceof Error ? err.message : String(err)) : undefined }))
         }
@@ -1271,11 +1225,9 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     }
 }
 
-// One-shot request for the preset editor's "Test" tab, through the same path
-// as a chat request with streaming off. Nothing is persisted.
 export interface ModelPresetTestResult {
     ok: boolean
-    message: string   // reply text on success, error message on failure
+    message: string
     latencyMs: number
 }
 
@@ -1297,9 +1249,7 @@ export async function testModelPreset(preset: ModelPreset, message: string, abor
     return { ok: false, message: 'Unexpected response type', latencyMs }
 }
 
-// Bind provider sends and tool execution to the generic runToolLoop.
-// The visible result interleaves model text with `<tool_call>` markers (encoded when
-// rememberToolUsage is on) so the turn round-trips on the next request.
+// Persist encoded tool results so the next request can round-trip them.
 async function runModelPresetToolLoop(
     arg: RequestDataArgumentExtended,
     preset: ModelPreset,
@@ -1312,8 +1262,7 @@ async function runModelPresetToolLoop(
     structuredOutput?: AdapterChatOptions['structuredOutput'],
     promptCacheKey?: string,
 ): Promise<{ result: string; toolsExecuted: boolean }> {
-    // Tracks whether any tool actually ran, so the caller can block outer
-    // success-path retries that would otherwise re-execute side-effecting tools.
+    // Block outer retries after a tool runs to prevent duplicate side effects.
     let toolsExecuted = false
     const result = await runToolLoop(messages, {
         maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,
@@ -1327,10 +1276,7 @@ async function runModelPresetToolLoop(
         executeTool: async (call) => {
             toolsExecuted = true
             const executed = await executeModelPresetTool(arg, call)
-            // Persistence is best-effort: the tool already ran, so a failed
-            // encode must not throw (the loop would otherwise drop later results,
-            // and a propagated error could trigger an outer re-run). Skip the
-            // round-trip marker on failure instead.
+            // Skip a failed marker; the tool already ran and must not be retried.
             let encoded: string | undefined
             if (arg.rememberToolUsage && executed.response.length > 0) {
                 try {

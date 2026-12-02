@@ -339,8 +339,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         changeTracker.pluginCustomStorage = false
     }
 
-    /** Install fetched/rebased database state without turning its reactive
-     * replacement effects into local save intent. */
+    // Install fetched/rebased state without its reactive effects counting as local save intent.
     async function replaceRuntimeDatabase(
         data: Database,
         serverAppliedTargets: SyncedDatabaseOptions['serverAppliedChats'] = [],
@@ -507,7 +506,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             if (DBState?.db?.characters?.[selIdState.selId]) {
                 const activeCharacter = DBState.db.characters[selIdState.selId]
                 for (const key in DBState.db.characters[selIdState.selId]) {
-                    // Exclude chats — chat changes are tracked via chat-specific server save, not database.bin
+                    // Chats save through the chat-specific route, not database.bin.
                     if (key !== 'chats' && isClientWritableCharacterField(key)) {
                         deepTouch(DBState.db.characters[selIdState.selId][key])
                     }
@@ -575,8 +574,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
             const projectionChange = observeChatGenerationProjection(activeChaId, activeChat)
             if (projectionChange === 'projection') return
-            // A legacy/non-Revenant stream has no target ownership metadata,
-            // so its structurally transient body keeps the former protection.
+            // Legacy streams lack target ownership metadata, so keep the former protection.
             if (projectionChange === 'inactive' && activeChat.isStreaming) return
 
             markChatWorkingCopyDirty(
@@ -854,9 +852,8 @@ export async function saveDb(onReady?: () => Promise<void>) {
             return 'noop'
         }
 
-        // A new relational character has no chat rows until its projection
-        // patch is accepted. Defer those chat bodies until after the metadata
-        // phase; established characters retain the normal chat-first order.
+        // A new relational character has no chat rows until its projection is accepted,
+        // so its chat bodies wait until after the metadata phase.
         const newCharacterIds = new Set(
             toSave.character.filter(chaId =>
                 db.characters.some(character => character?.chaId === chaId)
@@ -1237,9 +1234,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 }
                 const decision = saveRetry.recordFailure(error)
                 if (!decision.retry) {
-                    // Preserve dirty targets, but stop both the retry loop and
-                    // a debounce scheduled before this failure. A later edit
-                    // or explicit save can retry with a fresh budget.
+                    // Keep dirty targets but stop the retry loop and any earlier debounce; a later edit retries with a fresh budget.
                     cancelPendingSave()
                     changed = false
                     saveRetry.reset()
@@ -1258,16 +1253,14 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
         await saveInFlight
         if (failure) throw failure.error
-        // A strict caller must also persist edits that arrived while this
-        // attempt was in flight before it can safely export the current state.
+        // A strict caller must also persist edits made during this attempt before exporting.
         if (options?.requireSuccess && hasTrackedChanges(changeTracker)) {
             return triggerSave(options)
         }
     }
 
     requestImmediateSaveImpl = async (options) => {
-        // An immediate save must include the changes requested by this call,
-        // even when it arrives while an earlier save is still finishing.
+        // Include this call's changes even if an earlier save is still finishing.
         if (saveInFlight) await saveInFlight
         for (const characterId of options?.characterIds ?? []) {
             if (characterId) {
@@ -1715,7 +1708,7 @@ export const chatFoldedState = $state<{
     data: null
 })
 
-//Since its exported, we cannot use $derived here
+// Exported, so $derived can't be used here.
 export let chatFoldedStateMessageIndex = $state({
     index: -1
 })
@@ -1858,8 +1851,7 @@ export async function createPersistedChat(
     index = 0,
 ): Promise<Chat> {
     character.chats.splice(index, 0, chat)
-    // Enter immediately. The per-chat save queue snapshots later edits only
-    // after this creation commit has acknowledged its canonical ETag.
+    // The per-chat save queue snapshots later edits only after this creation commit's ETag is acked.
     changeChatTo(chat.id)
 
     markChatWorkingCopyDirty(character.chaId, chat.id)

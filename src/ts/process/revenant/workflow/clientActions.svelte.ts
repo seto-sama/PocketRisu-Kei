@@ -126,8 +126,7 @@ async function executeProviderAction(
                 : 'Plugin provider completed without dispatching a durable model request'
             return { success: false, result: detail }
         }
-        // Tool-call responses need the processed provider result, so keep
-        // consuming it after durable registration while the server waits.
+        // Tool calls need the processed result even after durable registration.
         void coordinated.result.then(response => {
             if (response.type === 'streaming') return collectStreamingText(response.result)
         }).catch(error => {
@@ -241,8 +240,7 @@ async function executeClientAction(
                     }
                     catch { /* Notifications are best-effort foreground effects. */ }
                 }
-                // chat.resend is acknowledged here. The observer starts the
-                // next workflow only after this workflow materializes.
+                // chat.resend must wait for materialization before the observer starts the next workflow.
             }
             return resultChat ? { chat: resultChat } : true
         }
@@ -346,8 +344,7 @@ export async function serviceRevenantClientActions(
                     result: `Error: ${error instanceof Error ? error.message : String(error)}`,
                 }
             }
-            // A successful main provider registration atomically completes the
-            // dispatch action on the server alongside model.main creation.
+            // Main provider registration atomically completes dispatch alongside model.main creation.
             if (
                 claim.action.kind !== 'provider.main'
                 || !(result && typeof result === 'object'

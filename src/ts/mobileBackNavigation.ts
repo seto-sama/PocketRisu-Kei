@@ -84,8 +84,7 @@ export function createMobileBackNavigationGuard(
             }
             if (active) arm()
             if (active && leaveApproved) {
-                // A confirmation may resolve while its Escape is restoring the
-                // guard. Wait for restoration before skipping both entries.
+                // Wait for guard restoration if confirmation resolves during Escape handling.
                 leave()
             } else if (active && confirmationQueued) {
                 void confirmLeave()
@@ -96,24 +95,21 @@ export function createMobileBackNavigationGuard(
         if (!active) return
         const escapeConsumed = requestEscape()
         if (escapeConsumed || preventNavigation || confirmationPending) {
-            // Reuse the guard entry we just left. Chromium can mark entries
-            // pushed after Back as skippable until the next user activation.
+            // Chromium may skip entries pushed after Back until the next user activation.
             historyNavigationPending = 'restore'
             if (!escapeConsumed && !confirmationPending && preventNavigation) confirmationQueued = true
             browserHistory.forward()
             return
         }
 
-        // The first Back only consumed our same-page guard. Continue to the
-        // user's actual destination when no Escape action handled it.
+        // If Escape handled nothing, continue past the same-page guard to the user's destination.
         historyNavigationPending = 'pass-through'
         browserHistory.back()
     }
 
     const handleUserActivation = (event: Event) => {
         if (!event.isTrusted || !active || historyNavigationPending) return
-        // Recognize real activation directly, including browsers without the
-        // UserActivation API. Touch/pen activates on release; mouse on press.
+        // Detect real activation even without UserActivation; touch/pen activates on release, mouse on press.
         if (event.type === 'pointerdown' && (event as PointerEvent).pointerType !== 'mouse') return
         if (event.type === 'pointerup' && (event as PointerEvent).pointerType === 'mouse') return
         if (event.type === 'keydown') {
@@ -157,13 +153,10 @@ export function createMobileBackNavigationGuard(
 
             active = nextActive
             if (active) {
-                // Mobile browsers may mark history entries created before any
-                // user interaction as skippable and close the tab from their
-                // Back UI. Create the guard only after a real activation.
+                // Mobile browsers may skip pre-activation entries and close the tab; arm after real activation.
                 if (activatedByUser || hasUserActivation()) arm()
             } else if (isGuardState(browserHistory.state, guardId)) {
-                // The guard always has a same-page entry immediately behind it,
-                // so walking back once removes it without leaving the app.
+                // The same-page entry behind the guard lets one Back remove it without leaving the app.
                 historyNavigationPending = 'cleanup'
                 browserHistory.back()
             }

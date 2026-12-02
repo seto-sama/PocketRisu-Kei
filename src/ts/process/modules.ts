@@ -58,8 +58,8 @@ export async function encodeModuleLegacy(
         type: 'risuModule'
     }, null, 2)))
 
-    writeByte(111) //magic number
-    writeByte(0) //version
+    writeByte(111)
+    writeByte(0)
     writeLength(mainbuf.length)
     apb.append(mainbuf)
 
@@ -68,7 +68,7 @@ export async function encodeModuleLegacy(
     }
     for(let i=0;i<assets.length;i++){
         const asset = assets[i]
-        writeByte(1) //mark as asset
+        writeByte(1)
         let rData = await readImage(asset[1])
         if(!rData){
             rData = new Uint8Array(0)
@@ -79,7 +79,7 @@ export async function encodeModuleLegacy(
         onProgress?.(i + 1, assets.length)
     }
 
-    writeByte(0) //end of file
+    writeByte(0)
 
     return apb.buffer
 }

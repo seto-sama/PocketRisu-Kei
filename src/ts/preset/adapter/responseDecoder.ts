@@ -43,12 +43,7 @@ export function parseAdapterResponseDecoder(value: unknown): AdapterResponseDeco
     return decoder
 }
 
-/**
- * Runs the adapter's own decoder over a provider response body. This is the
- * single interpretation of a provider response; callers only see the events.
- * The thought context collected so far is reported even when decoding fails,
- * so a caller that keeps a partial result can keep its context too.
- */
+// Preserve thought context on decode failure so callers can keep partial results.
 export async function decodeAdapterResponseBody(
     decoder: AdapterResponseDecoder,
     body: ReadableStream<Uint8Array>,

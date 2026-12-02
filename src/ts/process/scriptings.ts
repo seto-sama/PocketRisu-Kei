@@ -249,7 +249,6 @@ export async function runScripted(code:string, arg:{
                 invalidateChatMessageRender(index)
             })
 
-            //Low Level Access
             addEffect('similarity', async (id:string, source:string, value:string[]) => {
                 const processer = new HypaProcesser()
                 await processer.addText(value)
@@ -399,9 +398,7 @@ export async function runScripted(code:string, arg:{
                     return { replay: projectedContent };
                 }
                 if (existing) {
-                    // Interrupted/failed work cannot provide a reliable return
-                    // value. Consume it before retrying the same deterministic
-                    // Lua call.
+                    // Failed or interrupted work has no reliable return value; consume it before retrying.
                     await consumeRecoverableAuxiliaryGeneration(existing.jobId);
                 }
                 return {
@@ -773,8 +770,7 @@ export async function recoverRevenantLuaJobsForChat(
         )
         for (const { context, jobIds } of grouped.values()) {
             if (!availableLuaCodes.has(context.code)) {
-                // Never execute code solely because it was persisted in a job;
-                // it must still be installed on the current character/module.
+                // Persisted job code must still be installed on the current character/module.
                 for (const jobId of jobIds) {
                     await consumeRecoverableAuxiliaryGeneration(jobId)
                 }
@@ -783,8 +779,7 @@ export async function recoverRevenantLuaJobsForChat(
             const anchorExists = chat.message.some(message =>
                 message?.chatId === context.anchorMessageId)
             if (!anchorExists && chat.message.at(-1)?.chatId) {
-                // Do not apply an old script result to a chat whose triggering
-                // message has been removed or replaced.
+                // Removed or replaced triggering messages invalidate old script results.
                 continue
             }
             await runScripted(context.code, {

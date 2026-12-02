@@ -2,15 +2,13 @@ import type { Chat, customscript } from '../storage/database.svelte.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
 import { selectedFirstMessage } from './selectedFirstMessage.ts'
 
-// Regex script execution shared by the browser (scripts.ts) and the server
-// postprocess pipeline so both apply scripts identically.
+// Shared with the server postprocess pipeline so both apply scripts identically.
 
 export type ScriptMode = 'editinput'|'editoutput'|'editprocess'|'editdisplay'
 
 export type RegexScriptEnv = {
     chatID: number
     parse: (text: string) => string
-    // Chat holding message `chatID` and its owner, used by inject and repeat_back.
     getTarget: () => {
         chat: Chat
         character: { firstMessage: string, alternateGreetings: string[] }
@@ -72,8 +70,7 @@ export function applyRegexScripts(data: string, scripts: customscript[], mode: S
                     }
                     else if((outScript.startsWith('@@inject') || pscript.actions.includes('inject')) && chatID !== -1){
                         const targetMessage = env.getTarget()?.chat?.message?.[chatID]
-                        // Chat sync may replace this message while scripts await;
-                        // skip injection if its original index no longer exists.
+                        // Chat sync may replace the message while scripts await; skip if its index is gone.
                         if(targetMessage) setMessageContent(targetMessage, data)
                         data = data.replace(reg, "")
                     }
@@ -198,7 +195,7 @@ export function applyRegexScripts(data: string, scripts: customscript[], mode: S
     }
 
     if(orderChanged){
-        parsedScripts.sort((a, b) => b.order - a.order) //sort by order
+        parsedScripts.sort((a, b) => b.order - a.order)
     }
     for (const script of parsedScripts){
         try {

@@ -30,16 +30,15 @@ export interface AddLogInput {
 let cachedClientId: string | null = null
 export function getLogClientId(): string {
     if (cachedClientId) return cachedClientId
-    // Keep a session-only ID when browser storage is unavailable.
     let id: string | null = null
     try {
         id = localStorage.getItem(CLIENT_ID_KEY)
-    } catch { /* storage unavailable */ }
+    } catch {}
     if (!id) {
         id = createEntityId()
         try {
             localStorage.setItem(CLIENT_ID_KEY, id)
-        } catch { /* storage unavailable — id stays session-only */ }
+        } catch {}
     }
     cachedClientId = id.slice(0, 6)
     return cachedClientId
@@ -64,7 +63,6 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null
 
 export function addLog(input: AddLogInput) {
     const now = Date.now()
-    // Dedupe: same (message + source + level) within window → bump count.
     for (let i = buffer.length - 1; i >= 0; i--) {
         const e = buffer[i]
         if (now - e.timestamp > DEDUPE_WINDOW_MS) break

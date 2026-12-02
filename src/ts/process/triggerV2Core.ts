@@ -114,14 +114,7 @@ function defaultRandomInteger(minimum: number, maximum: number): number {
     return Math.floor(Math.random() * (high - low + 1)) + low
 }
 
-/**
- * Environment-independent Trigger v2 interpreter.
- *
- * It owns branching, looping, local-variable lifetime, and deterministic data
- * operations. Effects that need an LLM, UI, tokenizer, image generator, or
- * persistent application state are deliberately returned as `handled: false`
- * so the browser and Revenant server can supply their own adapters.
- */
+// Environment-specific effects return handled: false so browser and server adapters can supply them.
 export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
     const loopCounts: Record<number, number> = {}
     const visits: Record<number, number> = {}
@@ -287,7 +280,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
                         read(effect, 'flags', 'flagsType'),
                     ).test(read(effect))
                 }
-                catch { /* Invalid patterns are false. */ }
+                catch {}
                 setOutput(effect, matched ? '1' : '0')
                 break
             }

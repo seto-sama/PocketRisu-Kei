@@ -18,6 +18,7 @@ import {
     reconcileChatWorkingCopy,
 } from '../storage/chatWorkingCopy'
 import { forageStorage } from '../storage/autoStorage'
+import { sleep } from '../sleep'
 
 export type SyncChatTarget = {
     characterId: string
@@ -50,7 +51,7 @@ async function applySyncedDatabase(
     options?: SyncedDatabaseOptions,
 ) {
     while (!syncedDatabaseHandler) {
-        await new Promise(resolve => setTimeout(resolve, 20))
+        await sleep(20)
     }
     await syncedDatabaseHandler(data, etag, options)
 }

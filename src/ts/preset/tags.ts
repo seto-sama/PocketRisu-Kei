@@ -21,7 +21,6 @@ export function normalizeTagIds(value: unknown): string[] | undefined {
     return normalized.length > 0 ? normalized : undefined
 }
 
-/** Normalize legacy folder membership once when data enters the application. */
 export function normalizePresetTagFields<T extends object>(value: T): T & PresetTagFields {
     const fields = value as T & LegacyPresetTagFields
     const tagIds = normalizeTagIds(fields.tagIds ?? fields.folderId)
@@ -79,7 +78,6 @@ const LEGACY_TAG_COLLECTIONS = [
     ['moduleTags', 'moduleFolders'],
 ] as const
 
-/** Convert legacy folder-shaped organization data at a database boundary. */
 export function normalizePresetTagState(value: object): void {
     const target = value as Record<string, unknown>
     for (const [tagKey, folderKey] of LEGACY_TAG_COLLECTIONS) {

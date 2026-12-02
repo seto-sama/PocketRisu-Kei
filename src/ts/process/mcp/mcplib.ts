@@ -5,12 +5,12 @@ import { fetchNative, openURL } from "../../globalApi.svelte"
 import { alertInput, alertTOS } from "../../alert.svelte";
 
 export type MCPPrompt = {
-    name: string;              // Unique identifier for the prompt
-    description?: string;      // Human-readable description
-    arguments?:{               // Optional list of arguments
-        name: string;          // Argument identifier
-        description?: string;  // Argument description
-        required?: boolean;    // Whether argument is required
+    name: string;
+    description?: string;
+    arguments?:{
+        name: string;
+        description?: string;
+        required?: boolean;
     }[]
     url?:string
 }
@@ -18,8 +18,8 @@ export type MCPPrompt = {
 export type MCPTool ={
     name: string
     description: string
-    inputSchema: any // JSON schema for input validation
-    annotations?: any // Annotations for the tool, can be used for documentation or metadata
+    inputSchema: any
+    annotations?: any
 }
 
 export type JsonRPC = {
@@ -59,8 +59,8 @@ export type RPCToolCallTextContent = {
 
 export type RPCToolCallImageAudioContent = {
     type: 'image'|'audio',
-    data: string // Base64 encoded image
-    mimeType: string // e.g. 'image/png', 'image/jpeg'
+    data: string
+    mimeType: string
 }
 
 export type RPCToolCallContentResource = {
@@ -346,7 +346,7 @@ export class MCPClient{
                     rpc: {
                         jsonrpc: "2.0",
                         id: body.id,
-                        result: null // No result for notifications
+                        result: null
                     },
                     http: {
                         status: response.status,
@@ -496,7 +496,7 @@ export class MCPClient{
         if (isDebugEnabled()) {
             console.debug("MCP Handshake", this.url, this.mcpClientObjectId)
         }
-        this.protocolVersion = '2025-03-26' //default to latest version
+        this.protocolVersion = '2025-03-26'
         let {rpc:d,http} = await this.request('initialize', {
             "protocolVersion": this.protocolVersion,
             "capabilities": {},

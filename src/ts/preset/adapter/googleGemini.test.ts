@@ -215,7 +215,7 @@ describe('sendGoogleChatRequest (non-stream)', () => {
 
         expect(calls[0].url).toBe('https://demo.test/v1beta/models/gemini-demo:generateContent')
         expect(calls[0].headers['x-goog-api-key']).toBe('goog-test')
-        expect(calls[0].body.model).toBeUndefined() // moved into URL path
+        expect(calls[0].body.model).toBeUndefined()
         expect(calls[0].body.contents).toEqual([
             { role: 'user', parts: [{ text: 'Hi' }] },
         ])
@@ -307,7 +307,6 @@ describe('sendGoogleChatRequest (non-stream)', () => {
             { apiKey: 'k' },
         )
         const contents = calls[0].body.contents as Array<Record<string, unknown>>
-        // The first model functionCall keeps its thought signature.
         expect(contents[1]).toEqual({
             role: 'model',
             parts: [
@@ -315,7 +314,6 @@ describe('sendGoogleChatRequest (non-stream)', () => {
                 { functionCall: { id: 'c2', name: 'b', args: {} } },
             ],
         })
-        // Both tool results share a user turn and echo their call IDs.
         expect(contents[2]).toEqual({
             role: 'user',
             parts: [
@@ -365,7 +363,6 @@ describe('sendGoogleChatRequest (non-stream)', () => {
     })
 
     test('round-trips Gemini provider call id on both functionCall and functionResponse', async () => {
-        // Parsing preserves the provider ID.
         const { fetchImpl } = captureFetch(
             jsonResponse({ candidates: [{ content: { parts: [{ functionCall: { id: 'fc-7', name: 'a', args: {} } }] } }] }),
         )
@@ -376,7 +373,6 @@ describe('sendGoogleChatRequest (non-stream)', () => {
         )
         expect(r.toolCalls![0].id).toBe('fc-7')
 
-        // Follow-up functionCall and functionResponse parts echo that ID.
         const { fetchImpl: f2, calls } = captureFetch(
             jsonResponse({ candidates: [{ content: { parts: [{ text: 'done' }] } }] }),
         )
@@ -868,7 +864,6 @@ describe('context caching wiring', () => {
         return { promptCaching: { enabled: true }, chatKey: 'chat-1', task: 'model', presetId: 'preset-google' }
     }
 
-    // Route chat and cachedContents calls through one fake endpoint.
     function routedFetch(chatResponse: () => Response): {
         fetchImpl: typeof fetch
         calls: CapturedCall[]
@@ -902,7 +897,6 @@ describe('context caching wiring', () => {
         })
     }
 
-    // Cache the first user turn after the system instruction.
     const turnOneMessages: AdapterChatMessage[] = [
         { role: 'system', content: 'You are factual.' },
         { role: 'user', content: 'turn 1', cachePoint: true },
@@ -933,7 +927,6 @@ describe('context caching wiring', () => {
         })
     })
 
-    // Service-account auth also exercises Gemini's Vertex endpoint shape.
     function makeVertexPreset(): ModelPreset {
         return makePreset({
             profileSnapshot: makeSnapshot({
@@ -1169,7 +1162,6 @@ describe('context caching wiring', () => {
         )
         await settleGeminiCacheTasks()
         expect(calls).toHaveLength(2)
-        // The deeper chat boundary wins over the system-only boundary.
         expect(calls[1].method).toBe('POST')
         expect(calls[1].body).toEqual({
             model: 'models/gemini-demo',
@@ -1188,7 +1180,7 @@ describe('context caching wiring', () => {
             makePreset(),
             { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
             { apiKey: 'k' },
-        )) { /* drain */ }
+        )) {}
         await settleGeminiCacheTasks()
         expect(calls).toHaveLength(2)
         expect(calls[1].method).toBe('POST')

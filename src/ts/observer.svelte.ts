@@ -64,7 +64,6 @@ export async function startObserveDom(){
         return
     }
 
-    // Scan parsed audio blocks once and then watch future subtree insertions.
     document.querySelectorAll<HTMLElement>('[data-risu-audio-player]').forEach((node) => {
         nodeObserve(node)
     })

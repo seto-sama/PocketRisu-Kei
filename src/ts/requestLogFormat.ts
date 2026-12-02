@@ -233,9 +233,7 @@ function parseSseJsonChunks(response: string): any[] {
         try {
             chunks.push(JSON.parse(data))
         } catch {
-            // Server-side request logs may be byte-truncated in the middle of a
-            // final SSE event. Keep the complete chunks we already parsed so
-            // display/copy can still show the assembled partial response.
+            // Logs can end mid-event; preserve complete chunks for partial response display and copy.
             if (chunks.length === 0) return []
         }
     }

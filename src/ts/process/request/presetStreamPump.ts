@@ -1,23 +1,19 @@
 import type { AdapterChatStreamDelta } from "src/ts/preset/adapter"
 import { formatAdapterReasoning } from "src/ts/preset/adapter/decodedEvents"
+import { sleep } from '../../sleep'
 
-// Adapters yield one delta per token. Snapshots are emitted at most this often
-// (the first delta and the tail without delay), since only the newest one is
-// rendered.
+// Only the newest snapshot renders; the first delta and the tail skip the throttle.
 const SNAPSHOT_INTERVAL_MS = 50
 
 interface PresetSnapshotStreamHooks {
     /** Logging side channel; the stream errors either way. */
     onError?: (err: unknown) => void
-    /** Sees every raw delta, for request status. */
     onDelta?: (delta: AdapterChatStreamDelta) => void
-    /** Fires once at the end with the newest usage any delta carried. */
     onFinish?: (outcome: 'done' | 'failed', lastUsage?: AdapterChatStreamDelta['usage']) => void
 }
 
 export interface RetryingSnapshotStreamOptions<T> {
     createAttempt: () => ReadableStream<T>
-    /** Identifies the first chunk that contains provider response content. */
     startsResponse?: (chunk: T) => boolean
     /** Return the delay before the next attempt, or null to surface the error. */
     retryDelayMs: (error: unknown) => number | null
@@ -25,11 +21,7 @@ export interface RetryingSnapshotStreamOptions<T> {
     onFinalError?: (error: unknown) => void
 }
 
-/**
- * Relays full-snapshot streams and retries only before response content starts.
- * Once a meaningful response chunk has reached the consumer, a later failure
- * is surfaced as-is so a partially generated answer is never replayed.
- */
+// Retry only before response content starts, so a partial answer is never replayed.
 export function createRetryingSnapshotStream<T>(
     options: RetryingSnapshotStreamOptions<T>,
 ): ReadableStream<T> {
@@ -63,7 +55,7 @@ export function createRetryingSnapshotStream<T>(
                     }
                     options.onRetry?.(error)
                     if (delayMs > 0) {
-                        await new Promise(resolve => setTimeout(resolve, delayMs))
+                        await sleep(delayMs)
                     }
                 } finally {
                     activeReader?.releaseLock()
@@ -78,7 +70,6 @@ export function createRetryingSnapshotStream<T>(
     })
 }
 
-/** Streams an adapter's deltas as accumulated-text snapshots. */
 export function presetSnapshotStream(
     gen: AsyncGenerator<AdapterChatStreamDelta, void, void>,
     { onError, onDelta, onFinish }: PresetSnapshotStreamHooks = {},
@@ -94,8 +85,7 @@ export function presetSnapshotStream(
                 clearTimeout(trailing)
                 trailing = undefined
                 lastFlushAt = Date.now()
-                // Reasoning is prefixed, as in the non-streaming path, so it is
-                // never merged into the saved answer.
+                // Prefixed as in the non-streaming path so reasoning never merges into the saved answer.
                 const reasoning = reasoningText ? formatAdapterReasoning([{ text: reasoningText }]) : ''
                 controller.enqueue({ '0': reasoning + fullText })
             }
@@ -122,12 +112,8 @@ export function presetSnapshotStream(
     })
 }
 
-// Delivers only the newest full-text snapshot, and before each delivery after
-// the first yields the main thread for as long as the consumer spent on the
-// previous one (at least one short timer, longer while timers fire late because
-// a render is still running). Streamed responses arrive as one network task per
-// token; without that idle time every task is followed by a full re-render and
-// the display falls behind a server that has already finished.
+// Yield as long as the consumer's last render took; otherwise each per-token network
+// task triggers a re-render and the display falls behind a finished server.
 const MIN_YIELD_MS = 4
 const MAX_YIELD_MS = 1000
 const LATE_TIMER_MS = 16
@@ -158,7 +144,6 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
         onEnd?.()
     })()
 
-    // Resolves after `ms`, or as soon as the source ends.
     const sleep = (ms: number) => new Promise<void>((resolve) => {
         const finish = () => {
             clearTimeout(timer)

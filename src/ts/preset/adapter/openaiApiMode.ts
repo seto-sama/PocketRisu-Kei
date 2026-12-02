@@ -56,11 +56,7 @@ export function applyOpenAiApiModeEndpoint(
     prepared.url = `${base}/${targetPath}${suffix}`
 }
 
-/**
- * GPT profiles are generated with Chat Completions-shaped fields because that
- * is their default. Translate those few mode-dependent fields when the same
- * profile is sent through the Responses adapter.
- */
+// GPT profiles default to Chat Completions fields; translate them for Responses.
 export function normalizeOpenAiResponsesBodyForMode(
     preset: ModelPreset,
     body: Record<string, unknown>,

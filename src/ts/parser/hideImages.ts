@@ -6,7 +6,6 @@ export type HiddenImageColors = {
     subtext?: string
 }
 
-// default color scheme, used when the database has none yet
 const fallbackColors: Required<HiddenImageColors> = {
     darkbg: '#21222c',
     darkborderc: '#4b5563',
@@ -32,10 +31,7 @@ export function renderHiddenImageSvg(colors?:HiddenImageColors){
     const bg = pickColor(colors?.darkbg, fallbackColors.darkbg)
     const border = pickColor(colors?.darkborderc, fallbackColors.darkborderc)
     const icon = pickColor(colors?.subtext, fallbackColors.subtext)
-    // No size and no viewBox: the browser lays the SVG out at whatever box it is
-    // drawn into instead of scaling it, so the frame fills portrait and landscape
-    // boxes alike while the icon keeps its size at the center. Media queries
-    // inside an SVG image match that box, which shrinks the icon in small ones.
+    // Without size or viewBox, the frame fills the image box while the centered icon stays fixed-size.
     return '<svg xmlns="http://www.w3.org/2000/svg">'
         + '<style>'
         + 'rect{x:1px;y:1px;width:calc(100% - 2px);height:calc(100% - 2px)}'
@@ -57,22 +53,15 @@ export function hiddenImageDataUri(colors?:HiddenImageColors){
     const svg = renderHiddenImageSvg(colors)
     if(svg !== cachedSvg){
         cachedSvg = svg
-        // encodeURIComponent leaves no quotes, '<' or '&', so the result is
-        // safe to drop into attributes and <style> text of serialized HTML
+        // URI encoding keeps the SVG safe in serialized HTML attributes and style text.
         cachedDataUri = 'data:image/svg+xml,' + encodeURIComponent(svg)
     }
     return cachedDataUri
 }
 
-/**
- * Shown in place of chat images while hideAllImages is on. Parsing emits this
- * copy in the default colors, and applyHiddenImageTheme swaps it for one drawn
- * in the current color scheme at render time.
- */
 export const hiddenImageSrc = hiddenImageDataUri()
 const hiddenImageCssUrl = `url("${hiddenImageSrc}")`
 
-/** Swaps the placeholder in rendered HTML for one drawn in `colors`. */
 export function applyHiddenImageTheme(html:string, colors?:HiddenImageColors){
     if(!html.includes(hiddenImageSrc)){
         return html
@@ -80,12 +69,10 @@ export function applyHiddenImageTheme(html:string, colors?:HiddenImageColors){
     return html.replaceAll(hiddenImageSrc, hiddenImageDataUri(colors))
 }
 
-// 1x1 transparent gif used as a spacer, not real content
 const transparentGifPrefix = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP'
 
 const imageFunctionRegex = /(?<![\w-])(?:url|(?:-webkit-)?image-set)\(/gi
 
-/** Index of the ')' closing a function whose arguments start at `start`, or -1. */
 function findClosingParen(text:string, start:number){
     let depth = 1
     let quote = ''
@@ -127,11 +114,7 @@ function isHiddenImageExempt(src:string){
         || isSpacerImage(src)
 }
 
-/**
- * Replaces every image reference in a CSS value with the hidden image
- * placeholder. Fragment references (url(#id)) point at in-document SVG
- * gradients, masks and filters rather than images, so they are kept.
- */
+// Fragment URLs reference in-document SVG resources, not images.
 export function hideCssImageUrls(value:string){
     if(!value || !/url\(|image-set\(/i.test(value)){
         return value
@@ -169,7 +152,6 @@ type CssWalkNode = {
     keyframes?: CssWalkNode[]
 }
 
-/** Hides image urls in a parsed rule and everything nested under it. */
 export function hideStyleRuleImages(rule:CssAtRuleAST){
     walkRule(rule as CssWalkNode)
 }
@@ -192,7 +174,6 @@ function walkRule(rule:CssWalkNode){
     }
 }
 
-/** Hides image urls in a whole stylesheet text, e.g. a raw <style> body. */
 export function hideStyleSheetImages(text:string){
     if(!text || !/url\(|image-set\(/i.test(text)){
         return text
@@ -204,8 +185,7 @@ export function hideStyleSheetImages(text:string){
         }
         return css.stringify(ast, { indent: '', compress: true })
     } catch {
-        // Unparsable CSS is still applied by the browser as far as it can be,
-        // so fall back to replacing every url outright.
+        // Browsers still apply malformed CSS, so mask its URLs without parsing.
         return hideCssImageUrls(text)
     }
 }

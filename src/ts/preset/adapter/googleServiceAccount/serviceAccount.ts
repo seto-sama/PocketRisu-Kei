@@ -6,25 +6,16 @@ export interface ParsedServiceAccount {
     privateKeyId?: string
     privateKey: string
     tokenUri: string
-    // The original JSON string. JWT signing + token exchange runs on the Node
-    // server (node:crypto, no Secure Context requirement), so the raw JSON is
-    // forwarded there rather than signed in the browser.
+    // Server-side node:crypto signs the JWT, so retain the raw JSON for forwarding.
     sourceJson: string
 }
 
-// Default OAuth scope. Lives here (not in the removed browser-side jwt module)
-// so the token client + cache can share it.
 export const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token'
 
-// SA JSON often comes from external sources (user-imported files, copy-paste
-// from internal docs, …). We sign a JWT and POST it to whatever `token_uri`
-// the JSON specifies, so an attacker-supplied SA JSON with a hostile
-// `token_uri` would receive the signed assertion (potentially replayable for
-// the actual Google audience) and let us probe internal networks (SSRF).
-// Lock the field to Google's documented OAuth token endpoint. Any deviation
-// would need a deliberate, code-level allowlist extension — not user input.
+// Imported credentials can exfiltrate signed JWTs or trigger SSRF through token_uri.
+// Restrict it to Google's documented endpoint; extensions require a code-level allowlist.
 const ALLOWED_TOKEN_URIS = new Set<string>([
     'https://oauth2.googleapis.com/token',
 ])

@@ -3,7 +3,6 @@ import { deepTouch } from '../gui/deepTouch.svelte'
 import { DBState, selIdState } from '../stores.svelte'
 import { moduleUpdate } from './modules'
 
-/** Re-derives module-provided state whenever module content or the active module set changes. */
 export function startModuleSync() {
     $effect.root(() => {
         $effect(() => {

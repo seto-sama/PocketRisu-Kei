@@ -314,8 +314,7 @@ function cacheColorSchemeForNextLoad(colorScheme: ColorScheme) {
     try {
         localStorage.setItem(EARLY_COLOR_SCHEME_CACHE_KEY, JSON.stringify(colorScheme))
     } catch (_) {
-        // The theme still works when storage is unavailable; only the early-load
-        // palette restoration in index.html is skipped.
+        // Storage failure only skips the early-load palette in index.html.
     }
 }
 

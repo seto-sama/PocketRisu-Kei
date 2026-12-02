@@ -169,8 +169,7 @@ describe('resolveAdapterCredential', () => {
         })
         expect(captured).toHaveLength(1)
         expect(captured[0].scope).toBe('https://www.googleapis.com/auth/aiplatform')
-        // Caller signal is consumed by the cache's per-caller race, not by the
-        // shared exchange — see cache.ts.
+        // Abort only this caller's wait; the shared token exchange continues.
         expect(captured[0].abortSignal).toBeUndefined()
     })
 })

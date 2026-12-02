@@ -12,6 +12,7 @@ import {
     type RevenantOperationContext,
     type RecoverableAuxiliaryJob,
 } from './types'
+import { sleep } from '../../sleep'
 
 let auxiliaryGenerationListCache: {
     at: number
@@ -240,7 +241,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
         updateAuxiliaryGenerationJob(job)
         onUpdate?.(job)
         if (!isRevenantJobActive(job.status)) return job
-        await new Promise(resolve => setTimeout(resolve, 500))
+        await sleep(500)
     }
 }
 

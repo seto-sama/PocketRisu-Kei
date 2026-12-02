@@ -292,8 +292,7 @@ function collectSystemAndChat(messages: AdapterChatMessage[]): {
     return { system: systems.join('\n\n'), chat, systemCachePoint }
 }
 
-// Group adjacent tool results into user turns. Track the cache boundary in
-// emitted contents so grouping cannot shift it away from the marked message.
+// Track boundaries after grouping tool results so caching preserves the marked message.
 function toGeminiContents(chat: AdapterChatMessage[]): {
     contents: GeminiContent[]
     cacheBoundary: number | null
@@ -355,7 +354,6 @@ function toUserParts(message: AdapterChatMessage): GeminiPart[] {
             },
         })
     }
-    // Gemini rejects an empty parts array; keep at least one part.
     if (parts.length === 0) parts.push({ text: '' })
     return parts
 }

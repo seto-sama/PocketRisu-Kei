@@ -48,7 +48,6 @@ describe('createServiceAccountTokenCache', () => {
         expect(first.expiresAtMs).toBe(nowMs + 3600 * 1000)
         expect(calls).toHaveLength(1)
 
-        // Advance well within TTL.
         nowMs += 10_000
         const second = await cache.getAccessToken({ serviceAccount: sa })
         expect(second.accessToken).toBe('token-1')
@@ -64,7 +63,6 @@ describe('createServiceAccountTokenCache', () => {
         const first = await cache.getAccessToken({ serviceAccount: sa })
         expect(first.accessToken).toBe('token-1')
 
-        // 59s before expiry — within skew, should refresh.
         nowMs += (3600 - 59) * 1000
         const second = await cache.getAccessToken({ serviceAccount: sa })
         expect(calls).toHaveLength(2)
@@ -78,7 +76,6 @@ describe('createServiceAccountTokenCache', () => {
         const sa = makeServiceAccountFixture()
 
         await cache.getAccessToken({ serviceAccount: sa })
-        // 61s before expiry.
         nowMs += (3600 - 61) * 1000
         const second = await cache.getAccessToken({ serviceAccount: sa })
         expect(calls).toHaveLength(1)
@@ -150,7 +147,6 @@ describe('createServiceAccountTokenCache', () => {
         await expect(cache.getAccessToken({ serviceAccount: sa })).rejects.toThrow(
             'simulated fetch failure',
         )
-        // Subsequent call retries.
         const second = await cache.getAccessToken({ serviceAccount: sa })
         expect(calls).toHaveLength(2)
         expect(second.accessToken).toBe('token-1')
@@ -177,8 +173,6 @@ describe('createServiceAccountTokenCache', () => {
 
         await cache.getAccessToken({ serviceAccount: sa, abortSignal: controller.signal })
         expect(calls).toHaveLength(1)
-        // Shared refresh must not be cancellable by a single caller — its signal
-        // belongs to the wait, not to the work.
         expect(calls[0].abortSignal).toBeUndefined()
     })
 
@@ -198,7 +192,6 @@ describe('createServiceAccountTokenCache', () => {
         const aPromise = cache.getAccessToken({ serviceAccount: sa, abortSignal: aController.signal })
         const bPromise = cache.getAccessToken({ serviceAccount: sa })
 
-        // Abort A while the shared exchange is still in flight.
         aController.abort()
 
         await expect(aPromise).rejects.toMatchObject({
@@ -209,7 +202,6 @@ describe('createServiceAccountTokenCache', () => {
         releaseExchange()
         const bResult = await bPromise
         expect(bResult.accessToken).toBe('token-1')
-        // Exchange ran exactly once — A's abort didn't kill B's refresh.
         expect(calls).toHaveLength(1)
     })
 
@@ -242,16 +234,12 @@ describe('createServiceAccountTokenCache', () => {
             cache.getAccessToken({ serviceAccount: sa, abortSignal: controller.signal }),
         ).rejects.toMatchObject({ kind: 'aborted' })
 
-        // Burning a token exchange call for a request that was already
-        // cancelled is wasteful and risks unhandled background rejections.
+        // A cancelled request must not waste a token exchange or risk an unhandled rejection.
         expect(calls).toHaveLength(0)
     })
 
     test('retries cleanly after an aborted caller leaves a failed shared exchange', async () => {
-        // Reproduce: a single caller starts the shared refresh and aborts
-        // before it resolves. The shared exchange then rejects in the
-        // background. Without a defensive .catch on the inflight promise the
-        // rejection would escape to process unhandledRejection.
+        // Handle rejection after the only caller aborts to prevent unhandledRejection.
         const nowMs = 1_000_000
         let rejectExchange: (err: unknown) => void = () => undefined
         let attempts = 0
@@ -278,7 +266,6 @@ describe('createServiceAccountTokenCache', () => {
         controller.abort()
         await expect(callerPromise).rejects.toMatchObject({ kind: 'aborted' })
 
-        // The abandoned shared exchange fails after its only caller aborted.
         rejectExchange(new Error('background exchange failure'))
         await Promise.resolve()
 

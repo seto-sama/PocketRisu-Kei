@@ -62,12 +62,8 @@ import {
     type PluginPermissionDesc,
 } from "./pluginPermissionState";
 
-/*
- * Sandbox RPC exposes functions only. Build nested APIs with _getAliases and
- * constants with _getPropertiesForInitialization. Arguments/results must be
- * serializable data or REMOTE_REQUIRED instances; callbacks are input-only.
- * Remote instances and callbacks cannot be nested in arrays or objects.
- */
+// RPC serializes data: nested APIs use aliases and constants use initialization props.
+// Only top-level callbacks and REMOTE_REQUIRED instances are supported; neither can nest in arrays or objects.
 
 const pluginChannels = new Map<string, Map<string, Function>>();
 
@@ -572,7 +568,6 @@ const unloadV3Plugin = async (pluginName: string) => {
     }
 }
 
-// Cache grants and denials by script hash and permission until reset.
 const pluginPermissions = new Map<string, boolean>();
 const pluginPermissionStateKey = 'cache/plugin-permissions/state.json';
 let pluginPermissionLoadPromise: Promise<void> | null = null;
@@ -628,7 +623,7 @@ const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) 
     inlay: pluginName => language.inlayPermissionConsent(pluginName),
 }
 
-// Recheck cached permissions after earlier prompts finish.
+// Recheck after queued dialogs so concurrent requests share the saved decision.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
 const getPluginPermission = async (

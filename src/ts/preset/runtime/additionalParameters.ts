@@ -21,11 +21,7 @@ export function setObjectValue<T>(obj: T, key: string, value: unknown): T {
     return obj
 }
 
-/**
- * Parse the model-preset textarea syntax without importing database state.
- * Empty and comment lines are ignored; the value remains byte-for-byte after
- * the first '=' so JSON and URLs containing '=' round-trip correctly.
- */
+// Split only at the first '=' so JSON and URLs containing '=' round-trip.
 export function parseAdditionalParametersText(text: string): AdditionalParameter[] {
     const entries: AdditionalParameter[] = []
     for (const raw of text.split('\n')) {

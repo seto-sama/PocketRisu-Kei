@@ -46,7 +46,7 @@ export function convertInterfaceToSchemaCore(int:string, render: (text: string) 
                 return `\uE9b4d${placeHolders.length - 1}`
             })
 
-            .split('//')[0].trim() //remove comments
+            .split('//')[0].trim()
 
             .replace(/((number)|(string)|(boolean))\[\]/gu, 'Array<$1>')
 

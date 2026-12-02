@@ -208,8 +208,7 @@ function getRenderedImageUrls(root: DocumentFragment): string[] {
     return [...urls]
 }
 
-// Swapping a broken image after mount would shift history the reader already scrolled past,
-// so images that fail here become notices in the returned HTML instead.
+// Replacing after mount would shift chat history the reader may have scrolled past.
 export async function preloadRenderedChatImages(
     html: string,
     resolveBareImages?: (root: DocumentFragment) => Promise<boolean>,

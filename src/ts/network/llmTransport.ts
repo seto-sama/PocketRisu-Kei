@@ -9,7 +9,6 @@ import {
 } from './transportTypes'
 
 export interface LLMTransportFetchOptions {
-    /** Body-interceptor namespace used by plugins and request logging. */
     interceptor: string
     /** Resolve at dispatch time so streaming/workflow metadata is not stale. */
     getGenerationRequest: () => RevenantGenerationRequest | undefined
@@ -30,11 +29,6 @@ function requestHeaders(input: RequestInfo | URL, init?: RequestInit): Record<st
     return Object.fromEntries(new Headers(source).entries())
 }
 
-/**
- * Creates the only provider-facing fetch implementation used by model
- * adapters. The adapter still sees the standard Fetch API while route,
- * durability, timeout, cancellation, and local-network policy stay centralized.
- */
 export function createLLMTransportFetch(options: LLMTransportFetchOptions): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = requestUrl(input)

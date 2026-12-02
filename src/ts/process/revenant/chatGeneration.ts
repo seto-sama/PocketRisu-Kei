@@ -17,7 +17,6 @@ export type ChatGenerationTarget = {
     roomId: string
 }
 
-/** Owns the workflow id and its command-side terminal transition. */
 export function createChatGenerationSession(
     target: ChatGenerationTarget,
 ) {
@@ -80,7 +79,6 @@ export function findGenerationTargetMessageIndex(messages: Message[]) {
     return -1
 }
 
-/** UI controls are locked only for the message range owned by generation. */
 export function isGenerationOwnedMessage(input: {
     message: Message
     messageIndex: number
@@ -116,7 +114,6 @@ export type PreparedChatReroll = {
     session: ActiveRerollSession
 }
 
-/** Prepare the durable base and temporary prompt branch as one operation. */
 export function prepareChatReroll(
     characterId: string,
     chat: Chat,
@@ -171,7 +168,6 @@ export function prepareChatReroll(
     }
 }
 
-/** Promote a cancelled partial reroll into the swipe history. */
 export function applyCancelledRerollSession(
     chat: Chat,
     session?: ActiveRerollSession,

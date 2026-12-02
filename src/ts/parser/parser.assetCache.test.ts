@@ -63,7 +63,6 @@ describe('character asset cache ownership', () => {
     })
 
     it('draws asset-prompt image tags only for assets that exist', async () => {
-        // Chat messages render with the simple character argument.
         const char: simpleCharacterArgument = {
             type: 'simple', chaId: 'asset-prompt', name: 'asset-prompt', customscript: [],
             additionalAssets: [['Miku_angry', 'miku-angry.png', 'png']],

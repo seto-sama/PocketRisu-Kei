@@ -4,7 +4,6 @@ import { requestImmediateSave } from './globalApi.svelte'
 import { remapBookmarkTags } from './bookmarks/bookmarkData'
 import { finalizeImportedBookmarks, mergeBookmarkTagsForImport } from './bookmarks/bookmarkService.svelte'
 
-/** Import released v1 and v2 JSON exports through one chat save path. */
 export async function importRisuChats(data: unknown, target: character | undefined): Promise<boolean> {
     if (!target || !data || typeof data !== 'object' || Array.isArray(data)) return false
 
