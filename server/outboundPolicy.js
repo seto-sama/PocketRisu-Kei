@@ -212,6 +212,7 @@ function createOutboundPolicy({ getAllowedLocalUrls = () => [], lookup = dns.loo
                 active: 0,
                 dispatcher: new Pool(parsed.origin, {
                     connect: { lookup: createPinnedLookup(hostname, records) },
+                    allowH2: false,
                     keepAliveTimeout: POOL_IDLE_TIMEOUT_MS,
                     keepAliveMaxTimeout: POOL_IDLE_TIMEOUT_MS,
                 }),

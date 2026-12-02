@@ -27,7 +27,7 @@ export class FileSystemClient extends MCPClientLike {
         }
 
         try {
-            this.directoryHandle = await (window as any).showDirectoryPicker();
+            this.directoryHandle = await window.showDirectoryPicker();
             if (!this.directoryHandle) {
                 throw new Error("Directory selection was cancelled or failed.");
             }

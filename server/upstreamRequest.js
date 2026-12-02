@@ -1,5 +1,6 @@
 import { fetchWithRequestTimeout } from '../shared/requestTimeout.mjs';
 import { get_encoding } from '@dqbd/tiktoken';
+import { fetch } from 'undici';
 import echoJson from '../src/ts/preset/registry/bundled/profiles/developer/echo.json' with { type: 'json' };
 import { createOutboundPolicy, OutboundTargetBlockedError } from './outboundPolicy.js';
 const { defaults: echoDefaults } = echoJson;
@@ -111,7 +112,7 @@ function allowedRedirectUrl(source, location) {
     return slashMoved || (upgraded && next.pathname === path) ? next : null;
 }
 
-async function executeUpstreamRequest(arg, fetchImpl = globalThis.fetch) {
+async function executeUpstreamRequest(arg, fetchImpl = fetch) {
     const policy = arg.outboundPolicy || defaultOutboundPolicy;
     let target = await policy.prepare(arg.url);
     return executeHttpRequest(async signal => {
