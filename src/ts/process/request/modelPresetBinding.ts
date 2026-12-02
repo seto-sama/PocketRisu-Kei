@@ -179,14 +179,11 @@ export function applyPromptPresetParams(
     }
     if (Object.keys(overrides).length === 0) return preset
 
-    // Shallow copy on purpose: the stored preset (db state) must not be mutated,
-    // and adapters only read. profileSnapshot stays shared by reference.
+    // Shallow copy: the stored preset must not be mutated; profileSnapshot stays shared.
     return { ...preset, userValues: { ...(preset.userValues ?? {}), ...overrides } }
 }
 
-// Lift schema auth values into the adapter credential because
-// `buildPreparedRequest` skips auth-target fields. Google service-account JSON
-// is exchanged for an access token during credential resolution.
+// buildPreparedRequest skips auth-target fields, so lift them into the credential here.
 export function buildModelPresetCredential(preset: ModelPreset): AdapterCredential | undefined {
     return resolveModelPresetCredential(preset, getDatabase().apiKeyPool)
 }

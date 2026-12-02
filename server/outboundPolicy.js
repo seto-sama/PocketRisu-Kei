@@ -84,9 +84,7 @@ function normalizedPathname(pathname) {
         decoded = next;
     }
 
-    // Proxies and upstream frameworks disagree about encoded separators;
-    // treating either slash form as a segment boundary keeps traversal
-    // checks conservative for the local-endpoint exception.
+    // Proxies disagree on encoded separators, so either slash form is a segment boundary.
     const segments = [];
     for (const segment of decoded.replace(/\\/g, '/').split('/')) {
         if (segment === '' || segment === '.') continue;
@@ -212,6 +210,7 @@ function createOutboundPolicy({ getAllowedLocalUrls = () => [], lookup = dns.loo
                 active: 0,
                 dispatcher: new Pool(parsed.origin, {
                     connect: { lookup: createPinnedLookup(hostname, records) },
+                    allowH2: false,
                     keepAliveTimeout: POOL_IDLE_TIMEOUT_MS,
                     keepAliveMaxTimeout: POOL_IDLE_TIMEOUT_MS,
                 }),

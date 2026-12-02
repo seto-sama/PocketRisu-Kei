@@ -288,10 +288,8 @@ describe('publish API', () => {
 
 describe('tick-time tokenization', () => {
     it('recounts accumulated text with the injected tokenizer on tick', async () => {
-        // A fake tokenizer: 1 token per 2 chars (distinct from the char/4
-        // fallback) so we can prove the injected counter is used.
-        // Realistic startedAt: the real tick's Date.now() must not exceed the
-        // abandon cap, which a now:0 startedAt would trigger immediately.
+        // 1 token per 2 chars, distinct from the char/4 fallback, proves the injected counter is used.
+        // A real startedAt keeps the tick's Date.now() under the abandon cap.
         const t0 = Date.now()
         setStatusTokenCounter(async (text) => Math.ceil(text.length / 2))
         startStatus('g1', { kind: 'main', label: 'x', now: t0 })
@@ -395,6 +393,6 @@ describe('render timer', () => {
         markPhase('g1', 'responding', start)
         // No further chunks, no endStatus, no abort — simulate a hung request.
         vi.advanceTimersByTime(STATUS_ABANDON_MS + 1000)
-        expect(get(requestStatuses).has('g1')).toBe(false) // entry dropped
+        expect(get(requestStatuses).has('g1')).toBe(false)
     })
 })

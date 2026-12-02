@@ -1,5 +1,6 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
+import { fetch } from 'undici'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOutboundPolicy as createPolicy } from './outboundPolicy.js'
 import { executeUpstreamRequest } from './upstreamRequest.js'
@@ -155,7 +156,7 @@ describe('server outbound destination policy', () => {
         for (let port = 8001; port < 8065; port++) {
             leases.push(await policy.prepare(`https://1.1.1.1:${port}/api`))
         }
-        const response = await fetch(first.url, { dispatcher: first.dispatcher } as RequestInit & { dispatcher: unknown })
+        const response = await fetch(first.url, { dispatcher: first.dispatcher })
         expect(await response.text()).toBe('still usable')
         first.release()
         for (const lease of leases) lease.release()

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 
@@ -80,7 +81,7 @@ it('receives compression progress before downloading, across split UTF-8 lines',
     let finished = false
     const downloading = storage.downloadBackupExport({ mode: 'settings', moduleAssets: false }, progress)
         .then(() => { finished = true })
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    await expect.poll(() => fetchMock).toHaveBeenCalledOnce()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/export/prepare?mode=settings&moduleAssets=0')
     expect(fetchMock.mock.calls[0][1].method).toBe('POST')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
@@ -197,7 +198,7 @@ describe('storage request integration', () => {
             .mockResolvedValueOnce(new Response(bytes, { headers: { 'x-chat-etag': 'old-etag' } }))
             .mockResolvedValueOnce(new Response(bytes, { headers: { 'x-chat-etag': 'new-etag' } }))
         const old = storage.fetchChatState('c', 0, 'chat')
-        await vi.waitFor(() => expect(release).toBeDefined())
+        await expect.poll(() => release).toBeDefined()
         expect(await storage.fetchChatState('c', 0, 'chat')).toMatchObject({
             chat: { note: 'new' }, baseline: { note: 'new' }, etag: 'new-etag',
         })

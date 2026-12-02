@@ -19,15 +19,8 @@ export function normalizeApiKeyProvider(provider: string | undefined): string | 
     return API_KEY_PROVIDER_ALIASES[withoutWireSuffix] ?? withoutWireSuffix
 }
 
-/**
- * Provider choices for the "new API key" form.
- *
- * Visibility is evaluated against the models.dev provider group before base
- * ids are normalized. This matters for collapsed credential scopes such as the
- * two Cloudflare providers: `cloudflare` remains available while either group
- * is visible. Voyage and NovelAI are not model-profile providers, so they are
- * always offered for their separate application features.
- */
+// Keep shared keys visible while any provider that uses them remains visible.
+// Voyage and NovelAI are used outside model profiles.
 export function listApiKeyProviderOptions(
     baseProviders: Record<string, BaseProviderDefinition>,
     hiddenProviderIds: ReadonlySet<string> = new Set(),
@@ -52,17 +45,7 @@ export function listApiKeyProviderOptions(
     )
 }
 
-/**
- * Saved API key pool (db.apiKeyPool). A ModelPreset references an entry via
- * `apiKeyRef`; `buildModelPresetCredential` resolves apiKeyRef before any
- * inline/userValue key. Entries are tagged with `provider` (= the preset's
- * `profileSnapshot.providerBaseId`, normalized for providers that share
- * credentials) so the in-form picker can filter to the matching provider.
- *
- * Mutations reassign db.apiKeyPool to a fresh object — Svelte 5 no-ops a
- * same-reference assignment, so a new reference is required to trigger UI
- * reactivity for the pool manager and pickers.
- */
+// Assign a fresh pool reference so Svelte 5 updates manager and picker views.
 
 export function listApiKeys(provider?: string): ApiKeyPoolEntry[] {
     const pool = getDatabase().apiKeyPool ?? {}
@@ -74,7 +57,6 @@ export function listApiKeys(provider?: string): ApiKeyPoolEntry[] {
     return sortApiKeys(filtered)
 }
 
-/** First selectable saved key for a newly-created preset. */
 export function getDefaultApiKeyRef(provider?: string): string | undefined {
     return listApiKeys(provider)[0]?.id
 }

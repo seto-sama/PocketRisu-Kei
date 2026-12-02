@@ -1,8 +1,5 @@
-/**
- * A binary message is uint32 BE JSON-byte-length, UTF-8 JSON object, then
- * unmodified payload bytes. HTTP bodies and WS binary messages use the same
- * envelope; WS control-only messages remain ordinary JSON text messages.
- */
+// Wire contract: uint32 BE JSON byte length, UTF-8 object, then untouched payload.
+// HTTP and WS binary share it; control-only WS messages remain text.
 export const BINARY_MESSAGE_CONTENT_TYPE = 'application/octet-stream'
 export const BINARY_MESSAGE_PREFIX_BYTES = 4
 // Matches the existing JSON API metadata limit (prompt/reroll snapshots).

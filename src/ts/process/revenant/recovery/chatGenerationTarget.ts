@@ -29,7 +29,7 @@ function metadataFromMessage(message: Message): MessageSwipeMetadata {
     }
 }
 
-/** Legacy message-level diagnostics belong to the last swipe, regardless of the selected swipe. */
+/** Legacy message-level diagnostics belong to the last swipe. */
 export function buildRerollSwipeMetadata(
     message: Message,
     next: MessageSwipeMetadata,
@@ -58,7 +58,7 @@ export function getActiveSwipeMetadata(message: Message): MessageSwipeMetadata |
     return message.swipeMetadata[index]
 }
 
-/** Reroll placeholders keep the in-progress branch in the selected swipe, so update both views atomically. */
+/** Keep reroll content in both the selected swipe and message view. */
 export function setGenerationMessageContent(message: Message, content: string): void {
     delete message.isRecovering
     delete message.recoveryDisplayData
@@ -74,10 +74,7 @@ export function beginGenerationMessageProjection(
     return target
 }
 
-/**
- * Remote refreshes can replace the message array or omit the placeholder, so
- * resolve by id and rebuild it to preserve streamed output.
- */
+/** Rebuild a missing placeholder after refresh to preserve streamed output. */
 export function ensureGenerationMessageTarget(
     chat: Chat,
     options: GenerationMessageTargetOptions,

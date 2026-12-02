@@ -75,9 +75,7 @@ export function defaultRetryable(kind: AdapterErrorKind): boolean {
     }
 }
 
-// Distinct from `retryable`: this is the policy for switching to a fallback
-// ModelPreset (plan §9-8). 429/rate-limit can be retried in place but is
-// not a fallback trigger by policy.
+// Rate limits retry in place but never trigger fallback.
 export function defaultFallbackEligible(kind: AdapterErrorKind): boolean {
     switch (kind) {
         case 'network':
@@ -96,9 +94,7 @@ function isRetryableRateLimitError(
     retryAfterMs: number | undefined,
 ): boolean {
     const resolvedMessage = message ?? ''
-    // Some OpenAI-compatible providers return only an HTTP 429. With no
-    // contradictory provider detail, treat the HTTP status itself as a
-    // transient request-rate signal.
+    // A bare 429 is transient unless provider details contradict it.
     const normalizedProviderCode = providerCode?.trim()
     if (message === undefined && (!normalizedProviderCode || normalizedProviderCode === '429')) return true
     if (retryAfterMs !== undefined) return true
@@ -121,17 +117,6 @@ export function normalizeFetchError(err: unknown): ModelPresetAdapterError {
     return new ModelPresetAdapterError('unknown', String(err))
 }
 
-/**
- * Best-effort error message extractor for vendor JSON error bodies. Handles
- * the common shapes:
- *  - `{ error: { message } }` — OpenAI-compatible, Anthropic Messages, Google AI Studio
- *  - `{ message }`            — bare-message responses
- *  - `{ error_description }`  — Google OAuth token endpoint (RFC 6749 §5.2)
- *  - `{ error }` (string)     — Google OAuth error code (e.g. "invalid_grant")
- *
- * Returns the first match in priority order, or a truncated raw body if the
- * payload is not JSON, or `null` if JSON parsed but no known field matched.
- */
 export function extractErrorMessage(bodyText: string): string | null {
     return extractErrorDetails(bodyText).message
 }
@@ -166,9 +151,6 @@ export function extractErrorDetails(bodyText: string): ExtractedErrorDetails {
         }
         if (typeof parsed?.message === 'string') return { message: parsed.message, ...code }
         if (typeof parsed?.error_description === 'string') {
-            // Google OAuth: include the error code alongside the description
-            // when both are present, so the caller sees both `invalid_grant`
-            // and the human-readable reason.
             if (typeof parsed.error === 'string') {
                 return {
                     message: `${parsed.error}: ${parsed.error_description}`,
@@ -233,7 +215,6 @@ export function normalizeHttpStatus(
     return new ModelPresetAdapterError('unknown', message ?? `HTTP ${status}`, { status, ...errorOptions })
 }
 
-/** Parses either Retry-After delta-seconds or an HTTP date into milliseconds. */
 export function parseRetryAfterMs(value: string | null, now: number = Date.now()): number | undefined {
     const trimmed = value?.trim()
     if (!trimmed) return undefined
@@ -256,7 +237,6 @@ export function isTransientOverloadMessage(message: string): boolean {
     return TRANSIENT_OVERLOAD_PATTERN.test(message)
 }
 
-/** Normalize provider errors delivered inside an otherwise successful stream. */
 export function normalizeProviderStreamError(
     payload: unknown,
     fallbackMessage: string,

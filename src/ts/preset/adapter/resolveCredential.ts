@@ -16,13 +16,7 @@ export interface ResolveCredentialInput {
     tokenCache?: ServiceAccountTokenCache
 }
 
-/**
- * Resolves a raw adapter credential into one that is ready for the synchronous
- * `applyAuth` step. For most auth kinds this is a no-op pass-through. For
- * `google-service-account`, an injected server cache supplies the bearer token.
- * Browser preparation leaves an inert placeholder; prepareAdapterRequest keeps
- * the credential in separate metadata for server dispatch.
- */
+// Browser prep defers service-account exchange so the JSON stays available for server dispatch.
 export async function resolveAdapterCredential(
     input: ResolveCredentialInput,
 ): Promise<AdapterCredential | undefined> {
@@ -65,13 +59,7 @@ export interface PrepareAdapterRequestInput extends AdapterRequestContext {
     tokenCache?: ServiceAccountTokenCache
 }
 
-/**
- * Async entrypoint for adapters: resolve or defer authentication, then build
- * the prepared request. This
- * is the only callsite shape that's safe for `google-service-account` profiles
- * — calling `buildPreparedRequest` directly with a raw SA JSON credential
- * would send the SA JSON itself as a bearer token.
- */
+// Resolve service-account credentials here; direct builds would send raw JSON as bearer auth.
 export async function prepareAdapterRequest(
     input: PrepareAdapterRequestInput,
 ): Promise<AdapterPreparedRequest> {

@@ -6,7 +6,6 @@
 
     interface Props {
         items: SettingItem[];
-        /** Optional object used as the root for bindKey/bindPath. */
         target?: object;
         layout?: 'stacked' | 'row' | 'block';
         hideFirstDivider?: boolean;
@@ -37,15 +36,11 @@
 {/snippet}
 
 {#if layout === 'row'}
-    <!-- Row wrappers carry their own top border; custom items (warnings,
-         editors) don't, so they attach to the option above with no divider.
-         Drop the very first row's leading border. -->
+    <!-- Custom items lack borders, so row dividers come from the following setting. -->
     <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
         {@render itemList()}
     </div>
 {:else if layout === 'block'}
-    <!-- Block fields share the row layout's divider rhythm (border-t per field,
-         first divider dropped) — see AccessibilitySettings for the reference. -->
     <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
         {@render itemList()}
     </div>

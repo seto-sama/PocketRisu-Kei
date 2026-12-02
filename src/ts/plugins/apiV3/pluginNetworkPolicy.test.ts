@@ -54,12 +54,10 @@ describe('authorizePluginRequest', () => {
             .toEqual({ url: 'https://kei.example/assets/provider.png', useServer: false })
     })
 
-    it('routes external discovery and update requests through server policy without requiring an active provider', () => {
-        for (const url of ['https://update.rsyumi.workers.dev/provider-manager/version.json', 'https://update.rsyumi.workers.dev/provider-manager/providers.json', 'https://api.example/v1/models']) {
-            expect(authorizePluginRequest(url, { ...policy, method: 'GET' }))
-                .toEqual({ url, useServer: true })
-        }
-    })
+    it.each(['https://updates.example/manager/providers.json', 'https://api.example/v1/models'])(
+        'routes %s through server policy without an active provider',
+        url => expect(authorizePluginRequest(url, { ...policy, method: 'GET' })).toEqual({ url, useServer: true }),
+    )
 
     it('rejects non-HTTP URLs and embedded credentials', () => {
         expect(() => authorizePluginRequest('javascript:alert(1)', { ...policy, providerActive: true, method: 'GET' })).toThrow()

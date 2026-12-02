@@ -8,6 +8,7 @@ import {
 import { getComfyBridgeId } from './comfyBridgeId'
 import { createEntityId } from '../../../id'
 import { createComfyUrl } from '../../../network/comfyUrl'
+import { sleep } from '../../../sleep'
 
 const HANDLE_KEY = 'risu-comfy-bridge-handles'
 const MAX_STORED_HANDLES = 32
@@ -176,7 +177,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
             if (!response.ok) throw new Error(`ComfyUI history failed: ${response.status}`)
             const history = await response.json() as Record<string, unknown>
             item = history[handle.promptId]
-            if (!item) await new Promise(resolve => setTimeout(resolve, 1000))
+            if (!item) await sleep(1000)
         }
         const failure = [...(item?.status?.messages || [])].reverse().find((entry: unknown) =>
             Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]))

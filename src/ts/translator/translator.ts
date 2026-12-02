@@ -127,8 +127,7 @@ async function flushPendingLLMCacheReads() {
         }
     }
     catch (batchError) {
-        // Keep compatibility with storage implementations that do not provide
-        // bulk reads. A failed batch falls back to the established per-key path.
+        // Some storages lack bulk reads; a failed batch falls back to the per-key path.
         await Promise.all(requests.map(async request => {
             try {
                 const storageKey = await makeHashedStorageKey(llmTranslateCachePrefix, request.text)
@@ -187,9 +186,8 @@ async function storeLLMTranslation(
     value: string,
     notify = true,
 ): Promise<boolean> {
-    // Preserve an older successful retranslation when a provider completes
-    // without usable content. A blank source has nothing to translate, and an
-    // entry under it would attach to every empty message.
+    // Keep an older successful retranslation when the provider returns nothing usable;
+    // a blank-source entry would attach to every empty message.
     if (!key.trim() || !isUsableTranslationResult(value)) return false
     await setPersistentLLMCache(key, value)
     llmTranslateCache.set(key, value)
@@ -589,9 +587,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
             return cacheMatch
         }
     }
-    // A cache miss may belong to a detached revenant job discovered just after
-    // the throttled background poll. Force one authoritative recovery pass
-    // before creating another model request.
+    // A miss may belong to a detached revenant job the throttled poll hasn't seen; recover once first.
     if(shouldCache){
         await recoverRevenantTranslationJobs(revenantTranslationCache, {
             force: true,
@@ -659,9 +655,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
         modelPresetOverrideId: arg.modelPresetId,
         onRequestStatusActivate: arg.onRequestStatusActivate,
         revenantOperationContext: shouldCache ? revenantRequest.operationContext : undefined,
-        // Cached translations retain the final success until the cache write.
-        // Ephemeral translations omit the operation context and use the shared
-        // request pipeline's automatic acknowledgement instead.
+        // Cached translations keep the final success until the cache write; ephemeral ones are acked automatically.
         revenantAuxiliaryResultPolicy: shouldCache ? 'retain-success' : undefined,
         onRevenantJobCreated: shouldCache ? jobId => {
             revenantJob.id = jobId

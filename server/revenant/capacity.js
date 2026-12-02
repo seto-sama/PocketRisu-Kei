@@ -2,11 +2,7 @@ import { apiErrorMessage, codes } from '../utils/apiErrors.js';
 
 const BASE_REVENANT_CAPACITY = 32;
 
-/**
- * Global Revenant admission and execution capacity.
- * Workflows reserve durable orchestration state; provider jobs consume the
- * more granular outbound execution pool and wait in the durable queue.
- */
+// Workflows reserve orchestration state; provider jobs draw from the finer outbound pool and wait in the durable queue.
 const REVENANT_CAPACITY = Object.freeze({
     maxActiveWorkflows: BASE_REVENANT_CAPACITY,
     maxActiveProviderJobs: BASE_REVENANT_CAPACITY * 2,

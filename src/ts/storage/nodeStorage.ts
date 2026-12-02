@@ -27,7 +27,6 @@ const BOOKMARKS_API_PATH = '/api/bookmarks'
 const BOOKMARK_TAGS_API_PATH = '/api/bookmark-tags'
 const CLIPBOARD_API_PATH = '/api/clipboard'
 
-/** One-time first-run token from the `#setup=…` link the server prints in its log. */
 function readSetupToken(): string {
     return new URLSearchParams(location.hash.slice(1)).get('setup') ?? ''
 }
@@ -228,8 +227,7 @@ export class NodeStorage{
     _lastDbEtag: string | null = null
     _lastDbRevision: number | null = null
     private chatEtags = new Map<string, string>()
-    // Login belongs to the page, not the instance: inlay stores keep their own NodeStorage,
-    // and under privacy guard an instance without a JWT would ask for the password again.
+    // Share auth across inlay stores to avoid repeated privacy-guard password prompts.
     private static authChecked = false
     private static cachedJwt: { token: string; expiresAt: number } | null = null
     private static sessionInitialized = false

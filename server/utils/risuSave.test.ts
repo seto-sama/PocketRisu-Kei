@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deflateRawSync, deflateSync, gzipSync } from 'node:zlib'
-import { encodeRisuSaveBlocks } from '../../test/compat/helpers/encode'
+import { encodeRisuSaveBlocks } from '../testSupport/compat/encode'
 import { decodeRisuSave, encodeRisuSave, encodeRisuSaveLegacy } from './risuSave.js'
 const magicHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7)
 const magicCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8)

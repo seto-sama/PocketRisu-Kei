@@ -20,12 +20,7 @@ function computeChatEtag(chat) {
     return crypto.createHash('sha256').update(encoded).digest('hex');
 }
 
-/**
- * Overlay the authoritative list metadata on a chat body. Metadata is
- * authoritative including key absence: keeping an old value from the
- * independently stored body when the metadata omits a field resurrects
- * metadata that another client explicitly removed.
- */
+// Metadata omission is authoritative; retaining body values would resurrect deleted fields.
 function mergeChatMetadata(metadata, content) {
     const merged = { ...content, id: metadata.id || content.id || '', name: metadata.name };
     for (const field of optionalChatMetadataFields) {
@@ -48,16 +43,6 @@ class CanonicalChatCommitError extends Error {
     }
 }
 
-/**
- * Own every canonical full-chat write after the relational store has been
- * initialized. Generation input, materialized output, and browser edits all
- * pass through the same queue, persistence CAS, and publish boundary.
- *
- * loadChat(characterId, chatId) returns a caller-owned { chat, etag } (or
- * undefined). persist callbacks receive the candidate and the ETag it was
- * derived from; the durable store rejects the write with an
- * AppDataConflictError when its row no longer carries that ETag.
- */
 function createCanonicalChatService(options) {
     const {
         queueStorageOperation,
@@ -111,14 +96,9 @@ function createCanonicalChatService(options) {
             }
             throw error;
         }
-        // The durable relational store may reconcile independently-owned
-        // list metadata (name/folder/modules) against the submitted body.
-        // Respond and broadcast its exact canonical value and ETag so SQL and
-        // all connected clients agree.
+        // Publish the durable chat and ETag so SQL and clients agree.
         const result = { ...persisted, success: true };
-        // Finalization lives in a separate durable store (the generation
-        // journal). Once the canonical chat is persisted, never roll it back
-        // merely because bookkeeping that can be retried failed afterward.
+        // Journal failures are retryable; don't roll back the canonical chat.
         await finalize?.(result);
         publishChatCommitted({
             characterId,

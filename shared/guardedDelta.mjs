@@ -1,6 +1,5 @@
 const IDENTITY_KEYS = ['chaId', 'chatId', 'id']
-// characterOrder lists a character as its bare id string and a folder as an object; an entry
-// there, or in a folder's own id list, is identified by the string itself or the folder's id.
+// characterOrder entries use bare character IDs or folder objects' IDs.
 const ENTRY_IDENTITY = '$entry'
 const SELECTOR_KEYS = [...IDENTITY_KEYS, ENTRY_IDENTITY]
 const UNSAFE_PATH_KEYS = new Set(['__proto__', 'prototype', 'constructor'])

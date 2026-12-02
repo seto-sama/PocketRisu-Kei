@@ -14,12 +14,7 @@ type QueuedTask<TRequest, TResult> = {
     waiters: Waiter<TResult>[]
 }
 
-/**
- * Run at most one task at a time and retain only the newest pending request.
- * Callers whose pending request was superseded resolve with that newest result,
- * so reactive consumers can await their own promise without rendering stale
- * intermediate snapshots.
- */
+// Superseded callers receive the newest result so reactive consumers never render stale snapshots.
 export function createLatestTaskQueue<TRequest, TResult>(
     run: (request: TRequest) => Promise<TResult>,
 ): LatestTaskQueue<TRequest, TResult> {

@@ -23,7 +23,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
     const parseAuthBody = express.json({ limit: '16kb' });
     function saveSessions() {
         try { writeFileSync(SESSION_FILE, JSON.stringify([...sessions])) }
-        catch { /* non-critical */ }
+        catch { /* Session persistence is best-effort. */ }
     }
 
     const LOGIN_FAILURE_LIMIT = 10;
@@ -91,8 +91,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
             res.send({status: 'unset'})
         }
         else if(!await checkAuth(req, res, true)){
-            // JWT missing/invalid – fall back to session cookie (survives page refresh).
-            // Privacy guard asks for the password on every page session instead.
+            // Privacy guard disables session-cookie fallback.
             const sessionToken = parseSessionCookie(req)
             if (!privacyGuard.isEnabled() && sessionToken && (sessions.get(sessionToken) ?? 0) > Date.now()) {
                 res.send({status: 'success', token: createServerJwt()})
@@ -176,7 +175,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         const maxAge = 7 * 24 * 60 * 60 // seconds
         const expiresAt = now + maxAge * 1000
         sessions.set(token, expiresAt)
-        // Prune stale sessions (bounded by single-user usage, safe to do inline)
+        // Session count is small enough for inline pruning.
         for (const [t, sessionExpiresAt] of sessions) {
             if (sessionExpiresAt <= now) sessions.delete(t)
         }

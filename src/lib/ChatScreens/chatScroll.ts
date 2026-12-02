@@ -1,7 +1,4 @@
-// Chat scrolling uses an ordinary top-to-bottom coordinate system. Content
-// appended below the reader does not move the viewport. At the bottom, a
-// dedicated DOM scroll anchor follows streaming layout in the same paint;
-// JavaScript handles explicit navigation and layout transitions only.
+// Native anchoring follows streaming layout in the same paint; JS handles navigation and transitions.
 
 import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
 
@@ -93,7 +90,6 @@ export interface ChatResponseSnapshot {
     isResponding: boolean
 }
 
-/** Detect the instant a new assistant response finishes generating. */
 export function didNewResponseComplete(
     previous: ChatResponseSnapshot | null,
     current: ChatResponseSnapshot,
@@ -186,11 +182,7 @@ export function createChatScrollController(
             return false
         }
 
-        // Firefox rasterizes the scrolled layer at its content-space physical
-        // pixel phase. Keeping only the viewport rect stable is insufficient:
-        // text and one-pixel lines still repaint on alternating device rows if
-        // this phase changes. Align the content bottom itself to one physical
-        // pixel, then let the scrollport clamp to the corresponding bottom.
+        // Firefox rasterizes at the content's physical pixel phase; align it to avoid alternating device rows.
         const containerRect = container.getBoundingClientRect()
         const contentBottom = bottomAnchor.getBoundingClientRect().bottom
             - containerRect.top
@@ -206,9 +198,7 @@ export function createChatScrollController(
     }
 
     const scrollToActualBottom = () => {
-        // scrollHeight/clientHeight are integer-valued, while Firefox's actual
-        // clamped maximum can be fractional under browser zoom. Request past
-        // the end and let the scrollport clamp to its real maximum.
+        // Firefox's zoomed maximum can be fractional despite integer scrollHeight/clientHeight; overshoot to clamp.
         container.scrollTop = container.scrollHeight
     }
 
@@ -292,8 +282,7 @@ export function createChatScrollController(
     const handleScroll = () => {
         if (layoutAnchors.size > 0 || navigationAnchor) return
         const atBottom = isAtBottom()
-        // Firefox can deliver the wheel event before APZ publishes the first
-        // changed scrollTop. Do not relatch during that gap.
+        // Firefox can deliver wheel before APZ updates scrollTop; do not relatch during that gap.
         if (leavingBottom && atBottom) {
             setMode('history-read')
             return
@@ -311,9 +300,7 @@ export function createChatScrollController(
             leavingBottom = false
             return
         }
-        // A forward-flow room can emit scroll while its initial/streamed
-        // content is still publishing layout. Without explicit user intent,
-        // that temporary bottom gap must not release the bottom latch.
+        // Initial/streamed layout can emit scroll with a temporary bottom gap without user intent.
         if (mode === 'bottom-follow') scheduleLayout()
     }
 
@@ -350,9 +337,7 @@ export function createChatScrollController(
             || currentY - touchStartY <= TOUCH_INTENT_THRESHOLD
         ) return
 
-        // Leaving the bottom means dragging the content downward. Safari can
-        // defer the corresponding scroll event until after touchend, so record
-        // the intent while the gesture still owns the viewport.
+        // Safari may defer scroll until after touchend, so record downward-drag intent during the gesture.
         leavingBottom = true
         setMode('history-read')
     }
@@ -468,8 +453,7 @@ export function createChatScrollController(
             released = true
             alignLayoutAnchor(anchor)
             layoutAnchors.delete(token)
-            // Native anchoring already follows the actual bottom. Retaining a
-            // second JS anchor there would add scroll writes on every resize.
+            // A second JS anchor at the native-anchored bottom would add scroll writes on every resize.
             if (followLayout && anchor.element) navigationAnchor = anchor
             scheduleLayout()
         }
@@ -493,8 +477,7 @@ export function createChatScrollController(
             : () => {}
     }
 
-    // Chat children opt out of native scroll anchoring, so a message the reader
-    // has already scrolled past would push the reading position when it resizes.
+    // Chat children disable native anchoring, so resizing a message above the reader shifts their position.
     const preserveReaderBelow = (element: HTMLElement) => {
         if (destroyed || !container.contains(element)) return () => {}
         if (element.getBoundingClientRect().top >= container.getBoundingClientRect().top) {
@@ -503,12 +486,8 @@ export function createChatScrollController(
         return preserveElementPosition(element, { edge: 'bottom' })
     }
 
-    // Chat children opt out of native scroll anchoring, so when replacing an
-    // on-screen message's HTML shrinks the scroller for one layout, the clamped
-    // scrollTop never comes back. Off-screen messages are skipped so a full
-    // display reload cannot pin the reader to a message they are not reading,
-    // and bottom-follow is skipped because holding there latches history-read
-    // while a loading room is momentarily short of its growing bottom.
+    // Without native anchoring, a body swap's temporary shrink clamps scrollTop permanently.
+    // Hold only visible history messages to avoid pinning off-screen content or releasing bottom-follow.
     const preserveVisibleElement = (element: HTMLElement) => {
         if (destroyed || mode === 'bottom-follow' || !container.contains(element)) return () => {}
         const rect = element.getBoundingClientRect()
@@ -518,9 +497,7 @@ export function createChatScrollController(
     }
 
     const handleObservedLayout = (entries: ResizeObserverEntry[] = []) => {
-        // Mobile browser chrome can resize the visual viewport on every frame
-        // of a touch gesture. Never let bottom-follow corrections compete with
-        // the browser while the user is directly manipulating the scroller.
+        // Mobile browser chrome resizes during touch gestures; bottom corrections must not compete.
         if (destroyed || pointerActive || touchActive) return
         let horizontalLayoutChanged = false
         for (const entry of entries) {
@@ -532,15 +509,12 @@ export function createChatScrollController(
             }
         }
         if (horizontalLayoutChanged) {
-            // Sidebar width animation can resize every message in one delivery.
-            // Defer any phase-height/scroll writes until ResizeObserver finishes.
+            // Sidebar animation resizes every message; defer writes until ResizeObserver finishes.
             scheduleLayout()
             return
         }
         if (followsNativeBottomAnchor()) {
-            // Native anchoring owns healthy streamed frames. JS only recovers
-            // a fractional phase mismatch and otherwise performs no scroll
-            // write, so the two mechanisms cannot fight over the same frame.
+            // Limit JS writes to phase corrections so they do not fight native anchoring.
             if (alignBottomPhase()) scrollToActualBottom()
             return
         }

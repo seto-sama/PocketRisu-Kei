@@ -11,7 +11,6 @@
         placeholder?: string;
         disabled?: boolean;
         className?: string;
-        // Lets a separate rename action start editing.
         controller?: InlineEditableNameController;
         display?: Snippet;
         onActivate?: () => void;

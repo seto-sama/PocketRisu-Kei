@@ -155,8 +155,7 @@ function installDatabaseRoutes(app, {
 
     app.post('/api/db/flush', sessionAuthMiddleware, async (req, res) => {
         if (!requireSyncClientId(req, res)) return;
-        // Every database write runs on the storage queue, so draining it is
-        // the whole flush.
+        // Draining the storage queue flushes every database write.
         await queueStorageOperation(async () => {
             res.send({ success: true, etag: appDataStore.getState().projectionEtag });
         });

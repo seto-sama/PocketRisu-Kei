@@ -166,10 +166,7 @@ function isLegacyEffect(effect: triggerEffect): effect is triggerEffectV1 {
     return legacyEffectTypes.has(effect.type as triggerEffectV1['type'])
 }
 
-/**
- * Builds a current Trigger V2 view of persisted V1 triggers for one execution
- * without mutating or persisting the source array.
- */
+// V1 migration is execution-only; persisted triggers remain unchanged.
 export function migrateTriggerV1ToV2(triggers: triggerscript[]): triggerscript[] {
     let migrated = triggers.length === 0
     const firstEffectType = triggers[0]?.effect[0]?.type

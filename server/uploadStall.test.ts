@@ -7,7 +7,7 @@ const STALL_MS = 300
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 function busyWait(ms: number) {
     const until = Date.now() + ms
-    while (Date.now() < until) { /* blocks the event loop */ }
+    while (Date.now() < until) {}
 }
 
 let server: http.Server | null = null

@@ -613,8 +613,6 @@ export const languageGerman = {
     "goCharacterOnImport": "Nach Realm-Import zum Charakter gehen",
     "format": "Format",
     "v2Warning": "Warnung: V2-Karte wird nicht mehr unterstützt. Sie enthält möglicherweise nicht alle Daten.",
-    "applyModule": "Modul anwenden",
-    "successApplyModule": "Modul erfolgreich angewendet",
     "font": "Schriftart",
     "customFont": "Name der benutzerdefinierten Schriftart",
     "lineHeight": "Zeilenhöhe",

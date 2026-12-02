@@ -30,9 +30,7 @@
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
-        // Hold layout when translation progress appears or clears. Returns a release callback.
         onTranslationLayoutChange?: () => (() => void) | null
-        // Hold layout before replacing a settled body. Returns a release callback.
         onBodyReplace?: () => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
@@ -214,8 +212,7 @@
             requestContext.postRenderStateUpdates ??= []
             requestContext.postRenderStateUpdates.push(update)
         }
-        // Cache-key discovery for ordinary auto-translation is render-local;
-        // do not mutate the shared revenant snapshot passed down by Chat.
+        // Render-local cache-key discovery must not mutate Chat's shared revenant snapshot.
         const recoverySnapshot = {
             ...(requestContext?.recoverySnapshot ?? revenantTranslationRecoverySnapshot),
         }

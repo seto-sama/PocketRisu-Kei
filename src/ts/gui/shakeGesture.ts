@@ -11,7 +11,6 @@ function motionPermissionRequest(): MotionPermissionRequest | undefined {
     return typeof request === 'function' ? request : undefined
 }
 
-/** iOS withholds motion events until a user gesture grants access. */
 export function needsMotionPermission(): boolean {
     return !!motionPermissionRequest()
 }
@@ -26,10 +25,7 @@ export async function requestMotionPermission(): Promise<boolean> {
     }
 }
 
-/**
- * Several sharp jolts within a second count as a shake, so walking or setting the phone
- * down does not; the cooldown keeps one shake from firing twice.
- */
+// Multiple jolts exclude walking and setting the phone down; cooldown prevents duplicate shakes.
 export function installShakeGesture(onShake: () => void): () => void {
     let previous: { x: number, y: number, z: number } | null = null
     let jolts: number[] = []

@@ -16,7 +16,6 @@ export interface ChatMessageNavigationTarget {
     exact?: boolean
 }
 
-/** Shared room activation + deferred message-scroll path. */
 export function navigateToChatMessage(target: ChatMessageNavigationTarget): boolean {
     const character = DBState.db.characters.find(character => character.chaId === target.characterId)
     const chat = character?.chats?.[target.chatIndex]
@@ -36,8 +35,7 @@ export function navigateToChatMessage(target: ChatMessageNavigationTarget): bool
     }
 
     if (DBState.db.characters[selIdState.selId]?.chaId !== character.chaId) {
-        // Select the destination room before character activation so changeChar
-        // hydrates only that room instead of briefly loading the previous room.
+        // Set selection first so changeChar hydrates only the destination room.
         setChatPage(character, target.chatIndex)
         changeChar(character.chaId)
     }

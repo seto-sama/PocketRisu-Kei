@@ -19,10 +19,7 @@ export type OverlayLayerLease = {
     release: () => void
 }
 
-/**
- * Allocates a layer above every currently open portal overlay and its parent.
- * Releasing leases lets the stack collapse instead of growing indefinitely.
- */
+// Releasing leases keeps layer values from growing indefinitely.
 export function acquireOverlayLayer(options: {
     minimum?: number
     parent?: number
@@ -44,7 +41,6 @@ export function acquireOverlayLayer(options: {
     }
 }
 
-/** Svelte action for legacy overlay roots that do not use a portal component. */
 export const overlayLayer: Attachment<HTMLElement> = (node) => {
     const lease = acquireOverlayLayer()
     node.style.setProperty('--risu-overlay-z', lease.zIndex.toString())

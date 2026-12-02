@@ -6,6 +6,7 @@ import type { RevenantWorkflow } from '../types'
 import { createRevenantGenerationAuth } from '../transport/client'
 import { beginImageGenerationWorkflow, getRevenantWorkflow } from './workflow'
 import { serviceComfyBridgeJob, type ComfyBridgeJobStatus } from './comfyBridge'
+import { sleep } from '../../../sleep'
 
 interface ServerImageJobStatus extends ComfyBridgeJobStatus {
     progress?: { value: number, max: number, node?: string }
@@ -62,12 +63,12 @@ export function observeRevenantServerImageActions(workflow: RevenantWorkflow): v
                             })
                             break
                         }
-                        await new Promise(resolve => setTimeout(resolve, 500))
+                        await sleep(500)
                         continue
                     }
                     if (reportStatus && job.progress) setStatusProgress(statusId, job.progress)
                     if (job.status === 'queued' || job.status === 'waiting_client' || job.status === 'generating') {
-                        await new Promise(resolve => setTimeout(resolve, 500))
+                        await sleep(500)
                         continue
                     }
                     if (reportStatus) endStatus(statusId, job.status === 'completed' ? 'done' : 'failed', {
@@ -140,13 +141,13 @@ async function pollImageWorkflow(
                 // scheduler creates the durable image job. Check the workflow
                 // in that case; otherwise the job status is the cheaper poll.
                 if (!job) workflow = await getRevenantWorkflow(initial.workflowId)
-                if (workflow.status === 'active') await new Promise(resolve => setTimeout(resolve, 500))
+                if (workflow.status === 'active') await sleep(500)
                 continue
             }
             jobCompleted = true
         }
         workflow = await getRevenantWorkflow(initial.workflowId)
-        if (workflow.status === 'active') await new Promise(resolve => setTimeout(resolve, 500))
+        if (workflow.status === 'active') await sleep(500)
     }
     if (workflow.status === 'completed') {
         if (reportStatus) endStatus(statusId, 'done', { now: Date.now() })
@@ -188,10 +189,7 @@ export async function generateImageWorkflowSequence(
     } = {},
 ): Promise<void> {
     for (const [index, request] of requests.entries()) {
-        if (index > 0 && options.delayMs) {
-            const delay = options.delayMs()
-            await new Promise(resolve => setTimeout(resolve, delay))
-        }
+        if (index > 0 && options.delayMs) await sleep(options.delayMs())
         if (options.shouldStop?.()) break
         options.onStart?.(requests.length - index - 1)
         const workflow = await beginImageGenerationWorkflow(request)

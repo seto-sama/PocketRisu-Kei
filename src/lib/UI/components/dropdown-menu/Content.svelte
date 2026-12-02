@@ -1,6 +1,4 @@
 <script lang="ts">
-    // shadcn-svelte DropdownMenu Content — RisuAI tokens. Portals to body
-    // and receives its z-index from the shared overlay stack.
     import { DropdownMenu } from 'bits-ui';
     import { cn } from 'src/lib/utils';
     import OverlayLayerRoot from '../overlay/OverlayLayerRoot.svelte';

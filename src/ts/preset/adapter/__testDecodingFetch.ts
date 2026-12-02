@@ -2,11 +2,6 @@ import { decodedChatErrorEvent, encodeDecodedChatEvent, type DecodedChatEvent } 
 import { decodeAdapterResponseBody } from './responseDecoder'
 import type { LLMRequestInit } from '../../network/transportTypes'
 
-/**
- * Test transport that answers the way the server does: a request carrying a
- * responseDecoder receives the decoded events of the provider response, while
- * HTTP errors and requests without a decoder keep the provider body.
- */
 export function decodingFetch(fetchImpl: typeof fetch): typeof fetch {
     return async (input, init) => {
         const response = await fetchImpl(input, init)

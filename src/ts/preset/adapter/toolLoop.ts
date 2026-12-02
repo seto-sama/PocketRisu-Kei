@@ -5,48 +5,28 @@ import type {
     AdapterToolCall,
 } from './types'
 
-// Outcome of executing one tool call. `text` is what the model sees as the tool
-// result; `encoded` is the optional persisted `<tool_call>` marker that lets the
-// turn round-trip on the next request (set only when rememberToolUsage is on and
-// the call produced a response). The loop stays agnostic to how either is
-// produced — the caller injects executeTool.
+// Persisted markers let tool calls round-trip on the next request.
 export interface ToolStepResult {
     text: string
     encoded?: string
 }
 
 export interface ToolLoopDeps {
-    // Send the current conversation and return the model's structured response.
-    // Tools are bound by the caller's closure (fixed across the loop).
     send: (messages: AdapterChatMessage[]) => Promise<AdapterChatResponse>
-    // Execute a single tool call requested by the model.
     executeTool: (call: AdapterToolCall) => Promise<ToolStepResult>
-    // Max execution rounds before stopping with a marker. Separate from any
-    // network retry budget so a failed follow-up never re-runs executed tools.
+    // Keep tool-step limits separate from network retries to avoid rerunning executed tools.
     maxSteps: number
-    // Optional: render a turn's reasoning for DISPLAY, prepended to that turn's
-    // text segment. Injected (not hardcoded) so the loop stays free of Risu's
-    // <Thoughts> convention. Returns '' to show nothing.
+    // Inject formatting to keep Risu's <Thoughts> convention out of this loop.
     formatReasoning?: (reasoning?: AdapterReasoningPart[]) => string
-    // Optional: when the user cancels mid-loop, stop launching further tools.
-    // Checked before EACH tool call so a parallel batch doesn't keep firing
-    // write-side tools after an abort. (send() already honors abort via fetch.)
+    // Check each call so cancellation stops later write-side tools in a parallel batch.
     abortSignal?: AbortSignal
 }
 
-// Drives the tool-use loop: send → if the model requested tools, execute them and
-// append assistant{toolCalls} + tool{result} turns, then re-request, until the
-// model stops calling tools or the step cap is hit. The returned string
-// interleaves model text with persisted markers in turn order, matching the
-// recursive tool execution path.
 export async function runToolLoop(
     initial: AdapterChatMessage[],
     deps: ToolLoopDeps,
 ): Promise<string> {
     const convo = initial.slice()
-    // Segments (model text + persisted markers) joined with blank lines, matching
-    // the established newline-combining behavior rather than
-    // bare concatenation.
     const parts: string[] = []
     let executedAny = false
     for (let step = 0; ; step++) {
@@ -54,18 +34,11 @@ export async function runToolLoop(
         try {
             response = await deps.send(convo)
         } catch (err) {
-            // A failure AFTER tools already ran must not bubble to the outer
-            // retry loop (requestChatData) — that replays the prompt from scratch
-            // and re-executes already-run, possibly write-side, tools. Return
-            // what we have as a completed result so no re-run happens. A failure
-            // on the first send (nothing executed yet) is safe to surface for
-            // normal retry/fallback.
+            // Do not throw after side effects; outer retries would run those tools again.
             if (!executedAny) throw err
             parts.push('[ModelPreset: follow-up request failed after tool execution]')
             return joinParts(parts)
         }
-        // Prepend this turn's reasoning (for display) so <Thoughts> precede the
-        // visible reply consistently.
         const head = deps.formatReasoning?.(response.reasoning) ?? ''
         const segment = head + (response.text ?? '')
         if (segment.length > 0) parts.push(segment)
@@ -75,23 +48,17 @@ export async function runToolLoop(
             parts.push(`[ModelPreset: maximum tool steps (${deps.maxSteps}) reached]`)
             break
         }
-        // Wire ordering requires the assistant tool_calls turn to precede its
-        // tool results. Echo reasoning blocks too — thinking models reject a
-        // tool continuation that drops their prior thoughts/signature.
+        // Keep the assistant tool call before results; some models reject follow-ups
+        // that omit their previous reasoning or signature.
         convo.push({ role: 'assistant', content: response.text, toolCalls: calls, reasoning: response.reasoning, providerEcho: response.providerEcho })
         for (const call of calls) {
-            // Stop launching tools once the user cancels — otherwise the rest of a
-            // parallel batch keeps firing (possibly write-side) after the abort.
-            // If any tool already ran, return partial so the outer retry loop
-            // (guarded by toolExecuted) won't replay the prompt and re-run them.
+            // Return partial output so outer retries cannot replay tools already run.
             if (deps.abortSignal?.aborted) {
                 parts.push('[ModelPreset: aborted before completing tool calls]')
                 return joinParts(parts)
             }
-            // Mark BEFORE executing: executeTool causes side effects (the actual
-            // tool runs inside it). Any failure from here on — including the
-            // persistence write — must not bubble to the outer retry loop, or it
-            // would replay the prompt and re-run already-executed tools.
+            // Mark first: a later persistence failure must not make outer retries
+            // rerun a tool that already caused side effects.
             executedAny = true
             let result: ToolStepResult
             try {

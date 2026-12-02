@@ -6,8 +6,7 @@ const { workflowState } = vi.hoisted(() => ({
     workflowState: { workflow: undefined as undefined | { workflowId: string } },
 }))
 
-// shared.ts imports getDatabase at module load; stub it so this pure-helper test
-// stays off the big database import graph (mirrors modelPresetBinding.test.ts).
+// Stub database imports so this helper test avoids the database graph.
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => ({}),
 }))
@@ -75,10 +74,7 @@ describe('chat message payload filtering', () => {
     })
 })
 
-// collectStreamingText underpins per-preset decoupled streaming: the wire stays
-// SSE, but the stream is drained to a single string. Every chunk carries the
-// FULL accumulated text in its first key, so draining must return the LAST
-// chunk's first-key value (not a concatenation of deltas).
+// Chunks are cumulative, so draining returns the last first-key value.
 
 function streamOf(chunks: Array<{ [key: string]: string }>): ReadableStream<{ [key: string]: string }> {
     return new ReadableStream({
@@ -238,7 +234,6 @@ describe('buildGenerationRequest', () => {
                 { id: 'visible-room', message: [{ role: 'char', data: 'other answer' }] },
             ],
         }
-        // The UI has already moved away from the submitted room.
         setChatPage(currentChar, 1)
         const request = buildGenerationRequest({
             formated: [],

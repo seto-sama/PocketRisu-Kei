@@ -45,22 +45,14 @@ describe('revenant output transform', () => {
         expect(runRevenantOutputTransform('{{chatindex}}:{{previoususerchat}}', recipe()).text).toBe('1:Hi')
     })
 
-    it('keeps a matched status line when a nested CBS condition is true', () => {
+    it.each([['1', '[a | b]'], ['0', '']])('wraps a regex match in a nested CBS condition (mode %s)', (mode, expected) => {
         const input = recipe()
-        input.chat.scriptstate = { $status_type: '1' }
+        input.chat.scriptstate = { $mode: mode }
         input.character.customscript = [{
-            type: 'editoutput',
-            comment: '',
-            in: '(?:^|\\r?\\n)(?:☆|★)\\s*\\[Date:[^\\r\\n]*\\](?=\\r?\\n|$)',
-            out: '{{#if {{equal::{{getvar::status_type}}::1}}}}\n$&\n{{/if}}',
-            ableFlag: true,
-            flag: 'g',
+            type: 'editoutput', comment: '', in: '\\[.*\\]', ableFlag: true, flag: 'g',
+            out: '{{#if {{equal::{{getvar::mode}}::1}}}}\n$&\n{{/if}}',
         }]
-        const status = '☆ [Date: 2026-03-24 (Tue) | Time: Morning | Location: Seoul]'
 
-        const result = runRevenantOutputTransform(status, input)
-
-        expect(result.text).toBe(status)
-        expect(result.errors).toEqual([])
+        expect(runRevenantOutputTransform('[a | b]', input)).toMatchObject({ text: expected, errors: [] })
     })
 })

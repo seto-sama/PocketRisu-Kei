@@ -194,7 +194,7 @@ describe('server postprocess provider actions', () => {
         await worker.pump()
         // Repeated wakes while an action is running must not duplicate its request.
         await worker.pump()
-        await vi.waitFor(() => expect(h.workflow.status).toBe('completed'))
+        await expect.poll(() => h.workflow.status).toBe('completed')
         expect(h.jobs).toHaveLength(2)
         const bodies = h.jobs.map(job => JSON.parse(Buffer.from(job.requestSpec.body).toString()))
         expect(bodies.map(body => body.messages[0].content)).toEqual(['first', 'answer-1'])

@@ -12,6 +12,7 @@ import {
     type RevenantOperationContext,
     type RecoverableAuxiliaryJob,
 } from './types'
+import { sleep } from '../../sleep'
 
 let auxiliaryGenerationListCache: {
     at: number
@@ -123,29 +124,6 @@ function updateAuxiliaryGenerationJob(job: RecoverableAuxiliaryJob): void {
 export function subscribeRecoverableTranslations(listener: () => void): () => void {
     recoverableTranslationListeners.add(listener)
     return () => recoverableTranslationListeners.delete(listener)
-}
-
-export function hasRecoverableTranslation(options: {
-    cacheKey: string
-    characterId: string
-    roomId: string
-}): boolean {
-    const intentKey = translationIntentKey(options)
-    if (Array.from(recoveredTranslationIntents.values()).some(intent => intent.key === intentKey)) return true
-    return auxiliaryGenerationSnapshot.some(job =>
-        !isRevenantGenerationLocallyObserved(job.jobId)
-        && isTranslationPending(job)
-        && getTranslationJobKey(job)?.cacheKey === options.cacheKey
-        && job.characterId === options.characterId
-        && job.roomId === options.roomId)
-}
-
-export function hasRecoverableTranslationForTarget(options: {
-    characterId: string
-    roomId: string
-    target: RevenantChatMessageTranslationTarget
-}): boolean {
-    return getRecoverableTranslationCacheKeyForTarget(options) !== null
 }
 
 export function getRecoverableTranslationCacheKeyForTarget(options: {
@@ -263,7 +241,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
         updateAuxiliaryGenerationJob(job)
         onUpdate?.(job)
         if (!isRevenantJobActive(job.status)) return job
-        await new Promise(resolve => setTimeout(resolve, 500))
+        await sleep(500)
     }
 }
 

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 
@@ -115,7 +116,7 @@ describe('model profile browser', () => {
         const preset = DBState.db.modelPresets[0];
         expect(preset.profileSnapshot.modelId).toBe('alpha');
         expect(overlayState.modelPresetEditId).toBe(preset.id);
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+        await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     });
 
     it('keeps replacement open on cancellation and commits the chosen model after confirmation', async () => {
@@ -128,12 +129,12 @@ describe('model profile browser', () => {
         await renderBrowser();
         await search('Beta');
         modelButton('Beta').click();
-        await vi.waitFor(() => expect(alertConfirm).toHaveBeenCalledTimes(1));
+        await expect.poll(() => alertConfirm).toHaveBeenCalledTimes(1);
         expect(DBState.db.modelPresets[0].profileSnapshot.modelId).toBe('alpha');
         expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
         modelButton('Beta').click();
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+        await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
         expect(DBState.db.modelPresets).toHaveLength(1);
         expect(DBState.db.modelPresets[0]).toMatchObject({
             id: original.id, name: original.name, profileSnapshot: { modelId: 'beta' },

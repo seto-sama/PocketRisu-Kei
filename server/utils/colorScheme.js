@@ -90,7 +90,7 @@ export function normalizeColorScheme(input) {
 }
 
 /**
- * Adds read-compatible aliases at external API boundaries without polluting internal state.
+ * Adds aliases only at API boundaries.
  * @param {ColorScheme} colorScheme
  * @returns {ColorScheme & LegacyColorSchemeAliases}
  */
@@ -103,8 +103,7 @@ export function withLegacyColorSchemeAliases(colorScheme) {
 
 function exportColorSchemeWithAliases(input) {
     const source = input && typeof input === 'object' ? input : {};
-    // Legacy-only values must take precedence over defaults, but canonical values win
-    // over stale aliases.
+    // Legacy values fill gaps; canonical values override aliases.
     const repaired = { ...source };
     for (const [key, value] of Object.entries(defaultColorScheme)) {
         if (typeof repaired[key] !== 'string') {

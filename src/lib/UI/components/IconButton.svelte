@@ -15,8 +15,7 @@
         xl: { icon: 24, cell: 32, labelGap: 6, labelPadding: 4 },
     };
 
-    // A bare SVG has no cell padding. Compensate only the group's outer edge
-    // when aligning it with one, preserving button spacing and hit targets.
+    // Bare SVGs lack cell padding; inset the group's outer edge without changing hit targets.
     export function iconButtonEdgeInset(size: IconButtonSize): number {
         const values = iconButtonSizeValues[size];
         return (values.cell - values.icon) / 2;

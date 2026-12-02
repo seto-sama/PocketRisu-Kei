@@ -73,7 +73,6 @@ export async function apiRequestError(response: Response, fallback = ''): Promis
     )
 }
 
-/** Resolve stable API codes to user text. Raw messages remain diagnostic fallbacks. */
 export function localizedApiErrorMessage(payload: {
     code?: string
     message?: string

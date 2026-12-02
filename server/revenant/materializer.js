@@ -156,10 +156,8 @@ function createRevenantMaterializer(options) {
         if (['queued', 'generating'].includes(job.status)) {
             throw new RevenantMaterializationError(409, 'Generation job is not complete');
         }
-        // Cancelled workflows are not part of the ordinary postprocess queue.
-        // A crash or cancellation/materialization race can therefore leave an
-        // older partial result pending forever. Drain that durable cancellation
-        // before committing the newer response so room ordering can progress.
+        // Cancelled workflows skip the postprocess queue, so a race can leave an older partial pending;
+        // drain it before committing the newer response so room ordering progresses.
         await drainEarlierCancelledGenerations(job);
 
         const workflow = job.workflowId ? getGenerationWorkflow(job.workflowId) : undefined;
@@ -214,11 +212,7 @@ function createRevenantMaterializer(options) {
         return { success: true, message: materializedMessage, chat: commit.chat };
     }
 
-    /**
-     * Cancellation owns the last durable journal projection just like normal
-     * completion owns its postprocessed projection. Browsers only render it;
-     * they never race to persist a partial response.
-     */
+    // Cancellation owns the last journal projection; browsers only render it and never persist a partial.
     async function materializeCancelledJob(workflow, job) {
         const inputChat = getGenerationWorkflowInputChat(workflow.workflowId);
         const recipe = resolveRevenantPostprocessRecipe(workflow.context, inputChat);
@@ -267,10 +261,8 @@ function createRevenantMaterializer(options) {
             });
         } catch (error) {
             if (!cancellationOwnsEveryConflict(job, error, recipe)) throw error;
-            // A user edited or deleted the exact reroll target
-            // while cancellation was settling. Their newer canonical choice
-            // wins; acknowledge the partial so a later generation never drains
-            // and resurrects it over that edit.
+            // The user edited the reroll target during cancellation; their choice wins, and acking the partial
+            // keeps a later generation from resurrecting it.
             if (!markGenerationMaterialized(job.jobId)) {
                 throw new Error('Failed to discard superseded cancelled generation');
             }

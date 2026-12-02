@@ -110,13 +110,8 @@ function inferAdapterKind(
     return 'openai-compatible'
 }
 
-/**
- * Classifies an existing API 3 provider's fetch without changing the public
- * plugin contract. Workflow dependencies are exact: only the request that
- * still carries the deferred prompt placeholder may inherit them. Ordinary
- * providers fall back to wire endpoint/body semantics so auth, model-list,
- * cache, and usage calls remain normal network requests.
- */
+// Only the request still carrying the deferred prompt placeholder inherits workflow dependencies;
+ // auth, model-list, cache and usage calls stay normal network requests.
 export function classifyPluginProviderFetch(
     url: string,
     options: PluginProviderFetchOptions | undefined,

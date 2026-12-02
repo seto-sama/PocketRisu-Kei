@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SandboxHost } from './factory'
 import { loadV3Plugins, resetAllPluginPermissions } from './v3.svelte'
@@ -133,7 +134,7 @@ async function runPluginGuest(script = '') {
     }])
     const iframe = document.querySelector('iframe')!
     const bridge = startGuestBridge(iframe)
-    await vi.waitFor(() => expect(bridge.messages.map(message => message.type)).toContain('test-ready'))
+    await expect.poll(() => bridge.messages.map(message => message.type)).toContain('test-ready')
     return { ...bridge, iframe }
 }
 
@@ -161,19 +162,19 @@ describe('SandboxHost guest bridge', () => {
         }
         iframe.focus()
         expect(paste().defaultPrevented).toBe(true)
-        await vi.waitFor(() => expect(field.value).toBe('before Kei textafter'))
+        await expect.poll(() => field.value).toBe('before Kei textafter')
 
         field.setSelectionRange(7, 15)
         const keydown = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, shiftKey: true, cancelable: true })
         Object.defineProperty(keydown, 'isTrusted', { value: true })
         events.dispatchEvent(keydown)
-        await vi.waitFor(() => expect(keiClipboardPicker.open).toBe(true))
+        await expect.poll(() => keiClipboardPicker.open).toBe(true)
         const search = document.createElement('input')
         document.body.appendChild(search)
         search.focus()
         keiClipboardPicker.open = false
         applyKeiClipboardChoice({ ...entry, text: 'history' })
-        await vi.waitFor(() => expect(field.value).toBe('before historyafter'))
+        await expect.poll(() => field.value).toBe('before historyafter')
 
         DBState.db.keiClipboard = false
         await tick()
@@ -188,7 +189,7 @@ describe('SandboxHost guest bridge', () => {
             listen: (registered: typeof callback) => { callback = registered },
         })
         runGuestBridge(host, `await window.risuai.listen(() => new Promise(() => {}))`)
-        await vi.waitFor(() => expect(callback).toBeTypeOf('function'))
+        await expect.poll(() => callback).toBeTypeOf('function')
         return { host, callback }
     }
 

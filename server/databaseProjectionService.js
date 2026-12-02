@@ -18,7 +18,6 @@ class DatabaseProjectionServiceError extends Error {
         this.name = 'DatabaseProjectionServiceError';
         this.code = options.code ?? 'DATABASE_PROJECTION_ERROR';
         this.statusCode = options.statusCode ?? 500;
-        // Express integrations commonly inspect either spelling.
         this.status = this.statusCode;
     }
 }
@@ -149,9 +148,7 @@ function createDatabaseProjectionService(options = {}) {
     }
 
     function canonicalSnapshot() {
-        // Reads, conflict recovery, and the storage CAS must share the same
-        // durable pre-image. A process cache can miss independent chat commits
-        // and otherwise keep returning a baseline that can never be saved.
+        // A fresh SQL snapshot avoids missing independent chat commits during CAS.
         const database = appDataStore.exportProjection(STARTUP_PROJECTION_OPTIONS);
         const state = appDataStore.getState();
         return {
@@ -228,15 +225,11 @@ function createDatabaseProjectionService(options = {}) {
             );
         }
 
-        // A pristine store has no server-owned state to merge into.
         const incoming = normalizeProjection(database);
 
         let result;
         try {
-            // Initialization is the only projection write that may legitimately
-            // contain hydrated chats. A metadata sync would create empty bodies
-            // for new rows and silently discard those messages, so install the
-            // complete projection at this pristine-store boundary.
+            // Only initialization may install hydrated chats; metadata sync would discard bodies.
             appDataStore.replaceFromProjection(incoming, { expectedRevision });
             const state = appDataStore.getState();
             result = {
@@ -281,8 +274,7 @@ function createDatabaseProjectionService(options = {}) {
             };
         }
 
-        // A delta addresses array items by ID, so it applies to the unfiltered projection and
-        // leaves hidden entries in place.
+        // Apply deltas to unfiltered IDs so hidden entries remain untouched.
         const base = filterPluginStorage(snapshot.database, requestOptions);
         let incoming;
         try {

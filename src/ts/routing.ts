@@ -1,15 +1,4 @@
-// Settings menu routing.
-//
-// `settingsMenu.index` is a numeric value consumed throughout
-// `Settings.svelte`'s ~25 menu entries. Migrating to string IDs everywhere is
-// a large refactor that touches every entry; instead this module exposes
-// named constants for the existing numeric values so external callers can
-// avoid magic numbers (and the bugs that come with reorderings).
-//
-// Add an entry here whenever a new settings page is added in
-// `Settings.svelte`. Internal `Settings.svelte` switches still use the raw
-// number — that file is the source of truth and changes there should update
-// this map too.
+// Named constants for Settings.svelte's numeric menu indices; update this map when adding a page there.
 
 import { settingsMenu, uiState } from "./stores.svelte";
 
@@ -36,7 +25,6 @@ export const SettingsRoute = {
 
 export type SettingsRouteValue = (typeof SettingsRoute)[keyof typeof SettingsRoute];
 
-/** Sub-tabs inside Add-ons. */
 export const AddonSettingsTab = {
     Plugin: 0 as const,
     Module: 1 as const,
@@ -45,7 +33,6 @@ export const AddonSettingsTab = {
 
 export type AddonSettingsTabValue = (typeof AddonSettingsTab)[keyof typeof AddonSettingsTab];
 
-/** Sub-tab indices inside Storage Management. */
 export const StorageManagementTab = {
     Dashboard: 0 as const,
     Backups: 1 as const,
@@ -54,8 +41,7 @@ export const StorageManagementTab = {
 
 export type StorageManagementTabValue = (typeof StorageManagementTab)[keyof typeof StorageManagementTab];
 
-/** Sub-tab indices inside the Accessibility settings page (mirrors the tab
- *  order in AccessibilitySettings.svelte). */
+// Mirrors the tab order in AccessibilitySettings.svelte.
 export const AccessibilityTab = {
     Editing: 0 as const,
     Scroll: 1 as const,
@@ -65,7 +51,6 @@ export const AccessibilityTab = {
 
 export type AccessibilityTabValue = (typeof AccessibilityTab)[keyof typeof AccessibilityTab];
 
-/** Top-level tabs inside the Model Preset settings page. */
 export const ModelPresetTab = {
     Presets: 0 as const,
     Keys: 1 as const,
@@ -74,11 +59,6 @@ export const ModelPresetTab = {
 
 export type ModelPresetTabValue = (typeof ModelPresetTab)[keyof typeof ModelPresetTab];
 
-/**
- * Open the settings panel and navigate to a specific page (and optional
- * System sub-tab). Use this from anywhere in the app that needs to deep-link
- * into settings.
- */
 export function openSettings(
     route: SettingsRouteValue,
     storageTab?: StorageManagementTabValue,
@@ -101,7 +81,6 @@ export function openSettings(
     uiState.settingsOpen = true;
 }
 
-/** Open the Add-ons settings page at a specific sub-tab. */
 export function openAddonSettings(tab: AddonSettingsTabValue = AddonSettingsTab.Plugin) {
     settingsMenu.addon = tab;
     openSettings(SettingsRoute.Addons);

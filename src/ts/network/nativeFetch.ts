@@ -193,8 +193,7 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
         try {
             return withFetchLog(await fetchDirect())
         } catch (error) {
-            // A timed-out POST may already be running upstream. Do not send
-            // the same request again through the proxy.
+            // A timed-out POST may already be running upstream; don't resend it through the proxy.
             if (requestSignal?.aborted || error?.name === 'TimeoutError') throw error
             return withFetchLog(await fetchProxy())
         }

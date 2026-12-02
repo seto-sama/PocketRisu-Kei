@@ -156,11 +156,11 @@ describe('server-owned image workflow observer', () => {
             onStart: queued,
             shouldStop: () => cancelRequested,
         })
-        await vi.waitFor(() => expect(completeCurrent).toBeDefined())
+        await expect.poll(() => completeCurrent).toBeDefined()
         expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledTimes(1)
         completeCurrent!(new Response(JSON.stringify({ status: 'completed' })))
         completeCurrent = undefined
-        await vi.waitFor(() => expect(completeCurrent).toBeDefined())
+        await expect.poll(() => completeCurrent).toBeDefined()
         cancelRequested = true
         expect(statusMocks.endStatus).toHaveBeenCalledTimes(1)
         completeCurrent!(new Response(JSON.stringify({ status: 'completed' })))

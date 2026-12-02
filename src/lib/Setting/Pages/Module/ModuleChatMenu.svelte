@@ -15,8 +15,6 @@
 
     interface Props {
         open?: boolean;
-        onSelect?: (id: string) => void;
-        alertMode?: boolean;
         folderManagement?: boolean;
         onCreateModule?: () => void;
         onImportModule?: () => void;
@@ -27,8 +25,6 @@
 
     let {
         open = $bindable(true),
-        onSelect,
-        alertMode = false,
         folderManagement = false,
         onCreateModule,
         onImportModule,
@@ -116,21 +112,12 @@
         void requestImmediateSave();
     }
 
-    function selectModule(index: number) {
-        const rmodule = DBState.db.modules[index];
-        if (!rmodule) return;
-        if (folderManagement) return;
-        if (alertMode) onSelect?.(rmodule.id);
-    }
+    // PresetPickerLayout renders the sortable row list only when a row handler exists.
+    const ignoreRowSelect = () => {};
 
     function openModuleSettings() {
         openAddonSettings(AddonSettingsTab.Module);
-        closePicker();
-    }
-
-    function closePicker() {
         open = false;
-        onSelect?.('');
     }
 </script>
 
@@ -150,7 +137,7 @@
     bind:visibleItemIndexes={visibleModuleIndexes}
     bind:emptyMessage={emptyModuleMessage}
     onMoveItem={moveModule}
-    onSelectItem={selectModule}
+    onSelectItem={ignoreRowSelect}
     onDuplicateItem={folderManagement ? onDuplicateModule : undefined}
     onExportItem={folderManagement ? onExportModule : undefined}
     onDeleteItem={folderManagement ? onDeleteModule : undefined}
@@ -158,7 +145,6 @@
     showDuplicateItem={(index) => !DBState.db.modules[index]?.mcp}
     showExportItem={(index) => !DBState.db.modules[index]?.mcp}
     bind:open
-    onRequestClose={onSelect ? closePicker : undefined}
     onFoldersChange={(next) => {
         DBState.db.moduleTags = next;
         void requestImmediateSave();
@@ -183,7 +169,6 @@
             editorLeadingInset={rmodule.mcp ? 'border' : 'row'}
             placeholder="string"
             disabled={!folderManagement}
-            onActivate={() => selectModule(index)}
         >
             {#snippet display()}
                 <span class="min-w-0 truncate">
@@ -195,7 +180,7 @@
             {/snippet}
         </InlineEditableName>
 
-        {#if !alertMode && !folderManagement}
+        {#if !folderManagement}
             <div
                 class="mr-1 flex shrink-0 items-center"
                 role="presentation"

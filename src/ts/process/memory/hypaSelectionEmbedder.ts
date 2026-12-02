@@ -20,11 +20,7 @@ async function readCachedVectors(keys: string[]): Promise<(VectorArray | undefin
     return cached.map(vector => vector?.embedding);
 }
 
-/**
- * Browser embedder for the shared HypaV3 selection. Results stay positional,
- * so identical chunk texts keep their own vectors; document vectors are
- * persisted per model (and per summary context for contextual models).
- */
+// Keep vectors positional; repeated chunks can have distinct contextual embeddings.
 export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter): HypaSelectionEmbedder {
     const db = getDatabase();
     const model = db.hypaModel || DEFAULT_HYPA_MODEL;
@@ -77,8 +73,7 @@ export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter): HypaS
         const groupList = [...groups.values()].map(indexes => {
             const texts = indexes.map(index => chunks[index].content);
             const suffix = contextual.getCacheKeySuffix(texts);
-            // Repeated texts inside one summary get distinct contextual vectors,
-            // so only those groups need position-qualified keys.
+            // Repeated texts can have different contextual vectors within a summary.
             const positional = new Set(texts).size !== texts.length;
             return {
                 indexes,
@@ -118,8 +113,7 @@ export function createClientHypaEmbedder(limiter: TaskConcurrencyLimiter): HypaS
         return vectors;
     }
 
-    // The shared selector requests documents and queries together; run them
-    // one after another so embeddingMaxConcurrent bounds the whole selection.
+    // Serialize queries and documents so the limiter bounds the full selection.
     let pending: Promise<unknown> = Promise.resolve();
     const serialized = <T>(task: () => Promise<T>): Promise<T> => {
         const result = pending.then(task, task);

@@ -395,7 +395,7 @@ describe('provider result route', () => {
             response,
         )
 
-        await vi.waitFor(() => expect(repository.getGenerationJob).toHaveBeenCalled())
+        await expect.poll(() => repository.getGenerationJob).toHaveBeenCalled()
         expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
         repository.getGenerationJob.mockReturnValue(pendingJob)
         finishProvider()

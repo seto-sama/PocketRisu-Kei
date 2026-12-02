@@ -1,4 +1,3 @@
-// Capture console warnings/errors and unhandled errors in system logs.
 // Debug output stays in the console and is not persisted.
 import { addLog, type LogLevel } from './log'
 

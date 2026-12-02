@@ -468,8 +468,7 @@
         if (shouldMigrateTranslationKey && oldKey) {
             const nextDisplay = getDisplayMessage(nextMessage)
             const newKey = await getTranslationCacheKey(nextDisplay)
-            // Populate the new key before publishing the edited source so the
-            // reactive render never observes a transient cache miss.
+            // Copy the cached translation before publishing the source to avoid a transient cache miss.
             if (await copyLLMCache(oldKey, newKey)) {
                 preservedTranslationMessage = nextMessage
             }

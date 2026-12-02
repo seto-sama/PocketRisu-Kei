@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forageStorage } from '../storage/autoStorage'
 import { DBState } from '../stores.svelte'
@@ -67,7 +68,7 @@ describe('Kei clipboard', () => {
         expect(service.keiClipboard.entries.map(item => item.text)).toEqual(['A', 'B'])
 
         stored.resolve({ entries: [entry('a', 'A', 3), entry('b', 'B', 2)] })
-        await vi.waitFor(() => expect(service.keiClipboard.entries[0].id).toBe('a'))
+        await expect.poll(() => service.keiClipboard.entries[0].id).toBe('a')
     })
 
     it('pastes the newer of the Kei clipboard and the OS clipboard', async () => {
@@ -91,7 +92,7 @@ describe('Kei clipboard', () => {
         window.dispatchEvent(new Event('blur'))
         vi.setSystemTime(4_500)
         stored.resolve({ entries: [entry('a', 'kei text', 2_000)] })
-        await vi.waitFor(() => expect(service.keiClipboard.entries[0].id).toBe('a'))
+        await expect.poll(() => service.keiClipboard.entries[0].id).toBe('a')
         vi.setSystemTime(5_000)
         const osPaste = trustedPaste('copied after leaving')
         field.dispatchEvent(osPaste)

@@ -79,8 +79,7 @@
                 return;
             }
 
-            // A scrollbar drag or another native scroll can move the element
-            // while a wheel animation is still targeting an older position.
+            // Cancel if native scrolling moves away from the animation's last position.
             if (lastAnimatedScrollLeft !== null
                 && Math.abs(node.scrollLeft - lastAnimatedScrollLeft) > EXTERNAL_SCROLL_THRESHOLD_PX) {
                 stopAnimation();
@@ -97,8 +96,7 @@
         function handleWheel(event: WheelEvent) {
             if (node.scrollWidth <= node.clientWidth) return;
 
-            // Keep native trackpad and horizontal-wheel scrolling. Only map a
-            // predominantly vertical wheel gesture onto the horizontal axis.
+            // Preserve native horizontal gestures; map vertical wheel input to horizontal scrolling.
             if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
                 stopAnimation();
                 return;

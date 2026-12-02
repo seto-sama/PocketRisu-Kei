@@ -20,8 +20,7 @@
         if (currentSequence === sequence) tokens = result;
     }, INPUT_COMMIT_DEBOUNCE_MS);
 
-    // tokenizeAccurate expands CBS before encoding. Debounce editor updates and
-    // discard stale async results when the value changes while tokenizing.
+    // tokenizeAccurate expands CBS before encoding; sequence checks discard stale results.
     $effect(() => {
         const text = value ?? '';
         sequence += 1;

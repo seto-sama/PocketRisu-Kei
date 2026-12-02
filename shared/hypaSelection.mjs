@@ -1,5 +1,3 @@
-// HypaV3 memory selection shared by the browser and the Revenant server worker.
-
 export const HYPA_MEMORY_PROMPT_TAG = 'Past Events Summary';
 const SUMMARY_SEPARATOR = '\n\n';
 
@@ -238,7 +236,6 @@ export async function selectHypaSummaries(recipe, summaries, { tokenize, embedde
         );
         for (const summaryIndex of candidates) {
             const tokens = await summaryTokens(summaryIndex);
-            // Keep scanning for summaries that fit the remaining budget.
             if (tokens + randomUsed > randomBudget) continue;
             selected.add(summaryIndex);
             selectedRandom.push(summaryIndex);

@@ -9,7 +9,6 @@ export type VisualViewportBounds = {
     layoutHeight: number
 }
 
-/** Current visible browser area, including mobile browser chrome and zoom. */
 export function getVisualViewportBounds(): VisualViewportBounds {
     const viewport = window.visualViewport
     const top = viewport?.offsetTop ?? 0

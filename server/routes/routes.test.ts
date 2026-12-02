@@ -11,7 +11,7 @@ import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transpo
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
-import { decodeBackup } from '../../test/compat/helpers/decode'
+import { decodeBackup } from '../testSupport/compat/decode'
 import { openDatabase } from '../sqlite.js'
 import { createAppDataStore } from '../appDataStore.js'
 import { decodeRisuSave } from '../utils/risuSave.js'

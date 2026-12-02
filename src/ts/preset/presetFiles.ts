@@ -93,8 +93,7 @@ export async function readPromptPresetFiles(files:PresetImportFile[]):Promise<bo
         return finishImportedPreset({...presetTemplate, ...importedPreset}, hasPromptTemplate)
     }
 
-    // Prompt conversion pulls in tokenizer-related code, so load it only when
-    // importing a non-native preset rather than on every database startup.
+    // Load tokenizer-heavy conversion code only for non-native imports.
     const { convertPromptFiles, detectPromptJSONType } = await import('../process/prompt')
     const conversionFiles = files.map(file => {
         const content = Buffer.from(file.data).toString('utf-8')

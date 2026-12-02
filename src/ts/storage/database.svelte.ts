@@ -40,7 +40,6 @@ import { cloneChatValue } from './chatWorkingCopy';
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs';
 
 export { pocketKeiVer } from '../version'
-export let webAppSubVer = ''
 
 const supportedThemes = new Set([
     '',
@@ -211,8 +210,7 @@ export function normalizePromptTemplate(
     template: PromptItem[]|null|undefined,
     legacySource: LegacyPromptTemplateSource = {},
 ): PromptItem[] {
-    // A missing template selected the legacy formatter. Materialize its fields
-    // before making templates always-on; an explicit [] still means "No Format".
+    // Missing templates use legacy fields; an explicit [] still means "No Format".
     if(!Array.isArray(template)){
         return createPromptTemplateFromLegacy(legacySource)
     }
@@ -740,12 +738,6 @@ export function getCurrentChat(){
     return char?.chats[getChatPage(char)]
 }
 
-export function setCurrentChat(chat:Chat){
-    const char = getCurrentCharacter()
-    char.chats[getChatPage(char)] = normalizeChat(chat)
-    setCurrentCharacter(char)
-}
-
 export function newChatModelDefaults(): Pick<Chat, 'modelBinding'> {
     const db = getDatabase()
     const def = db.defaultModelBinding
@@ -757,7 +749,7 @@ export function newChatModelDefaults(): Pick<Chat, 'modelBinding'> {
 export interface TogglePreset {
     name: string
     values: Record<string, string>
-    promptPresetName?: string        // name of the prompt preset active when saved
+    promptPresetName?: string
 }
 
 export function getToggleTemplate(db:Database = getDatabase(), char:character = getCurrentCharacter(), chat:Chat = getCurrentChat()):string{
@@ -855,24 +847,13 @@ export interface Database{
     hiddenCharacterIds?: string[]
     trashRetentionDays: number
     customBackground:string
-    /** Custom CSS that is applied independently of the selected theme preset. */
     globalCustomCSS:string
     autoTranslate: boolean
-    /** Sound for the message-complete notification. Holds either a bundled
-     * preset id (e.g. "bell") or an uploaded asset path ("assets/<hash>.mp3").
-     * Empty => silent. Not theme-scoped. */
     messageSound:string
-    /** Playback volume (0-100) for the message-complete notification. */
     messageSoundVolume:number
-    /** Sound for the translation-complete notification. Same format as
-     * {@link messageSound}. Empty => silent. */
     translateSound:string
-    /** Playback volume (0-100) for the translation-complete notification. */
     translateSoundVolume:number
-    /** User-uploaded notification sounds, shown alongside bundled presets in
-     * the sound picker. `id` is a stable uuid (list identity / render key);
-     * `path` is the "assets/<hash>" asset path (content-hashed, deduped by
-     * saveAsset); `name` is the original filename for display. Not theme-scoped. */
+    /** Upload IDs stay stable for list identity; paths reference deduplicated, content-hashed assets. */
     customSounds:{ id:string, name:string, path:string }[]
     iconsize:number
     theme: string
@@ -902,7 +883,6 @@ export interface Database{
     imageGenerationPresetId: number
     imageReferencePresets: NAIReferencePreset[]
     imageReferencePresetTags?: PresetTag[]
-    /** Reference presets enabled in every chat; chats add their own through Chat.imageReferencePresetIds. */
     imageReferencePresetIds: string[]
     imageStylePresetId: string
     imageStylePresetTags: PresetTag[]
@@ -937,11 +917,7 @@ export interface Database{
         model:string
     }
     sendWithEnter:boolean
-    /** Desktop send-key mode. 'enter': Enter sends (Shift+Enter newline);
-     * 'ctrl-enter'/'shift-enter': that combo sends (Enter newline);
-     * 'button': only the send button (Enter newline). Replaces sendWithEnter. */
     sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
-    /** Mobile send-key mode, for Bluetooth/external keyboards. Same options as sendKeyPC. */
     sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
     fixedChatTextarea:boolean
     clickToEdit: boolean
@@ -981,7 +957,6 @@ export interface Database{
     translatorPresets: TranslatorPreset[]
     translatorPresetTags?: PresetTag[]
     translatorPresetId: number
-    /** Prompt/model selections used only by the manual translation dialog. */
     translationDialogPromptPresetId: string
     translationDialogModelPresetId: string
     translationDialogClearAfterConfirm: boolean
@@ -1075,7 +1050,7 @@ export interface Database{
     presetRegex: customscript[]
     banCharacterset:string[]
     hypaV3:boolean
-    hypaV3Settings: HypaV3Settings // legacy
+    hypaV3Settings: HypaV3Settings // Seeds hypaV3Presets when migrating older databases.
     hypaV3Presets: HypaV3Preset[]
     hypaV3PresetId: number
     hypaV3PresetTags?: PresetTag[]
@@ -1112,8 +1087,7 @@ export interface Database{
     mobileGestures: MobileGestures
     modelPresets: ModelPreset[]
     modelPresetTags?: PresetTag[]
-    // Global default binding copied into new chats. Existing chats without a
-    // binding resolve against it at runtime.
+    // Existing chats without a binding resolve against the global default at runtime.
     defaultModelBinding?: ModelBindingSet
     // Keep local preset IDs outside exported modules; retain dangling IDs so they can reconnect.
     moduleModelBindings?: Record<string, string>
@@ -1122,19 +1096,15 @@ export interface Database{
     modelPresetMigrationReport?: ModelPresetMigrationSummary
     apiKeyPool?: Record<string, ApiKeyPoolEntry>
     modelProfileRegistryCache?: RegistryCache
-    // Small reactivity/revalidation timestamp only. The models.dev catalog is
-    // stored separately in persistent KV and never embedded in this DB.
+    // Keep the models.dev catalog in persistent KV; only its reactivity timestamp belongs here.
     modelProfileRegistryLastFetched?: number
-    // Catalog display level: retired profiles can be hidden from the browser.
-    // Display-only — profiles are still downloaded.
+    // Hidden profiles are still downloaded.
     modelProfileVisibilityLevel?: 'all' | 'hideDeprecated'
-    // models.dev provider-group IDs shown in the official profile browser.
-    // This allowlist makes providers introduced by a later catalog default off.
+    // The allowlist keeps providers introduced by later catalogs off by default.
     modelProfileVisibleProviderIds?: string[]
     // Legacy inverse representation, removed after catalog hydration.
     modelProfileHiddenProviderIds?: string[]
-    // Distinguishes the curated first-run allowlist from an intentional
-    // user-selected empty visible list ("hide all").
+    // Distinguish first-run defaults from an intentional empty list ("hide all").
     modelProfileProviderFilterInitialized?: boolean
     modelPresetDefaultMaxContext?: number
     modelPresetDefaultMaxResponse?: number
@@ -1153,7 +1123,7 @@ export interface Database{
     claude1HourCaching:boolean
     rememberToolUsage:boolean
     simplifiedToolUse:boolean
-    /** Idle minutes before privacy guard returns to the password prompt; -1000 turns it off. */
+    /** -1000 disables the idle lock. */
     privacyGuardIdleLockMinutes:number
     showFirstMessagePages:boolean
     streamGeminiThoughts:boolean
@@ -1187,11 +1157,9 @@ export interface Database{
     cornerBracketStyling?:boolean
     scrollButtonType?:'four'|'two'|'off'
     hideRecentChats?:boolean
-    /** Opt-in server-side orphan asset sweep after startup. */
     autoCleanAssets?:boolean
     seperateParametersByModel?:boolean
     keepSessionAlive: boolean
-    /** Route in-app copy/paste through the server-side clipboard instead of the OS one. */
     keiClipboard?: boolean
     /** The user's keiClipboard value while the privacy guard forces it on; restored after. */
     keiClipboardBeforePrivacyGuard?: boolean
@@ -1552,10 +1520,7 @@ export interface Chat{
     bindedPersona?:string
     bindedBotPreset?:string
     fmIndex?:number
-    /** Per-chat toggle to exclude the first message (greeting) from the prompt
-     * context. The greeting still renders in the UI. Absent/undefined => included
-     * (default). The greeting lives on the character, not in `message`, so this
-     * cannot reuse the message-level `disabled` flag. */
+    /** Separate from message.disabled because the greeting lives on the character, not in message[]. */
     firstMessageDisabled?:boolean
     hypaV3Data?:SerializableHypaV3Data
     folderId?:string
@@ -1567,9 +1532,6 @@ export interface Chat{
     supaMemory?: boolean
     savedToggleValues?: Record<string, string>
     modelBinding?: ModelBindingSet
-    /** Per-chat opt-in: when this chat's MAIN request goes through a ModelPreset,
-     * override the preset's sampling parameters with the active prompt preset's
-     * (temperature, top_p, penalties, ...). Off (or absent) => preset params only. */
     usePromptPresetParams?: boolean
     onboardingDone?: boolean
     /** Runtime-only: true while awaiting hydration from server. Never persisted. */
@@ -1649,8 +1611,7 @@ export interface MessageGenerationInfo{
     model?: string
     generationId?: string
     inputTokens?: number
-    /** Configured maximum response tokens; retained under the legacy field
-     * name for save compatibility. This is not actual generated usage. */
+    // Save compatibility keeps this name for the configured token limit, not actual usage.
     outputTokens?: number
     maxContext?: number
     stageTiming?: {

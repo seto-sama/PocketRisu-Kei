@@ -67,8 +67,7 @@ function parseImageTags(csv) {
     return tags.sort((a, b) => b.count - a.count);
 }
 
-// Listed first so these count-less tags are not buried under popular Danbooru tags;
-// the dataset entry wins if Danbooru later adopts the same name.
+// Put NovelAI-only tags first; dataset entries win if the source later adds them.
 function loadImageTags(csv) {
     const tags = parseImageTags(csv);
     const names = new Set(tags.map(tag => tag.searchName));

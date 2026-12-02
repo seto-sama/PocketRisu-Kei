@@ -63,7 +63,6 @@ export function captureClipboardTarget(
     }
 }
 
-/** Returns true when the field's owner handles the request. */
 export function requestPopupEditor(field: HTMLElement | null): boolean {
     const editable = writable(field)
     if (!editable || popUpEditorStore.open) return false

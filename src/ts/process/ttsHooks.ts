@@ -48,9 +48,7 @@ export function unregisterTTSPostprocessor(fn: TTSHookFn<AfterTTSContext, AfterT
 }
 
 export function getTTSPreprocessors(): ReadonlyArray<TTSHookFn<BeforeTTSContext, BeforeTTSResult>> {
-    // Defensive copy: callers iterate over this while hooks may be registered
-    // or unregistered mid-flight (e.g. a plugin unloading). Handing out the
-    // backing array would let such mutations skip or duplicate iterations.
+    // Hook changes during iteration would skip or duplicate entries in the backing array.
     return preprocessors.slice();
 }
 

@@ -10,7 +10,6 @@ export async function doLossyCompression(imageData: Uint8Array): Promise<Buffer>
                 throw new Error('Unable to get 2D context')
             }
 
-            // Compute the new dimensions while maintaining aspect ratio
             let { width, height } = image
             if (width > 3000 || height > 3000) {
                 const aspectRatio = width / height
@@ -23,15 +22,12 @@ export async function doLossyCompression(imageData: Uint8Array): Promise<Buffer>
                 }
             }
 
-            // Resize and draw the image to the canvas
             canvas.width = width
             canvas.height = height
             context.drawImage(image, 0, 0, width, height)
 
-            // Try to convert to WebP
             let base64 = canvas.toDataURL('image/webp', 0.75)
 
-            // If WebP is not supported, convert to JPEG
             if (base64.indexOf('data:image/webp') != 0) {
                 base64 = canvas.toDataURL('image/jpeg', 0.75)
             }

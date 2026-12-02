@@ -152,8 +152,7 @@ export function createRevenantChatTranslationRecovery(options: {
         const lastOutputEligible = lastOutputOnly
             && renderOptions.lastOutputAutoTranslationEligible === true
 
-        // With both filters enabled, either one is sufficient. A recoverable
-        // translation is already cache-backed, so it satisfies cached-only.
+        // Recoverable translations satisfy cached-only; either filter is enough.
         if (snapshot.pending) {
             return !lastOutputOnly && !cachedOnly
                 || lastOutputEligible

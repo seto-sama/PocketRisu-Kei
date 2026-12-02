@@ -12,8 +12,7 @@ import { DBState } from 'src/ts/stores.svelte'
 const mounted: unknown[] = []
 
 beforeAll(() => {
-    // Happy DOM fires selectionchange synchronously; browsers queue and coalesce it.
-    // https://www.w3.org/TR/selection-api/#selectionchange-event
+    // Happy DOM dispatches selectionchange synchronously; browsers queue and coalesce it.
     const dispatchEvent = document.dispatchEvent.bind(document)
     let pending: ReturnType<typeof setTimeout> | undefined
     const dispatchSpy = vi.spyOn(document, 'dispatchEvent').mockImplementation(event => {
@@ -121,12 +120,12 @@ describe('CBSCodeEditor', () => {
             }),
         })
         openCompletions(content, editor, 10)
-        await vi.waitFor(() => expect(optionWithLabel(target, 'long hair')).toBeDefined())
+        await expect.poll(() => optionWithLabel(target, 'long hair')).toBeDefined()
 
         const option = optionWithLabel(target, 'long hair')!
         expect(option.querySelector('.risu-completion-detail')?.textContent).toContain('General')
         expect(option.querySelector('.risu-completion-description')?.textContent).toContain('긴 머리, 장발')
-        await vi.waitFor(() => expect(acceptCompletion(editor)).toBe(true))
+        await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('1girl, (long hair, out:1.2), blue eyes')
         expect(editor.state.selection.main.head).toBe(editor.state.doc.toString().indexOf('out'))
         expect(onValueChange).toHaveBeenLastCalledWith('1girl, (long hair, out:1.2), blue eyes')
@@ -135,20 +134,20 @@ describe('CBSCodeEditor', () => {
     it('renders the alias and short hint when accepting an ordinary CBS completion', async () => {
         const { target, content, editor } = await render('{{ch tail')
         openCompletions(content, editor, 4)
-        await vi.waitFor(() => expect(optionWithLabel(target, 'char')).toBeDefined())
+        await expect.poll(() => optionWithLabel(target, 'char')).toBeDefined()
 
         const option = optionWithLabel(target, 'char')!
         expect(option.querySelector('.risu-completion-detail')?.textContent).toBe('bot')
         expect(option.querySelector('.risu-completion-description')?.textContent).toContain('selected character')
         expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
-        await vi.waitFor(() => expect(acceptCompletion(editor)).toBe(true))
+        await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('{{char}} tail')
     })
 
     it('keeps completions open on list interaction, closes on input clicks or Escape, and reopens after typing', async () => {
         const { target, content, editor } = await render('{{ch')
         openCompletions(content, editor)
-        await vi.waitFor(() => expect(completionStatus(editor.state)).toBe('active'))
+        await expect.poll(() => completionStatus(editor.state)).toBe('active')
 
         const list = target.querySelector<HTMLElement>('[role="listbox"]')!
         list.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -164,7 +163,7 @@ describe('CBSCodeEditor', () => {
 
         editor.dispatch({ changes: { from: 4, insert: 'a' }, selection: { anchor: 5 }, userEvent: 'input.type' })
         expect(editor.state.doc.toString()).toBe('{{cha')
-        await vi.waitFor(() => expect(completionStatus(editor.state)).toBe('active'))
+        await expect.poll(() => completionStatus(editor.state)).toBe('active')
 
         content.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
         expect(completionStatus(editor.state)).toBeNull()
@@ -175,13 +174,13 @@ describe('CBSCodeEditor', () => {
     it('renders a short hint and accepts a CBS block completion', async () => {
         const { target, content, editor } = await render('{{#wh')
         openCompletions(content, editor)
-        await vi.waitFor(() => expect(optionWithLabel(target, '#when')).toBeDefined())
+        await expect.poll(() => optionWithLabel(target, '#when')).toBeDefined()
 
         const option = optionWithLabel(target, '#when')!
         expect(option.querySelector('.risu-completion-description')?.textContent)
             .toContain('logical, comparison, variable, and toggle operators')
         expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
-        await vi.waitFor(() => expect(acceptCompletion(editor)).toBe(true))
+        await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('{{#when ')
     })
 

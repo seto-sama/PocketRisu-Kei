@@ -155,7 +155,6 @@
                 const display = describePluginStorageValue(raw)
                 list.push({ key, ...display, owner: owners[key] })
                 loadProgress = i + 1
-                // Yield periodically so progress updates can render.
                 if ((i & 63) === 63) {
                     await new Promise((r) => setTimeout(r))
                     if (token !== loadToken) return

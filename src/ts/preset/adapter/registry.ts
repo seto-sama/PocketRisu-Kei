@@ -43,20 +43,15 @@ import type {
     AdapterResponseDecoder,
 } from './types.ts'
 
-/**
- * Adapter kinds backed by this package's concrete HTTP wire implementations.
- * Dispatch-only kinds are deliberately excluded: `custom` resolves to one of
- * these before dispatch, while `plugin` and `echo` have their own executors.
- */
+// custom resolves to an HTTP adapter; plugin and echo use separate executors.
 export type HttpAdapterKind = Exclude<AdapterKind, 'custom' | 'plugin' | 'echo'>
 
 export interface ModelPresetAdapterSupport {
     readonly streaming: boolean
     readonly tools: boolean
     readonly vision: boolean
-    /** Whether this wire implementation can enforce a JSON Schema response. */
     readonly jsonSchema: boolean
-    /** Folding availability, or required folding that preserves only the leading system block. */
+    /** leading-only preserves just the leading system block when folding. */
     readonly systemPromptFolding: 'always' | 'custom-only' | 'never' | 'leading-only'
 }
 
@@ -78,13 +73,11 @@ export interface ModelPresetAdapterDefinition {
         options: AdapterChatOptions,
         credential?: AdapterCredential,
     ) => AdapterPreparedRequest | Promise<AdapterPreparedRequest>
-    /** Decodes a complete chat response body; the server runs this for the adapter. */
     readonly decodeResponse: (
         body: string,
         decoder: AdapterResponseDecoder,
         onRaw?: (raw: unknown) => void,
     ) => AdapterChatResponse
-    /** Decodes a streaming chat response body; the server runs this for the adapter. */
     readonly decodeStream: (
         body: ReadableStream<Uint8Array>,
         decoder: AdapterResponseDecoder,
@@ -92,11 +85,6 @@ export interface ModelPresetAdapterDefinition {
     ) => AsyncGenerator<AdapterChatStreamDelta, void, void>
 }
 
-/**
- * Single source of truth for concrete adapter dispatch and wire features that
- * are implemented by the application. Profile capabilities and per-preset switches
- * are separate policy gates layered on top by the compiler/request path.
- */
 export const MODEL_PRESET_ADAPTER_REGISTRY = {
     'openai-compatible': {
         kind: 'openai-compatible',
@@ -187,8 +175,4 @@ export function getModelPresetAdapterDefinition(
     return kind in MODEL_PRESET_ADAPTER_REGISTRY
         ? MODEL_PRESET_ADAPTER_REGISTRY[kind as HttpAdapterKind]
         : undefined
-}
-
-export function isHttpAdapterKind(kind: AdapterKind): kind is HttpAdapterKind {
-    return getModelPresetAdapterDefinition(kind) !== undefined
 }

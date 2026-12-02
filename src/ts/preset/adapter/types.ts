@@ -16,19 +16,15 @@ export interface AdapterRequestContext {
     stream?: boolean
     /** Precedence: schema/user values < generated defaults < customBody < additional params. */
     generatedBodyDefaults?: Record<string, unknown>
-    /** Selected account's raw JSON, used to resolve the Vertex project. */
+    /** Keep Vertex project resolution tied to the selected authentication account. */
     serviceAccountJson?: string
 }
 
-/** Travels with the request so server-side decoding uses the adapter's options. */
 export interface AdapterResponseDecoder {
     adapterKind: 'openai-compatible' | 'openai-responses' | 'anthropic-messages' | 'google-gemini' | 'amazon-bedrock'
     stream: boolean
-    /** openai-compatible: native reasoning fields and `<think>` tag fallback. */
     reasoning?: { includeNative: boolean, thinkTagFallback: boolean }
-    /** openai-compatible: an Images API response instead of a chat completion. */
     imageGeneration?: boolean
-    /** anthropic-messages: select this request from a Message Batches JSONL result. */
     batchCustomId?: string
 }
 
@@ -74,7 +70,6 @@ export type AdapterChatRole = 'system' | 'developer' | 'user' | 'assistant' | 't
 export interface AdapterToolCall {
     id: string
     name: string
-    /** Arguments as the provider's original JSON string. */
     arguments: string
     /** Gemini signature to echo on tool follow-ups. */
     signature?: string
@@ -143,9 +138,7 @@ export interface AdapterChatResponse {
     providerEcho?: unknown
     finishReason?: string
     usage?: AdapterUsage
-    /** Job ID used to attach delayed batch usage to the original usage row. */
     deferredUsageJobId?: string
-    /** Raw batch usage reported against deferredUsageJobId. */
     providerUsage?: unknown
 }
 
@@ -165,7 +158,6 @@ export interface AdapterCacheContext {
 }
 
 export interface AdapterChatOptions {
-    /** Supplied by the execution host for service-account token exchange. */
     tokenCache?: ServiceAccountTokenCache
     messages: AdapterChatMessage[]
     /** Used unless preset parameters explicitly set or remove prompt_cache_key. */

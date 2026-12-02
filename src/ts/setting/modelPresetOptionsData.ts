@@ -1,6 +1,3 @@
-// Data-driven items for the Model Preset page's "Settings" tab.
-// Rendered with SettingRenderer layout="row" (see ui.md "Setting 행 레이아웃").
-
 import type { SettingItem } from './types'
 
 export const modelPresetOtherOptionsItems: SettingItem[] = [
@@ -54,8 +51,7 @@ export const modelPresetRegistryOptionsItems: SettingItem[] = [
         helpKey: 'profileVisibilityLevel',
         bindKey: 'modelProfileVisibilityLevel',
         options: {
-            // First option is the convention default (see SettingSelect reset
-            // fallback) — keep it aligned with dbDefaults' 'hideDeprecated'.
+            // First option is the reset fallback; keep it aligned with dbDefaults.
             selectOptions: [
                 { value: 'hideDeprecated', labelKey: 'profileVisibilityHideDeprecated' },
                 { value: 'all', labelKey: 'profileVisibilityAll' },

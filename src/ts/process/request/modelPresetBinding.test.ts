@@ -1,8 +1,6 @@
 import { describe, expect, test, beforeEach, vi } from 'vitest'
 
-// Mock the database module so resolveChatModelBinding reads a controllable db.
-// Only getDatabase is imported at runtime by modelPresetBinding.ts (everything
-// else there is type-only), so a minimal factory keeps us off the big import graph.
+// Mock only getDatabase to stay off the big import graph.
 let mockDb: any
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => mockDb,
@@ -253,8 +251,7 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
     })
 
     test('legacy snapshot: schema has no output field but defaults carries it (Anthropic 4096)', () => {
-        // An Anthropic preset snapshotted before the schema gained max_tokens —
-        // the cap lives only in profileSnapshot.defaults.
+        // Snapshotted before the schema gained max_tokens; the cap lives only in profileSnapshot.defaults.
         const preset = presetWith({
             schema: [{ key: 'apiKey', mapsTo: { target: 'auth', path: 'apiKey' } }],
             defaults: { max_tokens: 4096 },
@@ -296,8 +293,7 @@ describe('resolveChatMaxResponseTokens — output limit comes from the bound pre
     })
 
     test('preset chat uses the preset output cap instead of db.maxResponse', () => {
-        // db.maxResponse carries a high value imported from a shared prompt
-        // preset; the output limit must use the preset's 8192.
+        // A shared prompt preset left a high db.maxResponse; the preset's 8192 must win.
         mockDb.maxResponse = 65535
         mockDb.modelPresets = [presetWith({
             schema: [{ key: 'max_tokens', default: 4096, mapsTo: { target: 'body', path: 'max_tokens' } }],
@@ -335,8 +331,7 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
     ]
 
     beforeEach(() => {
-        // Prompt-preset params as mirrored into db.* by setPreset
-        // (temperature / penalties are stored in hundredths).
+        // Mirrored into db.* by setPreset, in hundredths.
         mockDb.temperature = 80
         mockDb.top_p = 0.9
         mockDb.top_k = 40
@@ -378,10 +373,10 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
         })
         const out = applyPromptPresetParams(preset, onChat, 'model')
         expect(out).not.toBe(preset)
-        expect(out.userValues.temperature).toBe(0.8) // 80 hundredths -> 0.8, beats the editor's 0.2
+        expect(out.userValues.temperature).toBe(0.8) // beats the editor's 0.2
         expect(out.userValues.top_p).toBe(0.9)
-        expect(out.userValues.apiKey).toBe('k') // unrelated values preserved
-        expect(preset.userValues).toEqual({ temperature: 0.2, apiKey: 'k' }) // input untouched
+        expect(out.userValues.apiKey).toBe('k')
+        expect(preset.userValues).toEqual({ temperature: 0.2, apiKey: 'k' })
     })
 
     test('schema-gated: params the profile does not declare are not injected (top_k), and output caps never are', () => {
@@ -400,7 +395,7 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
         })
         const out = applyPromptPresetParams(preset, onChat, 'model')
         expect(out.userValues).not.toHaveProperty('presence_penalty') // PresensePenalty = -1000
-        expect(out.userValues.frequency_penalty).toBe(0.5) // 50 hundredths -> 0.5
+        expect(out.userValues.frequency_penalty).toBe(0.5)
     })
 
     test('wire-flavored alias keys map to the same prompt-preset values (Gemini camelCase)', () => {

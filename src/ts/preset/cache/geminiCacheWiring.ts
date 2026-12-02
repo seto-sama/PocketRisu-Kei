@@ -1,4 +1,3 @@
-// Orchestrates cache decisions and background side effects for googleGemini.
 // Failures degrade to an uncached request and never interrupt chat generation.
 
 import type { AdapterCacheContext } from '../adapter/types.ts'
@@ -29,13 +28,9 @@ import {
 } from './geminiContextCache.ts'
 
 export interface GeminiCacheTurn {
-    // Request body to send; cache transforms do not mutate the input body.
     body: Record<string, unknown>
-    // True when the adapter should retry an applied-cache rejection uncached.
     appliedCache: boolean
-    // Drop a rejected cache before the adapter retries uncached.
     invalidateAppliedCache(): void
-    // Start background cache work using observed prompt-token usage, if present.
     finish(promptTokens: number | undefined): void
 }
 
@@ -50,7 +45,6 @@ function trackCacheTask(task: Promise<unknown>): void {
     void observed.finally(() => pendingCacheTasks.delete(observed))
 }
 
-/** Waits until all cache side effects already in flight have settled. */
 export async function settleGeminiCacheTasks(): Promise<void> {
     while (pendingCacheTasks.size > 0) {
         await Promise.all([...pendingCacheTasks])
@@ -86,8 +80,7 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     if (isGeminiCacheSessionDisabled(key)) return null
     const cachedContentsUrl = deriveCachedContentsUrl(args.url)
     if (!cachedContentsUrl) return null
-    // The cache resource model must use the same Studio or Vertex shape as the
-    // chat URL.
+    // The cache model must match the chat URL's Studio or Vertex resource shape.
     const cacheModel = deriveGeminiCacheModel(args.url, args.modelId)
 
     const client = createGeminiCachedContentsClient({
@@ -117,14 +110,12 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     let body = args.body
     let appliedCache = false
     if (pre.action === 'invalidate') {
-        // Drop stale state and delete remotely; only prefix mismatches count
-        // toward the session auto-disable guard.
+        // Only prefix mismatches count toward the session auto-disable guard.
         if (pre.countsTowardGuard) bumpGeminiCacheInvalidationCount(key)
         removeGeminiCacheEntry(key)
         trackCacheTask(client.remove(pre.staleCacheName))
     } else if (pre.action === 'apply') {
-        // Gemini requires non-empty contents. Keep the cache for a later turn
-        // when this prompt has no suffix beyond its boundary.
+        // Gemini requires a non-empty suffix; keep the cache for a later turn.
         if (pre.boundaryIndex >= contents.length) return null
         body = applyGeminiCacheToBody(args.body, pre)
         appliedCache = true
@@ -134,7 +125,6 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
         body,
         appliedCache,
         invalidateAppliedCache: () => {
-            // Drop an applied cache rejected by the server before uncached retry.
             if (!appliedCache || pre.action !== 'apply') return
             removeGeminiCacheEntry(key)
             trackCacheTask(client.remove(pre.cacheName))
@@ -158,8 +148,7 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     }
 }
 
-// Per-key generations prevent a late create/extend from an older turn from
-// restoring state after a newer turn has invalidated or replaced it.
+// Generations prevent older turns' late create/extend results from restoring stale state.
 const cacheKeyGeneration = new Map<string, number>()
 
 function bumpCacheKeyGeneration(key: string): number {
@@ -172,14 +161,11 @@ function isCacheKeyGenerationCurrent(key: string, generation: number): boolean {
     return (cacheKeyGeneration.get(key) ?? 0) === generation
 }
 
-// Test-only: drop the per-key generation map so each test starts clean.
 export function resetGeminiCacheWiringRuntime(): void {
     cacheKeyGeneration.clear()
     pendingCacheTasks.clear()
 }
 
-// Apply the pure post-response decision in the background. Commit state only
-// while this turn's generation is still current.
 async function runPostResponse(args: {
     key: string
     generation: number
@@ -187,7 +173,7 @@ async function runPostResponse(args: {
     client: GeminiCachedContentsClient
     config: ResolvedGeminiCacheConfig
     modelId: string
-    cacheModel: string   // resource-name shape of modelId for the create body (Studio vs Vertex)
+    cacheModel: string
     credentialFp: string
     systemInstruction: unknown
     contents: readonly unknown[]
@@ -223,15 +209,13 @@ async function runPostResponse(args: {
             contents: args.contents,
             boundaryIndex,
         }))
-        // Ignore stale results. Delete an orphan create, and do not let an old
-        // 403 disable the current session.
+        // Discard orphan creates and prevent an older turn's 403 from disabling this session.
         if (!isCacheKeyGenerationCurrent(args.key, args.generation)) {
             if (result.ok && result.name) await args.client.remove(result.name)
             return
         }
         if (!result.ok || !result.name) {
-            // A create 403 disables this session; other failures are recoverable
-            // and only skip caching for this turn.
+            // A create 403 means this project/key cannot use cachedContents.
             if (result.status === 403) {
                 disableGeminiCacheSession(args.key, 'cache creation returned 403 (project/key cannot use cachedContents)')
             }

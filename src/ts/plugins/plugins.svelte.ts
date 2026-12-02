@@ -156,7 +156,6 @@ export async function importPlugin(code:string|null = null, argu:{
             if(f.name.endsWith('.ts')){
                 isTypescript = true
             }
-            //support utf-8 with BOM or without BOM
             jsFile = bytesToUtf8(f.data).replace(/^\uFEFF/gm, "");
         }
         else{

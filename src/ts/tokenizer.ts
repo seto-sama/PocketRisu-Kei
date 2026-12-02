@@ -6,6 +6,7 @@ import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokeniz
 import type { ModelPreset, RegistryTokenizer } from "./preset/types";
 import { getRecentChatToken } from "./chatContextTokens";
 import { createTokenEncoder, type EncodedTokens } from "./tokenizerCore";
+import { sleep } from './sleep'
 
 const MAX_CACHE_SIZE = 1500;
 
@@ -203,7 +204,7 @@ export async function getChatToken(chat:Chat) {
     return getRecentChatToken(chat, chat.message.length, {
         async tokenizeChat(message) {
             if (performance.now() - sliceStart > 16) {
-                await new Promise(resolve => setTimeout(resolve))
+                await sleep()
                 sliceStart = performance.now()
             }
             return tokenizer.tokenizeChat(message)

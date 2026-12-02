@@ -47,9 +47,7 @@ interface WireToolCall {
     id: string
     type: 'function'
     function: { name: string; arguments: string }
-    // OpenRouter passes Gemini's thought signature through this OpenAI-compatible
-    // extension. It must round-trip or thinking-enabled Gemini (via OpenRouter)
-    // rejects the follow-up tool turn.
+    // OpenRouter requires this Gemini signature on follow-up tool turns.
     extra_content?: { google?: { thought_signature?: string } }
 }
 
@@ -218,9 +216,7 @@ async function prepareOpenAiBody(
     )
     prepared.body.model = modelId
     prepared.body.stream = stream
-    // OpenAI only emits usage for a streamed Chat Completions response when
-    // include_usage is requested. Keep this first-party-only: arbitrary
-    // OpenAI-compatible servers may reject the otherwise optional field.
+    // OpenAI requires include_usage for streamed usage; compatible servers may reject it.
     if (stream && preset.profileSnapshot.providerBaseId === 'openai') {
         const streamOptions = isPlainObject(prepared.body.stream_options)
             ? prepared.body.stream_options
@@ -275,9 +271,7 @@ function toWireMessage(
     assistantPrefillMode?: AssistantPrefillMode,
     includeDeepSeekThinkingInput = false,
 ): WireMessage {
-    // Verbatim re-send of the model's own assistant turn (reasoning_details,
-    // tool_calls, etc.) when we captured it this request. Reconstruction below is
-    // the fallback for history-restored turns (no providerEcho).
+    // Re-send captured assistant messages verbatim; tool follow-ups may need provider-specific fields.
     if (message.role === 'assistant' && isPlainObject(message.providerEcho)) {
         const wire = { ...message.providerEcho } as unknown as WireMessage
         applyAssistantPrefill(wire, assistantPrefillMode)
@@ -320,8 +314,6 @@ function toWireMessage(
     return wire
 }
 
-// {{prefill_supported}} follows the wire: prompts add a trailing assistant
-// message only when the request can carry it as a prefill.
 export function modelPresetSupportsPrefill(preset: ModelPreset): boolean {
     if (hasCustomFlag(preset, 'hasPrefill')) return true
     return resolveModelPresetAdapterKind(preset) === 'openai-compatible'
@@ -329,9 +321,7 @@ export function modelPresetSupportsPrefill(preset: ModelPreset): boolean {
 }
 
 function resolveAssistantPrefillMode(preset: ModelPreset): AssistantPrefillMode | undefined {
-    // Current profiles carry provider metadata, so they do not need model-ID
-    // guessing. Developer Custom has no provider metadata and therefore keeps
-    // the explicit opt-in plus its model-ID fallback.
+    // Developer Custom lacks provider metadata, so it keeps explicit opt-in and model-ID fallback.
     if (isCustomPreset(preset)) {
         if (!hasCustomFlag(preset, 'hasPrefill')) return undefined
         if (hasCustomModelIdToken(preset, 'kimi')) return 'kimi'
@@ -495,8 +485,7 @@ function parseChatCompletion(
         text,
         toolCalls,
         reasoning,
-        // Keep the raw assistant message so a tool follow-up resends it verbatim
-        // (preserves reasoning_details / any provider extension OpenRouter requires).
+        // Preserve raw assistant fields that a provider may require on tool follow-up.
         providerEcho: isPlainObject(message) ? message : undefined,
         finishReason,
         usage: parseUsage(raw['usage']),
@@ -504,11 +493,7 @@ function parseChatCompletion(
 }
 
 
-// Surface the model's reasoning text for display only. OpenRouter exposes it as
-// `reasoning`, some OpenAI-compatible servers (DeepSeek etc.) as
-// `reasoning_content`. The opaque signature payload needed to ECHO reasoning back
-// on a tool follow-up rides in providerEcho (reasoning_details), so this string
-// is purely for the <Thoughts> display and need not round-trip.
+// Reasoning text is display-only; tool follow-ups require the separate opaque signature payload.
 function parseReasoning(message: Record<string, unknown>): AdapterReasoningPart[] | undefined {
     const raw = typeof message['reasoning'] === 'string'
         ? (message['reasoning'] as string)
@@ -533,8 +518,6 @@ function parseToolCalls(raw: unknown): AdapterToolCall[] | undefined {
     return calls.length > 0 ? calls : undefined
 }
 
-// OpenRouter relays Gemini's thoughtSignature here. Returns undefined for the
-// common (non-Gemini-via-OpenRouter) case.
 function extractThoughtSignature(extraContent: unknown): string | undefined {
     if (!isPlainObject(extraContent)) return undefined
     const google = extraContent['google']
@@ -559,8 +542,7 @@ function parseChatStreamDelta(
             if (typeof delta['content'] === 'string') {
                 textDelta = delta['content'] as string
             }
-            // OpenRouter streams reasoning as `reasoning`, DeepSeek-style servers as
-            // `reasoning_content`. Keep it separate from the visible answer.
+            // Keep provider reasoning separate from the visible answer.
             if (includeReasoningOutput && typeof delta['reasoning'] === 'string') {
                 reasoningDelta = delta['reasoning'] as string
             } else if (

@@ -31,13 +31,7 @@ function createProviderResultProjection(job, content) {
     return createProjection(job, content, 'provider', job.projection?.journalBytes ?? job.rawBytes);
 }
 
-/**
- * Decodes provider bytes while they arrive. Each decoded event, including a
- * decoding failure, goes to `onEvent`; finish() returns the projection of
- * everything decoded. Partial
- * journals (cancelled, interrupted) can end inside a provider frame, so a
- * decode error there keeps what was decoded before it.
- */
+// Partial journals can end inside a provider frame, so a decode error keeps what was decoded before it.
 function createGenerationJournalDecoder(job, onEvent) {
     const projection = createDecodedChatProjection();
     let journalBytes = 0;
@@ -82,10 +76,7 @@ function createGenerationJournalDecoder(job, onEvent) {
     };
 }
 
-/**
- * Appends a running job's decoded events to its events journal. ready()
- * applies the events writer's backpressure to the provider read loop.
- */
+// ready() applies the events writer's backpressure to the provider read loop.
 function openGenerationEventJournal(job, { journalStore, onWritten }) {
     const writer = journalStore.openWriter(job.workflowId, job.jobId, 'events');
     let writeError = null;
@@ -117,11 +108,7 @@ function openGenerationEventJournal(job, { journalStore, onWritten }) {
     };
 }
 
-/**
- * Rebuilds a finished job's projection and events from its raw journal. Jobs
- * without a response decoder carry non-chat provider traffic (batch polling,
- * cache management) and have neither.
- */
+// Jobs without a response decoder carry non-chat traffic (batch polling, cache management).
 async function projectGenerationJournal(job, rawResponse) {
     if (!job.responseDecoder) return undefined;
     if (job.responseStatus != null && (job.responseStatus < 200 || job.responseStatus >= 300)) {

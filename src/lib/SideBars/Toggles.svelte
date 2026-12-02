@@ -63,15 +63,12 @@
                 return true
             }
             if ('text' in item && usesJailbreakToggle(item.text)) {
-                // plain, jailbreak, cot
                 return true
             }
             if ('innerFormat' in item && usesJailbreakToggle(item.innerFormat)) {
-                // persona, description, lorebook, postEverything, memory
                 return true
             }
             if ('defaultText' in item && usesJailbreakToggle(item.defaultText)) {
-                // author note
                 return true
             }
             return false
@@ -93,7 +90,6 @@
 
     let groupedToggles = $derived.by(() => {
         let groupOpen = false
-        // group toggles together between group ... groupEnd
         return parsedToggles.reduce<sidebarToggle[]>((acc, toggle) => {
             if (toggle.type === 'group') {
                 groupOpen = true
@@ -156,7 +152,6 @@
                 {toggle.value}
             </div>
         {:else if toggle.type === 'divider'}
-            <!-- Prevent multiple dividers appearing in a row -->
             {#if index === 0 || items[index - 1]?.type !== 'divider' || items[index - 1]?.value !== toggle.value}
                 <div class="w-full min-h-5 flex gap-2 mt-2 items-center justify-end">
                     {#if toggle.value?.trim()}

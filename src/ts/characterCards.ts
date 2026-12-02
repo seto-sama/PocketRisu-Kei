@@ -109,7 +109,7 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
 export async function importCharacterProcess<T extends boolean = false>(f:{
     name: string;
     data: Uint8Array|File|ReadableStream<Uint8Array>
-    returnCharacter?:T //note That this option only works with v3 charx
+    returnCharacter?:T // Only works with v3 charx.
 }):Promise<T extends true ? character | number | null : number | null>{
     const fileName = f.name.toLowerCase()
     if(fileName.endsWith('.json')){
@@ -1683,11 +1683,11 @@ interface charBookEntry{
     enabled: boolean
     insertion_order: number // if two entries inserted, lower "insertion order" = inserted higher
 
-    name?: string // not used in prompt engineering
+    name?: string
     priority?: number // if token budget reached, lower priority value = discarded first
 
-    id?: number // not used in prompt engineering
-    comment?: string // not used in prompt engineering
+    id?: number
+    comment?: string
     selective?: boolean // if `true`, require a key from both `keys` and `secondary_keys` to trigger the entry
     secondary_keys?: Array<string> // see field `selective`. ignored if selective == false
     constant?: boolean // if true, always inserted in the prompt (within budget limit)
@@ -1786,8 +1786,7 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
             notifySuccess(language.successImport)
             return true
         }
-        // importData.type === 'risu' in conflict with HypaV3 preset exports
-        // difference: record vs. array
+        // HypaV3 preset exports also use type 'risu'; they differ by array vs record data.
         if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
             const lores:loreBook[] = importData.data
             const importModule = {

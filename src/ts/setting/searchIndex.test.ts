@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { ModelPresetTab, openSettings, SettingsRoute } from '../routing';
 import { DBState, settingsMenu, uiState } from '../stores.svelte';

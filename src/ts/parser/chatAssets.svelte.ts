@@ -77,8 +77,7 @@ const assetPromptTagRegex = /<assets\s+src\s*=\s*["']([^"']*)["'][^>]*>(?:\s*<\/
 const assetPromptMarker = '\uE9b5'
 const assetPromptExtensionRegex = new RegExp(`\\.(?:${imageAssetExtensions.join('|')})$`, 'i')
 
-// NFKC because default names are file names (NFD Hangul from macOS) and models
-// swap full-width and half-width punctuation.
+// NFKC handles macOS NFD Hangul filenames and model-substituted full-width punctuation.
 function normalizeAssetPromptName(name: string): string {
     return name.normalize('NFKC').toLocaleLowerCase().replace(/[\s_-]/g, '').replace(assetPromptExtensionRegex, '')
 }
@@ -170,7 +169,6 @@ export async function parseAdditionalAssets(data:string, char:simpleCharacterArg
             return type === 'image' ? `<div class="risu-inlay-image">${html}</div>\n` : html
         }
 
-        // raw, path and source are bare urls that end up in src attributes or CSS url()s
         if(hideImages && imageCBS.includes(type)){
             // Backgrounds drop hidden assets instead of covering the screen with placeholders.
             if(mode === 'back'){

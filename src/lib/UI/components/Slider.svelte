@@ -8,14 +8,12 @@
         min?: number;
         max?: number;
         step?: number;
-        // Decimal places shown in the editable number input.
         fixed?: number;
         disabled?: boolean;
         showInput?: boolean;
         inputWidth?: string;
         placeholder?: string;
         className?: string;
-        // Replaces the editable input with a formatted read-only label.
         format?: (value: number) => string;
     }
 

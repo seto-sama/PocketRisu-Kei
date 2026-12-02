@@ -155,7 +155,6 @@ export async function postChatFile(query:string|{
     data:Uint8Array
 }):Promise<postFileResult[]>{
     const files = typeof(query) === 'string' ? (await selectMultipleFile([
-        //image format
         'jpg',
         'jpeg',
         'png',
@@ -163,19 +162,16 @@ export async function postChatFile(query:string|{
         'gif',
         'avif',
 
-        //audio format
         'wav',
         'mp3',
         'ogg',
         'flac',
 
-        //video format
         'mp4',
         'webm',
         'mpeg',
         'avi',
 
-        //other format
         'po',
         'txt'
     ])) : [query]
@@ -216,7 +212,6 @@ export async function postChatFile(query:string|{
                 break
             }
 
-            //image format
             case 'jpg':
             case 'jpeg':
             case 'png':
@@ -224,13 +219,11 @@ export async function postChatFile(query:string|{
             case 'gif':
             case 'avif':
 
-            //audio format
             case 'wav':
             case 'mp3':
             case 'ogg':
             case 'flac':
 
-            //video format
             case 'mp4':
             case 'webm':
             case 'mpeg':

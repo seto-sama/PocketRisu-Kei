@@ -70,7 +70,6 @@ export function parseRevenantControlEvent(raw: string): RevenantControlEvent | n
     }
 }
 
-/** Removes the replayed prefix from an offset-addressed journal chunk. */
 export function trimJournalReplay(
     chunk: Uint8Array,
     chunkOffset: number,

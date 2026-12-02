@@ -1,5 +1,4 @@
 import type { LLMModel } from 'src/ts/model/types'
 
-// Module-level rune so model/profile pickers react when API 3.0 plugins finish
-// registering providers asynchronously after their UI has already mounted.
+// Pickers must react when API 3.0 plugins register providers after the UI mounts.
 export const v3ProviderModels: LLMModel[] = $state([])

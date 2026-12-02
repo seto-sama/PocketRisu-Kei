@@ -88,9 +88,7 @@ export function processMessageCBS(msg: Message, msgIndex: number): Message {
   };
 }
 
-// Raw-text LLM translation keys on the chat's display text with translate="no"
-// masking, so this shares the chat's cache. Otherwise the chat key is rendered
-// HTML, and fallbackText is translated as is.
+// Raw-text LLM translation keys on the display text with translate="no" masking, sharing the chat's cache.
 export async function translateChatMessage(
   msg: Message,
   msgIndex: number,

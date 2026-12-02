@@ -1,10 +1,4 @@
 <script lang="ts">
-    // shadcn-svelte DropdownMenu Item — RisuAI tokens.
-    // bits-ui auto-closes the menu on click, no manual close needed.
-    //
-    // variant="destructive" tints text + hover for delete/dangerous actions.
-    // text-sm because dropdown items follow dense menu convention, not the
-    // 16px form-control rule.
     import { DropdownMenu } from 'bits-ui';
     import { cn } from 'src/lib/utils';
 

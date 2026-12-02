@@ -13,7 +13,7 @@ import {
     createLegacyRestoreService,
     restoreMissingAssetsFromBackupFile,
 } from './index.js'
-import { encodeBackupEntry as backupEntry, encodeRisuSaveBlocks } from '../../test/compat/helpers/encode'
+import { encodeBackupEntry as backupEntry, encodeRisuSaveBlocks } from '../testSupport/compat/encode'
 
 const temporaryDirectories = new Set<string>()
 

@@ -144,9 +144,8 @@ function collectHiddenIds(dbObj) {
     return hiddenIds;
 }
 
-// A delta is ID-addressed, so applying it to the unfiltered projection already leaves hidden
-// entries in place. A guarded client never saw a hidden ID, so a change naming one is a missing
-// target to it; and it deleted a character it saw filtered, which would never match the stored one.
+// Deltas are ID-addressed, so hidden entries already stay in place. A guarded client never saw
+// hidden IDs, and its deletes target filtered characters that never match the stored ones.
 function guardHiddenDelta(dbObj, changes) {
     const hiddenIds = collectHiddenIds(dbObj);
     const charactersById = new Map((dbObj?.characters ?? []).map(char => [char?.chaId, char]));

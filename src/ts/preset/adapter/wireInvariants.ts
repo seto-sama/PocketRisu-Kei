@@ -3,15 +3,7 @@ import { getPresetModelIdValue } from '../runtime/effectiveConfig.ts'
 import { ModelPresetAdapterError } from './error.ts'
 import { normalizeCloudflareAiModelId } from './cloudflareEndpoint.ts'
 
-/**
- * Resolves the wire model id for an adapter directly from the preset's user
- * values / schema default / snapshot, bypassing `customBody`.
- *
- * Per plan §4-5 the model selection is a wire invariant: `customBody.model`
- * must not be able to redirect requests to a different model (or, for Google,
- * a different endpoint URL via the URL path). Adapters use this helper so the
- * value cannot be hijacked by a customBody key collision.
- */
+// The wire model ID bypasses customBody to prevent model or Google endpoint redirection.
 export function resolveWireModelId(
     preset: ModelPreset,
     options: { vendorName?: string } = {},

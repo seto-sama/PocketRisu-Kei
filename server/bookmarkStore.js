@@ -97,7 +97,6 @@ function createBookmarkStore(db) {
     const deleteBindings = ({ characterId, chatId, messageId }) => sql.run`
         DELETE FROM bookmark_tag_bindings
         WHERE character_id = ${characterId} AND chat_id = ${chatId} AND message_id = ${messageId}`;
-    // Removes the entry and its tag bindings; returns the number of entries removed.
     function removeEntry(entry) {
         deleteBindings(entry);
         return sql.run`

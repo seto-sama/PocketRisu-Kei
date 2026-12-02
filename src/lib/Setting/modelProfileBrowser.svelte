@@ -48,8 +48,7 @@
 
     onDestroy(() => { overlayState.modelPresetCreateCallback = null; });
 
-    // Developer profiles exist synchronously; the models.dev catalog is
-    // hydrated from its separate cache/network at runtime. Plugins merge below.
+    // Developer profiles load synchronously; models.dev hydrates from cache/network.
     const officialRegistry = $derived(getOfficialRegistry());
 
     onMount(() => {
@@ -89,8 +88,7 @@
         language.pluginModelProfileDescription,
     ));
 
-    // Provider filters apply to the catalog; built-in special profiles and
-    // plugin models retain their existing visibility rules.
+    // Provider filters affect catalog profiles; special and plugin profiles keep their visibility rules.
     const entries = $derived.by(() => {
         const registryId = getOfficialRegistryId();
         const all = buildEntries(officialRegistry, registryId);
@@ -126,8 +124,7 @@
         });
     });
 
-    // Related official APIs can share one vendor group while each model row
-    // still identifies its concrete provider/wire API.
+    // Vendor groups can combine APIs while each row keeps its concrete provider/wire API.
     const groupedByProvider = $derived.by(() => {
         const buckets = new Map<string, { id: string; label: string; entries: Entry[] }>();
         for (const entry of filtered) {

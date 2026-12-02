@@ -167,7 +167,7 @@ export function stChatConvert(pre:any){
                 case 'dialogueExamples':
                 case 'charPersonality':
                 case 'scenario':{
-                    break //ignore
+                    break
                 }
                 case 'chatHistory':{
                     promptTemplate.push({

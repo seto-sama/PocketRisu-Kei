@@ -182,9 +182,7 @@ describe('sendChatRequest (non-stream)', () => {
     })
 
     test('throws invalid-request when userValues.modelId is an empty string', async () => {
-        // Explicit empty modelId is treated as a configuration error rather
-        // than silently falling back to the schema default (otherwise
-        // corrupted UI/migration data would call the wrong endpoint).
+        // Prevent corrupted UI or migration data from silently using the schema default.
         const preset = makePreset({ userValues: { modelId: '' } })
         const { fetchImpl } = captureFetch(
             jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
@@ -388,7 +386,6 @@ describe('streamChatRequest', () => {
             { messages: userMessages, fetchImpl },
             { apiKey: 'sk' },
         )) {
-            // Drain the stream so the request is made.
         }
 
         expect(calls[0].body.stream_options).toEqual({ include_usage: true })
@@ -603,11 +600,10 @@ describe('tool use (Stage 1)', () => {
             { apiKey: 'sk' },
         )
         const wire = calls[0].body.messages as Array<Record<string, unknown>>
-        expect(wire[1]).toEqual(rawAssistant) // byte-for-byte, incl. reasoning_details
+        expect(wire[1]).toEqual(rawAssistant)
     })
 
     test('round-trips Gemini thought signature via extra_content (OpenRouter)', async () => {
-        // Parse: signature lifted from extra_content.google.thought_signature.
         const { fetchImpl } = captureFetch(
             jsonResponse({
                 choices: [{
@@ -631,7 +627,6 @@ describe('tool use (Stage 1)', () => {
         )
         expect(result.toolCalls).toEqual([{ id: 'g1', name: 'search', arguments: '{}', signature: 'SIG-XYZ' }])
 
-        // Serialize: signature written back to the same extension on the wire.
         const { fetchImpl: fetchImpl2, calls } = captureFetch(
             jsonResponse({ choices: [{ message: { role: 'assistant', content: 'done' } }] }),
         )

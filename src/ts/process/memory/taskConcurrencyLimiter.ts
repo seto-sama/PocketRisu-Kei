@@ -8,7 +8,6 @@ export class TaskCanceledError extends Error {
   public readonly name = "TaskCanceledError";
 }
 
-/** Runs a batch with bounded concurrency and preserves result order. */
 export class TaskConcurrencyLimiter {
   public taskQueueChangeCallback: ((queuedCount: number) => void) | null = null;
   private readonly maxConcurrentTasks: number;

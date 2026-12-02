@@ -1241,8 +1241,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
             get message() { return chat.message },
             set message(value) { chat.message = value as Chat['message'] },
         }
-        // Display effects are read-only, so they can use the live database;
-        // clone only for trigger runs that may mutate persistent state.
+        // Read-only display effects can safely use the live database.
         const databaseDraft = arg.displayMode ? db : {
             ...db,
             personas: db.personas?.map(persona => ({ ...persona })),

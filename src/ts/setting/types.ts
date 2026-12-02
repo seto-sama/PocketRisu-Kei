@@ -29,9 +29,9 @@ export type SettingType =
 export interface SelectOption {
     value: string;
     label?: string;
-    // i18n key for translation — takes precedence over label
+    // Takes precedence over label.
     labelKey?: string;
-    // i18n key for an optional sub-description line (radio groups only)
+    // Radio groups only.
     descriptionKey?: string;
     condition?: (ctx: SettingContext) => boolean;
 }
@@ -39,7 +39,7 @@ export interface SelectOption {
 export interface SegmentOption {
     value: string | number;
     label?: string;
-    // i18n key for translation — takes precedence over label
+    // Takes precedence over label.
     labelKey?: string;
     condition?: (ctx: SettingContext) => boolean;
 }
@@ -102,8 +102,7 @@ export interface SettingItem {
     
     bindKey?: keyof Database;
     
-    // Path for nested object binding (e.g., 'promptSettings.assistantPrefill')
-    // Takes precedence over bindKey if both are specified
+    // Nested binding path, e.g. 'promptSettings.assistantPrefill'; wins over bindKey.
     bindPath?: string;
     
     condition?: (ctx: SettingContext) => boolean;

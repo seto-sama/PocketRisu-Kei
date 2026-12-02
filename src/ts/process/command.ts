@@ -67,7 +67,6 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
     }
 
     switch(commandName){
-        //STScript compatibility commands
         case 'input':{
             pipe = await alertInput(arg)
             return pipe
@@ -93,7 +92,6 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
             return pipe
         }
         case 'setinput': {
-            //NOT IMPLEMENTED
             return false
         }
         case 'speak': {
@@ -111,7 +109,6 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
             return pipe
         }
         case 'sendas': {
-            //name not implemented
             currentChat.message.push({
                 role: "char",
                 data: arg

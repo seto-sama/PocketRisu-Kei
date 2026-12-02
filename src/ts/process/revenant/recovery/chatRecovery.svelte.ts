@@ -263,10 +263,8 @@ function updateMainRecoveryStatus(job: RecoverableGenerationJob, chatId: string)
         )
         return
     }
-    // Do not resurrect a toast for a request which already completed before
-    // this page observed it. If this page did observe the live request, close
-    // that existing status as soon as the provider job becomes terminal,
-    // independently of slower Lua/postprocess work.
+    // Don't resurrect a toast for a request that finished before this page saw it; an observed
+    // one closes once the provider job is terminal, independent of slower Lua/postprocess work.
     if (action === 'none') return
     if (action === 'done') {
         finishRevenantJobRequestStatus(job.jobId, { status: 'generated' }, statusId)
@@ -336,8 +334,7 @@ async function restoreStoppedReroll(
         content: '',
         rerollSnapshot: snapshot,
     })
-    // The durable workflow input already contains the pre-reroll chat. Keep
-    // this local restoration projection-owned until canonical sync arrives.
+    // The workflow input already holds the pre-reroll chat; keep this projection-owned until canonical sync.
     awaitChatGenerationCanonical(character.chaId, currentChat.id)
 }
 
@@ -419,14 +416,11 @@ export async function recoverRevenantGenerationsForChat(
             && !hasWaitingClientStep
             && shouldWaitForMainJobRegistration(activeWorkflow.createdAt)
         ) {
-            // Prompt construction is deliberately local-only. Wait only for
-            // the originating page's adjacent main-job registration call.
+            // Prompt construction is local-only; wait only for the originating page's main-job registration.
             scheduleRecoveryFallback(character, chat, options)
             return 0
         }
-        // A terminal server job cannot still have a live local observer
-        // once the global chat process is idle. Let recovery finish a previous
-        // materialization failure instead of filtering it forever.
+        // With the chat process idle no local observer remains, so let recovery finish a past materialization failure.
         currentChatMainJobs
             .filter(job =>
                 !isRevenantJobActive(job.status)
@@ -442,9 +436,7 @@ export async function recoverRevenantGenerationsForChat(
                 await clientActionRecovery
                 return 0
             }
-            // A post-model Lua/client action may take much longer than the main
-            // generation. Recover it concurrently so the completed/streaming
-            // main projection below becomes visible immediately.
+            // Post-model Lua/client actions can outlast generation; recover them concurrently so the main projection shows now.
             void clientActionRecovery
                 .catch(error => {
                     console.warn('[GenerationWorkflow] Client action recovery paused:', error)
@@ -473,10 +465,8 @@ export async function recoverRevenantGenerationsForChat(
                     await finishRevenantWorkflow(activeWorkflow.workflowId, 'completed')
                 }
                 else {
-                    // There is no durable provider job to recover. Never run
-                    // another device's trigger, Lua, tokenization, or prompt
-                    // assembly. Treat the abandoned submission boundary as a
-                    // failed request and restore a reroll branch if necessary.
+                    // No durable provider job: never rerun another device's trigger, Lua or prompt assembly.
+                    // Treat the abandoned submission as failed and restore the reroll branch if needed.
                     const resumeContext = getRevenantWorkflowResumeContext(activeWorkflow)
                     await updateRevenantWorkflowStep(
                         activeWorkflow.workflowId,
@@ -510,11 +500,8 @@ export async function recoverRevenantGenerationsForChat(
             const messageChatId = job.chatId
             if (Date.now() < (recoveryRetryAt.get(job.jobId) ?? 0)) break
             const isActiveGeneration = isRevenantJobActive(job.status)
-            // The workflow becomes terminal before its provider job and local
-            // recovery projection finish shutting down. Active-only lookup can
-            // therefore legitimately return null here. Recover ownership from
-            // the job's durable workflow instead of letting those UI mutations
-            // fall through as an ordinary client edit.
+            // The workflow can turn terminal before its job and projection shut down, so active-only lookup may
+            // return null; recover ownership from the job's workflow instead of treating this as a client edit.
             const ownershipWorkflow = activeWorkflow?.workflowId === job.workflowId
                 ? activeWorkflow
                 : await getRevenantWorkflow(job.workflowId).catch(() => undefined)
@@ -522,10 +509,8 @@ export async function recoverRevenantGenerationsForChat(
                 ownershipWorkflow?.status,
                 isActiveGeneration,
             )) {
-                // Cancellation/failure may have won after a concurrent swipe
-                // deletion. The terminal workflow cannot retry materialization,
-                // so keep the newer canonical chat and acknowledge the orphaned
-                // job instead of applying isRecovering forever on every reload.
+                // Cancellation may have won after a concurrent swipe deletion; keep the newer chat and ack the job
+                // so it isn't left recovering on every reload.
                 clearRevenantRecoveryForChat(character, chat, {
                     cancelled: ownershipWorkflow?.status === 'cancelled',
                     failed: ownershipWorkflow?.status === 'failed',
@@ -576,10 +561,8 @@ export async function recoverRevenantGenerationsForChat(
                 data: '',
             }
             if (!isActiveGeneration && !job.workflowId) {
-                // Caller-owned standalone main jobs have no server postprocess
-                // workflow. Recover their durable projection at the caller
-                // boundary, then acknowledge it through the shared consume
-                // route so a reload cannot leave this message locked.
+                // Standalone main jobs have no server postprocess; recover here and ack via the shared consume route
+                // so a reload can't leave the message locked.
                 const recoveredContent = await readRecoverableGenerationContent(job)
                 applyCancelledGenerationProjection(chat, {
                     messageChatId,
@@ -635,9 +618,7 @@ export async function recoverRevenantGenerationsForChat(
                 },
                 promptInfo: job.promptInfo,
             })
-            // A reroll displays its live projection over the old
-            // message without replacing that message's durable identity. The
-            // new generation id is committed only after successful completion.
+            // A reroll overlays the old message without taking its identity; the new id commits only on success.
             if (!snapshotTarget) message.chatId = messageChatId
             if (!targetMessage) chat.message.push(message)
             if (
@@ -660,10 +641,7 @@ export async function recoverRevenantGenerationsForChat(
                             observeRevenantJobRequestText(job.jobId, progress)
                         },
                         onContent: content => {
-                            // Chat hydration/database invalidation can replace the
-                            // objects captured when the socket was attached. Resolve
-                            // the currently displayed objects for every event so the
-                            // stream never keeps writing into a detached snapshot.
+                            // Hydration can replace the captured objects; resolve the displayed ones per event to avoid writing a detached snapshot.
                             const currentTarget = resolveCurrentRecoveryTarget({
                                 characterId: character.chaId,
                                 roomId: chat.id,
@@ -679,9 +657,7 @@ export async function recoverRevenantGenerationsForChat(
                             liveMessage.recoveryDisplayData = content
                             liveMessage.isRecovering = true
                             liveChat.isStreaming = true
-                            // Publish raw recovery-object mutations through the
-                            // same per-message render invalidation pipeline used
-                            // by local edits and swipe navigation.
+                            // Same per-message invalidation as local edits and swipe navigation.
                             invalidateRecoveredMessage(liveCharacter, liveMessageIndex)
                         },
                         onDone: (terminal, usage) => {
@@ -693,10 +669,7 @@ export async function recoverRevenantGenerationsForChat(
                                     ? { responseTokens: usage.completionTokens }
                                     : undefined,
                             )
-                            // Keep the subscription context until the database
-                            // refresh classifies the workflow as completed or
-                            // cancelled. Cancellation needs it to commit the
-                            // last displayed recovery projection.
+                            // Keep the subscription until refresh classifies the workflow; cancellation needs it to commit the last projection.
                             setTimeout(() => {
                                 runDeferredRecovery(character, chat, options)
                             })
@@ -723,9 +696,7 @@ export async function recoverRevenantGenerationsForChat(
                 activeSubscription.unsubscribe()
                 recoveryStreamSubscriptions.delete(job.jobId)
             }
-            // Terminal chat jobs are completed by the server postprocess worker.
-            // Keep the raw preview until its database invalidation hydrates the
-            // canonical materialized chat; the browser never re-runs scripts.
+            // The server postprocess worker completes terminal jobs; keep the raw preview until hydration, never re-running scripts.
             recoveryRetryAt.set(job.jobId, Date.now() + 1000)
             break
         }

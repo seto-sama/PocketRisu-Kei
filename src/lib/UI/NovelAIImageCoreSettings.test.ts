@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import NovelAIImageCoreSettings from './NovelAIImageCoreSettingsHarness.test.svelte'

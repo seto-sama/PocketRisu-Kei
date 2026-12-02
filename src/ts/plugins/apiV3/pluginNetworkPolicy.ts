@@ -33,7 +33,6 @@ function isComfyBridgeRequest(url: URL, baseUrl: string, method: string): boolea
     }
 }
 
-/** Authorize and route a host fetch using the same parsed destination. */
 export function authorizePluginRequest(
     input: string,
     options: PluginNetworkPolicyOptions,
@@ -56,7 +55,6 @@ export function authorizePluginRequest(
     if (!options.providerActive && options.comfyUrls.some(baseUrl => isComfyBridgeRequest(url, baseUrl, method))) {
         return { url: url.href, useServer: false }
     }
-    // Public egress and configured private endpoints are checked by the server,
-    // including discovery, auth and updates outside an active provider call.
+    // The server checks public egress and configured private endpoints even outside provider calls.
     return { url: url.href, useServer: true }
 }

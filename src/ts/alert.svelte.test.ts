@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
 import { mount, unmount } from 'svelte'
 import { toast } from 'svelte-sonner'
@@ -25,7 +26,7 @@ it('renders a notification action as an accessible icon button and runs its call
     const component = mount(Toaster, { target })
     try {
         notifySuccess('Finished', { action: { label: 'Retry', icon: RotateCwIcon, onClick } })
-        await vi.waitFor(() => expect(target.querySelector('button[aria-label="Retry"]')).not.toBeNull())
+        await expect.poll(() => target.querySelector('button[aria-label="Retry"]')).not.toBeNull()
         const button = target.querySelector<HTMLButtonElement>('button[aria-label="Retry"]')!
         expect(button.textContent?.trim()).toBe('')
         expect(button.querySelector('svg')).not.toBeNull()

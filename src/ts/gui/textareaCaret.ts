@@ -5,7 +5,6 @@ const textLayoutProperties = [
     'padding-bottom', 'padding-left',
 ]
 
-/** Measure the caret with the textarea's font, wrapping and scroll offsets. */
 export function getTextareaCaretRect(target: HTMLTextAreaElement, position = target.selectionStart): DOMRect {
     const document = target.ownerDocument
     const computed = document.defaultView!.getComputedStyle(target)

@@ -57,7 +57,6 @@ export function isIOS(): boolean {
   const ua = browserNavigator.userAgent || '';
   const isAppleMobile = /iPad|iPhone|iPod/.test(ua);
 
-  // iPadOS 13+
   const isIpadOS = browserNavigator.platform === 'MacIntel' && browserNavigator.maxTouchPoints > 1;
 
   return isAppleMobile || isIpadOS;

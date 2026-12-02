@@ -75,9 +75,7 @@
         preset.profileSnapshot.uiSchema.fields.some(field => field?.visibility === 'info')
     );
 
-    // Resolve the preset's source profile in its registry (official=models.dev,
-    // else the persisted custom cache) — drives the update hint, updated-at
-    // date, and the one-click apply.
+    // Resolve official sources from models.dev and custom sources from the persisted cache.
     const sourceLookup = $derived.by(() => {
         const sp = preset.sourceProfile;
         const cache = !sp?.registryId
@@ -89,16 +87,13 @@
         const current = registryId ? cache?.registries?.[registryId]?.profiles?.[sp?.profileId ?? ''] : undefined;
         return { sp, cache, current, registryId };
     });
-    // A self-contained/transient preset (notably plugin models) intentionally
-    // has no source registry. Only show "source missing" when it once had a
-    // source and that profile can no longer be resolved.
+    // Source-less presets are not marked missing.
     const updateStatus = $derived(
         preset.sourceProfile
             ? getProfileUpdateStatus(sourceLookup.current, preset.sourceProfile.profileUpdatedAt)
             : 'none'
     );
-    // Installed = the snapshot this preset is pinned to; latest = the registry's
-    // current version (only meaningful when an update is available).
+    // Installed is the pinned snapshot; latest is the current registry version.
     const installedLabel = $derived(fmtDate(preset.sourceProfile?.profileUpdatedAt));
     const latestLabel = $derived(fmtDate(sourceLookup.current?.updatedAt));
     const description = $derived(sourceLookup.current ? localizeDescription(sourceLookup.current) : '');
@@ -151,9 +146,7 @@
         overlayState.modelProfileBrowserOpen = true;
     }
 
-    // One-click apply of the current source profile (the "update available"
-    // badge). Re-resolves the same profile, migrates compatible userValues, and
-    // warns before moving incompatible settings out of the active form.
+    // Applying updates migrates compatible values and warns before moving incompatible settings out of the form.
     async function applyUpdate() {
         const { sp, cache, current, registryId } = sourceLookup;
         if (!sp?.registryId || !cache || !current || !registryId) return;

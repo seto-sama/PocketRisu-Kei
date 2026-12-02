@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { DBState } from '../stores.svelte';
 import type { SettingContext, SettingItem } from './types';

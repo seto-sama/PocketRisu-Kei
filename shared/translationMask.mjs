@@ -1,5 +1,4 @@
-// Masking keeps per-generation IDs out of the cache key; scanning the string
-// avoids a DOM round-trip that would rewrite raw message text.
+// Mask generation IDs out of cache keys; avoid DOM parsing that rewrites raw text.
 
 import { htmlTagPattern, opensHtmlElement } from './html.mjs'
 

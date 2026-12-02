@@ -1,24 +1,17 @@
 import { vi } from 'vitest'
-import { Storage as HappyDOMStorage } from 'happy-dom'
 
-// Suppress warning
 vi.mock(import('katex'), () => ({}))
 
-// Node 26 exposes a global localStorage accessor whose value is undefined unless
-// --localstorage-file is set. That accessor can shadow happy-dom's localStorage
-// when Vitest installs the browser globals, so provide the browser implementation
-// explicitly for a stable, in-memory test environment.
+// Node's unconfigured localStorage accessor can shadow happy-dom's implementation.
+// Replace it with in-memory storage when the DOM is available.
 Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     enumerable: true,
-    value: new HappyDOMStorage(),
+    value: typeof document === 'undefined' ? undefined : new Storage(),
 })
 
-// Browsers define nodeName once on Node.prototype, and DOMPurify reads it
-// through that getter to resist clobbering. happy-dom returns '' there and
-// overrides it per subclass, so every node would sanitize as nameless: hooks
-// see an empty tagName and allowed elements are dropped. Forward to the
-// subclass getter instead. Files on the node environment have no DOM.
+// DOMPurify reads Node.prototype.nodeName to resist clobbering, but happy-dom
+// returns an empty name there. Forward to the subclass getter to preserve tags.
 if (typeof Node !== 'undefined') {
     Object.defineProperty(Node.prototype, 'nodeName', {
         configurable: true,

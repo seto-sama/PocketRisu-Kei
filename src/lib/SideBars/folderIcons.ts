@@ -1,8 +1,4 @@
-/**
- * Curated lucide icons a folder can use instead of the default folder glyph
- * (`folder.icon`). Explicit imports keep the bundle to just these;
- * an unknown name (e.g. from a newer version) falls back to the default.
- */
+// Curate imports to limit bundle size; unknown names fall back to the default.
 import type { LucideIcon } from '@lucide/svelte'
 import {
     FolderIcon, FolderHeartIcon, StarIcon, HeartIcon, SparklesIcon, FlameIcon, SunIcon, MoonIcon, CloudIcon, ZapIcon,

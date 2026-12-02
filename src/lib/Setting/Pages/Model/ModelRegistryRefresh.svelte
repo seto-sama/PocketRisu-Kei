@@ -12,15 +12,13 @@
         busy = true;
         status = "";
         try {
-            // force=true bypasses the cache interval and downloads models.dev
-            // again. Echo and Plugin do not depend on this request.
+            // force=true bypasses the cache interval to refresh models.dev; Echo and Plugin are independent.
             const res = await syncRemoteRegistry(true);
             if (!res.ok) {
                 status = res.error ? `${language.registrySyncFailed}: ${res.error}` : language.registrySyncFailed;
             } else if (res.changed) {
                 status = language.registrySyncUpdated;
             } else if (res.downloaded) {
-                // Re-downloaded but the catalog content did not change.
                 status = language.registryRefreshed;
             } else {
                 status = language.registrySyncUpToDate;

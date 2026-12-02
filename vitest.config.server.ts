@@ -5,7 +5,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['vitest.setup.server.ts'],
-    include: ['server/**/*.test.ts'],
+    include: ['server/**/*.test.ts', 'shared/**/*.test.ts'],
+    exclude: ['node_modules/**', '**/*.compat.test.ts'],
     testTimeout: 30_000,
+    expect: { poll: { interval: 5 } },
   },
 })

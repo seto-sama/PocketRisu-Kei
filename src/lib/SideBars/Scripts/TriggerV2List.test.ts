@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 import TriggerV2List from './TriggerV2List.svelte';
@@ -46,9 +47,7 @@ describe('Trigger V2 effect picker', () => {
         expect(target.querySelector('[data-trigger-v2-index="1"]')).toBeTruthy();
 
         removeButton!.click();
-        await vi.waitFor(() => {
-            expect(target.querySelector('[data-trigger-v2-index]')).toBeNull();
-        });
+        await expect.poll(() => target.querySelector('[data-trigger-v2-index]')).toBeNull();
         expect(target.textContent).toContain(language.noTriggerScripts);
 
         const addButton = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.add}"]`);

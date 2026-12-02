@@ -229,8 +229,7 @@ describe('forward chat scroll controller', () => {
         expect(scrollTop).toBe(843.35)
         expect(writes).toBe(0)
 
-        // The browser publishes the anchored scroll position atomically with
-        // the new layout instead of receiving a later JavaScript correction.
+        // The browser publishes anchored scroll position atomically with layout.
         container.dispatchEvent(new Event('scroll'))
         expect(observers.pendingFrameCount).toBe(0)
         controller.destroy()

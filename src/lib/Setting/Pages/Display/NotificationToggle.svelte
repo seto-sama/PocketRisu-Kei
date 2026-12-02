@@ -14,7 +14,6 @@
         try {
             hasPermission = await navigator.permissions.query({ name: 'notifications' });
         } catch (error) {
-            // Some browsers do not support the Permissions API.
         }
         if (hasPermission.state === 'denied') {
             const permission = await Notification.requestPermission();

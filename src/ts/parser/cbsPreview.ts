@@ -52,7 +52,6 @@ function canonicalExpression(definition:PreviewDefinition):string {
     return `{{${definition.name}}}`
 }
 
-/** Collect preview-editable CBS values in group and source order. */
 export function extractCBSPreviewReferences(text:string):CBSPreviewReference[] {
     const references = new Map<string, { reference:CBSPreviewReference, position:number }>()
     const starts:number[] = []

@@ -115,9 +115,7 @@
     $effect(() => {
         character.chaId
         character.chats?.[getChatPage(character)]?.id
-        // Recovery changes `generating`/`recovering` itself. Keep those state
-        // writes out of this effect's dependency graph so a failed/busy claim
-        // cannot create a self-sustaining recovery loop.
+        // Tracking recovery's generating/recovering writes would cause a loop on failed or busy claims.
         untrack(() => void recoverActiveWorkflow())
     })
 

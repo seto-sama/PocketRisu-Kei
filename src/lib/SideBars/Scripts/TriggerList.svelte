@@ -41,8 +41,7 @@
         triggerV2LoadRevision += 1
     }
 
-    // Legacy data is projected into the current V2 editor without changing storage.
-    // The first actual editor mutation commits that projection.
+    // Project legacy triggers into V2 without saving until the user edits them.
     $effect(() => {
         if (!needsV2Projection) {
             projectionSource = null

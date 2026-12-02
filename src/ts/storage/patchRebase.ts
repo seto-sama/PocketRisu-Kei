@@ -2,7 +2,6 @@ import { applyPatch } from 'fast-json-patch'
 import isEqual from 'fast-deep-equal'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 
-// Stable identity fields used by persisted characters, entities, and messages.
 const identityKeys = ['chaId', 'id', 'chatId'] as const
 const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -71,15 +70,13 @@ function mergeLocalChanges(
                     }
                 }
             }
-            // Retain concurrent server additions, excluding acknowledged local
-            // additions and intentional local deletions. Local ordering wins.
+            // Preserve concurrent additions and intentional local deletions; local ordering wins.
             for (const [id, item] of theirs) {
                 if (!before.has(id) && !ours.has(id)) merged.set(id, item)
             }
             if (resolveConflict) return resolveArrayOrder(before, ours, theirs, merged, path, resolveConflict)
             if (isEqual([...before.keys()], [...ours.keys()])) {
-                // Editing a field is not an instruction to undo another
-                // client's reorder or reposition its newly inserted items.
+                // A field edit must not undo another client's reorder or reposition its new items.
                 const order = [...theirs.keys(), ...merged.keys()]
                 return [...new Set(order)].filter(id => merged.has(id)).map(id => merged.get(id))
             }
@@ -103,12 +100,10 @@ function mergeLocalChanges(
     return resolveValue(base, local, server, path, resolveConflict)
 }
 
-/** Resolve only overlapping edits; unrelated changes from both sides remain. */
 export function mergeWithConflictChoices<T>(base: T | undefined, local: T, server: T, resolve: ConflictResolver): T {
     return structuredClone(mergeLocalChanges(base, local, server, true, resolve)) as T
 }
 
-/** Retain local intent in the UI and pin its original pre-images for guarded saves. */
 export function reconcilePendingChanges<T>(base: T, local: T, server: T, atomicMessages = false) {
     return {
         mergedValue: structuredClone(mergeLocalChanges(base, local, server, atomicMessages)) as T,

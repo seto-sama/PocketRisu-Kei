@@ -38,8 +38,7 @@
         open = false
     }
 
-    // Clear any pending preset-select callback when the modal unmounts,
-    // so a stale callback can't fire on a later open.
+    // Clear pending callbacks on unmount so stale selections cannot fire later.
     $effect(() => {
         return () => {
             overlayState.presetSelectCallback = null;

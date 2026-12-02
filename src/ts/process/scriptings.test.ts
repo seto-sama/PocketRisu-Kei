@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
@@ -75,15 +74,16 @@ it('uses the originating character lore and defaults when rendering a simple pro
         { type: 'character', chaId: 'other', globalLore: [{ comment: 'character', content: 'wrong lore' }] },
         character,
     ]
-    state.moduleLorebooks = [{ comment: 'lightboard-prelude', content: 'module prelude' }]
+    state.moduleLorebooks = [{ comment: 'module', content: 'module lore' }]
 
     const result = await runScripted(`
         listenEdit('editDisplay', function(id, data)
-            local prelude = getLoreBooks(id, 'lightboard-prelude')[1]
-            local localLore = getLoreBooks(id, 'local')[1]
-            local characterLore = getLoreBooks(id, 'character')[1]
             assert(getState(id, 'settings').enabled)
-            return data .. ':' .. prelude.content .. ':' .. localLore.content .. ':' .. characterLore.content
+            local parts = { data }
+            for _, comment in ipairs({ 'module', 'local', 'character' }) do
+                table.insert(parts, getLoreBooks(id, comment)[1].content)
+            end
+            return table.concat(parts, ':')
         end)
     `, {
         char: { type: 'simple', chaId: 'origin', customscript: [] } as never,
@@ -92,7 +92,7 @@ it('uses the originating character lore and defaults when rendering a simple pro
         data: 'display',
     })
 
-    expect(result.res).toBe('display:module prelude:local lore:origin lore')
+    expect(result.res).toBe('display:module lore:local lore:origin lore')
 })
 
 it('returns nil for missing and empty states through the browser variable adapter', async () => {

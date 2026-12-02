@@ -151,8 +151,8 @@ function htmlNestingChange(line:string){
     return change
 }
 
-// Separate Markdown after closed HTML only at the top level; blank lines inside
-// nested blocks break their enclosing lists or quotes. Reuse probe tokens to avoid parsing twice.
+// Blank lines inside nested HTML break enclosing Markdown lists and quotes.
+// Reuse probe tokens to avoid parsing twice.
 function separateTextAfterClosedHtml(md:MarkdownIt, markdown:string): { source: string, tokens?: Token[] }{
     if(!htmlTagLineInText.test(markdown)) return { source: markdown }
     // Match markdown-it's line normalization so token maps align.
@@ -213,7 +213,6 @@ export function renderChatMarkdown(data:string){
     return renderMarkdown(md, data)
 }
 
-// Literal import paths let Vite bundle only the requested languages.
 const highlightLanguages: Record<string, () => Promise<{ default: LanguageFn }>> = {
     bash: () => import('highlight.js/lib/languages/bash'),
     cpp: () => import('highlight.js/lib/languages/cpp'),

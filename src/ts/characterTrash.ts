@@ -2,11 +2,7 @@ import type { character, folder } from './storage/database.svelte'
 
 type CharacterOrder = (string | folder)[]
 
-/**
- * Marks a character as trashed. checkCharOrder then takes it out of its folder
- * and drops the folder once empty, so the folder settings are kept on the
- * character for restoreFromTrash.
- */
+// checkCharOrder drops empty folders; retain settings so restore can recreate them.
 export function moveToTrash(order: CharacterOrder, char: character) {
     char.trashTime = Date.now()
     const source = order.find((entry): entry is folder => typeof entry !== 'string' && entry.data.includes(char.chaId))
@@ -16,7 +12,6 @@ export function moveToTrash(order: CharacterOrder, char: character) {
     }
 }
 
-/** Clears the trash marker and puts the character back into its folder, recreating a folder that was dropped. */
 export function restoreFromTrash(order: CharacterOrder, char: character) {
     const saved = char.trashFolder
     char.trashTime = undefined

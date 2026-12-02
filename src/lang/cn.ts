@@ -613,8 +613,6 @@ export const languageChinese = {
     "goCharacterOnImport": "导入后跳转至角色页面",
     "format": "格式",
     "v2Warning": "警告：已停止支持 V2 角色卡，可能会缺失部分数据。",
-    "applyModule": "套用模块",
-    "successApplyModule": "已成功套用模块",
     "font": "字体",
     "customFont": "自定义字体名称",
     "lineHeight": "行距",

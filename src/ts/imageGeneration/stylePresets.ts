@@ -78,7 +78,7 @@ export function listImageStylePresets(db: ImageStylePresetDatabase): ImageStyleP
     }))
 }
 
-// Loads style presets, assigning persisted IDs to legacy or manually-cleared entries first.
+// Assign IDs first so legacy or cleared presets have stable identities.
 export function loadImageStylePresets(
     db: ImageStylePresetDatabase,
 ): ImageStylePresetEntry[] {

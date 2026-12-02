@@ -44,7 +44,6 @@ type ChatOutputListenerArg = {
 }
 export type ChatOutputListener = (arg: ChatOutputListenerArg) => void | Promise<void>
 
-/** Registrations shared by API 3.0 plugins and the host request/script pipelines. */
 export const pluginRuntime = {
     providers: new Map<string, PluginProviderFunction>(),
     editdisplay: new Set<EditFunction>(),

@@ -24,10 +24,7 @@ export const DEFAULT_VISIBLE_PROVIDER_IDS: ReadonlySet<string> = new Set([
     'vercel',
 ])
 
-/**
- * Resolve the persisted provider allowlist. Legacy databases stored the inverse
- * (hidden IDs), so use the current catalog to migrate that choice once.
- */
+// Legacy databases stored hidden IDs; migration needs the current catalog.
 export function resolveProviderFilterVisibleIds(
     providerIds: Iterable<string>,
     storedVisibleProviderIds: readonly string[] | undefined,
@@ -76,7 +73,6 @@ export function getProfileProviderGroup(
     return { id, label }
 }
 
-/** Built-in Developer profiles are never affected by the models.dev filter. */
 export function isAlwaysVisibleSpecialProfile(
     baseProvider: BaseProviderDefinition | undefined,
 ): boolean {

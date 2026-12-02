@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
     GEMINI_CACHE_DEFAULTS,
@@ -306,9 +307,6 @@ describe('decideGeminiCacheAfterResponse', () => {
     })
 
     test('hit past the growth threshold does NOT recreate when the cachePoint did not advance', () => {
-        // Fixed cachePoint (boundary stays at the cached entry's 4) with a growing
-        // suffix: the prefix is identical, so re-caching it is wasteful. Must fall
-        // through to a plain hit, never a regrow — even well past the token threshold.
         const decision = decideGeminiCacheAfterResponse({
             pre: apply,
             entry: makeEntry({ promptTokensAtCreation: 10_000, boundaryIndex: 4, expiresAt: NOW + 400_000 }),
@@ -571,16 +569,11 @@ describe('deriveGeminiCacheModel', () => {
     })
 
     test('falls back to models/{id} when the Vertex path lacks a /projects/ segment', () => {
-        // Defensive: a publisher marker without a parseable resource root must
-        // not produce a broken resource path — degrade to the Studio shape.
         const url = 'https://aiplatform.googleapis.com/publishers/google/models/gemini-demo:generateContent'
         expect(deriveGeminiCacheModel(url, 'gemini-demo')).toBe('models/gemini-demo')
     })
 
     test('Vertex resource path is version-agnostic (v1beta1 still parses)', () => {
-        // The derivation keys off "/projects/", not a literal "/v1/", so a
-        // user-edited endpoint on a different API version still yields the full
-        // resource name (matching deriveCachedContentsUrl's invariant).
         const url = 'https://aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/global'
             + '/publishers/google/models/gemini-3-flash-preview:generateContent'
         expect(deriveGeminiCacheModel(url, 'gemini-3-flash-preview'))
@@ -639,7 +632,6 @@ describe('state store', () => {
         const key = buildGeminiCacheKey('chat-1', 'model', 'preset-1')
         const entry = makeEntry()
         expect(() => setGeminiCacheEntry(key, entry)).not.toThrow()
-        // in-memory map stays authoritative
         expect(getGeminiCacheEntry(key, NOW)).toEqual(entry)
     })
 
@@ -672,8 +664,6 @@ describe('session guards', () => {
     })
 
     test('invalidation count is in-memory only: a reload starts the guard at zero', () => {
-        // The guard lives only in memory, so a restart cannot resurrect a stale
-        // count and disable caching early. Nothing about it is persisted.
         const key = 'chat-1::model::p1'
         bumpGeminiCacheInvalidationCount(key)
         bumpGeminiCacheInvalidationCount(key)
@@ -801,8 +791,6 @@ describe('cachedContents REST client', () => {
     })
 
     test('extend detects Vertex by path so a proxy/PSC endpoint host still gets updateMask', async () => {
-        // endpointUrl override can route Vertex through a non-aiplatform host;
-        // the Vertex resource PATH (/locations/.../cachedContents) is what counts.
         const proxyUrl = 'https://vertex.internal.example/v1/projects/p/locations/global/cachedContents'
         const { fetchImpl, calls } = captureFetch(jsonResponse({}))
         const client = createGeminiCachedContentsClient({
@@ -832,10 +820,6 @@ describe('cachedContents REST client', () => {
     })
 })
 
-// Reproduces the stale-write race the in-flight lock could not prevent: an
-// earlier turn's detached create/extend resolves AFTER a newer turn has already
-// invalidated/removed the cache. The per-key generation guard must make the
-// newer turn win — no resurrection, no double count, no orphan left behind.
 describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
     const CHAT_URL = 'https://demo.test/v1beta/models/gemini-demo:generateContent'
     const sys = { parts: [{ text: 'sys' }] }
@@ -859,19 +843,17 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
     test('a late TTL-extend from an earlier turn does not resurrect a cache a newer turn removed', async () => {
         const key = buildGeminiCacheKey('chat-race-1', 'model', 'preset-1')
         const contents1 = makeContents(4)
-        // Seed a valid, near-expiry cache matching turn 1's prefix → forces extend.
         setGeminiCacheEntry(key, {
             cacheName: 'cachedContents/A',
             modelId: 'gemini-demo',
             createdAt: Date.now() - 10_000,
-            expiresAt: Date.now() + 100_000,   // < ttl/2 → extend on hit
+            expiresAt: Date.now() + 100_000,
             boundaryIndex: 2,
             prefixHash: computeGeminiPrefixHash(sys, contents1, 2),
             promptTokensAtCreation: 10_000,
             credentialFp: computeGeminiCredentialFp('key1'),
         })
 
-        // Hold the PATCH (extend) open until we release it.
         let releaseExtend!: () => void
         const extendGate = new Promise<void>((r) => { releaseExtend = r })
         const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -880,22 +862,20 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         }) as typeof fetch
 
         const turn1 = startTurn('chat-race-1', contents1, fetchImpl)
-        expect(turn1?.appliedCache).toBe(true)           // hit on A
-        turn1!.finish(10_000)                            // kicks off the held extend
+        expect(turn1?.appliedCache).toBe(true)
+        turn1!.finish(10_000)
         await Promise.resolve()
 
-        // Turn 2: a DIFFERENT prefix → mismatch → removes A, counts the guard once.
         const contents2 = [{ role: 'user', parts: [{ text: 'CHANGED' }] }, ...contents1.slice(1)]
         const turn2 = startTurn('chat-race-1', contents2, fetchImpl)
-        expect(turn2?.appliedCache).toBe(false)          // miss (A was removed)
+        expect(turn2?.appliedCache).toBe(false)
         expect(getGeminiCacheEntry(key)).toBeUndefined()
         expect(getGeminiCacheInvalidationCount(key)).toBe(1)
 
-        // Earlier turn's PATCH finally resolves — must NOT re-write A.
         releaseExtend()
         await settleGeminiCacheTasks()
-        expect(getGeminiCacheEntry(key)).toBeUndefined()      // not resurrected
-        expect(getGeminiCacheInvalidationCount(key)).toBe(1)  // not double-counted
+        expect(getGeminiCacheEntry(key)).toBeUndefined()
+        expect(getGeminiCacheInvalidationCount(key)).toBe(1)
     })
 
     test('a late create from a superseded turn is discarded and its orphan deleted', async () => {
@@ -913,16 +893,14 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         }) as typeof fetch
 
         const turn1 = startTurn('chat-race-2', contents1, fetchImpl)
-        expect(turn1?.appliedCache).toBe(false)          // miss → will create
-        turn1!.finish(10_000)                            // 10k ≥ minPromptTokens → create (held)
+        expect(turn1?.appliedCache).toBe(false)
+        turn1!.finish(10_000)
         await Promise.resolve()
 
-        // A newer turn starts (bumps the generation); we don't finish it.
         startTurn('chat-race-2', contents1, fetchImpl)
 
         releaseCreate()
         await settleGeminiCacheTasks()
-        // Turn 1's create resolved stale → no entry, and B is deleted remotely.
         expect(getGeminiCacheEntry(key)).toBeUndefined()
         expect(seen.some((c) => c.method === 'DELETE' && c.url.includes('B'))).toBe(true)
     })
@@ -939,14 +917,12 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
         }) as typeof fetch
 
         const turn1 = startTurn('chat-race-3', contents1, fetchImpl)
-        turn1!.finish(10_000)                            // miss → create (held, will 403)
+        turn1!.finish(10_000)
         await Promise.resolve()
-        startTurn('chat-race-3', contents1, fetchImpl)   // newer turn bumps the generation
+        startTurn('chat-race-3', contents1, fetchImpl)
 
         release403()
         await settleGeminiCacheTasks()
-        // The 403 belongs to the superseded turn — it must NOT kill the newest
-        // session (which may use a different, working credential).
         expect(isGeminiCacheSessionDisabled(key)).toBe(false)
     })
 })

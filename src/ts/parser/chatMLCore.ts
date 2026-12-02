@@ -15,7 +15,6 @@ export function parseChatMLCore(data: string, render: (text: string) => string):
     .filter((f) => f !== '')
     .map((v) => {
       let role: 'system' | 'user' | 'assistant' = 'user'
-      //default separators
       if (v.startsWith('user' + seperator)) {
         role = 'user'
         v = v.substring(4 + seperator.length)
@@ -26,7 +25,6 @@ export function parseChatMLCore(data: string, render: (text: string) => string):
         role = 'assistant'
         v = v.substring(9 + seperator.length)
       }
-      //space/newline separators
       else if (v.startsWith('user ') || v.startsWith('user\n')) {
         role = 'user'
         v = v.substring(5)

@@ -439,7 +439,6 @@ export function normalizeJSON(value: any, seen?: WeakSet<object>): any {
 }
 
 // Index shifts in deeply nested arrays can generate enormous elementwise diffs.
-// Replace structural changes or invalid IDs as a unit; append returned ops without spreading.
 function diffArrayWithIdGuard(
     compare: (a: any, b: any) => any[],
     path: string,
@@ -480,12 +479,8 @@ export class RisuSavePatcher {
         return structuredClone(this.lastSyncedDb)
     }
     private hashBlocks: { [key: string]: number } = {};
-    // An entry whose raw JSON equals its baseline skips normalize, hash and diff; a string
-    // compare is far cheaper. Typing changes one root key or module lorebook on every save,
-    // so baselines are kept per root key, character and module.
-    // Maps, because ids come from importable data: "__proto__" on a plain object would hit
-    // the prototype setter and corrupt the skip checks and the modules hash fold, and
-    // Map keys keep 1 and "1" apart.
+    // Per-entry JSON baselines avoid normalizing and diffing unchanged data on every keystroke.
+    // Maps keep imported "__proto__" IDs safe and distinguish 1 from "1".
     private lastRootKeyJsons = new Map<string, string>();
     private lastCharJsons = new Map<string, string>();
     private lastModuleJsons = new Map<string, string>();
@@ -531,11 +526,7 @@ export class RisuSavePatcher {
             this.lastSyncedDb.characters[i] = withStubs;
         }
 
-        // Baselines hold the normalized form, which is what gets diffed and saved. A raw
-        // baseline could equal a later raw value whose normalized form differs (a shared
-        // reference normalized to null, then un-shared), and the fast path would skip a real
-        // change; with a normalized baseline any such value (shared ref, Date, non-finite)
-        // takes the full path.
+        // Normalized baselines prevent raw-value matches from hiding changes after normalization.
         const { characters: _c, botPresets: _b, modules: _m, ...normRootOnly } = this.lastSyncedDb
         this.lastRootKeyJsons = new Map();
         for (const key of Object.keys(normRootOnly)) {
@@ -577,17 +568,13 @@ export class RisuSavePatcher {
             curRoot[key] = rootValueWithServerBaseline(key, curRoot[key], lastRoot[key])
         }
 
-        // Checked per root key: typing into one field (personaPrompt) changes the root on every
-        // save, and a whole-root check would re-normalize and re-diff every key each time.
-        // Per-key ops equal compare(lastRoot, normRoot), since an object diff recurses per key.
+        // Per-key checks avoid normalizing and diffing every root field on each keystroke.
         const nextRoot: any = {}
         const removedRootKeys = new Set(Object.keys(lastRoot))
         for (const key of Object.keys(curRoot)) {
-            // The delta rejects prototype paths, so an own '__proto__' key would fail every save;
-            // normalizeJSON drops it too, since its assignment hits the prototype setter.
+            // The delta rejects '__proto__' paths, and normalizeJSON drops the key too.
             if (key === '__proto__') continue
-            // hasOwn, not `in`: membership must match the baseline's OWN keys
-            // (`in` would treat inherited names like 'toString' as present).
+            // `in` would mistake inherited names like 'toString' for baseline keys.
             const hadKey = Object.hasOwn(lastRoot, key)
             let curKeyJson: string | undefined
             try { curKeyJson = JSON.stringify(curRoot[key]) } catch { curKeyJson = undefined }
@@ -596,9 +583,7 @@ export class RisuSavePatcher {
                 nextRoot[key] = lastRoot[key]
                 continue
             }
-            // Presence follows normalizeJSON, not JSON.stringify: normalizeJSON ignores toJSON,
-            // so {x:1, toJSON:()=>undefined} is present as {x:1}, while bigint, function and
-            // symbol values normalize to undefined and their parent drops the key.
+            // normalizeJSON ignores toJSON and drops bigint, function and symbol values.
             const normVal = normalizeJSON(curRoot[key])
             if (normVal === undefined) continue
             removedRootKeys.delete(key)
@@ -623,17 +608,14 @@ export class RisuSavePatcher {
         }
 
         if (toSave.modules) {
-            // Checked per module, mirroring diffArrayWithIdGuard: editing one module's lorebook
-            // changes the modules block on every save, and only that module should be re-diffed.
+            // Per-module checks avoid diffing untouched modules on each lorebook edit.
             const lastModulesArr: any[] = Array.isArray(lastModules) ? lastModules : []
             const curModulesArr: any[] = Array.isArray(curModules) ? curModules : []
             let structural = lastModulesArr.length !== curModulesArr.length
             if (!structural) {
                 const lastModIds = lastModulesArr.map((m: any) => m?.id)
                 const curModIds = curModulesArr.map((m: any) => m?.id)
-                // Non-string ids (numbers, objects) go structural too: ids come
-                // from importable data, and only strings are safe/strict as
-                // cache keys (1 vs "1" must not collide).
+                // Imported IDs must be strings to keep cache keys unambiguous.
                 const hasInvalidIds = curModIds.some(id => !id || typeof id !== 'string') || lastModIds.some(id => !id || typeof id !== 'string')
                 const hasDuplicates = new Set(curModIds).size !== curModIds.length
                 structural = hasInvalidIds || hasDuplicates || lastModIds.some((id, i) => id !== curModIds[i])
@@ -668,8 +650,7 @@ export class RisuSavePatcher {
                     this.lastModuleJsons.set(id, JSON.stringify(normModule))
                     this.lastSyncedDb.modules[i] = normModule
                 }
-                // Folded from the cached item hashes the way calculateHash folds an array, so it
-                // stays identical to calculateHash(normalizeJSON(modules)).
+                // Match calculateHash(normalizeJSON(modules)) when folding cached hashes.
                 let modulesHash = SEED_ARRAY
                 for (const m of (Array.isArray(this.lastSyncedDb.modules) ? this.lastSyncedDb.modules : [])) {
                     const cached = (typeof m?.id === 'string') ? this.moduleItemHashes.get(m.id) : undefined
@@ -709,7 +690,6 @@ export class RisuSavePatcher {
                 }
             }
             this.lastSyncedDb.characters = normChars;
-            // Normalized baselines, for the reason in init().
             this.lastCharJsons = new Map();
             for (const char of normChars) {
                 if (char?.chaId) this.lastCharJsons.set(char.chaId, JSON.stringify(char))

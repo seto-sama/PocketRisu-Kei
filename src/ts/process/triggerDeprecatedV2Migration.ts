@@ -129,7 +129,6 @@ export function hasDeprecatedTriggerV2(triggers: triggerscript[]): boolean {
     return triggers.some(trigger => trigger.effect.some(isDeprecatedTriggerV2Effect))
 }
 
-/** Converts deprecated Trigger V2 effects to programs composed only of current V2 effects. */
 export function migrateDeprecatedTriggerV2(triggers: triggerscript[]): triggerscript[] {
     let migrated: triggerscript[] | null = null
 

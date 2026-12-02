@@ -61,8 +61,7 @@
                 if (result.ok && typeof usage?.percent === 'number' && Number.isFinite(usage.percent)) {
                     now = Date.now()
                     percent = usage.isNegative ? 0 : Math.max(0, usage.percent)
-                    // NovelAI's frontend defines timeUntilNextPercent as seconds per 1%.
-                    // A negative balance has no exposed magnitude, so its ETA is unknown.
+                    // NovelAI uses seconds per 1%; negative balances hide the magnitude needed for ETA.
                     const secondsPerPercent = usage.timeUntilNextPercent
                     fullAt = !usage.isNegative && percent < 100
                         && typeof secondsPerPercent === 'number' && Number.isFinite(secondsPerPercent) && secondsPerPercent > 0

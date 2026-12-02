@@ -13,8 +13,7 @@
 </script>
 
 <Dialog bind:open size="default" closable ariaLabel={language.support}>
-    <!-- One shared column width so buttons, alert and text share the same edges;
-         tight gaps inside a group, wider gaps between groups. -->
+    <!-- One column width so buttons, alert and text share edges. -->
     <div class="mx-auto flex w-full max-w-sm flex-col gap-6 pt-1 pb-4 text-center break-keep">
         <div class="flex flex-col items-center gap-3">
             <div class="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">

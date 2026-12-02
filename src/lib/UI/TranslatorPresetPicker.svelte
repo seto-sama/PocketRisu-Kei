@@ -20,7 +20,6 @@
 
     interface Props {
         open?: boolean
-        // Without these the picker drives the global translator preset.
         selectedIndex?: number
         onSelect?: (index: number) => void
         // Duplicates and imports keep the picker open, so the owner re-points its selection here.

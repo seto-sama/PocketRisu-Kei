@@ -1,7 +1,4 @@
 <script lang="ts" module>
-    // shadcn Badge variants — core set from shadcn-svelte (default/secondary/destructive/outline/ghost/link)
-    // plus semantic additions for status/log UI. `attention` is an actionable
-    // highlight; `warning` means configuration or data needs correction.
     export type BadgeVariant =
         | 'default' | 'secondary' | 'destructive' | 'outline' | 'ghost' | 'link'
         | 'attention' | 'warning' | 'info' | 'success';

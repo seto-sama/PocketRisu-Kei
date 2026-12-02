@@ -60,8 +60,7 @@ export async function importRegex(o:customscript[]):Promise<customscript[]>{
 let processScriptCache = new Map<string, string>()
 let processScriptCacheRevision = ''
 
-// Display and chat-room invalidations bump these revisions; drop results computed before them.
-// Untracked so a render or effect that runs scripts does not start depending on the revisions.
+// Untracked revisions prevent scripts from making renders and effects depend on cache invalidation.
 function currentScriptCache() {
     const revision = untrack(() => `${renderRevision.display}:${renderRevision.chatRoom}`)
     if (revision !== processScriptCacheRevision) {
@@ -167,10 +166,7 @@ function selectedScriptTarget(){
     return selchar ? { chat: selchar.chats[getChatPage(selchar)], character: selchar } : undefined
 }
 
-/**
- * Lua listeners and @@inject write server-owned chat state, so the preview
- * skips Lua and runs inject on a throwaway copy.
- */
+// Lua and @@inject mutate server-owned chat state; previews skip Lua and isolate inject writes.
 export async function previewOutputScripts(charArg:character|simpleCharacterArgument|string|null, data:string, chatID:number, cbsConditions:CbsConditions = {}){
     const char = typeof charArg === 'string' ? findCharacterbyId(charArg) : charArg
     if(!char) return data
@@ -202,8 +198,7 @@ export async function previewOutputScripts(charArg:character|simpleCharacterArgu
 
 export const risuChatParser = risuChatParserOrg
 
-// Raw-text LLM translation keys its cache on this result, so the HypaV3 views
-// must call it with the same arguments.
+// HypaV3 views must use the same arguments to match the raw-text LLM translation cache.
 export function parseChatDisplayMessage(data: string, arg: {
     name: string
     chatID: number

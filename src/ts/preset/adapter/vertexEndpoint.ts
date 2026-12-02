@@ -7,12 +7,10 @@ export interface VertexEndpointInput {
     location: string
 }
 
-/** Builds the Vertex AI OpenAI-compatible Chat Completions URL. */
 export function buildVertexOpenAIEndpointUrl(input: VertexEndpointInput): string {
     return `${vertexBase(input)}/endpoints/openapi/chat/completions`
 }
 
-/** The Gemini adapter appends the model and generateContent method. */
 export function buildVertexGeminiEndpointUrl(input: VertexEndpointInput): string {
     return `${vertexBase(input)}/publishers/google/models`
 }
@@ -29,7 +27,6 @@ function vertexBase(input: VertexEndpointInput): string {
     return `https://${host}/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(location)}`
 }
 
-/** Extracts the project from the account selected for authentication. */
 export function resolveVertexProject(serviceAccountJson: unknown): string {
     let parsed: unknown
     if (typeof serviceAccountJson === 'string') {

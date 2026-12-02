@@ -44,11 +44,7 @@ export type RevenantTriggerRuntimeOptions = {
     ) => void
 }
 
-/**
- * Environment-neutral Trigger V2 program runner. Browser and server hosts only
- * provide effect adapters; block flow, permissions and output normalization
- * remain identical in both environments.
- */
+// Hosts only supply effect adapters so block flow, permissions and output match in browser and server.
 export async function runRevenantTriggerProgram(options: RevenantTriggerRuntimeOptions): Promise<void> {
     const core = createTriggerV2Core({ effects: options.effects, ...options.core })
     const visits: Record<number, number> = {}

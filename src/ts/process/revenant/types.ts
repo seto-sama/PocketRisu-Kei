@@ -19,7 +19,6 @@ export {
     getRevenantOperationJobType,
     isRevenantHypaV3SummaryOperation,
     isRevenantLuaLlmOperation,
-    isRevenantOperationContext,
     isRevenantTranslationOperation,
 } from './operations'
 export type {

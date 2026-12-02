@@ -154,9 +154,7 @@
         background-color: var(--risu-theme-darkbg);
     }
 
-    /* A list item owns the full-width divider, so scaling its root also
-       shrinks the divider. Keep row-shaped ghosts full width and reserve
-       the scale effect for card-shaped draggable containers. */
+    /* Row-shaped ghosts keep full-width dividers; scale only card-shaped containers. */
     :global(.risu-ghost-item:not([data-disclosure-divider-tone]):not([data-sortable-no-scale])) {
         scale: 0.95;
         transform-origin: center;

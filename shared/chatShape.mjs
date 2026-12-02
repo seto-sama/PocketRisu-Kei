@@ -14,11 +14,7 @@ export function assertChatIdentity(chat, chatId) {
 
 const CHAT_FIELD_PATH_RE = /^\/characters\/\d+\/chats\/\d+\/([^/]+)/
 
-/**
- * A database patch may touch only list metadata on a `chats[i]` field; chat
- * bodies are written through the chat endpoint. Whole-slot ops carry no field
- * and pass. `from` is checked too, so move/copy cannot alias a body field.
- */
+// Chat bodies use the chat endpoint; check `from` too to prevent move/copy aliases.
 export function findChatInternalFieldOps(patch) {
     if (!Array.isArray(patch)) return []
     const violations = []

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../../shared/guardedDelta.mjs'
 import type { Chat, Database } from 'src/ts/storage/database.svelte'
@@ -93,7 +94,7 @@ describe('V3 plugin chat access', () => {
         character.chats.reverse()
         DBState.db.characters.unshift({ chaId: 'other', chats: [] } as any)
         selectCharacter(1)
-        await vi.waitFor(() => expect(storage.patchChatContent).toHaveBeenCalled())
+        await expect.poll(() => storage.patchChatContent).toHaveBeenCalled()
         expect(complete).toBe(false)
         release()
         await save

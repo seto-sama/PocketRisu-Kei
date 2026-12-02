@@ -527,8 +527,7 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    // Room changes detach the observer while the durable workflow continues.
-    // User cancellation uses the separate abortController.
+    // Room switches detach observation, leaving durable work alive; abortController handles cancellation.
     $effect(() => {
         const characterId = currentCharacter?.chaId
         const roomId = currentChatSlot?.id
@@ -654,9 +653,7 @@ import { isMobile } from 'src/ts/platform'
         }
     }
 
-    // A generation belongs to the server once submitted. If its originating
-    // mobile tab disappeared before client-side output scripts completed, open
-    // the target chat and resume only that chat's pending generations.
+    // Recover server-owned work in the target chat if its mobile tab disappears during output scripts.
     $effect(() => {
         const selectedChar = selIdState.selId
         const char = DBState.db.characters[selectedChar]
@@ -772,8 +769,7 @@ import { isMobile } from 'src/ts/platform'
                     currentChat.length,
                     loadPages + getAdditionalChatLoadPages(DBState.db),
                 )
-                // Chats mounts stable message wrappers in the first tick; the
-                // second lets their child components publish initial layout.
+                // Wait twice for message wrappers and child layouts to mount.
                 await tick()
                 await tick()
             }
@@ -837,9 +833,7 @@ import { isMobile } from 'src/ts/platform'
             const targetChatId = ScrollToMessageStore.targetChatId
             const targetMessageId = ScrollToMessageStore.targetMessageId
 
-            // A room switch can render the old screen for a tick and lazy
-            // hydration can render an empty placeholder for longer. Keep the
-            // request pending until the identified destination is ready.
+            // Keep the request pending through stale room renders and lazy hydration.
             if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
             if (targetChatId && currentChatSlot?.id !== targetChatId) return
             if (!currentChatReady) return
@@ -851,8 +845,7 @@ import { isMobile } from 'src/ts/platform'
             if (index < 0) return
 
             void (async () => {
-                // Let the room-scoped history depth reset and message wrappers
-                // mount before starting the scroll controller's own polling.
+                // Let history reset and wrappers mount before controller polling starts.
                 await tick()
                 await tick()
                 if (targetCharacterId && currentCharacter?.chaId !== targetCharacterId) return
@@ -863,8 +856,7 @@ import { isMobile } from 'src/ts/platform'
     })
 
     async function scrollToMessage(index: number, exact = false){
-        // Request-status toast navigation should only move the viewport. The
-        // loading veil is reserved for bookmark/history navigation.
+        // Request-status jumps skip the loading veil; bookmark/history navigation uses it.
         if (!exact) isScrollingToMessage = true
         try {
             const totalMessages = currentChat.length
@@ -896,8 +888,7 @@ import { isMobile } from 'src/ts/platform'
             const chatContainer = chatScreenRoot;
             const preIndex = Math.max(0, index - 3)
             const preElement = chatContainer?.querySelector(`[data-chat-index="${preIndex}"]`)
-            // Scroll within the chat container only — raw scrollIntoView climbs to
-            // documentElement and, if the root is inflated, shoves the whole page up.
+            // Keep navigation inside chat; scrollIntoView can move an inflated page root.
             if(chatContainer && preElement && !exact){
                 chatScrollController?.scrollToElement(preElement as HTMLElement, { block: 'start', behavior: 'instant' })
             } else if(chatContainer && element){
@@ -949,9 +940,7 @@ import { isMobile } from 'src/ts/platform'
             characterId: generationCharacter.chaId,
             roomId: generationChat.id,
         }
-        // Input and draft state follow the visible room. Snapshot and clear
-        // them before any asynchronous preprocessing so a later room switch
-        // cannot feed or erase the newly selected room's composer text.
+        // Snapshot input before awaiting so room switches cannot send or erase another room's draft.
         let submittedMessageInput = messageInput
         const submittedFiles = [...fileInput]
         messageInput = ''
@@ -1102,17 +1091,14 @@ import { isMobile } from 'src/ts/platform'
             await rerollGeneratedImage(activeMessage)
             return failedGenerationAttempt()
         }
-        // Historical rerolls are intentionally image-only. Text generation must
-        // continue to target the latest active response.
+        // Historical rerolls are image-only; text generation targets the latest active response.
         if(idx !== undefined) return failedGenerationAttempt()
         const selectedChar = selIdState.selId
         const rerollCharacter = DBState.db.characters[selectedChar]
         const rerollChat = rerollCharacter?.chats?.[getChatPage(rerollCharacter)]
         if (!rerollCharacter?.chaId || !rerollChat?.id) return failedGenerationAttempt()
-        // Let the edit effect pin its canonical base, then settle that edit
-        // before the reroll swaps the live body for a temporary placeholder.
-        // Otherwise the pending autosave can persist the projection and make
-        // input.commit reject the original body with a misleading 409.
+        // Flush the canonical edit before swapping in a reroll placeholder; otherwise autosave can persist
+        // the projection and make input.commit reject the original body with a misleading 409.
         await tick()
         try {
             await flushDirtyChatToServer(
@@ -1161,9 +1147,7 @@ import { isMobile } from 'src/ts/platform'
             ) {
                 return { ...attempt, generated: false }
             }
-            // Once a server workflow exists, its terminal materializer owns
-            // cancellation. Keep the local placeholder instead of briefly
-            // restoring the old branch before canonical sync arrives.
+            // Keep the placeholder until the server workflow's terminal materializer syncs.
             if (shouldRetainRerollProjectionForCanonical(foregroundContext)) {
                 return attempt
             }
@@ -1274,8 +1258,7 @@ import { isMobile } from 'src/ts/platform'
         if(!detached){
             playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
         }
-        // A detached generation is still owned by its Revenant workflow. Treat
-        // it as retained so reroll cleanup does not restore the old branch.
+        // Retain detached generations so reroll cleanup leaves their branch in place.
         return {
             generated: detached ? true : generated,
             toolExecuted,
@@ -1355,8 +1338,7 @@ import { isMobile } from 'src/ts/platform'
             ? `${messageInput.endsWith('\n') ? '' : '\n'}${translation}`
             : translation
 
-        // Insert as one native edit transaction so Ctrl+Z removes the appended
-        // translation before continuing through the user's earlier typing.
+        // Use one native edit transaction so Ctrl+Z removes the translation before earlier typing.
         inputEle.focus({ preventScroll: true })
         const end = inputEle.value.length
         inputEle.setSelectionRange(end, end)
@@ -1987,8 +1969,7 @@ import { isMobile } from 'src/ts/platform'
         pointer-events: none;
     }
 
-    /* While a finger or pointer owns the scroll position, browser viewport
-       resizing must not make the native bottom anchor pull against it. */
+    /* Viewport resizing must not pull the native anchor against active scrolling. */
     :global(.default-chat-screen[data-chat-direct-manipulation] > [data-chat-scroll-anchor]),
     :global(.default-chat-screen[data-chat-history-read] > [data-chat-scroll-anchor]) {
         overflow-anchor: none;

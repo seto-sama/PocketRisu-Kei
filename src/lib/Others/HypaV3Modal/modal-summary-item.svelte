@@ -132,7 +132,6 @@
     isTranslating = false;
   }
 
-  // Waits for Svelte to render the translation field, then brings it into view.
   async function revealField(getRef: () => HTMLTextAreaElement | null): Promise<void> {
     await tick();
     const ref = getRef();

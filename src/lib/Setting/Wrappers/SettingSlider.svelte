@@ -27,27 +27,15 @@
         });
     }
 
-    // Read-only display formatter for the Slider row layout: only for sliders
-    // whose value maps to a word/unit label (customText). Numeric sliders —
-    // including fixed/decimal ones like line height — keep Slider's editable
-    // input so the user can type a precise value.
+    // Precision sliders keep numeric input; customText sliders use labels instead.
     let rowFormat = $derived.by(() => {
         const ct = item.options?.customText;
         if (ct === undefined) return undefined;
         return typeof ct === 'function' ? ct : () => ct as string;
     });
 
-    // ── 'block' layout (ModelPreset-editor field grammar) ──────────────────
-    // Label row + inline help text + FULL-WIDTH Slider, with the row layout's
-    // divider rhythm (border-t, dropped on the first field by SettingRenderer).
-    // Stored slider values may use raw units (e.g. temperature
-    // 0–200 hundredths) and only scales at display time via `multiple`; Slider
-    // has no such concept, so the row/block branches convert to real units at the
-    // binding boundary (track/input show 0.00–2.00, storage stays 0–200).
-    // The -1000 "slider disabled" sentinel is surfaced as a header Switch
-    // (the slot the ModelPreset editor uses for its Reset affordance); turning
-    // it on restores the field default (falling back to `min` when no default
-    // is declared).
+    // Convert raw stored units at the binding boundary (e.g. temperature 0–200 ↔ 0–2).
+    // -1000 marks a disabled slider; enabling restores defaultValue or min.
     let blockHelpText = $derived(
         item.helpKey ? (language.help as any)[item.helpKey] : undefined
     );
@@ -113,10 +101,7 @@
         {/snippet}
     </SettingItemRow>
 {:else if ctx.layout === 'block'}
-    <!-- SettingRow grammar (label + inline help stacked left, affordance
-         vertically centered right), plus a full-width slider third line. Markup
-         is replicated rather than nesting SettingRow because the divider
-         (border-t/py-3) must wrap the slider line too. -->
+    <!-- The block divider must wrap both the label and full-width slider. -->
     <div class="py-3 border-t border-darkborderc">
         <div class="flex items-center justify-between gap-3">
             <div class="flex flex-col min-w-0">
