@@ -1,11 +1,5 @@
 <script lang="ts">
-    // Boot-time backup reminder prompt.
-    //
-    // Mounted globally in App.svelte. Driven by `overlayState.bootBackupPrompt`:
-    // bootstrap.ts sets it and awaits the user's decision (proceed /
-    // skip), then continues the boot sequence. The prompt disables the
-    // proceed button when the estimated backup size exceeds disk free, so
-    // the user can't kick off a save that the server would refuse anyway.
+    // Proceed is disabled when the estimated backup exceeds free disk, since the server would refuse it.
     import { overlayState } from "src/ts/stores.svelte";
     import { language } from "src/lang";
     import Dialog from "../UI/components/Dialog.svelte";

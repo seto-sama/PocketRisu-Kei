@@ -24,7 +24,6 @@
         });
     }
 
-    // Resolve labelKey → localized label (like SettingSelect).
     let processedOptions = $derived(
         (item.options?.selectOptions ?? [])
             .filter((opt) => !opt.condition || opt.condition(ctx))

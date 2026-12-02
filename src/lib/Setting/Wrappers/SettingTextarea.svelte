@@ -27,8 +27,6 @@
 </script>
 
 {#if ctx.layout === 'row'}
-    <!-- Multiline stays stacked (input below), but the label matches row styling:
-         14px label + inline help text, consistent with select/slider rows. -->
     <div class="py-3 border-t border-darkborderc" data-setting-id={item.id}>
         <span class="text-sm text-maintext">{getLabel(item)}</span>
         {#if item.helpKey && (language.help as any)[item.helpKey]}

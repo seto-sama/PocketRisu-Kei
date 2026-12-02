@@ -36,14 +36,12 @@
 
 </script>
 
-<!-- Bulk Resummarize Result Section -->
 {#if summaryResultState}
   <div class="{fillHeight ? 'flex-1 min-h-0 overflow-hidden' : 'shrink-0'} border-t border-darkborderc pt-4">
     <div class="flex flex-col gap-3 {fillHeight ? 'h-full min-h-0' : ''}">
       <div class="flex shrink-0 justify-between items-center">
         <h3 class="text-sm font-medium text-maintext">{title}</h3>
         <IconButtonGroup size="xl" style="--icon-size:16px">
-          <!-- Translate Button -->
           <span
             class="inline-flex"
             {@attach handleDualAction({
@@ -59,7 +57,6 @@
             </IconButton>
           </span>
           
-          <!-- Reroll Button -->
           <IconButton
             onclick={onReroll}
             disabled={summaryResultState.isProcessing}
@@ -68,7 +65,6 @@
             <RefreshCwIcon />
           </IconButton>
           
-          <!-- Apply Button -->
           <IconButton
             active
             activeColor="primary"
@@ -79,7 +75,6 @@
             <CheckIcon />
           </IconButton>
           
-          <!-- Cancel Button -->
           <IconButton
             onclick={onCancel}
             title={language.cancel}
@@ -89,7 +84,6 @@
         </IconButtonGroup>
       </div>
       
-      <!-- Result Content -->
       {#if summaryResultState.isProcessing}
         <div class="py-4 text-center text-subtext">
           <RefreshCwIcon class="mr-2 inline animate-spin" />
@@ -112,7 +106,6 @@
             />
           </div>
 
-          <!-- Translation Result -->
           {#if summaryResultState.translation}
             <div class="{fillHeight ? 'flex min-h-0 flex-col' : 'mt-3'}">
               <div class="mb-2 shrink-0 text-sm text-subtext">

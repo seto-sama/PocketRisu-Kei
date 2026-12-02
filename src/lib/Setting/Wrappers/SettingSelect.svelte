@@ -26,11 +26,9 @@
         });
     }
 
-    // Process options to support labelKey translation and conditional rendering
     let processedOptions = $derived((item.options?.selectOptions ?? []).filter(opt => !opt.condition || opt.condition(ctx)));
 
-    // Reset value if current selection becomes hidden.
-    // Falls back to the first option (treated as the default by convention — see SelectOption).
+    // Use the first visible option if conditions hide the current selection.
     $effect(() => {
         const currentValue = untrack(() => localValue);
         if (processedOptions.length > 0 && currentValue !== undefined && !processedOptions.some(o => o.value === currentValue)) {

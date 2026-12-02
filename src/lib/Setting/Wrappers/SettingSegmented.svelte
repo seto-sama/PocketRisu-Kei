@@ -24,7 +24,6 @@
         });
     }
 
-    // Transform options: filter by condition + resolve labelKey translations
     let processedOptions = $derived((item.options?.segmentOptions ?? [])
         .filter(opt => !opt.condition || opt.condition(ctx))
         .map(opt => ({
@@ -32,7 +31,6 @@
             label: opt.labelKey ? ((language as any)[opt.labelKey] ?? opt.label ?? '') : (opt.label ?? '')
         })));
 
-    // Reset value if current selection becomes hidden due to condition changes
     $effect(() => {
         const currentVal = untrack(() => localValue);
         if (processedOptions.length > 0 && currentVal !== undefined && !processedOptions.some(o => o.value === currentVal)) {

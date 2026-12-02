@@ -22,9 +22,7 @@
     const localizedDescription = $derived(localizeDescription(schemaField));
     const localizedLabel = $derived(localizeFieldLabel(schemaField));
 
-    // pool = use a saved key (preset.apiKeyRef); direct = type into userValues.
-    // An entirely empty credential starts in pool mode as "none"; only an
-    // existing inline value starts in direct mode.
+    // Empty credentials start in pool mode; existing inline values start in direct mode.
     let mode = $state<ApiKeyInputMode>(untrack(() =>
         getInitialApiKeyInputMode(preset.apiKeyRef, userValues[schemaField.key])
     ));
@@ -35,15 +33,12 @@
 
     const poolEntries = $derived(listApiKeys(canShowAllKeys ? undefined : providerBaseId));
 
-    // Invariant: direct mode never leaves a pool reference behind, or requests
-    // would still resolve the pooled key (apiKeyRef wins in buildModelPresetCredential).
+    // Direct mode clears apiKeyRef because it wins in buildModelPresetCredential.
     $effect(() => {
         if (mode === 'direct' && preset.apiKeyRef) preset.apiKeyRef = undefined;
     });
 
-    // Dedicated naming dialog. The shared alertInput modal dropped the typed
-    // name (focus/IME) and had no empty-name guard, so we own a small dialog
-    // here: explicit focus + disabled confirm when empty.
+    // alertInput loses typed names with focus/IME and has no empty-name guard.
     let showSaveDialog = $state(false);
     let pendingName = $state('');
     let nameInput = $state<HTMLInputElement>();

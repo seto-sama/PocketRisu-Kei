@@ -1,7 +1,5 @@
 <script lang="ts">
-    // shadcn-svelte DropdownMenu Separator — RisuAI tokens.
-    // Negative -mx-1 makes the line span the full content width despite
-    // the parent's p-1 padding.
+    // Extend past p-1 to span the menu width.
     import { DropdownMenu } from 'bits-ui';
     import { cn } from 'src/lib/utils';
 

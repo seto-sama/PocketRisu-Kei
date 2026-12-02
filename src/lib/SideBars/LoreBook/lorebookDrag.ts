@@ -1,6 +1,6 @@
 import type { loreBook } from 'src/ts/storage/database.svelte'
 
-/** Read Sortable's final row placement using item identity, not pre-drag offsets. */
+// Use Sortable's final row order; pre-drag offsets are stale after a drop.
 export function reorderLoreBooks(target: HTMLElement, dragged: HTMLElement, current: loreBook[]): loreBook[] | null {
     const itemForRow = (row: HTMLElement) => current[Number.parseInt(row.dataset.risuIdx ?? '', 10)]
     const moved = itemForRow(dragged)

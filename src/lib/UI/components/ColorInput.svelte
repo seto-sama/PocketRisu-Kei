@@ -178,7 +178,6 @@
     interface Props {
         value?: string | null
         oninput?: () => void
-        /** Fires once per picker session that emitted input, like a native color input's change event. */
         onchange?: () => void
     }
 

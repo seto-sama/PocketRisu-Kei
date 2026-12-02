@@ -11,9 +11,7 @@
 
     interface Props {
         open?: boolean;
-        /** Current sound: a bundled preset id or an uploaded "assets/<hash>" path. */
         value?: string;
-        /** Volume (0-100) used for previews. */
         volume?: number;
     }
 
@@ -33,9 +31,7 @@
     async function uploadSound() {
         const f = await selectSingleFile(['mp3', 'wav', 'ogg', 'm4a']);
         if (!f) return;
-        // saveAsset hashes by content, so re-uploading the same file yields the
-        // same path. Skip adding a second entry for identical bytes — just select
-        // the existing one — but new content gets its own uuid-keyed entry.
+        // saveAsset content-hashes paths, so identical uploads reuse the existing entry.
         const path = await saveAsset(f.data, '', f.name);
         if (!(DBState.db.customSounds ?? []).some((s) => s.path === path)) {
             DBState.db.customSounds = [...(DBState.db.customSounds ?? []), { id: createEntityId(), name: f.name, path }];

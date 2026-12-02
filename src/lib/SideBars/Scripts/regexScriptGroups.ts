@@ -39,11 +39,7 @@ function scriptContentKey(script: customscript): string {
     return JSON.stringify(content)
 }
 
-/**
- * Presents upstream-compatible, single-type regex records as logical multi-type
- * groups. Duplicate records of the same type are deliberately kept separate:
- * they may be intended to run more than once.
- */
+// Keep single-type records compatible; same-type duplicates may be intentional.
 export function groupRegexScripts(scripts: customscript[]): RegexScriptGroup[] {
     const groups: RegexScriptGroup[] = []
     const compatibleGroups = new Map<string, RegexScriptGroup[]>()
@@ -94,10 +90,7 @@ function removeScripts(scripts: customscript[], removed: Set<customscript>): cus
     return scripts.filter((script) => !removed.has(script))
 }
 
-/**
- * Toggles one type while retaining a stable primary object for open/edit UI
- * state. The returned array still contains only the original single-type schema.
- */
+// Preserve the primary object so open/edit UI state survives type changes.
 export function toggleRegexScriptType(
     scripts: customscript[],
     group: RegexScriptGroup,

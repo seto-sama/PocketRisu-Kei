@@ -27,9 +27,7 @@
     import { SettingsRoute } from "src/ts/routing";
     import { mdViewport } from "src/ts/gui/breakpoints";
 
-    // Dev panel is opt-in via localStorage['risu-dev-panel']='1' in devtools.
-    // Read once on mount — flag changes require reload. Gates both the menu
-    // button below and the route render branch (settingsMenu.index === 99).
+    // The localStorage flag gates both dev panel entry points; changes require a reload.
     const devPanelEnabled = typeof localStorage !== 'undefined'
         && localStorage.getItem('risu-dev-panel') === '1';
     let searchOpen = $state(false);

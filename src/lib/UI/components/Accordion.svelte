@@ -1,6 +1,4 @@
 <script lang="ts" module>
-    // Single-section disclosure. The codebase has no multi-item accordion
-    // grouping, so the compact Accordion name is retained for call-site clarity.
     export type AccordionVariant = 'card' | 'plain' | 'indent';
 
     let _shAccordionId = 0;

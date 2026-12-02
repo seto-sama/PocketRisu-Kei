@@ -12,8 +12,7 @@ import { DBState } from 'src/ts/stores.svelte'
 const mounted: unknown[] = []
 
 beforeAll(() => {
-    // Happy DOM fires selectionchange synchronously; browsers queue and coalesce it.
-    // https://www.w3.org/TR/selection-api/#selectionchange-event
+    // Happy DOM dispatches selectionchange synchronously; browsers queue and coalesce it.
     const dispatchEvent = document.dispatchEvent.bind(document)
     let pending: ReturnType<typeof setTimeout> | undefined
     const dispatchSpy = vi.spyOn(document, 'dispatchEvent').mockImplementation(event => {

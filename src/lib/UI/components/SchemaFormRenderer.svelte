@@ -23,7 +23,6 @@
         preset?: ModelPreset;
         showGroupLabels?: boolean;
         first?: boolean;
-        // Editor-owned row placed at the top of a profile group, e.g. max context above max output.
         leading?: { groupId: string; content: Snippet };
     }
 

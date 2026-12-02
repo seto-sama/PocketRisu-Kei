@@ -44,8 +44,7 @@
     const chatSortableOptions = { group: 'chats' };
     const chatFolderIconSize = iconButtonSizeValues.default.icon;
 
-    // Keep existing orphaned chats visible until boot-time normalization. The
-    // server-side fix prevents new ones; this guard restores existing ones.
+    // Keep existing orphaned chats visible until boot-time normalization repairs them.
     const validFolderIds = $derived(
         new Set((chara.chatFolders ?? []).map(f => f.id).filter(Boolean))
     )

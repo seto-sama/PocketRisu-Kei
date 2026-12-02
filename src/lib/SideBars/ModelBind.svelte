@@ -15,10 +15,7 @@
 
     let auxExpanded = $state(false);
 
-    // Seed an old chat that predates model-preset bindings from the global
-    // default, or start with an empty binding when no default is configured.
-    // Normalize every field to a defined primitive — bind:value / bind:checked on
-    // a $bindable rejects undefined (Svelte props_invalid_value).
+    // Svelte bindings reject undefined, so seed legacy chats and normalize each field.
     function ensureBinding() {
         if (!currentChat) return;
         if (!currentChat.modelBinding) {

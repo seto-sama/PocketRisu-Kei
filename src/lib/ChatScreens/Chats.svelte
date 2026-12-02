@@ -92,8 +92,6 @@
         let loadStart = Math.max(0, messages.length - loadPages)
         let loadEnd = messages.length - 1
 
-        // Find the last real (non-comment, non-disabled) char message index
-        // Only show reroll if it's the actual last non-disabled message
         const lastRealCharIdx = findGenerationTargetMessageIndex(messages)
 
         if(chatFoldedStateMessageIndex.index !== -1){
@@ -102,8 +100,7 @@
         }
 
         const showPreviousChatSwipeButtons = DBState.db.showPreviousChatSwipeButtons;
-        // This is the explicit invalidation boundary for changes originating
-        // outside the deeply reactive database proxy.
+        // Changes outside the reactive database proxy require explicit invalidation.
         void renderRevision.messages
 
         for(let i=loadStart ; i <= loadEnd; i++){
@@ -245,9 +242,7 @@
         return entries
     };
 
-    // Loading more history should only mount the newly visible messages. Keep
-    // shared props and unchanged entries referentially stable so ChatBody's
-    // async markdown/translation derivation is not restarted for every item.
+    // Stable props prevent history loading from restarting every ChatBody's async rendering.
     let stableCharacterImage = $derived(getCharImage(currentCharacter.image, 'css'))
     let stableUserImage = $derived(getCharImage(userIcon, 'css'))
     let stableSimpleCharacter = $derived.by(() => createSimpleCharacter(currentCharacter))
@@ -289,14 +284,9 @@
         }
         const newMessageButtonEnabled = DBState.db.newMessageButtonStyle !== 'off'
 
-        // Disabling the independent notification button also clears any stale
-        // unread affordance that was already visible.
         if (!newMessageButtonEnabled) hasNewUnreadMessage = false
 
-        // A completed response is the notification boundary. While streaming,
-        // the scroll controller already follows content if the reader stayed
-        // at the bottom; readers browsing history must not be pulled into a
-        // partial response on its first token.
+        // Wait for completion so history readers are not pulled into a partial response.
         const responseCompleted = didNewResponseComplete(previousResponseSnapshot, snapshot)
         if (responseCompleted) {
             const completedResponseAction = getCompletedResponseAction({

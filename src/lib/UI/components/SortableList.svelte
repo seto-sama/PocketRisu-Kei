@@ -152,11 +152,8 @@
                     if (event.from !== event.to || oldDraggableIndex !== targetIndex) onReorder(orderedKeys, event);
                     onDragEnd(key, event);
                 } finally {
-                    // Sortable mutates the DOM before Svelte updates the keyed list. Restore Svelte's
-                    // expected pre-drag DOM so its next reconciliation applies the data order cleanly.
-                    // Cross-list drops must also return the moved node; otherwise it remains in the
-                    // destination beside the new node rendered from the updated backing data. If a
-                    // synchronous update already detached either side, leave the stale node alone.
+                    // Restore Sortable's DOM moves before Svelte reconciliation to prevent cross-list duplicates.
+                    // Leave nodes detached by synchronous updates alone.
                     restoreSortableDragOrigin(dragOrigin);
                     keysBeforeDrag = [];
                     dragOrigin = null;

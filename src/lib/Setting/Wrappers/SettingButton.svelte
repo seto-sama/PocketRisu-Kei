@@ -11,11 +11,6 @@
 
     let { item, ctx }: Props = $props();
 
-    // When `getValue` is provided, render a label section above the button and
-    // use the resolved value as the button text — this lets a button reflect
-    // the current selection (e.g. active theme preset name) while still showing
-    // a stable section label and Help icon. Without `getValue`, the legacy
-    // single-button layout is used (label rendered as button text).
     let withSectionLabel = $derived(item.getValue !== undefined);
     let buttonText = $derived(
         withSectionLabel

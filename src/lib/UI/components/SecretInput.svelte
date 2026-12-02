@@ -29,8 +29,6 @@
         oncommit = () => {},
     }: Props = $props();
 
-    // Single-user app — masking is convenience, not security. Default hidden,
-    // click the eye to reveal as plaintext.
     let revealed = $state(false);
 </script>
 

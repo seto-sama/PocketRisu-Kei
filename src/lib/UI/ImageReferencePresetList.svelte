@@ -38,7 +38,6 @@
 
     interface Props {
         open?: boolean
-        // `toggle` switches presets on for the chat; `manage` picks one to edit in settings.
         mode: 'toggle' | 'manage'
         character?: Character
         selectedId?: string

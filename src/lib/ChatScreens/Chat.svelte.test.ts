@@ -4,8 +4,7 @@ import { getChatPage, setChatPage } from '../../ts/storage/chatSelection.svelte'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// `.svelte.test.ts` compiles in runes mode, which wraps top-level `await`, so the
-// hoisted block stays synchronous and the store-backed mocks are built in the factory.
+// Runes mode wraps top-level await, so keep hoisted mocks synchronous.
 const storeMocks = vi.hoisted(() => ({
     DBState: { db: {} as any },
     mdViewport: { current: true },
@@ -274,8 +273,7 @@ type LiveChatsProps = Pick<ChatsProps, 'messages' | 'loadPages' | 'roomIsStreami
 function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
     const target = document.createElement('div')
     document.body.appendChild(target)
-    // Raw per-prop state: tests mutate message objects in place, so the list must
-    // see the same objects (not deep proxies), and an update touches only that prop.
+    // Keep each prop raw: tests mutate messages in place and update props independently.
     let liveMessages = $state.raw(messages)
     let loadPages = $state.raw(props.loadPages ?? 30)
     let roomIsStreaming = $state.raw(props.roomIsStreaming)
