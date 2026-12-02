@@ -147,7 +147,6 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
         id: 'display.customColorScheme',
         type: 'custom',
         componentId: 'CustomColorSchemeEditor',
-        condition: (ctx) => ctx.db.colorSchemeName === 'custom',
         keywords: ['custom', 'color', 'scheme'],
     },
 ];
@@ -165,7 +164,6 @@ export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
         id: 'display.customTextTheme',
         type: 'custom',
         componentId: 'CustomTextThemeEditor',
-        condition: (ctx) => ctx.db.textTheme === 'custom',
         keywords: ['custom', 'text', 'color', 'theme'],
     },
 ];

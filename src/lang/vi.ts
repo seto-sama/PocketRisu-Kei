@@ -375,7 +375,6 @@ export const languageVietnamese = {
     "reroll": "tái sinh",
     "deleteRerollMessage": "Xóa tin nhắn tái sinh",
     "rerollConfirm": "Tạo tin nhắn mới và thêm vào danh sách?",
-    "noSwipesRerollConfirm": "Hiện không có tin nhắn tái sinh bổ sung. Tạo tin nhắn mới và thêm vào danh sách?",
     "chatList": "Danh sách trò chuyện",
     "removeChat": "Xóa tin nhắn này?",
     "loreBook": "Sách truyền thuyết",

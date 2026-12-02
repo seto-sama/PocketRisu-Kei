@@ -15,9 +15,7 @@
         withPaletteUndo(() => changeColorScheme(name));
     };
 
-    // Non-legacy schemes are always listed. Legacy schemes appear only when the
-    // toggle is on, or when one is already selected (so the dropdown keeps
-    // reflecting the current value even with the toggle off).
+    // Keep the selected legacy scheme visible even when legacy options are hidden.
     const visibleSchemes = $derived(
         colorSchemeList.filter(
             (scheme) =>
@@ -27,8 +25,6 @@
         ),
     );
 
-    // The default label is localized; other names and legacy status come
-    // from the palette definition.
     const optionLabel = (scheme: keyof typeof colorSchemes) => {
         const base =
             scheme === 'default'

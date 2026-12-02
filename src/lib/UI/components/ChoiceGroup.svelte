@@ -64,6 +64,7 @@
     let rootRef: HTMLElement | null = $state(null);
     let indicatorStyle = $state('');
     let indicatorReady = $state(false);
+    let measuredValue: string | undefined;
 
     function measureIndicator() {
         const item = rootRef?.querySelector<HTMLElement>('[data-state="checked"]');
@@ -72,15 +73,17 @@
 
     $effect(() => {
         if (variant !== 'segment') return;
-        void value;
+        const current = value;
         void options;
         tick().then(() => {
+            // A timer can beat the first paint; animate only after a selection change.
+            if (indicatorStyle && current !== measuredValue) indicatorReady = true;
+            measuredValue = current;
             measureIndicator();
-            if (!indicatorReady) requestAnimationFrame(() => { indicatorReady = true; });
         });
     });
 
-    // item widths follow the container (e.g. fullWidth), so the indicator must follow resizes too
+    // Container resizing changes item widths without changing the selected value.
     $effect(() => {
         if (variant !== 'segment' || !rootRef) return;
         const observer = new ResizeObserver(measureIndicator);

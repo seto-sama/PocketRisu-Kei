@@ -375,7 +375,6 @@ export const languageChinese = {
     "reroll": "重新生成",
     "deleteRerollMessage": "删除重新生成的消息",
     "rerollConfirm": "重新生成并将新消息添加到列表中吗？",
-    "noSwipesRerollConfirm": "目前没有额外的重新生成消息。重新生成并将新消息添加到列表中吗？",
     "chatList": "聊天列表",
     "removeChat": "确定要移除此消息吗？",
     "loreBook": "世界书",

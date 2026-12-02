@@ -46,12 +46,11 @@
         }
     });
 
+    // Re-init only on preset switch; tracking the key ref would undo the mode toggle.
     $effect(() => {
         imagePreset.id;
-        const keyRef = imageNovelAIKeyRef;
-        const directKey = settings.NAIApiKey;
         untrack(() => {
-            imageNovelAIKeyMode = getInitialApiKeyInputMode(keyRef, directKey);
+            imageNovelAIKeyMode = getInitialApiKeyInputMode(imageNovelAIKeyRef, settings.NAIApiKey);
         });
     });
 

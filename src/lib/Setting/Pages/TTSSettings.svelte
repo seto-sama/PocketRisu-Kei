@@ -77,13 +77,12 @@
         settings.apiKeyRefs = { ...settings.apiKeyRefs, [provider]: value || undefined };
     }
 
+    // Re-init only on preset switch; tracking the key refs would undo the mode toggle.
     $effect(() => {
         ttsPreset.id;
-        const elevenRef = elevenLabsKeyRef;
-        const fishRef = fishAudioKeyRef;
         untrack(() => {
-            elevenLabsKeyMode = getInitialApiKeyInputMode(elevenRef, settings.elevenLabsKey);
-            fishAudioKeyMode = getInitialApiKeyInputMode(fishRef, settings.fishAudioKey);
+            elevenLabsKeyMode = getInitialApiKeyInputMode(elevenLabsKeyRef, settings.elevenLabsKey);
+            fishAudioKeyMode = getInitialApiKeyInputMode(fishAudioKeyRef, settings.fishAudioKey);
         });
     });
 

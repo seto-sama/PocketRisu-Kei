@@ -542,7 +542,6 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    // Sync composer state when another device finishes or cancels the room's workflow.
     $effect(() => {
         const characterId = currentCharacter?.chaId
         const roomId = currentChatSlot?.id
@@ -562,7 +561,6 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    // Drafts persist across room changes and page reloads, keyed by character and chat ID.
     let draftChaId = $derived(currentCharacter?.chaId ?? '')
     let draftChatId = $derived(currentChatSlot?.id ?? '')
     let draftLoading = $state(false)
@@ -571,7 +569,6 @@ import { isMobile } from 'src/ts/platform'
         flushChatDraft(draftChaId, draftChatId, { m: messageInput })
     }
 
-    // Load by chat ID before hydration; flush the departing room's draft on cleanup.
     $effect(() => {
         const chaId = draftChaId
         const chatId = draftChatId
@@ -597,7 +594,7 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    // Coalesce network writes and wait for the initial draft load.
+    // Wait for initial load so saving cannot overwrite the stored draft.
     $effect(() => {
         const chaId = draftChaId
         const chatId = draftChatId
@@ -1064,7 +1061,6 @@ import { isMobile } from 'src/ts/platform'
         })
     }
 
-    // Show reroll when sending an empty composer would regenerate the last user message's reply.
     const willResend = $derived.by(() => {
         if (messageInput !== '' || fileInput.length > 0) return false
         const cha = DBState.db.characters[selIdState.selId]

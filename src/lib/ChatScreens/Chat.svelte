@@ -1529,7 +1529,7 @@
                 if (swipeNavigationOnly) {
                     if (totalPages > 1) changeSwipe(unReroll)
                 } else if (totalPages <= 1) {
-                    if (!DBState.db.confirmReroll || await alertConfirm(language.noSwipesRerollConfirm)) onReroll()
+                    if (!DBState.db.confirmReroll || await alertConfirm(language.rerollConfirm)) onReroll()
                 } else {
                     changeSwipe(unReroll)
                 }
@@ -1541,7 +1541,7 @@
                 if (swipeNavigationOnly) {
                     if (totalPages > 1) changeSwipe(onNextSwipe)
                 } else if (totalPages <= 1) {
-                    if (!DBState.db.confirmReroll || await alertConfirm(language.noSwipesRerollConfirm)) onReroll()
+                    if (!DBState.db.confirmReroll || await alertConfirm(language.rerollConfirm)) onReroll()
                 } else {
                     changeSwipe(onNextSwipe)
                 }

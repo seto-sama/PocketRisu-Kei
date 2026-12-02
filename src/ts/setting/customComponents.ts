@@ -1,20 +1,5 @@
-/**
- * Custom Component Registry
- * 
- * Maps component IDs (strings) to actual Svelte components.
- * This enables the data-driven settings structure to reference
- * complex components without circular import issues.
- * 
- * Usage in settings data:
- *   { type: 'custom', componentId: 'ModelSelector' }
- * 
- * The SettingRenderer will look up the component from this registry
- * and render it dynamically.
- */
-
 import type { Component } from 'svelte';
 
-// Import custom components here
 import TranslatorPresetSettings from 'src/lib/Setting/Pages/Language/TranslatorPresetSettings.svelte';
 import BanCharacterSetSettings from 'src/lib/Setting/Pages/Advanced/BanCharacterSetSettings.svelte';
 import InlayCompressButton from 'src/lib/Setting/Pages/Advanced/InlayCompressButton.svelte';
@@ -30,10 +15,6 @@ import PromptEditorSection from 'src/lib/Setting/Pages/PromptPreset/PromptEditor
 import ModelRegistryRefresh from 'src/lib/Setting/Pages/Model/ModelRegistryRefresh.svelte';
 import ModelProviderFilter from 'src/lib/Setting/Pages/Model/ModelProviderFilter.svelte';
 
-/**
- * Registry of custom components.
- * Add new components here as needed.
- */
 export const customComponents: Record<string, Component<any>> = {
     'TranslatorPresetSettings': TranslatorPresetSettings,
     'BanCharacterSetSettings': BanCharacterSetSettings,
@@ -49,19 +30,10 @@ export const customComponents: Record<string, Component<any>> = {
     'PromptEditorSection': PromptEditorSection,
     'ModelRegistryRefresh': ModelRegistryRefresh,
     'ModelProviderFilter': ModelProviderFilter,
-    // Add more as we migrate complex settings
 } as const;
 
-/**
- * Type-safe component ID type.
- * Will be populated as components are added to the registry.
- */
 export type CustomComponentId = keyof typeof customComponents;
 
-/**
- * Props that can be passed to custom components
- */
 export interface CustomComponentProps {
-    /** Any additional props to pass to the component */
     [key: string]: unknown;
 }

@@ -25,7 +25,7 @@ export const helpKo = {
         "regexScript": "정규식 스크립트는 대상에 매칭되는 텍스트를 출력 형식으로 변경하는 스크립트입니다.\n출력 형식에는 대상에서 캡쳐한 $ 패턴 및 CBS, @@를 이용한 데코레이터를 사용할 수 있습니다.",
         "regexOrder": "숫자가 큰 정규식부터 작동합니다. 음수 입력 가능.",
         "exampleMessage": "캐릭터의 출력에 영향을 주는 예시 대화입니다.\n\n대화의 예시 형식:\n\n```\n<START>\n{{user}}: 안녕\n{{char}}: 안녕하세요\n<START>\n{{user}}: 안녕\n하루이: 안녕하세요\n```\n\n```<START>```는 새로운 대화의 시작을 나타냅니다.",
-        "creatorQuotes": "첫 번째 메시지 위에 나타나며, 프롬프트에 포함되지 않습니다. 주로 유저에게 캐릭터를 소개하는 용도로 사용됩니다.\n+ 버튼을 눌러 여러 언어로 코멘트를 추가할 수 있습니다.",
+        "creatorQuotes": "첫 번째 메시지 위에 나타나며, 프롬프트에 포함되지 않습니다. 주로 유저에게 캐릭터를 소개하는 용도로 사용됩니다.\n다른 언어로 코멘트를 추가하려면 + 버튼을 누르세요.",
         "systemPrompt": "메인 프롬프트가 비어있지 않은 경우 설정에서 메인 프롬프트를 대체하는 프롬프트입니다.",
         "legacySettings": "해당 프롬프트는 더 이상 사용되지 않으며, 요청에 포함되지 않습니다.",
         "promptTemplateTokens": "프롬프트의 토큰 수를 CBS 파싱 후(CBS 파싱 전) 기준으로 표시합니다.\n캐릭터 설명, 로어북, 작가의 노트, 글로벌 노트 덮어쓰기, 채팅 내용 등 요청할 때 채워지는 내용은 포함되지 않습니다.",
@@ -80,7 +80,7 @@ export const helpKo = {
         "v2Calculate": "기본 산술 연산(+, -, *, /, %, ^), 비교 연산자(<, >, <=, >=, =, !=), 논리 연산자(&&, ||, !), 괄호를 사용한 우선순위 설정, $변수명 형태의 변수 치환을 지원하는 수학 표현식을 계산합니다. 변수는 자동으로 숫자로 변환되며 유효하지 않은 경우 0으로 처리됩니다.",
         "namespace": "시스템이 각 모듈을 구분할 때 사용하는 고유 식별자입니다.",
         "moduleIntergration": "모듈 네임스페이스를 입력하여 프롬프트와 모듈을 연동할 수 있습니다. 여러 모듈을 활성화하려면 쉼표로 구분하세요. 예: `module1,module2,module3`.",
-        hypaPresetIntegration: "하이파메모리 프리셋 이름을 입력하여 프롬프트와 요약 설정을 연결할 수 있습니다. 대소문자 및 공백을 구분하며, 동일한 이름의 하이파메모리 프리셋이 여러 개 있는 경우 가장 상단의 프리셋이 선택됩니다.",
+        "hypaPresetIntegration": "하이파메모리 프리셋 이름을 입력하여 프롬프트와 요약 설정을 연결할 수 있습니다. 대소문자 및 공백을 구분하며, 동일한 이름의 하이파메모리 프리셋이 여러 개 있는 경우 가장 상단의 프리셋이 선택됩니다.",
         "presetSendPastChatsAsSystem": "대화 기록을 시스템 역할로 전송합니다. 원래 역할은 메시지 내용의 `user:` 및 `assistant:` 접두사로 변환됩니다.",
         "trimStartNewChat": "요청 시작 부분에 기본적으로 추가되는 `[Start a new chat]` 시스템 메시지를 생략합니다.",
         "personaModuleBinding": "선택한 페르소나가 활성화된 채팅에서 해당 모듈이 활성화됩니다.",
@@ -128,9 +128,9 @@ export const helpKo = {
         "hypaV3SummarizationMaxConcurrent": "요약을 진행할 때, 설정한 숫자만큼 동시에 요청을 보냅니다.",
         "hypaV3EmbeddingMaxConcurrent": "유사도 검색을 진행할 때, 설정한 숫자만큼 동시에 요청을 보냅니다.",
         "scrollButtonType": "채팅 스크롤 버튼 표시 방식입니다. 4버튼은 맨 위·맨 아래로 이동 버튼을 추가하고, 2버튼은 이전/다음 메시지 이동만, 사용 안 함은 버튼을 숨깁니다.",
-        "confirmReroll": "메시지를 재생성(reroll)할 때 확인 다이얼로그를 띄웁니다. 실수로 응답을 날리는 것을 막고 싶을 때 켜세요.",
-        "confirmMessageDelete": "삭제할 메시지 종류를 선택한 뒤 한 번 더 확인 다이얼로그를 띄웁니다. 끄면 선택한 삭제 작업이 추가 확인 없이 바로 실행됩니다.",
-        "showPreviousChatSwipeButtons": "이전의 재생성된 캐릭터 메시지와 첫 메시지의 추가 첫 메시지에도 스와이프 이동 버튼을 표시합니다.",
+        "confirmReroll": "메시지를 재생성(reroll)할 때 확인 다이얼로그를 표시합니다.",
+        "confirmMessageDelete": "삭제할 메시지 종류를 선택한 뒤 확인 다이얼로그를 표시합니다.",
+        "showPreviousChatSwipeButtons": "과거 채팅 메시지에도 스와이프 이동 버튼을 표시합니다.",
         "sendKeyPC": "PC(데스크톱)에서 메시지를 전송하는 키입니다.",
         "sendKeyMobile": "모바일에서 메시지를 전송하는 방식입니다.",
         "fixedChatTextarea": "입력창을 화면 하단에 고정해, 채팅을 스크롤해도 항상 같은 자리에 보이게 합니다.",
@@ -282,16 +282,12 @@ export const helpKo = {
         "hypaV3EmbeddingModel": "벡터 검색을 수행할 모델을 선택합니다.",
         "embeddingApiKey": "임베딩 모델을 호출할 때 사용할 API 키입니다.",
         "embeddingCustomURL": "임베딩 모델의 엔드포인트 URL.",
-
         "ttsEnable": "메시지를 음성으로 재생할 수 있도록 TTS 버튼과 관련 설정을 활성화합니다.",
         "ttsAutoSpeech": "캐릭터 응답이 도착하면 자동으로 음성으로 재생합니다. 모바일 백그라운드 사용 시 브라우저가 차단할 수 있으니, 활성화 후 직접 한 번 화면을 터치해 권한을 부여하세요.",
         "ttsReadOnlyQuoted": "응답 전체가 아니라 큰따옴표(\") 또는 일본어 낫표(「 」) 안의 텍스트만 음성으로 재생합니다.",
         "ttsElevenLabsKey": "ElevenLabs(`https://elevenlabs.io`) API 키. 무료 플랜·과금 플랜이 있습니다.",
         "ttsVoicevoxUrl": "로컬에서 실행 중인 VOICEVOX(`https://voicevox.hiroshiba.jp/`) 엔진의 URL (예: `http://localhost:50021`). 일본어 합성에 강점.",
         "ttsFishSpeechKey": "Fish Audio (`https://fish.audio/`) API 키. 멀티-스피커 자연스러운 음성을 제공.",
-
-
-
         "naiModel": "이미지를 생성할 때 사용할 모델을 선택합니다. V5의 경우 할당량 제한에 주의하세요.",
         "naiResolution": "생성할 이미지 크기 및 비율을 설정합니다. Normal보다 큰 값을 입력하면 Anlas 비용이 발생합니다.",
         "naiWidth": "이미지의 가로 크기입니다.",
@@ -311,11 +307,6 @@ export const helpKo = {
         "naiLegacyUC": "구 버전 부정 프롬프트(legacy unconditional) 처리를 사용합니다.",
         "comfyUrl": "로컬 ComfyUI 서버 URL (예: `http://localhost:8188`). ComfyUI와의 통신은 Node 서버가 아니라 브라우저에서 진행되므로, 방화벽 포트를 열지 않아도 됩니다.",
         "comfyTimeout": "ComfyUI가 해당 시간 동안 응답을 반환하지 않으면 실패한 것으로 처리합니다.",
-
-
-
-
-
         "bootBackupReminder": "켜두면 부팅할 때마다 백업 파일을 만들지 묻는 팝업이 표시됩니다.",
         "autoBackupSchedule": "켜두면 마지막 백업일로부터 지정한 날짜가 지났을 때 자동으로 백업을 진행합니다. 0일을 입력하면 해당 백업만 꺼집니다.",
         "systemLogsExplicitOnlyHint": "console, 미처리 예외, 프레임워크 캡처 제외",

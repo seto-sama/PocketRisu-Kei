@@ -1115,11 +1115,7 @@ export interface Database{
     // Global default binding copied into new chats. Existing chats without a
     // binding resolve against it at runtime.
     defaultModelBinding?: ModelBindingSet
-    /**
-     * Per-module override from module id to a local ModelPreset id. Kept
-     * outside RisuModule so exported modules never carry environment-local
-     * preset references. Dangling ids are retained for automatic reconnect.
-     */
+    // Keep local preset IDs outside exported modules; retain dangling IDs so they can reconnect.
     moduleModelBindings?: Record<string, string>
     modelPresetMigrationVersion?: number
     modelPresetMigrationAppliedAt?: number
@@ -1606,9 +1602,7 @@ export interface CharacterOnboarding{
     floatingButton?:boolean
 }
 
-// `ChatStub` and `isChatStub` live in chatStub.ts so they can be unit-tested
-// without loading the Svelte runtime. Re-exported here to preserve existing
-// import paths across the codebase.
+// Keep chat-stub helpers testable without Svelte while preserving existing imports.
 export type { ChatStub } from './chatStub'
 export { isChatStub }
 
@@ -1640,10 +1634,7 @@ export interface Message{
     recoveryDisplayData?:string
     swipes?: string[]
     swipeId?: number
-    /** Diagnostic context for each regenerated response in `swipes`.
-     * Kept parallel to the string array so existing card/save formats remain
-     * backwards compatible while request logs and prompt metadata can follow
-     * the currently selected swipe. */
+    // Parallel metadata keeps swipes as strings for card/save compatibility.
     swipeMetadata?: MessageSwipeMetadata[]
 }
 

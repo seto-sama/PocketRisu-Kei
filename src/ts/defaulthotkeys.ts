@@ -5,7 +5,6 @@ export interface Hotkey {
     ctrl?: boolean
     shift?: boolean
     alt?: boolean
-    /** The Win / Super / ⌘ key. */
     meta?: boolean
     disabled?: boolean
     action: string

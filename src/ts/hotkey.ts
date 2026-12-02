@@ -91,7 +91,7 @@ export function initHotkey() {
         }
     })
 
-    // Touch gestures are the mobile entry points, so they stay on even when the
+    // Touch gestures are the mobile entry points, so they run even when the
     // matching keyboard hotkey is disabled.
     installMultiFingerTap((fingers, target) => {
         const gestures = getDatabase()?.mobileGestures ?? defaultMobileGestures

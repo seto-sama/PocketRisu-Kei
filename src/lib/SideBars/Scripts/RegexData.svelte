@@ -83,14 +83,12 @@
     }
 
     const flags = [
-        //Vanila JS flags
         ['Global (g)', 'g'],
         ['Case Insensitive (i)', 'i'],
         ['Multi Line (m)', 'm'],
         ['Unicode (u)', 'u'],
         ['Dot All (s)', 's'],
 
-        //Custom flags
         ['Move Top', '<move_top>'],
         ['Move Bottom', '<move_bottom>'],
         ['Repeat Back', '<repeat_back>'],

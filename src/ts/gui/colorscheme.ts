@@ -1,7 +1,7 @@
 import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases } from "../../../server/utils/colorScheme.js";
 import { getDatabase } from "../storage/database.svelte";
 import { applyCustomCSS, uiState } from "../stores.svelte";
-import { normalizeTextTheme } from "./textTheme";
+import { effectiveTextThemeColors, textThemeColorKeys } from "./textTheme";
 import { applyFontPreference } from "./fontPreference";
 
 export interface ColorScheme{
@@ -396,55 +396,9 @@ export function updateTextThemeAndCSS(){
     if(!root){
         return
     }
-    let textTheme = normalizeTextTheme(db.textTheme)
-    let colorScheme = db.colorScheme.type
-    switch(textTheme){
-        case "standard":{
-            if(colorScheme === 'dark'){
-                root.style.setProperty('--FontColorStandard', '#fafafa');
-                root.style.setProperty('--FontColorItalic', '#8C8D93');
-                root.style.setProperty('--FontColorBold', '#fafafa');
-                root.style.setProperty('--FontColorItalicBold', '#8C8D93');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }else{
-                root.style.setProperty('--FontColorStandard', '#0f172a');
-                root.style.setProperty('--FontColorItalic', '#8C8D93');
-                root.style.setProperty('--FontColorBold', '#0f172a');
-                root.style.setProperty('--FontColorItalicBold', '#8C8D93');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }
-            break
-        }
-        case "highcontrast":{
-            if(colorScheme === 'dark'){
-                root.style.setProperty('--FontColorStandard', '#f8f8f2');
-                root.style.setProperty('--FontColorItalic', '#F1FA8C');
-                root.style.setProperty('--FontColorBold', '#8BE9FD');
-                root.style.setProperty('--FontColorItalicBold', '#FFB86C');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }
-            else{
-                root.style.setProperty('--FontColorStandard', '#0f172a');
-                root.style.setProperty('--FontColorItalic', '#F1FA8C');
-                root.style.setProperty('--FontColorBold', '#8BE9FD');
-                root.style.setProperty('--FontColorItalicBold', '#FFB86C');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }
-            break
-        }
-        case "custom":{
-            root.style.setProperty('--FontColorStandard', db.customTextTheme.FontColorStandard);
-            root.style.setProperty('--FontColorItalic', db.customTextTheme.FontColorItalic);
-            root.style.setProperty('--FontColorBold', db.customTextTheme.FontColorBold);
-            root.style.setProperty('--FontColorItalicBold', db.customTextTheme.FontColorItalicBold);
-            root.style.setProperty('--FontColorQuote1', db.customTextTheme.FontColorQuote1 ?? '#8BE9FD');
-            root.style.setProperty('--FontColorQuote2', db.customTextTheme.FontColorQuote2 ?? '#FFB86C');
-            break
-        }
+    const colors = effectiveTextThemeColors(db.textTheme, db.colorScheme.type, db.customTextTheme)
+    for (const key of textThemeColorKeys) {
+        root.style.setProperty(`--${key}`, colors[key])
     }
 
     applyFontPreference(db.font, db.customFont)

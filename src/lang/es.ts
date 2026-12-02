@@ -375,7 +375,6 @@ export const languageSpanish = {
     "reroll": "Regenerar",
     "deleteRerollMessage": "Eliminar mensaje regenerado",
     "rerollConfirm": "¿Generar un nuevo mensaje y añadirlo a la lista?",
-    "noSwipesRerollConfirm": "No hay mensajes regenerados adicionales. ¿Generar un nuevo mensaje y añadirlo a la lista?",
     "chatList": "Lista de Chats",
     "removeChat": "¿Eliminar este mensaje?",
     "loreBook": "Libro de Lore",
