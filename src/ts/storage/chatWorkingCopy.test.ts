@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyDelta, DeltaConflictError } from '../../../shared/guardedDelta.mjs'
 import {

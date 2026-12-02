@@ -175,14 +175,10 @@ describe('PartialEditManager', () => {
         renderManager(screenRoot, messages, { blockEditEnabled: false })
         await tick()
         document.dispatchEvent(new Event('selectionchange'))
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('.partial-edit-drag-btn-wrapper')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('.partial-edit-drag-btn-wrapper')).not.toBeNull()
 
         document.body.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')?.click()
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('[role="dialog"]')).not.toBeNull()
 
         const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
         const matchButtons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
@@ -191,9 +187,7 @@ describe('PartialEditManager', () => {
         expect(document.body.querySelector('textarea')).toBeNull()
 
         matchButtons[1].click()
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('textarea')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('textarea')).not.toBeNull()
 
         const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!
         textarea.value = 'updated phrase'
@@ -247,9 +241,7 @@ describe('PartialEditManager', () => {
         await tick()
         expect(document.querySelector('textarea')).toBeNull()
         requests[1].resolve({ key: 'second-cache', data: 'translated 1' })
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('textarea')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('textarea')).not.toBeNull()
 
         const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!
         expect(textarea.value).toBe('translated 1')
@@ -287,7 +279,7 @@ describe('PartialEditManager', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
         await tick()
         document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain(language.partialEdit.matchFailedTitle))
+        await expect.poll(() => document.querySelector('[role="dialog"]')?.textContent).toContain(language.partialEdit.matchFailedTitle)
         const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
             .find(button => button.textContent?.trim() === language.confirm)!
         confirm.click()
@@ -295,7 +287,7 @@ describe('PartialEditManager', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
         await tick()
         document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-        await vi.waitFor(() => expect(document.querySelector('textarea')).not.toBeNull())
+        await expect.poll(() => document.querySelector('textarea')).not.toBeNull()
         expect(document.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('message')
         expect(messages[0].data).toBe('message')
     })

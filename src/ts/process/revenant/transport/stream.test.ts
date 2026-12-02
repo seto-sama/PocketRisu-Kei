@@ -116,7 +116,7 @@ describe('subscribeRecoverableGeneration', () => {
         const onDone = vi.fn()
 
         subscribeRecoverableGeneration(job, { onContent, onProgress, onDone })
-        await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+        await expect.poll(() => onDone).toHaveBeenCalledOnce()
 
         // The snapshot renders once at its boundary; the live tail may coalesce.
         const contents = onContent.mock.calls.map(call => call[0])
@@ -137,7 +137,7 @@ describe('subscribeRecoverableGeneration', () => {
             onDone,
             onError,
         })
-        await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+        await expect.poll(() => onError).toHaveBeenCalledOnce()
 
         expect(onError).toHaveBeenCalledWith(failure)
         expect(onDone).not.toHaveBeenCalled()

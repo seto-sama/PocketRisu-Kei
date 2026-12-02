@@ -2,13 +2,6 @@ import type { SettingItem, SettingContext } from './types';
 import { DBState } from '../stores.svelte';
 import { language } from 'src/lang';
 
-/**
- * Sentinel value representing an uninitialized local state in wrapper components.
- * Used instead of `undefined` so that a legitimate `undefined` DB value
- * can still be written back without being silently ignored.
- */
-export const UNINITIALIZED = Symbol('uninitialized');
-
 export function getLabel(item: SettingItem): string {
     if (item.labelKey && (language as any)[item.labelKey]) {
         return (language as any)[item.labelKey];
@@ -57,9 +50,6 @@ export function setSettingValue(item: SettingItem, newValue: any, ctx: SettingCo
     }
 }
 
-/**
- * Check if item should be visible based on condition
- */
 export function checkCondition(item: SettingItem, ctx: SettingContext): boolean {
     if (!item.condition) return true;
     return item.condition(ctx);

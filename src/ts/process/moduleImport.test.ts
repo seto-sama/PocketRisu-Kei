@@ -1,9 +1,10 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ confirm: vi.fn(), saveAsset: vi.fn() }))
 vi.mock(import('../alert.svelte'), () => ({
     alertClear: vi.fn(), alertConfirm: mocks.confirm, alertError: vi.fn(),
-    alertModuleSelect: vi.fn(), alertWait: vi.fn(), notifySuccess: vi.fn(),
+    alertWait: vi.fn(), notifySuccess: vi.fn(),
 }))
 vi.mock(import('../globalApi.svelte'), () => ({ saveAsset: mocks.saveAsset }) as never)
 vi.mock(import('../rpack/rpack_js'), () => ({ decodeRPack: async (data: Uint8Array) => data, encodeRPack: vi.fn() }))

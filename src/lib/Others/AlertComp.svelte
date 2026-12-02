@@ -16,7 +16,6 @@
     import Switch from "../UI/components/Switch.svelte";
     import { getActiveBotPreset, pocketKeiVer } from "src/ts/storage/database.svelte";
     import Textarea from "../UI/components/Textarea.svelte";
-    import ModuleChatMenu from "../Setting/Pages/Module/ModuleChatMenu.svelte";
     import IconButton from "../UI/components/IconButton.svelte";
     import TogglePresetList from "../UI/TogglePresetList.svelte";
     import { alertClear, alertState, notifyError, setAlert } from "src/ts/alert.svelte";
@@ -226,13 +225,6 @@
         </div>
     </div>
 
-{:else if alertState.current.type === 'selectModule'}
-    <ModuleChatMenu alertMode onSelect={(d) => {
-        setAlert({
-            type: 'none',
-            msg: d
-        })
-    }} />
 {/if}
 
 <Dialog

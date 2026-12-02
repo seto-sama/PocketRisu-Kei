@@ -40,50 +40,23 @@ describe('image style presets', () => {
         })
     })
 
-    it('stores and parses an image generation preset binding without leaking it into prompts', () => {
-        const db = { modules: [] }
-        const preset = createImageStylePreset(db, 'Ink', 'ink', 'photo', {
-            imageGenerationPresetId: 'generation-preset-uuid',
-        })
+    it('stores a generation preset binding before Positive without leaking it into prompts', () => {
+        const { content } = createImageStylePreset({ modules: [] }, 'Ink', 'ink', 'photo', { imageGenerationPresetId: 'bound-id' })
 
-        expect(preset.content).toBe(
-            '[Binding]\ngeneration-preset-uuid\n\n[Positive]\nink\n\n[Negative]\nphoto',
-        )
-        expect(parseImageStylePresetContent(preset.content)).toEqual({
-            preamble: '',
-            positive: 'ink',
-            negative: 'photo',
-            imageGenerationPresetId: 'generation-preset-uuid',
-        })
-        expect(applyImageStylePreset(preset.content, 'portrait', 'blurry')).toEqual({
-            prompt: 'ink,\nportrait',
-            negativePrompt: 'photo,\nblurry',
-        })
-
-        expect(parseImageStylePresetContent(
-            '[Positive]\nink\n\n[Negative]\nphoto\n\n[Binding]\ngeneration-preset-uuid',
-        ).imageGenerationPresetId).toBe('')
+        expect(content).toBe('[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
+        expect(applyImageStylePreset(content, 'portrait', 'blurry'))
+            .toEqual({ prompt: 'ink,\nportrait', negativePrompt: 'photo,\nblurry' })
+        expect(parseImageStylePresetContent('[Positive]\nink\n\n[Negative]\nphoto\n\n[Binding]\nlate-id').imageGenerationPresetId)
+            .toBe('')
     })
 
-    it('preserves preset preamble and places Binding directly before Positive', () => {
-        const original = '라이트보드 NAI 프리셋1\n\n[Positive]\nink\n\n[Negative]\nphoto'
-        const parsed = parseImageStylePresetContent(original)
-        const saved = formatImageStylePresetContent(
-            parsed.positive,
-            parsed.negative,
-            'generation-preset-uuid',
-            parsed.preamble,
-        )
+    it('keeps a preamble ahead of the binding when re-saving', () => {
+        const parsed = parseImageStylePresetContent('Style notes\n\n[Positive]\nink\n\n[Negative]\nphoto')
+        const saved = formatImageStylePresetContent(parsed.positive, parsed.negative, 'bound-id', parsed.preamble)
 
-        expect(saved).toBe(
-            '라이트보드 NAI 프리셋1\n\n[Binding]\ngeneration-preset-uuid\n\n[Positive]\nink\n\n[Negative]\nphoto',
-        )
-        expect(parseImageStylePresetContent(saved)).toEqual({
-            preamble: '라이트보드 NAI 프리셋1',
-            positive: 'ink',
-            negative: 'photo',
-            imageGenerationPresetId: 'generation-preset-uuid',
-        })
+        expect(saved).toBe('Style notes\n\n[Binding]\nbound-id\n\n[Positive]\nink\n\n[Negative]\nphoto')
+        expect(parseImageStylePresetContent(saved))
+            .toEqual({ preamble: 'Style notes', positive: 'ink', negative: 'photo', imageGenerationPresetId: 'bound-id' })
     })
 
     it('selects a bound generation preset by stable UUID and ignores stale bindings', () => {

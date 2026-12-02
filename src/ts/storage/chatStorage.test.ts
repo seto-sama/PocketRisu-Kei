@@ -127,7 +127,7 @@ describe('chat body hydration failures', () => {
         const retry = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
 
         expect(failureFor()).toBeUndefined()
-        await vi.waitFor(() => expect(resolveFetch).toBeDefined())
+        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(hydrated)
         await expect(retry).resolves.toBe(hydrated)
         expect(chats[0]).toBe(hydrated)
@@ -144,7 +144,7 @@ describe('chat body hydration failures', () => {
 
         const first = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
         const second = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
-        await vi.waitFor(() => expect(storageMocks.fetchChatState).toHaveBeenCalledTimes(1))
+        await expect.poll(() => storageMocks.fetchChatState).toHaveBeenCalledTimes(1)
         resolveFetch(hydrated)
         await expect(Promise.all([first, second])).resolves.toEqual([hydrated, hydrated])
     })
@@ -162,7 +162,7 @@ describe('chat body hydration failures', () => {
 
         const pending = ensureChatHydrated(owner, 0)
         owner.chats = owner.chats.filter(chat => chat.id !== 'c2')
-        await vi.waitFor(() => expect(resolveFetch).toBeDefined())
+        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(hydrated)
 
         await expect(pending).resolves.toBe(hydrated)

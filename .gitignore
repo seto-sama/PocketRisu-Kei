@@ -52,8 +52,8 @@ dist.zip
 
 
 # Local compatibility fixtures stay ignored except for the reviewed,
-# deterministic upstream backup used by upstream-import.test.ts.
-test/fixtures/*
-!test/fixtures/upstream/
-test/fixtures/upstream/*
-!test/fixtures/upstream/upstream-backup.bin
+# deterministic upstream backup used by backup.upstream.compat.test.ts.
+server/testSupport/fixtures/*
+!server/testSupport/fixtures/upstream/
+server/testSupport/fixtures/upstream/*
+!server/testSupport/fixtures/upstream/upstream-backup.bin

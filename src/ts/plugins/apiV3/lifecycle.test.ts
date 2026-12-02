@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const bridge = vi.hoisted(() => ({
@@ -183,11 +184,7 @@ it('supports manager updates, discovery and token exchange without an active pro
     } as any
     await loadPlugins()
     const api = bridge.apis[0]
-    for (const url of [
-        'https://update.rsyumi.workers.dev/provider-manager/version.json',
-        'https://update.rsyumi.workers.dev/provider-manager/providers.json',
-        'https://api.example/v1/models',
-    ]) {
+    for (const url of ['https://updates.example/manager/providers.json', 'https://api.example/v1/models']) {
         await api.nativeFetch(url, { method: 'GET' })
         expect(bridge.nativeFetch.mock.lastCall).toEqual([url, expect.objectContaining({
             llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },

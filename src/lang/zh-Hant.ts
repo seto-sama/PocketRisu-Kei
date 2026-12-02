@@ -666,8 +666,6 @@ export const languageChineseTraditional = {
     "goCharacterOnImport": "匯入後跳轉至角色頁面",
     "format": "格式",
     "v2Warning": "警告：已停止支援舊版 V2 角色卡，匯入時可能會遺失部分資料。",
-    "applyModule": "套用模組",
-    "successApplyModule": "已成功套用模組",
     "font": "字型",
     "customFont": "自訂字型名稱",
     "lineHeight": "行距",

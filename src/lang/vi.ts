@@ -613,8 +613,6 @@ export const languageVietnamese = {
     "goCharacterOnImport": "Đi tới nhân vật khi nhập Realm",
     "format": "Định dạng",
     "v2Warning": "Cảnh báo: Thẻ V2 không còn được hỗ trợ. Nó có thể không chứa tất cả dữ liệu.",
-    "applyModule": "Áp dụng mô-đun",
-    "successApplyModule": "Mô-đun đã được áp dụng thành công",
     "font": "Phông chữ",
     "customFont": "Tên phông chữ tùy chỉnh",
     "lineHeight": "Chiều cao dòng",

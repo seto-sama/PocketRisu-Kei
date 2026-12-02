@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import { spawnServer, type ServerHandle } from '../test/compat/helpers/spawnServer'
-import { createClient, type RisuClient } from '../test/compat/helpers/client'
+import { spawnServer, type ServerHandle } from './testSupport/compat/spawnServer'
+import { createClient, type RisuClient } from './testSupport/compat/client'
 
 let server: ServerHandle
 let client: RisuClient

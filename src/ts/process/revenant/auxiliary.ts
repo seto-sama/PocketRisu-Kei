@@ -125,29 +125,6 @@ export function subscribeRecoverableTranslations(listener: () => void): () => vo
     return () => recoverableTranslationListeners.delete(listener)
 }
 
-export function hasRecoverableTranslation(options: {
-    cacheKey: string
-    characterId: string
-    roomId: string
-}): boolean {
-    const intentKey = translationIntentKey(options)
-    if (Array.from(recoveredTranslationIntents.values()).some(intent => intent.key === intentKey)) return true
-    return auxiliaryGenerationSnapshot.some(job =>
-        !isRevenantGenerationLocallyObserved(job.jobId)
-        && isTranslationPending(job)
-        && getTranslationJobKey(job)?.cacheKey === options.cacheKey
-        && job.characterId === options.characterId
-        && job.roomId === options.roomId)
-}
-
-export function hasRecoverableTranslationForTarget(options: {
-    characterId: string
-    roomId: string
-    target: RevenantChatMessageTranslationTarget
-}): boolean {
-    return getRecoverableTranslationCacheKeyForTarget(options) !== null
-}
-
 export function getRecoverableTranslationCacheKeyForTarget(options: {
     characterId: string
     roomId: string

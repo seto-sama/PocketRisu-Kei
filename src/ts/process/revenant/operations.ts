@@ -91,14 +91,6 @@ export function isRevenantLuaLlmOperation(
     return hasOperationKind(value, 'lua-llm')
 }
 
-export function isRevenantOperationContext(
-    value: unknown,
-): value is RevenantOperationContext {
-    return isRevenantTranslationOperation(value)
-        || isRevenantHypaV3SummaryOperation(value)
-        || isRevenantLuaLlmOperation(value)
-}
-
 export function getRevenantOperationJobType(
     operation: RevenantOperationContext,
 ): ModelModeExtended {

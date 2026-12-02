@@ -23,7 +23,7 @@ export interface AlertSelectOptions {
 export interface alertData{
     type: 'error'|'normal'|'none'|'wait'
             |'input'|'markdown'|'select'
-            |'cardexport'|'requestdata'|'addchar'|'selectModule'
+            |'cardexport'|'requestdata'|'addchar'
             |'progress',
     msg: string,
     title?: string,
@@ -134,7 +134,6 @@ export function setAlert(data: alertData) {
     for (const resolve of waiters) resolve(data.msg)
 }
 
-/** Resolves with the closing alert's `msg` once the current alert is dismissed. */
 export function waitAlert(): Promise<string> {
     if (current.type === 'none') return Promise.resolve(current.msg)
     return new Promise(resolve => closeWaiters.push(resolve))
@@ -214,7 +213,6 @@ export function alertAddCharacter() {
     return requestAlert({ type: 'addchar', msg: language.addCharacter })
 }
 
-/** Returns the selected option index as a string, or "-1" when dismissed. */
 export function alertSelect(msg:string[], options?:string|AlertSelectOptions){
     const display = typeof options === 'string' ? options : options?.display
     const closeOnOutsideClick = typeof options === 'string'
@@ -272,11 +270,9 @@ export function notifySuccess(msg: unknown, opts?: Pick<NotifyOptions, 'descript
 
 export interface AlertProgressOptions {
     title?: string
-    /** Shown before the percentage, e.g. a byte count or "3 / 10". */
     detail?: string
 }
 
-/** `percent` may be raw; the progress dialog clamps it to 0–100 and floors the label. */
 export function alertProgress(msg: string, percent: number, options: AlertProgressOptions = {}) {
     setAlert({
         type: 'progress',
@@ -349,13 +345,8 @@ export function alertInput(msg:string, datalist?:[string, string][], defaultValu
     return requestAlert({ type: 'input', msg, datalist: datalist ?? [], defaultValue: defaultValue ?? '' })
 }
 
-/** Masked text prompt; resolves to '' when cancelled. */
 export function alertPassword(msg:string) {
     return requestAlert({ type: 'input', msg, datalist: [], hideText: true })
-}
-
-export function alertModuleSelect(){
-    return requestAlert({ type: 'selectModule', msg: '' })
 }
 
 export function alertRequestData(info:AlertGenerationInfo){

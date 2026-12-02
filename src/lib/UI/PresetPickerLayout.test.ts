@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 import Harness from './PresetPickerHarness.test.svelte';
@@ -90,7 +91,7 @@ describe('preset picker binding choice', () => {
         expect(onDuplicate).toHaveBeenCalledWith(0);
         expect(onSelect).not.toHaveBeenCalled();
         row.querySelector<HTMLButtonElement>(`button[aria-label="${language.presetDeleteAction}"]`)!.click();
-        await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(0));
+        await expect.poll(() => onDelete).toHaveBeenCalledWith(0);
         expect(onSelect).not.toHaveBeenCalled();
         row.click();
         expect(onSelect).toHaveBeenCalledWith(0);

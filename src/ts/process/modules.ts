@@ -1,9 +1,9 @@
 import { language } from "src/lang"
 import { bytesToUtf8, utf8ToBytes } from "../util/bytes"
-import { alertClear, alertConfirm, alertError, alertModuleSelect, alertWait, notifySuccess } from "../alert.svelte"
-import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
+import { alertClear, alertConfirm, alertError, alertWait } from "../alert.svelte"
+import { getCurrentCharacter, getCurrentChat, getDatabase, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
 import { AppendableBuffer, readImage, saveAsset } from "../globalApi.svelte"
-import { checkPersonaBinded, sleep } from "../util"
+import { sleep } from "../util"
 import { createEntityId } from "../id"
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from "../rpack/rpack_js"
@@ -71,7 +71,7 @@ export async function encodeModuleLegacy(
         writeByte(1) //mark as asset
         let rData = await readImage(asset[1])
         if(!rData){
-            rData = new Uint8Array(0) //blank buffer
+            rData = new Uint8Array(0)
         }
         const encoded = await encodeRPack(await compressImage(rData))
         writeLength(encoded.length)
@@ -115,7 +115,7 @@ export async function readModule(
         alertError(language.errors.noData)
         return null
     }
-    if(readByte() !== 0){ //Version check
+    if(readByte() !== 0){
         console.error("Invalid version")
         alertError(language.errors.noData)
         return null
@@ -251,23 +251,6 @@ export function isModuleImportJSON(value:unknown):boolean{
     return importData.type === 'regex' && !!importData.data
 }
 
-function getModuleById(id:string){
-    const db = getDatabase()
-    for(let i=0;i<db.modules.length;i++){
-        if(db.modules[i].id === id){
-            return db.modules[i]
-        }
-    }
-
-    if(id === '$embedded'){
-        const persona = checkPersonaBinded()
-        if(persona && persona.embeddedModule){
-            return persona.embeddedModule
-        }
-    }
-    return null
-}
-
 export function getModules(character = getCurrentCharacter(), chat = getCurrentChat()){
     return getEnabledModules(getDatabase(), character, chat)
 }
@@ -339,42 +322,6 @@ export function getModuleMcps() {
     const modules = getModules()
 
     return modules.map((v) => v.mcp?.url).filter((v) => v)
-}
-
-export async function applyModule() {
-    const sel = await alertModuleSelect()
-    if (!sel) {
-        return
-    }
-
-    const module = structuredClone(getModuleById(sel))
-    if (!module) {
-        return
-    }
-
-    const currentChar = getCurrentCharacter()
-    if (!currentChar) {
-        return
-    }
-    if (module.lorebook) {
-        for (const lore of module.lorebook) {
-            currentChar.globalLore.push(lore)
-        }
-    }
-    if (module.regex) {
-        for (const regex of module.regex) {
-            currentChar.customscript.push(regex)
-        }
-    }
-    if (module.trigger) {
-        for (const trigger of module.trigger) {
-            currentChar.triggerscript.push(trigger)
-        }
-    }
-
-    setCurrentCharacter(currentChar)
-
-    notifySuccess(language.successApplyModule)
 }
 
 export function moduleUpdate(){

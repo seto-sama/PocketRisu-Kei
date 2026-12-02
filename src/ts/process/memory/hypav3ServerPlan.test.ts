@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hypaMemoryV3 } from './hypav3'
 import { createHypaV3Preset } from './hypav3Preset'

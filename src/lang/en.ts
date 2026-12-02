@@ -1308,8 +1308,6 @@ export const languageEnglish = {
     goCharacterOnImport: "Go to Character on Realm Import",
     format: "Format",
     v2Warning: "Character Card V2 is a legacy format for compatibility with older chatbot programs. It may not include newer features or some assets. Use V3 when possible.",
-    applyModule: "Apply Module",
-    successApplyModule: "Module is successfully applied",
     font: "Font",
     customFont: "Custom Font Name",
     lineHeight: "Line Height",

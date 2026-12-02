@@ -18,7 +18,7 @@ async function openPicker(value: string) {
     mounted.push(mount(ColorInput, { target, props }))
     await tick()
     target.querySelector<HTMLButtonElement>('button')!.click()
-    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="dialog"]')).not.toBeNull()
     await tick()
     return props
 }

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../shared/guardedDelta.mjs'
 import { discardPendingChatSaves, fetchChatFromServer, saveChatToServer } from './storage/chatStorage'
@@ -90,7 +91,7 @@ it('saves lorebook edits without reconciling, while external invalidations still
     vi.useFakeTimers()
     const stop = startSyncReceiver()
     try {
-        await vi.waitFor(() => expect(state.socketInstances).toHaveLength(1))
+        await expect.poll(() => state.socketInstances).toHaveLength(1)
         const live = await fetchChatFromServer('character', 0, 'room')
         expect(live).not.toBeNull()
 

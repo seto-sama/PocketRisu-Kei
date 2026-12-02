@@ -31,7 +31,6 @@ function buildSpecialRegistry(): RegistryCache {
     }
 }
 
-/** The built-in Developer catalog entries. Everything else comes from models.dev. */
 export function loadSpecialRegistry(): RegistryCache {
     if (!cachedRegistry) {
         cachedRegistry = buildSpecialRegistry()
@@ -42,7 +41,3 @@ export function loadSpecialRegistry(): RegistryCache {
 export function getOfficialRegistryId(): string {
     return MODELS_DEV_REGISTRY_ID
 }
-
-// Compatibility aliases for extensions/tests that imported the old names.
-export const loadBundledRegistry = loadSpecialRegistry
-export const getBundledRegistryId = getOfficialRegistryId

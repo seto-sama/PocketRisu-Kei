@@ -2,8 +2,13 @@ import { Packr, Unpackr, decode } from 'msgpackr';
 import { createGzip, gunzip, inflate, inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
 import { ensureDatabasePresetIds } from '../../shared/entityIds.mjs';
-import { logger } from '../logs/logs.js';
 import { apiErrorMessage, codes } from './apiErrors.js';
+
+// Loaded on first use: the logger opens the log databases, which encode-only callers (the snapshot worker) never need.
+async function log(level, ...args) {
+    const { logger } = await import('../logs/logs.js');
+    logger[level](...args);
+}
 
 // Magic headers for different save formats
 const magicHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7]);
@@ -140,7 +145,7 @@ class RisuSaveDecoder {
 
                 // Skipped before decompression so a corrupt payload is still reported.
                 if (type === RisuSaveType.UNSUPPORTED_KV) {
-                    logger.debug(`[RisuSaveDecoder] Skipping unsupported SaveKV block ${name}`);
+                    await log('debug', `[RisuSaveDecoder] Skipping unsupported SaveKV block ${name}`);
                     this.skippedBlocks.push(name);
                     continue;
                 }
@@ -218,7 +223,7 @@ class RisuSaveDecoder {
                     }
                 }
             } catch (error) {
-                logger.error(`[RisuSaveDecoder] Error processing block ${this.blocks[key].name}:`, error);
+                await log('error', `[RisuSaveDecoder] Error processing block ${this.blocks[key].name}:`, error);
                 if (this.blocks[key].type === RisuSaveType.ROOT) {
                     throw new Error('Failed to decode root block, cannot proceed with decoding RisuSave data');
                 }
@@ -268,7 +273,7 @@ async function _decodeRisuSaveInternal(data, options) {
         return unpackr.decode(data);
     } catch (error) {
         if (error?.code === codes.UNSUPPORTED_REMOTE_SAVE) throw error;
-        logger.error('Error decoding RisuSave data:', error);
+        await log('error', 'Error decoding RisuSave data:', error);
         try {
             const risuSaveHeader = new Uint8Array(Buffer.from("\u0000\u0000RISU", 'utf-8'));
             const realData = data.subarray(risuSaveHeader.length);

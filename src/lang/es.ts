@@ -613,8 +613,6 @@ export const languageSpanish = {
     "goCharacterOnImport": "Ir al Personaje al Importar desde Realm",
     "format": "Formato",
     "v2Warning": "Advertencia: La tarjeta V2 ya no es compatible. puede que no contenga todos los datos.",
-    "applyModule": "Aplicar Módulo",
-    "successApplyModule": "El módulo se aplicó exitosamente",
     "font": "Fuente",
     "customFont": "Nombre de fuente personalizada",
     "lineHeight": "Altura de Línea",

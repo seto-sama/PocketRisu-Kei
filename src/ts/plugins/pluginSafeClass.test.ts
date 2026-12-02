@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { decode, encode } from 'msgpackr/index-no-eval'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

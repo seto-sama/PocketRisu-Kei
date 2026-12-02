@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat } from './database.svelte'
 import { get } from 'svelte/store'
@@ -84,7 +83,7 @@ describe('guarded chat saves', () => {
         const gate = deferred()
         backend.beforeSave = () => gate.promise
         const first = saveChatToServer('character', 0, 'room', live)
-        await vi.waitFor(() => expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1))
+        await expect.poll(() => backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
         live.savedToggleValues.toggle_prompt = 'B'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         const last = saveChatToServer('character', 0, 'room', live)
@@ -160,7 +159,7 @@ describe('guarded chat saves', () => {
         const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
         backend.realStorage.fetchChatState.mockImplementationOnce(async () => { await gate.promise; return old })
         const first = fetchChatFromServer('character', 0, 'room')
-        await vi.waitFor(() => expect(backend.realStorage.fetchChatState).toHaveBeenCalledOnce())
+        await expect.poll(() => backend.realStorage.fetchChatState).toHaveBeenCalledOnce()
         backend.chat.savedToggleValues.toggle_prompt = 'C'
         backend.version++
         const live = await fetchChatFromServer('character', 0, 'room')
@@ -202,7 +201,7 @@ describe('guarded chat saves', () => {
         const gate = deferred()
         backend.beforeSave = () => gate.promise
         const first = saveChatToServer('character', 0, 'room', live)
-        await vi.waitFor(() => expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1))
+        await expect.poll(() => backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
         const queued = saveChatToServer('character', 0, 'room', live, {
             tracked: true, getChat: () => live,
         })
@@ -222,7 +221,7 @@ describe('guarded chat saves', () => {
         backend.version++
 
         const saving = saveChatToServer('character', 0, 'room', live)
-        await vi.waitFor(() => expect(get(saveConflictDialog)).not.toBeNull())
+        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
         const dialog = get(saveConflictDialog)!
         expect(dialog.items[0].blocks[0].local.text).toBe('local edit')
         expect(dialog.items[0].blocks[0].server.text).toBe('remote edit')
@@ -243,7 +242,7 @@ describe('guarded chat saves', () => {
         backend.chat.message[0].data = 'server edit'
         backend.chat.message.push({ chatId: 'image', role: 'char', data: 'generated image' })
         const saving = saveChatToServer('character', 0, 'room', live)
-        await vi.waitFor(() => expect(get(saveConflictDialog)).not.toBeNull())
+        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
         get(saveConflictDialog)!.complete(['server'])
         await saving
         expect(backend.chat.message[0].data).toBe('server edit')
@@ -259,7 +258,7 @@ describe('guarded chat saves', () => {
         markChatWorkingCopyDirty('character', 'room')
         backend.chat.message[0].data = 'first server edit'
         const saving = saveChatToServer('character', 0, 'room', live)
-        await vi.waitFor(() => expect(get(saveConflictDialog)).not.toBeNull())
+        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
         const first = get(saveConflictDialog)!
         backend.chat.message[0].data = 'second server edit'
         first.complete(['local'])

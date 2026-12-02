@@ -400,13 +400,3 @@ export const displayOtherQuoteItems: SettingItem[] = [
         keywords: ['quote', 'single', 'trailing'],
     },
 ];
-
-export const displaySettingsItems: SettingItem[] = [
-    ...displayThemeGeneralSettingsItems,
-    ...displayThemePaletteSettingsItems,
-    ...displayThemeTextPaletteSettingsItems,
-    ...displaySizeSettingsItems,
-    ...displayOtherHomeItems,
-    ...displayOtherChatItems,
-    ...displayOtherQuoteItems,
-];

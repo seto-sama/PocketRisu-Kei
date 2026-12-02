@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { encodeJournalChunk } from './protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openRevenantJournalSocket } from './journalSocket'

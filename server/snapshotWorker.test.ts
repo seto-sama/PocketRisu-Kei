@@ -3,6 +3,8 @@ import { openDatabase } from './sqlite.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { once } from 'node:events'
+import { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
@@ -96,5 +98,15 @@ describe('relational snapshot worker', () => {
 
         keys.forEach((key, index) => expect(chunkStore.getValue(key)).toEqual(values[index]))
         db.close()
+    })
+
+    it('runs in its own thread', async () => {
+        const dbPath = await createFixture()
+        const worker = new Worker(new URL('./snapshotWorker.js', import.meta.url), {
+            workerData: { dbPath, prefix: 'database/dbbackup-', maxCount: 1, maxBytes: 1024 * 1024 },
+        })
+        const [message] = await once(worker, 'message')
+        await once(worker, 'exit')
+        expect(message).toMatchObject({ ok: true })
     })
 })

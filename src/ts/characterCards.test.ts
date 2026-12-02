@@ -228,7 +228,7 @@ describe('character export downloads', () => {
             { spec: 'v3' },
         )
 
-        await vi.waitFor(() => expect(mocks.readImage).toHaveBeenCalledWith('attached-asset'))
+        await expect.poll(() => mocks.readImage).toHaveBeenCalledWith('attached-asset')
         expect(mocks.downloadFile).not.toHaveBeenCalled()
         expect(mocks.notifySuccess).not.toHaveBeenCalled()
         asset.resolve(new Uint8Array([4, 5, 6]))
@@ -290,7 +290,7 @@ describe('character export downloads', () => {
             assets: [['asset.png', 'module-asset', 'png']],
         })
 
-        await vi.waitFor(() => expect(mocks.readImage).toHaveBeenCalledWith('module-asset'))
+        await expect.poll(() => mocks.readImage).toHaveBeenCalledWith('module-asset')
         expect(mocks.downloadFile).not.toHaveBeenCalled()
         expect(mocks.notifySuccess).not.toHaveBeenCalled()
         asset.resolve(new Uint8Array([4, 5, 6]))

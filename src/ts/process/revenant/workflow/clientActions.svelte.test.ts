@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { get } from 'svelte/store'
 import { saveConflictDialog } from '../../../storage/saveConflict'
@@ -37,7 +38,7 @@ describe('generation variable conflict action', () => {
         mocks.resolve.mockResolvedValue(true)
 
         const pending = serviceRevenantClientActions(workflow, {} as any)
-        await vi.waitFor(() => expect(get(saveConflictDialog)).not.toBeNull())
+        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
         const dialog = get(saveConflictDialog)!
         expect(dialog.items[0].blocks[0]).toMatchObject({ local: { text: '13' }, server: { text: '20' } })
         dialog.complete(choices)

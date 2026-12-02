@@ -16,10 +16,6 @@ const asV2 = (effect: triggerEffect | undefined) => effect as triggerEffectV2 | 
 export type TriggerV2BlockRange = { start: number; end: number };
 export type TriggerV2ElseBlock = { endIndentIndex: number; elseIndex: number; elseEndIndex: number };
 
-export function isTriggerV2BlockStart(effect: triggerEffect | undefined): boolean {
-    return !!effect && blockStartTypes.has(effect.type);
-}
-
 export function getTriggerV2BlockRange(effects: triggerEffect[], startIndex: number): TriggerV2BlockRange {
     const startEffect = asV2(effects[startIndex]);
     if (!startEffect || !blockStartTypes.has(startEffect.type)) return { start: startIndex, end: startIndex };

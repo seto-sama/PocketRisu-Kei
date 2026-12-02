@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { decodeJournalChunk } from '../../src/ts/process/revenant/transport/protocol'
 import {
     notifyRevenantJournalWaiters,
@@ -285,13 +285,11 @@ describe('revenant journal stream', () => {
             },
         })
 
-        await vi.waitFor(() => expect(liveJob.journalWaiters).not.toHaveLength(0))
+        await expect.poll(() => liveJob.journalWaiters).not.toHaveLength(0)
         journal = Buffer.from('later')
         liveJob.rawBytes = journal.length
         notifyRevenantJournalWaiters(liveJob)
-        await vi.waitFor(() => {
-            expect(socket.messages.some(message => message.type === 'chunk')).toBe(true)
-        })
+        await expect.poll(() => socket.messages.some(message => message.type === 'chunk')).toBe(true)
         liveJob.done = true
         notifyRevenantJournalWaiters(liveJob)
         await streaming

@@ -147,9 +147,9 @@ describe('revenant postprocess worker', () => {
             action,
         }))
         expect(steps['output.transform'].status).not.toBe('waiting_client')
-        await vi.waitFor(() => expect(steps['output.transform'].metadata?.responses).toEqual({
+        await expect.poll(() => steps['output.transform'].metadata?.responses).toEqual({
             'script.image': '{{inlayed::server-image}}',
-        }))
+        })
     })
 
     it('claims and transforms terminal model output once', async () => {
