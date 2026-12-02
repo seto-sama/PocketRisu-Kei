@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Usage:
- *   node scripts/check-help-keys.mjs           # exit 1 for missing keys
- *   node scripts/check-help-keys.mjs --strict  # exit 1 if any issue found
- *   node scripts/check-help-keys.mjs --json    # emit structured JSON
- */
-
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
@@ -41,8 +34,7 @@ const REFERENCE_PATTERNS = [
     /\blanguage\.help\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
     /\bhelp[A-Z][A-Za-z]*\.([A-Za-z_$][A-Za-z0-9_$]*)/g,
 ]
-// Mappings and helper arguments can pass keys indirectly. Matching literals suppress
-// unused-key warnings, but may be unrelated and do not count as direct references.
+// Indirect string mappings suppress unused-key warnings without being direct references.
 const STRING_LITERAL = /['"`]([A-Za-z_$][A-Za-z0-9_$]*)['"`]/g
 
 async function* walkSource(dir) {

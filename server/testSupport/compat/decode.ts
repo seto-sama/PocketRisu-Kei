@@ -1,10 +1,3 @@
-/**
- * Decode a RisuAI .bin backup into its constituent entries.
- *
- * Binary format per entry:
- *   [nameLength: UInt32LE][name: UTF-8][dataLength: UInt32LE][data: bytes]
- */
-
 export interface BackupEntry {
   name: string
   data: Buffer

@@ -1,4 +1,3 @@
-/** Legacy backup import repairs chat folder references to deleted folders. */
 import { describe, test, expect, afterAll } from 'vitest'
 import { Packr } from 'msgpackr'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'

@@ -10,15 +10,13 @@ async function log(level, ...args) {
     logger[level](...args);
 }
 
-// Magic headers for different save formats
 const magicHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7]);
 const magicCompressedHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8]);
 const magicStreamCompressedHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9]);
 const magicRisuSaveHeader = new TextEncoder().encode("RISUSAVE\0");
 
-// Save type enums (must match client-side RisuSaveType).
-// UNSUPPORTED_REMOTE only points at a file on the source device, so the whole
-// save is rejected; an UNSUPPORTED_KV (SaveKV) block is skipped and reported.
+// Save type values must match the client-side RisuSaveType.
+// Remote blocks point to source-device files and are fatal; unsupported KV blocks are skipped and reported.
 const RisuSaveType = {
     CONFIG: 0,
     ROOT: 1,
@@ -35,7 +33,6 @@ const RisuSaveType = {
     UNSUPPORTED_KV: 12,
 };
 
-// Packr/Unpackr instances
 const packr = new Packr({
     useRecords: false
 });
@@ -59,9 +56,8 @@ async function decompressBuffer(input) {
 }
 
 /**
- * Check the header type of saved data
- * @param {Uint8Array} data - The data to check
- * @returns {string|false} - The header type
+ * @param {Uint8Array} data
+ * @returns {string|false}
  */
 function checkHeader(data) {
     let header = 'raw';
@@ -110,9 +106,6 @@ function checkHeader(data) {
     return header;
 }
 
-/**
- * RisuSave decoder class for server-side decoding
- */
 class RisuSaveDecoder {
     constructor({ skippedBlocks = [] } = {}) {
         this.blocks = [];
@@ -219,7 +212,6 @@ class RisuSaveDecoder {
                         break;
                     }
                     default: {
-                        // Not implemented type, skip
                     }
                 }
             } catch (error) {
@@ -241,10 +233,9 @@ class RisuSaveDecoder {
 }
 
 /**
- * Decode RisuSave data
- * @param {Uint8Array} data - The data to decode
- * @param {{ skippedBlocks?: string[] }} [options] - skippedBlocks collects the names of unsupported blocks left out
- * @returns {Promise<Object>} - The decoded database
+ * @param {Uint8Array} data
+ * @param {{ skippedBlocks?: string[] }} [options]
+ * @returns {Promise<Object>}
  */
 async function decodeRisuSave(data, options = {}) {
     const result = await _decodeRisuSaveInternal(data, options);

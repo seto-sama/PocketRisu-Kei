@@ -1,18 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
 export interface RisuClient {
-  /** JWT auth token obtained from /api/login. */
   token: string
   /** Page-scoped id used by the server to suppress sync self-echoes. */
   clientId: string
-  /** Export the backup as a raw Buffer. */
   exportBackup: () => Promise<Buffer>
-  /**
-   * Import a .bin backup (runs the two-stage prepare → import flow).
-   * Returns the JSON response from the import endpoint.
-   */
   importBackup: (data: Buffer) => Promise<{ ok: boolean; assetsRestored?: number; coldStorageFailed?: number; error?: string }>
-  /** Raw fetch with auth header pre-set. */
   fetch: (path: string, init?: RequestInit) => Promise<Response>
 }
 
@@ -20,7 +13,6 @@ export async function createClient(port: number, password: string): Promise<Risu
   const base = `http://127.0.0.1:${port}`
   const clientId = randomUUID()
 
-  // Login
   const loginRes = await fetch(`${base}/api/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -49,7 +41,6 @@ export async function createClient(port: number, password: string): Promise<Risu
   }
 
   const importBackup = async (data: Buffer) => {
-    // Stage 1: prepare
     const prepRes = await authFetch('/api/backup/import/prepare', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -60,10 +51,7 @@ export async function createClient(port: number, password: string): Promise<Risu
       throw new Error(`Import prepare failed (${prepRes.status}): ${JSON.stringify(body)}`)
     }
 
-    // Stage 2: upload
-    // Use application/x-risu-backup so that express.raw() (which only handles
-    // application/octet-stream) does NOT consume the request body.  The import
-    // handler streams from the raw request, not req.body.
+    // x-risu-backup bypasses express.raw() so the import handler can stream the request.
     const impRes = await authFetch('/api/backup/import', {
       method: 'POST',
       headers: { 'content-type': 'application/x-risu-backup' },

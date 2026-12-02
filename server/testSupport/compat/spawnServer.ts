@@ -1,10 +1,4 @@
-/**
- * Spawn the server in isolation using a temporary save directory.
- *
- * Strategy: run `node <project>/server/server.js` with cwd set to a temp
- * directory.  The server resolves `save/` relative to cwd, but loads code via
- * __dirname, so no symlinks or copies are needed.
- */
+// A temporary cwd isolates save data while the server loads code via __dirname.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,11 +13,9 @@ export interface ServerHandle {
   port: number
   password: string
   cwd: string
-  /** Kill the server and clean up the temp directory. */
   cleanup: () => Promise<void>
 }
 
-/** Find a free port by binding to 0 and immediately closing. */
 async function getFreePort(): Promise<number> {
   const { createServer } = await import('node:net')
   return new Promise((resolve, reject) => {
@@ -43,13 +35,8 @@ async function getFreePort(): Promise<number> {
 
 export interface SpawnServerOptions {
   args?: string[]
-  /** Extra env vars to pass to the spawned server process. */
   env?: Record<string, string>
-  /**
-   * Seed files into the temp `save/` directory BEFORE the server boots — e.g.
-   * to plant an old hex-named save folder and exercise migrateFromSaveDir.
-   * Receives the absolute path to the `save/` dir.
-   */
+  // Runs before startup to exercise save-directory migration.
   seedSave?: (saveDir: string) => Promise<void>
 }
 
@@ -72,11 +59,9 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
     },
   )
 
-  // Collect stderr for diagnostics on failure
   let stderrBuf = ''
   child.stderr?.on('data', (chunk: Buffer) => { stderrBuf += chunk.toString() })
 
-  // Wait for the server to print its "running" message
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       reject(new Error(`Server did not start within 10 s.\nstderr: ${stderrBuf}`))
@@ -96,7 +81,6 @@ export async function spawnServer(opts: SpawnServerOptions = {}): Promise<Server
     })
   })
 
-  // Track exit state via event listener (set up once, before any cleanup call)
   let exited = child.exitCode !== null
   child.on('exit', () => { exited = true })
 

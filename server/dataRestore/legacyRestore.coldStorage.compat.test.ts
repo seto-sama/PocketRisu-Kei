@@ -1,9 +1,3 @@
-/**
- * Cold storage compatibility tests.
- *
- * Tests the one-time migration path: upstream backup with cold storage
- * characters and plugin storage → local import → ordinary data → portable export.
- */
 import { describe, test, expect, afterAll } from 'vitest'
 import { encode as encodeMessagePack } from 'msgpackr'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
@@ -114,7 +108,6 @@ describe('character cold storage migration', () => {
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
 
-    // Build a backup with a cold storage stub but NO corresponding KV entry
     const seed = createSeedBackup({
       characterCount: 1,
       coldStorageCharacters: [

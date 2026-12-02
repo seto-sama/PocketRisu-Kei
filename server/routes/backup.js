@@ -211,7 +211,6 @@ function installBackupRoutes(app, {
             const availableBytes = stats.bavail * stats.bsize;
             return { ok: availableBytes >= requiredBytes, available: availableBytes };
         } catch {
-            // statfs unavailable on this platform — skip check
             return { ok: true, available: -1 };
         }
     }
@@ -686,7 +685,6 @@ function installBackupRoutes(app, {
             if (wantsNdjson) {
                 res.setHeader('content-type', 'application/x-ndjson');
                 res.setHeader('cache-control', 'no-cache, no-transform');
-                // Disable nginx response buffering so progress events flush immediately.
                 res.setHeader('x-accel-buffering', 'no');
                 res.flushHeaders();
 

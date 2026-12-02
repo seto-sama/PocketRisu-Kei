@@ -1,10 +1,3 @@
-/**
- * Encode backup entries in the RisuAI .bin format.
- *
- * Binary format per entry:
- *   [nameLength: UInt32LE][name: UTF-8][dataLength: UInt32LE][data: bytes]
- */
-
 export function encodeBackupEntry(name: string, data: Buffer): Buffer {
   const nameBytes = Buffer.from(name, 'utf-8')
   const buf = Buffer.alloc(4 + nameBytes.length + 4 + data.length)

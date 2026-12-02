@@ -1,10 +1,3 @@
-/**
- * Create a minimal seed backup (.bin) for testing.
- *
- * This builds a tiny but valid RisuAI backup containing one character with
- * one chat and one message, plus a handful of settings.  The binary format
- * mirrors what the real export endpoint produces.
- */
 import { Packr } from 'msgpackr'
 import { encodeBackup } from './encode.js'
 
@@ -18,24 +11,17 @@ function encodeRisuSaveLegacy(data: unknown): Buffer {
 }
 
 export interface ColdStorageCharacterSpec {
-  /** Character name. */
   name: string
-  /** Cold storage UUID key. */
   coldKey: string
-  /** The full character data to store in the cold storage entry (null = omit KV entry to simulate failure). */
+  // Null omits the KV entry to simulate restore failure.
   fullData: Record<string, unknown> | null
 }
 
 export interface SeedOptions {
-  /** Number of characters to create (default 1). */
   characterCount?: number
-  /** Number of chats per character (default 1). */
   chatsPerCharacter?: number
-  /** Number of messages per chat (default 2). */
   messagesPerChat?: number
-  /** Include dummy asset entries in the backup (default false). */
   includeAssets?: boolean
-  /** Cold storage character stubs to include in the backup. */
   coldStorageCharacters?: ColdStorageCharacterSpec[]
 }
 
@@ -93,7 +79,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
     selectedCharacter: 0,
   }
 
-  // Add cold storage character stubs to the database
   for (const cs of coldStorageCharacters) {
     characters.push({
       name: cs.name,
@@ -113,7 +98,6 @@ export function createSeedBackup(opts: SeedOptions = {}): Buffer {
     { name: 'database.risudat', data: dbBin },
   ]
 
-  // Add cold storage KV entries (upstream backup format: coldstorage/<key>.json with plain JSON)
   for (const cs of coldStorageCharacters) {
     if (cs.fullData !== null) {
       entries.push({

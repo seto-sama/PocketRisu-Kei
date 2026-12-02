@@ -28,10 +28,7 @@ function applyGenerationInputMetadata(database, characterId, now = Date.now()) {
     };
 }
 
-/**
- * A full browser database write intentionally omits generation-owned fields.
- * Reattach them from the canonical server image before replacing that image.
- */
+// Full browser database writes omit generation-owned fields; reattach them from the canonical image.
 function restoreGenerationOwnedMetadata(incomingDatabase, currentDatabase) {
     if (!incomingDatabase || typeof incomingDatabase !== 'object') return incomingDatabase;
     if (!currentDatabase || typeof currentDatabase !== 'object') return incomingDatabase;

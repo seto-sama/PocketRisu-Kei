@@ -32,11 +32,7 @@ function waitForRevenantJournalEvent(job, timeoutMs = JOURNAL_TAIL_FALLBACK_MS) 
     });
 }
 
-/**
- * Decoded events exist only for a successful chat response. For an HTTP error
- * the provider's error body is the response, so it is read from the raw
- * journal for either kind.
- */
+// On an HTTP error the provider's error body is the response, so read the raw journal.
 function revenantJournalKind(job, requestedKind) {
     const status = job.responseStatus;
     return requestedKind === 'events' && status != null && (status < 200 || status >= 300)
@@ -66,11 +62,7 @@ function sendRevenantJournalEvent(client, job, event) {
     client.send(JSON.stringify(outgoing));
 }
 
-// Replay and live delivery deliberately use the same file reader. A socket
-// reads to the journal's current EOF, waits for the writer, then continues at
-// the next byte offset. There is no replay-to-live handoff where bytes can be
-// missed or reordered. `kind` selects the provider's raw bytes or the
-// server's decoded events.
+// Replay and live delivery share one file reader, so no handoff can miss or reorder bytes.
 async function streamRevenantJournal(
     ws,
     job,

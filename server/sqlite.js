@@ -33,7 +33,6 @@ function columnNames(db, table) {
     return new Set(db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(column => column.name));
 }
 
-// node:sqlite returns BLOBs as Uint8Array; wrap without copying where callers need Buffer APIs.
 function toBuffer(value) {
     return value instanceof Uint8Array && !Buffer.isBuffer(value)
         ? Buffer.from(value.buffer, value.byteOffset, value.byteLength)

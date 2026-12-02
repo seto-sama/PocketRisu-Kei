@@ -83,12 +83,7 @@ function migrateFromSaveDir() {
     console.log('[DB] After verifying the migration, archive or remove the original hex-named files manually if desired.');
 }
 
-// Chunk-aware store for the full DB blob. The blob is split into
-// content-addressed chunks so a small change rewrites only the chunks that
-// changed (dedup) and no single value hits the SQLite BLOB limit. Scoped to the
-// DB blob: assets are already one row each, so chunking them would add overhead
-// with no benefit. Creates its own chunks/manifest tables (kv stays as-is).
-// Built before migrateFromSaveDir so legacy blob migration can chunk too.
+// Built before migrateFromSaveDir so the legacy blob can be chunked.
 const DB_BLOB_KEY = 'database/database.bin';
 const chunkStore = createChunkStore(db);
 

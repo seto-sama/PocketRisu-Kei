@@ -1,12 +1,3 @@
-/**
- * Backup round-trip integration tests.
- *
- * Flow:  seed → import → export → import(new server) → export → compare
- *
- * These tests spin up real server instances in temp directories, so they
- * exercise the actual backup/import code paths including SQLite, KV layer,
- * and binary encoding.
- */
 import { describe, test, expect, afterAll } from 'vitest'
 import { encodeLocalPluginStorageValue } from '../../shared/localPluginStorageValue.mjs'
 import path from 'node:path'
@@ -19,13 +10,10 @@ import { decodeRisuDat, normalizeBackup, fingerprintAssets } from '../testSuppor
 import { encodeBackup } from '../testSupport/compat/encode.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
 
-// Track servers so we can clean them all up even if a test fails.
 const servers: ServerHandle[] = []
 afterAll(async () => {
   await Promise.allSettled(servers.map(s => s.cleanup()))
 })
-
-// ─── Smoke ──────────────────────────────────────────────────────────────────
 
 describe('server smoke', () => {
   test('backup path config rejects app-managed dirs and records safe custom dirs', async () => {
@@ -61,11 +49,8 @@ describe('server smoke', () => {
   })
 })
 
-// ─── Round-trip ─────────────────────────────────────────────────────────────
-
 describe('backup round-trip', () => {
   test('round-trip preserves core database', async () => {
-    // 1. Server A: import seed, export
     const srvA = await spawnServer()
     servers.push(srvA)
     const clientA = await createClient(srvA.port, srvA.password)
@@ -77,7 +62,6 @@ describe('backup round-trip', () => {
     const exportA = await clientA.exportBackup()
     expect(exportA.length).toBeGreaterThan(0)
 
-    // 2. Server B: import A's export, re-export
     const srvB = await spawnServer()
     servers.push(srvB)
     const clientB = await createClient(srvB.port, srvB.password)
@@ -87,7 +71,6 @@ describe('backup round-trip', () => {
 
     const exportB = await clientB.exportBackup()
 
-    // 3. Compare normalized databases
     const normA = normalizeBackup(exportA)
     const normB = normalizeBackup(exportB)
 
@@ -98,7 +81,6 @@ describe('backup round-trip', () => {
     for (const key of normA.normalized.settingKeys) {
       expect(normB.normalized.settingKeys).toContain(key)
     }
-    // Message content spot-check
     for (let i = 0; i < normA.normalized.characters.length; i++) {
       expect(normB.normalized.characters[i].firstMessages)
         .toEqual(normA.normalized.characters[i].firstMessages)
@@ -106,8 +88,6 @@ describe('backup round-trip', () => {
   })
 
 })
-
-// ─── Asset round-trip ──────────────────────────────────────────────────────
 
 describe('asset round-trip', () => {
   test('asset count and payload survive import and re-export', async () => {
@@ -123,12 +103,9 @@ describe('asset round-trip', () => {
     const exported = await client.exportBackup()
     const afterFingerprints = fingerprintAssets(exported)
 
-    // Both count and content (sha256) must match
     expect(afterFingerprints).toEqual(beforeFingerprints)
   })
 })
-
-// ─── Upstream-compatible export ────────────────────────────────────────────
 
 describe('upstream-compatible backup export', () => {
   test('round-trips namespaced plugin storage in Kei backups and keeps upstream output included-only', async () => {
@@ -328,8 +305,6 @@ describe('upstream-compatible backup export', () => {
   })
 })
 
-// ─── Content-type compatibility ────────────────────────────────────────────
-
 describe('content-type compatibility', () => {
   test('import works with application/octet-stream', async () => {
     const srv = await spawnServer()
@@ -339,8 +314,6 @@ describe('content-type compatibility', () => {
     const seed = createSeedBackup({ characterCount: 1 })
     const before = normalizeBackup(seed)
 
-    // Bypass the normal importBackup (which uses x-risu-backup) and
-    // send with octet-stream directly to verify the fix.
     const prepRes = await client.fetch('/api/backup/import/prepare', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -363,23 +336,7 @@ describe('content-type compatibility', () => {
   })
 })
 
-// ─── NDJSON streaming response ──────────────────────────────────────────────
-//
-// The NDJSON import path was added to keep the response socket alive during
-// long post-upload work (WAL checkpoint, cold-storage migration, etc.) so a
-// reverse proxy in front of the Node server doesn't time out and bounce a 502
-// back to the client. Backup import is one of the most destructive operations
-// in the app — a silent failure or partial import would wipe user data — so
-// these tests guard the contract end-to-end:
-//
-//   T1  database content survives the NDJSON path identically
-//   T2  asset bytes survive the NDJSON path identically
-//   T3  cold-storage migration (runs in the silent post-upload phase) succeeds
-//   T4  a malformed backup ends in an `error` event with prior data intact
-//       (the worst case here is `done.ok=true` arriving on a botched import)
-//   T5  `progress` events fire with monotonically increasing bytes
-//   T6  heartbeats actually fire during processing (proves the keepalive
-//       mechanism — without it the fix degrades to a silent 502 again)
+// Heartbeats prevent proxy timeouts during long post-upload work.
 
 type NdjsonEvent =
   | { type: 'progress'; bytes: number; totalBytes: number }
@@ -432,10 +389,6 @@ async function importViaNdjson(
 }
 
 describe('ndjson streaming import', () => {
-  // T1 — DB content must come through unchanged via the NDJSON path. A
-  // regression that bypassed importBackupFromSource (or short-circuited it)
-  // would be the worst-case silent corruption; we compare normalized output
-  // to a baseline produced by the existing non-NDJSON path on a peer server.
   test('T1: round-trip database matches non-NDJSON path byte-for-byte (normalized)', async () => {
     const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4 })
 
@@ -460,9 +413,6 @@ describe('ndjson streaming import', () => {
     expect(fromNdjson.normalized.personaCount).toBe(baseline.normalized.personaCount)
   })
 
-  // T2 — asset bytes are written via a different code path than the DB
-  // (kv writes vs sqlite restore). Fingerprint compare guards against any
-  // off-by-one truncation or accidental skipping when streaming the body.
   test('T2: assets survive the NDJSON path with identical fingerprints', async () => {
     const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
     const seedFingerprints = fingerprintAssets(seed)
@@ -480,10 +430,7 @@ describe('ndjson streaming import', () => {
     expect(fingerprintAssets(exported)).toEqual(seedFingerprints)
   })
 
-  // T3 — cold-storage migration runs *after* the body finishes streaming,
-  // which is exactly the silent phase the heartbeat is meant to cover. We
-  // assert both that the migration succeeded (coldStorageFailed=0) and that
-  // the restored character is present in the re-export.
+  // Cold-storage migration runs after upload, during the phase heartbeats must cover.
   test('T3: cold-storage character is restored when imported via NDJSON', async () => {
     const fullCharData = {
       character: {
@@ -530,10 +477,6 @@ describe('ndjson streaming import', () => {
     expect(restored!.firstMessages[0]).toBe('Hello from NDJSON path!')
   })
 
-  // T4 — silent failure is the worst-case bug. If a malformed backup got
-  // anywhere near a `done.ok=true` event the UI would tell the user that
-  // their import succeeded while their existing data was actually wiped.
-  // The NDJSON path must surface an `error` event AND leave prior data intact.
   test('T4: malformed backup emits error event, no done, prior data intact', async () => {
     const srv = await spawnServer()
     servers.push(srv)
@@ -558,9 +501,6 @@ describe('ndjson streaming import', () => {
     expect(after.normalized.characters).toEqual(before.normalized.characters)
   })
 
-  // T5 — progress events are the contract the UI relies on to drive its
-  // upload progress bar. If a refactor accidentally drops the onProgress
-  // callback or rewires it to fire only once, the UI silently regresses.
   test('T5: emits at least one progress event with monotonically increasing bytes', async () => {
     const seed = createSeedBackup({ characterCount: 5, chatsPerCharacter: 3, messagesPerChat: 6, includeAssets: true })
 
@@ -581,18 +521,7 @@ describe('ndjson streaming import', () => {
     expect(last).toBeLessThanOrEqual(seed.byteLength)
   })
 
-  // T6 — this is *the* reason the patch exists. If a future change drops
-  // the setInterval call, every data test above keeps passing (small fixtures
-  // finish before one heartbeat tick) but the production 502 would come back.
-  //
-  // Two things have to line up to observe a heartbeat at all:
-  //   1. The heartbeat interval has to be short. We pin it to the floor
-  //      (100 ms) via env override.
-  //   2. The server has to spend more than one interval on the request, AND
-  //      yield to the event loop while doing so (setInterval can't fire while
-  //      JS is in a sync block). With a single-chunk Uint8Array body the
-  //      whole import collapses into one for-await tick. So we stream the
-  //      body in pieces with deliberate 60 ms gaps to force several yields.
+  // A 100 ms heartbeat needs event-loop yields; 60 ms chunk gaps force them.
   test('T6: heartbeats fire during processing when interval is tight', async () => {
     const srv = await spawnServer({ env: { BACKUP_NDJSON_HEARTBEAT_MS: '100' } })
     servers.push(srv)
@@ -628,7 +557,6 @@ describe('ndjson streaming import', () => {
         'content-length': String(seed.byteLength),
       },
       body: body as unknown as BodyInit,
-      // Node's fetch requires this flag for streaming request bodies.
       duplex: 'half',
     } as RequestInit & { duplex: 'half' })
 
@@ -646,37 +574,30 @@ describe('ndjson streaming import', () => {
 
 })
 
-// ─── Malformed import safety ────────────────────────────────────────────────
-
 describe('malformed import safety', () => {
   test('import rejects backup missing database.risudat without wiping existing data', async () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
 
-    // Seed valid data first
     const seed = createSeedBackup({ characterCount: 1 })
     await client.importBackup(seed)
     const beforeExport = await client.exportBackup()
     const before = normalizeBackup(beforeExport)
 
-    // Try importing a backup with no database.risudat
     const badBackup = encodeBackup([
       { name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') },
     ])
 
-    // The server should reject this (importBackupFromSource validates database presence)
     const res = await client.fetch('/api/backup/import', {
       method: 'POST',
       headers: { 'content-type': 'application/x-risu-backup' },
       body: new Uint8Array(badBackup),
     })
-    // Expect a non-2xx or an error in the JSON response
     const body = await res.json().catch(() => ({ error: res.statusText })) as Record<string, unknown>
     const rejected = !res.ok || body.error || !body.ok
     expect(rejected).toBe(true)
 
-    // Verify original data is still intact
     const afterExport = await client.exportBackup()
     const after = normalizeBackup(afterExport)
     expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
@@ -688,11 +609,9 @@ describe('malformed import safety', () => {
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
 
-    // Seed valid data
     const seed = createSeedBackup()
     await client.importBackup(seed)
 
-    // Create a truncated backup (cut a valid backup in half)
     const validBackup = createSeedBackup({ characterCount: 2 })
     const truncated = validBackup.subarray(0, Math.floor(validBackup.length / 2))
 
@@ -705,7 +624,6 @@ describe('malformed import safety', () => {
     const rejected = !res.ok || body.error || !body.ok
     expect(rejected).toBe(true)
 
-    // Original data should survive
     const afterExport = await client.exportBackup()
     const after = normalizeBackup(afterExport)
     expect(after.normalized.characterCount).toBe(1)

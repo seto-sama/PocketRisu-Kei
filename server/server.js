@@ -182,7 +182,6 @@ app.use(compression({
     filter: shouldCompress,
 }));
 if (!isDevelopment) {
-    // Vite 산출물은 해시 파일명이므로 /assets는 장기 캐시 안전
     app.use('/assets', express.static(path.join(process.cwd(), 'dist/assets'), {
         maxAge: '1y',
         immutable: true,
@@ -206,7 +205,7 @@ const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocati
 const tunnelState = {
     tunnelProcess: null,
     tunnelUrl: null,
-    tunnelStatus: 'off', // 'off' | 'downloading' | 'starting' | 'running' | 'error'
+    tunnelStatus: 'off',
     tunnelError: null,
     tunnelStartTimeout: null,
     serverIsHttps: false,
@@ -385,8 +384,6 @@ const revenantPostprocessWorker = createRevenantPostprocessWorker({
 });
 const scheduleRevenantPostprocess = revenantPostprocessWorker.schedule;
 
-// WebSocket clients may pass the token as a query parameter because browsers
-// cannot set custom headers on the upgrade request.
 function isAuthorizedUpgrade(req, reqUrl) {
     const header = Array.isArray(req.headers['risu-auth'])
         ? req.headers['risu-auth'][0]
@@ -655,7 +652,6 @@ if (isDevelopment) {
     app.use((req, res, next) => viteDevServer.middlewares(req, res, next));
 }
 
-// Error middleware must be registered after all routes.
 app.use(expressErrorMiddleware);
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);

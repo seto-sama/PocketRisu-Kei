@@ -658,7 +658,6 @@ async function restoreMissingAssetsFromBackupFile({
         const descriptors = new Map();
         let position = 0;
 
-        // Pass 1: validate the entire framing and remember only target offsets.
         while (position < stat.size) {
             if (position + 4 > stat.size) {
                 throw new Error('Backup stream ended with an incomplete entry');

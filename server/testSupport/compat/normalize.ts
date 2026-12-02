@@ -1,20 +1,13 @@
-/**
- * Decode the database.risudat entry from a backup and normalize it for
- * semantic comparison (order-independent, timestamp-independent).
- */
 import { Unpackr } from 'msgpackr'
 import { createHash } from 'node:crypto'
 import { inflateRawSync, unzipSync } from 'node:zlib'
 import { decodeBackup } from './decode.js'
 
-// Magic header: \0RISUSAVE\0\x07  (11 bytes, "raw" / no-compression variant)
 const MAGIC_RAW = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7])
-// Compressed variant: same prefix but byte 10 = 0x08
 const MAGIC_COMPRESSED = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8])
 
 const unpackr = new Unpackr({ int64AsType: 'number', useRecords: false })
 
-/** Decode a database.risudat binary blob (magic-header + msgpackr). */
 export function decodeRisuDat(buf: Buffer): Record<string, unknown> {
   if (buf.subarray(0, MAGIC_RAW.length).equals(MAGIC_RAW)) {
     return unpackr.decode(buf.subarray(MAGIC_RAW.length))
@@ -29,24 +22,20 @@ export function decodeRisuDat(buf: Buffer): Record<string, unknown> {
     }
     return unpackr.decode(decompressed)
   }
-  // Fallback: try raw msgpackr
   return unpackr.decode(buf)
 }
 
-/** Compact summary of a backup's database — just enough to catch regressions. */
 export interface NormalizedDb {
   characterCount: number
   characters: Array<{
     name: string
     chaId: string
     chatCount: number
-    messageCounts: number[]  // message count per chat
-    /** First and last message text of each chat (content spot-check). */
+    messageCounts: number[]
     firstMessages: string[]
     lastMessages: string[]
   }>
   personaCount: number
-  /** Sorted list of top-level setting keys that are present. */
   settingKeys: string[]
 }
 
@@ -93,10 +82,6 @@ export function normalizeDatabase(db: Record<string, unknown>): NormalizedDb {
   }
 }
 
-/**
- * Convenience: decode a full .bin backup, extract database.risudat, and
- * return both the raw decoded DB object and its normalized form.
- */
 export function normalizeBackup(bin: Buffer): { raw: Record<string, unknown>; normalized: NormalizedDb } {
   const entries = decodeBackup(bin)
   const dbEntry = entries.find(e => e.name === 'database.risudat')
@@ -105,7 +90,6 @@ export function normalizeBackup(bin: Buffer): { raw: Record<string, unknown>; no
   return { raw, normalized: normalizeDatabase(raw) }
 }
 
-/** Asset fingerprint: name + sha256 of payload. Sorted for stable comparison. */
 export interface AssetFingerprint {
   name: string
   hash: string

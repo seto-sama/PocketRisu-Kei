@@ -307,8 +307,6 @@ function createAppDataStore(db) {
       VALUES (${characterId}, ${chatId}, ${position}, ${stub}, ${content}, ${etag}, ${revision})
     `;
 
-    // Parent deletes cascade through chats and messages. The remaining
-    // tables are independent projections of root domains.
     const deleteAllProjectionRows = () => db.exec(`
       DELETE FROM app_characters;
       DELETE FROM app_root_fields;

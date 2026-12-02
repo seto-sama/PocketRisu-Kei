@@ -83,11 +83,7 @@ function setResultField(target, source, key) {
     }
 }
 
-/**
- * Rebase the fields changed by one generation onto the latest canonical chat.
- * Unchanged messages remain entirely owned by concurrent editors. Only edits
- * to the same message/field conflict.
- */
+// Unchanged messages stay owned by concurrent editors; only edits to the same message/field conflict.
 function mergeGenerationChatResult(baseChat, resultChat, currentChat, operation, responses) {
     if (!baseChat?.id || baseChat.id !== resultChat?.id || baseChat.id !== currentChat?.id) {
         throw new ChatResultMergeConflict(['/id']);

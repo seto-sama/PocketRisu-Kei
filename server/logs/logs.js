@@ -104,9 +104,7 @@ function deleteLog(id) {
     return sql.run`DELETE FROM logs WHERE id = ${id}`.changes === 1;
 }
 
-// ─── Server-side logger ──────────────────────────────────────────────────────
-// Use OS-level label only (no hostname). Hostname can include the user's
-// real device name and is leaked when users share log captures for support.
+// OS label only: the hostname can be the user's real device name, leaked in shared logs.
 function nodePlatformLabel() {
     switch (process.platform) {
         case 'darwin':  return 'macOS';
@@ -120,14 +118,11 @@ function nodePlatformLabel() {
 }
 const serverPlatform = `Node · ${nodePlatformLabel()}`;
 
-// Rows written as `Node · <hostname>` leaked the user's machine name when logs
-// were shared; normalize them. Idempotent and cheap on the capped table.
+// Older rows leaked the hostname as `Node · <hostname>`; normalize them.
 sql.run`UPDATE logs SET platform = ${serverPlatform} WHERE platform LIKE 'Node · %' AND platform != ${serverPlatform}`;
 
 function formatErrorWithCause(err) {
-    // Walk the cause chain so we don't lose context when a caller switches
-    // from logging `err.cause` to logging the outer error (needed for __logged
-    // tagging to work end-to-end).
+    // Walk the cause chain so context survives when a caller logs the outer error instead of err.cause.
     let out = err.stack || err.message || String(err);
     let seen = new Set([err]);
     let cause = err.cause;
@@ -184,9 +179,7 @@ function makeServerLogger() {
             console.error('[logs] failed to persist log entry:', e);
         }
     }
-    // Tag Error instances so the Express error middleware (which logs every
-    // error it sees) can skip anything we already recorded here. Prevents
-    // double-entry when a route does `logger.error(err); next(err)`.
+    // Tag errors so the Express error middleware skips ones already recorded here.
     function markLogged(args) {
         for (const a of args) {
             if (a && typeof a === 'object' && a instanceof Error) {
@@ -234,8 +227,7 @@ function buildFilterWhere({ level, origin, since, excludeLevels, excludeOrigins,
 function queryLogs(opts = {}) {
     const { beforeId, limit } = opts;
     const { conditions, params } = buildFilterWhere(opts);
-    // Cursor is id (not timestamp): aligns with ORDER BY id DESC so burst-written rows
-    // sharing a timestamp paginate deterministically instead of being skipped.
+    // Cursor on id, matching ORDER BY id DESC, so rows sharing a timestamp aren't skipped.
     if (typeof beforeId === 'number') { conditions.push(`id < ?`); params.push(beforeId); }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const lim = Math.min(Math.max(Number(limit) || 500, 1), 5000);
@@ -288,7 +280,6 @@ function installProcessHandlers() {
             });
         } catch {}
         console.error('[uncaughtException]', err);
-        // Preserve Node's default: terminate after uncaught exception.
         // node:sqlite writes synchronously, so the log entry above is already on disk.
         process.exit(1);
     });
@@ -307,7 +298,6 @@ function installProcessHandlers() {
             });
         } catch {}
         console.error('[unhandledRejection]', reason);
-        // Node 15+ default: treat unhandled rejection as fatal.
         process.exit(1);
     });
 }

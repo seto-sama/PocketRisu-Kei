@@ -10,7 +10,6 @@ async function decompressFile(compressedPath, destination) {
         await execFileAsync('tar', [isZip ? '-xf' : '-xzf', compressedPath, '-C', destination], options);
     } catch (error) {
         if (!isZip || process.platform !== 'win32') throw error;
-        // Windows installations without tar can still extract release ZIPs.
         const quote = value => `'${value.replaceAll("'", "''")}'`;
         await execFileAsync('powershell', ['-NoProfile', '-Command',
             `Expand-Archive -Force -LiteralPath ${quote(compressedPath)} -DestinationPath ${quote(destination)}`,

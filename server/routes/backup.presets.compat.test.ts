@@ -1,15 +1,3 @@
-/**
- * v4 ModelPreset / ModelBinding / apiKeyPool .bin round-trip compatibility
- * (plan §14-11).
- *
- * Confirms that the persistence layer (SQLite KV + msgpackr round-trip + KV
- * encoder) preserves every v4-specific top-level DB field. This locks in
- * forward compatibility so a user with v4 data exported from one local
- * instance can re-import it on another instance without losing migration
- * state, model presets, api key pool, or task bindings.
- *
- * Flow: build a v4-flavored backup → import → export → decode → deep compare.
- */
 import { Packr } from 'msgpackr'
 import { afterAll, describe, expect, test } from 'vitest'
 import { createClient } from '../testSupport/compat/client.js'
@@ -211,7 +199,6 @@ function buildBackupWithV4(v4: V4Fixture): Buffer {
         botPresetsId: 0,
         moduleIntergration: [],
         selectedCharacter: 0,
-        // v4 fields — the actual subject of this round-trip.
         ...v4,
     }
     const dbBin = encodeRisuSaveLegacy(database)
@@ -237,7 +224,6 @@ describe('ModelPreset v4 .bin round-trip', () => {
         const exported = await client.exportBackup()
         const { raw } = normalizeBackup(exported)
 
-        // ── modelPresets ────────────────────────────────────────────────
         expect(raw.modelPresets).toBeTruthy()
         const presetsOut = raw.modelPresets as Array<Record<string, unknown>>
         expect(presetsOut).toHaveLength(v4.modelPresets.length)
@@ -248,20 +234,16 @@ describe('ModelPreset v4 .bin round-trip', () => {
             expect(got).toEqual(expected)
         }
 
-        // ── apiKeyPool ──────────────────────────────────────────────────
         expect(raw.apiKeyPool).toEqual(v4.apiKeyPool)
 
-        // ── ModelBinding fields ─────────────────────────────────────────
         expect(raw.modelBinding).toEqual(v4.modelBinding)
         expect(raw.subModelBinding).toEqual(v4.subModelBinding)
         expect(raw.taskModelBindings).toEqual(v4.taskModelBindings)
 
-        // ── migration audit trail ──────────────────────────────────────
         expect(raw.modelPresetMigrationVersion).toBe(v4.modelPresetMigrationVersion)
         expect(raw.modelPresetMigrationAppliedAt).toBe(v4.modelPresetMigrationAppliedAt)
         expect(raw.modelPresetMigrationReport).toEqual(v4.modelPresetMigrationReport)
 
-        // ── legacy fields still in place (regression net) ──────────────
         expect((raw as Record<string, unknown>).apiType).toBe('openai')
         expect(Array.isArray(raw.characters)).toBe(true)
         expect((raw.characters as unknown[]).length).toBe(1)
@@ -276,7 +258,6 @@ describe('ModelPreset v4 .bin round-trip', () => {
         await client.importBackup(buildBackupWithV4(v4))
         const firstExport = await client.exportBackup()
 
-        // Spin up a fresh server and re-import the export.
         const srv2 = await spawnServer()
         servers.push(srv2)
         const client2 = await createClient(srv2.port, srv2.password)
@@ -287,7 +268,6 @@ describe('ModelPreset v4 .bin round-trip', () => {
         const { raw: rawA } = normalizeBackup(firstExport)
         const { raw: rawB } = normalizeBackup(secondExport)
 
-        // Every v4 field round-trips identically across an instance hop.
         expect(rawB.modelPresets).toEqual(rawA.modelPresets)
         expect(rawB.apiKeyPool).toEqual(rawA.apiKeyPool)
         expect(rawB.modelBinding).toEqual(rawA.modelBinding)

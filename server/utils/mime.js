@@ -44,7 +44,6 @@ function resolveAssetPayload(key, rawValue) {
             const mime = ASSET_EXT_MIME[ext] || 'application/octet-stream'
             return { binary: rawValue, contentType: mime }
         } catch {
-            // Not JSON: serve the raw bytes.
         }
     }
 

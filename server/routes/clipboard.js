@@ -30,8 +30,7 @@ function installClipboardRoutes(app, {
         if (text.length > CLIPBOARD_TEXT_LIMIT) {
             return res.status(413).json({ error: 'Clipboard text is too large' });
         }
-        // Visibility follows the projection the text was copied from, not when the POST
-        // lands: an unguarded copy can arrive after another device turned the guard on.
+        // Preserve copy-time visibility; another device may enable the guard before this POST arrives.
         clipboardStore.add(text, { guarded: isPrivacyGuardActive() && req.body?.copiedUnderGuard === true });
         respondChanged(req, res);
     });

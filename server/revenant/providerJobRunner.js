@@ -406,11 +406,8 @@ function createProviderJobRunner(options) {
                     rawResponse.length,
                 );
             }
-            // A non-2xx upstream response is still a complete HTTP response, and a
-            // decoding failure is the last decoded event. Close the journal
-            // normally so the client adapter can read the provider's error body or
-            // the decoder's error and surface the precise message instead of a
-            // transport level fallback. The job remains failed in durable storage.
+            // Close the journal normally so the client reads the provider's error body or decoder error
+            // instead of a transport fallback; the job stays failed.
             if (['upstream_http_error', 'projection_error'].includes(terminalFailure?.finishReason)) {
                 job.terminalEvent = {
                     type: 'done',
