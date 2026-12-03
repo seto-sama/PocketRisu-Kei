@@ -92,7 +92,7 @@ async function nodeMutation(
     bytes?: Uint8Array,
 ) {
     const response = await fetch(
-        `/api/image-generation/jobs/${encodeURIComponent(jobId)}/comfy/${operation}`,
+        `/api/image-generation/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`,
         {
             method: 'POST',
             headers: {
@@ -158,8 +158,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
             throw new Error(typeof body.error === 'string' ? body.error : `ComfyUI prompt failed: ${response.status}`)
         }
         handle = { promptId: body.prompt_id, clientId }
-        // Persist before notifying Node. A reload in this narrow interval can
-        // recover the existing Comfy prompt instead of submitting a duplicate.
+        // Persist before notifying Node so a reload recovers the Comfy prompt instead of resubmitting.
         writeHandle(jobId, handle)
     }
     await nodeMutation(jobId, 'submitted', handle)

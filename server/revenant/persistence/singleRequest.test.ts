@@ -18,13 +18,13 @@ it('persists provider bytes as a BLOB and preserves them through queue claim', (
                 dispatchMaxConcurrent: 1,
                 requestSpec: { targetUrl: 'https://example.test', method: 'POST', body },
             });
-            const stored = db.prepare('SELECT typeof(request_spec) AS type FROM generation_jobs WHERE job_id = ?').get('binary');
+            const stored = db.prepare('SELECT typeof(request_spec) AS type FROM kometes WHERE komet_id = ?').get('binary');
             const queued = repository.listQueuedGenerationDispatches()[0];
             const claimed = repository.claimQueuedGenerationDispatch('binary');
             process.stdout.write(JSON.stringify({
                 type: stored.type, queued: [...queued.requestSpec.body], claimed: [...claimed.requestSpec.body],
                 targetUrl: claimed.requestSpec.targetUrl,
-                cleared: db.prepare('SELECT request_spec FROM generation_jobs WHERE job_id = ?').get('binary').request_spec,
+                cleared: db.prepare('SELECT request_spec FROM kometes WHERE komet_id = ?').get('binary').request_spec,
             }));
         `, resolve('server/revenant')], { cwd: directory, encoding: 'utf8' }))
         expect(result).toEqual({

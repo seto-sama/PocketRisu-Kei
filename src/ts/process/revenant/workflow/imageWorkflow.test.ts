@@ -92,7 +92,7 @@ describe('server-owned image workflow observer', () => {
 
         expect(statusMocks.startStatus).toHaveBeenCalledWith('operation-1', expect.objectContaining({ label }))
         expect(fetchMock).toHaveBeenCalledWith(
-            '/api/image-generation/jobs/workflow-image%3Aimage-generation%3Aoperation-1',
+            '/api/image-generation/kometes/workflow-image%3Aimage-generation%3Aoperation-1',
             { headers: { 'risu-auth': 'auth' } },
         )
         expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('/client-action/claim'))).toBe(true)

@@ -55,7 +55,7 @@ describe('generation job registration', () => {
         })
         expect(response.status).toBe(200)
         const [url, init] = vi.mocked(fetch).mock.calls[0]
-        expect(url).toBe('/api/generation/jobs')
+        expect(url).toBe('/api/generation/kometes')
         expect(init?.headers['Content-Type']).toBe(BINARY_MESSAGE_CONTENT_TYPE)
         expect(decodeGenerationRequest(init?.body as Uint8Array)).toMatchObject({
             url: 'https://provider.example', method: 'POST',

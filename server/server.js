@@ -74,8 +74,7 @@ const isDevelopment = process.argv.includes('--dev');
 let viteDevServer = null;
 
 let _vipsPromise = null
-// wasm-vips' ESM entry uses top-level await; importing it on first use keeps the
-// server graph loadable with require() and skips the module when no image is resized.
+// wasm-vips uses top-level await; a lazy import keeps the graph require()-able.
 const getVips = () => {
     if (!_vipsPromise) {
         _vipsPromise = import('wasm-vips').then(({ default: Vips }) => Vips()).catch(err => {
@@ -161,12 +160,11 @@ function shouldCompress(req, res) {
     if (contentType.includes('text/event-stream')) {
         return false;
     }
-    // NDJSON progress streams must flush each line so keepalives reach reverse
-    // proxies before they time out; gzip would buffer them.
+    // gzip would buffer NDJSON keepalives until reverse proxies time out.
     if (contentType.includes('application/x-ndjson')) {
         return false;
     }
-    // Already-compressed media formats: gzip adds CPU cost with ~0% size gain
+    // Already-compressed media: gzip only costs CPU.
     if (contentType.startsWith('image/') || contentType.startsWith('video/') || contentType.startsWith('audio/')) {
         return false;
     }
@@ -409,7 +407,7 @@ function setupGenerationWebSocket(server) {
                 return;
             }
             const generationJournalMatch = reqUrl.pathname.match(
-                /^\/api\/generation\/jobs\/([^/]+)\/journal\/ws$/,
+                /^\/api\/generation\/kometes\/([^/]+)\/journal\/ws$/,
             );
             if (!generationJournalMatch) {
                 socket.destroy();
@@ -762,8 +760,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 
     await startServer();
 
-    // TRUNCATE (vs RESTART) shrinks the -wal file on disk, not just the writer
-    // pointer — required for journal_size_limit to actually take effect.
+    // TRUNCATE shrinks the -wal file so journal_size_limit takes effect.
     setInterval(() => {
         try { checkpointWal('TRUNCATE'); }
         catch { /* non-fatal */ }

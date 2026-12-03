@@ -48,7 +48,7 @@ function installRevenantWorkflowRoutes(app, deps) {
     const sendWorkflowNotFound = res =>
         sendApiError(res, 404, codes.REVENANT_WORKFLOW_NOT_FOUND);
 
-    app.post('/api/generation/workflows', async (req, res) => {
+    app.post('/api/generation/zodiacs', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const characterId = typeof req.body?.characterId === 'string' ? req.body.characterId : '';
@@ -59,10 +59,7 @@ function installRevenantWorkflowRoutes(app, deps) {
             res.status(400).send({ error: 'characterId, roomId, plan, and workflow context are required' });
             return;
         }
-        // Once the user explicitly starts another generation, output from
-        // older terminal workflows must never be drained back into this
-        // room. A cancelled partial that lost to a swipe deletion is
-        // superseded here, before the new durable input base is captured.
+        // A new generation supersedes older terminal output before the new input base is captured.
         acknowledgeTerminalGenerationJobsForRoom(characterId, roomId);
         const input = {
             workflowId: randomUUID(),
@@ -152,7 +149,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send({ workflow: result.workflow });
     });
 
-    app.get('/api/generation/workflows/active', async (req, res) => {
+    app.get('/api/generation/zodiacs/active', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const characterId = typeof req.query?.characterId === 'string' ? req.query.characterId : '';
         const roomId = typeof req.query?.roomId === 'string' ? req.query.roomId : '';
@@ -171,16 +168,14 @@ function installRevenantWorkflowRoutes(app, deps) {
                 await terminateGenerationWorkflow(workflow.workflowId, 'failed');
                 notifyRevenantWorkflowUpdated(getGenerationWorkflow(workflow.workflowId));
             }
-            // Prompt construction and the workflow-to-job registration gap
-            // belong only to the submitting page. Other browsers cannot
-            // observe or recover this pre-job workflow.
+            // The pre-job window belongs to the submitting page; other browsers cannot recover it.
             res.send({ workflow: null });
             return;
         }
         res.send({ workflow });
     });
 
-    app.get('/api/generation/workflows/:workflowId', async (req, res) => {
+    app.get('/api/generation/zodiacs/:workflowId', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const workflow = getGenerationWorkflow(req.params.workflowId);
         if (!workflow) {
@@ -190,15 +185,14 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send({ workflow });
     });
 
-    app.get('/api/generation/workflows/:workflowId/request-status', async (req, res) => {
+    app.get('/api/generation/zodiacs/:workflowId/request-status', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const workflow = getWorkflowRequestStatusWorkflow(req.params.workflowId, false);
         if (!workflow) {
             sendWorkflowNotFound(res);
             return;
         }
-        // Include consumed jobs: request lifecycle does not depend on whether
-        // a result still needs recovery. Keep prompts and provider data out.
+        // Include consumed jobs, but keep prompts and provider data out.
         const jobs = getWorkflowRequestStatusJobs(workflow.workflowId).map(job => ({
             jobId: job.jobId, chatId: job.chatId, jobType: job.jobType,
             workflowId: workflow.workflowId, roomId: job.roomId || workflow.roomId,
@@ -210,9 +204,8 @@ function installRevenantWorkflowRoutes(app, deps) {
             roomId: workflow.context?.target?.roomId || workflow.roomId, status: workflow.status, jobs });
     });
 
-    // Cancellation is an authenticated terminal control command. Workflow
-    // execution is server-owned, so any reconnected browser may stop it.
-    app.post('/api/generation/workflows/:workflowId/cancel', async (req, res) => {
+    // Execution is server-owned, so any reconnected browser may cancel it.
+    app.post('/api/generation/zodiacs/:workflowId/cancel', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const workflow = getGenerationWorkflow(req.params.workflowId, false);
@@ -228,7 +221,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         });
     });
 
-    app.put('/api/generation/workflows/:workflowId/steps/:stepKey', async (req, res, next) => {
+    app.put('/api/generation/zodiacs/:workflowId/steps/:stepKey', async (req, res, next) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const stepKey = req.params.stepKey;
@@ -252,7 +245,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         }
     });
 
-    app.post('/api/generation/workflows/:workflowId/steps/:stepKey/client-action/claim', async (req, res) => {
+    app.post('/api/generation/zodiacs/:workflowId/steps/:stepKey/client-action/claim', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const stepKey = req.params.stepKey;
@@ -280,7 +273,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send(result);
     });
 
-    app.post('/api/generation/workflows/:workflowId/steps/:stepKey/client-action/resolve', async (req, res) => {
+    app.post('/api/generation/zodiacs/:workflowId/steps/:stepKey/client-action/resolve', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const stepKey = req.params.stepKey;
@@ -337,7 +330,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send({ success: true, ...result });
     });
 
-    app.post('/api/generation/workflows/:workflowId/finish', async (req, res) => {
+    app.post('/api/generation/zodiacs/:workflowId/finish', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const status = normalizeRevenantWorkflowTerminalStatus(req.body?.status);
@@ -359,7 +352,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send({ success: true });
     });
 
-    app.put('/api/generation/workflows/:workflowId/hypav3-execution', async (req, res) => {
+    app.put('/api/generation/zodiacs/:workflowId/hypav3-execution', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const recipe = normalizeRevenantHypaExecutionRecipe(req.body);
@@ -380,7 +373,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send({ execution });
     });
 
-    app.get('/api/generation/workflows/:workflowId/hypav3-execution', async (req, res) => {
+    app.get('/api/generation/zodiacs/:workflowId/hypav3-execution', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const execution = getGenerationWorkflowExecution(req.params.workflowId);
         if (!execution) {

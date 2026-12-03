@@ -179,7 +179,6 @@ const LOCAL_PRE_MODEL_STEP_KEYS = new Set([
     'prompt.build',
 ])
 
-/** Marks the local-only prompt assembly boundary before the workflow is sent. */
 export function completeChatGenerationPreModelPlan(
     plan: RevenantWorkflowPlanStep[],
     pendingHypaExecution = false,
@@ -222,7 +221,7 @@ export async function beginRevenantWorkflow(arg: {
     plan: RevenantWorkflowPlanStep[]
     context: RevenantWorkflowContext
 }): Promise<RevenantWorkflow> {
-    const response = await fetch('/api/generation/workflows', {
+    const response = await fetch('/api/generation/zodiacs', {
         method: 'POST',
         headers: await revenantHeaders(true),
         body: JSON.stringify(arg),
@@ -319,7 +318,7 @@ export async function getActiveRevenantWorkflow(
     roomId: string,
 ): Promise<RevenantWorkflow | undefined> {
     const query = new URLSearchParams({ characterId, roomId })
-    const response = await fetch(`/api/generation/workflows/active?${query}`, {
+    const response = await fetch(`/api/generation/zodiacs/active?${query}`, {
         headers: await revenantHeaders(),
     })
     if (!response.ok) {
@@ -335,7 +334,7 @@ export async function getRevenantWorkflowRequestStatus(
     workflowId: string, signal?: AbortSignal,
 ): Promise<RevenantWorkflowRequestStatus> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}/request-status`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/request-status`,
         { headers: await revenantHeaders(), signal },
     )
     if (!response.ok) throw new Error(`Failed to load workflow request status: ${response.status}`)
@@ -344,7 +343,7 @@ export async function getRevenantWorkflowRequestStatus(
 
 export async function getRevenantWorkflow(workflowId: string): Promise<RevenantWorkflow> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}`,
         { headers: await revenantHeaders() },
     )
     if (!response.ok) {
@@ -362,7 +361,7 @@ export async function updateRevenantWorkflowStep(
     metadata?: Record<string, unknown>,
 ): Promise<void> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}`,
         {
             method: 'PUT',
             headers: await workflowMutationHeaders(workflowId, true),
@@ -380,7 +379,7 @@ export async function claimRevenantWorkflowClientAction(
     actionId: string,
 ): Promise<{ action: RevenantClientAction, claim: RevenantClientActionClaim } | undefined> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/claim`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/claim`,
         {
             method: 'POST',
             headers: await revenantHeaders(true),
@@ -406,7 +405,7 @@ export async function resolveRevenantWorkflowClientAction(
     actionResponse: unknown,
 ): Promise<void> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/resolve`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/resolve`,
         {
             method: 'POST',
             headers: await revenantHeaders(true),
@@ -427,7 +426,7 @@ export async function finishRevenantWorkflow(
     workflowId: string,
     status: Exclude<RevenantWorkflowStatus, 'active'>,
 ): Promise<void> {
-    const response = await fetch(`/api/generation/workflows/${encodeURIComponent(workflowId)}/finish`, {
+    const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/finish`, {
         method: 'POST',
         headers: await workflowMutationHeaders(workflowId, true),
         body: JSON.stringify({ status }),
@@ -443,7 +442,7 @@ export async function cancelRevenantWorkflow(workflowId: string): Promise<void> 
     let failure: unknown
     try {
         const response = await fetch(
-            `/api/generation/workflows/${encodeURIComponent(workflowId)}/cancel`,
+            `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/cancel`,
             {
                 method: 'POST',
                 headers: await createRevenantCancellationHeaders(),
@@ -460,9 +459,7 @@ export async function cancelRevenantWorkflow(workflowId: string): Promise<void> 
         failure = error
     }
 
-    // The cancellation command and terminal materialization may have committed
-    // even when a proxy loses the HTTP response. Resolve that ambiguity from
-    // the durable workflow instead of retrying or reporting a false failure.
+    // A proxy can lose the response after the command committed; trust the durable workflow.
     try {
         const workflow = await getRevenantWorkflow(workflowId)
         if (workflow.status === 'cancelled') {
@@ -480,7 +477,7 @@ export async function prepareRevenantHypaExecution<TRecipe>(
     recipe: TRecipe,
 ): Promise<RevenantWorkflowExecution> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}/hypav3-execution`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`,
         {
             method: 'PUT',
             headers: await workflowMutationHeaders(workflowId, true),
@@ -502,7 +499,7 @@ export async function getRevenantHypaExecution<TResult>(
     signal?: AbortSignal,
 ): Promise<RevenantWorkflowExecution<TResult> | undefined> {
     const response = await fetch(
-        `/api/generation/workflows/${encodeURIComponent(workflowId)}/hypav3-execution`,
+        `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`,
         { headers: await revenantHeaders(), signal },
     )
     if (response.status === 404) return undefined

@@ -20,7 +20,7 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
         }
     };
 
-    app.post('/api/image-generation/jobs', async (req, res) => {
+    app.post('/api/image-generation/kometes', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const jobId = typeof req.body?.jobId === 'string' ? req.body.jobId : '';
         const provider = req.body?.provider;
@@ -61,7 +61,7 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
         sendJob(req, res, job);
     });
 
-    app.get('/api/image-generation/jobs/:jobId', async (req, res) => {
+    app.get('/api/image-generation/kometes/:jobId', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const job = jobs.get(req.params.jobId);
         if (!job) {
@@ -85,7 +85,7 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
         return job;
     };
 
-    app.post('/api/image-generation/jobs/:jobId/comfy/submitted', async (req, res) => {
+    app.post('/api/image-generation/kometes/:jobId/comfy/submitted', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const job = getBridgeJob(req, res);
@@ -110,7 +110,7 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
         res.send(publicJob(job));
     });
 
-    app.post('/api/image-generation/jobs/:jobId/comfy/progress', async (req, res) => {
+    app.post('/api/image-generation/kometes/:jobId/comfy/progress', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const job = getBridgeJob(req, res);
@@ -123,7 +123,7 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
         res.send(publicJob(job));
     });
 
-    app.post('/api/image-generation/jobs/:jobId/comfy/complete', binaryBodyParser(MAX_IMAGE_RESULT_MESSAGE_BYTES), async (req, res) => {
+    app.post('/api/image-generation/kometes/:jobId/comfy/complete', binaryBodyParser(MAX_IMAGE_RESULT_MESSAGE_BYTES), async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const message = decodeBinaryRequest(req, res);
@@ -152,7 +152,7 @@ function installImageGenerationJobRoutes(app, { checkProxyAuth, requireSyncClien
         res.send(publicJob(job));
     });
 
-    app.post('/api/image-generation/jobs/:jobId/comfy/fail', async (req, res) => {
+    app.post('/api/image-generation/kometes/:jobId/comfy/fail', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const job = getBridgeJob(req, res);

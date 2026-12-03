@@ -254,8 +254,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
         preset.useStreaming = true
         preset.profileSnapshot.capabilities = ['streaming']
 
-        // The editor test path explicitly opts out of a streaming response even
-        // if the plugin chooses a streaming transport internally.
+        // The editor test path never streams, even over a streaming plugin transport.
         const result = await testModelPreset(preset, 'hello')
 
         expect(result).toMatchObject({
@@ -297,7 +296,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
         const text = result.type === 'streaming' ? await collectStreamingText(result.result) : result.result
         expect(text).toBe('Processed reply')
         expect(fetch).toHaveBeenCalledOnce()
-        expect(fetch.mock.calls[0][0]).toBe('/api/generation/jobs/tool-round/provider-result')
+        expect(fetch.mock.calls[0][0]).toBe('/api/generation/kometes/tool-round/provider-result')
         expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toEqual({ content: 'Processed reply' })
     })
 })
@@ -313,7 +312,7 @@ describe('HTTP ModelPreset completion', () => {
         let round = 0
         let checkpoint: Record<string, unknown> | undefined
         vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
-            if (url.startsWith('/api/generation/jobs/')) {
+            if (url.startsWith('/api/generation/kometes/')) {
                 checkpoint = JSON.parse(options.body as string)
                 return new Response(JSON.stringify({ error: 'Completion refused' }), { status: checkpointStatus })
             }

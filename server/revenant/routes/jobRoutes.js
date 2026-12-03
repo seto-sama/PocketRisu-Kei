@@ -78,12 +78,8 @@ function installRevenantJobRoutes(app, deps) {
     const routeCreateGenerationJob = deps.createGenerationJob ?? createGenerationJob;
     const sendJobNotFound = res => sendApiError(res, 404, codes.REVENANT_JOB_NOT_FOUND);
 
-    // Unlike the legacy local-network proxy jobs, revenant jobs may target an
-    // external provider. Metadata lives in save/revenant/revenant.db while exact
-    // provider bytes are appended to save/revenant/<workflowId>/<jobId>.journal.
-    // Standalone auxiliary jobs use save/revenant/<jobId>.journal. The server
-    // decodes chat responses into .events files for live delivery and replay.
-    app.get('/api/generation/jobs/:jobId/journal/snapshot', async (req, res) => {
+    // Provider bytes are appended to save/revenant/<workflowId>/<jobId>.journal; metadata lives in revenant.db.
+    app.get('/api/generation/kometes/:jobId/journal/snapshot', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const job = routeGetGenerationJob(req.params.jobId, false);
         if (!job) {
@@ -100,7 +96,7 @@ function installRevenantJobRoutes(app, deps) {
         res.send(bytes);
     });
 
-    app.post('/api/generation/jobs', binaryBodyParser(MAX_GENERATION_REQUEST_BYTES), async (req, res, next) => {
+    app.post('/api/generation/kometes', binaryBodyParser(MAX_GENERATION_REQUEST_BYTES), async (req, res, next) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
 
@@ -304,12 +300,7 @@ function installRevenantJobRoutes(app, deps) {
                 return;
             }
             if (isUniqueConstraintError(error)) {
-                // Another browser can enter pre-model recovery in the small
-                // window between workflow creation and observing the first
-                // durable main job. Both requests represent the same logical
-                // workflow step, so attach the later observer to the existing
-                // job instead of making it fail the whole workflow (which
-                // would abort the provider request that won this race).
+                // Another browser can race into pre-model recovery for the same step; attach it instead of failing the workflow.
                 const reusableJob = workflowId
                     ? findReusableActiveMainJob(
                         listGenerationWorkflowJobs(workflowId),
@@ -371,23 +362,23 @@ function installRevenantJobRoutes(app, deps) {
         });
     });
 
-    app.get('/api/generation/jobs/recoverable', async (req, res) => {
+    app.get('/api/generation/kometes/recoverable', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         res.send({ jobs: listRecoverableGenerationJobs(req.query?.limit) });
     });
 
-    app.get('/api/generation/jobs/auxiliary-recoverable', async (req, res) => {
+    app.get('/api/generation/kometes/auxiliary-recoverable', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         res.send({ jobs: listRecoverableAuxiliaryJobs(req.query?.limit) });
     });
 
-    app.post('/api/generation/jobs/prune-retained', async (req, res) => {
+    app.post('/api/generation/kometes/prune-retained', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send(pruneRetainedGenerationJobs());
     });
 
-    app.get('/api/generation/jobs/:jobId', async (req, res) => {
+    app.get('/api/generation/kometes/:jobId', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const job = getGenerationJob(req.params.jobId, false);
         if (!job) {
@@ -397,13 +388,13 @@ function installRevenantJobRoutes(app, deps) {
         res.send(job);
     });
 
-    app.delete('/api/generation/jobs/:jobId', async (req, res) => {
+    app.delete('/api/generation/kometes/:jobId', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send(await cancellationService.cancel(req.params.jobId));
     });
 
-    app.post('/api/generation/jobs/:jobId/consume', async (req, res) => {
+    app.post('/api/generation/kometes/:jobId/consume', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const job = cancellationRepository.getGenerationJob(req.params.jobId, false);
@@ -413,11 +404,7 @@ function installRevenantJobRoutes(app, deps) {
         }
         if (job.jobType === 'model' && job.workflowId) {
             const workflow = cancellationRepository.getGenerationWorkflow(job.workflowId, false);
-            // Active/completed workflows still own canonical materialization.
-            // A cancelled or failed workflow can no longer materialize through
-            // the postprocess queue. Let recovery acknowledge its abandoned
-            // job after retaining the user's newer canonical edit instead of
-            // rediscovering and locking that message on every page load.
+            // A cancelled or failed workflow can no longer materialize, so recovery acknowledges its abandoned job.
             if (!['cancelled', 'failed'].includes(workflow?.status)) {
                 res.status(400).send({ error: 'Workflow main generation jobs must be materialized' });
                 return;
@@ -434,9 +421,7 @@ function installRevenantJobRoutes(app, deps) {
         res.send({ success: true });
     });
 
-    // A turn the server left awaiting the browser (tool loop, generated media)
-    // is finished with the browser's processed result.
-    app.put('/api/generation/jobs/:jobId/provider-result', async (req, res) => {
+    app.put('/api/generation/kometes/:jobId/provider-result', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const content = typeof req.body?.content === 'string' ? req.body.content : null;
@@ -498,7 +483,7 @@ function installRevenantJobRoutes(app, deps) {
         res.send({ success: true });
     });
 
-    app.put('/api/generation/jobs/:jobId/metadata', async (req, res) => {
+    app.put('/api/generation/kometes/:jobId/metadata', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const job = getGenerationJob(req.params.jobId, false);

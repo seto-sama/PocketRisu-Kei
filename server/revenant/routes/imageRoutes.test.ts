@@ -77,11 +77,11 @@ describe('Node image generation jobs', () => {
             },
         }
         const first = responseRecorder()
-        await routes.get('POST /api/image-generation/jobs')!(request, first)
+        await routes.get('POST /api/image-generation/kometes')!(request, first)
         await service.jobs.get(request.body.jobId).runPromise
 
         const second = responseRecorder()
-        await routes.get('POST /api/image-generation/jobs')!(request, second)
+        await routes.get('POST /api/image-generation/kometes')!(request, second)
 
         expect(upstream).toHaveBeenCalledTimes(1)
         const decoded = decodeBinaryMessage(second.body)
@@ -173,10 +173,10 @@ describe('Node image generation jobs', () => {
         expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.baseUrl')
 
         const submittedRoute = routes.get(
-            'POST /api/image-generation/jobs/:jobId/comfy/submitted',
+            'POST /api/image-generation/kometes/:jobId/comfy/submitted',
         )!
         const completeRoute = routes.get(
-            'POST /api/image-generation/jobs/:jobId/comfy/complete',
+            'POST /api/image-generation/kometes/:jobId/comfy/complete',
         )!
         const wrongDevice = responseRecorder()
         await submittedRoute({
@@ -222,7 +222,7 @@ describe('Node image generation jobs', () => {
                 spec: { apiKey: 'secret', body: { input: 'portrait' } },
             },
         }
-        await routes.get('POST /api/image-generation/jobs')!(request, responseRecorder())
+        await routes.get('POST /api/image-generation/kometes')!(request, responseRecorder())
         service.abortAll()
         await service.jobs.get(request.body.jobId).runPromise
 
