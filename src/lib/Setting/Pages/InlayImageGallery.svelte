@@ -368,25 +368,19 @@
   {#if settingsMenu.inlayGallery === 2}
     <SettingRenderer items={inlayImageSettingsItems} layout="row" />
   {:else}
-    <header class="shrink-0 flex flex-col gap-3 bg-lightbg pb-4">
-      <div class="flex flex-wrap gap-3 items-center">
-        <span class="text-subtext text-sm">
-          {language.inlayGallery.inlayTotalAssets.replace('{count}', filteredItems.length.toString())}
-        </span>
-        <div class="flex gap-2 ml-auto">
-          {#if hasSelection}
-            <Button onclick={deleteSelected} variant="destructive" size="sm">{language.inlayGallery.inlayDeleteSelected}</Button>
-            <Button onclick={deselectAll} variant="outline" size="sm">
-              {language.inlayGallery.inlayDeselectAll} ({selection.size})
-            </Button>
-          {:else}
-            <Button onclick={selectAll} variant="outline" size="sm" disabled={filteredItems.length === 0}>{language.inlayGallery.inlaySelectAll}</Button>
-          {/if}
-        </div>
-      </div>
-
+    <header class="shrink-0 flex flex-col gap-3 bg-lightbg pb-2">
       {#if tabItems.length > 0}
         <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen} activeCount={activeFilterCount}>
+            {#snippet control()}
+              {#if hasSelection}
+                <Button onclick={deleteSelected} variant="destructive" size="sm">{language.inlayGallery.inlayDeleteSelected}</Button>
+                <Button onclick={deselectAll} variant="outline" size="sm">
+                  {language.inlayGallery.inlayDeselectAll} ({selection.size})
+                </Button>
+              {:else}
+                <Button onclick={selectAll} variant="outline" size="sm" disabled={filteredItems.length === 0}>{language.inlayGallery.inlaySelectAll}</Button>
+              {/if}
+            {/snippet}
             <div class="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2">
               <div class="flex flex-col gap-1 text-xs text-subtext">
                 <span>{language.inlayGallery.inlaySort}</span>
@@ -428,6 +422,9 @@
             </div>
         </SettingLayout>
       {/if}
+      <span class="text-subtext text-xs">
+        {language.inlayGallery.inlayTotalAssets.replace('{count}', filteredItems.length.toString())}
+      </span>
     </header>
 
     <div bind:this={galleryScrollContainer} class="flex-1 min-h-0 overflow-y-auto pr-1 pb-4">

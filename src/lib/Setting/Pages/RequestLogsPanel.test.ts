@@ -290,3 +290,41 @@ describe('request log clearing', () => {
         expect(target.textContent).not.toContain(language.systemLogsCopyEntry);
     });
 });
+
+test('filters loaded request logs by result and provider-scoped model', async () => {
+    const log = (id: string, success: boolean, provider: string, model: string) => ({
+        id, success, provider, model, date: '2026-09-06', timestamp: 1788652800000, url: 'https://example.test/chat',
+    })
+    vi.mocked(getServerFetchLogs).mockResolvedValue({
+        content: [
+            log('ok-a', true, 'Alpha', 'alpha-model'),
+            log('fail-a', false, 'Alpha', 'alpha-broken'),
+            log('ok-b', true, 'Beta', 'beta-model'),
+        ],
+        total: 3,
+        storage: defaultStorage,
+    })
+    const target = await renderPanel()
+    await vi.waitFor(() => expect(target.textContent).toContain('beta-model'))
+    Array.from(target.querySelectorAll('button')).find(button => button.textContent?.includes(language.systemLogsFilters))!.click()
+    await tick()
+    const open = async (index: number) => {
+        target.querySelectorAll('[data-slot="select-trigger"]')[index].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        await tick()
+        return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+    }
+    const choose = async (index: number, label: string) => {
+        (await open(index)).find(option => option.textContent?.trim() === label)!
+            .dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+        await tick()
+    }
+
+    await choose(0, language.requestLogsResultSuccess)
+    await vi.waitFor(() => expect(target.textContent).toContain(language.systemLogsFiltered(2, 3)))
+
+    await choose(1, 'Alpha')
+    await vi.waitFor(() => expect(target.textContent).toContain(language.systemLogsFiltered(1, 3)))
+    const models = (await open(2)).map(option => option.textContent?.trim())
+    expect(models).toContain('alpha-model')
+    expect(models).not.toContain('beta-model')
+})

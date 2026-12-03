@@ -1,7 +1,10 @@
 <script lang="ts">
+    import { formatLogTimestamp } from './logTime'
     import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
+    import Select from '../../UI/components/Select.svelte'
+    import SelectOption from '../../UI/components/SelectOption.svelte'
     import Tooltip from '../../UI/components/Tooltip.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
     import { Collapsible } from 'bits-ui'
@@ -42,11 +45,25 @@
     let requestLogsHasMore = $state(false)
     let requestLogsError = $state<string | null>(null)
     let requestSearch = $state('')
+    let filtersOpen = $state(false)
+    let resultFilter = $state<'' | 'success' | 'failure'>('')
+    let providerFilter = $state('')
+    let modelFilter = $state('')
+    const activeFilterCount = $derived(Number(!!resultFilter) + Number(!!providerFilter) + Number(!!modelFilter))
+    const clearFilters = () => { resultFilter = ''; providerFilter = ''; modelFilter = '' }
     const requestLogs = $derived(serverRequestLogs)
-    const filteredRequestLogs = $derived.by(() => {
+    const uniqueSorted = (values: (string | undefined)[]) =>
+        [...new Set(values.filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b))
+    const availableProviders = $derived(uniqueSorted(requestLogs.map(log => log.provider)))
+    const availableModels = $derived(uniqueSorted(requestLogs
+        .filter(log => !providerFilter || log.provider === providerFilter)
+        .map(log => log.model)))
+    const displayedRequestLogs = $derived.by(() => {
         const needle = requestSearch.trim().toLowerCase()
-        if (!needle) return requestLogs
-        return requestLogs.filter(log => [
+        return requestLogs.filter(log => (!resultFilter || log.success === (resultFilter === 'success'))
+            && (!providerFilter || log.provider === providerFilter)
+            && (!modelFilter || log.model === modelFilter)
+            && (!needle || [
             log.url,
             log.status,
             log.success,
@@ -57,19 +74,12 @@
             log.provider,
             log.model,
             log.date,
-        ].join(' ').toLowerCase().includes(needle))
+        ].join(' ').toLowerCase().includes(needle)))
     })
-    const displayedRequestLogs = $derived(filteredRequestLogs)
-
-    function formatAbsolute(ts: number): string {
-        const d = new Date(ts)
-        const pad = (n: number) => String(n).padStart(2, '0')
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-    }
 
     function formatRequestLogTime(log: { timestamp?: number; date: string }): string {
         if (!log.timestamp) return log.date
-        return formatAbsolute(log.timestamp)
+        return formatLogTimestamp(log.timestamp)
     }
 
     function number(value?: number): string {
@@ -241,6 +251,34 @@
 </script>
 
 <div class="flex flex-col gap-3 mb-4">
+    <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}
+        activeCount={activeFilterCount} clearLabel={language.systemLogsFilterClear} onClear={clearFilters}>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+            <div class="flex flex-col gap-1 text-xs text-subtext">
+                <span>{language.requestLogsFilterResult}</span>
+                <Select bind:value={resultFilter} size="sm">
+                    <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
+                    <SelectOption value="success">{language.requestLogsResultSuccess}</SelectOption>
+                    <SelectOption value="failure">{language.requestLogsResultFailure}</SelectOption>
+                </Select>
+            </div>
+            <div class="flex flex-col gap-1 text-xs text-subtext">
+                <span>{language.provider}</span>
+                <Select bind:value={providerFilter} size="sm" onchange={() => modelFilter = ''}>
+                    <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
+                    {#each availableProviders as provider (provider)}<SelectOption value={provider}>{provider}</SelectOption>{/each}
+                </Select>
+            </div>
+            <div class="flex flex-col gap-1 text-xs text-subtext">
+                <span>{language.model}</span>
+                <Select bind:value={modelFilter} size="sm">
+                    <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
+                    {#each availableModels as model (model)}<SelectOption value={model}>{model}</SelectOption>{/each}
+                </Select>
+            </div>
+        </div>
+    </SettingLayout>
+
     <SettingLayout variant="search">
         <Input bind:value={requestSearch} placeholder={language.requestLogsSearchPlaceholder} />
         {#snippet control()}
@@ -258,13 +296,13 @@
 {#if !requestLogsLoading && !requestLogsError && displayedRequestLogs.length === 0}
     <div class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30">
         <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
-        {#if requestSearch.trim()}
+        {#if requestSearch.trim() || activeFilterCount > 0}
             <EmptyState />
         {:else}
             <EmptyState title={language.noRequestLogs} description={language.requestLogsEmptyDesc} />
         {/if}
     </div>
-{:else}
+{:else if displayedRequestLogs.length > 0}
     <SettingLayout variant="list">
             {#each displayedRequestLogs as log (log.id)}
                 <Collapsible.Root

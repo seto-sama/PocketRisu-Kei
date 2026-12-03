@@ -1950,6 +1950,9 @@ export const languageKorean = {
   requestLogsEmptyDesc:
     "리퀘스트를 보내면 서버에 보관되어 여기에 표시됩니다.",
   requestLogsSearchPlaceholder: "URL, 기기, 상태, 채팅 ID 검색",
+  requestLogsFilterResult: "결과",
+  requestLogsResultSuccess: "성공",
+  requestLogsResultFailure: "실패",
   requestLogsClearConfirm:
     "서버에 보관된 모든 리퀘스트 로그의 응답 본문 및 메타데이터를 삭제할까요? 삭제 후에는 되돌릴 수 없으며, 채팅 화면에서도 해당 요청 정보를 확인할 수 없게 됩니다.",
   requestLogsClearPayloadConfirm:
@@ -1977,7 +1980,7 @@ export const languageKorean = {
   usageStartDate: "시작 날짜",
   usageEndDate: "종료 날짜",
   usageChartTitle: "토큰 및 비용 현황",
-  usageEntries: "개별 기록 검색",
+  usageEntries: "개별 기록 목록",
   branchedText: "이 채팅은 {}에서 분기되었습니다.",
   disableMessage: "컨텍스트에서 제거",
   enableMessage: "컨텍스트에 포함",

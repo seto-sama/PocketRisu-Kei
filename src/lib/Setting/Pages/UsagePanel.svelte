@@ -8,7 +8,7 @@
     import SelectOption from '../../UI/components/SelectOption.svelte'
     import Help from 'src/lib/Others/Help.svelte'
     import Tooltip from '../../UI/components/Tooltip.svelte'
-    import { Trash2Icon, ChartNoAxesColumnIcon, SearchIcon } from '@lucide/svelte'
+    import { Trash2Icon, ChartNoAxesColumnIcon, ListIcon } from '@lucide/svelte'
     import { alertConfirm, alertMd, notifyError } from 'src/ts/alert.svelte'
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
@@ -408,37 +408,49 @@
 </script>
 
 <div class="flex flex-col gap-4">
-    <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}>
-        {#snippet control()}
-            <Button variant="outline" size="sm" onclick={showCumulativeActivity}>
-                {language.cumulativeActivity}
-            </Button>
-        {/snippet}
-        <div class="grid grid-cols-1 items-end gap-2 pb-1 md:grid-cols-4">
-            <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
-                <span>{language.usageDateFilter}</span>
-                <Select bind:value={period} size="sm" onchange={(e) => {
-                    const next = e.currentTarget.value as UsagePeriod
-                    if (next !== 'custom') setPeriod(next)
-                }}>
-                    <SelectOption value="day">{language.usagePeriodDay}</SelectOption>
-                    <SelectOption value="week">{language.usagePeriodWeek}</SelectOption>
-                    <SelectOption value="month">{language.usagePeriodMonth}</SelectOption>
-                    <SelectOption value="custom">{language.usagePeriodCustom}</SelectOption>
-                </Select>
-            </div>
-            <div class="grid min-w-0 grid-cols-1 gap-2 md:col-span-3 md:grid-cols-2">
+    <div class="flex flex-col gap-3">
+        <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}>
+            {#snippet control()}
+                <Button variant="outline" size="sm" onclick={showCumulativeActivity}>
+                    {language.cumulativeActivity}
+                </Button>
+            {/snippet}
+            <div class="grid grid-cols-1 items-end gap-2 pb-1 md:grid-cols-4">
                 <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
-                    <span>{language.usageStartDate}</span>
-                    <DateTimeInput bind:value={rangeStart} onchange={() => period = 'custom'} />
+                    <span>{language.usageDateFilter}</span>
+                    <Select bind:value={period} size="sm" onchange={(e) => {
+                        const next = e.currentTarget.value as UsagePeriod
+                        if (next !== 'custom') setPeriod(next)
+                    }}>
+                        <SelectOption value="day">{language.usagePeriodDay}</SelectOption>
+                        <SelectOption value="week">{language.usagePeriodWeek}</SelectOption>
+                        <SelectOption value="month">{language.usagePeriodMonth}</SelectOption>
+                        <SelectOption value="custom">{language.usagePeriodCustom}</SelectOption>
+                    </Select>
                 </div>
-                <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
-                    <span>{language.usageEndDate}</span>
-                    <DateTimeInput bind:value={rangeEnd} onchange={() => period = 'custom'} />
+                <div class="grid min-w-0 grid-cols-1 gap-2 md:col-span-3 md:grid-cols-2">
+                    <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
+                        <span>{language.usageStartDate}</span>
+                        <DateTimeInput bind:value={rangeStart} onchange={() => period = 'custom'} />
+                    </div>
+                    <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
+                        <span>{language.usageEndDate}</span>
+                        <DateTimeInput bind:value={rangeEnd} onchange={() => period = 'custom'} />
+                    </div>
                 </div>
             </div>
-        </div>
-    </SettingLayout>
+        </SettingLayout>
+
+        <SettingLayout variant="search">
+            <Input bind:value={entrySearch} placeholder={language.usageSearchPlaceholder} />
+            {#snippet control()}
+                <Button variant="destructive" size="default" onclick={clearUsage} disabled={loading || loadingMore}>
+                    <Trash2Icon />
+                    {language.systemLogsClearAll}
+                </Button>
+            {/snippet}
+        </SettingLayout>
+    </div>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
         <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
@@ -568,23 +580,13 @@
         <SettingLayout variant="panel" className="!mb-0">
             <div class="flex items-center gap-2 mb-3">
                 <div class="flex items-center gap-1 text-maintext font-medium">
-                    <SearchIcon size={16} />
+                    <ListIcon size={16} />
                     <span>{language.usageEntries}</span>
                     <Help key="usageEntryTokens" />
                 </div>
             </div>
 
-            <SettingLayout variant="search">
-                <Input bind:value={entrySearch} placeholder={language.usageSearchPlaceholder} />
-                {#snippet control()}
-                    <Button variant="destructive" size="default" onclick={clearUsage} disabled={loading || loadingMore}>
-                        <Trash2Icon />
-                        {language.systemLogsClearAll}
-                    </Button>
-                {/snippet}
-            </SettingLayout>
-
-            <SettingLayout variant="status" shownCount={displayedEntries.length} {totalCount} className="mt-3" />
+            <SettingLayout variant="status" shownCount={displayedEntries.length} {totalCount} />
 
             {#if displayedEntries.length === 0}
                 <div class="flex flex-col items-center justify-center text-center py-12 bg-darkbg/30">

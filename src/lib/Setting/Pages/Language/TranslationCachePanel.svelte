@@ -263,7 +263,7 @@
 </script>
 
 <div class="flex flex-col w-full">
-    <SettingLayout variant="panel" className="mt-5">
+    <SettingLayout variant="panel" className="mt-2">
         <div class="flex items-center gap-2 text-maintext mb-3">
             <ArrowDownUpIcon size={16}/>
             <span class="font-medium">{language.translationCacheManagement}</span>

@@ -520,7 +520,7 @@
                 <EmptyState title={language.modelPresetEmpty} description="" layout="section" />
             {:else}
                 <SortableList
-                    className="flex flex-col gap-3"
+                    className="flex flex-col gap-3 mt-2"
                     dragPreviewText={(id) => DBState.db.modelPresets.find(preset => preset.id === id)?.name}
                     onReorder={(orderedIds) => {
                         const byId = new Map(DBState.db.modelPresets.map(preset => [preset.id, preset]));

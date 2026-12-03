@@ -10,6 +10,7 @@ import { alertInput, alertPassword } from "../alert.svelte"
 import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
+import { readNdjson, readProgressiveJson } from '../network/ndjson'
 import { CHAT_CONTENT_READ_POLICY, ConflictError, storageRequestError, StorageRequestError } from './storageRequest'
 export { ConflictError } from './storageRequest'
 import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
@@ -56,38 +57,6 @@ function serverErrorMessage(body: any, fallback: string): string {
     })
 }
 
-async function* readNdjson(response: Response): AsyncGenerator<any> {
-    if (!response.body) throw new Error('NDJSON response body is unavailable')
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let streamEnded = false
-
-    try {
-        while (true) {
-            const { done, value } = await reader.read()
-            if (done) {
-                streamEnded = true
-                buffer += decoder.decode()
-                break
-            }
-
-            buffer += decoder.decode(value, { stream: true })
-            const lines = buffer.split('\n')
-            buffer = lines.pop() ?? ''
-            for (const line of lines) {
-                if (line.trim()) yield JSON.parse(line)
-            }
-        }
-
-        if (buffer.trim()) yield JSON.parse(buffer)
-    } finally {
-        if (!streamEnded) await reader.cancel().catch(() => {})
-        reader.releaseLock()
-    }
-}
-
 async function readBackupResult<T>(
     response: Response,
     onProgress: ((progress: any) => void) | undefined,
@@ -114,6 +83,13 @@ export interface BackupRestoreResult {
     pluginStorageColdFailed?: number
     /** Upstream save blocks Kei cannot restore (SaveKV `kv:<namespace>`), left out of the import */
     skippedSaveBlocks?: string[]
+}
+
+export interface ServerBackupEntry {
+    filename: string
+    size: number
+    createdAt: number
+    note: string
 }
 
 export interface PatchItemResult {
@@ -1024,10 +1000,14 @@ export class NodeStorage{
         return readBackupResult(da, onProgress, 'Server backup save failed')
     }
 
-    async listServerBackups(): Promise<{backups: Array<{filename: string, size: number, createdAt: number, note?: string}>}> {
-        const da = await this.authFetch('/api/backup/server/list')
-        if (da.status < 200 || da.status >= 300) throw new Error(`server backup list error: ${da.status}`)
-        return da.json()
+    async listServerBackups(onEntry: (entry: ServerBackupEntry) => void, signal?: AbortSignal): Promise<void> {
+        const response = await this.authFetch('/api/backup/server/list', {
+            signal,
+            headers: { accept: 'application/x-ndjson' },
+        })
+        await readProgressiveJson<{ backups: ServerBackupEntry[] }>(response, data => {
+            for (const entry of data.backups) onEntry(entry)
+        }, 'Failed to load server backups')
     }
 
     async restoreServerBackup(

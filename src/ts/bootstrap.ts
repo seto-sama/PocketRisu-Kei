@@ -34,6 +34,7 @@ import { startSyncReceiver } from "./syncReceiver.svelte";
 import { purgeOrphanAssets } from './storage/orphanAssets';
 import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
+import { lastBackupSettings, type BackupSchedule } from './drive/backupSettings';
 import { startIdleLock } from './privacyGuardIdleLock';
 import { doingChat } from './process/index.svelte';
 import { migrateRealmMutes } from './realmMute';
@@ -196,12 +197,6 @@ async function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}, ms =
     }
 }
 
-interface BackupSchedule {
-    enabled: boolean
-    serverDays: number
-    snapshotDays: number
-}
-
 function isDue(latestTimestamp: number | null, days: number) {
     if (!Number.isFinite(days) || days < 1) return false
     if (latestTimestamp == null || latestTimestamp <= 0) return true
@@ -239,6 +234,7 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     const res = await fetchWithTimeout('/api/backup/schedule', { headers: { 'risu-auth': auth } })
     if (!res.ok) return false
     const schedule = await res.json() as BackupSchedule
+    lastBackupSettings.schedule = schedule
     if (!schedule?.enabled) return false
     const snapshotDays = Number(schedule?.snapshotDays)
     const serverDays = Number(schedule?.serverDays)
@@ -276,6 +272,7 @@ async function maybeRunBootBackupReminder() {
         if (!res.ok) return
         const json = await res.json()
         enabled = !!json.enabled
+        lastBackupSettings.bootReminder = enabled
     } catch {
         return  // Non-fatal — skip the prompt if the endpoint is unreachable / slow.
     }
@@ -291,7 +288,7 @@ async function maybeRunBootBackupReminder() {
         if (res.ok) {
             const stats = await res.json()
             if (typeof stats?.estimatedBackupSize === 'number') estimate = stats.estimatedBackupSize
-            const d = stats?.backupDisk ?? stats?.disk
+            const d = stats?.backupDisk
             if (typeof d?.free === 'number') free = d.free
             if (typeof d?.total === 'number') total = d.total
         }

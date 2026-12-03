@@ -142,7 +142,7 @@
     </div>
 {:else if variant === 'filter'}
     <Collapsible.Root bind:open>
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2 min-h-8">
             <Collapsible.Trigger class="group flex items-center gap-1 text-subtext risu-interactive-foreground text-sm transition-colors">
                 <FilterIcon size={12} />
                 <span>{title}</span>

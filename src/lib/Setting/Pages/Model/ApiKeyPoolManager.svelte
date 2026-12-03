@@ -114,7 +114,7 @@
 
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4 mt-2">
     {#snippet apiKeyForm()}
         <div {@attach revealForm} class="flex flex-col gap-3 border border-darkborderc rounded-md p-3 scroll-mb-16">
             <div class="flex flex-col gap-1">

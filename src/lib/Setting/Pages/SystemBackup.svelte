@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onDestroy, onMount } from 'svelte'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
     import Alert from '../../UI/components/Alert.svelte'
@@ -41,10 +42,11 @@
     } from 'src/ts/drive/backuplocal'
     import { exportAsDataset } from 'src/ts/storage/exportAsDataset'
     import { promoteAutomaticSnapshot, updateBackupNote } from 'src/ts/drive/backupNotes'
+    import { readProgressiveJson } from 'src/ts/network/ndjson'
+    import { lastBackupSettings, type BackupPathInfo, type BackupSchedule } from 'src/ts/drive/backupSettings'
 
     interface Snapshot { key: string; size: number; timestamp: number | null }
     interface ManualSnapshot { filename: string; size: number; timestamp: number | null; note: string }
-    interface BackupPathInfo { path: string; default: string; isDefault: boolean }
     interface SnapshotLimits {
         maxCount: number
         maxBytes: number
@@ -71,36 +73,44 @@
     const displayedManualSnapshots = $derived(manualSnapshots.slice(0, manualSnapshotsShown))
     const snapshotsRemaining = $derived(Math.max(0, snapshots.length - snapshotsShown))
     const manualSnapshotsRemaining = $derived(Math.max(0, manualSnapshots.length - manualSnapshotsShown))
-    let initialLoaded = $state(false)
-    let snapshotLoading = $state(false)
-    let manualSnapshotLoading = $state(false)
+    let snapshotLoading = $state(true)
+    let manualSnapshotLoading = $state(true)
     let snapshotError = $state<string | null>(null)
+    let manualSnapshotError = $state<string | null>(null)
+    const activeStreams = new Map<string, AbortController>()
 
-    let pathInfo = $state<BackupPathInfo | null>(null)
+    let pathInfo = $state<BackupPathInfo | null>(lastBackupSettings.path ?? null)
+    let pathError = $state<string | null>(null)
     let pathDialogOpen = $state(false)
     let pathDraft = $state('')
     let pathDialogError = $state<string | null>(null)
     let pathDialogBusy = $state(false)
+    let componentDestroyed = false
 
     let backupListEl = $state<ServerBackupList | undefined>(undefined)
-    let serverBackupSummary = $state<{ count: number; totalSize: number } | null>(null)
     let backupSaving = $state(false)
     let manualSnapshotSaving = $state(false)
     let createNoteEditorOpen = $state(false)
     let createNoteTarget = $state<'snapshot' | 'server'>('snapshot')
 
     let limits = $state<SnapshotLimits | null>(null)
+    let limitsLoading = $state(true)
     let limitsDialogOpen = $state(false)
     let limitsDraftCount = $state('20')
     let limitsDraftMB = $state('500')
     let limitsDialogError = $state<string | null>(null)
     let limitsDialogBusy = $state(false)
 
-    let bootReminder = $state(false)
+    let bootReminder = $state(lastBackupSettings.bootReminder ?? false)
+    let pathLoading = $state(true)
+    let bootReminderReady = $state(false)
+    let bootReminderError = $state<string | null>(null)
+    let backupScheduleReady = $state(false)
+    let backupScheduleError = $state<string | null>(null)
     let scheduleSaving = $state(false)
-    let scheduleEnabled = $state(false)
-    let scheduleServerDays = $state(0)
-    let scheduleSnapshotDays = $state(0)
+    let scheduleEnabled = $state(lastBackupSettings.schedule?.enabled ?? false)
+    let scheduleServerDays = $state(lastBackupSettings.schedule?.serverDays ?? 0)
+    let scheduleSnapshotDays = $state(lastBackupSettings.schedule?.snapshotDays ?? 0)
     const backupScheduleTarget = {
         get bootReminder() { return bootReminder },
         set bootReminder(value: boolean) { bootReminder = value; void saveBootReminder(value) },
@@ -118,7 +128,7 @@
         fallbackLabel: language.backupScheduleServer,
         bindPath: 'serverDays',
         condition: () => scheduleEnabled,
-        options: { min: 0, max: 365, suffix: language.backupScheduleDaysSuffix, disabled: () => scheduleSaving, onCommit: (value) => saveBackupSchedule({ serverDays: value }) },
+        options: { min: 0, max: 365, suffix: language.backupScheduleDaysSuffix, disabled: () => !backupScheduleReady || scheduleSaving, onCommit: (value) => saveBackupSchedule({ serverDays: value }) },
     }
     const scheduleSnapshotItem: SettingItem = {
         id: 'backup.schedule.snapshot',
@@ -126,7 +136,7 @@
         fallbackLabel: language.backupScheduleSnapshot,
         bindPath: 'snapshotDays',
         condition: () => scheduleEnabled,
-        options: { min: 0, max: 365, suffix: language.backupScheduleDaysSuffix, disabled: () => scheduleSaving, onCommit: (value) => saveBackupSchedule({ snapshotDays: value }) },
+        options: { min: 0, max: 365, suffix: language.backupScheduleDaysSuffix, disabled: () => !backupScheduleReady || scheduleSaving, onCommit: (value) => saveBackupSchedule({ snapshotDays: value }) },
     }
     const backupNowItem = {
         id: 'backup.create.now',
@@ -139,6 +149,7 @@
         fallbackLabel: language.backupBootReminder,
         helpKey: 'bootBackupReminder' as const,
         bindPath: 'bootReminder',
+        options: { disabled: () => !bootReminderReady },
     }
     const scheduleToggleItem: SettingItem = {
         id: 'backup.schedule.enabled',
@@ -146,7 +157,7 @@
         fallbackLabel: language.backupScheduleEnabled,
         helpKey: 'autoBackupSchedule' as const,
         bindPath: 'enabled',
-        options: { disabled: () => scheduleSaving },
+        options: { disabled: () => !backupScheduleReady || scheduleSaving },
     }
     const backupScheduleItems = [bootReminderItem, scheduleToggleItem, scheduleServerItem, scheduleSnapshotItem]
 
@@ -177,40 +188,49 @@
         return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
     }
 
-    async function loadSnapshots() {
-        snapshotLoading = true
-        snapshotError = null
+    async function streamSettingsData<T>(
+        url: string,
+        failureMessage: string,
+        onUpdate: (data: T) => void,
+        onSettled: (error: string | null) => void = () => {},
+    ) {
+        activeStreams.get(url)?.abort()
+        const controller = new AbortController()
+        activeStreams.set(url, controller)
+        let error: string | null = null
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/snapshots', { headers: { 'risu-auth': auth } })
-            if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            const json = await res.json()
-            snapshots = json.snapshots ?? []
-            snapshotsShown = SNAPSHOT_PAGE_SIZE
+            const res = await fetch(url, {
+                headers: { 'risu-auth': auth, accept: 'application/x-ndjson' },
+                signal: controller.signal,
+            })
+            await readProgressiveJson<T>(res, onUpdate, failureMessage)
         } catch (err) {
-            snapshotError = err instanceof Error ? err.message : String(err)
-        } finally {
-            snapshotLoading = false
+            error = err instanceof Error ? err.message : String(err)
         }
+        if (activeStreams.get(url) !== controller) return
+        activeStreams.delete(url)
+        onSettled(error)
     }
 
-    async function loadManualSnapshots() {
+    function loadSnapshots() {
+        snapshotLoading = true
+        snapshotError = null
+        snapshots = []
+        snapshotsShown = SNAPSHOT_PAGE_SIZE
+        return streamSettingsData<{ snapshots: Snapshot[] }>('/api/db/snapshots', 'Failed to load snapshots',
+            data => { snapshots.push(...data.snapshots) },
+            error => { snapshotLoading = false; snapshotError = error })
+    }
+
+    function loadManualSnapshots() {
         manualSnapshotLoading = true
-        try {
-            const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/manual-snapshots', { headers: { 'risu-auth': auth } })
-            if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            const json = await res.json()
-            manualSnapshots = (json.snapshots ?? []).map((snapshot: ManualSnapshot) => ({
-                ...snapshot,
-                note: snapshot.note ?? '',
-            }))
-            manualSnapshotsShown = SNAPSHOT_PAGE_SIZE
-        } catch (err) {
-            snapshotError = err instanceof Error ? err.message : String(err)
-        } finally {
-            manualSnapshotLoading = false
-        }
+        manualSnapshotError = null
+        manualSnapshots = []
+        manualSnapshotsShown = SNAPSHOT_PAGE_SIZE
+        return streamSettingsData<{ snapshots: ManualSnapshot[] }>('/api/db/manual-snapshots', 'Failed to load manual snapshots',
+            data => { manualSnapshots.push(...data.snapshots) },
+            error => { manualSnapshotLoading = false; manualSnapshotError = error })
     }
 
     async function deleteSnapshot(snap: Snapshot) {
@@ -324,6 +344,8 @@
     }
 
     async function loadLimits() {
+        limitsLoading = true
+        limits = null
         try {
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/db/snapshots/limits', { headers: { 'risu-auth': auth } })
@@ -331,6 +353,8 @@
             limits = await res.json()
         } catch (err) {
             console.error('[Snapshot limits]', err)
+        } finally {
+            limitsLoading = false
         }
     }
 
@@ -383,13 +407,16 @@
     }
 
     async function loadPath() {
+        pathError = null
         try {
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/backup/server/path', { headers: { 'risu-auth': auth } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            pathInfo = await res.json()
+            pathInfo = lastBackupSettings.path = await res.json()
         } catch (err) {
-            console.error('[Backup path]', err)
+            pathError = err instanceof Error ? err.message : String(err)
+        } finally {
+            pathLoading = false
         }
     }
 
@@ -419,11 +446,12 @@
                 pathDialogError = json?.error || `HTTP ${res.status}`
                 return
             }
-            pathInfo = json
+            pathInfo = lastBackupSettings.path = json
             pathDialogOpen = false
             notifySuccess(language.backupServerPathSuccess)
             backupListEl?.loadBackups()
             loadManualSnapshots()
+            void loadStats()
         } catch (err) {
             pathDialogError = err instanceof Error ? err.message : String(err)
         } finally {
@@ -431,31 +459,31 @@
         }
     }
 
-    async function loadStats() {
-        try {
-            const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/stats?scope=backup', { headers: { 'risu-auth': auth } })
-            if (!res.ok) return
-            const json = await res.json()
-            // Fall back for older servers that don't expose the backup destination disk.
-            const d = json?.backupDisk ?? json?.disk
-            if (typeof d?.free === 'number') diskFree = d.free
-            if (typeof d?.total === 'number') diskTotal = d.total
-            if (typeof json?.estimatedBackupSize === 'number') estimatedBackupSize = json.estimatedBackupSize
-        } catch {
-            // Disk stats are optional for backup actions.
-        }
+    function loadStats() {
+        diskFree = null
+        diskTotal = null
+        estimatedBackupSize = null
+        // Disk stats are optional for backup actions, so failures stay silent.
+        return streamSettingsData<{
+            backupDisk: { free: number | null; total: number | null }
+            estimatedBackupSize?: number
+        }>('/api/db/stats?scope=backup', 'Failed to load backup stats', data => {
+            diskFree = data.backupDisk.free
+            diskTotal = data.backupDisk.total
+            estimatedBackupSize = data.estimatedBackupSize ?? null
+        })
     }
 
     async function loadBootReminder() {
+        bootReminderError = null
         try {
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/backup/boot-reminder', { headers: { 'risu-auth': auth } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            const json = await res.json()
-            bootReminder = !!json.enabled
+            bootReminder = lastBackupSettings.bootReminder = !!(await res.json()).enabled
+            bootReminderReady = true
         } catch (err) {
-            console.error('[Boot reminder]', err)
+            bootReminderError = err instanceof Error ? err.message : String(err)
         }
     }
 
@@ -468,6 +496,7 @@
                 body: JSON.stringify({ enabled: next }),
             })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            lastBackupSettings.bootReminder = next
             notifySuccess(next ? language.backupBootReminderToggledOn : language.backupBootReminderToggledOff)
         } catch (err) {
             bootReminder = !next
@@ -475,19 +504,31 @@
         }
     }
 
+    function applySchedule(schedule: BackupSchedule) {
+        lastBackupSettings.schedule = schedule
+        scheduleEnabled = schedule.enabled
+        scheduleServerDays = schedule.serverDays
+        scheduleSnapshotDays = schedule.snapshotDays
+    }
+
     async function loadBackupSchedule() {
+        backupScheduleError = null
         try {
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/backup/schedule', { headers: { 'risu-auth': auth } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            const json = await res.json()
-            scheduleEnabled = !!json?.enabled
-            scheduleServerDays = Number(json?.serverDays ?? 0)
-            scheduleSnapshotDays = Number(json?.snapshotDays ?? 0)
+            applySchedule(await res.json())
+            backupScheduleReady = true
         } catch (err) {
-            console.error('[Backup schedule]', err)
+            backupScheduleError = err instanceof Error ? err.message : String(err)
         }
     }
+
+    const settingLoadErrors = $derived([
+        { id: 'bootReminder', message: bootReminderError, retry: loadBootReminder },
+        { id: 'schedule', message: backupScheduleError, retry: loadBackupSchedule },
+        { id: 'path', message: pathError, retry: loadPath },
+    ].filter(error => error.message))
 
     function normalizeScheduleDays(value: number) {
         const days = Math.floor(Number(value))
@@ -516,9 +557,7 @@
             })
             const json = await res.json().catch(() => ({}))
             if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`)
-            scheduleEnabled = !!json.enabled
-            scheduleServerDays = Number(json.serverDays ?? serverDays)
-            scheduleSnapshotDays = Number(json.snapshotDays ?? snapshotDays)
+            applySchedule(json)
             notifySuccess(language.backupScheduleSuccess)
         } catch (err) {
             notifyError(language.backupScheduleFailed + ': ' + (err instanceof Error ? err.message : String(err)))
@@ -575,25 +614,29 @@
     }
 
     async function loadInitialData() {
+        // Read lightweight configuration before storage scans that can occupy the server.
         await Promise.all([
-            loadSnapshots(),
-            loadManualSnapshots(),
             loadPath(),
-            loadLimits(),
             loadBootReminder(),
             loadBackupSchedule(),
-            loadStats(),
         ])
-        initialLoaded = true
+        if (componentDestroyed) return
+        void loadSnapshots()
+        void loadManualSnapshots()
+        void loadLimits()
+        void loadStats()
     }
 
-    $effect(() => {
-        loadInitialData()
+    onMount(loadInitialData)
+
+    onDestroy(() => {
+        componentDestroyed = true
+        for (const controller of activeStreams.values()) controller.abort()
+        activeStreams.clear()
     })
 </script>
 
-{#if initialLoaded}
-<SettingLayout variant="panel">
+<SettingLayout variant="panel" className="mt-2">
     <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <div class="flex items-center gap-2 text-maintext">
             <DatabaseIcon size={16} />
@@ -634,18 +677,29 @@
             {/snippet}
         </SettingItemRow>
         <SettingRenderer items={backupScheduleItems} target={backupScheduleTarget} layout="row" hideFirstDivider={false} />
+        {#each settingLoadErrors as settingError (settingError.id)}
+            <Alert variant="destructive" className="mt-2">
+                {#snippet icon()}<TriangleAlertIcon />{/snippet}
+                <div class="flex items-center justify-between gap-2">
+                    <span>{settingError.message}</span>
+                    <Button variant="outline" size="sm" onclick={settingError.retry}>
+                        {language.requestDiagnostics.retry}
+                    </Button>
+                </div>
+            </Alert>
+        {/each}
     </div>
 
     <div class="w-full flex items-center gap-2 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
         <FolderIcon size={12} class="text-subtext shrink-0" />
         <span class="text-subtext text-xs shrink-0">{language.backupServerPath}:</span>
         <span class="text-maintext text-xs font-mono truncate flex-1 min-w-0">
-            {pathInfo?.path ?? '—'}
+            {pathInfo?.path ?? (pathLoading ? language.loading : '—')}
         </span>
         {#if pathInfo?.isDefault}
             <span class="text-subtext text-xs shrink-0 opacity-60">({language.backupServerPathDefault})</span>
         {/if}
-        <Button variant="outline" size="sm" onclick={openPathDialog}>
+        <Button variant="outline" size="sm" onclick={openPathDialog} disabled={!pathInfo || pathLoading}>
             {language.backupServerPathChange}
         </Button>
     </div>
@@ -659,18 +713,7 @@
         </div>
     </div>
     <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.backupServerDesc}</p>
-    {#if serverBackupSummary}
-        <div class="flex items-start gap-2 mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
-            <span class="text-subtext text-xs leading-relaxed">
-                {language.backupServerSummary(serverBackupSummary.count, serverBackupSummary.totalSize)}
-            </span>
-        </div>
-    {/if}
-
-    <ServerBackupList
-        bind:this={backupListEl}
-        onStatsChange={(count, totalSize) => serverBackupSummary = { count, totalSize }}
-    />
+    <ServerBackupList bind:this={backupListEl} />
 </SettingLayout>
 
 <SettingLayout variant="panel">
@@ -682,21 +725,25 @@
     </div>
     <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageBackupsAutoDesc}</p>
 
-    {#if limits}
-        <div class="flex items-center gap-2 mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
-            <div class="flex flex-col gap-0.5 flex-1 min-w-0">
+    <div role="status" aria-busy={snapshotLoading || limitsLoading} class="flex items-center gap-2 mb-3 p-2 min-h-14 border border-darkborderc/50 rounded-md bg-lightbg/50">
+        <div class="flex flex-col gap-0.5 flex-1 min-w-0">
+            {#if snapshotLoading || limitsLoading}
+                <span class="text-subtext text-xs leading-relaxed">{language.serverBackupLoading}</span>
+            {:else if limits}
                 <span class="text-subtext text-xs">{language.backupSnapshotLimits(limits.maxCount, limits.maxBytes)}</span>
                 <span class="text-subtext text-xs opacity-70 wrap-break-word">
                     {language.backupSnapshotLimitsCurrent(limits.currentCount, limits.currentBytes, limits.logicalBytes)}
                 </span>
-            </div>
-            <div class="shrink-0">
-                <Button variant="outline" size="sm" onclick={openLimitsDialog}>
-                    {language.backupSnapshotLimitsChange}
-                </Button>
-            </div>
+            {:else}
+                <span class="text-subtext text-xs">—</span>
+            {/if}
         </div>
-    {/if}
+        <div class="shrink-0">
+            <Button variant="outline" size="sm" onclick={openLimitsDialog} disabled={limitsLoading || !limits}>
+                {language.backupSnapshotLimitsChange}
+            </Button>
+        </div>
+    </div>
 
     <div class="flex items-center gap-2 text-maintext mb-2">
         <span class="text-sm font-medium">{language.backupSnapshotAutomatic}</span>
@@ -707,7 +754,8 @@
             {#snippet icon()}<TriangleAlertIcon />{/snippet}
             {snapshotError}
         </Alert>
-    {:else if snapshots.length === 0 && !snapshotLoading}
+    {/if}
+    {#if snapshots.length === 0 && !snapshotLoading && !snapshotError}
         <EmptyState title={language.backupSnapshotEmpty} description="" layout="section" density="compact" />
     {:else if snapshots.length > 0}
         <SettingLayout variant="list">
@@ -746,11 +794,20 @@
         {/if}
     {/if}
 
-	    <div class="flex items-center justify-between gap-2 text-maintext mt-4 mb-2">
+    <div class="flex items-center justify-between gap-2 text-maintext mt-4 mb-2">
         <span class="text-sm font-medium">{language.backupSnapshotManual}</span>
-	    </div>
+        {#if manualSnapshotLoading}
+            <span role="status" class="text-subtext text-xs">{language.serverBackupLoading}</span>
+        {/if}
+    </div>
 
-    {#if manualSnapshots.length === 0 && !manualSnapshotLoading}
+    {#if manualSnapshotError}
+        <Alert variant="destructive">
+            {#snippet icon()}<TriangleAlertIcon />{/snippet}
+            {manualSnapshotError}
+        </Alert>
+    {/if}
+    {#if manualSnapshots.length === 0 && !manualSnapshotLoading && !manualSnapshotError}
         <EmptyState title={language.manualSnapshotEmpty} description="" layout="section" density="compact" />
     {:else if manualSnapshots.length > 0}
         <SettingLayout variant="list">
@@ -867,7 +924,6 @@
         </SettingLayout>
     </div>
 </SettingLayout>
-{/if}
 
 <BackupNoteEditor
     bind:open={noteEditorOpen}

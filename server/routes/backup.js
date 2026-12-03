@@ -24,6 +24,7 @@ import {
 } from '../assetReferences.js';
 import { normalizeBackupNote, setBackupNote, readBackupNotes, getBackupNote, deleteBackupNote } from '../backupNotes.js';
 import { codes as API_ERROR_CODES, createApiError, normalizeApiError, sendApiError } from '../utils/apiErrors.js';
+import { createProgressiveJson } from '../utils/progressiveJson.js';
 import { withExportColorSchemes } from '../utils/colorScheme.js';
 import { watchUploadStall } from '../uploadStall.js';
 
@@ -127,6 +128,34 @@ function installBackupRoutes(app, {
         // File-backed backup notes travel with the configured backup directory and
         // are never part of a database restore.
         return backupState.backupsDir;
+    }
+
+    async function sendBackupFileList(req, res, { dir, pattern, field, toEntry }) {
+        const progressive = createProgressiveJson(req, res);
+        try {
+            const names = (await fs.readdir(dir, { withFileTypes: true }).catch(error => {
+                if (error.code === 'ENOENT') return [];
+                throw error;
+            }))
+                .filter(entry => entry.isFile() && pattern.test(entry.name))
+                .map(entry => ({ name: entry.name, ts: Number(entry.name.match(/\d+/)[0]) }))
+                .sort((a, b) => b.ts - a.ts);
+            const notes = readBackupNotes(getBackupNotesDir());
+            const items = [];
+            for (const { name, ts } of names) {
+                const stat = await fs.stat(path.join(dir, name)).catch(error => {
+                    if (error.code === 'ENOENT') return null;
+                    throw error;
+                });
+                if (!stat) continue;
+                const item = toEntry(name, ts, stat.size, notes);
+                items.push(item);
+                if (!await progressive.update({ [field]: [item] })) return;
+            }
+            progressive.finish({ [field]: items });
+        } catch (error) {
+            progressive.fail(error);
+        }
     }
 
     function isValidBackupNoteTarget(kind, id) {
@@ -814,28 +843,14 @@ function installBackupRoutes(app, {
 
     app.get('/api/backup/server/list', async (req, res) => {
         if (!await checkAuth(req, res)) { return; }
-        const notes = readBackupNotes(getBackupNotesDir());
-        let entries;
-        try {
-            entries = await fs.readdir(backupState.backupsDir, { withFileTypes: true });
-        } catch {
-            res.json({ backups: [] });
-            return;
-        }
-        const backups = [];
-        for (const entry of entries) {
-            if (!entry.isFile() || !BACKUP_FILENAME_REGEX.test(entry.name)) continue;
-            const stat = await fs.stat(path.join(backupState.backupsDir, entry.name));
-            const tsMatch = entry.name.match(/^risu-backup-(\d+)\.bin$/);
-            backups.push({
-                filename: entry.name,
-                size: stat.size,
-                createdAt: tsMatch ? Number(tsMatch[1]) : stat.mtimeMs,
-                note: getBackupNote(notes, 'server', entry.name),
-            });
-        }
-        backups.sort((a, b) => b.createdAt - a.createdAt);
-        res.json({ backups });
+        await sendBackupFileList(req, res, {
+            dir: backupState.backupsDir,
+            pattern: BACKUP_FILENAME_REGEX,
+            field: 'backups',
+            toEntry: (filename, ts, size, notes) => ({
+                filename, size, createdAt: ts, note: getBackupNote(notes, 'server', filename),
+            }),
+        });
     });
 
     app.put('/api/backup/notes', async (req, res) => {
@@ -1094,13 +1109,25 @@ function installBackupRoutes(app, {
 
     app.get('/api/db/snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        const out = kvList(DB_BACKUP_PREFIX).map((key) => {
-            const tsRaw = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
-            const ts = Number.isFinite(tsRaw) ? tsRaw * 100 : null;
-            // Display full backup size; quota trimming counts shared chunks once.
-            return { key, size: kvSize(key) || 0, timestamp: ts };
-        }).sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
-        res.json({ snapshots: out });
+        const progressive = createProgressiveJson(req, res);
+        try {
+            const keys = kvList(DB_BACKUP_PREFIX).map(key => {
+                const tsRaw = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
+                return { key, timestamp: Number.isFinite(tsRaw) ? tsRaw * 100 : null };
+            }).sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+            const out = [];
+            for (const item of keys) {
+                // Display full backup size; quota trimming counts shared chunks once.
+                const size = kvSize(item.key);
+                if (size == null) continue;
+                const snapshot = { ...item, size };
+                out.push(snapshot);
+                if (!await progressive.update({ snapshots: [snapshot] })) return;
+            }
+            progressive.finish({ snapshots: out });
+        } catch (error) {
+            progressive.fail(error);
+        }
     });
 
     app.delete('/api/db/snapshots', async (req, res) => {
@@ -1223,28 +1250,14 @@ function installBackupRoutes(app, {
 
     app.get('/api/db/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        const dir = getManualSnapshotsDir();
-        const notes = readBackupNotes(getBackupNotesDir());
-        let entries;
-        try {
-            entries = await fs.readdir(dir, { withFileTypes: true });
-        } catch {
-            return res.json({ snapshots: [], path: dir });
-        }
-        const snapshots = [];
-        for (const entry of entries) {
-            if (!entry.isFile() || !MANUAL_SNAPSHOT_FILENAME_REGEX.test(entry.name)) continue;
-            const stat = await fs.stat(path.join(dir, entry.name));
-            const tsMatch = entry.name.match(/^dbbackup-(\d+)\.bin$/);
-            snapshots.push({
-                filename: entry.name,
-                size: stat.size,
-                timestamp: tsMatch ? Number(tsMatch[1]) * 100 : stat.mtimeMs,
-                note: getBackupNote(notes, 'manual', entry.name),
-            });
-        }
-        snapshots.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
-        res.json({ snapshots, path: dir });
+        await sendBackupFileList(req, res, {
+            dir: getManualSnapshotsDir(),
+            pattern: MANUAL_SNAPSHOT_FILENAME_REGEX,
+            field: 'snapshots',
+            toEntry: (filename, ts, size, notes) => ({
+                filename, size, timestamp: ts * 100, note: getBackupNote(notes, 'manual', filename),
+            }),
+        });
     });
 
     app.post('/api/db/manual-snapshots', async (req, res) => {

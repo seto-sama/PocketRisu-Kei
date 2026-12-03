@@ -4,6 +4,7 @@ import {
     type DatabaseProjection,
     type ExportBackupOptions,
     type BackupProgress,
+    type ServerBackupEntry,
     type PatchItemResult,
     type DeltaPatch,
     type FileFormat,
@@ -128,7 +129,10 @@ export class AutoStorage{
         await this.Init()
         return this.realStorage.saveServerBackup(note, onProgress)
     }
-    async listServerBackups() { await this.Init(); return this.realStorage.listServerBackups() }
+    async listServerBackups(onEntry: (entry: ServerBackupEntry) => void, signal?: AbortSignal) {
+        await this.Init()
+        return this.realStorage.listServerBackups(onEntry, signal)
+    }
     async restoreServerBackup(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) { await this.Init(); return this.realStorage.restoreServerBackup(filename, onProgress) }
     async restoreMissingServerBackupAssets(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) { await this.Init(); return this.realStorage.restoreMissingServerBackupAssets(filename, onProgress) }
     async deleteServerBackup(filename: string) { await this.Init(); return this.realStorage.deleteServerBackup(filename) }

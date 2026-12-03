@@ -173,6 +173,32 @@ it('carries folder merge comparisons, choices, and completed moves through the d
     expect(JSON.parse(copyRequest.body)).toEqual({ path: 'source', name: 'target', conflict: 'overwrite', merge, destination: '' })
 })
 
+it('streams server backup entries as they arrive', async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    fetchMock.mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
+        start(value) { controller = value },
+    })))
+    const first = { filename: 'first.bin', size: 10, createdAt: 1 }
+    const second = { filename: 'second.bin', size: 20, createdAt: 2 }
+    const entries: unknown[] = []
+    let finished = false
+    const listing = storage.listServerBackups(entry => entries.push(entry)).then(() => { finished = true })
+
+    const encoder = new TextEncoder()
+    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
+    await vi.waitFor(() => expect(entries).toEqual([first]))
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server/list')
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
+    expect(finished).toBe(false)
+
+    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [second] } })}\n`))
+    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`))
+    controller.close()
+
+    await listing
+    expect(entries).toEqual([first, second])
+})
+
 describe('storage request integration', () => {
     it('sends the same guarded changes for database and chat saves', async () => {
         const delta = { changes: createDelta({ note: 'before' }, { note: 'after' }) }

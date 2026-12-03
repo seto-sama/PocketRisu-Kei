@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
     import Badge from '../../UI/components/Badge.svelte'
@@ -74,6 +75,8 @@
     let stats = $state<Stats | null>(null)
     let loading = $state(false)
     let loadError = $state<string | null>(null)
+    let statsRequest: AbortController | undefined
+    const pendingLabel = $derived(loading ? language.loading : '—')
 
     let characters = $state<CharStats | null>(null)
     let charLoading = $state(false)
@@ -106,19 +109,27 @@
     }
 
     async function loadStats() {
+        statsRequest?.abort()
+        const request = statsRequest = new AbortController()
         loading = true
         loadError = null
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/stats', { headers: { 'risu-auth': auth } })
+            const res = await fetch('/api/db/stats', {
+                headers: { 'risu-auth': auth },
+                signal: request.signal,
+            })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            stats = await res.json()
+            const data: Stats = await res.json()
+            if (!request.signal.aborted) stats = data
         } catch (err) {
-            loadError = err instanceof Error ? err.message : String(err)
+            if (!request.signal.aborted) loadError = err instanceof Error ? err.message : String(err)
         } finally {
-            loading = false
+            if (statsRequest === request) loading = false
         }
     }
+
+    onDestroy(() => statsRequest?.abort())
 
     async function loadCharacters() {
         charLoading = true
@@ -334,7 +345,7 @@
             { id: 'kv-uncat',        label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, size: otherData,                   color: 'bg-palette-8' },
             { id: 'overhead',        label: language.storageRowSqliteOverhead, desc: language.help.storageRowSqliteOverheadDesc, size: structuralOverhead,            color: 'bg-palette-9' },
             { id: 'reclaimable',     label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, size: totalReclaimable,          color: 'bg-palette-3' },
-            // Exclude backups on another mount; they appear in the Backups card instead.
+            // Only backups on the save filesystem count toward this disk's usage.
             ...(stats.backupDisk?.sameAsSaveDir !== false
                 ? [{ id: 'file-backup', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, size: stats.backups.file.totalSize, color: 'bg-palette-4' }]
                 : []),
@@ -392,7 +403,6 @@
     )
     const overheadUsed = $derived(stats ? Math.max(0, stats.files.db - totalReclaimable) : 0)
 
-    // The details modal makes the breakdown accessible by touch and keyboard.
     function openRowDetails(label: string, desc: string, size: number) {
         alertMd(`### ${label}\n\n${fmtBytes(size)}\n\n${desc}`)
     }
@@ -400,14 +410,14 @@
     $effect(() => { loadStats() })
 </script>
 
-{#if loadError}
-    <Alert variant="destructive" className="mb-4">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageFailedLoad}: {loadError}
-    </Alert>
-{/if}
+<div class="mt-2">
+    {#if loadError}
+        <Alert variant="destructive" className="mb-4">
+            {#snippet icon()}<TriangleAlertIcon />{/snippet}
+            {language.storageFailedLoad}: {loadError}
+        </Alert>
+    {/if}
 
-{#if stats}
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
             <div class="flex items-center gap-2 text-maintext">
@@ -415,7 +425,9 @@
                 <span class="font-medium">{language.storageDiskUsage}</span>
             </div>
             <span class="text-subtext text-sm tabular-nums">
-                {#if !showFullDisk}
+                {#if !stats}
+                    {pendingLabel}
+                {:else if !showFullDisk}
                     {language.storageDiskRisuTotal(risuFootprint)}
                 {:else if diskTotal != null && diskUsed != null}
                     {language.storageDiskHeader(diskUsed, diskTotal)}
@@ -514,10 +526,15 @@
                 <span class="font-medium">{language.storageCleanup}</span>
             </div>
             <span class="text-subtext text-sm tabular-nums">
-                {language.storageOptimizeHeader(stats.files.db, totalReclaimable)}
+                {#if stats}
+                    {language.storageOptimizeHeader(stats.files.db, totalReclaimable)}
+                {:else}
+                    {pendingLabel}
+                {/if}
             </span>
         </div>
 
+        {#if stats}
         <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
             <Tooltip>
                 {#snippet trigger(props)}
@@ -538,22 +555,30 @@
             <span><span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarUsed} {fmtBytes(overheadUsed)}</span>
             <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {fmtBytes(totalReclaimable)}</span>
         </div>
+        {/if}
 
         <p class="text-subtext text-sm leading-relaxed mb-2">{language.help.storageOptimizeWhat}</p>
         <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageWalCleanupWhat}</p>
         <div class="flex justify-end gap-2">
-            <Button variant="outline" onclick={runWalCleanup} disabled={walCleanupOpen}>
+            <Button variant="outline" onclick={runWalCleanup} disabled={walCleanupOpen || loading || !stats}>
                 <HardDriveIcon />
                 {language.storageWalCleanup_btn}
             </Button>
-            <Button variant="primary" onclick={runOptimize} disabled={totalReclaimable < 50 * 1024 * 1024}>
+            <Button variant="primary" onclick={runOptimize} disabled={loading || totalReclaimable < 50 * 1024 * 1024}>
                 <SparklesIcon />
                 {language.storageOptimize}
             </Button>
         </div>
     </SettingLayout>
 
-    <OrphanAssetCleanupCard orphan={stats.orphan} onPurged={refreshAfterOrphanCleanup} />
+    {#if stats}
+        <OrphanAssetCleanupCard orphan={stats.orphan} onPurged={refreshAfterOrphanCleanup} />
+    {:else}
+        <SettingLayout variant="panel">
+            <div class="font-medium text-maintext mb-3">{language.storageOrphan}</div>
+            <p class="text-subtext text-sm">{pendingLabel}</p>
+        </SettingLayout>
+    {/if}
 
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
@@ -562,10 +587,14 @@
                 <span class="font-medium">{language.storageHypaCleanup}</span>
             </div>
             <span class="text-subtext text-sm tabular-nums">
-                {language.storageHypaCleanupHeader(
-                    stats.prefixes['cache/hypa-vector/']?.totalSize ?? 0,
-                    stats.prefixes['cache/hypa-vector/']?.count ?? 0,
-                )}
+                {#if stats}
+                    {language.storageHypaCleanupHeader(
+                        stats.prefixes['cache/hypa-vector/']?.totalSize ?? 0,
+                        stats.prefixes['cache/hypa-vector/']?.count ?? 0,
+                    )}
+                {:else}
+                    {pendingLabel}
+                {/if}
             </span>
         </div>
         <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageHypaCleanupWhat}</p>
@@ -573,7 +602,7 @@
             <Button
                 variant="outline"
                 onclick={runHypaCleanup}
-                disabled={hypaCleanupOpen || (stats.prefixes['cache/hypa-vector/']?.count ?? 0) === 0}
+                disabled={hypaCleanupOpen || loading || (stats?.prefixes['cache/hypa-vector/']?.count ?? 0) === 0}
             >
                 <SparklesIcon />
                 {language.storageHypaCleanup_btn}
@@ -716,6 +745,7 @@
         {/if}
     </SettingLayout>
 
+    {#if stats}
     <Accordion name={language.storageDebug} variant="card">
         <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-subtext text-sm font-mono">
             <div>journal_mode</div><div class="text-maintext">{stats.sqlite.journalMode}</div>
@@ -728,8 +758,8 @@
             <div>etag</div><div class="text-maintext truncate">{stats.etag ?? '—'}</div>
         </div>
     </Accordion>
-
-{/if}
+    {/if}
+</div>
 
 <ProgressDialog open={optimizeOpen} title={language.storageOptimize} message={optimizeMessage} />
 <ProgressDialog open={walCleanupOpen} title={language.storageWalCleanup_btn} message={language.storageWalCleanuping} />
