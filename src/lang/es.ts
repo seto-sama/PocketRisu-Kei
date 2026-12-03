@@ -625,7 +625,6 @@ export const languageSpanish = {
     "hidePersonaName": "Ocultar Nombre de la Persona",
     "triggerSwitchWarn": "Si cambias el tipo de activador, los activadores actuales se perderán. ¿deseas continuar?",
     "hideChatIcon": "Ocultar Icono de UI",
-    "loadInternalBackup": "Cargar Respaldo Interno",
     "createCopy": "Crear una Copia",
     "personaBindedSuccess": "Persona vinculada exitosamente",
     "personaUnbindedSuccess": "Persona desvinculada exitosamente",

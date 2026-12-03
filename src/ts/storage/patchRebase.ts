@@ -1,4 +1,3 @@
-import { applyPatch } from 'fast-json-patch'
 import isEqual from 'fast-deep-equal'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 
@@ -109,26 +108,4 @@ export function reconcilePendingChanges<T>(base: T, local: T, server: T, atomicM
         mergedValue: structuredClone(mergeLocalChanges(base, local, server, atomicMessages)) as T,
         baseline: structuredClone(mergeLocalChanges(local, base, server, atomicMessages)) as T,
     }
-}
-
-/**
- * Preserve the exact server pre-image used by the hash protocol while replaying
- * rejected local operations into a separate live state. The replayed state is
- * still pending and must never be installed as the patcher's synced baseline.
- */
-export function preparePatchConflictRebase<T>(
-    latestServerValue: T,
-    rejected?: { patch: any[], baseline: T },
-): { serverBaseline: T, mergedValue: T } {
-    const serverBaseline = structuredClone(latestServerValue)
-    let mergedValue = structuredClone(latestServerValue)
-    if (rejected) {
-        // Array offsets belong to the rejected patch's original pre-image.
-        // Replaying directly on the server list can duplicate additions or
-        // overwrite another item after a concurrent insertion/reorder.
-        const target = structuredClone(rejected.baseline)
-        const local = applyPatch(target as object, structuredClone(rejected.patch), true).newDocument
-        mergedValue = mergeLocalChanges(rejected.baseline, local, mergedValue)
-    }
-    return { serverBaseline, mergedValue }
 }

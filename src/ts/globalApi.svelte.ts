@@ -2,7 +2,6 @@ export { globalFetch } from './network/globalFetch';
 import { isDebugEnabled } from './debug'
 import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
-import { Buffer } from 'buffer'
 import { sleep } from "./util"
 import { createEntityId } from 'src/ts/id';
 import { tick } from "svelte";
@@ -10,9 +9,9 @@ import { get } from "svelte/store";
 import streamSaver from 'streamsaver';
 import { setDatabase, type Chat, type Database, type Message, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
 import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
-import { alertError, alertSelect, notifySuccess, notifyError } from "./alert.svelte";
+import { alertError, notifyError } from "./alert.svelte";
 import { sha256Hex } from "src/ts/hash";
-import { decodeRisuSave, RisuSaveEncoder, RisuSavePatcher, type toSaveType } from "./storage/risuSave";
+import { RisuSavePatcher, type toSaveType } from "./storage/risuSave";
 import { findChatInternalFieldOps } from '../../shared/chatShape.mjs';
 import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, chatToStub, classifyChat, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
 import {
@@ -29,7 +28,7 @@ import {
     pruneChatServerStates,
 } from './storage/chatWorkingCopy';
 import { reissueMessageIds } from './chatClone';
-import { preparePatchConflictRebase, reconcilePendingChanges } from "./storage/patchRebase";
+import { reconcilePendingChanges } from "./storage/patchRebase";
 import { createDelta } from '../../shared/guardedDelta.mjs';
 import { chooseSaveConflict } from './storage/saveConflict';
 import { DeltaSave } from './storage/deltaSave';
@@ -47,7 +46,6 @@ import {
 } from './sync/databaseSync';
 import { ConflictError, getSyncClientId } from "./storage/nodeStorage";
 import { ChatSaveError, SaveConflictError, SaveRetryPolicy, isCancelledSaveConflict, type SaveAttemptResult } from './storage/storageRequest';
-import { isNodeServer } from "./platform";
 import { updateAnimationDurationMultiplier } from "./gui/animation";
 import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { language } from "src/lang";
@@ -108,43 +106,13 @@ configureNativeFetchLogging({
 
 export { downloadFile } from './download'
 
-let fileCache: {
-    origin: string[], res: (Uint8Array | 'loading')[]
-} = {
-    origin: [],
-    res: []
-}
-
+// The server serves assets directly, so the browser caches them through HTTP headers.
 export async function getFileSrc(loc: string) {
-    // A direct server URL lets the browser cache the response using HTTP headers,
-    // so repeated renders (sidebar, chat) cost zero network after first load.
-    if ((globalThis as any).__NODE__) {
-        return getAssetUrl(loc)
-    }
-    try {
-        let ind = fileCache.origin.indexOf(loc)
-        if (ind === -1) {
-            ind = fileCache.origin.length
-            fileCache.origin.push(loc)
-            fileCache.res.push('loading')
-            const f: Uint8Array = await forageStorage.getItem(loc) as unknown as Uint8Array
-            fileCache.res[ind] = f
-            return `data:image/png;base64,${Buffer.from(f).toString('base64')}`
-        }
-        else {
-            while (fileCache.res[ind] === 'loading') {
-                await sleep(10)
-            }
-            return `data:image/png;base64,${Buffer.from(fileCache.res[ind]).toString('base64')}`
-        }
-    } catch (error) {
-        console.error(error)
-        return ''
-    }
+    return getAssetUrl(loc)
 }
 
 export async function readImage(data: string) {
-    return (await forageStorage.getItem(data) as unknown as Uint8Array)
+    return await forageStorage.getItem(data)
 }
 
 export async function saveAsset(data: Uint8Array, customId: string = '', fileName: string = '') {
@@ -171,15 +139,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
     return form
 }
 
-export async function loadAsset(id: string) {
-    return await forageStorage.getItem(id) as unknown as Uint8Array
-}
-
 export let saving = $state({
-    state: false
-})
-
-export let requiresFullEncoderReload = $state({
     state: false
 })
 
@@ -242,15 +202,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
         pluginCustomStorage: false
     }
 
-    // database.bin remains the compatibility format for non-Node storage and
-    // explicit backup flows. Node autosaves operate on the relational JSON
-    // projection and therefore do not build a binary encoder cache.
-    let encoder: RisuSaveEncoder | null = null
-    if (!isNodeServer) {
-        encoder = new RisuSaveEncoder()
-        await encoder.init(getDatabase())
-    }
-
     let patcher = new RisuSavePatcher()
     let acceptedPatchBaseline: Database | null = null
     // Hash of the accepted projection; an unchanged patcher hash means a save has nothing to send.
@@ -274,6 +225,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 const result = await forageStorage.patchDatabase(request)
                 if (result.success) return result
                 const error = new ConflictError('Database fields changed concurrently', result.etag ?? '', result.conflictCode)
+                if (result.chatGuardRejected) {
+                    console.error('[Save] Server rejected patch — chat-internal field ops detected server-side')
+                    showChatGuardToastThrottled('server')
+                }
                 if (!result.conflict) throw error
                 const projection = await forageStorage.getDatabaseProjection<Database>()
                 if (!projection.database) throw error
@@ -300,11 +255,9 @@ export async function saveDb(onReady?: () => Promise<void>) {
             if (result.revision !== undefined) acceptedProjectionRevision = result.revision
         },
     )
-    if (isNodeServer) {
-        await patcher.init(patchSyncBaseline ?? getDatabase())
-        acceptPatcherBaseline()
-        patchSyncBaseline = null
-    }
+    await patcher.init(patchSyncBaseline ?? getDatabase())
+    acceptPatcherBaseline()
+    patchSyncBaseline = null
 
     async function resetPatcherToAcceptedBaseline() {
         patcher = new RisuSavePatcher()
@@ -422,9 +375,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 saveTimeout = null;
             }
             changed = true;
-            void triggerSave({
-                skipBroadcast: true,
-            })
+            void triggerSave()
             void flushServerDbKeepalive()
         }
         document.addEventListener('visibilitychange', () => {
@@ -602,7 +553,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
         const pendingChanges = structuredClone(changeTracker)
         let nextBaseline = data
-        if (isNodeServer && acceptedPatchBaseline && !options?.authoritativeChatReset) {
+        if (acceptedPatchBaseline && !options?.authoritativeChatReset) {
             const localPatcher = new RisuSavePatcher()
             await localPatcher.init(acceptedPatchBaseline)
             await localPatcher.set(getDatabase(), pendingChanges)
@@ -625,16 +576,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
             updateTextThemeAndCSS()
             updateAnimationDurationMultiplier()
             updateGuisize()
-            if (!isNodeServer) {
-                encoder = new RisuSaveEncoder()
-                await encoder.init(data)
-            }
-            if (isNodeServer) {
-                patcher = new RisuSavePatcher()
-                await patcher.init(nextBaseline)
-                acceptPatcherBaseline()
-                if (options?.revision !== undefined) acceptedProjectionRevision = options.revision
-            }
+            patcher = new RisuSavePatcher()
+            await patcher.init(nextBaseline)
+            acceptPatcherBaseline()
+            if (options?.revision !== undefined) acceptedProjectionRevision = options.revision
             forageStorage.setDbEtag(etag)
             knownChatIdsByCharacter.clear()
             for (const character of data.characters ?? []) {
@@ -734,74 +679,59 @@ export async function saveDb(onReady?: () => Promise<void>) {
         conflictEtag: string | null,
         db: Database,
         toSave: toSaveType,
-        exactPatch?: any[],
     ) {
         forageStorage.setDbEtag(conflictEtag ?? null)
-        const latestDb = isNodeServer
-            ? (await forageStorage.getDatabaseProjection<Database>()).database
-            : await (async () => {
-                const latestData = await forageStorage.getItem('database/database.bin') as unknown as Uint8Array
-                return latestData?.length ? await decodeRisuSave(latestData) as Database : null
-            })()
+        const latestDb = (await forageStorage.getDatabaseProjection<Database>()).database
         if (latestDb) {
-            const preparedRebase = preparePatchConflictRebase(
-                latestDb,
-                exactPatch ? { patch: exactPatch, baseline: acceptedPatchBaseline! } : undefined,
-            )
-            const mergedDb = preparedRebase.mergedValue as Database
-            const serverBaseline = preparedRebase.serverBaseline as Database
+            const mergedDb = structuredClone(latestDb)
+            const serverBaseline = structuredClone(latestDb)
             const localDb = structuredClone(db) as Database
 
-            if (!exactPatch) {
-                // Full-write conflicts do not have a JSON Patch to replay.
-                // Keep this fallback scoped to the blocks the save tracker
-                // observed instead of copying every stale root block.
-                if (toSave.root) {
-                    for (const key in localDb) {
-                        if (
-                            key !== 'characters' && key !== 'botPresets' && key !== 'activePromptPresetId' && key !== 'modules' &&
-                            key !== 'plugins' && key !== 'pluginCustomStorage'
-                        ) {
-                            mergedDb[key] = structuredClone(localDb[key])
-                        }
+            // Copy only the blocks the save tracker observed, not every stale root block.
+            if (toSave.root) {
+                for (const key in localDb) {
+                    if (
+                        key !== 'characters' && key !== 'botPresets' && key !== 'activePromptPresetId' && key !== 'modules' &&
+                        key !== 'plugins' && key !== 'pluginCustomStorage'
+                    ) {
+                        mergedDb[key] = structuredClone(localDb[key])
                     }
                 }
-
-                if (toSave.botPreset) {
-                    mergedDb.botPresets = structuredClone(localDb.botPresets)
-                    mergedDb.activePromptPresetId = localDb.activePromptPresetId
-                }
-                if (toSave.modules) mergedDb.modules = structuredClone(localDb.modules)
-                if (toSave.plugins) mergedDb.plugins = structuredClone(localDb.plugins)
-                if (toSave.pluginCustomStorage) {
-                    mergedDb.pluginCustomStorage = structuredClone(localDb.pluginCustomStorage)
-                }
-
-                const trackedCharIds = new Set<string>(toSave.character.filter(Boolean))
-                for (const trackedChat of toSave.chat) {
-                    if (trackedChat?.[0]) trackedCharIds.add(trackedChat[0])
-                }
-                const mergedCharacters = Array.isArray(mergedDb.characters) ? mergedDb.characters : []
-                const localCharacters = Array.isArray(localDb.characters) ? localDb.characters : []
-
-                for (const charId of trackedCharIds) {
-                    const localChar = localCharacters.find((char) => char?.chaId === charId)
-                    const mergedIndex = mergedCharacters.findIndex((char) => char?.chaId === charId)
-                    if (localChar) {
-                        const clonedLocalChar = structuredClone(localChar)
-                        if (mergedIndex >= 0) mergedCharacters[mergedIndex] = clonedLocalChar
-                        else mergedCharacters.push(clonedLocalChar)
-                    }
-                    else if (mergedIndex >= 0) mergedCharacters.splice(mergedIndex, 1)
-                }
-                mergedDb.characters = mergedCharacters
             }
+
+            if (toSave.botPreset) {
+                mergedDb.botPresets = structuredClone(localDb.botPresets)
+                mergedDb.activePromptPresetId = localDb.activePromptPresetId
+            }
+            if (toSave.modules) mergedDb.modules = structuredClone(localDb.modules)
+            if (toSave.plugins) mergedDb.plugins = structuredClone(localDb.plugins)
+            if (toSave.pluginCustomStorage) {
+                mergedDb.pluginCustomStorage = structuredClone(localDb.pluginCustomStorage)
+            }
+
+            const trackedCharIds = new Set<string>(toSave.character.filter(Boolean))
+            for (const trackedChat of toSave.chat) {
+                if (trackedChat?.[0]) trackedCharIds.add(trackedChat[0])
+            }
+            const mergedCharacters = Array.isArray(mergedDb.characters) ? mergedDb.characters : []
+            const localCharacters = new Map(
+                (localDb.characters ?? []).map(character => [character?.chaId, character] as const),
+            )
+
+            for (const charId of trackedCharIds) {
+                const localChar = localCharacters.get(charId)
+                const mergedIndex = mergedCharacters.findIndex((char) => char?.chaId === charId)
+                if (localChar) {
+                    const clonedLocalChar = structuredClone(localChar)
+                    if (mergedIndex >= 0) mergedCharacters[mergedIndex] = clonedLocalChar
+                    else mergedCharacters.push(clonedLocalChar)
+                }
+                else if (mergedIndex >= 0) mergedCharacters.splice(mergedIndex, 1)
+            }
+            mergedDb.characters = mergedCharacters
 
             // The save baseline stays stub-only, but already hydrated local chat
             // bodies must survive in the live runtime DB.
-            const localCharacters = new Map(
-                (localDb.characters ?? []).map(character => [character.chaId, character] as const),
-            )
             for (const character of mergedDb.characters ?? []) {
                 const localCharacter = localCharacters.get(character.chaId)
                 const localChats = new Map((localCharacter?.chats ?? []).map(chat => [chat?.id, chat]))
@@ -822,18 +752,12 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 syncApplying = false
             }
 
-            if (!isNodeServer) {
-                encoder = new RisuSaveEncoder()
-                await encoder.init(getDatabase())
-            }
-            if (isNodeServer) {
-                patcher = new RisuSavePatcher()
-                // The merged value contains changes that the server rejected.
-                // Keep them live and dirty, but diff from the exact server
-                // pre-image so the retry sends them again.
-                await patcher.init(serverBaseline)
-                acceptPatcherBaseline()
-            }
+            patcher = new RisuSavePatcher()
+            // The merged value contains changes that the server rejected.
+            // Keep them live and dirty, but diff from the exact server
+            // pre-image so the retry sends them again.
+            await patcher.init(serverBaseline)
+            acceptPatcherBaseline()
         }
         requeueTrackedChanges(toSave)
         changed = true
@@ -843,7 +767,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
         toSave: toSaveType,
         options?: {
             forceFullWrite?: boolean
-            skipBroadcast?: boolean
         }
     ): Promise<SaveAttemptResult> {
         const db = getDatabase()
@@ -861,9 +784,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             )
         )
         const trackedChats = collectChatsToPersist(db, toSave)
-        const deferredNewCharacterChats = isNodeServer
-            ? trackedChats.filter(([chaId]) => newCharacterIds.has(chaId))
-            : []
+        const deferredNewCharacterChats = trackedChats.filter(([chaId]) => newCharacterIds.has(chaId))
         const chatsBeforeProjection = deferredNewCharacterChats.length > 0
             ? trackedChats.filter(([chaId]) => !newCharacterIds.has(chaId))
             : trackedChats
@@ -929,45 +850,31 @@ export async function saveDb(onReady?: () => Promise<void>) {
             throw new ChatSaveError(failedChats, false, chatErrors)
         }
 
-        // Non-Node stores keep database.bin. The Node server takes the stub-only
-        // delta instead, leaving database.bin to explicit import/export.
-        let dbData: Uint8Array | null = null
-        if (!isNodeServer) {
-            await encoder!.set(db, structuredClone(toSave))
-            const encoded = encoder!.encode()
-            if (!encoded) {
-                await sleep(1000)
-                return 'noop'
-            }
-            dbData = new Uint8Array(encoded)
-        }
-
         let saved = false
         let projectionUnchanged = false
         let newEtag: string | undefined
 
-        if (isNodeServer) {
-            await projectionDeltaSave.flush()
-            const patchData = await patcher.set(db, structuredClone(toSave))
-            // Refuse to send patches the server would reject: chat bodies go
-            // through the chat endpoint. chatToStub strips chats to metadata
-            // before diffing, so the only way these ops appear is a baseline
-            // desync; refresh the projection and retry. The console.error is
-            // the primary breadcrumb for tracking down the unknown root cause.
-            const dangerous = findChatInternalFieldOps(patchData.patch)
-            if (dangerous.length > 0) {
-                // Always log a one-line summary so production environments
-                // see enough to file a bug report. The rich dump below is
-                // enabled by pnpm debug to keep repeated failures concise.
-                const sampleOps = dangerous.slice(0, 3).map(d => `${d.op} ${d.path}`).join(', ')
-                console.error(
-                    `[Save] Patcher emitted ${dangerous.length} chat-internal field op(s) — `
-                    + `refreshing projection baseline. sample: ${sampleOps}`
-                    + ' (verbose dump: restart with pnpm debug and reload the page)'
-                )
-                showChatGuardToastThrottled('client')
+        await projectionDeltaSave.flush()
+        const patchData = await patcher.set(db, structuredClone(toSave))
+        // Refuse to send patches the server would reject: chat bodies go
+        // through the chat endpoint. chatToStub strips chats to metadata
+        // before diffing, so the only way these ops appear is a baseline
+        // desync; refresh the projection and retry. The console.error is
+        // the primary breadcrumb for tracking down the unknown root cause.
+        const dangerous = findChatInternalFieldOps(patchData.patch)
+        if (dangerous.length > 0) {
+            // Always log a one-line summary so production environments
+            // see enough to file a bug report. The rich dump below is
+            // enabled by pnpm debug to keep repeated failures concise.
+            const sampleOps = dangerous.slice(0, 3).map(d => `${d.op} ${d.path}`).join(', ')
+            console.error(
+                `[Save] Patcher emitted ${dangerous.length} chat-internal field op(s) — `
+                + `refreshing projection baseline. sample: ${sampleOps}`
+                + ' (verbose dump: restart with pnpm debug and reload the page)'
+            )
+            showChatGuardToastThrottled('client')
 
-                if (isDebugEnabled()) {
+            if (isDebugEnabled()) {
                 const affectedChats: Record<string, any> = {}
                 const seen = new Set<string>()
                 const baselineCharsLen = (patcher as any).lastSyncedDb?.characters?.length ?? -1
@@ -1081,88 +988,53 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 console.debug('[Save:guard-debug] all dangerous ops:', dangerous)
                 console.debug('[Save:guard-debug] affected chats (baseline / current / stubReplay):', affectedChats)
                 console.debug('[Save:guard-debug] chats[] distribution per affected character:', charsDistribution)
-                }
-                await rebaseTrackedLocalChangesOnLatestServerDb(null, db, toSave)
-                return 'retry'
-            } else if (
-                patchData.patch.length === 0
-                && patcher.hash() === acceptedPatchHash
-            ) {
-                // The patcher starts every save at the accepted projection
-                // (pending deltas are flushed and failures reset it), so an empty
-                // patch with an unchanged hash has nothing to send. Skipping it
-                // avoids cloning and diffing the whole projection, which a
-                // selection-only effect run (e.g. opening a chat) would trigger.
-                saved = true
-                projectionUnchanged = true
-            } else {
-                let patchResult
-                try {
-                    const baseline = patcher.getBaselineSnapshot()
-                    patchResult = await projectionDeltaSave.save({ changes: createDelta(acceptedPatchBaseline, baseline) }, {
-                        base: acceptedPatchBaseline,
-                        local: baseline,
-                        tracked: structuredClone(toSave),
-                    })
-                } catch (error) {
-                    // RisuSavePatcher advances its in-memory baseline while it
-                    // builds a patch. Until the response is acknowledged, retain
-                    // the last accepted projection; DeltaSave replays an uncertain
-                    // request before creating the next delta.
-                    await resetPatcherToAcceptedBaseline()
-                    throw error
-                }
-                saved = patchResult.success
-                if (patchResult.etag) {
-                    newEtag = patchResult.etag
-                    forageStorage.setDbEtag(patchResult.etag)
-                }
-                // Server's chat-internal-field guard rejected the patch — the
-                // client-side guard above missed this case. Surface to user;
-                // the failed save below resets the baseline.
-                if (patchResult.chatGuardRejected) {
-                    console.error('[Save] Server rejected patch — chat-internal field ops detected server-side')
-                    showChatGuardToastThrottled('server')
-                }
-                if (patchResult.conflict) {
-                    console.warn('[Save] Patch conflict; rebasing pending changes', {
-                        code: patchResult.conflictCode,
-                        revision: patchResult.revision,
-                    })
-                    await rebaseTrackedLocalChangesOnLatestServerDb(
-                        patchResult.etag ?? null,
-                        db,
-                        toSave,
-                        patchData.patch,
-                    )
-                    return 'retry'
-                }
+            }
+            await rebaseTrackedLocalChangesOnLatestServerDb(null, db, toSave)
+            return 'retry'
+        } else if (
+            patchData.patch.length === 0
+            && patcher.hash() === acceptedPatchHash
+        ) {
+            // The patcher starts every save at the accepted projection
+            // (pending deltas are flushed and failures reset it), so an empty
+            // patch with an unchanged hash has nothing to send. Skipping it
+            // avoids cloning and diffing the whole projection, which a
+            // selection-only effect run (e.g. opening a chat) would trigger.
+            saved = true
+            projectionUnchanged = true
+        } else {
+            let patchResult
+            try {
+                const baseline = patcher.getBaselineSnapshot()
+                patchResult = await projectionDeltaSave.save({ changes: createDelta(acceptedPatchBaseline, baseline) }, {
+                    base: acceptedPatchBaseline,
+                    local: baseline,
+                    tracked: structuredClone(toSave),
+                })
+            } catch (error) {
+                // RisuSavePatcher advances its in-memory baseline while it
+                // builds a patch. Until the response is acknowledged, retain
+                // the last accepted projection; DeltaSave replays an uncertain
+                // request before creating the next delta.
+                await resetPatcherToAcceptedBaseline()
+                throw error
+            }
+            // The sender resolves conflicts itself and throws on any other failure.
+            saved = true
+            if (patchResult.etag) {
+                newEtag = patchResult.etag
+                forageStorage.setDbEtag(patchResult.etag)
             }
         }
         if (!saved) {
-            if (isNodeServer) {
-                await resetPatcherToAcceptedBaseline()
-                throw new Error('Database projection patch failed')
-            }
-            try {
-                const currentEtag = forageStorage.getDbEtag()
-                await forageStorage.setItem('database/database.bin', dbData!, currentEtag ?? undefined)
-            } catch (conflictErr) {
-                if (conflictErr instanceof ConflictError) {
-                    console.warn('[Save] Full-write conflict detected, rebasing tracked local changes on latest server DB...')
-                    await rebaseTrackedLocalChangesOnLatestServerDb(conflictErr.currentEtag ?? null, db, toSave)
-                    return 'retry'
-                }
-                throw conflictErr
-            }
+            await resetPatcherToAcceptedBaseline()
+            throw new Error('Database projection patch failed')
         }
 
-        if (isNodeServer) {
-            // The projection is now acknowledged even if a deferred chat body
-            // later fails in transport. Imported chats already own stable ids,
-            // so the patcher's normalized local projection is the server shape.
-            if (!projectionUnchanged) acceptPatcherBaseline()
-        }
+        // The projection is now acknowledged even if a deferred chat body
+        // later fails in transport. Imported chats already own stable ids,
+        // so the patcher's normalized local projection is the server shape.
+        if (!projectionUnchanged) acceptPatcherBaseline()
 
         for (const [chaId, chatId] of deferredNewCharacterChats) {
             await persistChat(chaId, chatId, { establishServerBaseline: true })
@@ -1187,7 +1059,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
     async function triggerSave(options?: {
         forceFullWrite?: boolean
-        skipBroadcast?: boolean
         requireSuccess?: boolean
     }): Promise<void> {
         if (syncApplying) {
@@ -1298,36 +1169,9 @@ export async function saveDb(onReady?: () => Promise<void>) {
             continue
         }
         changed = false
-        if (requiresFullEncoderReload.state) {
-            if (!isNodeServer) {
-                encoder = new RisuSaveEncoder()
-                await encoder.init(getDatabase())
-            }
-            requiresFullEncoderReload.state = false
-        }
         await triggerSave()
         await sleep(100)
     }
-}
-
-export async function getDbBackups(currentDbSize?: number) {
-    const keys = await forageStorage.keys()
-
-    const backups = keys
-        .filter(key => key.startsWith('database/dbbackup-'))
-        .map(key => parseInt(key.slice(18, -4)))
-        .sort((a, b) => b - a);
-
-    const BACKUP_BUDGET = 500 * 1024 * 1024
-    const maxBackups = currentDbSize
-        ? Math.min(20, Math.max(3, Math.floor(BACKUP_BUDGET / currentDbSize)))
-        : 20
-
-    while (backups.length > maxBackups) {
-        const last = backups.pop()
-        await forageStorage.removeItem(`database/dbbackup-${last}.bin`)
-    }
-    return backups
 }
 
 export async function getFetchData(id: string): Promise<FetchLog | null> {
@@ -1342,15 +1186,10 @@ export async function getFetchData(id: string): Promise<FetchLog | null> {
             () => forageStorage.createAuth(),
         );
     } catch {
-        // Non-Node/browser-only environments have no persistent request-log API.
+        // A failed server lookup just means there is no log to show.
         return null;
     }
 }
-
-export function getBasename(data: string) {
-    return data.replace(/\\/g, '/').split('/').pop()!;
-}
-
 
 export function checkCharOrder() {
     const db = getDatabase()
@@ -1477,16 +1316,6 @@ export class LocalWriter {
         return true
     }
 
-    async writeBackup(name: string, data: Uint8Array): Promise<void> {
-        const encodedName = new TextEncoder().encode(getBasename(name))
-        const nameLength = new Uint32Array([encodedName.byteLength])
-        await this.writer.write(new Uint8Array(nameLength.buffer))
-        await this.writer.write(encodedName)
-        const dataLength = new Uint32Array([data.byteLength])
-        await this.writer.write(new Uint8Array(dataLength.buffer))
-        await this.writer.write(data)
-    }
-
     async write(data: Uint8Array): Promise<void> {
         await this.writer.write(data)
     }
@@ -1544,7 +1373,7 @@ export class AppendableBuffer {
     }
 
     slice(start: number, end: number) {
-        return this.buffer.slice(start - this.deapended, end - this.deapended)
+        return this.#buffer.subarray(0, this.#byteLength).slice(start - this.deapended, end - this.deapended)
     }
 
     length() {
@@ -1573,112 +1402,8 @@ export class BlankWriter {
     }
 }
 
-export async function loadInternalBackup() {
-
-    const keys = await forageStorage.keys()
-    const internalBackups = keys
-        .filter((key) => key.startsWith('database/dbbackup-'))
-        .sort((a, b) => {
-            const aTs = parseInt(a.replace('database/dbbackup-', '').replace('.bin', ''))
-            const bTs = parseInt(b.replace('database/dbbackup-', '').replace('.bin', ''))
-            return bTs - aTs
-        })
-
-    const selectOptions = [
-        'Cancel',
-        ...(internalBackups.map((a) => {
-            return (new Date(parseInt(a.replace('database/dbbackup-', '').replace('dbbackup-', '')) * 100)).toLocaleString()
-        }))
-    ]
-
-    const selectedOption = parseInt(await alertSelect(selectOptions))
-    if (selectedOption <= 0) {
-        return
-    }
-    const alertResult = selectedOption - 1
-
-    const selectedBackup = internalBackups[alertResult]
-
-    const data = await forageStorage.getItem(selectedBackup)
-
-    const backupDecoded = await decodeRisuSave(Buffer.from(data) as unknown as Uint8Array)
-    setDatabase(backupDecoded)
-
-    notifySuccess('Loaded backup')
-
-
-
-}
-
 export function getVersionString(): string {
     return pocketKeiVer
-}
-
-export function toGetter<T extends object>(
-    getterFn: () => T,
-    args?: {
-        restrictChildren:string[]
-    }
-): T {
-
-    const dummyTarget = () => { };
-
-    return new Proxy(dummyTarget, {
-        get(target, prop, receiver) {
-
-            const realInstance = getterFn();
-            
-            if (args?.restrictChildren && args.restrictChildren.includes(prop as string)) {
-                throw new Error(`Access to property '${String(prop)}' is restricted`);
-            }
-
-            if (realInstance === null || realInstance === undefined) {
-                return (realInstance as any)[prop];
-            }
-
-            const value = Reflect.get(realInstance as object, prop);
-
-            if (typeof value === 'function') {
-                return value.bind(realInstance);
-            }
-
-            return value;
-        },
-
-        set(target, prop, value, receiver) {
-
-            if(args?.restrictChildren && args.restrictChildren.includes(prop as string)) {
-                throw new Error(`Access to property '${String(prop)}' is restricted`);
-            }
-            const realInstance = getterFn();
-            return Reflect.set(realInstance as object, prop, value, receiver);
-        },
-
-        has(target, prop) {
-            const realInstance = getterFn();
-            return Reflect.has(realInstance as object, prop);
-        },
-
-        ownKeys(target) {
-            const realInstance = getterFn();
-            return Reflect.ownKeys(realInstance as object);
-        },
-
-        construct(target, argArray, newTarget) {
-            const realInstance = getterFn() as any;
-            return new realInstance(...argArray);
-        },
-
-        deleteProperty(target, prop) {
-            const realInstance = getterFn();
-            return Reflect.deleteProperty(realInstance as object, prop);
-        },
-
-        getPrototypeOf() {
-            const realInstance = getterFn();
-            return Reflect.getPrototypeOf(realInstance as object);
-        }
-    }) as unknown as T;
 }
 
 export function aiLawApplies(): boolean {

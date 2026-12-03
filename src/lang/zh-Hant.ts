@@ -678,7 +678,6 @@ export const languageChineseTraditional = {
     "hidePersonaName": "隱藏人設名稱",
     "triggerSwitchWarn": "更改觸發類型將會清除現有的觸發式。確定要繼續嗎？",
     "hideChatIcon": "隱藏頭像",
-    "loadInternalBackup": "讀取內部備份",
     "createCopy": "新建副本",
     "personaBindingLabel": "人設綁定",
     "personaBindedSuccess": "人設綁定已完成",

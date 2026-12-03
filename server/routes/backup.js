@@ -60,7 +60,6 @@ function installBackupRoutes(app, {
     checkAuth,
     listInlayFiles,
     getInlaySidecarPath,
-    listColdStorageBackupEntries,
     requireSyncClientId,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
@@ -273,7 +272,6 @@ function installBackupRoutes(app, {
         return {
             coldStorageFailed: coldRestoreResult.characters.failed,
             pluginStorageColdFailed: coldRestoreResult.pluginStorage.failed,
-            discardedStorageKeys: coldRestoreResult.pluginStorage.discardedStorageKeys,
             skippedSaveBlocks,
             install() {
                 bookmarkStore.replaceDatabaseCompatibility(database);
@@ -523,7 +521,6 @@ function installBackupRoutes(app, {
                     sortKey: entry.key,
                     size: entry.size,
                 })),
-            ...(settingsOnly || partialOnly ? [] : listColdStorageBackupEntries()),
             ...pluginStorageEntries,
             ...inlayMetaEntries,
             ...inlayEntries,

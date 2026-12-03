@@ -513,7 +513,8 @@ function createBackupRestoreService({
                 kvDel('database/database.bin');
                 clearEntities();
                 for (const row of iterateStagedKv.iterate()) {
-                    if (preparedDatabase.discardedStorageKeys?.has(row.key)) {
+                    // Cold storage is import input; restored bodies live in canonical rows.
+                    if (row.key.startsWith('coldstorage/')) {
                         assetsRestored -= 1;
                         continue;
                     }

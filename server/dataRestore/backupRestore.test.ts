@@ -58,7 +58,6 @@ async function fullRestoreHarness(
         install(): unknown
         coldStorageFailed?: number
         pluginStorageColdFailed?: number
-        discardedStorageKeys?: Set<string>
     }>,
     overrides: Record<string, any> = {},
 ) {
@@ -83,7 +82,6 @@ async function fullRestoreHarness(
     set.run('database/database.bin', Buffer.from('old compatibility blob'), 1)
     const logger = { info: () => {}, warn: () => {}, error: () => {} }
     const coldStorage = createLegacyRestoreService({
-        sqliteDb: db,
         kvGet: (key: string) => { const value = get.get(key)?.value; return value ? Buffer.from(value) : null },
         kvSet: (key: string, value: Buffer) => set.run(key, value, Date.now()),
         kvDel: (key: string) => del.run(key),
@@ -368,7 +366,7 @@ describe('createBackupRestoreService', () => {
         } finally { harness.db.close() }
     })
 
-    it('restores staged plugin, character, and chat data and discards plugin cold originals and failures', async () => {
+    it('restores staged plugin, character, and chat data without retaining cold storage', async () => {
         const pluginColdId = 'plugin-cold-id'
         const missingColdId = 'plugin-missing-id'
         const corruptColdId = 'plugin-corrupt-id'
@@ -399,7 +397,6 @@ describe('createBackupRestoreService', () => {
             return {
                 coldStorageFailed: coldRestoreResult.characters.failed,
                 pluginStorageColdFailed: coldRestoreResult.pluginStorage.failed,
-                discardedStorageKeys: coldRestoreResult.pluginStorage.discardedStorageKeys,
                 install() {},
             }
         })
@@ -420,6 +417,7 @@ describe('createBackupRestoreService', () => {
                 message: [{ data: 'restored chat body' }],
                 localLore: ['restored lore'],
             }))),
+            backupEntry('coldstorage/unreferenced.json', Buffer.from(JSON.stringify({ unused: true }))),
             backupEntry('database.risudat', Buffer.from('database')),
         ])
 
@@ -428,6 +426,7 @@ describe('createBackupRestoreService', () => {
 
         expect(result.coldStorageFailed).toBe(0)
         expect(result.pluginStorageColdFailed).toBe(2)
+        expect(result.assetsRestored).toBe(0)
         expect(database.pluginCustomStorage).toEqual({
             'memory/state': 'new inline value',
             'memory/restored': { entries: [3] },
@@ -442,7 +441,7 @@ describe('createBackupRestoreService', () => {
             }],
         })
         expect(harness.db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%' ORDER BY key").all())
-            .toEqual([{ key: `coldstorage/${characterColdId}` }, { key: `coldstorage/${chatColdId}` }])
+            .toEqual([])
     })
 
     it('imports RisuAI plugin blocks into canonical storage without reading old server cold data', async () => {
@@ -468,7 +467,6 @@ describe('createBackupRestoreService', () => {
             return {
                 pluginStorageColdFailed: result.pluginStorage.failed,
                 coldStorageFailed: result.characters.failed,
-                discardedStorageKeys: result.pluginStorage.discardedStorageKeys,
                 install: () => store.replaceFromProjection(decoded),
             }
         })
@@ -516,11 +514,10 @@ describe('createBackupRestoreService', () => {
         const coldId = 'plugin-cold-id'
         let harness!: Awaited<ReturnType<typeof fullRestoreHarness>>
         harness = await fullRestoreHarness(async (_raw, context) => {
-            const result = harness.coldStorage.restoreColdStorageInDb({
+            harness.coldStorage.restoreColdStorageInDb({
                 pluginCustomStorage: { _coldplugin: { 'memory/state': coldId } },
             }, context)
             return {
-                discardedStorageKeys: result.pluginStorage.discardedStorageKeys,
                 install() {
                     harness.db.prepare('UPDATE canonical_projection SET value = ? WHERE id = 1')
                         .run('partially installed')
@@ -626,7 +623,6 @@ describe('createLegacyRestoreService', () => {
         )
         const get = db.prepare('SELECT value FROM kv WHERE key = ?')
         const service = createLegacyRestoreService({
-            sqliteDb: db,
             kvGet: (key: string) => { const value = get.get(key)?.value; return value ? Buffer.from(value) : null },
             kvSet: (key: string, value: Buffer) => set.run(key, value, Date.now()),
             kvDel: (key: string) => db.prepare('DELETE FROM kv WHERE key = ?').run(key),

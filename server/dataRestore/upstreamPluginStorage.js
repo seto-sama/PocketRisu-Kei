@@ -4,17 +4,12 @@ const isObject = value => !!value && typeof value === 'object' && !Array.isArray
 
 function resolveUpstreamPluginStorage(storage, readCold) {
     const values = new Map();
-    const coldIds = new Set();
     const failures = [];
     const entries = new Map();
     const fail = (key, error) => failures.push({ key, reason: String(error?.message || error) });
-    const remember = id => {
-        if (typeof id === 'string' && id) coldIds.add(id);
-    };
 
     if (hasOwn(storage, '_coldpluginIndex')) {
         const pointer = storage._coldpluginIndex;
-        remember(pointer);
         try {
             if (typeof pointer !== 'string' || !pointer) throw new Error('Invalid plugin storage index pointer');
             const index = readCold(pointer);
@@ -23,9 +18,7 @@ function resolveUpstreamPluginStorage(storage, readCold) {
             }
             if (index.version !== 1) throw new Error(`Unsupported plugin storage index version ${index.version}`);
             if (!Array.isArray(index.entries) || !Array.isArray(index.trash)) throw new Error('Malformed plugin storage index');
-            for (const item of index.trash) remember(item?.id);
             for (const entry of index.entries) {
-                remember(entry?.l);
                 if (typeof entry?.k !== 'string'
                     || (typeof entry.l !== 'string' && typeof entry.s !== 'string')) {
                     fail(typeof entry?.k === 'string' ? entry.k : '_coldpluginIndex', 'Malformed plugin storage entry');
@@ -44,7 +37,6 @@ function resolveUpstreamPluginStorage(storage, readCold) {
             fail('_coldplugin', 'Invalid legacy plugin storage map');
         } else {
             for (const [key, id] of Object.entries(storage._coldplugin)) {
-                remember(id);
                 if (!entries.has(key)) entries.set(key, { coldId: id });
             }
         }
@@ -67,7 +59,7 @@ function resolveUpstreamPluginStorage(storage, readCold) {
         }
     }
 
-    return { values, coldIds, failures };
+    return { values, failures };
 }
 
 export { RESERVED_KEYS, resolveUpstreamPluginStorage };

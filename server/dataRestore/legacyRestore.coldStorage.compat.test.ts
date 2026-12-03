@@ -1,5 +1,7 @@
 import { describe, test, expect, afterAll } from 'vitest'
 import { encode as encodeMessagePack } from 'msgpackr'
+import { join } from 'node:path'
+import { openDatabase } from '../sqlite.js'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
@@ -49,12 +51,11 @@ test('imports a plugin index and exports ordinary values for Original and Pocket
 
 describe('character cold storage migration', () => {
 
-  test('restores cold storage character from upstream backup', async () => {
+  test('restores characters into ordinary data and ignores leftover cold storage in stats and export', async () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
 
-    // Build a backup with one normal char + one cold storage char
     const fullCharData = {
       character: {
         name: 'ColdChar',
@@ -91,14 +92,25 @@ describe('character cold storage migration', () => {
     expect(result.ok).toBe(true)
     expect(result.coldStorageFailed ?? 0).toBe(0)
 
-    // Export and verify the cold storage character was restored
+    {
+      using db = openDatabase(join(srv.cwd, 'save', 'risuai.db'))
+      expect(db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%'").all()).toEqual([])
+      db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)')
+        .run('coldstorage/old-orphan', Buffer.from('unreadable legacy data'))
+    }
+    for (const scope of ['', '?scope=backup']) {
+      const stats = await client.fetch(`/api/db/stats${scope}`)
+      expect(stats.status).toBe(200)
+      expect((await stats.json()).estimatedBackupSize).toBeGreaterThan(0)
+    }
+
     const exportBin = await client.exportBackup()
+    expect(decodeBackup(exportBin).some(entry => entry.name.startsWith('coldstorage'))).toBe(false)
     const { normalized } = normalizeBackup(exportBin)
 
     const coldChar = normalized.characters.find(c => c.chaId === 'cold-char-cs-key-1')
     expect(coldChar).toBeDefined()
     expect(coldChar!.name).toBe('ColdChar')
-    // Should have the restored chat, not the stub placeholder
     expect(coldChar!.messageCounts[0]).toBeGreaterThan(0)
     expect(coldChar!.firstMessages[0]).toBe('Hello from cold storage!')
   })
@@ -119,7 +131,6 @@ describe('character cold storage migration', () => {
     expect(result.ok).toBe(true)
     expect(result.coldStorageFailed).toBe(1)
 
-    // Export and verify the character was promoted to blank (not deleted)
     const exportBin = await client.exportBackup()
     const { raw } = normalizeBackup(exportBin)
     const chars = raw.characters as any[]
@@ -127,14 +138,10 @@ describe('character cold storage migration', () => {
     const brokenChar = chars.find((c: any) => c.chaId === 'cold-char-missing-key')
     expect(brokenChar).toBeDefined()
     expect(brokenChar.name).toBe('BrokenChar')
-    // coldstorage field should be gone
     expect(brokenChar.coldstorage).toBeUndefined()
-    // desc should contain recovery key
     expect(brokenChar.desc).toContain('missing-key')
     expect(brokenChar.desc).toContain('Cold storage restore failed')
-    // firstMsgIndex should be -1 (safe default)
     expect(brokenChar.firstMsgIndex).toBe(-1)
-    // Should have valid structure (not crash-prone stub)
     expect(Array.isArray(brokenChar.globalLore)).toBe(true)
     expect(Array.isArray(brokenChar.bias)).toBe(true)
   })

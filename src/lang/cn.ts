@@ -625,7 +625,6 @@ export const languageChinese = {
     "hidePersonaName": "隐藏用户名称",
     "triggerSwitchWarn": "更改触发类型后，现有触发将被清除。你确定要继续吗？",
     "hideChatIcon": "隐藏头像",
-    "loadInternalBackup": "读取内部备份",
     "createCopy": "新建副本",
     "personaBindedSuccess": "用户绑定已完成",
     "personaUnbindedSuccess": "用户绑定已解除",

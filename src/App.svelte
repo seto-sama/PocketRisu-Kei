@@ -48,7 +48,7 @@
     import { mdViewport } from './ts/gui/breakpoints'
     import { requestDialogCloseAction } from './ts/gui/escapeKey'
     import { initializePwaInstall } from './ts/pwaInstall.svelte'
-    import { installFilePickerContextMenu, serverDriveAvailable, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
+    import { installFilePickerContextMenu, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
 
     let gridOpen = $state(false)
     let driveOpen = $state(false)
@@ -78,7 +78,6 @@
     }
 
     function openServerDrive() {
-        if (!serverDriveAvailable) return
         driveOpen = true
         if (DynamicGUI.current) uiState.sideBarOpen = false
     }

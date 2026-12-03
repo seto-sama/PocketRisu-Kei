@@ -21,20 +21,6 @@ export function characterToPersistentShape<T extends Record<string, any>>(charac
     return persistent
 }
 
-export function characterToClientWriteShape<T extends Record<string, any>>(character: T) {
-    const writable = characterToPersistentShape(character) as Record<string, any>
-    for (const key of serverOwnedCharacterFields) delete writable[key]
-    return writable
-}
-
-export function rootValueToClientWriteShape(key: string, value: any) {
-    const serverOwned = getServerOwnedRootFields(key)
-    if (!serverOwned || !value || typeof value !== 'object') return value
-    const writable = { ...value }
-    for (const field of serverOwned) delete writable[field]
-    return writable
-}
-
 /** Read only browser-owned root values inside a reactive dependency tracker. */
 export function visitClientWritableRootValues(
     key: string,

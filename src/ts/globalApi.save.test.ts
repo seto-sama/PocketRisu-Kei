@@ -53,7 +53,6 @@ vi.mock('./storage/autoStorage', () => ({
 }))
 
 vi.mock('./storage/risuSave', () => ({
-    RisuSaveEncoder: class {},
     RisuSavePatcher: class {
         private baseline: unknown
         private version = 0
@@ -66,12 +65,8 @@ vi.mock('./storage/risuSave', () => ({
             return { patch: [] }
         }
     },
-    calculateHash: () => 0,
-    decodeRisuSave: async () => ({}),
-    encodeRisuSaveLegacy: () => new Uint8Array(),
 }))
 
-vi.mock('./platform', () => ({ isNodeServer: true }))
 vi.mock('./storage/chatSelection.svelte', () => ({ getChatPage: () => 0, setChatPage() {} }))
 vi.mock('./storage/chatStorage', () => ({
     saveChatToServer: mocks.saveChatToServer,

@@ -86,11 +86,9 @@ function createCanonicalStorage({
     const {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        listColdStorageBackupEntries,
         restoreColdStorageInDb,
         restoreColdStorageChat,
     } = createLegacyRestoreService({
-        sqliteDb,
         kvGet,
         kvSet,
         kvDel,
@@ -277,7 +275,6 @@ function createCanonicalStorage({
     return {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        listColdStorageBackupEntries,
         normalizeLegacyDatabaseProjection,
         readTrashRetentionDays,
         syncTrashRetention,

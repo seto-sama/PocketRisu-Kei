@@ -52,7 +52,7 @@ function installAssetRoutes(app, {
     const hexRegex = /^[0-9a-fA-F]+$/;
 
     function isHex(str) {
-        return hexRegex.test(str.toUpperCase().trim()) || str === '__password';
+        return hexRegex.test(str.toUpperCase().trim());
     }
 
     function parseSingleByteRange(rangeHeader, size) {

@@ -1,6 +1,5 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { isTrashExpired } from './trashRetention';
-import { checkNullish } from "./util"
 import { createEntityId } from 'src/ts/id';
 import { get } from "svelte/store";
 import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./storage/database.svelte";
@@ -12,7 +11,6 @@ import { loadPlugins } from "./plugins/plugins.svelte";
 import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
 import { characterURLImport } from "./characterCards";
 import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
-import { decodeRisuSave, encodeRisuSaveLegacy } from "./storage/risuSave";
 import { updateAnimationDurationMultiplier } from "./gui/animation";
 import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { applyEarlyLanguage, changeLanguage, language } from "src/lang";
@@ -28,15 +26,13 @@ import {
     saveDb,
     setPatchSyncBaseline,
     requestImmediateSave,
-    getDbBackups,
     checkCharOrder
 } from "./globalApi.svelte";
 import { convertStubsToPlaceholders } from "./storage/chatStorage";
 import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { startSyncReceiver } from "./syncReceiver.svelte";
-import { ConflictError } from "./storage/nodeStorage";
 import { purgeOrphanAssets } from './storage/orphanAssets';
-import { isNodeServer, isPrivacyGuardActive } from './platform';
+import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
 import { startIdleLock } from './privacyGuardIdleLock';
 import { doingChat } from './process/index.svelte';
@@ -66,49 +62,16 @@ export async function loadData() {
                 await forageStorage.Init()
 
                 LoadingStatusState.text = "Loading Local Save File..."
-                if (isNodeServer) {
-                    await configurePluginStartupMemoryGuard()
-                    const projection = await forageStorage.getDatabaseProjection<Database>()
-                    if (projection.database === null) {
-                        createdFreshDatabase = true
-                        // The revision-gated first-run write prevents concurrent new clients
-                        // from overwriting whichever initialization wins.
-                        setDatabase({} as Database)
-                    } else {
-                        setPatchSyncBaseline(structuredClone(projection.database))
-                        setDatabase(projection.database)
-                    }
+                await configurePluginStartupMemoryGuard()
+                const projection = await forageStorage.getDatabaseProjection<Database>()
+                if (projection.database === null) {
+                    createdFreshDatabase = true
+                    // The revision-gated first-run write prevents concurrent new clients
+                    // from overwriting whichever initialization wins.
+                    setDatabase({} as Database)
                 } else {
-                    const gotStorage = await forageStorage.getItem('database/database.bin') as unknown as Uint8Array
-                    LoadingStatusState.text = "Decoding Local Save File..."
-                    if (checkNullish(gotStorage)) {
-                        createdFreshDatabase = true
-                        setDatabase({} as Database)
-                    } else {
-                        try {
-                            const decoded = await decodeRisuSave(gotStorage)
-                            setPatchSyncBaseline(structuredClone(decoded))
-                            setDatabase(decoded)
-                        } catch (error) {
-                            console.error(error)
-                            const backups = await getDbBackups()
-                            let backupLoaded = false
-                            for (const backup of backups) {
-                                try {
-                                    LoadingStatusState.text = `Reading Backup File ${backup}...`
-                                    const backupData = await forageStorage.getItem(`database/dbbackup-${backup}.bin`) as unknown as Uint8Array
-                                    const backupDecoded = await decodeRisuSave(backupData)
-                                    setPatchSyncBaseline(structuredClone(backupDecoded))
-                                    setDatabase(backupDecoded)
-                                    backupLoaded = true
-                                    break
-                                } catch (error) { }
-                            }
-                            if (!backupLoaded) {
-                                throw "Forage: Your save file is corrupted"
-                            }
-                        }
-                    }
+                    setPatchSyncBaseline(structuredClone(projection.database))
+                    setDatabase(projection.database)
                 }
             }
             if (createdFreshDatabase) {
@@ -132,38 +95,15 @@ export async function loadData() {
                     changeLanguage(mappedLanguage)
                 }
 
-                if (isNodeServer) {
-                    const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
-                    // Another client may win revision 0; reload the persisted projection.
-                    if (initialized.conflict) createdFreshDatabase = false
-                    const persisted = await forageStorage.getDatabaseProjection<Database>()
-                    if (persisted.database === null) {
-                        throw new Error('Initial database projection was not persisted')
-                    }
-                    setPatchSyncBaseline(structuredClone(persisted.database))
-                    setDatabase(persisted.database)
-                } else {
-                    const initializedStorage = encodeRisuSaveLegacy(getDatabase())
-                    const initialEtag = forageStorage.getDbEtag()
-                    try {
-                        await forageStorage.setItem(
-                            'database/database.bin',
-                            initializedStorage,
-                            initialEtag ?? undefined,
-                        )
-                    } catch (error) {
-                        if (!(error instanceof ConflictError)) throw error
-                        createdFreshDatabase = false
-                    }
-
-                    const persistedStorage = await forageStorage.getItem('database/database.bin') as unknown as Uint8Array
-                    if (checkNullish(persistedStorage)) {
-                        throw new Error('Initial database write did not persist database.bin')
-                    }
-                    const persistedDatabase = await decodeRisuSave(persistedStorage)
-                    setPatchSyncBaseline(structuredClone(persistedDatabase))
-                    setDatabase(persistedDatabase)
+                const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
+                // Another client may win revision 0; reload the persisted projection.
+                if (initialized.conflict) createdFreshDatabase = false
+                const persisted = await forageStorage.getDatabaseProjection<Database>()
+                if (persisted.database === null) {
+                    throw new Error('Initial database projection was not persisted')
                 }
+                setPatchSyncBaseline(structuredClone(persisted.database))
+                setDatabase(persisted.database)
             }
             startModuleSync()
             LoadingStatusState.text = "Loading Plugins..."

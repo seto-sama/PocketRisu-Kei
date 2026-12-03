@@ -47,7 +47,6 @@ vi.mock('./globalApi.svelte', () => {
         },
         checkCharOrder: vi.fn(),
         forageStorage: {},
-        loadAsset: vi.fn(),
         downloadFile: mocks.downloadFile,
         readImage: mocks.readImage,
         requestImmediateSave: vi.fn(),

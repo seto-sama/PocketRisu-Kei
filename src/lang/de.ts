@@ -625,7 +625,6 @@ export const languageGerman = {
     "hidePersonaName": "Personanamen ausblenden",
     "triggerSwitchWarn": "Wenn Sie den Triggertyp ändern, gehen die aktuellen Trigger verloren. Möchten Sie fortfahren?",
     "hideChatIcon": "Icon-UI ausblenden",
-    "loadInternalBackup": "Internes Backup laden",
     "createCopy": "Kopie erstellen",
     "personaBindedSuccess": "Persona erfolgreich gebunden",
     "personaUnbindedSuccess": "Persona erfolgreich gelöst",

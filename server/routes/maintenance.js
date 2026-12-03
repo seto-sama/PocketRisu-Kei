@@ -13,7 +13,6 @@ function installMaintenanceRoutes(app, {
     backupState,
     DEFAULT_BACKUPS_DIR,
     sumInlayFsBytes,
-    listColdStorageBackupEntries,
     appDataStore,
     DB_BACKUP_PREFIX,
     BACKUP_FILENAME_REGEX,
@@ -27,7 +26,6 @@ function installMaintenanceRoutes(app, {
             : 0;
         for (const it of kvListWithSizes('assets/')) total += it.size;
         for (const it of kvListWithSizes('inlay_meta/')) total += it.size;
-        for (const e of listColdStorageBackupEntries()) total += e.size;
         return total + inlayFsBytes;
     }
 
@@ -39,7 +37,6 @@ function installMaintenanceRoutes(app, {
         'inlay_thumb/',
         'inlay_meta/',
         'inlay_info/',
-        'coldstorage/',
         'cache/hypa-vector/',
         'cache/llm-translate/',
     ];

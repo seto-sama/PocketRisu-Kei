@@ -1,6 +1,5 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
-import { isNodeServer } from '../../platform'
 import { asBuffer } from '../../util'
 import { formatPresetMessages } from './formatMessages'
 import { language } from "../../../lang";
@@ -923,7 +922,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     }
 
     let contexts: ProviderContextRecord[] = []
-    if (isNodeServer && supportsThoughtSignatures(kind)) {
+    if (supportsThoughtSignatures(kind)) {
         try {
             const responseIds = arg.formated.flatMap(message => {
                 const responseId = getPromptResponseId(message)

@@ -1,4 +1,3 @@
-import { isNodeServer } from './platform'
 import { getDatabase } from './storage/database.svelte'
 
 export interface ServerDriveFileRequest {
@@ -7,7 +6,6 @@ export interface ServerDriveFileRequest {
     finish: (files: File[]) => void
 }
 
-export const serverDriveAvailable = isNodeServer
 // Raw: a deep $state proxy would break the request identity check in finish().
 export const serverDriveFileRequest = new class { current = $state.raw<ServerDriveFileRequest | null>(null) }()
 
@@ -17,7 +15,7 @@ let alternateSource = false
 export function shouldPickFromServerDrive() {
     const alternate = alternateSource
     alternateSource = false
-    return serverDriveAvailable && !!getDatabase().useServerDriveForFileImport !== alternate
+    return !!getDatabase().useServerDriveForFileImport !== alternate
 }
 
 export function pickServerDriveFiles(extensions: string[], multiple: boolean) {
@@ -37,7 +35,6 @@ export function pickServerDriveFiles(extensions: string[], multiple: boolean) {
 }
 
 export function installFilePickerContextMenu() {
-    if (!serverDriveAvailable) return () => {}
     // Clear an unused override before the next user action.
     const reset = (event: Event) => { if (event.isTrusted) alternateSource = false }
     const open = (event: MouseEvent) => {

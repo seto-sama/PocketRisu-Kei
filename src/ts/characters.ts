@@ -10,7 +10,7 @@ import { language } from "../lang";
 import { checkNullish, findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImportFile } from "./util";
 import { createEntityId } from 'src/ts/id';
 import { getImageType } from "./media";
-import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, requiresFullEncoderReload, saveAsset } from "./globalApi.svelte";
+import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, saveAsset } from "./globalApi.svelte";
 import { parseMarkdownSafe } from "./parser/htmlSanitize";
 import { translateHTML } from "./translator/translator";
 import { PngChunk } from "./pngChunk";
@@ -691,7 +691,6 @@ export async function removeChar(index:number,name:string, type:'normal'|'perman
         }
         checkCharOrder()
         db.characters = chars
-        requiresFullEncoderReload.state = true
         selectCharacter(-1)
         await requestImmediateSave({ characterIds: [targetCharacter.chaId] })
     }
@@ -736,7 +735,6 @@ export async function emptyCharacterTrash(){
 
         db.characters = db.characters.filter((character) => !character.trashTime)
         checkCharOrder()
-        requiresFullEncoderReload.state = true
         selectCharacter(-1)
         await requestImmediateSave({ characterIds: trashedCharacterIds })
         notifySuccess(language.trashEmptied.replace('{count}', trashedCount.toString()))

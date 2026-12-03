@@ -4,7 +4,6 @@ import { RESERVED_KEYS, resolveUpstreamPluginStorage } from './upstreamPluginSto
 const COLD_STORAGE_HEADER = '\uEF01COLDSTORAGE\uEF01';
 
 function createLegacyRestoreService({
-    sqliteDb,
     kvGet,
     kvSet,
     kvDel,
@@ -32,10 +31,6 @@ function createLegacyRestoreService({
             throw new Error(`Invalid cold storage entry name: ${nameOrKey}`);
         }
         return `coldstorage/${key}`;
-    }
-
-    function toColdStorageBackupName(storageKey) {
-        return `${normalizeColdStorageStorageKey(storageKey)}.json`;
     }
 
     function parseColdStorageJsonBuffer(buffer, sourceLabel, options = {}) {
@@ -107,35 +102,6 @@ function createLegacyRestoreService({
             canonicalKey,
             format: parsed.format,
         };
-    }
-
-    function listColdStorageBackupEntries() {
-        const keys = sqliteDb.prepare(
-            `SELECT key FROM kv WHERE key LIKE 'coldstorage/%'`,
-        ).all();
-        const canonicalKeys = Array.from(new Set(
-            keys.map((row) => normalizeColdStorageStorageKey(row.key)),
-        )).sort((a, b) => a.localeCompare(b));
-        return canonicalKeys.map((storageKey) => {
-            const entry = readColdStorageJsonEntry(storageKey, {
-                migrateLegacy: true,
-                allowPlainJsonFallback: true,
-            });
-            if (!entry) {
-                throw new Error(
-                    `[ColdStorage] missing cold storage entry while exporting: ${storageKey}`,
-                );
-            }
-            const plainJson = Buffer.from(JSON.stringify(entry.coldData), 'utf-8');
-            const backupName = toColdStorageBackupName(storageKey);
-            return {
-                kind: 'buffer',
-                buffer: plainJson,
-                backupName,
-                sortKey: backupName,
-                size: plainJson.length,
-            };
-        });
     }
 
     function restoreColdStorageCharacter(character, readEntry) {
@@ -213,19 +179,13 @@ function createLegacyRestoreService({
     }
 
     function restoreColdPluginStorageInDb(dbObj, readEntry) {
-        const result = { failed: 0, discardedStorageKeys: new Set() };
+        const result = { failed: 0 };
         const storage = dbObj?.pluginCustomStorage;
         if (!storage || typeof storage !== 'object' || Array.isArray(storage)
             || !RESERVED_KEYS.some(key => Object.prototype.hasOwnProperty.call(storage, key))) {
             return result;
         }
         const resolved = resolveUpstreamPluginStorage(storage, id => readEntry(id)?.coldData);
-        for (const id of resolved.coldIds) {
-            try {
-                const key = normalizeColdStorageStorageKey(id);
-                result.discardedStorageKeys.add(key);
-            } catch (_) { /* Invalid ids cannot name an imported cold entry. */ }
-        }
         for (const key of RESERVED_KEYS) delete storage[key];
         for (const [key, value] of resolved.values) {
             Object.defineProperty(storage, key, {
@@ -290,7 +250,6 @@ function createLegacyRestoreService({
     return {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        listColdStorageBackupEntries,
         restoreColdStorageInDb,
         restoreColdStorageChat,
     };

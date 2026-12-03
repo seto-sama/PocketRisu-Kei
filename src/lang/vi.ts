@@ -625,7 +625,6 @@ export const languageVietnamese = {
     "hidePersonaName": "Ẩn tên Persona",
     "triggerSwitchWarn": "Nếu bạn thay đổi loại trigger, các trigger hiện tại sẽ bị mất. Bạn có muốn tiếp tục không?",
     "hideChatIcon": "Ẩn giao diện biểu tượng",
-    "loadInternalBackup": "Tải sao lưu nội bộ",
     "createCopy": "Tạo bản sao",
     "personaBindedSuccess": "Persona đã được liên kết thành công",
     "personaUnbindedSuccess": "Persona đã được hủy liên kết thành công",
