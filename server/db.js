@@ -2,13 +2,12 @@ import { openDatabase, withTransaction } from './sqlite.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createChunkStore } from './chunkStore.js';
+import { migrateMainDatabase } from './mainDatabaseSchema.js';
 
 const saveDir = path.join(process.cwd(), 'save');
 fs.mkdirSync(saveDir, { recursive: true });
 const dbPath = path.join(saveDir, 'risuai.db');
-// Keep SQLite spill files on persistent storage. Container /tmp is commonly a
-// tmpfs and Termux may not provide it, either of which makes a large VACUUM
-// unsafe before the connection is even opened.
+// Container /tmp is often tmpfs and Termux may lack it; a large VACUUM spills there.
 if (!process.env.SQLITE_TMPDIR) {
     process.env.SQLITE_TMPDIR = saveDir;
 }
@@ -17,20 +16,16 @@ const db = openDatabase(dbPath);
 const VACUUM_DISK_SPACE_MULTIPLIER = 2.2;
 
 db.exec(`
-  -- WAL mode: better concurrent read performance, single-writer
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
-  PRAGMA cache_size = -64000;           -- 64 MB (default 2 MB): less disk I/O for large blobs
-  PRAGMA temp_store = MEMORY;           -- keep temp tables in RAM
-  PRAGMA mmap_size = 268435456;         -- 256 MB memory-mapped I/O for faster reads
-  -- Cap WAL file size after a reset checkpoint. Without this, a one-time spike
-  -- (backup import, VACUUM, large asset upload) leaves the -wal file permanently
-  -- at its peak size since RESTART/TRUNCATE rewind the writer but never shrink
-  -- the file unless this limit is set.
+  PRAGMA cache_size = -64000;
+  PRAGMA temp_store = MEMORY;
+  PRAGMA mmap_size = 268435456;
+  -- Without a limit, a one-time spike leaves the -wal file at its peak size forever.
   PRAGMA journal_size_limit = 268435456;
 `);
+migrateMainDatabase(db);
 
-// ─── KV table (replaces /save/ hex files) ────────────────────────────────────
 db.exec(`
   CREATE TABLE IF NOT EXISTS kv (
     key        TEXT    PRIMARY KEY,
@@ -39,12 +34,6 @@ db.exec(`
   )
 `);
 
-// Entity tables (characters, chats, settings, presets, modules) were used in
-// a previous version. The tables are no longer created or used, but existing
-// databases may still contain them. They are left in place (orphaned) to avoid
-// destructive DDL on upgrade. clearEntities() handles cleanup during import.
-
-// ─── Migration: /save/ hex files → kv table ──────────────────────────────────
 const migrationMarker = path.join(saveDir, '.migrated_to_sqlite');
 
 function migrateFromSaveDir() {
@@ -71,8 +60,7 @@ function migrateFromSaveDir() {
             }
             const key = Buffer.from(file, 'hex').toString('utf-8');
             const value = fs.readFileSync(path.join(saveDir, file));
-            // Route the DB blob through chunking so an oversized legacy
-            // database.bin migrates instead of hitting the BLOB bind limit.
+            // Chunk the legacy blob so an oversized database.bin does not hit the BLOB bind limit.
             if (key === DB_BLOB_KEY) chunkStore.putValue(key, value);
             else insert.run(key, value, now);
         });
@@ -83,15 +71,12 @@ function migrateFromSaveDir() {
     console.log('[DB] After verifying the migration, archive or remove the original hex-named files manually if desired.');
 }
 
-// Built before migrateFromSaveDir so the legacy blob can be chunked.
+// Only large values are chunked; built before migrateFromSaveDir so the legacy blob can be.
 const DB_BLOB_KEY = 'database/database.bin';
 const chunkStore = createChunkStore(db);
 
 migrateFromSaveDir();
 
-// ─── KV operations ────────────────────────────────────────────────────────────
-// kv reads/writes for the DB blob route through chunkStore (get/put/size);
-// the queries below serve the remaining direct-row keys.
 const sql = db.createTagStore();
 const queryKvList = prepareKvPrefixQuery('SELECT key FROM kv', 'all');
 const queryKvCount = prepareKvPrefixQuery('SELECT COUNT(*) AS total FROM kv', 'get');
@@ -121,7 +106,6 @@ function prepareKvPrefixQuery(query, method, suffix = '') {
 }
 
 function kvSet(key, value) {
-    // Only the DB blob is chunked; all other keys keep the exact prior path.
     if (key === DB_BLOB_KEY) chunkStore.putValue(key, value);
     else sql.run`INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (${key}, ${value}, ${Date.now()})`;
 }
@@ -157,17 +141,7 @@ function vacuumDatabase() {
     try {
         db.exec('VACUUM');
     } finally {
-        // Preserve the connection policy instead of assuming MEMORY forever.
         db.exec(`PRAGMA temp_store = ${previousTempStore}`);
-    }
-}
-
-function clearEntities() {
-    // Entity tables may still exist from previous versions — clear them during backup import
-    try {
-        db.exec(`DELETE FROM characters; DELETE FROM chats; DELETE FROM settings; DELETE FROM presets; DELETE FROM modules`);
-    } catch {
-        // Tables may not exist — ignore
     }
 }
 
@@ -189,7 +163,6 @@ export {
     kvList,
     queryKvSizes as kvListWithSizes,
     kvGetUpdatedAt,
-    clearEntities,
     checkpointWal,
     estimateVacuumRequiredBytes,
     vacuumDatabase,

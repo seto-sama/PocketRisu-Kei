@@ -1,5 +1,5 @@
 import { withTransaction } from '../sqlite.js';
-import { db as sqliteDb, kvList, snapshotSetFootprint, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, clearEntities, checkpointWal, kvListWithSizes } from '../db.js';
+import { db as sqliteDb, kvList, snapshotSetFootprint, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, createReadStream, createWriteStream as createFsWriteStream, writeFileSync, unlinkSync } from 'node:fs';
@@ -125,8 +125,7 @@ function installBackupRoutes(app, {
     }
 
     function getBackupNotesDir() {
-        // File-backed backup notes travel with the configured backup directory and
-        // are never part of a database restore.
+        // Backup notes live with the backup directory and are never part of a restore.
         return backupState.backupsDir;
     }
 
@@ -330,7 +329,6 @@ function installBackupRoutes(app, {
         kvSet,
         kvDel,
         kvDelPrefix,
-        clearEntities,
         checkpointWal,
         createBackupAndRotate: createPreReplacementSnapshot,
         syncTrashRetention,
@@ -477,9 +475,7 @@ function installBackupRoutes(app, {
     const MAX_PREPARED_EXPORTS = 4;
 
     async function prepareBackupExport(options, onProgress) {
-        // ?target=upstream excludes application-specific inlay namespaces and
-        // plugin storage entries. The database still contains includedInSave
-        // under pluginCustomStorage for RisuAI compatibility.
+        // Upstream exports keep includedInSave only inside pluginCustomStorage.
         const target = options.target === 'upstream' ? 'upstream' : 'pocketrisu';
         const settingsOnly = options.mode === 'settings';
         const partialOnly = options.mode === 'partial';
@@ -678,17 +674,13 @@ function installBackupRoutes(app, {
         }
         importInProgress = true;
 
-        // Disable timeouts for large backup uploads
         const httpServer = req.socket.server;
         const prevRequestTimeout = httpServer?.requestTimeout;
         req.socket.setTimeout(0);
         req.socket.setKeepAlive(true);
         if (httpServer) httpServer.requestTimeout = 0;
 
-        // NDJSON streaming keeps the response socket alive during long
-        // post-upload work (WAL checkpoint, cold-storage migration). Without it
-        // a reverse proxy in front of the server can hit its response timeout
-        // and bounce the request back to the client as 502 Bad Gateway.
+        // Stream NDJSON so a reverse proxy does not time out into a 502 during post-upload work.
         const wantsNdjson = String(req.headers['accept'] ?? '').includes('application/x-ndjson');
         let heartbeatTimer = null;
         const stall = watchUploadStall(req, BACKUP_UPLOAD_STALL_MS);
@@ -714,8 +706,7 @@ function installBackupRoutes(app, {
                 res.setHeader('x-accel-buffering', 'no');
                 res.flushHeaders();
 
-                // Periodic keepalive — covers the post-stream phase (commit,
-                // inlay dir swap, cold storage migration) where onProgress is silent.
+                // Keepalive for silent phases (commit, inlay swap, cold storage migration).
                 heartbeatTimer = setInterval(() => {
                     if (!res.writableEnded) res.write('{"type":"heartbeat"}\n');
                 }, BACKUP_NDJSON_HEARTBEAT_MS);
@@ -1134,7 +1125,7 @@ function installBackupRoutes(app, {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const key = typeof req.query?.key === 'string' ? req.query.key : '';
-        // Restrict to snapshot prefix — never let this endpoint touch other kv keys.
+        // Never let this endpoint touch kv keys outside the snapshot prefix.
         if (!key.startsWith(DB_BACKUP_PREFIX)) {
             return sendApiError(res, 400, API_ERROR_CODES.INVALID_SNAPSHOT_KEY);
         }
@@ -1158,9 +1149,7 @@ function installBackupRoutes(app, {
 
         const database = normalizeJSON(await decodeRisuSave(raw));
         importPromptPresetSelection(database);
-        // New snapshots keep bookmarks in a dedicated snapshot table. Project
-        // that historical catalog into the portable file; legacy snapshots
-        // already carry their bookmark compatibility fields in the blob.
+        // Legacy snapshots already carry bookmark fields in the blob; newer ones keep them in a side table.
         bookmarkStore.projectSnapshotDatabaseCompatibility(key, database);
         const blob = await encodeRisuSave(exportPromptPresetSelection(database));
 
@@ -1219,9 +1208,7 @@ function installBackupRoutes(app, {
                 } else {
                     bookmarkStore.migrateLegacyDatabase(database);
                 }
-                // Snapshot blobs contain compatibility fields by design. A restored
-                // bookmark side-table does not mutate that decoded object, so strip
-                // them unconditionally before installing canonical chat rows.
+                // Snapshot blobs embed bookmark fields by design; strip them before installing chat rows.
                 bookmarkStore.stripDatabaseCompatibility(database);
                 appDataStore.replaceFromProjection(database, {
                     expectedRevision: appDataStore.getState().revision,
@@ -1406,12 +1393,10 @@ function installBackupRoutes(app, {
                 error: 'Backup path cannot be inside PocketRisu Kei app files. Choose a separate folder such as data/backups.',
             });
         }
-        // Ensure parent exists / target is writable. Create the dir if missing.
         try {
             if (!existsSync(resolved)) {
                 mkdirSync(resolved, { recursive: true });
             }
-            // Probe writability with a tmpfile.
             const probe = path.join(resolved, `.risu-write-probe-${Date.now()}`);
             writeFileSync(probe, '');
             unlinkSync(probe);

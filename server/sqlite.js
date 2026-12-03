@@ -11,7 +11,6 @@ function openDatabase(location, options) {
     return new DatabaseSync(location, { timeout: 5000, ...options });
 }
 
-// Runs fn inside a transaction, or inside a savepoint when one is already open.
 function withTransaction(db, fn, mode = 'DEFERRED') {
     const savepoint = db.isTransaction ? `tx_${++savepointSequence}` : null;
     db.exec(savepoint ? `SAVEPOINT ${savepoint}` : `BEGIN ${mode}`);
@@ -29,8 +28,33 @@ function withTransaction(db, fn, mode = 'DEFERRED') {
     }
 }
 
-function columnNames(db, table) {
-    return new Set(db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(column => column.name));
+function columnNames(db, table, schema = 'main') {
+    return new Set(db.prepare('SELECT name FROM pragma_table_info(?, ?)').all(table, schema).map(column => column.name));
+}
+
+function tableExists(db, table, schema = 'main') {
+    return Boolean(db.prepare(`SELECT 1 FROM ${schema}.sqlite_schema WHERE type = 'table' AND name = ?`).get(table));
+}
+
+function renameTable(db, from, to, schema = 'main') {
+    if (tableExists(db, from, schema)) db.exec(`ALTER TABLE ${schema}."${from}" RENAME TO "${to}"`);
+}
+
+function renameColumn(db, table, from, to, schema = 'main') {
+    if (columnNames(db, table, schema).has(from)) {
+        db.exec(`ALTER TABLE ${schema}."${table}" RENAME COLUMN "${from}" TO "${to}"`);
+    }
+}
+
+// migrations[i] upgrades user_version i to i + 1; steps must tolerate a fresh file.
+function migrateSchema(db, migrations, schema = 'main') {
+    const current = db.prepare(`PRAGMA ${schema}.user_version`).get().user_version;
+    for (let version = current; version < migrations.length; version++) {
+        withTransaction(db, () => {
+            migrations[version](db);
+            db.exec(`PRAGMA ${schema}.user_version = ${version + 1}`);
+        }, 'IMMEDIATE');
+    }
 }
 
 function toBuffer(value) {
@@ -48,4 +72,7 @@ function isUniqueConstraintError(error) {
         && (error.errcode === SQLITE_CONSTRAINT_UNIQUE || error.errcode === SQLITE_CONSTRAINT_PRIMARYKEY);
 }
 
-export { openDatabase, withTransaction, columnNames, toBuffer, isBusyError, isUniqueConstraintError };
+export {
+    openDatabase, withTransaction, columnNames, tableExists, renameTable, renameColumn, migrateSchema,
+    toBuffer, isBusyError, isUniqueConstraintError,
+};

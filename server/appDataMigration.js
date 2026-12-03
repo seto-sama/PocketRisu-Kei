@@ -69,11 +69,7 @@ function sortedJsonValue(value, ancestors = new Set()) {
     }
 }
 
-/**
- * Hash the JSON meaning of a projection. Object insertion order is ignored;
- * array order and the distinction between missing, null, false, zero, and an
- * empty string are retained.
- */
+// Ignores object key order but keeps array order and missing/null/false/0/'' distinctions.
 function semanticProjectionHash(value) {
     const serialized = JSON.stringify(sortedJsonValue(value));
     if (serialized === undefined) {
@@ -93,16 +89,7 @@ function assertSyncNormalized(normalizeProjection, value) {
     return normalized;
 }
 
-/**
- * Create the one-time migration barrier between the legacy opaque database
- * blob and the relational app-data store.
- *
- * decodeLegacyBlob may be asynchronous. normalizeProjection deliberately may
- * not: it is also run against the installed projection while the SQLite
- * verification transaction is open. kv.get/delete must address the same
- * durable SQLite-backed storage as db so callers cannot accidentally point the
- * migration at a different database.
- */
+// normalizeProjection must be synchronous: it also runs inside the open verification transaction.
 function createAppDataMigration(options) {
     const {
         db,
@@ -135,7 +122,7 @@ function createAppDataMigration(options) {
     }
 
     db.exec(`
-      CREATE TABLE IF NOT EXISTS app_data_migrations (
+      CREATE TABLE IF NOT EXISTS data_migrations (
         migration_key    TEXT PRIMARY KEY,
         source_sha256    TEXT,
         projection_sha256 TEXT NOT NULL,
@@ -147,10 +134,10 @@ function createAppDataMigration(options) {
     const selectMarker = db.prepare(`
       SELECT migration_key, source_sha256, projection_sha256,
              disposition, completed_at
-      FROM app_data_migrations WHERE migration_key = ?
+      FROM data_migrations WHERE migration_key = ?
     `);
     const upsertMarker = db.prepare(`
-      INSERT INTO app_data_migrations
+      INSERT INTO data_migrations
         (migration_key, source_sha256, projection_sha256, disposition, completed_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(migration_key) DO UPDATE SET
@@ -160,7 +147,7 @@ function createAppDataMigration(options) {
         completed_at = excluded.completed_at
     `);
     const selectCanonicalRows = db.prepare(`
-      SELECT EXISTS(SELECT 1 FROM app_root_fields LIMIT 1) AS found
+      SELECT EXISTS(SELECT 1 FROM root_fields LIMIT 1) AS found
     `);
 
     function markerFromRow(row) {
@@ -205,9 +192,7 @@ function createAppDataMigration(options) {
         return getMarker();
     }
 
-    // Adopt an already-initialized relational store. A leftover blob is stale
-    // by definition here: overwriting canonical rows would discard writes made
-    // after the cutover.
+    // A leftover blob is stale once rows exist; overwriting them would lose post-cutover writes.
     const adoptCanonicalTransaction = () => withTransaction(db, () => {
         const existingMarker = getMarker();
         if (!hasCanonicalRows()) return undefined;
@@ -234,8 +219,7 @@ function createAppDataMigration(options) {
     });
 
     const installTransaction = (projection, expectedProjectionHash, expectedSourceHash) => withTransaction(db, () => {
-        // Another initializer may have won while the legacy blob was decoded.
-        // Never replace rows once they are canonical; adopt them instead.
+        // Another initializer may have won while the blob was decoded; adopt its rows.
         const adopted = adoptCanonicalTransaction();
         if (adopted) return adopted;
 
@@ -279,14 +263,11 @@ function createAppDataMigration(options) {
 
     function cleanupLegacyBlob(result) {
         try {
-            // Re-read after the transaction so a stale writer racing with the
-            // migration cannot make the preflight presence check authoritative.
+            // Re-read after commit so a racing stale writer cannot make the preflight check authoritative.
             if (!readLegacyBlob()) {
                 return { ...result, legacyBlobRemoved: false };
             }
-            // Cleanup deliberately happens after the verified install commits.
-            // A crash or failure here leaves marker + rows + stale blob; the
-            // next run takes the canonical-wins path and retries this delete.
+            // Delete only after the verified install commits; a failure here is retried by the canonical-wins path.
             kv.delete(legacyKey);
             if (readLegacyBlob()) {
                 throw new Error('kv.delete returned without removing the legacy blob');
@@ -352,8 +333,7 @@ function migratePromptPresetSelection({ db, appDataStore }) {
         const state = appDataStore.getState();
         if (!state.initialized) return;
 
-        // Removing the index field makes this migration one-time.
-        if (!db.prepare("SELECT 1 FROM app_root_fields WHERE field_key = 'botPresetsId'").get()) return;
+        if (!db.prepare("SELECT 1 FROM root_fields WHERE field_key = 'botPresetsId'").get()) return;
 
         const projection = appDataStore.exportProjection({ includeMessages: false });
         importPromptPresetSelection(projection);

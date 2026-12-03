@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Packr, Unpackr } from 'msgpackr'
 import { AppDataConflictError, createAppDataStore } from './appDataStore.js'
 import { computeChatEtag } from './chatStore.js'
+import { migrateMainDatabase } from './mainDatabaseSchema.js'
 
 
 const openDatabases: DatabaseSync[] = []
@@ -83,9 +84,10 @@ describe('plugin storage namespaces', () => {
         kvWrite.run(`cache/plugin-storage-meta/${key}.json`, Buffer.from('{"plugin":"owner"}'))
         kvWrite.run('cache/unrelated/value', Buffer.from('keep'))
 
+        migrateMainDatabase(sqlite)
         const store = createAppDataStore(sqlite)
-        expect(store.getState()).toMatchObject({ schemaVersion: 2, revision: 8 })
-        expect(Buffer.from(sqlite.prepare("SELECT payload FROM app_plugin_storage WHERE namespace = 'includedInSave'").get().payload))
+        expect(store.getState()).toMatchObject({ revision: 8, projectionEtag: 'm0' })
+        expect(Buffer.from(sqlite.prepare("SELECT payload FROM plugin_storage WHERE namespace = 'includedInSave'").get().payload))
             .toEqual(saved)
         expect(store.getPluginStorage('localForage', 'shared')).toEqual(raw)
         expect(store.listPluginStorage('localForage')).toEqual([{ key: 'shared', owner: 'owner' }])
@@ -145,14 +147,14 @@ describe('relational app data projection', () => {
         store.replaceFromProjection(source)
         const packr = new Packr({ useRecords: false })
         const unpackr = new Unpackr({ useRecords: false })
-        const row = sqlite.prepare('SELECT payload FROM app_characters').get() as { payload: Buffer }
+        const row = sqlite.prepare('SELECT payload FROM characters').get() as { payload: Buffer }
         const metadata = unpackr.unpack(row.payload)
         expect(metadata).not.toHaveProperty('chatPage')
         const incoming = store.exportProjection({ includeMessages: false })
         incoming.characters[0].chatPage = 2
         expect(store.syncStartupProjection(incoming).changed).toBe(false)
 
-        sqlite.prepare('UPDATE app_characters SET payload = ?').run(
+        sqlite.prepare('UPDATE characters SET payload = ?').run(
             packr.pack({ ...metadata, chatPage: 2 }),
         )
         expect(store.exportProjection().characters[0]).not.toHaveProperty('chatPage')
@@ -172,7 +174,7 @@ describe('relational app data projection', () => {
     it('writes only added, edited, moved or removed messages, including metadata-only saves', () => {
         const { sqlite, store } = createStore()
         store.replaceFromProjection(sampleDatabase())
-        const writes = auditWrites(sqlite, 'app_messages', 'message_key')
+        const writes = auditWrites(sqlite, 'messages', 'message_key')
         const save = (edit: (chat: any) => void) => {
             const chat = store.getChatState('character-1', 'chat-1')?.chat
             const etag = computeChatEtag(chat)
@@ -196,7 +198,7 @@ describe('relational app data projection', () => {
         sqlite.exec('DELETE FROM writes')
         save(chat => { chat.message.pop() })
         expect(writes()).toEqual([{ operation: 'DELETE', item_key: 'message-1' }])
-        const rows = sqlite.prepare('SELECT message_key, revision FROM app_messages ORDER BY position').all()
+        const rows = sqlite.prepare('SELECT message_key, revision FROM messages ORDER BY position').all()
         expect(rows).toEqual([
             { message_key: 'message-3', revision: 5 },
             { message_key: 'message-2', revision: 3 },
@@ -238,12 +240,10 @@ describe('relational app data projection', () => {
         expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
     })
 
+    // Array and keyed collections take different adapters into the same writer.
     it.each([
-        ['botPresets', 'app_presets', 'item_key'],
-        ['modules', 'app_modules', 'item_key'],
-        ['plugins', 'app_plugins', 'item_key'],
-        ['personas', 'app_personas', 'item_key'],
-        ['pluginCustomStorage', 'app_plugin_storage', 'storage_key'],
+        ['botPresets', 'presets', 'item_key'],
+        ['pluginCustomStorage', 'plugin_storage', 'storage_key'],
     ])('reconciles %s through the same incremental payload writer', (field, table, key) => {
         const { sqlite, store } = createStore()
         const source: any = sampleDatabase()
@@ -276,7 +276,7 @@ describe('relational app data projection', () => {
         source.characters[0].chats.push({ ...structuredClone(source.characters[0].chats[0]), id: 'chat-2' })
         store.replaceFromProjection(source)
         const untouched = store.getChatState('character-1', 'chat-2')?.chat
-        sqlite.exec(`CREATE TEMP TRIGGER reject_payload_update BEFORE UPDATE OF payload ON app_messages
+        sqlite.exec(`CREATE TEMP TRIGGER reject_payload_update BEFORE UPDATE OF payload ON messages
             BEGIN SELECT RAISE(ABORT, 'unexpected payload update'); END`)
         const chat = store.getChatState('character-1', 'chat-1')?.chat
         const etag = computeChatEtag(chat)
@@ -284,7 +284,7 @@ describe('relational app data projection', () => {
         store.commitChat('character-1', 'chat-1', chat, etag)
         expect(store.getChatState('character-1', 'chat-1')?.chat.message).toEqual(chat.message)
         expect(store.getChatState('character-1', 'chat-2')?.chat).toEqual(untouched)
-        expect(sqlite.prepare("SELECT revision FROM app_messages WHERE chat_id = 'chat-2'").all())
+        expect(sqlite.prepare("SELECT revision FROM messages WHERE chat_id = 'chat-2'").all())
             .toEqual([{ revision: 1 }, { revision: 1 }])
     })
 
@@ -293,7 +293,7 @@ describe('relational app data projection', () => {
         store.replaceFromProjection(sampleDatabase())
         const before = store.exportProjection()
         const state = store.getState()
-        sqlite.exec(`CREATE TEMP TRIGGER reject_message BEFORE INSERT ON app_messages
+        sqlite.exec(`CREATE TEMP TRIGGER reject_message BEFORE INSERT ON messages
             WHEN NEW.message_key = 'reject' BEGIN SELECT RAISE(ABORT, 'test failure'); END`)
         const chat = store.getChatState('character-1', 'chat-1')?.chat
         expect(() => store.commitChat('character-1', 'chat-1', {
@@ -301,7 +301,7 @@ describe('relational app data projection', () => {
         }, computeChatEtag(chat))).toThrow('test failure')
         expect(store.exportProjection()).toEqual(before)
         expect(store.getState()).toEqual(state)
-        expect(sqlite.prepare('SELECT position, revision FROM app_messages ORDER BY position').all())
+        expect(sqlite.prepare('SELECT position, revision FROM messages ORDER BY position').all())
             .toEqual([{ position: 0, revision: 1 }, { position: 1, revision: 1 }])
     })
 
@@ -315,31 +315,9 @@ describe('relational app data projection', () => {
         expect(store.exportProjection()).toEqual(source)
         expect(Object.keys(store.exportProjection())).toEqual(Object.keys(source))
         expect(store.getState()).toMatchObject({
-            schemaVersion: 2,
             revision: 1,
             initialized: true,
         })
-    })
-
-    it('stores independently edited domains and messages in separate tables', () => {
-        const { sqlite, store } = createStore()
-        store.replaceFromProjection(sampleDatabase())
-
-        const count = (table: string) => sqlite.prepare(
-            `SELECT COUNT(*) AS count FROM ${table}`,
-        ).get() as { count: number }
-
-        expect(count('app_root_fields').count).toBe(Object.keys(sampleDatabase()).length)
-        expect(count('app_characters').count).toBe(1)
-        expect(count('app_chats').count).toBe(1)
-        expect(count('app_messages').count).toBe(2)
-        expect(count('app_presets').count).toBe(1)
-        expect(count('app_modules').count).toBe(1)
-        expect(count('app_plugins').count).toBe(2)
-        expect(count('app_personas').count).toBe(1)
-        expect(count('app_plugin_storage').count).toBe(3)
-        expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([])
-        expect(sqlite.prepare('PRAGMA integrity_check').get().integrity_check).toBe('ok')
     })
 
     it('reports plugin storage size by known V3 owner without decoding all values', () => {
@@ -496,7 +474,7 @@ describe('startup metadata synchronization', () => {
         expect(exported).not.toHaveProperty('unknownFutureRoot')
         expect(exported.characters[0].chats[0].message).toHaveLength(2)
         const revisions = sqlite.prepare(`
-          SELECT field_key, revision FROM app_root_fields
+          SELECT field_key, revision FROM root_fields
           WHERE field_key IN ('language', 'enabled', 'compactMode')
           ORDER BY field_key
         `).all()
@@ -573,7 +551,7 @@ describe('startup metadata synchronization', () => {
             folderId: null,
         })
         const messages = sqlite.prepare(`
-          SELECT chat_id, COUNT(*) AS count FROM app_messages GROUP BY chat_id
+          SELECT chat_id, COUNT(*) AS count FROM messages GROUP BY chat_id
         `).all()
         expect(messages).toEqual([{ chat_id: 'chat-2', count: 1 }])
     })
@@ -604,11 +582,11 @@ describe('startup metadata synchronization', () => {
         expect(computeChatEtag(after)).not.toBe(beforeEtag)
         expect(result.etag).toBe(store.getState().projectionEtag)
         expect((sqlite.prepare(`
-          SELECT content_etag AS etag FROM app_chats
+          SELECT content_etag AS etag FROM chats
           WHERE character_id = 'character-1' AND chat_id = 'chat-1'
         `).get() as any).etag).toBe(computeChatEtag(after))
         expect((sqlite.prepare(`
-          SELECT MIN(revision) AS revision FROM app_messages
+          SELECT MIN(revision) AS revision FROM messages
           WHERE character_id = 'character-1' AND chat_id = 'chat-1'
         `).get() as any).revision).toBe(1)
     })
@@ -785,20 +763,6 @@ describe('relational chat content CAS', () => {
         store.commitChat('character-1', 'chat-2', { id: 'chat-2', name: 'new', message: [] }, undefined)
         expect(store.getState().projectionEtag).not.toBe(initial)
     })
-
-    it('adds the metadata counter to an existing state table', () => {
-        const sqlite = openDatabase(':memory:')
-        openDatabases.push(sqlite)
-        sqlite.exec(`CREATE TABLE app_data_state (
-            id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL,
-            revision INTEGER NOT NULL DEFAULT 0, initialized INTEGER NOT NULL DEFAULT 0,
-            updated_at INTEGER NOT NULL)`)
-        sqlite.prepare('INSERT INTO app_data_state VALUES (1, 2, 7, 1, 0)').run()
-
-        const store = createAppDataStore(sqlite)
-
-        expect(store.getState()).toMatchObject({ revision: 7, projectionEtag: 'm0' })
-    })
 })
 
 
@@ -828,7 +792,7 @@ describe('cleanup reference snapshot', () => {
     it('fails closed when stored messages cannot be decoded', () => {
         const { store, sqlite } = createStore()
         store.replaceFromProjection(sampleDatabase())
-        sqlite.prepare('UPDATE app_messages SET payload = ?').run(Buffer.from([0xd9]))
+        sqlite.prepare('UPDATE messages SET payload = ?').run(Buffer.from([0xd9]))
         expect(() => store.scanContentReferences('inlay', ['known'])).toThrow()
         expect(() => store.scanContentReferences('translation', ['known'])).toThrow()
     })

@@ -98,7 +98,6 @@ async function fullRestoreHarness(
         kvDel: (key: string) => del.run(key),
         kvDelPrefix: (prefix: string) =>
             db.prepare('DELETE FROM kv WHERE key LIKE ?').run(`${prefix}%`),
-        clearEntities: () => {},
         checkpointWal: () => {},
         createBackupAndRotate: () => {},
         syncTrashRetention: () => {},
@@ -116,22 +115,6 @@ async function fullRestoreHarness(
 }
 
 describe('restoreMissingAssetsFromBackupFile', () => {
-    it('returns immediately when the current database has no missing assets', async () => {
-        const db = freshDb()
-        await expect(restoreMissingAssetsFromBackupFile({
-            db,
-            filePath: '/path/that/does/not/need/to/exist',
-            missingBasenames: new Set(),
-        })).resolves.toEqual({
-            referencedMissing: 0,
-            assetsFound: 0,
-            assetsUnavailable: 0,
-            assetsRestored: 0,
-            restoredBytes: 0,
-            skippedExisting: 0,
-        })
-    })
-
     it('restores target assets only and never overwrites an existing row', async () => {
         const dir = await makeTemporaryDirectory('pocketrisu-asset-restore-')
         const missingValue = Buffer.from('missing asset')

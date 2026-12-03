@@ -107,7 +107,7 @@ describe('legacy database migration barrier', () => {
             events.push('delete')
             expect(harness.appDataStore.exportProjection()).toEqual(source)
             const markerCount = harness.sqlite.prepare(`
-              SELECT COUNT(*) AS count FROM app_data_migrations
+              SELECT COUNT(*) AS count FROM data_migrations
             `).get() as { count: number }
             expect(markerCount.count).toBe(1)
             originalDelete(key)
@@ -155,7 +155,7 @@ describe('legacy database migration barrier', () => {
         expect(realStore.getState()).toMatchObject({ initialized: false, revision: 0 })
         expect(realStore.exportProjection()).toEqual({ characters: [] })
         expect(harness.sqlite.prepare(`
-          SELECT COUNT(*) AS count FROM app_data_migrations
+          SELECT COUNT(*) AS count FROM data_migrations
         `).get()).toEqual({ count: 0 })
         expect(harness.kv.get(LEGACY_DATABASE_KEY)).toBeInstanceOf(Buffer)
         expect(deleteSpy).not.toHaveBeenCalled()
@@ -190,8 +190,7 @@ describe('legacy database migration barrier', () => {
         })
         expect(harness.kv.get(LEGACY_DATABASE_KEY)).toBeInstanceOf(Buffer)
 
-        // A stale writer leaves a different blob after cutover. Marker + rows
-        // are authoritative, so the next run must not decode or import it.
+        // A stale writer left a different blob after cutover; it must not be imported.
         harness.kv.set(
             LEGACY_DATABASE_KEY,
             Buffer.from(JSON.stringify(sampleDatabase('stale overwrite'))),
@@ -293,10 +292,9 @@ describe('installed prompt preset selection migration', () => {
             activePromptPresetId: 'preset-a',
         })
 
-        // Simulate rows written by the previous release, before the new store
-        // normalizer removes the numeric field.
+        // Rows written by the previous release still carry the numeric field.
         harness.sqlite.prepare(`
-          UPDATE app_root_fields
+          UPDATE root_fields
           SET field_key = 'botPresetsId', payload = ?, field_kind = 'value', collection = NULL
           WHERE field_key = 'activePromptPresetId'
         `).run(packr.pack(1))

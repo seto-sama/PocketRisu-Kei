@@ -1,9 +1,6 @@
 import { openDatabase, withTransaction } from '../sqlite.js';
 import { codes, createApiError } from '../utils/apiErrors.js';
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs';
-
-// Full backup and selective asset restore engines.
-
 import nodeCrypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -25,7 +22,6 @@ function createBackupRestoreService({
     kvSet,
     kvDel,
     kvDelPrefix,
-    clearEntities,
     checkpointWal,
     createBackupAndRotate,
     syncTrashRetention,
@@ -123,7 +119,6 @@ function createBackupRestoreService({
         return buffer.subarray(offset);
     }
 
-    // Shared by uploaded backups and server-local backup restores.
     async function importBackupFromSource(
         dataSource,
         { maxBytes = 0, totalBytes = 0, onProgress = null } = {},
@@ -173,8 +168,7 @@ function createBackupRestoreService({
                     await fs.rename(backupInlayDir, inlayDir);
                     previousInlaysRestored = true;
                 } catch (restoreError) {
-                    // Keep the backup directory recoverable when an OS/filesystem
-                    // error prevents the automatic rollback.
+                    // Keep the backup directory recoverable when an OS error blocks the automatic rollback.
                     logger.error(
                         '[Backup Import] Failed to restore previous inlay directory:',
                         restoreError,
@@ -220,9 +214,7 @@ function createBackupRestoreService({
 
         try {
             stagingDb = openDatabase(stagingDatabasePath);
-            // The staging file is disposable and never canonical. Disabling its
-            // journal avoids doubling a potentially multi-gigabyte backup while the
-            // live database keeps its normal durability settings.
+            // The staging file is disposable; skipping its journal avoids doubling a multi-GB backup.
             stagingDb.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF');
             stagingDb.exec(`
                 CREATE TABLE entries (
@@ -461,13 +453,11 @@ function createBackupRestoreService({
             if (typeof prepareDatabaseProjection !== 'function') {
                 throw new TypeError('prepareDatabaseProjection must be a function');
             }
-            // Finish reading/staging first so entry order does not matter and
-            // an error can reach the uploading client over the existing stream.
+            // Stage everything first so entry order does not matter and errors reach the client stream.
             if (encryptionMarker !== null) {
                 databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker);
             }
-            // Prepare against staged data; synchronous install() keeps relational
-            // writes in the same transaction as the remaining replacement.
+            // install() is synchronous so relational writes share the replacement transaction.
             const preparedDatabase = await prepareDatabaseProjection(databaseRaw, {
                 getStagedValue(key) {
                     const row = getStagedKv.get(key);
@@ -483,13 +473,10 @@ function createBackupRestoreService({
                 throw new TypeError('prepared database install() must be synchronous');
             }
 
-            // Snapshot only after the complete backup and its database projection
-            // have been validated. A malformed upload must not rotate backups or
-            // touch any live storage.
+            // Snapshot only after validation, so a malformed upload never rotates backups.
             createBackupAndRotate();
 
-            // Promote the fully-staged inlay tree immediately before the SQLite
-            // commit. If the database transaction fails, restore the prior tree.
+            // Swap the inlay tree just before commit; a failed transaction restores the old tree.
             await ensureInlayDir();
             if (fsSync.existsSync(inlayDir)) {
                 await fs.rename(inlayDir, backupInlayDir);
@@ -508,10 +495,8 @@ function createBackupRestoreService({
                 kvDelPrefix('coldstorage/');
                 kvDelPrefix('drafts/');
                 kvDelPrefix('remotes/');
-                // The compatibility projection is import input only. Remove a
-                // pre-migration live blob/manifest instead of retaining it in KV.
+                // The compatibility blob is import input only; never keep it in kv.
                 kvDel('database/database.bin');
-                clearEntities();
                 for (const row of iterateStagedKv.iterate()) {
                     // Cold storage is import input; restored bodies live in canonical rows.
                     if (row.key.startsWith('coldstorage/')) {
@@ -622,14 +607,7 @@ function validateHashedAsset(name, value) {
     }
 }
 
-/**
- * Restore only currently-missing assets from a local server backup.
- *
- * The backup is scanned completely before any write. Target entries are then
- * hash-checked (for content-addressed names) and inserted in one SQLite
- * transaction with INSERT OR IGNORE, so existing/current assets are never
- * overwritten and malformed backups cannot cause a partial restore.
- */
+// Inserts missing assets only (INSERT OR IGNORE) in one transaction after scanning the whole backup.
 async function restoreMissingAssetsFromBackupFile({
     db,
     filePath,

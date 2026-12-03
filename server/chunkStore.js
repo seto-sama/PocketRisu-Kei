@@ -1,24 +1,16 @@
 import { toBuffer, withTransaction } from './sqlite.js';
-// Content-defined chunking for large kv values. Splits an opaque byte buffer
-// into content-addressed chunks so a small logical change rewrites only the
-// chunks that actually changed (dedup), and so no single SQLite value exceeds
-// the BLOB bind limit. Operates purely on bytes — knows nothing about the DB
-// schema. See .agent/notes/db-storage-chunking-plan.md.
+// Content-defined chunking keeps kv values under the BLOB bind limit and rewrites only changed chunks.
 
 import crypto from 'node:crypto';
 
-// Gear table for the rolling hash (FastCDC-style). Deterministic so chunk
-// boundaries depend only on content — identical content always cuts the same
-// way, which is what makes dedup work across versions.
+// Fixed gear table so identical content always cuts at the same boundaries.
 const GEAR = new Uint32Array(256);
 for (let i = 0; i < 256; i++) GEAR[i] = Math.imul(i + 1, 2654435761) >>> 0;
 
-const MIN_SIZE = 4096;        // no boundary checked before this — bounds chunk count
-const MAX_SIZE = 65536;       // forced cut here — bounds worst-case chunk size
-const MASK = 0x3fff;          // ~16KB average chunk (14 one-bits)
+const MIN_SIZE = 4096;
+const MAX_SIZE = 65536;
+const MASK = 0x3fff; // ~16KB average chunk
 
-// Split a buffer into ordered content-addressed chunks. Reassembling
-// chunks[].data in order reproduces the input exactly.
 function cdcSplit(buf) {
     const chunks = [];
     const len = buf.length;
@@ -39,63 +31,59 @@ function cdcSplit(buf) {
     return chunks;
 }
 
-// Sentinel stored in kv.value for a chunked key. kv.value is NOT NULL, so a
-// chunked row holds this marker instead of an empty value; the real bytes live
-// in the chunks table, ordered by manifest_chunks. A legacy raw value never
-// equals this 13-byte sentinel, so reads stay backward-compatible.
+// kv.value is NOT NULL, so a chunked row stores this marker instead of its bytes.
 const CHUNK_MARKER = Buffer.from('\x00RISUCHUNKED\x00', 'binary');
-const DEFAULT_THRESHOLD = 16 * 1024 * 1024; // values larger than this get chunked
+const DEFAULT_THRESHOLD = 16 * 1024 * 1024;
 
-// Bind chunk-aware get/put to a specific synchronous SQLite connection. db.js wires
-// the real DB; tests wire a :memory: DB. The kv table must already exist (it is
-// db.js's schema); this creates only the chunk/manifest tables.
+// The kv table must already exist; db.js owns its schema.
 function createChunkStore(db, opts = {}) {
     const threshold = opts.threshold ?? DEFAULT_THRESHOLD;
 
     db.exec(`
-        CREATE TABLE IF NOT EXISTS chunks (
+        -- content-addressed chunks
+        CREATE TABLE IF NOT EXISTS bones (
             hash TEXT PRIMARY KEY,
             data BLOB NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS manifest_chunks (
+        -- ordered chunk list that reassembles one chunked kv value
+        CREATE TABLE IF NOT EXISTS skeletons (
             manifest_key TEXT NOT NULL,
             seq          INTEGER NOT NULL,
             hash         TEXT NOT NULL,
             PRIMARY KEY (manifest_key, seq)
         );
-        CREATE INDEX IF NOT EXISTS idx_manifest_hash ON manifest_chunks(hash);
-        CREATE TABLE IF NOT EXISTS chunk_value_sizes (
+        CREATE INDEX IF NOT EXISTS idx_skeletons_hash ON skeletons(hash);
+        -- cached logical size of each chunked value
+        CREATE TABLE IF NOT EXISTS skeleton_sizes (
             manifest_key TEXT PRIMARY KEY,
             logical_bytes INTEGER NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS chunk_store_stats (
+        -- single-row totals for the whole chunk store
+        CREATE TABLE IF NOT EXISTS ossuary_stats (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             chunk_count INTEGER NOT NULL,
             chunk_bytes INTEGER NOT NULL,
             reclaimable_bytes INTEGER NOT NULL,
             reclaimable_dirty INTEGER NOT NULL
         );
-        INSERT OR IGNORE INTO chunk_store_stats(
+        INSERT OR IGNORE INTO ossuary_stats(
             id, chunk_count, chunk_bytes, reclaimable_bytes, reclaimable_dirty
         ) SELECT
             1, COUNT(*), COALESCE(SUM(LENGTH(data)), 0), 0, 1
-        FROM chunks;
+        FROM bones;
     `);
 
     const sql = db.createTagStore();
-    const markReclaimableDirty = () => sql.run`UPDATE chunk_store_stats SET reclaimable_dirty = 1 WHERE id = 1`;
+    const markReclaimableDirty = () => sql.run`UPDATE ossuary_stats SET reclaimable_dirty = 1 WHERE id = 1`;
     const cacheSize = (key, bytes) => sql.run`
-      INSERT INTO chunk_value_sizes(manifest_key, logical_bytes) VALUES (${key}, ${bytes})
+      INSERT INTO skeleton_sizes(manifest_key, logical_bytes) VALUES (${key}, ${bytes})
       ON CONFLICT(manifest_key) DO UPDATE SET logical_bytes = excluded.logical_bytes
     `;
-    // Row facts without loading the stored bytes.
     const rowInfo = key => sql.get`
       SELECT value = ${CHUNK_MARKER} AS chunked, LENGTH(value) AS bytes FROM kv WHERE key = ${key}
     `;
 
-    // Atomic: clearing the old manifest, inserting new chunks, and writing the
-    // marker all commit together. Orphaned chunks from a prior version are left
-    // for GC (a later layer) — never deleted here.
+    // Superseded chunks are left for gc(), never deleted on the save path.
     function prepareValue(value) {
         const buffer = Buffer.from(value);
         return buffer.length <= threshold
@@ -105,16 +93,16 @@ function createChunkStore(db, opts = {}) {
 
     function putPreparedValue(key, prepared) {
         withTransaction(db, () => {
-            sql.run`DELETE FROM manifest_chunks WHERE manifest_key = ${key}`;
+            sql.run`DELETE FROM skeletons WHERE manifest_key = ${key}`;
             if (prepared.raw) {
-                sql.run`DELETE FROM chunk_value_sizes WHERE manifest_key = ${key}`;
+                sql.run`DELETE FROM skeleton_sizes WHERE manifest_key = ${key}`;
             } else {
                 prepared.chunks.forEach(({ hash, data }, seq) => {
-                    if (sql.run`INSERT OR IGNORE INTO chunks (hash, data) VALUES (${hash}, ${data})`.changes > 0) {
-                        sql.run`UPDATE chunk_store_stats
+                    if (sql.run`INSERT OR IGNORE INTO bones (hash, data) VALUES (${hash}, ${data})`.changes > 0) {
+                        sql.run`UPDATE ossuary_stats
                           SET chunk_count = chunk_count + 1, chunk_bytes = chunk_bytes + ${data.length} WHERE id = 1`;
                     }
-                    sql.run`INSERT INTO manifest_chunks (manifest_key, seq, hash) VALUES (${key}, ${seq}, ${hash})`;
+                    sql.run`INSERT INTO skeletons (manifest_key, seq, hash) VALUES (${key}, ${seq}, ${hash})`;
                 });
                 cacheSize(key, prepared.logicalSize);
             }
@@ -133,12 +121,10 @@ function createChunkStore(db, opts = {}) {
         if (!row) return null;
         if (!(row.value instanceof Uint8Array && CHUNK_MARKER.equals(row.value))) return toBuffer(row.value);
         const chunks = sql.all`
-          SELECT c.data FROM manifest_chunks m LEFT JOIN chunks c ON c.hash = m.hash
+          SELECT c.data FROM skeletons m LEFT JOIN bones c ON c.hash = m.hash
           WHERE m.manifest_key = ${key} ORDER BY m.seq
         `;
-        // A real chunked key always has manifest rows. If a non-chunked value
-        // happens to equal the marker byte-for-byte (astronomically unlikely),
-        // there are none — return it raw instead of an empty buffer.
+        // A raw value that equals the marker has no manifest rows; return it as-is.
         if (chunks.length === 0) return toBuffer(row.value);
         if (chunks.some(chunk => chunk.data === null)) throw new Error(`Chunked value ${key} is missing chunk data`);
         return Buffer.concat(chunks.map(chunk => chunk.data));
@@ -148,10 +134,10 @@ function createChunkStore(db, opts = {}) {
         const row = rowInfo(key);
         if (!row) return null;
         if (!row.chunked) return row.bytes;
-        const cached = sql.get`SELECT logical_bytes AS n FROM chunk_value_sizes WHERE manifest_key = ${key}`;
+        const cached = sql.get`SELECT logical_bytes AS n FROM skeleton_sizes WHERE manifest_key = ${key}`;
         if (cached) return cached.n;
         const size = Number(sql.get`
-          SELECT SUM(LENGTH(c.data)) AS n FROM manifest_chunks m JOIN chunks c ON c.hash = m.hash
+          SELECT SUM(LENGTH(c.data)) AS n FROM skeletons m JOIN bones c ON c.hash = m.hash
           WHERE m.manifest_key = ${key}
         `.n ?? 0);
         cacheSize(key, size);
@@ -177,7 +163,7 @@ function createChunkStore(db, opts = {}) {
             bytes += row.bytes;
             if (!row.chunked) continue;
             for (const chunk of sql.iterate`
-              SELECT m.hash, LENGTH(c.data) AS n FROM manifest_chunks m JOIN chunks c ON c.hash = m.hash
+              SELECT m.hash, LENGTH(c.data) AS n FROM skeletons m JOIN bones c ON c.hash = m.hash
               WHERE m.manifest_key = ${key}
             `) chunkSizes.set(chunk.hash, chunk.n);
         }
@@ -185,34 +171,27 @@ function createChunkStore(db, opts = {}) {
         return bytes;
     }
 
-    // Remove a key entirely (its manifest + kv row). Chunks it referenced
-    // become orphans, reclaimed by the next gc(). Used for snapshot rotation.
+    // Referenced chunks are left for the next gc().
     function dropValue(key) {
         withTransaction(db, () => {
-            sql.run`DELETE FROM manifest_chunks WHERE manifest_key = ${key}`;
-            sql.run`DELETE FROM chunk_value_sizes WHERE manifest_key = ${key}`;
+            sql.run`DELETE FROM skeletons WHERE manifest_key = ${key}`;
+            sql.run`DELETE FROM skeleton_sizes WHERE manifest_key = ${key}`;
             sql.run`DELETE FROM kv WHERE key = ${key}`;
             markReclaimableDirty();
         });
     }
 
-    // Reclaim unreferenced chunks. Returns the number deleted. Run opportunistically
-    // (e.g. Optimize / periodic) — never on the hot save path.
+    // Runs from Optimize and periodic jobs, never on the save path.
     function gc() {
-        // Defensive self-heal: drop any manifest that is not backed by a live chunked
-        // kv row — i.e. the key is gone OR its value is no longer the marker (some
-        // path wrote a raw value over it). Either way the manifest is stale and would
-        // pin its chunks forever; sweeping these first lets the damage be reclaimed.
-        sql.run`DELETE FROM manifest_chunks WHERE NOT EXISTS (
-          SELECT 1 FROM kv WHERE kv.key = manifest_chunks.manifest_key AND kv.value = ${CHUNK_MARKER})`;
-        sql.run`DELETE FROM chunk_value_sizes WHERE NOT EXISTS (
-          SELECT 1 FROM kv WHERE kv.key = chunk_value_sizes.manifest_key AND kv.value = ${CHUNK_MARKER})`;
-        // Mark-sweep: the set of all hashes referenced by ANY manifest (live + every
-        // snapshot/backup) is the live set; anything else is unreachable. Recomputed
-        // from manifest_chunks each run — stateless, self-healing, can't over-delete.
-        const { changes } = sql.run`DELETE FROM chunks WHERE hash NOT IN (SELECT hash FROM manifest_chunks)`;
-        sql.run`UPDATE chunk_store_stats
-          SET (chunk_count, chunk_bytes) = (SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM chunks),
+        // A manifest without a live marker row would pin its chunks forever.
+        sql.run`DELETE FROM skeletons WHERE NOT EXISTS (
+          SELECT 1 FROM kv WHERE kv.key = skeletons.manifest_key AND kv.value = ${CHUNK_MARKER})`;
+        sql.run`DELETE FROM skeleton_sizes WHERE NOT EXISTS (
+          SELECT 1 FROM kv WHERE kv.key = skeleton_sizes.manifest_key AND kv.value = ${CHUNK_MARKER})`;
+        // Rebuild the live set from skeletons every run instead of trusting a counter.
+        const { changes } = sql.run`DELETE FROM bones WHERE hash NOT IN (SELECT hash FROM skeletons)`;
+        sql.run`UPDATE ossuary_stats
+          SET (chunk_count, chunk_bytes) = (SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM bones),
               reclaimable_bytes = 0, reclaimable_dirty = 0
           WHERE id = 1`;
         return changes;
@@ -221,23 +200,19 @@ function createChunkStore(db, opts = {}) {
     const selectStats = () => sql.get`
       SELECT chunk_count AS count, chunk_bytes AS bytes,
              reclaimable_bytes AS reclaimableBytes, reclaimable_dirty AS reclaimableDirty
-      FROM chunk_store_stats WHERE id = 1
+      FROM ossuary_stats WHERE id = 1
     `;
 
     function reclaimableBytes() {
         const stats = selectStats();
         if (!stats.reclaimableDirty) return stats.reclaimableBytes;
-        // Bytes gc would reclaim right now: chunks referenced by no marker-backed
-        // (live) manifest. Counts true orphans + chunks held only by stale manifests.
-        // The kv check is correlated on key (PK lookup per manifest key, ~6 keys), NOT
-        // `value IN (SELECT … WHERE value = ?)` which full-scans every kv blob (seconds
-        // on a DB with thousands of assets, blocking the synchronous event loop).
+        // Correlate on the kv key: `value IN (...)` full-scans every blob and blocks the event loop.
         const bytes = Number(sql.get`
-          SELECT COALESCE(SUM(LENGTH(data)), 0) AS b FROM chunks WHERE hash NOT IN
-            (SELECT hash FROM manifest_chunks mc
+          SELECT COALESCE(SUM(LENGTH(data)), 0) AS b FROM bones WHERE hash NOT IN
+            (SELECT hash FROM skeletons mc
              WHERE EXISTS (SELECT 1 FROM kv WHERE kv.key = mc.manifest_key AND kv.value = ${CHUNK_MARKER}))
         `.b ?? 0);
-        sql.run`UPDATE chunk_store_stats SET reclaimable_bytes = ${bytes}, reclaimable_dirty = 0 WHERE id = 1`;
+        sql.run`UPDATE ossuary_stats SET reclaimable_bytes = ${bytes}, reclaimable_dirty = 0 WHERE id = 1`;
         return bytes;
     }
 
@@ -246,9 +221,7 @@ function createChunkStore(db, opts = {}) {
         return { count, bytes };
     }
 
-    // True only when the key is actually stored chunked right now (its kv value
-    // is the marker) — not merely when a manifest exists. A raw value that
-    // overwrote the marker (manifest not yet swept) reads as not-chunked.
+    // A raw value written over the marker reads as unchunked even before its manifest is swept.
     function isChunkedKey(key) {
         return Boolean(rowInfo(key)?.chunked);
     }
@@ -268,4 +241,4 @@ function createChunkStore(db, opts = {}) {
     };
 }
 
-export { cdcSplit, createChunkStore, CHUNK_MARKER };
+export { createChunkStore, CHUNK_MARKER };

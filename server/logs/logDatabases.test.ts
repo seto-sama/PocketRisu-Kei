@@ -172,8 +172,8 @@ describe('log database migration', () => {
             { name: 'main', file: 'request-metadata.db' },
             { name: 'request_script', file: 'request-script.db' },
         ])
-        expect(result.beforeRestart.mainTables).toEqual(['metadata', 'thought_signatures', 'usage'])
-        expect(result.beforeRestart.scriptTables).toEqual(['script'])
+        expect(result.beforeRestart.mainTables).toEqual(['requests', 'thought_signatures', 'usage'])
+        expect(result.beforeRestart.scriptTables).toEqual(['request_payloads'])
         expect(result.beforeRestart.origins).toEqual([
             { name: 'logs.db', retained: true, sourceRemains: false },
             { name: 'request-logs.db', retained: true, sourceRemains: false },
@@ -184,6 +184,65 @@ describe('log database migration', () => {
             usage: result.beforeRestart.usage,
         })
         expect(result.afterManualClear).toEqual([])
+    })
+
+    it('renames a version-1 split layout and its usage column in place, keeping rows', () => {
+        const result = withIsolatedDatabase(`
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const base = process.argv[1];
+            const save = path.join(process.cwd(), 'save');
+            fs.mkdirSync(save, { recursive: true });
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
+            const legacy = openDatabase(path.join(save, 'request-metadata.db'));
+            legacy.prepare('ATTACH DATABASE ? AS request_script').run(path.join(save, 'request-script.db'));
+            legacy.exec(\`
+                CREATE TABLE metadata (
+                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL, url TEXT NOT NULL,
+                    success INTEGER NOT NULL, response_type TEXT, chat_id TEXT, status INTEGER,
+                    client_id TEXT, platform TEXT, duration_ms INTEGER, model TEXT
+                );
+                CREATE INDEX idx_metadata_timestamp ON metadata(timestamp DESC);
+                CREATE TABLE usage (
+                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT, provider TEXT, model TEXT,
+                    prompt_tokens INTEGER, completion_tokens INTEGER, total_tokens INTEGER, cached_tokens INTEGER,
+                    cache_read_tokens INTEGER, cache_creation_tokens INTEGER, reasoning_tokens INTEGER,
+                    service_tier TEXT, gateway_cost REAL, usage_json TEXT NOT NULL DEFAULT '[]'
+                );
+                INSERT INTO usage (job_id, timestamp, prompt_tokens) VALUES ('job-kept', 1, 7);
+                CREATE TABLE request_script.script (
+                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL,
+                    body TEXT NOT NULL, header TEXT NOT NULL, response TEXT NOT NULL
+                );
+                INSERT INTO metadata (id, timestamp, date, url, success) VALUES ('kept', 1, 'd', 'https://x.test', 1);
+                INSERT INTO request_script.script VALUES ('kept', 1, '{}', '{}', '{}');
+                PRAGMA user_version = 1;
+                PRAGMA request_script.user_version = 1;
+            \`);
+            legacy.close();
+
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
+            const names = schema => stores.requestDb.prepare(
+                \`SELECT name FROM \${schema}.sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name\`,
+            ).all().map(row => row.name);
+            const result = {
+                main: names('main'),
+                script: names('request_script'),
+                request: requests.queryRequestLogById('kept'),
+                usage: usage.listUsage({ start: 0, end: 10 }),
+            };
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify(result));
+        `)
+
+        expect(result.main.filter((name: string) => name.includes('metadata'))).toEqual([])
+        expect(result.main).toContain('idx_requests_timestamp')
+        expect(result.script).toEqual(['idx_request_payloads_timestamp', 'request_payloads'])
+        expect(result.request).toMatchObject({ id: 'kept', payloadAvailable: true })
+        expect(result.usage).toMatchObject([{ jobId: 'job-kept', promptTokens: 7 }])
     })
 
     it('migrates the current split request layout and ignores stale usage when the request database owns usage', () => {

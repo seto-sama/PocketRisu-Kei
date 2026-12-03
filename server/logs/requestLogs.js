@@ -39,7 +39,7 @@ function addRequestLog(log) {
     const entry = normalizeLog(log);
     writeImmediately(() => {
         sql.run`
-            INSERT INTO metadata (
+            INSERT INTO requests (
                 id, timestamp, date, url, success, response_type, chat_id,
                 status, client_id, platform, duration_ms, model
             ) VALUES (
@@ -70,7 +70,7 @@ function setRequestLogMaxBytes(maxBytes) {
 function clearRequestLogs(scope) {
     writeImmediately(() => {
         scriptStore.clear();
-        if (scope === 'all') sql.run`DELETE FROM metadata`;
+        if (scope === 'all') sql.run`DELETE FROM requests`;
     });
 }
 
@@ -78,7 +78,7 @@ function deleteRequestLog(id) {
     const key = String(id).slice(0, 128);
     return writeImmediately(() => {
         scriptStore.delete(key);
-        return sql.run`DELETE FROM metadata WHERE id = ${key}`.changes === 1;
+        return sql.run`DELETE FROM requests WHERE id = ${key}`.changes === 1;
     });
 }
 
@@ -91,7 +91,7 @@ function updateRequestLogResponseById(id, response, status, success = true, comp
     };
     return writeImmediately(() => {
         const { changes } = sql.run`
-            UPDATE metadata
+            UPDATE requests
             SET success = ${entry.success}, status = COALESCE(${entry.status}, status), response_type = 'stream',
                 duration_ms = MAX(0, ${entry.completedAt} - timestamp)
             WHERE id = ${entry.id}
@@ -121,16 +121,16 @@ function queryRequestLogs(options = {}) {
     const safeLimit = Math.min(Math.max(Number(options.limit) || REQUEST_LOG_LIST_LIMIT, 1), REQUEST_LOG_LIST_LIMIT);
     const rows = options.beforeId
         ? sql.all`
-            SELECT * FROM metadata
-            WHERE (timestamp, rowid) < (SELECT timestamp, rowid FROM metadata WHERE id = ${String(options.beforeId).slice(0, 128)})
+            SELECT * FROM requests
+            WHERE (timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ${String(options.beforeId).slice(0, 128)})
             ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}
         `
-        : sql.all`SELECT * FROM metadata ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}`;
+        : sql.all`SELECT * FROM requests ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}`;
     return rows.map(mapRequestLog);
 }
 
 function countRequestLogs() {
-    return sql.get`SELECT COUNT(*) AS total FROM metadata`.total;
+    return sql.get`SELECT COUNT(*) AS total FROM requests`.total;
 }
 
 function queryRequestLogById(id) {
@@ -138,14 +138,14 @@ function queryRequestLogById(id) {
     return mapRequestLog(sql.get`
         SELECT log.*, COALESCE(payload.body, '') AS body, COALESCE(payload.header, '') AS header,
             COALESCE(payload.response, '') AS response, payload.id IS NOT NULL AS payloadAvailable
-        FROM metadata AS log LEFT JOIN request_script.script AS payload ON payload.id = log.id
+        FROM requests AS log LEFT JOIN request_script.request_payloads AS payload ON payload.id = log.id
         WHERE log.id = ${String(id).slice(0, 128)}
     `);
 }
 
 function queryRequestLogMetadataById(id) {
     if (!id) return null;
-    return mapRequestLog(sql.get`SELECT * FROM metadata WHERE id = ${String(id).slice(0, 128)}`);
+    return mapRequestLog(sql.get`SELECT * FROM requests WHERE id = ${String(id).slice(0, 128)}`);
 }
 
 function queryRequestLogByChatId(chatId) {
@@ -153,7 +153,7 @@ function queryRequestLogByChatId(chatId) {
     return mapRequestLog(sql.get`
         SELECT log.*, COALESCE(payload.body, '') AS body, COALESCE(payload.header, '') AS header,
             COALESCE(payload.response, '') AS response, payload.id IS NOT NULL AS payloadAvailable
-        FROM metadata AS log LEFT JOIN request_script.script AS payload ON payload.id = log.id
+        FROM requests AS log LEFT JOIN request_script.request_payloads AS payload ON payload.id = log.id
         WHERE log.chat_id = ${String(chatId).slice(0, 128)}
         ORDER BY log.timestamp DESC, log.rowid DESC LIMIT 1
     `);
