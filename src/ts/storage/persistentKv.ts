@@ -76,8 +76,8 @@ export async function listPersistentKeys(
 
 export async function listPersistentKeyPage(
     prefix = "",
-    options?: { order?: 'updated-desc'; limit?: number; offset?: number },
-): Promise<{ keys: string[]; total: number }> {
+    options?: { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean },
+): Promise<{ keys: string[]; total: number; bytes?: number }> {
     await ensureStorageReady();
     return await forageStorage.keyPage(prefix, options);
 }

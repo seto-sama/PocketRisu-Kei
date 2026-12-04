@@ -1,5 +1,5 @@
 import { withTransaction } from '../sqlite.js';
-import { db as sqliteDb, kvList, snapshotSetFootprint, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
+import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, createReadStream, createWriteStream as createFsWriteStream, writeFileSync, unlinkSync } from 'node:fs';
@@ -93,12 +93,7 @@ function installBackupRoutes(app, {
     // Physical usage matches quota trimming; logicalBytes measures dedup savings.
     function snapshotUsage() {
         const keys = kvList(DB_BACKUP_PREFIX);
-        const bytes = snapshotSetFootprint(keys);
-        let logicalBytes = 0;
-        for (const k of keys) {
-            logicalBytes += (kvSize(k) || 0);
-        }
-        return { count: keys.length, bytes, logicalBytes };
+        return { count: keys.length, ...snapshotSetUsage(keys) };
     }
 
     const MANAGED_BACKUP_PATH_ROOTS = new Set(['server', 'dist', 'scripts', 'bin', 'node_modules']);

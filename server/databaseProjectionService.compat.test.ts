@@ -94,8 +94,6 @@ describe('relational projection boundary (real server)', () => {
     expect(hydrated.message).toMatchObject([
       { chatId: 'chat-a-message-0', role: 'char', data: 'A0' },
     ])
-    const stats = await (await clients[0].fetch('/api/db/stats')).json() as any
-    expect(stats.prefixes['database/database.bin']).toEqual({ totalSize: 0, count: 0 })
     const characterStats = await (
       await clients[0].fetch('/api/db/stats/characters')
     ).json() as any

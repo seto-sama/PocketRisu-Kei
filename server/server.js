@@ -608,7 +608,6 @@ installMaintenanceRoutes(app, {
     DEFAULT_BACKUPS_DIR,
     sumInlayFsBytes,
     appDataStore,
-    DB_BACKUP_PREFIX,
     BACKUP_FILENAME_REGEX,
     requireSyncClientId,
     queueStorageOperation,

@@ -1,5 +1,6 @@
 import { withTransaction } from '../sqlite.js';
-import { kvList, db as sqliteDb, kvSize, chunkStorageStats, reclaimableChunkBytes, isDbBlobChunked, kvListWithSizes, kvDel, checkpointWal, estimateVacuumRequiredBytes, gcChunks, vacuumDatabase } from '../db.js';
+import { db as sqliteDb, kvBytes, kvCount, reclaimableChunkBytes, kvListWithSizes, kvDel, checkpointWal, estimateVacuumRequiredBytes, gcChunks, vacuumDatabase } from '../db.js';
+import { categorizeSaveTree, measureDatabasePages, measureSaveTree } from '../storageUsage.js';
 import { STORED_ASSET_PREFIX, findOrphanAssets, collectProtectedAssetBasenames, assetBasename as statsBasename, collectDatabaseAssetBasenames, collectPersistentPluginAssetBasenames } from '../assetReferences.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -15,32 +16,19 @@ function installMaintenanceRoutes(app, {
     DEFAULT_BACKUPS_DIR,
     sumInlayFsBytes,
     appDataStore,
-    DB_BACKUP_PREFIX,
     BACKUP_FILENAME_REGEX,
     requireSyncClientId,
     queueStorageOperation,
 }) {
-    const kvPrefixBytes = prefix => kvListWithSizes(prefix).reduce((sum, item) => sum + item.size, 0);
+    const HYPA_VECTOR_PREFIX = 'cache/hypa-vector/';
 
     // Mirrors the enumeration in /api/backup/server/save without writing anything.
-    function estimateServerBackupSize(inlayFsBytes, kvBytes = kvPrefixBytes(STORED_ASSET_PREFIX) + kvPrefixBytes('inlay_meta/')) {
+    function estimateServerBackupSize(inlayFsBytes) {
         const projectionBytes = appDataStore.getState().initialized
             ? appDataStore.estimateProjectionBytes()
             : 0;
-        return projectionBytes + kvBytes + inlayFsBytes;
+        return projectionBytes + kvBytes(STORED_ASSET_PREFIX) + kvBytes('inlay_meta/') + inlayFsBytes;
     }
-
-    const DB_BLOB_KEY = 'database/database.bin';
-
-    const ASSET_PREFIXES = [
-        STORED_ASSET_PREFIX,
-        'inlay/',
-        'inlay_thumb/',
-        'inlay_meta/',
-        'inlay_info/',
-        'cache/hypa-vector/',
-        'cache/llm-translate/',
-    ];
 
     function statSafe(p) {
         try { return statSync(p); } catch { return null; }
@@ -107,51 +95,10 @@ function installMaintenanceRoutes(app, {
                 return output.finish(stats);
             }
 
-            const {
-                page_size: pageSize,
-                page_count: pageCount,
-                freelist_count: freelistCount,
-                journal_mode: journalMode,
-                auto_vacuum: autoVacuum,
-            } = sqliteDb.prepare(`
-                SELECT * FROM pragma_page_size, pragma_page_count, pragma_freelist_count,
-                    pragma_journal_mode, pragma_auto_vacuum
-            `).get();
-            const reclaimable = freelistCount * pageSize;
-
-            // Chunked blobs live outside kv, so the chart counts the chunk table separately.
-            const chunkStat = chunkStorageStats();
-
-            const dbBlobSize = kvSize(DB_BLOB_KEY) || 0;
-            const prefixes = {
-                [DB_BLOB_KEY]: { totalSize: dbBlobSize, count: dbBlobSize > 0 ? 1 : 0 },
-            };
-            const backupKeys = kvList(DB_BACKUP_PREFIX);
-            let backupTotal = 0;
-            let backupOldest = null, backupNewest = null;
-            for (const k of backupKeys) {
-                backupTotal += kvSize(k) || 0;
-                const tsRaw = parseInt(k.slice(DB_BACKUP_PREFIX.length, -4), 10);
-                if (Number.isFinite(tsRaw)) {
-                    const ts = tsRaw * 100;
-                    if (!backupOldest || ts < backupOldest) backupOldest = ts;
-                    if (!backupNewest || ts > backupNewest) backupNewest = ts;
-                }
-            }
-            prefixes[DB_BACKUP_PREFIX] = { totalSize: backupTotal, count: backupKeys.length };
-            let storedAssets = [];
-            for (const p of ASSET_PREFIXES) {
-                const items = kvListWithSizes(p);
-                if (p === STORED_ASSET_PREFIX) storedAssets = items;
-                prefixes[p] = { totalSize: items.reduce((sum, item) => sum + item.size, 0), count: items.length };
-            }
-
+            const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX);
             const { kvRows, kvTotalBytes } = sqliteDb.prepare(
                 'SELECT COUNT(*) AS kvRows, COALESCE(SUM(LENGTH(value)), 0) AS kvTotalBytes FROM kv',
             ).get();
-
-            const fileBackups = await scanFileBackups(backupsDir);
-            if (output.closed) return;
 
             const orphan = { count: 0, totalSize: 0, available: false };
             const stripped = appDataStore.getState().initialized
@@ -167,24 +114,45 @@ function installMaintenanceRoutes(app, {
                 orphan.available = true;
             }
 
-            // Inlays live on the filesystem after migration, outside the kv prefixes.
-            const inlayFsBytes = await sumInlayFsBytes();
+            // Backups inside save/ are excluded here and counted once as their own row.
+            const saveTree = categorizeSaveTree(await measureSaveTree(saveDir, { exclude: backupsDir }));
+            const fileBackups = await scanFileBackups(backupsDir);
+            if (output.closed) return;
+
+            // Read SQLite page metrics without yielding; filesystem sizes were sampled above.
+            const {
+                page_size: pageSize,
+                page_count: pageCount,
+                freelist_count: freelistCount,
+                journal_mode: journalMode,
+                auto_vacuum: autoVacuum,
+            } = sqliteDb.prepare(`
+                SELECT * FROM pragma_page_size, pragma_page_count, pragma_freelist_count,
+                    pragma_journal_mode, pragma_auto_vacuum
+            `).get();
+            const reclaimable = freelistCount * pageSize;
+            const orphanChunkBytes = reclaimableChunkBytes();
+            const storage = measureDatabasePages(sqliteDb);
+            // Attribute unreferenced chunks to reclaimable space until Optimize removes them.
+            const orphanShare = Math.min(orphanChunkBytes, storage.snapshots ?? 0);
+            storage.snapshots = (storage.snapshots ?? 0) - orphanShare;
+            storage.reclaimable = (storage.reclaimable ?? 0) + orphanShare;
+            // Pages still in the WAL are already counted above, so only the excess is journal.
+            storage.journal = Math.max(0, saveTree.database - pageCount * pageSize);
+            storage.inlays = (storage.inlays ?? 0) + saveTree.inlays;
+            storage.logs = saveTree.logs;
+            storage.drive = saveTree.drive;
+            storage.other = (storage.other ?? 0) + saveTree.other;
+            if (backupDisk.sameAsSaveDir !== false) storage.fileBackups = fileBackups.totalSize;
             Object.assign(stats, {
                 sqlite: { pageSize, pageCount, freelistCount, reclaimable, journalMode, autoVacuum },
-                // orphanBytes is what the next gc() would reclaim; it drives the Optimize button.
-                chunks: { count: chunkStat.count, bytes: chunkStat.bytes, orphanBytes: reclaimableChunkBytes(), liveChunked: isDbBlobChunked() },
-                prefixes,
+                chunks: { orphanBytes: orphanChunkBytes },
+                storage,
+                prefixes: {
+                    [HYPA_VECTOR_PREFIX]: { totalSize: kvBytes(HYPA_VECTOR_PREFIX), count: kvCount(HYPA_VECTOR_PREFIX) },
+                },
                 kvRows,
                 kvTotalBytes,
-                estimatedBackupSize: estimateServerBackupSize(
-                    inlayFsBytes,
-                    prefixes[STORED_ASSET_PREFIX].totalSize + prefixes['inlay_meta/'].totalSize,
-                ),
-                inlayFsBytes,
-                backups: {
-                    kv: { count: backupKeys.length, totalSize: backupTotal, oldest: backupOldest, newest: backupNewest },
-                    file: fileBackups,
-                },
                 orphan,
             });
             await output.update(stats);

@@ -430,7 +430,7 @@ export class NodeStorage{
 
         return data
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<{ keys: string[]; total: number }>{
+    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean }):Promise<{ keys: string[]; total: number; bytes?: number }>{
         const headers: Record<string, string> = {
         }
         if (prefix) {
@@ -444,6 +444,9 @@ export class NodeStorage{
         }
         if (options?.offset && Number.isSafeInteger(options.offset) && options.offset > 0) {
             headers['key-offset'] = String(options.offset)
+        }
+        if (options?.withBytes) {
+            headers['key-bytes'] = '1'
         }
         const da = await this.authFetch('/api/list', {
             method: "GET",
@@ -459,6 +462,7 @@ export class NodeStorage{
         return {
             keys: data.content,
             total: Number(data.total) || data.content.length,
+            ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
         }
     }
     async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{

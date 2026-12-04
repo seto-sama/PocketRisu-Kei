@@ -4,7 +4,7 @@ import { binaryBodyParser } from '../../utils/binaryHttp.js';
 
 import { logger } from '../../logs/logs.js';
 import { encodeRisuSaveLegacy, decodeRisuSave } from '../../utils/risuSave.js';
-import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvCount, db as sqliteDb } from '../../db.js';
+import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvCount, kvBytes, db as sqliteDb } from '../../db.js';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } from '../../privacyGuardFilter.js';
@@ -45,7 +45,7 @@ function installAssetRoutes(app, {
     } = inlayService;
 
     installAssetBatchRoutes(app, {
-        checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet,
+        checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet, queueStorageOperation,
         transaction: fn => withTransaction(sqliteDb, fn),
     });
 
@@ -293,18 +293,20 @@ function installAssetRoutes(app, {
                 code: 'DATABASE_BIN_PROJECTION_ONLY',
             });
         }
-        if (key.startsWith('inlay/')) {
-            const id = key.slice('inlay/'.length)
-            await deleteInlayFile(id)
+        await queueStorageOperation(async () => {
+            if (key.startsWith('inlay/')) {
+                const id = key.slice('inlay/'.length)
+                await deleteInlayFile(id)
+                kvDel(key);
+                kvDel(`inlay_thumb/${id}`);
+                kvDel(`inlay_info/${id}`);
+                return;
+            }
+            if (key.startsWith('inlay_info/')) {
+                await fs.unlink(getInlaySidecarPath(key.slice('inlay_info/'.length))).catch(() => {});
+            }
             kvDel(key);
-            kvDel(`inlay_thumb/${id}`);
-            kvDel(`inlay_info/${id}`);
-            return res.send({ success: true });
-        }
-        if (key.startsWith('inlay_info/')) {
-            await fs.unlink(getInlaySidecarPath(key.slice('inlay_info/'.length))).catch(() => {});
-        }
-        kvDel(key);
+        });
         res.send({ success: true });
     });
 
@@ -353,6 +355,7 @@ function installAssetRoutes(app, {
             success: true,
             content: data,
             total: keyPrefix === 'inlay/' ? data.length : kvCount(keyPrefix || undefined),
+            ...req.headers['key-bytes'] === '1' && keyPrefix !== 'inlay/' ? { bytes: kvBytes(keyPrefix || undefined) } : {},
         });
     });
 

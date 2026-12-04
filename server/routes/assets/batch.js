@@ -3,7 +3,7 @@ import { encodeAssetBatch, decodeAssetBatch, MAX_ASSET_BATCH_BYTES } from '../..
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../../../src/ts/network/binaryMessage.ts';
 
 function installAssetBatchRoutes(app, {
-    checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet, transaction,
+    checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet, transaction, queueStorageOperation,
 }) {
     app.post('/api/assets/bulk-read', async (req, res) => {
         if (!await checkAuth(req, res)) return;
@@ -34,9 +34,9 @@ function installAssetBatchRoutes(app, {
             });
             return;
         }
-        transaction(() => {
+        await queueStorageOperation(() => transaction(() => {
             for (const { key, value } of entries) kvSet(key, value);
-        });
+        }));
         res.json({ success: true, count: entries.length });
     });
 }

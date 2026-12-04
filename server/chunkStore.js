@@ -152,23 +152,31 @@ function createChunkStore(db, opts = {}) {
     //
     // SQLite page/index/key overhead is intentionally outside this measure; it
     // is the exact sum of the persisted value payloads represented by the rows.
-    function keySetPhysicalCost(keys) {
+    // bytes counts shared chunks once; logicalBytes is what the values would take undeduplicated.
+    function keySetUsage(keys) {
         if (!Array.isArray(keys)) throw new TypeError('keys must be an array');
 
         let bytes = 0;
+        let logicalBytes = 0;
         const chunkSizes = new Map();
         for (const key of new Set(keys)) {
             const row = rowInfo(key);
             if (!row) continue;
             bytes += row.bytes;
-            if (!row.chunked) continue;
+            if (!row.chunked) {
+                logicalBytes += row.bytes;
+                continue;
+            }
             for (const chunk of sql.iterate`
               SELECT m.hash, LENGTH(c.data) AS n FROM skeletons m JOIN bones c ON c.hash = m.hash
               WHERE m.manifest_key = ${key}
-            `) chunkSizes.set(chunk.hash, chunk.n);
+            `) {
+                chunkSizes.set(chunk.hash, chunk.n);
+                logicalBytes += chunk.n;
+            }
         }
         for (const size of chunkSizes.values()) bytes += size;
-        return bytes;
+        return { bytes, logicalBytes };
     }
 
     // Referenced chunks are left for the next gc().
@@ -216,28 +224,16 @@ function createChunkStore(db, opts = {}) {
         return bytes;
     }
 
-    function stats() {
-        const { count, bytes } = selectStats();
-        return { count, bytes };
-    }
-
-    // A raw value written over the marker reads as unchunked even before its manifest is swept.
-    function isChunkedKey(key) {
-        return Boolean(rowInfo(key)?.chunked);
-    }
-
     return {
         putValue,
         prepareValue,
         putPreparedValue,
         getValue,
         sizeValue,
-        keySetPhysicalCost,
+        keySetUsage,
         dropValue,
         gc,
         reclaimableBytes,
-        stats,
-        isChunkedKey,
     };
 }
 

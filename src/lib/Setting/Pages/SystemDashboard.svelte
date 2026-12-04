@@ -36,6 +36,8 @@
     import { apiErrorCodes } from 'src/ts/network/apiError'
 
     interface PrefixInfo { totalSize: number; count: number }
+    type StorageCategory = 'mainData' | 'pluginData' | 'snapshots' | 'assets' | 'inlays' | 'hypaCache'
+        | 'translationCache' | 'drive' | 'logs' | 'journal' | 'other' | 'reclaimable' | 'fileBackups'
     interface Stats {
         files: { db: number; wal: number; shm: number }
         disk: { free: number | null; total: number | null }
@@ -44,15 +46,11 @@
             pageSize: number; pageCount: number; freelistCount: number;
             reclaimable: number; journalMode: string; autoVacuum: number | string;
         }
-        chunks?: { count: number; bytes: number; orphanBytes: number; liveChunked: boolean }
+        chunks?: { orphanBytes: number }
         prefixes: Record<string, PrefixInfo>
         kvRows: number
         kvTotalBytes: number
-        inlayFsBytes?: number
-        backups: {
-            kv: { count: number; totalSize: number; oldest: number | null; newest: number | null }
-            file: { count: number; totalSize: number; oldest: number | null; newest: number | null }
-        }
+        storage?: Partial<Record<StorageCategory, number>>
         orphan: OrphanAssetStats
         etag: string | null
     }
@@ -304,7 +302,8 @@
     }
 
     interface DiskRow {
-        id: string
+        id: StorageCategory
+        includes?: StorageCategory[]
         label: string
         desc: string
         size: number
@@ -312,54 +311,25 @@
     }
 
     const diskRows = $derived.by<DiskRow[]>(() => {
-        if (!stats) return []
-        const p = stats.prefixes
-        const get = (k: string) => p[k]?.totalSize ?? 0
-        // Inlays can be in SQLite kv or in save/inlays/ after migration.
-        const inlayKvTotal = get('inlay/') + get('inlay_thumb/') + get('inlay_meta/') + get('inlay_info/')
-        const inlayFsBytes = stats.inlayFsBytes ?? 0
-        const inlayTotal = inlayKvTotal + inlayFsBytes
-        // Chunked blobs leave only a marker in kv. Snapshots share chunks with the live database.
-        const chunkedDbBytes = stats.chunks?.bytes ?? 0
-        // Unreferenced chunks stay on disk until Optimize runs.
-        const orphanChunkBytes = stats.chunks?.orphanBytes ?? 0
-        const retainedChunkBytes = Math.max(0, chunkedDbBytes - orphanChunkBytes)
-        // Small live DBs remain raw kv values; snapshots may still use chunks after the DB shrinks.
-        const rawDbBlob = stats.chunks?.liveChunked ? 0 : get('database/database.bin')
-        const dbRowSize = retainedChunkBytes + rawDbBlob
-        const knownKv =
-            get('assets/') + inlayKvTotal + get('cache/hypa-vector/')
-            + get('cache/llm-translate/') + rawDbBlob
-        const uncategorizedKv = Math.max(0, stats.kvTotalBytes - knownKv)
-        const otherData = uncategorizedKv + stats.files.wal + stats.files.shm
-        // The chunk table occupies space in the file outside kvTotalBytes.
-        const reclaimable = stats.sqlite.reclaimable
-        const totalReclaimable = reclaimable + orphanChunkBytes
-        const structuralOverhead = Math.max(0, stats.files.db - stats.kvTotalBytes - chunkedDbBytes - reclaimable)
-        const rows: DiskRow[] = [
-            { id: 'kv-database',     label: language.storageRowKvDatabase,     desc: language.help.storageRowKvDatabaseDesc,     size: dbRowSize,                     color: 'bg-palette-5' },
-            { id: 'kv-assets',       label: language.storageRowKvAssets,       desc: language.help.storageRowKvAssetsDesc,       size: get('assets/'),                color: 'bg-palette-2' },
-            { id: 'kv-inlay',        label: language.storageRowKvInlay,        desc: language.help.storageRowKvInlayDesc,        size: inlayTotal,                    color: 'bg-palette-1' },
-            { id: 'hypa-vector',      label: language.storageRowHypaVectorCache, desc: language.help.storageRowHypaVectorCacheDesc, size: get('cache/hypa-vector/'), color: 'bg-palette-7' },
-            { id: 'llm-translation',  label: language.storageRowLlmTranslationCache, desc: language.help.storageRowLlmTranslationCacheDesc, size: get('cache/llm-translate/'), color: 'bg-palette-6' },
-            { id: 'kv-uncat',        label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, size: otherData,                   color: 'bg-palette-8' },
-            { id: 'overhead',        label: language.storageRowSqliteOverhead, desc: language.help.storageRowSqliteOverheadDesc, size: structuralOverhead,            color: 'bg-palette-9' },
-            { id: 'reclaimable',     label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, size: totalReclaimable,          color: 'bg-palette-3' },
-            // Only backups on the save filesystem count toward this disk's usage.
-            ...(stats.backupDisk?.sameAsSaveDir !== false
-                ? [{ id: 'file-backup', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, size: stats.backups.file.totalSize, color: 'bg-palette-4' }]
-                : []),
+        const storage = stats?.storage
+        if (!storage) return []
+        const rows: Omit<DiskRow, 'size'>[] = [
+            { id: 'mainData', label: language.storageRowMainData, desc: language.help.storageRowMainDataDesc, color: 'bg-palette-5' },
+            { id: 'pluginData', label: language.storageRowPluginData, desc: language.help.storageRowPluginDataDesc, color: 'bg-palette-4' },
+            { id: 'assets', label: language.storageRowKvAssets, desc: language.help.storageRowKvAssetsDesc, color: 'bg-palette-2' },
+            { id: 'inlays', label: language.storageRowKvInlay, desc: language.help.storageRowKvInlayDesc, color: 'bg-palette-1' },
+            { id: 'drive', label: language.storageRowDrive, desc: language.help.storageRowDriveDesc, color: 'bg-palette-6' },
+            { id: 'logs', label: language.storageRowLogs, desc: language.help.storageRowLogsDesc, color: 'bg-palette-7' },
+            { id: 'other', includes: ['journal', 'snapshots', 'hypaCache', 'translationCache'], label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, color: 'bg-palette-8' },
+            { id: 'reclaimable', label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, color: 'bg-palette-3' },
+            { id: 'fileBackups', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, color: 'bg-palette-9' },
         ]
-        return rows.filter(r => r.size > 0)
+        return rows
+            .map(row => ({ ...row, size: [row.id, ...row.includes ?? []].reduce((sum, id) => sum + (storage[id] ?? 0), 0) }))
+            .filter(row => row.size > 0)
     })
 
-    const risuFootprint = $derived(
-        stats
-            ? stats.files.db + stats.files.wal + stats.files.shm
-              + (stats.backupDisk?.sameAsSaveDir !== false ? stats.backups.file.totalSize : 0)
-              + (stats.inlayFsBytes ?? 0)
-            : 0
-    )
+    const risuFootprint = $derived(diskRows.reduce((sum, row) => sum + row.size, 0))
 
     const diskTotal = $derived(stats?.disk.total ?? null)
     const diskFree = $derived(stats?.disk.free ?? null)
@@ -496,7 +466,20 @@
                 <div class="flex items-center gap-2 py-1.5 border-b border-darkborderc/30 last:border-b-0">
                     <span class="inline-block size-3 rounded-sm shrink-0 bg-subtext/40"></span>
                     <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskOther}</span>
-                    <span class="size-3.5 shrink-0"></span>
+                    <Tooltip className="max-w-70">
+                        {#snippet trigger(props)}
+                            <button
+                                {...props}
+                                type="button"
+                                class="text-subtext risu-interactive-accent cursor-pointer shrink-0 leading-none"
+                                aria-label={language.storageDiskOther}
+                                onclick={() => openRowDetails(language.storageDiskOther, language.help.storageDiskOtherDesc, otherUsed ?? 0)}
+                            >
+                                <InfoIcon size={12} />
+                            </button>
+                        {/snippet}
+                        {language.help.storageDiskOtherDesc}
+                    </Tooltip>
                     <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(otherUsed)}</span>
                 </div>
             {/if}

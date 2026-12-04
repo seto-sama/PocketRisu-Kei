@@ -188,7 +188,6 @@ describe('progressive stats and backup lists', () => {
                 getState: () => ({ initialized: false, projectionEtag: 'synthetic-etag' }),
                 estimateProjectionBytes: () => 23,
             },
-            DB_BACKUP_PREFIX: 'database/dbbackup-',
             BACKUP_FILENAME_REGEX: /^risu-backup-\d+\.bin$/,
             requireSyncClientId: () => true,
             queueStorageOperation: async (operation: () => unknown) => operation(),

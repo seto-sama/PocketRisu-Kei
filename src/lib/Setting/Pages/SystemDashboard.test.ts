@@ -60,25 +60,11 @@ describe('SystemDashboard stats loading', () => {
             disk: { free: 12_000_000_000, total: 16_000_000_000 },
             backupDisk: { free: 12_000_000_000, total: 16_000_000_000, sameAsSaveDir: true },
             sqlite: { pageSize: 4096, pageCount: 1000, freelistCount: 0, reclaimable: 0, journalMode: 'wal', autoVacuum: 0 },
-            chunks: { count: 0, bytes: 0, orphanBytes: 0, liveChunked: false },
-            prefixes: {
-                'database/database.bin': { totalSize: 0, count: 0 },
-                'database/dbbackup-': { totalSize: 0, count: 0 },
-                'assets/': { totalSize: 1_000_000, count: 1 },
-                'inlay/': { totalSize: 0, count: 0 },
-                'inlay_thumb/': { totalSize: 0, count: 0 },
-                'inlay_meta/': { totalSize: 0, count: 0 },
-                'inlay_info/': { totalSize: 0, count: 0 },
-                'cache/hypa-vector/': { totalSize: 0, count: 0 },
-                'cache/llm-translate/': { totalSize: 0, count: 0 },
-            },
+            chunks: { orphanBytes: 0 },
+            prefixes: { 'cache/hypa-vector/': { totalSize: 0, count: 0 } },
             kvRows: 1,
             kvTotalBytes: 1_000_000,
-            inlayFsBytes: 2_000_000,
-            backups: {
-                kv: { count: 0, totalSize: 0, oldest: null, newest: null },
-                file: { count: 0, totalSize: 0, oldest: null, newest: null },
-            },
+            storage: { assets: 1_000_000, inlays: 2_000_000, other: 524_288, snapshots: 524_288 },
             orphan: { count: 0, totalSize: 0, available: true },
             etag: 'fixture-etag',
         })
@@ -87,5 +73,7 @@ describe('SystemDashboard stats loading', () => {
             expect(target.textContent).toContain(language.storageRowKvAssets)
             expect(target.textContent).toContain(language.storageRowKvInlay)
         })
+        expect(target.textContent).toContain('1.0 MB')
+        expect(target.textContent).toContain(language.storageDiskRisuTotal(4_048_576))
     })
 })

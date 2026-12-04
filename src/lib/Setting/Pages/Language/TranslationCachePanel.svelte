@@ -33,6 +33,7 @@
     let cacheHasMore = $state(false);
     let cacheNextOffset = $state(0);
     let cacheTotal = $state(0);
+    let cacheBytes = $state<number | null>(null);
     let cacheLoadError = $state<string | null>(null);
     let expandedCacheEntries = $state<Record<string, boolean>>({});
     let originalVisibleCacheEntries = $state<Record<string, boolean>>({});
@@ -73,6 +74,7 @@
             cacheHasMore = result.hasMore;
             cacheNextOffset = result.nextOffset;
             cacheTotal = result.total;
+            cacheBytes = result.bytes;
         } catch (error) {
             if (requestId !== cacheLoadRequestId) {
                 return;
@@ -100,6 +102,7 @@
             cacheHasMore = result.hasMore;
             cacheNextOffset = result.nextOffset;
             cacheTotal = result.total;
+            cacheBytes = result.bytes;
         } catch (error) {
             cacheLoadError = error instanceof Error ? error.message : String(error);
         } finally {
@@ -264,9 +267,14 @@
 
 <div class="flex flex-col w-full">
     <SettingLayout variant="panel" className="mt-2">
-        <div class="flex items-center gap-2 text-maintext mb-3">
-            <ArrowDownUpIcon size={16}/>
-            <span class="font-medium">{language.translationCacheManagement}</span>
+        <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
+            <div class="flex items-center gap-2 text-maintext">
+                <ArrowDownUpIcon size={16}/>
+                <span class="font-medium">{language.translationCacheManagement}</span>
+            </div>
+            <span class="text-subtext text-sm tabular-nums">
+                {cacheBytes === null ? language.loading : language.translationCacheUsage(cacheBytes, cacheTotal)}
+            </span>
         </div>
         <div class="flex flex-col gap-3">
             {#each [

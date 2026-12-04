@@ -1519,6 +1519,8 @@ export const languageKorean = {
   translationCache: "번역 캐시",
   translationCacheEntries: "번역 캐시 검색",
   translationCacheManagement: "번역 캐시 관리",
+  translationCacheUsage: (size: number, count: number) =>
+    `${count}개 · ${(size / 1024 / 1024).toFixed(1)} MB`,
   exportTranslationCache: "번역 캐시 내보내기",
   importTranslationCache: "번역 캐시 가져오기",
   importTranslationCacheConfirm:
@@ -2252,19 +2254,19 @@ export const languageKorean = {
   storageDiskHeader: (used: number, total: number) =>
     `${(total / 1024 / 1024 / 1024).toFixed(2)} GB 중 ${(used / 1024 / 1024 / 1024).toFixed(2)} GB 사용됨`,
   storageDiskHeaderUnknown: "디스크 크기를 가져오지 못했습니다",
-  storageDiskOther: "기타 (시스템 및 다른 앱)",
+  storageDiskOther: "외부 사용 공간",
   storageDiskFree: "여유 공간",
   storageDiskRisuTotal: (size: number) =>
     `총 ${(size / 1024 / 1024).toFixed(1)} MB 사용 중`,
 
-  storageRowFileBackups: "디스크 백업 (.bin)",
-  storageRowKvDatabase: "database.bin (활성)",
+  storageRowFileBackups: "백업 파일",
+  storageRowMainData: "메인 데이터",
+  storageRowPluginData: "플러그인 데이터",
+  storageRowLogs: "통계 기록",
   storageRowKvAssets: "캐릭터 에셋",
-  storageRowKvInlay: "인레이 데이터",
-  storageRowHypaVectorCache: "HypaMemory 벡터 캐시",
-  storageRowLlmTranslationCache: "LLM 번역 캐시",
+  storageRowKvInlay: "인레이 에셋",
+  storageRowDrive: "서버 드라이브",
   storageRowKvUncategorized: "기타 데이터",
-  storageRowSqliteOverhead: "DB 기본 공간",
   storageRowReclaimablePages: "정리 가능 공간",
   storageInternalOnly: "디스크 전체 보기",
 

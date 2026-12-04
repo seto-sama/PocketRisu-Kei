@@ -27,7 +27,7 @@ export class AutoStorage{
         await this.Init()
         return await this.realStorage.keys(prefix, options)
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }) {
+    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean }) {
         await this.Init()
         return await this.realStorage.keyPage(prefix, options)
     }

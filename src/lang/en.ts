@@ -1449,6 +1449,8 @@ export const languageEnglish = {
     translationCache: "Translation Cache",
     translationCacheEntries: "Individual Translation Cache Search",
     translationCacheManagement: "Translation Cache Management",
+    translationCacheUsage: (size: number, count: number) =>
+        `${count} entries · ${(size / 1024 / 1024).toFixed(1)} MB`,
     exportTranslationCache: "Export Translation Cache",
     importTranslationCache: "Import Translation Cache",
     importTranslationCacheConfirm: "This will merge entries into your translation cache. Existing keys will be overwritten. Continue?",
@@ -2153,18 +2155,18 @@ export const languageEnglish = {
     storageDiskHeader: (used: number, total: number) =>
         `${(used / 1024 / 1024 / 1024).toFixed(2)} GB used of ${(total / 1024 / 1024 / 1024).toFixed(2)} GB`,
     storageDiskHeaderUnknown: "Disk size unavailable",
-    storageDiskOther: "Other (system & apps)",
+    storageDiskOther: "External usage",
     storageDiskFree: "Free",
     storageDiskRisuTotal: (size: number) => `PocketRisu Kei total: ${(size / 1024 / 1024).toFixed(1)} MB`,
 
     storageRowFileBackups: "Disk backups (.bin)",
-    storageRowKvDatabase: "database.bin (live)",
+    storageRowMainData: "Chats, characters & settings",
+    storageRowPluginData: "Plugin data",
+    storageRowLogs: "Logs & generation records",
     storageRowKvAssets: "Character assets",
     storageRowKvInlay: "Inlay images",
-    storageRowHypaVectorCache: "HypaMemory vector cache",
-    storageRowLlmTranslationCache: "LLM translation cache",
+    storageRowDrive: "Drive",
     storageRowKvUncategorized: "Other data",
-    storageRowSqliteOverhead: "Basic DB space",
     storageRowReclaimablePages: "Space that can be cleaned up",
     storageInternalOnly: "Show with full disk",
 

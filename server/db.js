@@ -85,6 +85,7 @@ const queryKvRecent = prepareKvPrefixQuery(
 );
 const queryKvSizes = prepareKvPrefixQuery('SELECT key, LENGTH(value) AS size FROM kv', 'all');
 const queryKvDelete = prepareKvPrefixQuery('DELETE FROM kv', 'run');
+const queryKvBytes = prepareKvPrefixQuery('SELECT COALESCE(SUM(LENGTH(value)), 0) AS bytes FROM kv', 'get');
 
 function prepareKvPrefixQuery(query, method, suffix = '') {
     const all = db.prepare(query + suffix);
@@ -149,13 +150,12 @@ export const kvGet = chunkStore.getValue;
 export const kvSetChunked = chunkStore.putValue;
 export const kvDel = chunkStore.dropValue;
 export const kvCount = prefix => queryKvCount(prefix).total;
+export const kvBytes = prefix => queryKvBytes(prefix).bytes;
 export const kvDelPrefix = prefix => { queryKvDelete(prefix); };
 export const kvSize = chunkStore.sizeValue;
 export const gcChunks = chunkStore.gc;
 export const reclaimableChunkBytes = chunkStore.reclaimableBytes;
-export const chunkStorageStats = chunkStore.stats;
-export const isDbBlobChunked = () => chunkStore.isChunkedKey(DB_BLOB_KEY);
-export const snapshotSetFootprint = chunkStore.keySetPhysicalCost;
+export const snapshotSetUsage = chunkStore.keySetUsage;
 export {
     db,
     chunkStore,

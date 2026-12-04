@@ -91,7 +91,7 @@ describe('relational snapshot worker', () => {
         // Uniform bytes produce repeated chunks, so physical cost is below logical size.
         const values = [Buffer.alloc(256 * 1024, 7), Buffer.alloc(5000, 3)]
         keys.forEach((key, index) => chunkStore.putValue(key, values[index]))
-        const budget = chunkStore.keySetPhysicalCost(keys)
+        const budget = chunkStore.keySetUsage(keys).bytes
         expect(budget).toBeLessThan(values[0].length)
 
         trimSnapshots(db, chunkStore, 'database/dbbackup-', 10, budget)

@@ -15,6 +15,7 @@ function addEntry(entries: LLMCacheEntry[], seen: Set<string>, key: string, valu
 export async function listLLMCacheEntries(arg?: { limit?: number, offset?: number }): Promise<{
     entries: LLMCacheEntry[],
     total: number,
+    bytes: number,
     hasMore: boolean,
     nextOffset: number,
 }> {
@@ -26,6 +27,7 @@ export async function listLLMCacheEntries(arg?: { limit?: number, offset?: numbe
         order: 'updated-desc',
         limit: targetCount,
         offset,
+        withBytes: true,
     });
     const pageKeys = page.keys;
     const payloads = await readPersistentJsonBatch<LLMCacheEntry>(pageKeys);
@@ -39,6 +41,7 @@ export async function listLLMCacheEntries(arg?: { limit?: number, offset?: numbe
     return {
         entries,
         total: page.total,
+        bytes: page.bytes ?? 0,
         hasMore: offset + pageKeys.length < page.total,
         nextOffset: offset + pageKeys.length,
     };

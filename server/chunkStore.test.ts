@@ -24,6 +24,8 @@ function seededBytes(n: number, seed = 1): Buffer {
 const countChunks = (db: any) => db.prepare('SELECT COUNT(*) c FROM bones').get().c as number
 const countChunkBytes = (db: any) =>
     db.prepare('SELECT COALESCE(SUM(LENGTH(data)), 0) b FROM bones').get().b as number
+const ossuaryStats = (db: any) =>
+    db.prepare('SELECT chunk_count AS count, chunk_bytes AS bytes FROM ossuary_stats').get()
 const countManifest = (db: any, key: string) =>
     db.prepare('SELECT COUNT(*) c FROM skeletons WHERE manifest_key = ?').get(key).c as number
 
@@ -83,23 +85,12 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
         expect(store.sizeValue('missing')).toBeNull()
     })
 
-    it('isChunkedKey — 청킹 키 true, raw/없음 false, 마커가 raw로 덮이면 false', () => {
-        const db = freshDb()
-        const store = createChunkStore(db, T)
-        store.putValue('big', randomBytes(200_000))
-        store.putValue('small', randomBytes(300))
-        expect(store.isChunkedKey('big')).toBe(true)
-        expect(store.isChunkedKey('small')).toBe(false)
-        expect(store.isChunkedKey('missing')).toBe(false)
-        db.prepare("UPDATE kv SET value = ? WHERE key = 'big'").run(Buffer.from('raw'))
-        expect(store.isChunkedKey('big')).toBe(false)
-    })
 })
 
-describe('keySetPhysicalCost — 공유 데이터를 중복 없이 합산', () => {
+describe('keySetUsage — 공유 데이터를 중복 없이 합산', () => {
     const T = { threshold: 1024 }
 
-    it('keySetPhysicalCost — 공유 청크는 한 번, 각 marker/raw 행은 한 번 합산', () => {
+    it('keySetUsage — 공유 청크는 한 번, 각 marker/raw 행은 한 번 합산', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
         const shared = seededBytes(200_000, 41)
@@ -117,13 +108,15 @@ describe('keySetPhysicalCost — 공유 데이터를 중복 없이 합산', () =
             `SELECT SUM(LENGTH(value)) AS n FROM kv WHERE key IN ('snapA', 'snapB')`,
         ).get().n as number
 
-        expect(store.keySetPhysicalCost(['snapA', 'snapB', 'raw']))
+        expect(store.keySetUsage(['snapA', 'snapB', 'raw']).bytes)
             .toBe(uniqueChunkBytes + markerBytes + 500)
-        expect(store.keySetPhysicalCost(['raw', 'snapB', 'snapA', 'snapA', 'missing']))
+        expect(store.keySetUsage(['raw', 'snapB', 'snapA', 'snapA', 'missing']).bytes)
             .toBe(uniqueChunkBytes + markerBytes + 500)
+        expect(store.keySetUsage(['snapA', 'snapB', 'raw']).logicalBytes)
+            .toBe(store.sizeValue('snapA')! + store.sizeValue('snapB')! + 500)
     })
 
-    it('keySetPhysicalCost — 부분 공유 청크를 고유 hash 기준으로 정확히 합산', () => {
+    it('keySetUsage — 부분 공유 청크를 고유 hash 기준으로 정확히 합산', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
         const before = seededBytes(300_000, 47)
@@ -142,7 +135,7 @@ describe('keySetPhysicalCost — 공유 데이터를 중복 없이 합산', () =
                     SELECT hash FROM skeletons WHERE manifest_key IN ('snapA', 'snapB')
                 )) AS n`,
         ).get().n as number
-        expect(store.keySetPhysicalCost(['snapA', 'snapB'])).toBe(expected)
+        expect(store.keySetUsage(['snapA', 'snapB']).bytes).toBe(expected)
 
         db.prepare("UPDATE kv SET value = ? WHERE key = 'snapA'").run(Buffer.from('raw'))
         const snapBOnlyChunks = db.prepare(
@@ -150,15 +143,15 @@ describe('keySetPhysicalCost — 공유 데이터를 중복 없이 합산', () =
              FROM bones c
              WHERE c.hash IN (SELECT hash FROM skeletons WHERE manifest_key = 'snapB')`,
         ).get().n as number
-        expect(store.keySetPhysicalCost(['snapA', 'snapB']))
+        expect(store.keySetUsage(['snapA', 'snapB']).bytes)
             .toBe(3 + CHUNK_MARKER.length + snapBOnlyChunks)
     })
 
-    it('keySetPhysicalCost — 빈 집합은 0, 비배열 입력은 거부', () => {
+    it('keySetUsage — 빈 집합은 0, 비배열 입력은 거부', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
-        expect(store.keySetPhysicalCost([])).toBe(0)
-        expect(() => store.keySetPhysicalCost(new Set(['snap']) as unknown as string[])).toThrow(TypeError)
+        expect(store.keySetUsage([]).bytes).toBe(0)
+        expect(() => store.keySetUsage(new Set(['snap']) as unknown as string[]).bytes).toThrow(TypeError)
     })
 })
 
@@ -206,7 +199,7 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
         const value = randomBytes(200_000)
         store.putValue('live', value)
 
-        expect(store.stats()).toEqual({
+        expect(ossuaryStats(db)).toEqual({
             count: countChunks(db),
             bytes: countChunkBytes(db),
         })
@@ -216,9 +209,9 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
         `).get()).toEqual({ logical_bytes: value.length })
 
         store.dropValue('live')
-        expect(store.reclaimableBytes()).toBe(store.stats().bytes)
+        expect(store.reclaimableBytes()).toBe(ossuaryStats(db).bytes)
         store.gc()
-        expect(store.stats()).toEqual({ count: 0, bytes: 0 })
+        expect(ossuaryStats(db)).toEqual({ count: 0, bytes: 0 })
         expect(store.reclaimableBytes()).toBe(0)
     })
 })

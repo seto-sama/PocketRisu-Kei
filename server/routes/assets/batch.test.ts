@@ -18,6 +18,7 @@ describe('binary asset API', () => {
         kvGet: key => values.get(key) ?? null, kvSet: write,
         readInlayInfoPayload,
         transaction: callback => callback(),
+        queueStorageOperation: operation => operation(),
     })
     app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
         errors.push(error)
