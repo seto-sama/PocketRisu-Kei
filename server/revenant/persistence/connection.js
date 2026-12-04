@@ -1,4 +1,4 @@
-import { columnNames, migrateSchema, openDatabase, renameColumn, renameTable, tableExists } from '../../sqlite.js';
+import { columnNames, migrateSchema, openDatabase, renameColumn, renameTable, tableExists, walPragmas } from '../../sqlite.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { recoverInterruptedGenerationWork } from './restart.js';
@@ -13,7 +13,7 @@ fs.mkdirSync(revenantDir, { recursive: true });
 const dbPath = path.join(revenantDir, 'revenant.db');
 const db = openDatabase(dbPath);
 
-db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA journal_size_limit = 67108864');
+db.exec(walPragmas('main', 'FULL'));
 
 const LEGACY_JOB_COLUMNS = [
     ['job_type', "TEXT NOT NULL DEFAULT 'model'"],

@@ -1,4 +1,5 @@
 import { helpEn } from "./help.en";
+import { formatBytes } from "../ts/util/bytes";
 import apiErrorMessages from "../../shared/apiErrorMessages.json" with { type: "json" };
 
 export const languageEnglish = {
@@ -1450,7 +1451,7 @@ export const languageEnglish = {
     translationCacheEntries: "Individual Translation Cache Search",
     translationCacheManagement: "Translation Cache Management",
     translationCacheUsage: (size: number, count: number) =>
-        `${count} entries · ${(size / 1024 / 1024).toFixed(1)} MB`,
+        `${count} entries · ${formatBytes(size)}`,
     exportTranslationCache: "Export Translation Cache",
     importTranslationCache: "Import Translation Cache",
     importTranslationCacheConfirm: "This will merge entries into your translation cache. Existing keys will be overwritten. Continue?",
@@ -2153,11 +2154,11 @@ export const languageEnglish = {
 
     storageDiskUsage: "Storage",
     storageDiskHeader: (used: number, total: number) =>
-        `${(used / 1024 / 1024 / 1024).toFixed(2)} GB used of ${(total / 1024 / 1024 / 1024).toFixed(2)} GB`,
+        `${formatBytes(used)} used of ${formatBytes(total)}`,
     storageDiskHeaderUnknown: "Disk size unavailable",
     storageDiskOther: "External usage",
     storageDiskFree: "Free",
-    storageDiskRisuTotal: (size: number) => `PocketRisu Kei total: ${(size / 1024 / 1024).toFixed(1)} MB`,
+    storageDiskRisuTotal: (size: number) => `PocketRisu Kei total: ${formatBytes(size)}`,
 
     storageRowFileBackups: "Disk backups (.bin)",
     storageRowMainData: "Chats, characters & settings",
@@ -2173,48 +2174,48 @@ export const languageEnglish = {
     storageOptimize: "Clean up now",
     storageOptimizing: "Cleaning up...",
     storageOptimizeHeader: (dbSize: number, reclaim: number) =>
-        `${(reclaim / 1024 / 1024).toFixed(1)} MB reclaimable of ${(dbSize / 1024 / 1024 / 1024).toFixed(2)} GB`,
+        `${formatBytes(reclaim)} reclaimable of ${formatBytes(dbSize)}`,
     storageOptimizeBarUsed: "In use",
     storageOptimizeBarReclaimable: "Reclaimable",
     storageOptimizeConfirm: "Clean up now? Server saves will pause for a few seconds.",
     storageOptimizeNeedsSpace: (need: number, free: number) =>
-        `Not enough disk space. Need ~${(need / 1024 / 1024).toFixed(0)} MB, free ${(free / 1024 / 1024).toFixed(0)} MB.`,
+        `Not enough disk space. Need ~${formatBytes(need)}, free ${formatBytes(free)}.`,
     storageOptimizeDone: (reclaimed: number, ms: number) =>
-        `Reclaimed ${(reclaimed / 1024 / 1024).toFixed(1)} MB in ${(ms / 1000).toFixed(1)}s.`,
+        `Reclaimed ${formatBytes(reclaimed)} in ${(ms / 1000).toFixed(1)}s.`,
     storageOptimizeFailed: "Cleanup failed",
 
     storageCleanup: "Clean up unused DB space",
 
     storageOrphan: "Orphan assets",
     storageOrphanHeader: (count: number, size: number) =>
-        `${count.toLocaleString()} files · ${(size / 1024 / 1024).toFixed(1)} MB`,
+        `${count.toLocaleString()} files · ${formatBytes(size)}`,
     storageOrphanUnavailable: "Asset references cannot be scanned until the database is loaded on the server.",
     storageOrphanPurge: "Delete orphan assets",
     storageOrphanPurging: "Deleting orphan assets...",
     storageOrphanConfirm: (count: number, size: number) =>
-        `Delete ${count.toLocaleString()} unreferenced asset(s) (${(size / 1024 / 1024).toFixed(1)} MB)? This cannot be undone.`,
+        `Delete ${count.toLocaleString()} unreferenced asset(s) (${formatBytes(size)})? This cannot be undone.`,
     storageOrphanDone: (count: number, size: number) =>
-        `Deleted ${count.toLocaleString()} asset(s) (${(size / 1024 / 1024).toFixed(1)} MB).`,
+        `Deleted ${count.toLocaleString()} asset(s) (${formatBytes(size)}).`,
     storageOrphanFailed: "Orphan asset cleanup failed",
     storageOrphanAutoClean: "Automatically delete on startup",
 
     storageWalCleanup_btn: "Clean up WAL",
     storageWalCleanuping: "Cleaning up WAL...",
     storageWalCleanupConfirm: (walSize: number) =>
-        `Clean up WAL (${(walSize / 1024 / 1024).toFixed(1)} MB) now? Server saves will pause briefly.`,
+        `Clean up WAL (${formatBytes(walSize)}) now? Server saves will pause briefly.`,
     storageWalCleanupDone: (reclaimed: number, ms: number) =>
-        `Reclaimed ${(reclaimed / 1024 / 1024).toFixed(1)} MB in ${ms}ms.`,
+        `Reclaimed ${formatBytes(reclaimed)} in ${ms}ms.`,
     storageWalCleanupNoop: "WAL is already clean.",
     storageWalCleanupFailed: "WAL cleanup failed",
 
     storageHypaCleanup: "Clean up HypaMemory vector cache",
     storageHypaCleanupHeader: (size: number, count: number) =>
-        `${count} vectors · ${(size / 1024 / 1024).toFixed(1)} MB`,
+        `${count} vectors · ${formatBytes(size)}`,
     storageHypaCleanup_btn: "Remove unused vectors",
     storageHypaCleanuping: "Scanning HypaMemory and cleaning unused vectors...",
     storageHypaCleanupConfirm: "Scan every chat and remove vector cache entries that are no longer referenced by current HypaMemory summaries?",
     storageHypaCleanupDone: (count: number, reclaimed: number) =>
-        `Removed ${count} unused vectors (${(reclaimed / 1024 / 1024).toFixed(1)} MB).`,
+        `Removed ${count} unused vectors (${formatBytes(reclaimed)}).`,
     storageHypaCleanupNoop: "No unused HypaMemory vectors were found.",
     storageHypaCleanupFailed: "HypaMemory vector cleanup failed",
 
@@ -2230,7 +2231,7 @@ export const languageEnglish = {
     storageCharactersTrashed: "trashed",
     storageCharactersGoTo: "Go to this character",
     storageCharactersOrphan: (count: number, size: number) =>
-        `Orphan media (not referenced by any character): ${count} item(s), ${(size / 1024 / 1024).toFixed(1)} MB`,
+        `Orphan media (not referenced by any character): ${count} item(s), ${formatBytes(size)}`,
     storageCharactersEmpty: "No characters",
     storageLoadMore: (remaining: number) => `Show more (${remaining.toLocaleString()} left)`,
     storageShowingOf: (shown: number, total: number) => `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}`,
@@ -2278,17 +2279,13 @@ export const languageEnglish = {
     backupSnapshotDeleted: "Snapshot deleted.",
     backupSnapshotDeleteFailed: "Failed to delete snapshot",
     backupSnapshotLimits: (count: number, bytes: number) =>
-        `Up to ${count} · ${(bytes / 1024 / 1024).toFixed(0)} MB`,
+        `Up to ${count} · ${formatBytes(bytes)}`,
     backupSnapshotLimitsCurrent: (count: number, bytes: number, logicalBytes?: number) => {
-        const disk = (bytes / 1024 / 1024).toFixed(1)
         const saved = (logicalBytes ?? 0) - bytes
-        // Avoid displaying negligible deduplication savings.
         if (saved > 1024 * 1024) {
-            const data = ((logicalBytes ?? 0) / 1024 / 1024).toFixed(0)
-            const savedMB = (saved / 1024 / 1024).toFixed(0)
-            return `Currently ${count} · ${disk} MB on disk (${data} MB of data, ${savedMB} MB saved by deduplication)`
+            return `Currently ${count} · ${formatBytes(bytes)} on disk (${formatBytes(logicalBytes ?? 0)} of data, ${formatBytes(saved)} saved by deduplication and compression)`
         }
-        return `Currently ${count} · ${disk} MB used`
+        return `Currently ${count} · ${formatBytes(bytes)} used`
     },
     backupSnapshotLimitsChange: "Configure limits",
     backupSnapshotLimitsDialog: "Snapshot retention limits",
@@ -2305,7 +2302,7 @@ export const languageEnglish = {
 
     backupServer: "Server backup",
     backupServerSummary: (count: number, bytes: number) =>
-        `Current ${count} · ${(bytes / 1024 / 1024).toFixed(1)} MB on disk`,
+        `Current ${count} · ${formatBytes(bytes)} on disk`,
     backupServerCreate: "Create server backup",
     manualSnapshotCreate: "Create snapshot",
     manualSnapshotSaving: "Saving snapshot...",
@@ -2316,9 +2313,9 @@ export const languageEnglish = {
     backupBootReminderToggledOff: "Boot-time backup reminder disabled.",
     backupBootPromptTitle: "Create a server backup now?",
     backupBootPromptEstimate: (size: number) =>
-        `Estimated backup size: ${(size / 1024 / 1024).toFixed(0)} MB`,
+        `Estimated backup size: ${formatBytes(size)}`,
     backupBootPromptDisk: (free: number, total: number) =>
-        `Disk free: ${(free / 1024 / 1024 / 1024).toFixed(1)} GB / total ${(total / 1024 / 1024 / 1024).toFixed(1)} GB`,
+        `Disk free: ${formatBytes(free)} / total ${formatBytes(total)}`,
     backupBootPromptSkip: "Skip",
     backupScheduleEnabled: "Automatic backup",
     backupScheduleServer: "Server backup",

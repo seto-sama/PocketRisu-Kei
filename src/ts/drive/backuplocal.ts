@@ -1,3 +1,4 @@
+import { formatBytes } from '../util/bytes'
 import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertProgress, alertWait, waitAlert, notifySuccess } from "../alert.svelte";
 import { forageStorage, requestImmediateSave } from "../globalApi.svelte";
 import { getSyncClientId, type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from "../storage/nodeStorage";
@@ -34,12 +35,6 @@ async function downloadLocalBackup(options?: ExportBackupOptions) {
     return await forageStorage.downloadBackupExport(options, (progress) => showBackupProgress(title, progress))
 }
 
-function formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
-}
 
 export async function SaveLocalBackup(options?: ExportBackupOptions){
     try {

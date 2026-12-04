@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import { onDestroy } from 'svelte'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
@@ -47,6 +48,7 @@
             reclaimable: number; journalMode: string; autoVacuum: number | string;
         }
         chunks?: { orphanBytes: number }
+        sideDatabases?: { bytes: number; reclaimable: number }
         prefixes: Record<string, PrefixInfo>
         kvRows: number
         kvTotalBytes: number
@@ -98,13 +100,6 @@
 
     const PAGE_SIZE = 50
 
-    function fmtBytes(n: number | null | undefined): string {
-        if (n == null) return '—'
-        if (n < 1024) return `${n} B`
-        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-        if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-        return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
-    }
 
     async function loadStats() {
         statsRequest?.abort()
@@ -367,14 +362,15 @@
     const modSlice = $derived(modules?.modules.slice(0, modShown) ?? [])
     const modRemaining = $derived((modules?.modules.length ?? 0) - modShown)
 
-    // Optimize reclaims both SQLite freelist pages and unreferenced content chunks.
+    // Include orphaned chunks and free pages from every database in the cleanup estimate.
+    const databaseBytes = $derived(stats ? stats.files.db + (stats.sideDatabases?.bytes ?? 0) : 0)
     const totalReclaimable = $derived(
-        stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) : 0,
+        stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0) : 0,
     )
-    const overheadUsed = $derived(stats ? Math.max(0, stats.files.db - totalReclaimable) : 0)
+    const overheadUsed = $derived(Math.max(0, databaseBytes - totalReclaimable))
 
     function openRowDetails(label: string, desc: string, size: number) {
-        alertMd(`### ${label}\n\n${fmtBytes(size)}\n\n${desc}`)
+        alertMd(`### ${label}\n\n${formatBytes(size)}\n\n${desc}`)
     }
 
     $effect(() => { loadStats() })
@@ -426,7 +422,7 @@
                         <div {...props} class={row.color + ' cursor-help'} style:width={slicePct(row.size).toFixed(3) + '%'}></div>
                     {/snippet}
                     <div class="font-medium">{row.label}</div>
-                    <div class="text-subtext tabular-nums">{fmtBytes(row.size)}</div>
+                    <div class="text-subtext tabular-nums">{formatBytes(row.size)}</div>
                 </Tooltip>
             {/each}
             {#if showFullDisk && otherUsed != null && otherUsed > 0}
@@ -435,7 +431,7 @@
                         <div {...props} class="bg-subtext/40 cursor-help" style:width={slicePct(otherUsed).toFixed(3) + '%'}></div>
                     {/snippet}
                     <div class="font-medium">{language.storageDiskOther}</div>
-                    <div class="text-subtext tabular-nums">{fmtBytes(otherUsed)}</div>
+                    <div class="text-subtext tabular-nums">{formatBytes(otherUsed)}</div>
                 </Tooltip>
             {/if}
         </div>
@@ -459,7 +455,7 @@
                         {/snippet}
                         {row.desc}
                     </Tooltip>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(row.size)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(row.size)}</span>
                 </div>
             {/each}
             {#if showFullDisk && otherUsed != null && otherUsed > 0}
@@ -480,7 +476,7 @@
                         {/snippet}
                         {language.help.storageDiskOtherDesc}
                     </Tooltip>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(otherUsed)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(otherUsed)}</span>
                 </div>
             {/if}
             {#if showFullDisk && diskFree != null}
@@ -488,7 +484,7 @@
                     <span class="inline-block size-3 rounded-sm shrink-0 border border-darkborderc bg-lightbg"></span>
                     <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskFree}</span>
                     <span class="size-3.5 shrink-0"></span>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(diskFree)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(diskFree)}</span>
                 </div>
             {/if}
         </div>
@@ -510,7 +506,7 @@
             </div>
             <span class="text-subtext text-sm tabular-nums">
                 {#if stats}
-                    {language.storageOptimizeHeader(stats.files.db, totalReclaimable)}
+                    {language.storageOptimizeHeader(databaseBytes, totalReclaimable)}
                 {:else}
                     {pendingLabel}
                 {/if}
@@ -521,22 +517,22 @@
         <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
             <Tooltip>
                 {#snippet trigger(props)}
-                    <div {...props} class="bg-primary cursor-help" style:width={pctOf(overheadUsed, stats.files.db).toFixed(3) + '%'}></div>
+                    <div {...props} class="bg-primary cursor-help" style:width={pctOf(overheadUsed, databaseBytes).toFixed(3) + '%'}></div>
                 {/snippet}
                 <div class="font-medium">{language.storageOptimizeBarUsed}</div>
-                <div class="text-subtext tabular-nums">{fmtBytes(overheadUsed)}</div>
+                <div class="text-subtext tabular-nums">{formatBytes(overheadUsed)}</div>
             </Tooltip>
             <Tooltip>
                 {#snippet trigger(props)}
-                    <div {...props} class="bg-warning cursor-help" style:width={pctOf(totalReclaimable, stats.files.db).toFixed(3) + '%'}></div>
+                    <div {...props} class="bg-warning cursor-help" style:width={pctOf(totalReclaimable, databaseBytes).toFixed(3) + '%'}></div>
                 {/snippet}
                 <div class="font-medium">{language.storageOptimizeBarReclaimable}</div>
-                <div class="text-subtext tabular-nums">{fmtBytes(totalReclaimable)}</div>
+                <div class="text-subtext tabular-nums">{formatBytes(totalReclaimable)}</div>
             </Tooltip>
         </div>
         <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mb-3 tabular-nums">
-            <span><span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarUsed} {fmtBytes(overheadUsed)}</span>
-            <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {fmtBytes(totalReclaimable)}</span>
+            <span><span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarUsed} {formatBytes(overheadUsed)}</span>
+            <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {formatBytes(totalReclaimable)}</span>
         </div>
         {/if}
 
@@ -638,17 +634,17 @@
                                     {/if}
                                     <span class="text-maintext text-sm truncate">{c.name || '(unnamed)'}</span>
                                 </div>
-                                <span class="text-maintext text-sm tabular-nums shrink-0">{fmtBytes(c.totalBytes)}</span>
+                                <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(c.totalBytes)}</span>
                             </div>
                             <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                                <div class="bg-rose-500" style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-amber-500" style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-cyan-500" style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-1" style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-2" style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-5" style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}></div>
                             </div>
                             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                                <span><span class="inline-block size-2 bg-rose-500 rounded-sm align-middle mr-1"></span>{language.storageCharactersCard} {fmtBytes(c.cardBytes)}</span>
-                                <span><span class="inline-block size-2 bg-amber-500 rounded-sm align-middle mr-1"></span>{language.storageCharactersImage} {fmtBytes(c.imgBytes)}</span>
-                                <span><span class="inline-block size-2 bg-cyan-500 rounded-sm align-middle mr-1"></span>{language.storageCharactersChat} {fmtBytes(c.chatBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-1 rounded-sm align-middle mr-1"></span>{language.storageCharactersCard} {formatBytes(c.cardBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"></span>{language.storageCharactersImage} {formatBytes(c.imgBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-5 rounded-sm align-middle mr-1"></span>{language.storageCharactersChat} {formatBytes(c.chatBytes)}</span>
                             </div>
                         </button>
                     {/each}
@@ -704,15 +700,15 @@
                         <div class="border border-darkborderc/50 rounded-md p-2">
                             <div class="flex items-baseline justify-between gap-2 mb-1">
                                 <span class="text-maintext text-sm truncate min-w-0">{m.name || '(unnamed)'}</span>
-                                <span class="text-maintext text-sm tabular-nums shrink-0">{fmtBytes(m.totalBytes)}</span>
+                                <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(m.totalBytes)}</span>
                             </div>
                             <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                                <div class="bg-violet-500" style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-amber-500" style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-7" style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-2" style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}></div>
                             </div>
                             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                                <span><span class="inline-block size-2 bg-violet-500 rounded-sm align-middle mr-1"></span>{language.storageModulesBody} {fmtBytes(m.bodyBytes)}</span>
-                                <span><span class="inline-block size-2 bg-amber-500 rounded-sm align-middle mr-1"></span>{language.storageModulesAssets} {fmtBytes(m.assetBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-7 rounded-sm align-middle mr-1"></span>{language.storageModulesBody} {formatBytes(m.bodyBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"></span>{language.storageModulesAssets} {formatBytes(m.assetBytes)}</span>
                             </div>
                         </div>
                     {/each}
@@ -737,7 +733,7 @@
             <div>freelist_count</div><div class="text-maintext tabular-nums">{stats.sqlite.freelistCount.toLocaleString()}</div>
             <div>auto_vacuum</div><div class="text-maintext">{stats.sqlite.autoVacuum}</div>
             <div>kv rows</div><div class="text-maintext tabular-nums">{stats.kvRows.toLocaleString()}</div>
-            <div>kv total bytes</div><div class="text-maintext tabular-nums">{fmtBytes(stats.kvTotalBytes)}</div>
+            <div>kv total bytes</div><div class="text-maintext tabular-nums">{formatBytes(stats.kvTotalBytes)}</div>
             <div>etag</div><div class="text-maintext truncate">{stats.etag ?? '—'}</div>
         </div>
     </Accordion>

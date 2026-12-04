@@ -42,7 +42,7 @@ import {
     applyPluginMemoryDecision,
     getPluginStorageWarningBytes,
     requestPluginMemoryDecision,
-} from './plugins/pluginMemorySafety';
+} from './plugins/pluginMemorySafety.svelte';
 
 async function configurePluginStartupMemoryGuard() {
     const thresholdBytes = getPluginStorageWarningBytes()

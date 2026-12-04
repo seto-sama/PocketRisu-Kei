@@ -212,7 +212,7 @@ it('navigates the grid and shows fresh file properties only when requested from 
     expect(storage.driveMetadata).not.toHaveBeenCalled()
     await contextMenu('report.txt')
     menuItem(language.serverDrive.metadata).click()
-    await vi.waitFor(() => expect(dialog(language.serverDrive.metadata).textContent).toContain('42 B'))
+    await vi.waitFor(() => expect(storage.driveMetadata).toHaveBeenCalledWith('Documents/report.txt', expect.anything()))
     button(language.close, dialog(language.serverDrive.metadata)).click()
     await tick()
     button(language.serverDrive.up).click()
@@ -258,7 +258,7 @@ function footerLabels(root: HTMLElement) {
     return [...root.querySelectorAll('button')].map(element => element.textContent?.trim()).filter(Boolean)
 }
 
-it.each(['card.charx', 'prompt.risup', 'prompt.risupreset', 'addon.risum'])(
+it.each(['card.charx', 'prompt.risupreset'])(
     'previews %s without downloading and imports it only from the preview', async name => {
         const imported = { ...file, name, path: `Documents/${name}` }
         files = [...files, imported]

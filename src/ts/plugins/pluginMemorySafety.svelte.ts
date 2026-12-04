@@ -1,10 +1,9 @@
-import { get, writable } from 'svelte/store'
 import type {
     PluginStorageExclusion,
     PluginStorageStartupStats,
 } from '../storage/nodeStorage'
 
-const MEGABYTE = 1_000_000
+const MEGABYTE = 1024 * 1024
 const WARNING_THRESHOLD_KEY = 'pluginStorageWarningMB'
 export const DEFAULT_PLUGIN_STORAGE_WARNING_MB = 256
 // Shared disableable number settings use -1000 for an empty input.
@@ -39,22 +38,29 @@ export interface PluginMemoryPromptData {
     resolve: (decision: PluginMemoryDecision) => void
 }
 
-export interface PluginMemorySessionState {
+interface PluginMemorySessionState {
     disableAll: boolean
     disabledPluginNames: string[]
 }
 
-export const pluginMemoryPromptStore = writable<PluginMemoryPromptData | null>(null)
-export const pluginMemorySessionStore = writable<PluginMemorySessionState>({
-    disableAll: false,
-    disabledPluginNames: [],
-})
+let prompt = $state<PluginMemoryPromptData | null>(null)
+let session = $state<PluginMemorySessionState>({ disableAll: false, disabledPluginNames: [] })
+
+export const pluginMemoryState = {
+    get prompt() { return prompt },
+}
 
 export function requestPluginMemoryDecision(
     stats: PluginStorageStartupStats,
     thresholdBytes: number,
 ): Promise<PluginMemoryDecision> {
-    return new Promise(resolve => pluginMemoryPromptStore.set({ stats, thresholdBytes, resolve }))
+    return new Promise(resolve => { prompt = { stats, thresholdBytes, resolve } })
+}
+
+export function settlePluginMemoryPrompt(decision: PluginMemoryDecision): void {
+    const current = prompt
+    prompt = null
+    current?.resolve(decision)
 }
 
 export function selectedPluginStorageBytes(
@@ -86,10 +92,10 @@ export function buildPluginMemoryDecision(
 }
 
 export function applyPluginMemoryDecision(decision: PluginMemoryDecision): PluginStorageExclusion | null {
-    pluginMemorySessionStore.set({
+    session = {
         disableAll: decision.excludeAll,
         disabledPluginNames: decision.excludedPluginNames,
-    })
+    }
     if (decision.excludeAll) return { all: true }
     if (decision.excludedPluginNames.length === 0 && !decision.excludeUnclassified) return null
     return {
@@ -98,11 +104,8 @@ export function applyPluginMemoryDecision(decision: PluginMemoryDecision): Plugi
     }
 }
 
-export function pluginDisabledForMemorySession(
-    plugin: { name?: string },
-    state: PluginMemorySessionState = get(pluginMemorySessionStore),
-): boolean {
-    if (state.disableAll) return true
-    if (plugin.name && state.disabledPluginNames.includes(plugin.name)) return true
+export function pluginDisabledForMemorySession(plugin: { name?: string }): boolean {
+    if (session.disableAll) return true
+    if (plugin.name && session.disabledPluginNames.includes(plugin.name)) return true
     return false
 }

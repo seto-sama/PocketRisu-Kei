@@ -6,9 +6,18 @@ const SQLITE_CONSTRAINT_UNIQUE = 2067;
 
 let savepointSequence = 0;
 
+// Limit retained WAL size after checkpoints so one-time growth does not persist.
+const WAL_SIZE_LIMIT = 64 * 1024 * 1024;
+
 // Every connection waits out short lock contention instead of failing at once.
 function openDatabase(location, options) {
     return new DatabaseSync(location, { timeout: 5000, ...options });
+}
+
+function walPragmas(schema = 'main', synchronous = 'NORMAL') {
+    return `PRAGMA ${schema}.journal_mode = WAL;
+        PRAGMA ${schema}.synchronous = ${synchronous};
+        PRAGMA ${schema}.journal_size_limit = ${WAL_SIZE_LIMIT};`;
 }
 
 function withTransaction(db, fn, mode = 'DEFERRED') {
@@ -46,6 +55,31 @@ function renameColumn(db, table, from, to, schema = 'main') {
     }
 }
 
+function checkpointDatabase(db, mode, schema = 'main') {
+    return db.prepare(`PRAGMA ${schema}.wal_checkpoint(${mode})`).get();
+}
+
+// Attached databases need separate checkpoints.
+function checkpointDatabases(files, mode) {
+    const failures = [];
+    for (const { db, schema } of files) {
+        try {
+            if (checkpointDatabase(db, mode, schema).busy) {
+                failures.push({ location: db.location(schema), error: new Error('blocked by an open reader') });
+            }
+        } catch (error) { failures.push({ location: db.location(schema), error }); }
+    }
+    return failures;
+}
+
+function vacuumDatabase(db, schema = 'main') {
+    // Use disk-backed temporary storage to limit RAM use during large VACUUMs.
+    const previous = db.prepare('PRAGMA temp_store').get().temp_store;
+    db.exec('PRAGMA temp_store = FILE');
+    try { db.exec(`VACUUM ${schema}`); }
+    finally { db.exec(`PRAGMA temp_store = ${previous}`); }
+}
+
 // migrations[i] upgrades user_version i to i + 1; steps must tolerate a fresh file.
 function migrateSchema(db, migrations, schema = 'main') {
     const current = db.prepare(`PRAGMA ${schema}.user_version`).get().user_version;
@@ -73,6 +107,6 @@ function isUniqueConstraintError(error) {
 }
 
 export {
-    openDatabase, withTransaction, columnNames, tableExists, renameTable, renameColumn, migrateSchema,
+    openDatabase, walPragmas, checkpointDatabase, checkpointDatabases, vacuumDatabase, withTransaction, columnNames, tableExists, renameTable, renameColumn, migrateSchema,
     toBuffer, isBusyError, isUniqueConstraintError,
 };

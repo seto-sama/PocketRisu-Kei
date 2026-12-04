@@ -2,6 +2,20 @@ import { toBuffer, withTransaction } from './sqlite.js';
 // Content-defined chunking keeps kv values under the BLOB bind limit and rewrites only changed chunks.
 
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+
+const CODEC_RAW = 0;
+const CODEC_ZSTD = 1;
+
+// Hashes cover the raw bytes, so compression never changes deduplication.
+function encodeChunk(data) {
+    const packed = zlib.zstdCompressSync(data);
+    return packed.length < data.length ? { data: packed, codec: CODEC_ZSTD } : { data, codec: CODEC_RAW };
+}
+
+function decodeChunk({ data, codec }) {
+    return codec === CODEC_ZSTD ? zlib.zstdDecompressSync(data) : toBuffer(data);
+}
 
 // Fixed gear table so identical content always cuts at the same boundaries.
 const GEAR = new Uint32Array(256);
@@ -43,7 +57,8 @@ function createChunkStore(db, opts = {}) {
         -- content-addressed chunks
         CREATE TABLE IF NOT EXISTS bones (
             hash TEXT PRIMARY KEY,
-            data BLOB NOT NULL
+            data BLOB NOT NULL,
+            codec INTEGER NOT NULL DEFAULT 0
         );
         -- ordered chunk list that reassembles one chunked kv value
         CREATE TABLE IF NOT EXISTS skeletons (
@@ -83,22 +98,28 @@ function createChunkStore(db, opts = {}) {
       SELECT value = ${CHUNK_MARKER} AS chunked, LENGTH(value) AS bytes FROM kv WHERE key = ${key}
     `;
 
-    // Superseded chunks are left for gc(), never deleted on the save path.
+    // Most snapshot chunks already exist and are ignored on insert, so only new ones are compressed.
+    function prepareChunk({ hash, data }) {
+        const stored = sql.get`SELECT 1 AS hit FROM bones WHERE hash = ${hash}`;
+        return stored ? { hash, data, codec: CODEC_RAW } : { hash, ...encodeChunk(data) };
+    }
+
     function prepareValue(value) {
         const buffer = Buffer.from(value);
         return buffer.length <= threshold
             ? { raw: buffer, chunks: null, logicalSize: buffer.length }
-            : { raw: null, chunks: cdcSplit(buffer), logicalSize: buffer.length };
+            : { raw: null, chunks: cdcSplit(buffer).map(prepareChunk), logicalSize: buffer.length };
     }
 
+    // Superseded chunks are left for gc(), never deleted on the save path.
     function putPreparedValue(key, prepared) {
         withTransaction(db, () => {
             sql.run`DELETE FROM skeletons WHERE manifest_key = ${key}`;
             if (prepared.raw) {
                 sql.run`DELETE FROM skeleton_sizes WHERE manifest_key = ${key}`;
             } else {
-                prepared.chunks.forEach(({ hash, data }, seq) => {
-                    if (sql.run`INSERT OR IGNORE INTO bones (hash, data) VALUES (${hash}, ${data})`.changes > 0) {
+                prepared.chunks.forEach(({ hash, data, codec }, seq) => {
+                    if (sql.run`INSERT OR IGNORE INTO bones (hash, data, codec) VALUES (${hash}, ${data}, ${codec})`.changes > 0) {
                         sql.run`UPDATE ossuary_stats
                           SET chunk_count = chunk_count + 1, chunk_bytes = chunk_bytes + ${data.length} WHERE id = 1`;
                     }
@@ -121,13 +142,13 @@ function createChunkStore(db, opts = {}) {
         if (!row) return null;
         if (!(row.value instanceof Uint8Array && CHUNK_MARKER.equals(row.value))) return toBuffer(row.value);
         const chunks = sql.all`
-          SELECT c.data FROM skeletons m LEFT JOIN bones c ON c.hash = m.hash
+          SELECT c.data, c.codec FROM skeletons m LEFT JOIN bones c ON c.hash = m.hash
           WHERE m.manifest_key = ${key} ORDER BY m.seq
         `;
         // A raw value that equals the marker has no manifest rows; return it as-is.
         if (chunks.length === 0) return toBuffer(row.value);
         if (chunks.some(chunk => chunk.data === null)) throw new Error(`Chunked value ${key} is missing chunk data`);
-        return Buffer.concat(chunks.map(chunk => chunk.data));
+        return Buffer.concat(chunks.map(decodeChunk));
     }
 
     function sizeValue(key) {
@@ -136,10 +157,7 @@ function createChunkStore(db, opts = {}) {
         if (!row.chunked) return row.bytes;
         const cached = sql.get`SELECT logical_bytes AS n FROM skeleton_sizes WHERE manifest_key = ${key}`;
         if (cached) return cached.n;
-        const size = Number(sql.get`
-          SELECT SUM(LENGTH(c.data)) AS n FROM skeletons m JOIN bones c ON c.hash = m.hash
-          WHERE m.manifest_key = ${key}
-        `.n ?? 0);
+        const size = getValue(key).length;
         cacheSize(key, size);
         return size;
     }
@@ -163,17 +181,12 @@ function createChunkStore(db, opts = {}) {
             const row = rowInfo(key);
             if (!row) continue;
             bytes += row.bytes;
-            if (!row.chunked) {
-                logicalBytes += row.bytes;
-                continue;
-            }
+            logicalBytes += row.chunked ? sizeValue(key) : row.bytes;
+            if (!row.chunked) continue;
             for (const chunk of sql.iterate`
               SELECT m.hash, LENGTH(c.data) AS n FROM skeletons m JOIN bones c ON c.hash = m.hash
               WHERE m.manifest_key = ${key}
-            `) {
-                chunkSizes.set(chunk.hash, chunk.n);
-                logicalBytes += chunk.n;
-            }
+            `) chunkSizes.set(chunk.hash, chunk.n);
         }
         for (const size of chunkSizes.values()) bytes += size;
         return { bytes, logicalBytes };
@@ -189,20 +202,22 @@ function createChunkStore(db, opts = {}) {
         });
     }
 
-    // Runs from Optimize and periodic jobs, never on the save path.
+    // Prevent snapshot rotation from interleaving chunk deletion and the totals reset.
     function gc() {
-        // A manifest without a live marker row would pin its chunks forever.
-        sql.run`DELETE FROM skeletons WHERE NOT EXISTS (
-          SELECT 1 FROM kv WHERE kv.key = skeletons.manifest_key AND kv.value = ${CHUNK_MARKER})`;
-        sql.run`DELETE FROM skeleton_sizes WHERE NOT EXISTS (
-          SELECT 1 FROM kv WHERE kv.key = skeleton_sizes.manifest_key AND kv.value = ${CHUNK_MARKER})`;
-        // Rebuild the live set from skeletons every run instead of trusting a counter.
-        const { changes } = sql.run`DELETE FROM bones WHERE hash NOT IN (SELECT hash FROM skeletons)`;
-        sql.run`UPDATE ossuary_stats
-          SET (chunk_count, chunk_bytes) = (SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM bones),
-              reclaimable_bytes = 0, reclaimable_dirty = 0
-          WHERE id = 1`;
-        return changes;
+        return withTransaction(db, () => {
+            // A manifest without a live marker row would pin its chunks forever.
+            sql.run`DELETE FROM skeletons WHERE NOT EXISTS (
+              SELECT 1 FROM kv WHERE kv.key = skeletons.manifest_key AND kv.value = ${CHUNK_MARKER})`;
+            sql.run`DELETE FROM skeleton_sizes WHERE NOT EXISTS (
+              SELECT 1 FROM kv WHERE kv.key = skeleton_sizes.manifest_key AND kv.value = ${CHUNK_MARKER})`;
+            // Rebuild the live set from skeletons every run instead of trusting a counter.
+            const { changes } = sql.run`DELETE FROM bones WHERE hash NOT IN (SELECT hash FROM skeletons)`;
+            sql.run`UPDATE ossuary_stats
+              SET (chunk_count, chunk_bytes) = (SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM bones),
+                  reclaimable_bytes = 0, reclaimable_dirty = 0
+              WHERE id = 1`;
+            return changes;
+        }, 'IMMEDIATE');
     }
 
     const selectStats = () => sql.get`
@@ -237,4 +252,4 @@ function createChunkStore(db, opts = {}) {
     };
 }
 
-export { createChunkStore, CHUNK_MARKER };
+export { createChunkStore, encodeChunk, CHUNK_MARKER };

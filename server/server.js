@@ -16,20 +16,22 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvList, checkpointWal, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createClipboardStore } from './clipboardStore.js';
 import { logger, installProcessHandlers, expressErrorMiddleware } from './logs/logs.js';
 import { REVENANT_CAPACITY } from './revenant/capacity.js';
+import { db as revenantDb } from './revenant/persistence/connection.js';
+import { systemDb, requestDb } from './logs/logDatabases.js';
 import {
     generationDb,
     finishGenerationWorkflow,
     getGenerationWorkflow,
     cancelGenerationWorkflow,
     pruneRetainedGenerationJobs,
-    checkpointGenerationDb,
     installRevenantGenerationRoutes,
     installImageGenerationJobRoutes,
     createImageGenerationJobService,
@@ -104,6 +106,15 @@ function computeBufferEtag(buffer) {
 function computeDatabaseEtagFromObject(databaseObject) {
     return computeBufferEtag(Buffer.from(encodeRisuSaveLegacy(databaseObject)));
 }
+
+// Apply WAL cleanup and manual VACUUM to each persistent database.
+const databaseFiles = [
+    { db: sqliteDb, schema: 'main' },
+    { db: revenantDb, schema: 'main' },
+    { db: systemDb, schema: 'main' },
+    { db: requestDb, schema: 'main' },
+    { db: requestDb, schema: 'request_script' },
+];
 
 let storageOperationQueue = Promise.resolve();
 function queueStorageOperation(operation) {
@@ -611,6 +622,7 @@ installMaintenanceRoutes(app, {
     BACKUP_FILENAME_REGEX,
     requireSyncClientId,
     queueStorageOperation,
+    databaseFiles,
 });
 
 installInlaysRoutes(app, {
@@ -733,8 +745,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
             .filter(Boolean);
         if (generationRuns.length > 0) await Promise.allSettled(generationRuns);
         if (imageGenerationRuns.length > 0) await Promise.allSettled(imageGenerationRuns);
-        try { checkpointWal('TRUNCATE'); } catch { /* non-fatal */ }
-        try { checkpointGenerationDb('TRUNCATE'); } catch { /* non-fatal */ }
+        checkpointDatabases(databaseFiles, 'TRUNCATE');
         process.exit(0);
     });
 }
@@ -760,16 +771,14 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     await startServer();
 
     // TRUNCATE shrinks the -wal file so journal_size_limit takes effect.
-    setInterval(() => {
-        try { checkpointWal('TRUNCATE'); }
-        catch { /* non-fatal */ }
-        try { checkpointGenerationDb('PASSIVE'); }
-        catch { /* non-fatal */ }
-    }, 5 * 60 * 1000);
+    setInterval(() => checkpointDatabases(databaseFiles, 'TRUNCATE'), 5 * 60 * 1000);
 
+    // VACUUM stays manual (needs ~2x free disk and stalls saves); freed pages are reused meanwhile.
     setInterval(() => {
         try { pruneRetainedGenerationJobs(); }
         catch (error) { logger.error('[GenerationJob] Retention cleanup failed:', error); }
+        queueStorageOperation(() => gcChunks())
+            .catch(error => logger.error('[Storage] Chunk garbage collection failed:', error));
     }, 60 * 60 * 1000);
 
 })();

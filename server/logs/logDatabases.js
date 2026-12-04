@@ -1,4 +1,4 @@
-import { migrateSchema, openDatabase, renameColumn, renameTable, withTransaction } from '../sqlite.js';
+import { migrateSchema, openDatabase, renameColumn, renameTable, walPragmas, withTransaction } from '../sqlite.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractRequestModel } from './requestMetadata.js';
@@ -10,8 +10,9 @@ const saveDir = path.join(process.cwd(), 'save');
 fs.mkdirSync(saveDir, { recursive: true });
 
 function journalPragmas(journalMode, schema = 'main') {
-    return `PRAGMA ${schema}.journal_mode = ${journalMode};
-        PRAGMA ${schema}.synchronous = ${journalMode === 'WAL' ? 'NORMAL' : 'FULL'};`;
+    return journalMode === 'WAL'
+        ? walPragmas(schema)
+        : `PRAGMA ${schema}.journal_mode = ${journalMode}; PRAGMA ${schema}.synchronous = FULL;`;
 }
 
 function openLogDatabase(directory, filename, journalMode, initialize) {

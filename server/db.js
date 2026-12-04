@@ -1,4 +1,4 @@
-import { openDatabase, withTransaction } from './sqlite.js';
+import { checkpointDatabase, openDatabase, walPragmas, withTransaction } from './sqlite.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createChunkStore } from './chunkStore.js';
@@ -16,13 +16,10 @@ const db = openDatabase(dbPath);
 const VACUUM_DISK_SPACE_MULTIPLIER = 2.2;
 
 db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA synchronous = NORMAL;
+  ${walPragmas()}
   PRAGMA cache_size = -64000;
   PRAGMA temp_store = MEMORY;
   PRAGMA mmap_size = 268435456;
-  -- Without a limit, a one-time spike leaves the -wal file at its peak size forever.
-  PRAGMA journal_size_limit = 268435456;
 `);
 migrateMainDatabase(db);
 
@@ -128,22 +125,10 @@ function kvList(prefix, options = {}) {
     return rows.map(r => r.key);
 }
 
-function checkpointWal(mode = 'TRUNCATE') {
-    return db.prepare(`PRAGMA wal_checkpoint(${mode})`).get();
-}
+const checkpointWal = mode => checkpointDatabase(db, mode);
 
 function estimateVacuumRequiredBytes(databaseBytes) {
     return Math.ceil(Math.max(0, databaseBytes) * VACUUM_DISK_SPACE_MULTIPLIER);
-}
-
-function vacuumDatabase() {
-    const previousTempStore = sql.get`PRAGMA temp_store`.temp_store;
-    db.exec('PRAGMA temp_store = FILE');
-    try {
-        db.exec('VACUUM');
-    } finally {
-        db.exec(`PRAGMA temp_store = ${previousTempStore}`);
-    }
 }
 
 export const kvGet = chunkStore.getValue;
@@ -165,5 +150,4 @@ export {
     kvGetUpdatedAt,
     checkpointWal,
     estimateVacuumRequiredBytes,
-    vacuumDatabase,
 };

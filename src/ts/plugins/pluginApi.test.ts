@@ -40,7 +40,7 @@ vi.mock('../alert.svelte', () => ({
 vi.mock('../util', () => ({ selectSingleImportFile: vi.fn() }))
 vi.mock('./apiV3/v3.svelte', () => ({ loadV3Plugins: vi.fn(), reloadV3Plugin: vi.fn() }))
 vi.mock('./apiV3/transpiler', () => ({ pluginCodeTranspiler: vi.fn(async (code: string) => code) }))
-vi.mock('./pluginMemorySafety', () => ({ pluginDisabledForMemorySession: vi.fn(() => false) }))
+vi.mock('./pluginMemorySafety.svelte', () => ({ pluginDisabledForMemorySession: vi.fn(() => false) }))
 vi.mock('./pluginSafeClass', () => ({ SafeLocalStorage: class {} }))
 
 import { alertConfirm } from '../alert.svelte'

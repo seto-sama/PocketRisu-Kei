@@ -41,7 +41,7 @@ it('splits save/ by top-level entry, skipping excluded backups and unreadable fo
         }
         await chmod(locked, 0)
         const sizes = await measureSaveTree(save, { exclude: join(save, 'backups') })
-        expect(categorizeSaveTree(sizes)).toEqual({ database: 7, inlays: 10, logs: 0, drive: 20, other: 5 })
+        expect(categorizeSaveTree(sizes, { database: ['risuai.db'], logs: ['revenant'] })).toEqual({ database: 7, inlays: 10, logs: 0, drive: 20, other: 5 })
     } finally {
         await chmod(locked, 0o755)
         await rm(save, { recursive: true, force: true })

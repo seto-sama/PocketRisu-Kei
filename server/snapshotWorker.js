@@ -1,4 +1,4 @@
-import { openDatabase, withTransaction } from './sqlite.js';
+import { openDatabase, walPragmas, withTransaction } from './sqlite.js';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createAppDataStore } from './appDataStore.js';
 import { createBookmarkStore } from './bookmarkStore.js';
@@ -64,8 +64,7 @@ function createRelationalSnapshot(options) {
     const startedAt = Date.now();
     using db = openDatabase(options.dbPath);
     db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
+      ${walPragmas()}
       PRAGMA cache_size = -64000;
       PRAGMA mmap_size = 268435456;
     `);

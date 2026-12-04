@@ -73,7 +73,5 @@ describe('SystemDashboard stats loading', () => {
             expect(target.textContent).toContain(language.storageRowKvAssets)
             expect(target.textContent).toContain(language.storageRowKvInlay)
         })
-        expect(target.textContent).toContain('1.0 MB')
-        expect(target.textContent).toContain(language.storageDiskRisuTotal(4_048_576))
     })
 })

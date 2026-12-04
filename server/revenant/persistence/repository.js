@@ -1108,7 +1108,6 @@ function pruneRetainedGenerationJobs(retentionMs = GENERATION_RETENTION_MS) {
             WHERE status <> 'active' AND completed_at < ${cutoff}
         `.changes;
     });
-    if (deletedJobs.length > 0) checkpointGenerationDb();
     return {
         deleted: deletedJobs.length,
         orphaned,
@@ -1128,10 +1127,6 @@ function pruneRetainedGenerationJobs(retentionMs = GENERATION_RETENTION_MS) {
             WHERE materialized_at IS NOT NULL
         `?.total) || 0,
     };
-}
-
-function checkpointGenerationDb(mode = 'PASSIVE') {
-    db.exec(`PRAGMA wal_checkpoint(${mode})`);
 }
 
 export {
@@ -1177,5 +1172,4 @@ export {
     listGenerationJobsNeedingProjection,
     markGenerationMaterialized,
     pruneRetainedGenerationJobs,
-    checkpointGenerationDb,
 };

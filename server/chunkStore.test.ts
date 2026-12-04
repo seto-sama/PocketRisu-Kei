@@ -40,13 +40,27 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
         const got = store.getValue('database/database.bin')
         expect(got).not.toBeNull()
         expect((got as Buffer).equals(buf)).toBe(true)
-        expect(countManifest(db, 'database/database.bin')).toBeGreaterThan(1) // 실제로 청킹됨
+        expect(countManifest(db, 'database/database.bin')).toBeGreaterThan(1)
+    })
+
+    it('stores compressible chunks compressed while sizes and reads stay logical', () => {
+        const db = freshDb()
+        const store = createChunkStore(db, T)
+        const text = Buffer.from('채팅 메시지 '.repeat(20_000))
+        store.putValue('snap', text)
+        expect((store.getValue('snap') as Buffer).equals(text)).toBe(true)
+        expect(countChunkBytes(db)).toBeLessThan(text.length)
+        expect(store.sizeValue('snap')).toBe(text.length)
+        expect(store.keySetUsage(['snap'])).toEqual({
+            bytes: countChunkBytes(db) + CHUNK_MARKER.length,
+            logicalBytes: text.length,
+        })
     })
 
     it('레거시 raw BLOB(마커 없음)은 그대로 반환', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
-        const legacy = randomBytes(50_000) // 마커 없이 직접 박힌 옛 값
+        const legacy = randomBytes(50_000)
         db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)').run('database/database.bin', legacy)
         expect((store.getValue('database/database.bin') as Buffer).equals(legacy)).toBe(true)
     })
@@ -60,7 +74,7 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
         const at = 100_000
         const buf2 = Buffer.concat([buf1.subarray(0, at), seededBytes(120, 23), buf1.subarray(at)])
         store.putValue('k', buf2)
-        expect(countChunks(db)).toBeLessThanOrEqual(n1 + 3) // 공유 조각은 INSERT OR IGNORE로 재기록 안 됨
+        expect(countChunks(db)).toBeLessThanOrEqual(n1 + 3)
     })
 
     it('축소/덮어쓰기 — big→small이면 manifest 비워지고 정확 반환', () => {

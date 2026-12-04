@@ -5,7 +5,7 @@ import { migrateMainDatabase } from './mainDatabaseSchema.js'
 import { createAppDataStore } from './appDataStore.js'
 import { CHUNK_MARKER, createChunkStore } from './chunkStore.js'
 
-it('renames a released layout in place, dropping orphan tables and duplicate indexes', () => {
+it('renames a released layout in place, drops orphans and duplicate indexes, and compresses chunks', () => {
     using db = openDatabase(':memory:')
     db.exec(`
       CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0);
@@ -27,8 +27,8 @@ it('renames a released layout in place, dropping orphan tables and duplicate ind
       CREATE TABLE chunks (hash TEXT PRIMARY KEY, data BLOB NOT NULL);
       CREATE TABLE manifest_chunks (manifest_key TEXT, seq INTEGER, hash TEXT, PRIMARY KEY (manifest_key, seq));
       CREATE INDEX idx_manifest_hash ON manifest_chunks(hash);
-      INSERT INTO chunks VALUES ('h1', x'0102'), ('h2', x'03');
-      INSERT INTO manifest_chunks VALUES ('backup', 0, 'h1'), ('backup', 1, 'h2');
+      INSERT INTO chunks VALUES ('h1', x'0102'), ('h2', x'03'), ('h3', zeroblob(4096));
+      INSERT INTO manifest_chunks VALUES ('backup', 0, 'h1'), ('backup', 1, 'h2'), ('backup', 2, 'h3');
     `)
     db.prepare("INSERT INTO kv (key, value) VALUES ('backup', ?)").run(CHUNK_MARKER)
 
@@ -44,7 +44,10 @@ it('renames a released layout in place, dropping orphan tables and duplicate ind
     expect(objects.filter(name => /app_|chunks|manifest/.test(name))).toEqual([])
     expect(db.prepare('PRAGMA user_version').get().user_version).toBe(1)
     expect(store.getState()).toMatchObject({ revision: 5, initialized: true })
-    expect(chunkStore.getValue('backup')).toEqual(Buffer.from([1, 2, 3]))
+    expect(chunkStore.getValue('backup')).toEqual(Buffer.concat([Buffer.from([1, 2, 3]), Buffer.alloc(4096)]))
+    expect(chunkStore.sizeValue('backup')).toBe(4099)
+    expect(db.prepare("SELECT codec, LENGTH(data) < 4096 AS smaller FROM bones WHERE hash = 'h3'").get())
+        .toEqual({ codec: 1, smaller: 1 })
     expect(db.prepare('SELECT chat_id FROM chats').all()).toEqual([{ chat_id: 'chat1' }])
 
     db.exec("DELETE FROM characters WHERE character_id = 'c1'")

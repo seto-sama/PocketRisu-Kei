@@ -1,4 +1,5 @@
 import { helpKo } from "./help.ko";
+import { formatBytes } from "../ts/util/bytes";
 import { appendKoreanJosa } from "./koreanJosa";
 
 const missingItem = (item: string) => `${appendKoreanJosa(item, "이/가")} 없습니다.`;
@@ -1520,7 +1521,7 @@ export const languageKorean = {
   translationCacheEntries: "번역 캐시 검색",
   translationCacheManagement: "번역 캐시 관리",
   translationCacheUsage: (size: number, count: number) =>
-    `${count}개 · ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `${count}개 · ${formatBytes(size)}`,
   exportTranslationCache: "번역 캐시 내보내기",
   importTranslationCache: "번역 캐시 가져오기",
   importTranslationCacheConfirm:
@@ -2252,12 +2253,12 @@ export const languageKorean = {
 
   storageDiskUsage: "저장공간",
   storageDiskHeader: (used: number, total: number) =>
-    `${(total / 1024 / 1024 / 1024).toFixed(2)} GB 중 ${(used / 1024 / 1024 / 1024).toFixed(2)} GB 사용됨`,
+    `${formatBytes(total)} 중 ${formatBytes(used)} 사용됨`,
   storageDiskHeaderUnknown: "디스크 크기를 가져오지 못했습니다",
   storageDiskOther: "외부 사용 공간",
   storageDiskFree: "여유 공간",
   storageDiskRisuTotal: (size: number) =>
-    `총 ${(size / 1024 / 1024).toFixed(1)} MB 사용 중`,
+    `총 ${formatBytes(size)} 사용 중`,
 
   storageRowFileBackups: "백업 파일",
   storageRowMainData: "메인 데이터",
@@ -2273,50 +2274,50 @@ export const languageKorean = {
   storageOptimize: "DB 정리",
   storageOptimizing: "정리 중...",
   storageOptimizeHeader: (dbSize: number, reclaim: number) =>
-    `${(dbSize / 1024 / 1024 / 1024).toFixed(2)} GB 중 ${(reclaim / 1024 / 1024).toFixed(1)} MB 회수 가능`,
+    `${formatBytes(dbSize)} 중 ${formatBytes(reclaim)} 회수 가능`,
   storageOptimizeBarUsed: "사용 중",
   storageOptimizeBarReclaimable: "회수 가능",
   storageOptimizeConfirm: "지금 정리할까요? 서버 저장이 수 초간 멈춥니다.",
   storageOptimizeNeedsSpace: (need: number, free: number) =>
-    `디스크 여유가 부족합니다. 약 ${(need / 1024 / 1024).toFixed(0)} MB 필요, 여유 ${(free / 1024 / 1024).toFixed(0)} MB.`,
+    `디스크 여유가 부족합니다. 약 ${formatBytes(need)} 필요, 여유 ${formatBytes(free)}.`,
   storageOptimizeDone: (reclaimed: number, ms: number) =>
-    `${(reclaimed / 1024 / 1024).toFixed(1)} MB 회수 (${(ms / 1000).toFixed(1)}초).`,
+    `${formatBytes(reclaimed)} 회수 (${(ms / 1000).toFixed(1)}초).`,
   storageOptimizeFailed: "정리 실패",
 
   storageCleanup: "DB 수동 정리",
 
   storageOrphan: "고아 에셋 정리",
   storageOrphanHeader: (count: number, size: number) =>
-    `${count.toLocaleString()}개 · ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `${count.toLocaleString()}개 · ${formatBytes(size)}`,
   storageOrphanUnavailable:
     "서버에서 데이터베이스 로딩을 마칠 때까지 에셋 참조를 검사할 수 없습니다.",
   storageOrphanPurge: "고아 에셋 삭제",
   storageOrphanPurging: "고아 에셋을 삭제하는 중...",
   storageOrphanConfirm: (count: number, size: number) =>
-    `참조되지 않는 에셋 ${count.toLocaleString()}개(${(size / 1024 / 1024).toFixed(1)} MB)를 삭제할까요? 되돌릴 수 없습니다.`,
+    `참조되지 않는 에셋 ${count.toLocaleString()}개(${formatBytes(size)})를 삭제할까요? 되돌릴 수 없습니다.`,
   storageOrphanDone: (count: number, size: number) =>
-    `에셋 ${count.toLocaleString()}개를 삭제했습니다 (${(size / 1024 / 1024).toFixed(1)} MB).`,
+    `에셋 ${count.toLocaleString()}개를 삭제했습니다 (${formatBytes(size)}).`,
   storageOrphanFailed: "고아 에셋 정리 실패",
   storageOrphanAutoClean: "시작할 때 자동 삭제",
 
   storageWalCleanup_btn: "WAL 정리",
   storageWalCleanuping: "WAL 정리 중...",
   storageWalCleanupConfirm: (walSize: number) =>
-    `WAL (${(walSize / 1024 / 1024).toFixed(1)} MB)을 지금 정리할까요? 서버 저장이 잠시 멈춥니다.`,
+    `WAL (${formatBytes(walSize)})을 지금 정리할까요? 서버 저장이 잠시 멈춥니다.`,
   storageWalCleanupDone: (reclaimed: number, ms: number) =>
-    `${(reclaimed / 1024 / 1024).toFixed(1)} MB 회수 (${ms}ms).`,
+    `${formatBytes(reclaimed)} 회수 (${ms}ms).`,
   storageWalCleanupNoop: "WAL은 이미 깨끗합니다.",
   storageWalCleanupFailed: "WAL 정리 실패",
 
   storageHypaCleanup: "HypaMemory 벡터 캐시 정리",
   storageHypaCleanupHeader: (size: number, count: number) =>
-    `${count}개 벡터 · ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `${count}개 벡터 · ${formatBytes(size)}`,
   storageHypaCleanup_btn: "미사용 벡터 삭제",
   storageHypaCleanuping: "HypaMemory를 확인하고 미사용 벡터를 정리하는 중...",
   storageHypaCleanupConfirm:
     "모든 채팅을 확인하여 현재 HypaMemory 요약에서 참조하지 않는 벡터 캐시를 삭제할까요?",
   storageHypaCleanupDone: (count: number, reclaimed: number) =>
-    `미사용 벡터 ${count}개를 삭제했습니다 (${(reclaimed / 1024 / 1024).toFixed(1)} MB).`,
+    `미사용 벡터 ${count}개를 삭제했습니다 (${formatBytes(reclaimed)}).`,
   storageHypaCleanupNoop: "정리할 미사용 HypaMemory 벡터가 없습니다.",
   storageHypaCleanupFailed: "HypaMemory 벡터 정리 실패",
 
@@ -2332,7 +2333,7 @@ export const languageKorean = {
   storageCharactersTrashed: "휴지통",
   storageCharactersGoTo: "이 캐릭터로 이동",
   storageCharactersOrphan: (count: number, size: number) =>
-    `고아 미디어 (어떤 캐릭터도 참조하지 않음): ${count}개, ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `고아 미디어 (어떤 캐릭터도 참조하지 않음): ${count}개, ${formatBytes(size)}`,
   storageCharactersEmpty: "캐릭터 없음",
   storageLoadMore: (remaining: number) =>
     `더 보기 (${remaining.toLocaleString()}개 남음)`,
@@ -2385,17 +2386,13 @@ export const languageKorean = {
   backupSnapshotDeleted: "스냅샷이 삭제되었습니다.",
   backupSnapshotDeleteFailed: "스냅샷 삭제 실패",
   backupSnapshotLimits: (count: number, bytes: number) =>
-    `최대 ${count}개 · ${(bytes / 1024 / 1024).toFixed(0)} MB`,
+    `최대 ${count}개 · ${formatBytes(bytes)}`,
   backupSnapshotLimitsCurrent: (count: number, bytes: number, logicalBytes?: number) => {
-    const disk = (bytes / 1024 / 1024).toFixed(1)
     const saved = (logicalBytes ?? 0) - bytes
-    // Avoid displaying negligible deduplication savings.
     if (saved > 1024 * 1024) {
-      const data = ((logicalBytes ?? 0) / 1024 / 1024).toFixed(0)
-      const savedMB = (saved / 1024 / 1024).toFixed(0)
-      return `현재 ${count}개 · 디스크 ${disk} MB (데이터 ${data} MB, 중복 제거로 ${savedMB} MB 절약됨)`
+      return `현재 ${count}개 · 디스크 ${formatBytes(bytes)} (데이터 ${formatBytes(logicalBytes ?? 0)}, 중복 제거·압축으로 ${formatBytes(saved)} 절약됨)`
     }
-    return `현재 ${count}개 · ${disk} MB 사용`
+    return `현재 ${count}개 · ${formatBytes(bytes)} 사용`
   },
   backupSnapshotLimitsChange: "한도 설정",
   backupSnapshotLimitsDialog: "스냅샷 보관 한도",
@@ -2415,7 +2412,7 @@ export const languageKorean = {
 
   backupServer: "서버 백업",
   backupServerSummary: (count: number, bytes: number) =>
-    `현재 ${count}개 · 디스크 ${(bytes / 1024 / 1024).toFixed(1)} MB`,
+    `현재 ${count}개 · 디스크 ${formatBytes(bytes)}`,
   backupServerCreate: "서버 백업 만들기",
   manualSnapshotCreate: "스냅샷 만들기",
   manualSnapshotSaving: "스냅샷 저장 중...",
@@ -2426,9 +2423,9 @@ export const languageKorean = {
   backupBootReminderToggledOff: "부팅 시 백업 알림이 꺼졌습니다.",
   backupBootPromptTitle: "지금 서버 백업을 만들까요?",
   backupBootPromptEstimate: (size: number) =>
-    `예상 백업 크기: ${(size / 1024 / 1024).toFixed(0)} MB`,
+    `예상 백업 크기: ${formatBytes(size)}`,
   backupBootPromptDisk: (free: number, total: number) =>
-    `디스크 여유: ${(free / 1024 / 1024 / 1024).toFixed(1)} GB / 전체 ${(total / 1024 / 1024 / 1024).toFixed(1)} GB`,
+    `디스크 여유: ${formatBytes(free)} / 전체 ${formatBytes(total)}`,
   backupBootPromptSkip: "건너뛰기",
   backupScheduleEnabled: "자동 백업",
   backupScheduleServer: "서버 백업",

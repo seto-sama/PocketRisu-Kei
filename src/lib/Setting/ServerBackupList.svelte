@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import { onDestroy } from 'svelte';
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { getCurrentLocale, language } from "src/lang";
@@ -32,12 +33,6 @@
     const displayedBackups = $derived(backups.slice(0, shown));
     const remaining = $derived(Math.max(0, backups.length - shown));
 
-    function formatBytes(bytes: number): string {
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-    }
 
     export async function loadBackups() {
         activeLoad?.abort();

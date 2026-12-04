@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import { onDestroy, onMount } from 'svelte'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
@@ -181,12 +182,6 @@
         estimatedBackupSize != null && diskFree != null && estimatedBackupSize > diskFree
     )
 
-    function fmtBytes(n: number): string {
-        if (n < 1024) return `${n} B`
-        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-        if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-        return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
-    }
 
     async function streamSettingsData<T>(
         url: string,
@@ -766,7 +761,7 @@
                         <span class="flex flex-wrap items-center gap-x-1 text-xs text-subtext tabular-nums">
                             <span>{snap.timestamp ? new Date(snap.timestamp).toLocaleString(getCurrentLocale()) : snap.key}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{fmtBytes(snap.size)}</span>
+                            <span>{formatBytes(snap.size)}</span>
                         </span>
                     </div>
                     {#snippet control()}
@@ -818,7 +813,7 @@
                         <span class="flex flex-wrap items-center gap-x-1 text-xs text-subtext tabular-nums">
                             <span>{snap.timestamp ? new Date(snap.timestamp).toLocaleString(getCurrentLocale()) : snap.filename}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{fmtBytes(snap.size)}</span>
+                            <span>{formatBytes(snap.size)}</span>
                         </span>
                     </div>
                     {#snippet control()}

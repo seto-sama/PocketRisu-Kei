@@ -8,7 +8,7 @@ import { requestImmediateSave } from '../globalApi.svelte'
 import { DBState } from '../stores.svelte'
 import { loadV3Plugins, reloadV3Plugin } from './apiV3/v3.svelte'
 import { pluginCodeTranspiler } from './apiV3/transpiler'
-import { pluginDisabledForMemorySession } from './pluginMemorySafety'
+import { pluginDisabledForMemorySession } from './pluginMemorySafety.svelte'
 
 const supportedPluginApiVersion = '3.0'
 

@@ -2,7 +2,7 @@
 import type { SettingItem } from './types';
 import { isPrivacyGuardActive } from '../platform';
 import { language } from 'src/lang';
-import { DEFAULT_PLUGIN_STORAGE_WARNING_MB, getPluginStorageWarningMB, setPluginStorageWarningMB } from '../plugins/pluginMemorySafety';
+import { DEFAULT_PLUGIN_STORAGE_WARNING_MB, getPluginStorageWarningMB, setPluginStorageWarningMB } from '../plugins/pluginMemorySafety.svelte';
 import { GENERATION_COUNT_MAX, GENERATION_COUNT_MIN } from '../process/automaticReroll';
 import {
     OUTPUT_REPETITION_MAX,

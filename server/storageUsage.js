@@ -21,8 +21,6 @@ const KV_CONTENT_SQL = `SELECT ${KV_CATEGORIES.map(([category, pattern]) =>
     `COALESCE(SUM(CASE WHEN key GLOB '${pattern}' THEN LENGTH(value) END), 0) AS ${category}`).join(', ')},
     COALESCE(SUM(LENGTH(value)), 0) AS total FROM kv`;
 
-const LOG_FILES = ['system-logs.db', 'request-metadata.db', 'request-script.db'];
-
 // kv and bones are mostly overflow pages, which dbstat would walk one by one.
 const BULK_TABLES = ['kv', 'bones'];
 
@@ -88,10 +86,10 @@ async function measureSaveTree(saveDir, { exclude } = {}) {
 const sumEntries = (sizes, names) => names.reduce((sum, name) => sum + (sizes.get(name) ?? 0), 0);
 const sqliteFiles = name => [name, `${name}-wal`, `${name}-shm`];
 
-function categorizeSaveTree(sizes) {
-    const database = sumEntries(sizes, sqliteFiles('risuai.db'));
+function categorizeSaveTree(sizes, databaseEntries) {
+    const database = sumEntries(sizes, databaseEntries.database.flatMap(sqliteFiles));
     const inlays = sumEntries(sizes, ['inlays']);
-    const logs = sumEntries(sizes, [...LOG_FILES.flatMap(sqliteFiles), 'revenant']);
+    const logs = sumEntries(sizes, databaseEntries.logs.flatMap(sqliteFiles));
     const drive = sumEntries(sizes, ['drive', 'drive-trash.json']);
     const total = sumEntries(sizes, [...sizes.keys()]);
     return { database, inlays, logs, drive, other: total - database - inlays - logs - drive };
