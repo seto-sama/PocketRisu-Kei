@@ -1,6 +1,7 @@
 import { Buffer } from 'buffer'
 import { sha256Hex } from "src/ts/hash";
 import { forageStorage } from "./autoStorage";
+import type { KeyPage, KeyPageOptions, KeySearch } from "./nodeStorage";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -68,7 +69,7 @@ export async function removePersistentKey(storageKey: string): Promise<void> {
 
 export async function listPersistentKeys(
     prefix = "",
-    options?: { order?: 'updated-desc'; limit?: number; offset?: number },
+    options?: Omit<KeyPageOptions, 'withBytes'>,
 ): Promise<string[]> {
     await ensureStorageReady();
     return await forageStorage.keys(prefix, options);
@@ -76,10 +77,22 @@ export async function listPersistentKeys(
 
 export async function listPersistentKeyPage(
     prefix = "",
-    options?: { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean },
-): Promise<{ keys: string[]; total: number; bytes?: number }> {
+    options?: KeyPageOptions,
+): Promise<KeyPage> {
     await ensureStorageReady();
     return await forageStorage.keyPage(prefix, options);
+}
+
+export async function* readPersistentJsonBatches<T>(
+    prefix: string,
+    options?: { search?: KeySearch },
+): AsyncGenerator<{ keys: string[]; values: Map<string, T>; read: number; total: number }> {
+    const storageKeys = await listPersistentKeys(prefix, { search: options?.search });
+    for (let offset = 0; offset < storageKeys.length; offset += 200) {
+        const keys = storageKeys.slice(offset, offset + 200);
+        const values = await readPersistentJsonBatch<T>(keys);
+        yield { keys, values, read: offset + keys.length, total: storageKeys.length };
+    }
 }
 
 export async function clearPersistentPrefix(prefix: string): Promise<void> {

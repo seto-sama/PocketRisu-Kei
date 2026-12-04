@@ -9,9 +9,19 @@ let savepointSequence = 0;
 // Limit retained WAL size after checkpoints so one-time growth does not persist.
 const WAL_SIZE_LIMIT = 64 * 1024 * 1024;
 
-// Every connection waits out short lock contention instead of failing at once.
 function openDatabase(location, options) {
-    return new DatabaseSync(location, { timeout: 5000, ...options });
+    const db = new DatabaseSync(location, { timeout: 5000, ...options });
+    db.function('text_fold', { deterministic: true }, value => typeof value === 'string' ? value.toLowerCase() : value);
+    return db;
+}
+
+function textSearchNeedle(query) {
+    return typeof query === 'string' ? query.trim().toLowerCase() : '';
+}
+
+// Bind the already-folded textSearchNeedle() value; a raw query would break case-insensitive matching.
+function textSearchCondition(columns) {
+    return `instr(text_fold(concat_ws(char(31), ${columns.join(', ')})), ?) > 0`;
 }
 
 function walPragmas(schema = 'main', synchronous = 'NORMAL') {
@@ -107,6 +117,6 @@ function isUniqueConstraintError(error) {
 }
 
 export {
-    openDatabase, walPragmas, checkpointDatabase, checkpointDatabases, vacuumDatabase, withTransaction, columnNames, tableExists, renameTable, renameColumn, migrateSchema,
+    openDatabase, textSearchNeedle, textSearchCondition, walPragmas, checkpointDatabase, checkpointDatabases, vacuumDatabase, withTransaction, columnNames, tableExists, renameTable, renameColumn, migrateSchema,
     toBuffer, isBusyError, isUniqueConstraintError,
 };

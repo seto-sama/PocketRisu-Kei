@@ -3,7 +3,7 @@ export const helpKo = {
         "shakeGestureConfirm": "흔들기 액션을 실행할 때 확인 창을 표시합니다.",
         "trashAutoDeleteSchedule": "휴지통에 넣은 뒤 지정한 기간이 지나야 파일이 삭제됩니다. 0을 입력하면 자동 삭제를 하지 않습니다.",
         "usageEntryTokens": "입력 토큰은 전체 입력(캐시 읽기|캐시 생성), 출력 토큰은 전체 출력(추론) 형식입니다. 캐시 생성이 없으면 캐시 읽기만 표시됩니다.",
-        "translationCacheSearchLimit": "오류를 방지하기 위해 번역 캐시는 최신순으로 100개씩 로딩됩니다.",
+        "translationCacheSearchLimit": "오류를 방지하기 위해 번역 캐시는 최신순으로 100개씩 로딩됩니다. 검색은 불러오지 않은 항목을 포함한 전체 캐시의 원문과 번역문을 대상으로 합니다.",
         "translationDialogClearAfterConfirm": "번역 완료된 내용이 입력창에 붙여넣기된 후 번역 입력칸을 비웁니다.",
         "translationDialog": "입력한 내용을 번역합니다. 번역 후에 확인 버튼을 누르면 해당 내용이 입력창에 붙여넣기됩니다.",
         "banCharacterset": "선택된 문자 집합의 문자가 응답에 포함되어 있으면 응답을 자동으로 재생성합니다.",

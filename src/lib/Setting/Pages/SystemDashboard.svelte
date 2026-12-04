@@ -23,7 +23,7 @@
     import { uiState } from 'src/ts/stores.svelte'
     import { getDatabase, type Chat } from 'src/ts/storage/database.svelte'
     import { fetchChatFromServer } from 'src/ts/storage/chatStorage'
-    import { listPersistentKeys, readPersistentJson, removePersistentKey } from 'src/ts/storage/persistentKv'
+    import { readPersistentJsonBatches, removePersistentKey } from 'src/ts/storage/persistentKv'
     import {
         hypaVectorCache,
         hypaVectorCachePrefix,
@@ -214,27 +214,27 @@
                 }
             }
 
-            const keys = await listPersistentKeys(hypaVectorCachePrefix)
             const unused: { storageKey: string; cacheKey: string; bytes: number }[] = []
-            const BATCH_SIZE = 50
-            for (let i = 0; i < keys.length; i += BATCH_SIZE) {
-                const inspected = await Promise.all(keys.slice(i, i + BATCH_SIZE).map(async (storageKey) => {
-                    const payload = await readPersistentJson<{ key: string; value: memoryVector }>(storageKey)
+            for await (const { keys, values } of readPersistentJsonBatches<{ key: string; value: memoryVector }>(hypaVectorCachePrefix)) {
+                for (const storageKey of keys) {
+                    const payload = values.get(storageKey)
                     if (!payload?.value?.content) {
-                        return { storageKey, cacheKey: payload?.key ?? '', bytes: 0 }
+                        unused.push({ storageKey, cacheKey: payload?.key ?? '', bytes: 0 })
+                        continue
                     }
                     const referenced = currentSummaries.some((summary) =>
                         summary === payload.value.content || summary.includes(payload.value.content)
                     )
-                    if (referenced) return null
-                    return {
+                    if (referenced) continue
+                    unused.push({
                         storageKey,
                         cacheKey: payload.key,
                         bytes: new TextEncoder().encode(JSON.stringify(payload)).byteLength,
-                    }
-                }))
-                unused.push(...inspected.filter((item): item is NonNullable<typeof item> => item !== null))
+                    })
+                }
             }
+
+            const BATCH_SIZE = 50
 
             for (let i = 0; i < unused.length; i += BATCH_SIZE) {
                 const batch = unused.slice(i, i + BATCH_SIZE)

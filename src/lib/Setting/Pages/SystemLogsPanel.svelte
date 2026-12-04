@@ -73,19 +73,19 @@
         search = ''
     }
 
-    // Apply level, origin, and background filters before pagination; source, device, and text filters only see loaded rows.
     interface ServerFilter {
         excludeLevels: LogLevel[]
         excludeOrigins: LogOrigin[]
         excludeBackground: boolean
+        search: string
     }
     const serverFilter = $derived<ServerFilter>({
+        search: search.trim(),
         excludeLevels: levelFilter ? (['error', 'warning', 'info'] as LogLevel[]).filter(level => level !== levelFilter) : [],
         excludeOrigins: originFilter ? (['client', 'server'] as LogOrigin[]).filter(origin => origin !== originFilter) : [],
         excludeBackground: explicitOnly,
     })
 
-    // A filter change starts a new fetch generation so in-flight pages cannot mix results.
     let fetchGen = 0
 
     async function loadInitial() {
@@ -110,7 +110,7 @@
     }
 
     async function loadMore() {
-        if (loadingMore || !hasMore || entries.length === 0) return
+        if (loading || loadingMore || !hasMore || entries.length === 0) return
         const filter = serverFilter
         const gen = fetchGen
         loadingMore = true
@@ -142,6 +142,7 @@
             if (f.excludeLevels.length) params.set('exclude_levels', f.excludeLevels.join(','))
             if (f.excludeOrigins.length) params.set('exclude_origins', f.excludeOrigins.join(','))
             if (f.excludeBackground) params.set('exclude_background', '1')
+            if (f.search) params.set('q', f.search)
         }
         const res = await fetch(`/api/logs?${params.toString()}`, {
             headers: { 'risu-auth': auth },
@@ -225,7 +226,6 @@
     })
 
     const displayed = $derived.by(() => {
-        const needle = search.trim().toLowerCase()
         return entries.filter((e) => {
             if (levelFilter && e.level !== levelFilter) return false
             if (originFilter && e.origin !== originFilter) return false
@@ -233,18 +233,7 @@
             if (explicitOnly && e.source && BACKGROUND_SOURCES.has(e.source)) return false
 
             if (sourceFilter && sourceKey(e) !== sourceFilter) return false
-            if (deviceFilter && deviceKey(e) !== deviceFilter) return false
-
-            if (!needle) return true
-            const hay = [
-                e.message,
-                e.description ?? '',
-                e.source ?? '',
-                e.platform ?? '',
-                e.clientId ?? '',
-                e.userAgent ?? '',
-            ].join(' ').toLowerCase()
-            return hay.includes(needle)
+            return !deviceFilter || deviceKey(e) === deviceFilter
         })
     })
 
@@ -364,7 +353,7 @@
     </SettingLayout>
 
     <SettingLayout variant="search">
-        <Input bind:value={search} placeholder={language.systemLogsSearchPlaceholder} />
+        <Input bind:value={search} commitMode="debounce" placeholder={language.systemLogsSearchPlaceholder} />
         {#snippet control()}
         <Button variant="outline" size="default" onclick={copyAllFiltered}>
             <CopyIcon />

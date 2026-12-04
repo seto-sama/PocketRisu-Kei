@@ -1,4 +1,4 @@
-import { withTransaction } from '../sqlite.js';
+import { textSearchCondition, textSearchNeedle, withTransaction } from '../sqlite.js';
 import { maskSensitive } from './logs.js';
 import { requestDb as db, scriptStore } from './logDatabases.js';
 import { extractRequestModel } from './requestMetadata.js';
@@ -102,7 +102,6 @@ function updateRequestLogResponseById(id, response, status, success = true, comp
     });
 }
 
-// Rows are read as stored (`log.*`) and shaped here, so queries never repeat a column list.
 function mapRequestLog(row) {
     if (!row) return null;
     const {
@@ -116,21 +115,43 @@ function mapRequestLog(row) {
     };
 }
 
+// Provider and the reported model live on the usage row the list is enriched with.
+const REQUEST_SEARCH = `(${textSearchCondition(['url', 'status', 'client_id', 'platform', 'chat_id', 'response_type', 'model', 'date'])}
+    OR EXISTS (SELECT 1 FROM usage WHERE usage.komet_id = requests.id
+        AND ${textSearchCondition(['usage.provider', 'usage.model'])}))`;
+const REQUEST_CURSOR = '(timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ?)';
+const REQUEST_ORDER = 'ORDER BY timestamp DESC, rowid DESC LIMIT ?';
+const searchRequests = db.prepare(`SELECT * FROM requests WHERE ${REQUEST_SEARCH} ${REQUEST_ORDER}`);
+const searchRequestsBefore = db.prepare(`SELECT * FROM requests WHERE ${REQUEST_SEARCH} AND ${REQUEST_CURSOR} ${REQUEST_ORDER}`);
+const countSearchedRequests = db.prepare(`SELECT COUNT(*) AS total FROM requests WHERE ${REQUEST_SEARCH}`);
+
 function queryRequestLogs(options = {}) {
     if (typeof options === 'number') options = { limit: options };
     const safeLimit = Math.min(Math.max(Number(options.limit) || REQUEST_LOG_LIST_LIMIT, 1), REQUEST_LOG_LIST_LIMIT);
-    const rows = options.beforeId
-        ? sql.all`
-            SELECT * FROM requests
-            WHERE (timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ${String(options.beforeId).slice(0, 128)})
-            ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}
-        `
-        : sql.all`SELECT * FROM requests ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}`;
+    const beforeId = options.beforeId ? String(options.beforeId).slice(0, 128) : null;
+    const needle = textSearchNeedle(options.search);
+    let rows;
+    if (needle) {
+        rows = beforeId
+            ? searchRequestsBefore.all(needle, needle, beforeId, safeLimit)
+            : searchRequests.all(needle, needle, safeLimit);
+    } else {
+        rows = beforeId
+            ? sql.all`
+                SELECT * FROM requests
+                WHERE (timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ${beforeId})
+                ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}
+            `
+            : sql.all`SELECT * FROM requests ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}`;
+    }
     return rows.map(mapRequestLog);
 }
 
-function countRequestLogs() {
-    return sql.get`SELECT COUNT(*) AS total FROM requests`.total;
+function countRequestLogs(search) {
+    const needle = textSearchNeedle(search);
+    return needle
+        ? countSearchedRequests.get(needle, needle).total
+        : sql.get`SELECT COUNT(*) AS total FROM requests`.total;
 }
 
 function queryRequestLogById(id) {

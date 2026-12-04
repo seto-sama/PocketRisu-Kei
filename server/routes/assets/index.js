@@ -4,7 +4,7 @@ import { binaryBodyParser } from '../../utils/binaryHttp.js';
 
 import { logger } from '../../logs/logs.js';
 import { encodeRisuSaveLegacy, decodeRisuSave } from '../../utils/risuSave.js';
-import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvCount, kvBytes, db as sqliteDb } from '../../db.js';
+import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvSearchJson, kvCount, kvBytes, db as sqliteDb } from '../../db.js';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } from '../../privacyGuardFilter.js';
@@ -195,7 +195,6 @@ function installAssetRoutes(app, {
                 return pipeFileResponse(res, thumbnail.filePath)
             }
 
-            // Avoid loading the blob when the client's cache is current.
             const updatedAt = kvGetUpdatedAt(key)
             if (updatedAt === null) return res.status(404).set('Cache-Control', 'no-store').end()
 
@@ -343,11 +342,23 @@ function installAssetRoutes(app, {
                     : 0,
             }
             : undefined;
+        const keySearch = keyPrefix !== 'inlay/' && typeof req.headers['key-search'] === 'string'
+            ? Buffer.from(req.headers['key-search'], 'hex').toString('utf-8')
+            : '';
         let data;
+        let matched;
         if (keyPrefix === 'inlay/') {
             let ids = [...new Set((await listInlayFiles()).map((entry) => entry.id))];
             if (isPrivacyGuardActive()) ids = await withoutHiddenInlays(ids);
             data = ids.map((id) => `inlay/${id}`);
+        } else if (keySearch) {
+            const result = kvSearchJson(keyPrefix || undefined, keySearch, {
+                ...listOptions,
+                field: req.headers['key-search-field'] || undefined,
+                caseSensitive: req.headers['key-search-case'] === 'sensitive',
+            });
+            data = result.keys;
+            matched = result.total;
         } else {
             data = kvList(keyPrefix || undefined, listOptions);
         }
@@ -355,6 +366,7 @@ function installAssetRoutes(app, {
             success: true,
             content: data,
             total: keyPrefix === 'inlay/' ? data.length : kvCount(keyPrefix || undefined),
+            ...matched !== undefined ? { matched } : {},
             ...req.headers['key-bytes'] === '1' && keyPrefix !== 'inlay/' ? { bytes: kvBytes(keyPrefix || undefined) } : {},
         });
     });

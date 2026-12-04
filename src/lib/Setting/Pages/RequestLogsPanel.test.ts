@@ -110,24 +110,19 @@ describe('request log empty states', () => {
         expect(target.textContent).not.toContain(language.systemLogsCopyEntry);
     });
 
-    test('shows one search explanation, preserves pagination, and restores results when cleared', async () => {
-        vi.mocked(getServerFetchLogs).mockResolvedValue(page);
+    test('searches on the server and restores the full list when the query is cleared', async () => {
+        vi.mocked(getServerFetchLogs).mockImplementation(async ({ search: query } = {}) =>
+            query ? { ...page, content: [], total: 0 } : page);
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
 
-        await search(target, 'unmatched-query');
-        const empty = target.querySelector('[data-slot="empty-state"]');
-        expect(empty?.textContent).toContain(language.noSearchResults);
-        expect(target.textContent?.split(language.noSearchResultsDesc)).toHaveLength(2);
-        expect(target.textContent).not.toContain(language.noRequestLogs);
-        expect(target.textContent).not.toContain(language.requestLogsEmptyDesc);
-        expect(target.textContent).not.toContain(language.systemLogsEmptyButMore);
-        expect(Array.from(target.querySelectorAll('button')).some(button =>
-            button.textContent?.includes(language.systemLogsLoadMore))).toBe(true);
+        await search(target, ' unmatched-query ');
+        await vi.waitFor(() => expect(target.querySelector('[data-slot="empty-state"]')).not.toBeNull());
+        expect(getServerFetchLogs).toHaveBeenLastCalledWith({ limit: 100, search: 'unmatched-query' });
 
         await search(target, '   ');
+        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
         expect(target.querySelector('[data-slot="empty-state"]')).toBeNull();
-        expect(target.textContent).toContain('Visible model');
     });
 
     test('distinguishes an empty store from an empty search', async () => {

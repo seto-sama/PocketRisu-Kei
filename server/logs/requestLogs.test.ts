@@ -90,6 +90,39 @@ describe('request log persistence', () => {
         })
     })
 
+    it('searches request, usage and system logs before paging with Unicode case folding', () => {
+        const result = withIsolatedDatabase(`
+            const path = require('node:path');
+            const base = process.argv[1];
+            const store = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
+            const logs = require(path.join(base, 'logs.js'));
+            for (const [id, timestamp, url] of [['a', 3, 'https://ÉCOLE.test'], ['b', 2, 'https://other.test'], ['c', 1, 'https://école.test/2']]) {
+                store.addRequestLog({ id, timestamp, date: 'd', url, body: '', header: '', response: '', success: true });
+            }
+            usage.recordReportedUsage({ jobId: 'b', timestamp: 2, provider: 'École Provider', usage: { prompt_tokens: 1 } });
+            usage.recordReportedUsage({ jobId: 'other', timestamp: 2, provider: 'none', usage: { prompt_tokens: 1 } });
+            logs.addLogBatch([{ timestamp: 1, level: 'info', origin: 'client', message: 'ÉCOLE log' }, { timestamp: 2, level: 'info', origin: 'client', message: 'plain' }]);
+            ${closeDatabasesHelper}
+            const output = {
+                requests: store.queryRequestLogs({ search: ' école ', limit: 2 }).map(log => log.id),
+                nextRequests: store.queryRequestLogs({ search: 'école', limit: 2, beforeId: 'b' }).map(log => log.id),
+                requestCount: store.countRequestLogs('école'),
+                usage: usage.listUsage({ search: 'école' }).map(row => row.jobId),
+                usageCount: usage.countUsage({ search: 'école' }),
+                logs: logs.queryLogs({ search: 'école' }).map(row => row.message),
+                logCount: logs.countLogs({ search: 'école' }),
+            };
+            closeDatabases();
+            process.stdout.write(JSON.stringify(output));
+        `)
+        expect(result).toEqual({
+            requests: ['a', 'b'], nextRequests: ['c'], requestCount: 3,
+            usage: ['b'], usageCount: 1,
+            logs: ['ÉCOLE log'], logCount: 1,
+        })
+    })
+
     it('keeps metadata and the newest payloads when a legacy database exceeds the payload budget', () => {
         const legacySetup = `
             const path = require('node:path');

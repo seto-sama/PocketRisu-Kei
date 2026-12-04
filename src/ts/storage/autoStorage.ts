@@ -11,6 +11,7 @@ import {
     type PluginStorageNamespace,
     type PluginStorageRequest,
     type PluginStorageResponse,
+    type KeyPageOptions,
 } from "./nodeStorage"
 
 export class AutoStorage{
@@ -23,11 +24,11 @@ export class AutoStorage{
     async getItem(key:string):Promise<Uint8Array> {
         return await this.realStorage.getItem(key)
     }
-    async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
         await this.Init()
         return await this.realStorage.keys(prefix, options)
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean }) {
+    async keyPage(prefix: string = '', options?: KeyPageOptions) {
         await this.Init()
         return await this.realStorage.keyPage(prefix, options)
     }

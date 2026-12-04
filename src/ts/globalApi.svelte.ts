@@ -62,6 +62,7 @@ import {
     getServerFetchLogs as getServerFetchLogsRequest,
     type FetchLog,
     type FetchLogPage,
+    type FetchLogPageOptions,
     type FetchLogSummary,
     type RequestLogClearScope,
 } from "./requestLogStore";
@@ -153,11 +154,7 @@ interface ImmediateSaveOptions {
 let requestImmediateSaveImpl: ((options?: ImmediateSaveOptions) => Promise<void> | void) = () => {}
 let patchSyncBaseline: Database | null = null
 
-// Throttle the client/server-PATCH chat-guard toast — the underlying root
-// cause may keep firing every 5s save cycle, and we don't want to spam the
-// user. One toast per 5-minute window is enough to surface the situation.
-// Both guards rebase on the server projection and retry, so the toast is
-// informational, not actionable.
+// The guard can trip on every 5s save; both guards rebase and retry, so the toast is informational only.
 const CHAT_GUARD_TOAST_INTERVAL_MS = 5 * 60 * 1000
 let lastChatGuardToastTs = 0
 
@@ -204,7 +201,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
     let patcher = new RisuSavePatcher()
     let acceptedPatchBaseline: Database | null = null
-    // Hash of the accepted projection; an unchanged patcher hash means a save has nothing to send.
     let acceptedPatchHash: string | null = null
     function acceptPatcherBaseline() {
         acceptedPatchBaseline = patcher.getBaselineSnapshot()
@@ -462,7 +458,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
                         deepTouch(DBState.db.characters[selIdState.selId][key])
                     }
                 }
-                // Track stub metadata and chat ordering for database.bin persistence.
                 deepTouch(DBState.db.characters[selIdState.selId].chats.map(c => ({
                     id: c.id,
                     name: c.name,
@@ -742,9 +737,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                         : remoteChat
                 })
             }
-            // A conflict rebase is a server-state installation too. Running
-            // this replacement outside the sync guard used to classify the
-            // preserved hydrated body as a fresh client edit.
+            // Outside the sync guard, the preserved hydrated body would count as a fresh client edit.
             syncApplying = true
             try {
                 await replaceRuntimeDatabase(mergedDb)
@@ -856,16 +849,9 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
         await projectionDeltaSave.flush()
         const patchData = await patcher.set(db, structuredClone(toSave))
-        // Refuse to send patches the server would reject: chat bodies go
-        // through the chat endpoint. chatToStub strips chats to metadata
-        // before diffing, so the only way these ops appear is a baseline
-        // desync; refresh the projection and retry. The console.error is
-        // the primary breadcrumb for tracking down the unknown root cause.
+        // chatToStub strips chat bodies before diffing, so these ops mean a baseline desync the server would reject.
         const dangerous = findChatInternalFieldOps(patchData.patch)
         if (dangerous.length > 0) {
-            // Always log a one-line summary so production environments
-            // see enough to file a bug report. The rich dump below is
-            // enabled by pnpm debug to keep repeated failures concise.
             const sampleOps = dangerous.slice(0, 3).map(d => `${d.op} ${d.path}`).join(', ')
             console.error(
                 `[Save] Patcher emitted ${dangerous.length} chat-internal field op(s) — `
@@ -995,11 +981,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             patchData.patch.length === 0
             && patcher.hash() === acceptedPatchHash
         ) {
-            // The patcher starts every save at the accepted projection
-            // (pending deltas are flushed and failures reset it), so an empty
-            // patch with an unchanged hash has nothing to send. Skipping it
-            // avoids cloning and diffing the whole projection, which a
-            // selection-only effect run (e.g. opening a chat) would trigger.
+            // Saves start from the accepted projection, so this skips cloning it for selection-only runs (e.g. opening a chat).
             saved = true
             projectionUnchanged = true
         } else {
@@ -1019,7 +1001,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 await resetPatcherToAcceptedBaseline()
                 throw error
             }
-            // The sender resolves conflicts itself and throws on any other failure.
             saved = true
             if (patchResult.etag) {
                 newEtag = patchResult.etag
@@ -1186,7 +1167,6 @@ export async function getFetchData(id: string): Promise<FetchLog | null> {
             () => forageStorage.createAuth(),
         );
     } catch {
-        // A failed server lookup just means there is no log to show.
         return null;
     }
 }
@@ -1283,7 +1263,7 @@ export function deleteFetchLog(id: string) {
     fetchLog = fetchLog.filter(log => log.id !== id)
 }
 
-export async function getServerFetchLogs(options: { limit?: number; beforeId?: string } = {}): Promise<FetchLogPage> {
+export async function getServerFetchLogs(options: FetchLogPageOptions = {}): Promise<FetchLogPage> {
     return getServerFetchLogsRequest(() => forageStorage.createAuth(), options)
 }
 
@@ -1337,7 +1317,6 @@ export class VirtualWriter {
     }
 }
 
-/** Buffer that supports absolute-offset reads after discarding leading bytes. */
 export class AppendableBuffer {
     deapended: number = 0
     #buffer: Uint8Array
@@ -1387,7 +1366,6 @@ export class AppendableBuffer {
     }
 }
 
-/** No-op writer for APIs that require the common writer interface. */
 export class BlankWriter {
     constructor() {
     }
@@ -1407,19 +1385,12 @@ export function getVersionString(): string {
 }
 
 export function aiLawApplies(): boolean {
-
-    //TODO: implement actual logic
-    //lets now assume it always applies
-    //so we don't have legal issues later
-
+    // No jurisdiction check: assuming it applies avoids legal exposure.
     return true
 }
 
 export function aiWatermarkingLawApplies(): boolean {
-
-    //TODO: implement actual logic
-    //lets now assume it is false for now,
-    //becuase very few countries have it for now
+    // No jurisdiction check: very few countries require watermarking.
     return false
 }
 

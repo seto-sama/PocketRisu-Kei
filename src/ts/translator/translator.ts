@@ -14,7 +14,7 @@ import { type OpenAIChat } from "../process/index.svelte"
 import { applyMarkdownToNode } from "../parser/markdownRender"
 import type { simpleCharacterArgument } from "../parser/types"
 import { selIdState } from "../stores.svelte"
-import { clearPersistentPrefix, listPersistentKeys, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch, removePersistentKey, writePersistentJson } from "../storage/persistentKv"
+import { clearPersistentPrefix, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch, readPersistentJsonBatches, removePersistentKey, writePersistentJson } from "../storage/persistentKv"
 import { getModuleRegexScripts } from "../process/modules"
 import { getNodetextToSentence } from "../util"
 import { processScriptFull } from "../process/scripts"
@@ -33,7 +33,6 @@ import type {
     RevenantChatMessageTranslationTarget,
 } from '../process/revenant'
 
-// Keyed by engine and direction, so switching either never returns another setting's result.
 const translationCache = new Map<string, string>()
 const translationCacheKey = (from: string, to: string, text: string) =>
     `${getDatabase().translatorType}\u0000${from}\u0000${to}\u0000${text}`
@@ -224,7 +223,6 @@ export interface PromptTranslatorOptions {
     onRequestStatusActivate?: () => void
 }
 
-/** Translate with prompt/model choices that apply only to this request. */
 export async function runPromptTranslator(
     text: string,
     options: PromptTranslatorOptions,
@@ -535,7 +533,6 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
                     const text = getNodetextToSentence(node);
                     const sentences = text.split("\n");
                     if (sentences.length > 1) {
-                        // Restore the line breaks as separate spans before translating.
                         node.innerHTML = "";
                         for (const sentence of sentences) {
                             const newNode = node.ownerDocument.createElement("span");
@@ -708,7 +705,6 @@ export async function copyLLMCache(sourceKey: string, targetKey: string): Promis
     return sourceKey === targetKey || await storeLLMTranslation(targetKey, cached)
 }
 
-// Memory entries win over persisted copies of the same key.
 async function* allLLMCacheEntries(): AsyncGenerator<LLMCacheEntry> {
     const seen = new Set<string>()
     for (const [key, value] of llmTranslateCache) {
@@ -716,10 +712,8 @@ async function* allLLMCacheEntries(): AsyncGenerator<LLMCacheEntry> {
         seen.add(key)
         yield { key, value }
     }
-    const storageKeys = await listPersistentKeys(llmTranslateCachePrefix)
-    for (let offset = 0; offset < storageKeys.length; offset += 200) {
-        const payloads = await readPersistentJsonBatch<LLMCacheEntry>(storageKeys.slice(offset, offset + 200))
-        for (const payload of payloads.values()) {
+    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix)) {
+        for (const payload of values.values()) {
             if (!payload || seen.has(payload.key) || !isUsableTranslationResult(payload.value)) continue
             seen.add(payload.key)
             llmTranslateCache.set(payload.key, payload.value)
@@ -730,8 +724,11 @@ async function* allLLMCacheEntries(): AsyncGenerator<LLMCacheEntry> {
 
 export async function searchLLMCache(partialKey:string):Promise<LLMCacheEntry[]>{
     const results: LLMCacheEntry[] = []
-    for await (const entry of allLLMCacheEntries()) {
-        if (entry.key.includes(partialKey)) results.push(entry)
+    const search = { query: partialKey, field: 'key', caseSensitive: true }
+    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix, { search })) {
+        for (const payload of values.values()) {
+            if (payload?.key.includes(partialKey) && isUsableTranslationResult(payload.value)) results.push(payload)
+        }
     }
     return results
 }
@@ -758,11 +755,6 @@ export async function deleteLLMCache(key:string):Promise<void>{
 }
 
 export type LLMCacheEntry = {key: string, value: string}
-
-export function loadedLLMCacheEntries(): LLMCacheEntry[] {
-    return Array.from(llmTranslateCache, ([key, value]) => ({ key, value }))
-        .filter(entry => isUsableTranslationResult(entry.value))
-}
 
 export function cacheLoadedLLMEntry(key:string, value:string): void {
     if (!isUsableTranslationResult(value)) return

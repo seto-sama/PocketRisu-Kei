@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from 'svelte'
     import { formatLogTimestamp } from './logTime'
     import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
@@ -45,6 +46,10 @@
     let requestLogsHasMore = $state(false)
     let requestLogsError = $state<string | null>(null)
     let requestSearch = $state('')
+    const requestQuery = $derived(requestSearch.trim())
+    // Paging must keep the query its first page was fetched with.
+    let requestLoadedQuery = ''
+    let requestLoadGeneration = 0
     let filtersOpen = $state(false)
     let resultFilter = $state<'' | 'success' | 'failure'>('')
     let providerFilter = $state('')
@@ -58,24 +63,9 @@
     const availableModels = $derived(uniqueSorted(requestLogs
         .filter(log => !providerFilter || log.provider === providerFilter)
         .map(log => log.model)))
-    const displayedRequestLogs = $derived.by(() => {
-        const needle = requestSearch.trim().toLowerCase()
-        return requestLogs.filter(log => (!resultFilter || log.success === (resultFilter === 'success'))
-            && (!providerFilter || log.provider === providerFilter)
-            && (!modelFilter || log.model === modelFilter)
-            && (!needle || [
-            log.url,
-            log.status,
-            log.success,
-            log.clientId,
-            log.platform,
-            log.chatId,
-            log.responseType,
-            log.provider,
-            log.model,
-            log.date,
-        ].join(' ').toLowerCase().includes(needle)))
-    })
+    const displayedRequestLogs = $derived(requestLogs.filter(log => (!resultFilter || log.success === (resultFilter === 'success'))
+        && (!providerFilter || log.provider === providerFilter)
+        && (!modelFilter || log.model === modelFilter)))
 
     function formatRequestLogTime(log: { timestamp?: number; date: string }): string {
         if (!log.timestamp) return log.date
@@ -101,6 +91,8 @@
     }
 
     async function loadServerRequestLogs() {
+        const generation = ++requestLoadGeneration
+        const query = requestQuery
         requestDetailRevision += 1
         requestLogsLoading = true
         requestLogsError = null
@@ -109,32 +101,39 @@
         requestDetailLoading = {}
         requestDetailErrors = {}
         try {
-            const page = await getServerFetchLogs({ limit: LIST_LIMIT })
+            const page = await getServerFetchLogs({ limit: LIST_LIMIT, search: query })
+            if (generation !== requestLoadGeneration) return
+            requestLoadedQuery = query
             serverRequestLogs = page.content
             requestLogsTotal = page.total
             requestLogsHasMore = page.content.length > 0 && page.content.length < page.total
         } catch (err) {
+            if (generation !== requestLoadGeneration) return
             requestLogsError = err instanceof Error ? err.message : String(err)
         } finally {
-            requestLogsLoading = false
+            if (generation === requestLoadGeneration) requestLogsLoading = false
         }
     }
 
     async function loadMoreServerRequestLogs() {
-        if (requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
+        if (requestLogsLoading || requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
+        const generation = requestLoadGeneration
         requestLogsLoadingMore = true
         requestLogsError = null
         try {
             const page = await getServerFetchLogs({
                 limit: LIST_LIMIT,
                 beforeId: serverRequestLogs[serverRequestLogs.length - 1].id,
+                search: requestLoadedQuery,
             })
+            if (generation !== requestLoadGeneration) return
             const existing = new Set(serverRequestLogs.map(log => log.id))
             const fresh = page.content.filter(log => !existing.has(log.id))
             serverRequestLogs = [...serverRequestLogs, ...fresh]
             requestLogsTotal = page.total
             requestLogsHasMore = fresh.length > 0 && serverRequestLogs.length < page.total
         } catch (err) {
+            if (generation !== requestLoadGeneration) return
             requestLogsError = err instanceof Error ? err.message : String(err)
         } finally {
             requestLogsLoadingMore = false
@@ -246,7 +245,8 @@
 
     $effect(() => {
         revision
-        loadServerRequestLogs()
+        requestQuery
+        untrack(() => loadServerRequestLogs())
     })
 </script>
 
@@ -280,7 +280,7 @@
     </SettingLayout>
 
     <SettingLayout variant="search">
-        <Input bind:value={requestSearch} placeholder={language.requestLogsSearchPlaceholder} />
+        <Input bind:value={requestSearch} commitMode="debounce" placeholder={language.requestLogsSearchPlaceholder} />
         {#snippet control()}
         <Button variant="destructive" size="default" onclick={handleClearRequestLogs}>
             <Trash2Icon />
@@ -296,7 +296,7 @@
 {#if !requestLogsLoading && !requestLogsError && displayedRequestLogs.length === 0}
     <div class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30">
         <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
-        {#if requestSearch.trim() || activeFilterCount > 0}
+        {#if requestQuery || activeFilterCount > 0}
             <EmptyState />
         {:else}
             <EmptyState title={language.noRequestLogs} description={language.requestLogsEmptyDesc} />

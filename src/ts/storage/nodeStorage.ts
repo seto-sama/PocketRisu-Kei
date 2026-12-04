@@ -103,6 +103,10 @@ export interface PatchItemResult {
 
 export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
 
+export type KeySearch = { query: string; field?: string; caseSensitive?: boolean }
+export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
+export type KeyPage = { keys: string[]; total: number; bytes?: number; matched?: number }
+
 export interface DatabaseProjection<T = unknown> {
     database: T | null
     etag: string
@@ -233,7 +237,6 @@ export class NodeStorage{
         const token = await this._refreshToken()
         if (token) return token
 
-        // Reauthenticate after a rejected refresh to avoid reusing its invalid token.
         NodeStorage.cachedJwt = null
         NodeStorage.authChecked = false
         await this.checkAuth()
@@ -430,7 +433,7 @@ export class NodeStorage{
 
         return data
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean }):Promise<{ keys: string[]; total: number; bytes?: number }>{
+    async keyPage(prefix: string = '', options?: KeyPageOptions):Promise<KeyPage>{
         const headers: Record<string, string> = {
         }
         if (prefix) {
@@ -448,6 +451,11 @@ export class NodeStorage{
         if (options?.withBytes) {
             headers['key-bytes'] = '1'
         }
+        if (options?.search?.query) {
+            headers['key-search'] = bytesToHex(utf8ToBytes(options.search.query))
+            if (options.search.field) headers['key-search-field'] = options.search.field
+            if (options.search.caseSensitive) headers['key-search-case'] = 'sensitive'
+        }
         const da = await this.authFetch('/api/list', {
             method: "GET",
             headers
@@ -463,9 +471,10 @@ export class NodeStorage{
             keys: data.content,
             total: Number(data.total) || data.content.length,
             ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
+            ...typeof data.matched === 'number' ? { matched: data.matched } : {},
         }
     }
-    async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
         return (await this.keyPage(prefix, options)).keys
     }
     async removeItem(key:string){

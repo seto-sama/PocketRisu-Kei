@@ -4,7 +4,7 @@ export const helpEn = {
         "shakeGestureConfirm": "Shows a confirmation before running the shake action.",
         "trashAutoDeleteSchedule": "Applies to both character and Server Drive trash. Items are permanently deleted the specified number of days after being moved to trash. Enter 0 to disable automatic deletion.",
         "usageEntryTokens": "Input is shown as total input (cache read | cache creation), and output as total output (reasoning). When no cache is created, only cache read is shown.",
-        "translationCacheSearchLimit": "Loads translation cache entries 100 at a time, newest first, and searches the entries loaded so far.",
+        "translationCacheSearchLimit": "Loads translation cache entries 100 at a time, newest first. Search covers the whole cache, matching both original and translated text.",
         "translationDialogClearAfterConfirm": "Clears the translation input after the translated content has been appended to the message input.",
         "translationDialog": "Translates the entered text. After translation, select Confirm to append the result to the chat input.",
         "banCharacterset": "Automatically regenerates the response if it contains any character from a selected character set.",

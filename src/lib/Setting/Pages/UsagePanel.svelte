@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from 'svelte'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
@@ -84,6 +85,10 @@
     let hasMore = $state(false)
     let loadError = $state<string | null>(null)
     let entrySearch = $state('')
+    const entryQuery = $derived(entrySearch.trim())
+    // Paging must keep the query its first page was fetched with.
+    let loadedQuery = ''
+    let summaryRangeKey = ''
     let period = $state<UsagePeriod>('week')
     let filtersOpen = $state(false)
     function showCumulativeActivity() {
@@ -147,16 +152,7 @@
         return entries.filter(entry => entry.timestamp >= range.start && entry.timestamp <= range.end)
     })
 
-    const filteredEntries = $derived.by(() => {
-        const needle = entrySearch.trim().toLowerCase()
-        if (!needle) return rangeEntries
-        return rangeEntries.filter(entry => [
-            entry.provider,
-            entry.model,
-            entry.jobId,
-        ].join(' ').toLowerCase().includes(needle))
-    })
-    const displayedEntries = $derived(filteredEntries)
+    const displayedEntries = $derived(rangeEntries)
 
     const totals = $derived.by(() => {
         const result = emptyTotals()
@@ -267,6 +263,7 @@
 
     async function fetchUsagePage(
         targetRange: { start: number; end: number },
+        search: string,
         beforeId?: string,
     ) {
         const auth = await forageStorage.createAuth()
@@ -276,6 +273,7 @@
             end: String(targetRange.end),
         })
         if (beforeId) params.set('before_id', beforeId)
+        if (search) params.set('q', search)
         const response = await fetch(`/api/usage?${params.toString()}`, {
             headers: { 'risu-auth': auth },
         })
@@ -303,25 +301,30 @@
 
     let usageFetchGeneration = 0
 
-    async function loadUsage(targetRange: { start: number; end: number }) {
+    async function loadUsage(targetRange: { start: number; end: number }, query: string, refreshSummary = false) {
         const generation = ++usageFetchGeneration
+        const rangeKey = `${targetRange.start}:${targetRange.end}`
         loading = true
         loadError = null
         try {
             const [page, summary, catalog] = await Promise.all([
-                fetchUsagePage(targetRange),
-                fetchUsageSummary(targetRange),
+                fetchUsagePage(targetRange, query),
+                refreshSummary || rangeKey !== summaryRangeKey ? fetchUsageSummary(targetRange) : null,
                 getModelsDevCatalog(),
             ])
             if (generation !== usageFetchGeneration) return
+            loadedQuery = query
             entries = page.entries.map(entry => ({
                 ...entry,
                 estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry),
             }))
-            summaryEntries = summary.map(entry => ({
-                ...entry,
-                estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry),
-            }))
+            if (summary) {
+                summaryRangeKey = rangeKey
+                summaryEntries = summary.map(entry => ({
+                    ...entry,
+                    estimatedCostUsd: estimateModelsDevUsageCost(catalog, entry),
+                }))
+            }
             totalCount = page.total
             hasMore = page.entries.length > 0 && page.entries.length < page.total
         } catch (error) {
@@ -333,14 +336,14 @@
     }
 
     async function loadMoreUsage() {
-        if (loadingMore || !hasMore || entries.length === 0) return
+        if (loading || loadingMore || !hasMore || entries.length === 0) return
         loadingMore = true
         loadError = null
         const targetRange = range
         const generation = usageFetchGeneration
         try {
             const [page, catalog] = await Promise.all([
-                fetchUsagePage(targetRange, entries[entries.length - 1].jobId),
+                fetchUsagePage(targetRange, loadedQuery, entries[entries.length - 1].jobId),
                 getModelsDevCatalog(),
             ])
             if (generation !== usageFetchGeneration) return
@@ -395,7 +398,7 @@
             })
             if (!response.ok) throw new Error(`HTTP ${response.status}`)
             entries = entries.filter(item => item.jobId !== entry.jobId)
-            await loadUsage(range)
+            await loadUsage(range, entryQuery, true)
         } catch (error) {
             notifyError(error)
         }
@@ -403,7 +406,8 @@
 
     $effect(() => {
         const targetRange = { start: range.start, end: range.end }
-        loadUsage(targetRange)
+        const query = entryQuery
+        untrack(() => loadUsage(targetRange, query))
     })
 </script>
 
@@ -442,7 +446,7 @@
         </SettingLayout>
 
         <SettingLayout variant="search">
-            <Input bind:value={entrySearch} placeholder={language.usageSearchPlaceholder} />
+            <Input bind:value={entrySearch} commitMode="debounce" placeholder={language.usageSearchPlaceholder} />
             {#snippet control()}
                 <Button variant="destructive" size="default" onclick={clearUsage} disabled={loading || loadingMore}>
                     <Trash2Icon />
@@ -591,7 +595,7 @@
             {#if displayedEntries.length === 0}
                 <div class="flex flex-col items-center justify-center text-center py-12 bg-darkbg/30">
                     <ChartNoAxesColumnIcon size={40} class="text-subtext mb-3 opacity-50" />
-                    {#if entrySearch.trim() || (entries.length > 0 && rangeEntries.length === 0)}
+                    {#if entryQuery || (entries.length > 0 && rangeEntries.length === 0)}
                         <EmptyState />
                     {:else}
                         <EmptyState title={language.usageEmpty} description={language.usageEmptyDesc} />

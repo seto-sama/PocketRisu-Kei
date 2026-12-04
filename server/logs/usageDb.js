@@ -1,6 +1,7 @@
 import { encoding_for_model, get_encoding } from '@dqbd/tiktoken';
 import { requestDb as db } from './logDatabases.js';
 import { extractRequestModel } from './requestMetadata.js';
+import { textSearchCondition, textSearchNeedle } from '../sqlite.js';
 
 const USAGE_LIST_LIMIT = 100;
 
@@ -284,6 +285,13 @@ function normalizeUsageRange(options = {}) {
     };
 }
 
+const USAGE_SEARCH = textSearchCondition(['provider', 'model', 'komet_id']);
+const USAGE_CURSOR = '(timestamp, seq) < (SELECT timestamp, rowid FROM usage WHERE komet_id = ?)';
+const USAGE_ORDER = 'ORDER BY timestamp DESC, seq DESC LIMIT ?';
+const searchUsage = db.prepare(`SELECT * FROM reported_usage WHERE timestamp BETWEEN ? AND ? AND ${USAGE_SEARCH} ${USAGE_ORDER}`);
+const searchUsageBefore = db.prepare(`SELECT * FROM reported_usage WHERE timestamp BETWEEN ? AND ? AND ${USAGE_SEARCH} AND ${USAGE_CURSOR} ${USAGE_ORDER}`);
+const countSearchedUsage = db.prepare(`SELECT COUNT(*) AS total FROM reported_usage WHERE timestamp BETWEEN ? AND ? AND ${USAGE_SEARCH}`);
+
 function listUsage(options = {}) {
     if (typeof options === 'number') options = { limit: options };
     const { start, end } = normalizeUsageRange(options);
@@ -291,22 +299,34 @@ function listUsage(options = {}) {
         Math.max(Number(options.limit) || USAGE_LIST_LIMIT, 1),
         USAGE_LIST_LIMIT,
     );
-    const rows = options.beforeId
-        ? sql.all`
-            SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
-                AND (timestamp, seq) < (SELECT timestamp, rowid FROM usage WHERE komet_id = ${String(options.beforeId).slice(0, 128)})
-            ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
-        `
-        : sql.all`
-            SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
-            ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
-        `;
+    const beforeId = options.beforeId ? String(options.beforeId).slice(0, 128) : null;
+    const needle = textSearchNeedle(options.search);
+    let rows;
+    if (needle) {
+        rows = beforeId
+            ? searchUsageBefore.all(start, end, needle, beforeId, limit)
+            : searchUsage.all(start, end, needle, limit);
+    } else {
+        rows = beforeId
+            ? sql.all`
+                SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
+                    AND (timestamp, seq) < (SELECT timestamp, rowid FROM usage WHERE komet_id = ${beforeId})
+                ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
+            `
+            : sql.all`
+                SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
+                ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
+            `;
+    }
     return rows.map(toUsage);
 }
 
 function countUsage(options = {}) {
     const { start, end } = normalizeUsageRange(options);
-    return sql.get`SELECT COUNT(*) AS total FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}`.total;
+    const needle = textSearchNeedle(options.search);
+    return needle
+        ? countSearchedUsage.get(start, end, needle).total
+        : sql.get`SELECT COUNT(*) AS total FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}`.total;
 }
 
 function summarizeUsage(options = {}) {
