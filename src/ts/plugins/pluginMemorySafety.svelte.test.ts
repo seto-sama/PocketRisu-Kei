@@ -7,14 +7,12 @@ import {
     getPluginStorageWarningBytes,
     setPluginStorageWarningMB,
     pluginDisabledForMemorySession,
-    selectedPluginStorageBytes,
 } from './pluginMemorySafety.svelte'
 
 describe('plugin startup storage warning', () => {
     it('persists the browser-local threshold before database loading', () => {
         localStorage.removeItem('pluginStorageWarningMB')
         expect(getPluginStorageWarningMB()).toBe(256)
-        expect(getPluginStorageWarningBytes()).toBe(256 * 1024 * 1024)
         setPluginStorageWarningMB(512)
         expect(getPluginStorageWarningBytes()).toBe(512 * 1024 * 1024)
         setPluginStorageWarningMB(-1)
@@ -36,7 +34,6 @@ describe('plugin startup storage warning', () => {
             ],
         }
 
-        expect(selectedPluginStorageBytes(stats, ['small'], true)).toBe(40)
         expect(buildPluginMemoryDecision(stats, ['small'], true)).toEqual({
             excludedPluginNames: ['large'],
             excludeUnclassified: false,

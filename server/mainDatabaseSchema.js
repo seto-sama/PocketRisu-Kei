@@ -32,12 +32,13 @@ const TABLE_RENAMES = [
     ['app_data_migrations', 'data_migrations'],
 ];
 
-// Converges every released layout (2.0.2 KV-only through 2.3.x); owning stores recreate indexes.
+// Converges every released layout (2.0.2 KV-only through 2.3.x).
 function convergeReleasedSchema(db) {
     // Pre-relational tables collide with the new names; match their `data` column so a renamed table survives.
     for (const table of ['chats', 'characters', 'settings', 'presets', 'modules']) {
         if (columnNames(db, table).has('data')) db.exec(`DROP TABLE ${table}`);
     }
+    // UNIQUE constraints cover chat/message order; chunk and clipboard stores recreate theirs under new names.
     db.exec(`
       DROP INDEX IF EXISTS app_chats_character_order;
       DROP INDEX IF EXISTS app_messages_chat_order;
@@ -64,6 +65,7 @@ function convergeReleasedSchema(db) {
     }
 
     for (const [from, to] of TABLE_RENAMES) renameTable(db, from, to);
+    if (columnNames(db, 'ossuary_stats').has('chunk_count')) db.exec('ALTER TABLE ossuary_stats DROP COLUMN chunk_count');
     compressStoredChunks(db);
 }
 

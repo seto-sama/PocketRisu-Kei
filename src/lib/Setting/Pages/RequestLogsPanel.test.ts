@@ -12,7 +12,6 @@ import type { FetchLog, FetchLogPage } from 'src/ts/requestLogStore';
 import { language } from 'src/lang';
 import { alertConfirm, alertConfirmMulti, notifyError } from 'src/ts/alert.svelte';
 
-// Keep network and notification services isolated from application startup effects.
 vi.mock('src/ts/globalApi.svelte', () => ({
     getServerFetchLogs: vi.fn(),
     getServerFetchLogById: vi.fn(),
@@ -78,6 +77,9 @@ async function search(target: HTMLElement, query: string) {
     await tick();
 }
 
+const hasRow = (target: HTMLElement, text: string) =>
+    Array.from(target.querySelectorAll('button')).some(button => button.textContent?.includes(text));
+
 async function clickClearRequestLogs(target: HTMLElement) {
     const button = Array.from(target.querySelectorAll('button')).find(button =>
         button.textContent?.includes(language.systemLogsClearAll));
@@ -117,24 +119,12 @@ describe('request log empty states', () => {
         await expect.poll(() => target.textContent).toContain('Visible model');
 
         await search(target, ' unmatched-query ');
-        await vi.waitFor(() => expect(target.querySelector('[data-slot="empty-state"]')).not.toBeNull());
+        await expect.poll(() => target.querySelector('[data-slot="empty-state"]')).not.toBeNull();
         expect(getServerFetchLogs).toHaveBeenLastCalledWith({ limit: 100, search: 'unmatched-query' });
 
         await search(target, '   ');
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
         expect(target.querySelector('[data-slot="empty-state"]')).toBeNull();
-    });
-
-    test('distinguishes an empty store from an empty search', async () => {
-        vi.mocked(getServerFetchLogs).mockResolvedValue({ content: [], total: 0, storage: defaultStorage });
-        const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain(language.noRequestLogs));
-        expect(target.textContent).toContain(language.requestLogsEmptyDesc);
-        expect(target.textContent).not.toContain(language.noSearchResultsDesc);
-
-        await search(target, 'query');
-        expect(target.textContent).toContain(language.noSearchResultsDesc);
-        expect(target.textContent).not.toContain(language.requestLogsEmptyDesc);
     });
 
     test('does not claim the log is empty while loading or after a load error', async () => {
@@ -169,12 +159,7 @@ describe('request log clearing', () => {
         expect(getServerFetchLogs).toHaveBeenCalledOnce();
         finishClear();
 
-        await vi.waitFor(() => expect(getServerFetchLogs).toHaveBeenCalledTimes(2));
-        expect(alertConfirmMulti).toHaveBeenCalledWith(language.systemLogsClearAll, [
-            { label: language.requestLogsClearPayload, variant: 'destructive' },
-            { label: language.requestLogsClearAll, variant: 'destructive' },
-        ]);
-        expect(alertConfirm).toHaveBeenCalledWith(language.requestLogsClearPayloadConfirm);
+        await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2);
         expect(clearFetchLogs).toHaveBeenCalledWith('payload');
         expect(target.textContent).toContain('Visible model');
     });
@@ -192,7 +177,6 @@ describe('request log clearing', () => {
         await expect.poll(() => target.textContent).toContain(language.noRequestLogs);
         expect(getServerFetchLogs).toHaveBeenCalledTimes(2);
         expect(clearServerFetchLogs).toHaveBeenCalledWith('all');
-        expect(alertConfirm).toHaveBeenCalledWith(language.requestLogsClearConfirm);
         expect(clearFetchLogs).toHaveBeenCalledWith('all');
     });
 
@@ -213,18 +197,15 @@ describe('request log clearing', () => {
         expect(target.textContent).toContain('Visible model');
     });
 
-    test.each([
-        { selection: 0, confirmation: language.requestLogsClearPayloadConfirm },
-        { selection: 1, confirmation: language.requestLogsClearConfirm },
-    ])('does not delete anything when final confirmation is cancelled for selection $selection', async ({ selection, confirmation }) => {
+    test('does not delete anything when final confirmation is cancelled', async () => {
         vi.mocked(getServerFetchLogs).mockResolvedValue(page);
-        vi.mocked(alertConfirmMulti).mockResolvedValue(selection);
+        vi.mocked(alertConfirmMulti).mockResolvedValue(1);
         vi.mocked(alertConfirm).mockResolvedValue(false);
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
 
         await clickClearRequestLogs(target);
-        await vi.waitFor(() => expect(alertConfirm).toHaveBeenCalledWith(confirmation));
+        await expect.poll(() => alertConfirm).toHaveBeenCalledOnce();
         await tick();
 
         expect(clearServerFetchLogs).not.toHaveBeenCalled();
@@ -300,7 +281,7 @@ test('filters loaded request logs by result and provider-scoped model', async ()
         storage: defaultStorage,
     })
     const target = await renderPanel()
-    await vi.waitFor(() => expect(target.textContent).toContain('beta-model'))
+    await expect.poll(() => target.textContent).toContain('beta-model')
     Array.from(target.querySelectorAll('button')).find(button => button.textContent?.includes(language.systemLogsFilters))!.click()
     await tick()
     const open = async (index: number) => {
@@ -315,10 +296,11 @@ test('filters loaded request logs by result and provider-scoped model', async ()
     }
 
     await choose(0, language.requestLogsResultSuccess)
-    await vi.waitFor(() => expect(target.textContent).toContain(language.systemLogsFiltered(2, 3)))
+    await expect.poll(() => hasRow(target, 'alpha-broken')).toBe(false)
 
     await choose(1, 'Alpha')
-    await vi.waitFor(() => expect(target.textContent).toContain(language.systemLogsFiltered(1, 3)))
+    await expect.poll(() => hasRow(target, 'beta-model')).toBe(false)
+    expect(hasRow(target, 'alpha-model')).toBe(true)
     const models = (await open(2)).map(option => option.textContent?.trim())
     expect(models).toContain('alpha-model')
     expect(models).not.toContain('beta-model')

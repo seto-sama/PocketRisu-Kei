@@ -140,7 +140,6 @@ describe('progressive stats and backup lists', () => {
 
     beforeEach(() => {
         layout = createTempLayout()
-        vi.spyOn(process, 'cwd').mockReturnValue(layout.root)
     })
 
     afterEach(() => {
@@ -196,7 +195,7 @@ describe('progressive stats and backup lists', () => {
         const streamed = new CapturedResponse()
         const pending = handler(request('application/x-ndjson', { scope: 'backup' }), streamed)
 
-        await vi.waitFor(() => expect(streamed.records()).toHaveLength(1))
+        await expect.poll(() => streamed.records()).toHaveLength(1)
         const first = streamed.records()[0]
         expect(first.type).toBe('update')
         expect(first.data).toMatchObject({ files: expect.any(Object), disk: expect.any(Object), backupDisk: expect.any(Object) })

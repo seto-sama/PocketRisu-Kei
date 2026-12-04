@@ -11,6 +11,7 @@ import { createRevenantPostprocessWorker } from './postprocessWorker.js'
 import { projectGenerationJournal } from './generationProjection.js'
 import { createServerServiceAccountTokenCache } from '../googleServiceAccount.js'
 import { makeServiceAccountFixture } from '../../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
+import { workingSaveDirArgs } from '../childScripts'
 
 function preset(adapterKind = 'openai-compatible') {
     return {
@@ -156,7 +157,7 @@ describe('server postprocess provider actions', () => {
             });
         `
         try {
-            const output = JSON.parse(execFileSync(process.execPath, ['-e', script,
+            const output = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script,
                 resolve('server/revenant'), JSON.stringify({ recipe: h.recipe, action: h.action }),
             ], { cwd: directory, encoding: 'utf8' }))
             expect(output.result).toEqual({ success: true, result: 'persisted answer' })

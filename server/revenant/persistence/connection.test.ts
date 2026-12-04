@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { openDatabase } from '../../sqlite.js'
+import { workingSaveDirArgs } from '../../childScripts'
 
 const persistenceDirectory = import.meta.dirname
 
@@ -31,7 +32,7 @@ it('upgrades a released journal: backfills decoders, drops retired columns, rena
         `)
         legacy.close()
 
-        const rows = JSON.parse(execFileSync(process.execPath, ['-e', `
+        const rows = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const { db } = require(require('node:path').join(process.argv[1], 'connection.js'));
             const columns = db.prepare('PRAGMA table_info(kometes)').all().map(column => column.name);
             const rows = db.prepare('SELECT komet_id, response_decoder FROM kometes ORDER BY komet_id').all();

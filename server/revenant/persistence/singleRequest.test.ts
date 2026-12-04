@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../../childScripts'
 
 it('persists provider bytes as a BLOB and preserves them through queue claim', () => {
     const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-binary-dispatch-'))
     try {
-        const result = JSON.parse(execFileSync(process.execPath, ['-e', `
+        const result = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const path = require('path');
             const base = process.argv[1];
             const repository = require(path.join(base, 'generationDb.js'));
@@ -37,7 +38,7 @@ it('persists provider bytes as a BLOB and preserves them through queue claim', (
 it('owns standalone requests in independent one-step workflows and retains consumed terminal jobs', () => {
     const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-single-request-'))
     try {
-        const result = JSON.parse(execFileSync(process.execPath, ['-e', `
+        const result = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const db = require(process.argv[1]);
             const out = [];
             for (const [jobId, status] of [['translation', 'generated'], ['test', 'failed'], ['cancel', 'cancelled']]) {

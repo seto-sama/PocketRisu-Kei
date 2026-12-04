@@ -525,7 +525,7 @@ function createAppDataStore(db) {
         const stub = decodeValue(row.stub_payload);
         if (!includeMessages) return stub;
         const content = {
-            // Also sanitize rows written by pre-fix builds.
+            // Older rows can still carry stub metadata in the body.
             ...chatContent(decodeValue(row.content_payload)),
             id: row.chat_id,
             message: readMessages(characterId, row.chat_id),

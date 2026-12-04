@@ -3,13 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 const revenantDirectory = import.meta.dirname
 
 it('persists projected provider contexts through queue claim, request-log clearing, and restart', () => {
     const directory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-contexts-'))
     try {
-        const initial = JSON.parse(execFileSync(process.execPath, ['-e', `
+        const initial = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const path = require('node:path');
             const base = process.argv[1];
             (async () => {
@@ -120,7 +121,7 @@ it('persists projected provider contexts through queue claim, request-log cleari
             })().catch(error => { console.error(error); process.exitCode = 1; });
         `, revenantDirectory], { cwd: directory, encoding: 'utf8' }))
 
-        const restarted = JSON.parse(execFileSync(process.execPath, ['-e', `
+        const restarted = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const path = require('node:path');
             const base = process.argv[1];
             const contexts = require(path.join(base, '../logs/providerContexts.js'));

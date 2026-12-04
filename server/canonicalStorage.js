@@ -29,8 +29,7 @@ function assignMissingPersistentIds(dbObj) {
         if (!char?.chats) continue;
         const chatIds = new Set();
         for (const chat of char.chats) {
-            // A metadata-only legacy entry names a body stored elsewhere;
-            // renaming it here would orphan that body.
+            // A metadata-only legacy entry names a body stored elsewhere; renaming would orphan it.
             if (!Array.isArray(chat?.message)) continue;
             if (!chat.id || chatIds.has(chat.id)) {
                 chat.id = nodeCrypto.randomUUID();
@@ -51,8 +50,7 @@ function assignMissingPersistentIds(dbObj) {
     return changed;
 }
 
-// Older saves can keep a folderId for a deleted folder, which hides the chat
-// from every sidebar section; clear it so those chats show up again.
+// Older saves can point at a deleted folder, which hides the chat from every sidebar section.
 function normalizeOrphanFolderIds(dbObj) {
     let changed = false;
     if (!dbObj?.characters) return changed;
@@ -73,9 +71,10 @@ function normalizeOrphanFolderIds(dbObj) {
 function createCanonicalStorage({
     sqliteDb,
     kvGet,
-    kvSet,
     kvSetChunked,
     kvDel,
+    kvCount,
+    kvDelPrefix,
     checkpointWal,
     appDataStore,
     bookmarkStore,
@@ -86,14 +85,9 @@ function createCanonicalStorage({
     const {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
+        hasColdStorage,
         restoreColdStorageInDb,
-        restoreColdStorageChat,
-    } = createLegacyRestoreService({
-        kvGet,
-        kvSet,
-        kvDel,
-        logger,
-    });
+    } = createLegacyRestoreService({ kvGet, logger });
 
     const appDataMigration = createAppDataMigration({
         db: sqliteDb,
@@ -147,8 +141,7 @@ function createCanonicalStorage({
     async function ensureCanonicalStorage() {
         if (appDataReadyPromise) return appDataReadyPromise;
         appDataReadyPromise = (async () => {
-            // Preserve the exact pre-cutover bytes as a downgrade/recovery escape
-            // hatch; the live blob is deleted after relational install verifies.
+            // Keep the exact pre-cutover bytes for downgrade or recovery.
             const originalLegacyBlob = kvGet('database/database.bin');
             if (originalLegacyBlob
                 && !appDataStore.getState().initialized
@@ -175,17 +168,19 @@ function createCanonicalStorage({
 
             if (appDataStore.getState().initialized) {
                 const fullProjection = appDataStore.exportProjection({ includeMessages: true });
+                // Resolve stubs left by older releases before removing cold-storage entries.
+                const coldRestored = hasColdStorage(fullProjection);
+                if (coldRestored) restoreColdStorageInDb(fullProjection, { discardFailedChats: true });
                 const idsAssigned = assignMissingPersistentIds(fullProjection);
-                // Bookmarks already have a canonical relational store. Ingest the
-                // compatibility fields once, then remove them from chat payloads.
                 const bookmarkMigration = bookmarkStore.needsLegacyMigration()
                     ? bookmarkStore.migrateLegacyDatabase(fullProjection)
                     : { changed: false };
-                if (idsAssigned || bookmarkMigration.changed) {
+                if (coldRestored || idsAssigned || bookmarkMigration.changed) {
                     appDataStore.replaceFromProjection(fullProjection, {
                         expectedRevision: appDataStore.getState().revision,
                     });
                 }
+                if (kvCount('coldstorage/') > 0) kvDelPrefix('coldstorage/');
             }
             syncTrashRetention();
         })().catch(error => {
@@ -210,31 +205,13 @@ function createCanonicalStorage({
         }
     }
 
-    // Commit restored cold-storage bodies under the row's ETag; if restoration
-    // fails, return the stored chat with coldRestoreFailed.
     async function loadCanonicalChat(characterId, chatId) {
         await ensureCanonicalStorage();
         if (!appDataStore.getState().initialized || !characterId || !chatId) return undefined;
-        const state = appDataStore.getChatState(characterId, chatId);
-        if (!state) return undefined;
-        const { chat } = state;
-        const storedMessages = chat.message;
-        let coldRestoreFailed;
-        try {
-            coldRestoreFailed = !restoreColdStorageChat(chat);
-        } catch (error) {
-            logger.error(`[ColdStorage] restore failed for ${characterId}/${chatId}:`, error);
-            coldRestoreFailed = true;
-        }
-        const restored = chat.message !== storedMessages;
-        if (!restored) return { ...state, coldRestoreFailed };
-        assignMissingPersistentIds({ characters: [{ chaId: characterId, chats: [chat] }] });
-        const committed = appDataStore.commitChat(characterId, chatId, chat, state.etag);
-        return { chat: committed.chat, etag: committed.etag, coldRestoreFailed };
+        return appDataStore.getChatState(characterId, chatId);
     }
 
-    // Update activity metadata from the store in the same transaction so
-    // concurrent devices do not race using client-side snapshots.
+    // Read activity metadata inside the transaction so devices don't race on client snapshots.
     async function persistCanonicalChat({
         characterId,
         chatId,

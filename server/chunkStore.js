@@ -68,24 +68,18 @@ function createChunkStore(db, opts = {}) {
             PRIMARY KEY (manifest_key, seq)
         );
         CREATE INDEX IF NOT EXISTS idx_skeletons_hash ON skeletons(hash);
-        -- cached logical size of each chunked value
         CREATE TABLE IF NOT EXISTS skeleton_sizes (
             manifest_key TEXT PRIMARY KEY,
             logical_bytes INTEGER NOT NULL
         );
-        -- single-row totals for the whole chunk store
         CREATE TABLE IF NOT EXISTS ossuary_stats (
             id INTEGER PRIMARY KEY CHECK (id = 1),
-            chunk_count INTEGER NOT NULL,
             chunk_bytes INTEGER NOT NULL,
             reclaimable_bytes INTEGER NOT NULL,
             reclaimable_dirty INTEGER NOT NULL
         );
-        INSERT OR IGNORE INTO ossuary_stats(
-            id, chunk_count, chunk_bytes, reclaimable_bytes, reclaimable_dirty
-        ) SELECT
-            1, COUNT(*), COALESCE(SUM(LENGTH(data)), 0), 0, 1
-        FROM bones;
+        INSERT OR IGNORE INTO ossuary_stats(id, chunk_bytes, reclaimable_bytes, reclaimable_dirty)
+            SELECT 1, COALESCE(SUM(LENGTH(data)), 0), 0, 1 FROM bones;
     `);
 
     const sql = db.createTagStore();
@@ -120,8 +114,7 @@ function createChunkStore(db, opts = {}) {
             } else {
                 prepared.chunks.forEach(({ hash, data, codec }, seq) => {
                     if (sql.run`INSERT OR IGNORE INTO bones (hash, data, codec) VALUES (${hash}, ${data}, ${codec})`.changes > 0) {
-                        sql.run`UPDATE ossuary_stats
-                          SET chunk_count = chunk_count + 1, chunk_bytes = chunk_bytes + ${data.length} WHERE id = 1`;
+                        sql.run`UPDATE ossuary_stats SET chunk_bytes = chunk_bytes + ${data.length} WHERE id = 1`;
                     }
                     sql.run`INSERT INTO skeletons (manifest_key, seq, hash) VALUES (${key}, ${seq}, ${hash})`;
                 });
@@ -162,15 +155,7 @@ function createChunkStore(db, opts = {}) {
         return size;
     }
 
-    // Physical value bytes retained by a set of keys. Every existing kv row is
-    // counted once (a raw value in full, or CHUNK_MARKER for a chunked value),
-    // then every distinct chunk payload referenced by those live marker-backed
-    // manifests is counted once. This is the quota measure for a collection of
-    // snapshots: shared chunks must not be charged once per snapshot.
-    //
-    // SQLite page/index/key overhead is intentionally outside this measure; it
-    // is the exact sum of the persisted value payloads represented by the rows.
-    // bytes counts shared chunks once; logicalBytes is what the values would take undeduplicated.
+    // bytes counts shared chunks once to match quota trimming; logicalBytes is the undeduplicated size.
     function keySetUsage(keys) {
         if (!Array.isArray(keys)) throw new TypeError('keys must be an array');
 
@@ -192,7 +177,6 @@ function createChunkStore(db, opts = {}) {
         return { bytes, logicalBytes };
     }
 
-    // Referenced chunks are left for the next gc().
     function dropValue(key) {
         withTransaction(db, () => {
             sql.run`DELETE FROM skeletons WHERE manifest_key = ${key}`;
@@ -210,10 +194,9 @@ function createChunkStore(db, opts = {}) {
               SELECT 1 FROM kv WHERE kv.key = skeletons.manifest_key AND kv.value = ${CHUNK_MARKER})`;
             sql.run`DELETE FROM skeleton_sizes WHERE NOT EXISTS (
               SELECT 1 FROM kv WHERE kv.key = skeleton_sizes.manifest_key AND kv.value = ${CHUNK_MARKER})`;
-            // Rebuild the live set from skeletons every run instead of trusting a counter.
             const { changes } = sql.run`DELETE FROM bones WHERE hash NOT IN (SELECT hash FROM skeletons)`;
             sql.run`UPDATE ossuary_stats
-              SET (chunk_count, chunk_bytes) = (SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM bones),
+              SET chunk_bytes = (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM bones),
                   reclaimable_bytes = 0, reclaimable_dirty = 0
               WHERE id = 1`;
             return changes;
@@ -221,8 +204,7 @@ function createChunkStore(db, opts = {}) {
     }
 
     const selectStats = () => sql.get`
-      SELECT chunk_count AS count, chunk_bytes AS bytes,
-             reclaimable_bytes AS reclaimableBytes, reclaimable_dirty AS reclaimableDirty
+      SELECT reclaimable_bytes AS reclaimableBytes, reclaimable_dirty AS reclaimableDirty
       FROM ossuary_stats WHERE id = 1
     `;
 

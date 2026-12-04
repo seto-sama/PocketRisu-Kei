@@ -3,8 +3,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createChunkStore } from './chunkStore.js';
 import { migrateMainDatabase } from './mainDatabaseSchema.js';
+import { getSaveDir } from './saveDir.js';
 
-const saveDir = path.join(process.cwd(), 'save');
+const saveDir = getSaveDir();
 fs.mkdirSync(saveDir, { recursive: true });
 const dbPath = path.join(saveDir, 'risuai.db');
 // Container /tmp is often tmpfs and Termux may lack it; a large VACUUM spills there.
@@ -68,7 +69,7 @@ function migrateFromSaveDir() {
     console.log('[DB] After verifying the migration, archive or remove the original hex-named files manually if desired.');
 }
 
-// Only large values are chunked; built before migrateFromSaveDir so the legacy blob can be.
+// Built before migrateFromSaveDir so the legacy blob can be chunked.
 const DB_BLOB_KEY = 'database/database.bin';
 const chunkStore = createChunkStore(db);
 

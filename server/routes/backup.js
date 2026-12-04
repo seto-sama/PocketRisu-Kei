@@ -27,6 +27,7 @@ import { codes as API_ERROR_CODES, createApiError, normalizeApiError, sendApiErr
 import { createProgressiveJson } from '../utils/progressiveJson.js';
 import { withExportColorSchemes } from '../utils/colorScheme.js';
 import { watchUploadStall } from '../uploadStall.js';
+import { getSaveDir } from '../saveDir.js';
 
 // Once an NDJSON response has started, a failure can only travel as its final record.
 function endStreamWithError(res, caught, fallbackMessage) {
@@ -228,8 +229,7 @@ function installBackupRoutes(app, {
 
     async function checkDiskSpace(requiredBytes) {
         try {
-            const saveDir = path.join(process.cwd(), 'save');
-            const stats = await fs.statfs(saveDir);
+            const stats = await fs.statfs(getSaveDir());
             const availableBytes = stats.bavail * stats.bsize;
             return { ok: availableBytes >= requiredBytes, available: availableBytes };
         } catch {

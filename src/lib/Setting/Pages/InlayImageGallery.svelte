@@ -1,6 +1,6 @@
 <script lang="ts">
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-  import { onDestroy, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { AudioLinesIcon, CopyIcon, DownloadIcon, LoaderCircleIcon, Trash2Icon, VideoIcon } from '@lucide/svelte'
   import SelectOption from "../../UI/components/SelectOption.svelte";
@@ -61,9 +61,7 @@
 
   let viewerOpen = $state(false)
   let viewerId = $state('')
-  let viewerUrl = $state('')
-  let viewerLoading = $state(false)
-  let viewerError = $state('')
+  const viewerUrl = $derived(viewerId ? getInlayAssetUrl(viewerId) : '')
   let deletingAsset = $state(false)
   const incrementalList = createIncrementalList({
     pageSize: 40,
@@ -176,22 +174,9 @@
     return null
   }
 
-  function revokeViewerUrl() {
-    viewerUrl = ''
-  }
-
-  function loadViewerAsset(id: string) {
-    revokeViewerUrl()
-    viewerLoading = false
-    viewerError = ''
-    // Use direct /api/asset/ URL — browser handles caching via HTTP headers
-    viewerUrl = getInlayAssetUrl(id)
-  }
-
   function openViewer(id: string) {
     viewerOpen = true
     viewerId = id
-    loadViewerAsset(id)
   }
 
   function handleCardClick(event: MouseEvent, id: string) {
@@ -209,9 +194,6 @@
   function closeViewer() {
     viewerOpen = false
     viewerId = ''
-    viewerError = ''
-    viewerLoading = false
-    revokeViewerUrl()
   }
 
   function goToNeighbor(offset: -1 | 1) {
@@ -335,10 +317,6 @@
       selection.clear()
       if (filter === 'orphan-message') void refreshReferenceScan().catch(notifyError)
     })
-  })
-
-  onDestroy(() => {
-    revokeViewerUrl()
   })
 
   const loadAssets = async () => {
@@ -558,8 +536,6 @@
   subtitle={viewerId}
   position={viewerIndex}
   total={sortedItems.length}
-  loading={viewerLoading}
-  error={viewerError}
   {canGoPrev}
   {canGoNext}
   onOpenChange={(open) => { if (!open) closeViewer() }}

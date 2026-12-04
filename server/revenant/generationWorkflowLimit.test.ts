@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('global Revenant workflow limit', () => {
     it('limits all active workflow kinds while preserving per-room busy behavior', () => {
@@ -44,7 +45,7 @@ describe('global Revenant workflow limit', () => {
         try {
             const result = JSON.parse(execFileSync(
                 process.execPath,
-                ['-e', script, databaseModule, capacityModule],
+                [...workingSaveDirArgs, '-e', script, databaseModule, capacityModule],
                 { cwd: workingDirectory, encoding: 'utf8' },
             ))
             expect(result.capacity.maxActiveWorkflows).toBeGreaterThan(0)

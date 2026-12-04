@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow client actions', () => {
     it('leases one waiting action without relying on workflow ownership', () => {
@@ -52,7 +53,7 @@ describe('generation workflow client actions', () => {
             }));
         `
         try {
-            const output = execFileSync(process.execPath, ['-e', script, databaseModule], {
+            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
                 cwd: workingDirectory,
                 encoding: 'utf8',
             })

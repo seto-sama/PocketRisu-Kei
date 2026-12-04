@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '../logs/logs.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
+import { getSaveDir } from '../saveDir.js';
 import { statSync } from 'node:fs';
 import { createProgressiveJson } from '../utils/progressiveJson.js';
 
@@ -97,7 +98,7 @@ function installMaintenanceRoutes(app, {
             await ensureCanonicalStorage();
             if (output.closed) return;
             const backupsDir = backupState.backupsDir;
-            const saveDir = path.join(process.cwd(), 'save');
+            const saveDir = getSaveDir();
             const dbFilePath = sqliteDb.location();
             const files = {
                 db: statSafe(dbFilePath)?.size ?? 0,
@@ -360,7 +361,7 @@ function installMaintenanceRoutes(app, {
     app.post('/api/db/optimize', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const saveDir = path.join(process.cwd(), 'save');
+        const saveDir = getSaveDir();
         const preDbSize = databaseFilesSize();
         // VACUUMs run one at a time, so the largest file sets the free-space need.
         const requiredFreeBytes = estimateVacuumRequiredBytes(Math.max(

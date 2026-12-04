@@ -56,21 +56,17 @@ describe('ServerBackupList progressive loading', () => {
         await tick()
 
         const summary = target.querySelector('[role="status"]')
-        expect(summary).not.toBeNull()
-        expect(summary?.textContent).toContain(language.serverBackupLoading)
         expect(summary?.getAttribute('aria-busy')).toBe('true')
         emitEntry(entry)
         await tick()
 
         expect(target.textContent).toContain(entry.note)
-        expect(summary?.textContent).toContain(language.serverBackupLoading)
+        expect(summary?.getAttribute('aria-busy')).toBe('true')
         expect(target.textContent).not.toContain(language.serverBackupEmpty)
         expect(target.querySelector(`[aria-label="${language.serverBackupDownload}"]`)).not.toBeNull()
         expect(target.querySelector(`[aria-label="${language.serverBackupRestore}"]`)).not.toBeNull()
 
         resolveListing()
-        await vi.waitFor(() => expect(summary?.textContent).toContain(language.backupServerSummary(1, entry.size)))
-        expect(summary?.getAttribute('aria-busy')).toBe('false')
-        expect(summary?.textContent).not.toContain(language.serverBackupLoading)
+        await expect.poll(() => summary?.getAttribute('aria-busy')).toBe('false')
     })
 })

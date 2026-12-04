@@ -29,6 +29,9 @@ it('renames a released layout in place, drops orphans and duplicate indexes, and
       CREATE INDEX idx_manifest_hash ON manifest_chunks(hash);
       INSERT INTO chunks VALUES ('h1', x'0102'), ('h2', x'03'), ('h3', zeroblob(4096));
       INSERT INTO manifest_chunks VALUES ('backup', 0, 'h1'), ('backup', 1, 'h2'), ('backup', 2, 'h3');
+      CREATE TABLE chunk_store_stats (id INTEGER PRIMARY KEY CHECK (id = 1), chunk_count INTEGER NOT NULL,
+        chunk_bytes INTEGER NOT NULL, reclaimable_bytes INTEGER NOT NULL, reclaimable_dirty INTEGER NOT NULL);
+      INSERT INTO chunk_store_stats VALUES (1, 3, 4099, 0, 0);
     `)
     db.prepare("INSERT INTO kv (key, value) VALUES ('backup', ?)").run(CHUNK_MARKER)
 
@@ -49,6 +52,12 @@ it('renames a released layout in place, drops orphans and duplicate indexes, and
     expect(db.prepare("SELECT codec, LENGTH(data) < 4096 AS smaller FROM bones WHERE hash = 'h3'").get())
         .toEqual({ codec: 1, smaller: 1 })
     expect(db.prepare('SELECT chat_id FROM chats').all()).toEqual([{ chat_id: 'chat1' }])
+    expect(db.prepare('SELECT * FROM ossuary_stats').get()).toEqual({
+        id: 1,
+        chunk_bytes: db.prepare('SELECT SUM(LENGTH(data)) AS n FROM bones').get().n,
+        reclaimable_bytes: 0,
+        reclaimable_dirty: 1,
+    })
 
     db.exec("DELETE FROM characters WHERE character_id = 'c1'")
     expect(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n).toBe(0)

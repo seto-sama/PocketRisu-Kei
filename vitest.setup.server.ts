@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { afterAll, vi } from 'vitest'
+import { afterAll } from 'vitest'
+import { setSaveDir } from './server/saveDir.js'
 
 const directory = mkdtempSync(join(tmpdir(), 'pocketrisu-server-tests-'))
 const databases = new Set<DatabaseSync>()
@@ -20,9 +21,7 @@ function cleanup() {
     rmSync(directory, { recursive: true, force: true })
 }
 
-// Server modules open their databases on import; doing that under a temporary cwd keeps
-// tests away from the real save/. cwd is restored for source paths and subprocess tests.
-const cwd = vi.spyOn(process, 'cwd').mockReturnValue(directory)
+setSaveDir(directory)
 const sqliteTmpdir = process.env.SQLITE_TMPDIR
 try {
     trackDatabases(await import('./server/db.js'))
@@ -33,7 +32,6 @@ try {
     cleanup()
     throw error
 } finally {
-    cwd.mockRestore()
     if (sqliteTmpdir === undefined) delete process.env.SQLITE_TMPDIR
     else process.env.SQLITE_TMPDIR = sqliteTmpdir
 }

@@ -449,9 +449,7 @@ function installAssetRoutes(app, {
                         incomingDb = mergeHiddenFolders(currentDb, incomingDb);
                         restoreGenerationOwnedMetadata(incomingDb, currentDb);
                     }
-                    // A chat without a message list is not full content, whatever
-                    // it claims to be. Importing it would replace the stored body
-                    // with an empty one, so reject the whole import instead.
+                    // A chat without a message list would replace the stored body with an empty one.
                     const withoutBody = [];
                     for (const character of incomingDb.characters ?? []) {
                         for (const chat of character?.chats ?? []) {

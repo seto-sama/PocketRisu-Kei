@@ -5,8 +5,6 @@ const COLD_STORAGE_HEADER = '\uEF01COLDSTORAGE\uEF01';
 
 function createLegacyRestoreService({
     kvGet,
-    kvSet,
-    kvDel,
     logger,
 }) {
     function isInvalidPathSegment(name) {
@@ -37,17 +35,11 @@ function createLegacyRestoreService({
         const { allowPlainJson = false } = options;
         try {
             const decompressed = zlib.gunzipSync(buffer);
-            return {
-                coldData: JSON.parse(decompressed.toString('utf-8')),
-                format: 'gzip',
-            };
+            return { coldData: JSON.parse(decompressed.toString('utf-8')) };
         } catch (gzipError) {
             if (!allowPlainJson) throw gzipError;
             try {
-                return {
-                    coldData: JSON.parse(buffer.toString('utf-8')),
-                    format: 'plain-json',
-                };
+                return { coldData: JSON.parse(buffer.toString('utf-8')) };
             } catch (jsonError) {
                 throw new Error(
                     `[ColdStorage] failed to parse ${sourceLabel}: ` +
@@ -68,8 +60,7 @@ function createLegacyRestoreService({
             });
             return encodeColdStorageCanonicalBuffer(coldData);
         } catch (error) {
-            // Keep bytes through staging so the referencing domain can report
-            // and handle an unreadable item during restoration.
+            // Keep unreadable bytes so the referencing domain can report them on restore.
             logger.warn?.(
                 `[ColdStorage] unreadable backup entry ${sourceLabel}:`,
                 error.message,
@@ -78,8 +69,7 @@ function createLegacyRestoreService({
         }
     }
 
-    function readColdStorageJsonEntry(nameOrKey, options = {}) {
-        const { migrateLegacy = false, allowPlainJsonFallback = false, getValue = kvGet } = options;
+    function readColdStorageJsonEntry(nameOrKey, getValue = kvGet) {
         const canonicalKey = normalizeColdStorageStorageKey(nameOrKey);
         const legacyBackupKey = `${canonicalKey}.json`;
         let storageKey = canonicalKey;
@@ -89,19 +79,9 @@ function createLegacyRestoreService({
             value = getValue(legacyBackupKey);
         }
         if (!value) return null;
-        const parsed = parseColdStorageJsonBuffer(value, storageKey, {
-            allowPlainJson: allowPlainJsonFallback || storageKey !== canonicalKey,
+        return parseColdStorageJsonBuffer(value, storageKey, {
+            allowPlainJson: storageKey !== canonicalKey,
         });
-        if (migrateLegacy && (storageKey !== canonicalKey || parsed.format !== 'gzip')) {
-            kvSet(canonicalKey, encodeColdStorageCanonicalBuffer(parsed.coldData));
-            if (storageKey !== canonicalKey) kvDel(storageKey);
-        }
-        return {
-            coldData: parsed.coldData,
-            storageKey,
-            canonicalKey,
-            format: parsed.format,
-        };
     }
 
     function restoreColdStorageCharacter(character, readEntry) {
@@ -202,34 +182,45 @@ function createLegacyRestoreService({
         return result;
     }
 
-    function restoreColdStorageInDb(dbObj, { getStagedValue } = {}) {
-        const readEntry = key => readColdStorageJsonEntry(key, {
-            getValue: getStagedValue ?? kvGet,
-            migrateLegacy: !getStagedValue,
-        });
-        const pluginStorage = restoreColdPluginStorageInDb(dbObj, readEntry);
-        const characters = restoreColdStorageCharactersInDb(dbObj, readEntry);
-        for (const character of Array.isArray(dbObj?.characters) ? dbObj.characters : []) {
-            for (const chat of Array.isArray(character?.chats) ? character.chats : []) {
-                if (!restoreColdStorageChat(chat, readEntry)) {
-                    throw new Error(
-                        `Cold storage chat restore failed for ${character?.chaId ?? 'unknown'}/${chat?.id ?? 'unknown'}`,
-                    );
-                }
-            }
-        }
-        return { pluginStorage, characters };
+    const isColdChat = chat => typeof chat?.message?.[0]?.data === 'string'
+        && chat.message[0].data.startsWith(COLD_STORAGE_HEADER);
+
+    function hasColdStorage(dbObj) {
+        const storage = dbObj?.pluginCustomStorage;
+        if (storage && typeof storage === 'object'
+            && RESERVED_KEYS.some(key => Object.prototype.hasOwnProperty.call(storage, key))) return true;
+        return (Array.isArray(dbObj?.characters) ? dbObj.characters : []).some(character => character?.coldstorage
+            || (Array.isArray(character?.chats) && character.chats.some(isColdChat)));
     }
 
-    function restoreColdStorageChat(chat, readEntry = key => readColdStorageJsonEntry(key, { migrateLegacy: true })) {
-        if (!chat?.message?.[0]?.data?.startsWith(COLD_STORAGE_HEADER)) return true;
-        const key = chat.message[0].data.slice(COLD_STORAGE_HEADER.length);
-        const entry = readEntry(key);
-        if (!entry) {
-            logger.error(`[ColdStorage] data not found for key: ${key}`);
-            return false;
+    // Imports abort on an unrecoverable chat; startup cleanup keeps the chat with an empty body.
+    function restoreColdStorageInDb(dbObj, { getStagedValue, discardFailedChats = false } = {}) {
+        const readEntry = key => readColdStorageJsonEntry(key, getStagedValue ?? kvGet);
+        const pluginStorage = restoreColdPluginStorageInDb(dbObj, readEntry);
+        const characters = restoreColdStorageCharactersInDb(dbObj, readEntry);
+        const chats = { failed: 0 };
+        for (const character of Array.isArray(dbObj?.characters) ? dbObj.characters : []) {
+            for (const chat of Array.isArray(character?.chats) ? character.chats : []) {
+                if (restoreColdStorageChat(chat, readEntry)) continue;
+                const label = `${character?.chaId ?? 'unknown'}/${chat?.id ?? 'unknown'}`;
+                if (!discardFailedChats) throw new Error(`Cold storage chat restore failed for ${label}`);
+                logger.error(`[ColdStorage] emptied unrecoverable chat ${label}`);
+                chat.message = [];
+                chats.failed++;
+            }
         }
+        return { pluginStorage, characters, chats };
+    }
+
+    function restoreColdStorageChat(chat, readEntry) {
+        if (!isColdChat(chat)) return true;
+        const key = chat.message[0].data.slice(COLD_STORAGE_HEADER.length);
         try {
+            const entry = readEntry(key);
+            if (!entry) {
+                logger.error(`[ColdStorage] data not found for key: ${key}`);
+                return false;
+            }
             const coldData = entry.coldData;
             if (Array.isArray(coldData)) {
                 chat.message = coldData;
@@ -250,8 +241,8 @@ function createLegacyRestoreService({
     return {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
+        hasColdStorage,
         restoreColdStorageInDb,
-        restoreColdStorageChat,
     };
 }
 

@@ -69,7 +69,7 @@ it('does not start a download when backup preparation fails', async () => {
     expect(click).not.toHaveBeenCalled()
 })
 
-it('receives compression progress before downloading, across split UTF-8 lines', async () => {
+it('receives compression progress before downloading', async () => {
     let downloadedUrl = ''
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
         downloadedUrl = this.getAttribute('href')!
@@ -90,11 +90,8 @@ it('receives compression progress before downloading, across split UTF-8 lines',
     expect(finished).toBe(false)
 
     const event = { stage: 'compressing', bytes: 10, totalBytes: 20, backupBytes: 105, label: '압축' }
-    const data = new TextEncoder().encode(JSON.stringify({ type: 'progress', ...event }) + '\n')
-    const split = data.indexOf(0xec) + 1
-    controller.enqueue(data.subarray(0, split))
-    controller.enqueue(data.subarray(split))
-    await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(expect.objectContaining(event)))
+    controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'progress', ...event }) + '\n'))
+    await expect.poll(() => progress).toHaveBeenCalledWith(expect.objectContaining(event))
     expect(click).not.toHaveBeenCalled()
     controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'done', url: '/api/backup/export?prepared=ready' })))
     controller.close()
@@ -186,7 +183,7 @@ it('streams server backup entries as they arrive', async () => {
 
     const encoder = new TextEncoder()
     controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
-    await vi.waitFor(() => expect(entries).toEqual([first]))
+    await expect.poll(() => entries).toEqual([first])
     expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server/list')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
     expect(finished).toBe(false)

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { getSaveDir } from '../saveDir.js';
 
 // `journal` holds the provider's raw bytes; `events` holds the server's
 // decoded NDJSON events for chat responses.
@@ -20,7 +21,7 @@ function validateId(value, label) {
 
 function createGenerationJournalStore(options = {}) {
     const revenantDir = options.revenantDir
-        || path.join(process.cwd(), 'save', 'revenant');
+        || path.join(getSaveDir(), 'revenant');
     fs.mkdirSync(revenantDir, { recursive: true });
 
     function journalKey(workflowId, jobId) {

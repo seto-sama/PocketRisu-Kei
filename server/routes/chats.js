@@ -34,9 +34,6 @@ function installChatsRoutes(app, {
         }
         const current = await loadCanonicalChat(chaId, resolvedChatId);
         if (!current) return sendChatNotFound(res);
-        if (current.coldRestoreFailed) {
-            return sendApiError(res, 500, codes.CHAT_RESTORE_FAILED);
-        }
         const encoded = Buffer.from(encodeRisuSaveLegacy(current.chat));
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('x-chat-etag', current.etag);

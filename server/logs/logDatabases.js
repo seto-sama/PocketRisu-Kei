@@ -5,8 +5,9 @@ import { extractRequestModel } from './requestMetadata.js';
 import { createScriptStore } from './requestScripts.js';
 import { getRequestLogMaxBytes } from './requestLogLimits.js';
 import { runFileMigration, recoverFileMigrations, scheduleMigrationCleanup } from '../fileMigration.js';
+import { getSaveDir } from '../saveDir.js';
 
-const saveDir = path.join(process.cwd(), 'save');
+const saveDir = getSaveDir();
 fs.mkdirSync(saveDir, { recursive: true });
 
 function journalPragmas(journalMode, schema = 'main') {

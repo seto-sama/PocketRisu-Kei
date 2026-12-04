@@ -92,7 +92,6 @@ export const languageEnglish = {
         syncClientIdRequired: apiErrorMessages.SYNC_CLIENT_ID_REQUIRED,
         invalidFilePath: apiErrorMessages.INVALID_FILE_PATH,
         chatNotFound: apiErrorMessages.CHAT_NOT_FOUND,
-        chatRestoreFailed: apiErrorMessages.CHAT_RESTORE_FAILED,
         chatBodyMissing: "This chat's contents were not found on the server. It was left as is so an empty save cannot overwrite messages that may still exist elsewhere. Check another device or a backup.",
         chatLoadFailed: "Could not load this chat. Check the connection and try again.",
         chatLoadRetry: "Retry",

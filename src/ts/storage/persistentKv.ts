@@ -52,7 +52,7 @@ export async function readPersistentJsonBatch<T>(storageKeys: string[]): Promise
             values.set(entry.key, JSON.parse(decoder.decode(entry.value)) as T);
         }
         catch {
-            // Match readPersistentJson: a malformed cache entry is unusable.
+            // One malformed entry must not fail the whole batch.
         }
     }
     return values;

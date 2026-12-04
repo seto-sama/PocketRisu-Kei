@@ -2,8 +2,9 @@ import { columnNames, migrateSchema, openDatabase, renameColumn, renameTable, ta
 import path from 'node:path';
 import fs from 'node:fs';
 import { recoverInterruptedGenerationWork } from './restart.js';
+import { getSaveDir } from '../../saveDir.js';
 
-const saveDir = path.join(process.cwd(), 'save');
+const saveDir = getSaveDir();
 if (!fs.existsSync(saveDir)) {
     fs.mkdirSync(saveDir, { recursive: true });
 }

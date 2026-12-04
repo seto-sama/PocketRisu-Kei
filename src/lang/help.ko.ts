@@ -333,7 +333,7 @@ export const helpKo = {
         "storageRowDriveDesc": "서버 드라이브에 업로드한 파일이 차지하는 공간입니다.",
         "storageRowKvUncategorizedDesc": "위 분류에 들어가지 않는 스냅샷, 벡터 및 번역 캐시, 임시 DB 파일 등이 차지하는 공간입니다.",
         "storageRowReclaimablePagesDesc": "저장이나 삭제 등 DB 사용 시에 자연스럽게 발생하는 빈 공간으로, 수동 회수를 통해 정리할 수 있습니다. 정리해도 채팅이나 설정은 지워지지 않습니다.",
-        "storageRowFileBackupsDesc": "save/backups/ 폴더에 보관된 백업 파일입니다.",
+        "storageRowFileBackupsDesc": "디스크의 backups/ 폴더에 보관된 수동 내보내기 백업 파일입니다.",
         "storageOrphanWhat": "캐릭터, 모듈, 페르소나, 이미지 설정 또는 플러그인에서 더 이상 참조하지 않는 저장 미디어입니다.",
         "storageOrphanWhen": "삭제 후에는 복구할 수 없으므로 백업 후 정리를 실행하세요.",
         "storageOrphanAutoCleanDesc": "서버에 접속할 때마다 자동으로 고아 에셋을 정리합니다.",

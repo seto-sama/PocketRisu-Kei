@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'vitest'
+import { workingSaveDirArgs } from './childScripts'
 
 const dbPath = fileURLToPath(new URL('./db.js', import.meta.url))
 
 function runWithKv(source: string) {
     const directory = mkdtempSync(join(tmpdir(), 'kei-kv-prefix-'))
     try {
-        execFileSync(process.execPath, ['-e', `
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const assert = require('node:assert/strict');
             const { db, kvSet, kvList, kvSearchJson, kvCount, kvListWithSizes, kvDelPrefix } = require(${JSON.stringify(dbPath)});
             const keys = [

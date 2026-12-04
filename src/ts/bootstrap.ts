@@ -1,4 +1,5 @@
 import { isDebugEnabled } from 'src/ts/debug'
+import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention';
 import { createEntityId } from 'src/ts/id';
 import { get } from "svelte/store";
@@ -67,8 +68,6 @@ export async function loadData() {
                 const projection = await forageStorage.getDatabaseProjection<Database>()
                 if (projection.database === null) {
                     createdFreshDatabase = true
-                    // The revision-gated first-run write prevents concurrent new clients
-                    // from overwriting whichever initialization wins.
                     setDatabase({} as Database)
                 } else {
                     setPatchSyncBaseline(structuredClone(projection.database))
@@ -76,8 +75,7 @@ export async function loadData() {
                 }
             }
             if (createdFreshDatabase) {
-                // setDatabase creates the standard preset but does not apply it. Apply it
-                // only to fresh databases, and avoid saving defaults over the preset.
+                // setDatabase creates the standard preset without applying it.
                 changeToThemePreset(0, false)
                 const browserLangShort = navigator.language.split('-')[0]
                 const browserLanguageMap: Record<string, string> = {
@@ -96,8 +94,8 @@ export async function loadData() {
                     changeLanguage(mappedLanguage)
                 }
 
+                // Revision 0 lets only one client initialize a fresh database.
                 const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
-                // Another client may win revision 0; reload the persisted projection.
                 if (initialized.conflict) createdFreshDatabase = false
                 const persisted = await forageStorage.getDatabaseProjection<Database>()
                 if (persisted.database === null) {
@@ -186,15 +184,11 @@ export async function loadData() {
 
 
 
-/** Bound startup requests so a stalled endpoint cannot hold the loading screen indefinitely. */
-async function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}, ms = 5000): Promise<Response> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), ms)
-    try {
-        return await fetch(input, { ...init, signal: controller.signal })
-    } finally {
-        clearTimeout(timer)
-    }
+function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}): Promise<Response> {
+    return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
+        firstResponseTimeoutMs: 5000,
+        idleTimeoutMs: 5000,
+    })
 }
 
 function isDue(latestTimestamp: number | null, days: number) {
@@ -274,7 +268,7 @@ async function maybeRunBootBackupReminder() {
         enabled = !!json.enabled
         lastBackupSettings.bootReminder = enabled
     } catch {
-        return  // Non-fatal — skip the prompt if the endpoint is unreachable / slow.
+        return
     }
     if (!enabled) return
 
@@ -292,7 +286,7 @@ async function maybeRunBootBackupReminder() {
             if (typeof d?.free === 'number') free = d.free
             if (typeof d?.total === 'number') total = d.total
         }
-    } catch { /* keep nulls */ }
+    } catch {}
 
     const insufficient = (estimate != null && free != null && estimate > free)
 

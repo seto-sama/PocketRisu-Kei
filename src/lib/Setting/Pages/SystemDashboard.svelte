@@ -362,7 +362,6 @@
     const modSlice = $derived(modules?.modules.slice(0, modShown) ?? [])
     const modRemaining = $derived((modules?.modules.length ?? 0) - modShown)
 
-    // Include orphaned chunks and free pages from every database in the cleanup estimate.
     const databaseBytes = $derived(stats ? stats.files.db + (stats.sideDatabases?.bytes ?? 0) : 0)
     const totalReclaimable = $derived(
         stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0) : 0,

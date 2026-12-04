@@ -107,7 +107,6 @@ export function localizedApiErrorMessage(payload: {
         case apiErrorCodes.SYNC_CLIENT_ID_REQUIRED: return language.errors.syncClientIdRequired
         case apiErrorCodes.INVALID_FILE_PATH: return language.errors.invalidFilePath
         case apiErrorCodes.CHAT_NOT_FOUND: return language.errors.chatNotFound
-        case apiErrorCodes.CHAT_RESTORE_FAILED: return language.errors.chatRestoreFailed
         case apiErrorCodes.BOOKMARK_NOT_FOUND: return language.errors.bookmarkNotFound
         case apiErrorCodes.SNAPSHOT_NOT_FOUND: return language.errors.snapshotNotFound
         case apiErrorCodes.INVALID_BACKUP_FILENAME: return language.errors.invalidBackupFilename

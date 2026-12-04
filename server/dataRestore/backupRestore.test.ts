@@ -83,8 +83,6 @@ async function fullRestoreHarness(
     const logger = { info: () => {}, warn: () => {}, error: () => {} }
     const coldStorage = createLegacyRestoreService({
         kvGet: (key: string) => { const value = get.get(key)?.value; return value ? Buffer.from(value) : null },
-        kvSet: (key: string, value: Buffer) => set.run(key, value, Date.now()),
-        kvDel: (key: string) => del.run(key),
         logger,
     })
 
@@ -607,8 +605,6 @@ describe('createLegacyRestoreService', () => {
         const get = db.prepare('SELECT value FROM kv WHERE key = ?')
         const service = createLegacyRestoreService({
             kvGet: (key: string) => { const value = get.get(key)?.value; return value ? Buffer.from(value) : null },
-            kvSet: (key: string, value: Buffer) => set.run(key, value, Date.now()),
-            kvDel: (key: string) => db.prepare('DELETE FROM kv WHERE key = ?').run(key),
             logger: { info: () => {}, warn: () => {}, error: () => {} },
         })
         const id = '12345678-1234-1234-1234-123456789abc'

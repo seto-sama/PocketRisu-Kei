@@ -1,3 +1,5 @@
+// Must stay the first import: database modules below open the save directory as they load.
+import './useWorkingSaveDir.js';
 import express from 'express';
 import http from 'node:http';
 import https from 'node:https';
@@ -16,7 +18,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvCount, kvDelPrefix, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -26,6 +28,7 @@ import { logger, installProcessHandlers, expressErrorMiddleware } from './logs/l
 import { REVENANT_CAPACITY } from './revenant/capacity.js';
 import { db as revenantDb } from './revenant/persistence/connection.js';
 import { systemDb, requestDb } from './logs/logDatabases.js';
+import { getSaveDir } from './saveDir.js';
 import {
     generationDb,
     finishGenerationWorkflow,
@@ -107,7 +110,6 @@ function computeDatabaseEtagFromObject(databaseObject) {
     return computeBufferEtag(Buffer.from(encodeRisuSaveLegacy(databaseObject)));
 }
 
-// Apply WAL cleanup and manual VACUUM to each persistent database.
 const databaseFiles = [
     { db: sqliteDb, schema: 'main' },
     { db: revenantDb, schema: 'main' },
@@ -138,9 +140,10 @@ const { DB_BACKUP_PREFIX, createBackupAndRotate, scheduleBackupAndRotate } = sna
 const canonicalStorage = createCanonicalStorage({
     sqliteDb,
     kvGet,
-    kvSet,
     kvSetChunked,
     kvDel,
+    kvCount,
+    kvDelPrefix,
     checkpointWal,
     appDataStore,
     bookmarkStore,
@@ -196,7 +199,7 @@ if (!isDevelopment) {
     app.use(express.static(path.join(process.cwd(), 'dist'), {index: false, maxAge: 0}));
 }
 
-const savePath = path.join(process.cwd(), "save")
+const savePath = getSaveDir();
 if(!existsSync(savePath)){
     mkdirSync(savePath)
 }

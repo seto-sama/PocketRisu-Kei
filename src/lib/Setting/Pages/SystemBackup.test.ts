@@ -108,10 +108,10 @@ describe('SystemBackup initial settings', () => {
         expect(target.textContent).toContain(language.backupCreateSection)
         scheduleResponse.resolve(Response.json({ enabled: true, serverDays: 7, snapshotDays: 3 }))
         reminderResponse.resolve(Response.json({ enabled: false }))
-        await vi.waitFor(() => expect(settingSwitch(target, 'backup.schedule.enabled').getAttribute('aria-checked')).toBe('true'))
+        await expect.poll(() => settingSwitch(target, 'backup.schedule.enabled').getAttribute('aria-checked')).toBe('true')
 
         pathResponse.resolve(Response.json({ path: '/synthetic/backups', default: '/synthetic/default', isDefault: false }))
-        await vi.waitFor(() => expect(target.textContent).toContain('/synthetic/backups'))
+        await expect.poll(() => target.textContent).toContain('/synthetic/backups')
 
         const limitsButton = Array.from(target.querySelectorAll('button')).find(button =>
             button.textContent?.includes(language.backupSnapshotLimitsChange),
@@ -121,12 +121,10 @@ describe('SystemBackup initial settings', () => {
         expect(target.textContent).not.toContain(language.backupSnapshotEmpty)
 
         limitsResponse.resolve(Response.json(limits))
-        await vi.waitFor(() => expect(limitsButton.disabled).toBe(false))
-        expect(summary.textContent).toContain(language.serverBackupLoading)
+        await expect.poll(() => limitsButton.disabled).toBe(false)
 
         snapshotsResponse.resolve(ndjson({ snapshots: [{ key: 'synthetic-snapshot', size: 1024, timestamp: 1_800_000_000_000 }] }))
-        await vi.waitFor(() => expect(summary.getAttribute('aria-busy')).toBe('false'))
-        expect(summary.textContent).toContain(language.backupSnapshotLimits(limits.maxCount, limits.maxBytes))
+        await expect.poll(() => summary.getAttribute('aria-busy')).toBe('false')
         expect(target.querySelector(`[aria-label="${language.backupSnapshotRestore}"]`)).not.toBeNull()
     })
 

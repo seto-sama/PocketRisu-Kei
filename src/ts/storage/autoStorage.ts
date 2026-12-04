@@ -141,5 +141,4 @@ export class AutoStorage{
 
 }
 
-/** Process-wide storage facade shared by persistence and network services. */
 export const forageStorage = new AutoStorage()

@@ -607,7 +607,7 @@ function validateHashedAsset(name, value) {
     }
 }
 
-// Inserts missing assets only (INSERT OR IGNORE) in one transaction after scanning the whole backup.
+// Scan the whole backup first so a malformed file adds no assets.
 async function restoreMissingAssetsFromBackupFile({
     db,
     filePath,

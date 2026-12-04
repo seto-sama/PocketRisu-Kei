@@ -95,7 +95,6 @@ export const languageKorean = {
     syncClientIdRequired: "동기화 클라이언트 ID가 필요합니다.",
     invalidFilePath: "올바른 파일 경로가 필요합니다.",
     chatNotFound: "채팅을 찾을 수 없습니다.",
-    chatRestoreFailed: "콜드 스토리지에서 채팅을 복원하지 못했습니다.",
     chatBodyMissing: "서버에서 이 채팅 내용을 찾지 못했습니다. 남아 있을 수 있는 메시지를 빈 채팅으로 덮어쓰지 않도록 그대로 두었습니다. 다른 기기나 백업을 확인하세요.",
     chatLoadFailed: "채팅을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.",
     chatLoadRetry: "다시 불러오기",
