@@ -1,4 +1,4 @@
-import { migrateSchema, openDatabase, renameColumn, renameTable, walPragmas, withTransaction } from '../sqlite.js';
+import { columnNames, migrateSchema, openDatabase, renameColumn, renameTable, walPragmas, withTransaction } from '../sqlite.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractRequestModel } from './requestMetadata.js';
@@ -103,15 +103,11 @@ function withLegacyDatabase(directory, filename, migrate) {
     migrate(source);
 }
 
-function columns(db, table) {
-    return db.prepare(`PRAGMA table_info(${table})`).all();
-}
-
 // sourceNames maps a target column to its differently named legacy column.
 function copyTable(source, sourceTable, target, targetTable, sourceNames = {}) {
-    const sourceColumns = new Set(columns(source, sourceTable).map(column => column.name));
+    const sourceColumns = columnNames(source, sourceTable);
     if (sourceColumns.size === 0) return;
-    const targetColumns = columns(target, targetTable);
+    const targetColumns = target.prepare('SELECT name, dflt_value FROM pragma_table_info(?)').all(targetTable);
     const names = targetColumns.map(column => column.name);
     const expressions = targetColumns.map(column => {
         const sourceName = sourceNames[column.name] ?? column.name;
@@ -125,27 +121,22 @@ function copyTable(source, sourceTable, target, targetTable, sourceNames = {}) {
     }
 }
 
+// 2.0.2 kept payloads inline and never stored the model.
 function migrateRequests(source, requestDb) {
     const scriptStore = createScriptStore(requestDb);
     const maxBytes = getRequestLogMaxBytes();
-    const sourceColumns = new Set(columns(source, 'request_logs').map(column => column.name));
+    const sourceColumns = columnNames(source, 'request_logs');
     if (sourceColumns.size === 0) return;
-    const hasInlineScript = sourceColumns.has('body');
-    const scriptTable = hasInlineScript ? 'request_logs' : 'request_log_payloads';
-    const hasScripts = columns(source, scriptTable).length > 0;
-    const targetColumns = columns(requestDb, 'requests').map(column => column.name);
+    const targetColumns = [...columnNames(requestDb, 'requests')];
     const insert = requestDb.prepare(`INSERT INTO requests (rowid, ${targetColumns.join(', ')})
         VALUES (${Array(targetColumns.length + 1).fill('?').join(', ')})`);
-    const body = hasInlineScript ? 'log.body' : hasScripts ? 'payload.body' : 'NULL';
-    const join = !hasInlineScript && hasScripts ? `LEFT JOIN ${scriptTable} AS payload ON payload.id = log.id` : '';
-    const fields = targetColumns.map(name => `${sourceColumns.has(name) ? `log.${name}` : 'NULL'} AS ${name}`);
-    for (const row of source.prepare(`SELECT log.rowid AS migration_rowid,
-        ${fields.join(', ')}, ${body} AS migration_body FROM request_logs AS log ${join} ORDER BY log.rowid`).iterate()) {
-        row.model = row.model || extractRequestModel(row.migration_body, row.url);
+    const fields = targetColumns.map(name => `${sourceColumns.has(name) ? name : 'NULL'} AS ${name}`);
+    for (const row of source.prepare(`SELECT rowid AS migration_rowid, ${fields.join(', ')}, body AS migration_body
+        FROM request_logs ORDER BY rowid`).iterate()) {
+        row.model = extractRequestModel(row.migration_body, row.url);
         insert.run(row.migration_rowid, ...targetColumns.map(name => row[name]));
     }
-    if (!hasScripts) return;
-    for (const script of source.prepare(`SELECT id, body, header, response FROM ${scriptTable}
+    for (const script of source.prepare(`SELECT id, body, header, response FROM request_logs
         ORDER BY timestamp DESC, rowid DESC`).iterate()) {
         // Skip an oversized entry without discarding other usable recent scripts.
         if (Buffer.byteLength(script.body) + Buffer.byteLength(script.header)
@@ -191,19 +182,8 @@ if (requestSources.some(filename => fs.existsSync(path.join(saveDir, filename)))
         build(tmp, origin) {
             using db = openRequestDatabase(tmp, 'DELETE');
             withTransaction(db, () => {
-                let usageMigrated = false;
-                withLegacyDatabase(origin, 'request-logs.db', source => {
-                    migrateRequests(source, db);
-                    usageMigrated = columns(source, 'generation_usage').length > 0;
-                    if (usageMigrated) copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS);
-                    if (columns(source, 'request_log_migrations').length > 0) {
-                        usageMigrated = Boolean(source.prepare(`
-                            SELECT 1 FROM request_log_migrations WHERE key = 'legacy-usage-db-v1'
-                        `).get());
-                    }
-                });
-                // A completed consolidation is authoritative even if its usage was later cleared.
-                if (!usageMigrated) withLegacyDatabase(origin, 'usage.db', source =>
+                withLegacyDatabase(origin, 'request-logs.db', source => migrateRequests(source, db));
+                withLegacyDatabase(origin, 'usage.db', source =>
                     copyTable(source, 'generation_usage', db, 'usage', LEGACY_USAGE_COLUMNS));
             }, 'IMMEDIATE');
             validateDatabase(db);

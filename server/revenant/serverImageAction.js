@@ -1,5 +1,4 @@
 import nodeCrypto from 'node:crypto';
-import { resolveAssetPayload } from '../utils/mime.js';
 import { formatComfyUIPrompt, formatNovelAIPrompt } from '../imagePromptFormatting.js';
 import { flattenCharacterPrompts } from '../../src/ts/imageGeneration/characterPrompts.ts';
 import {
@@ -108,11 +107,7 @@ function createServerImageActions(options) {
         const inlayMatch = reference.match(/\{\{(?:inlay|inlayed|inlayeddata)::(.+?)\}\}/);
         if (inlayMatch) return (await readInlayFile(inlayMatch[1]))?.buffer || null;
         const stored = kvGet(reference);
-        if (!stored) return null;
-        if (reference.startsWith('inlay/')) {
-            return resolveAssetPayload(reference, stored).binary;
-        }
-        return Buffer.from(stored);
+        return stored ? Buffer.from(stored) : null;
     }
 
     async function prepareNovelAIDirectorReference(buffer, version) {

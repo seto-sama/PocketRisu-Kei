@@ -1,13 +1,7 @@
 import { withTransaction } from './sqlite.js';
-import nodeCrypto from 'node:crypto';
 import { codes as API_ERROR_CODES, createApiError } from './utils/apiErrors.js';
 import { removeRuntimeCharacterFields } from './persistenceShape.js';
-import {
-    AppDataMigrationCleanupError,
-    createAppDataMigration,
-    migratePromptPresetSelection,
-    migrateTriggerCode,
-} from './appDataMigration.js';
+import { migrateLegacyDatabaseBlob, runOnce } from './appDataMigration.js';
 import { createLegacyRestoreService } from './dataRestore/index.js';
 import { decodeRisuSave } from './utils/risuSave.js';
 import { normalizeJSON } from './utils/json.js';
@@ -20,35 +14,26 @@ import { applyGenerationInputMetadata } from './revenant/generationInputMetadata
 import { applyMutationPatch } from './revenant/materializer.js';
 
 function assignMissingPersistentIds(dbObj) {
-    if (!Array.isArray(dbObj?.characters)) return false;
-    let changed = ensureUniqueEntityIds(dbObj.characters, createEntityId, 'chaId');
+    if (!Array.isArray(dbObj?.characters)) return;
+    ensureUniqueEntityIds(dbObj.characters, createEntityId, 'chaId');
     for (const char of dbObj.characters) {
         if (!Array.isArray(char?.chats)) continue;
         // Stub IDs locate bodies stored separately.
         const loaded = char.chats.filter(chat => Array.isArray(chat?.message));
         const stubIds = char.chats.filter(chat => chat && !Array.isArray(chat.message)).map(chat => chat.id);
-        changed = ensureUniqueEntityIds(loaded, createEntityId, 'id', stubIds) || changed;
-        for (const chat of loaded) changed = ensureUniqueEntityIds(chat.message, createEntityId, 'chatId') || changed;
+        ensureUniqueEntityIds(loaded, createEntityId, 'id', stubIds);
+        for (const chat of loaded) ensureUniqueEntityIds(chat.message, createEntityId, 'chatId');
     }
-    return changed;
 }
 
 // Older saves can point at a deleted folder, which hides the chat from every sidebar section.
 function normalizeOrphanFolderIds(dbObj) {
-    let changed = false;
-    if (!dbObj?.characters) return changed;
-    for (const char of dbObj.characters) {
-        if (!char?.chats) continue;
-        const validIds = new Set((char.chatFolders ?? []).map(f => f?.id).filter(Boolean));
-        for (const chat of char.chats) {
-            if (!chat) continue;
-            if (chat.folderId && !validIds.has(chat.folderId)) {
-                chat.folderId = null;
-                changed = true;
-            }
+    for (const char of dbObj?.characters ?? []) {
+        const validIds = new Set((char?.chatFolders ?? []).map(f => f?.id).filter(Boolean));
+        for (const chat of char?.chats ?? []) {
+            if (chat?.folderId && !validIds.has(chat.folderId)) chat.folderId = null;
         }
     }
-    return changed;
 }
 
 function createCanonicalStorage({
@@ -56,7 +41,6 @@ function createCanonicalStorage({
     kvGet,
     kvSetChunked,
     kvDel,
-    kvCount,
     kvDelPrefix,
     checkpointWal,
     appDataStore,
@@ -68,26 +52,8 @@ function createCanonicalStorage({
     const {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        hasColdStorage,
         restoreColdStorageInDb,
     } = createLegacyRestoreService({ kvGet, logger });
-
-    const appDataMigration = createAppDataMigration({
-        db: sqliteDb,
-        appDataStore,
-        kv: {
-            get: kvGet,
-            delete: kvDel,
-        },
-        decodeLegacyBlob: async raw => {
-            const decoded = await decodeRisuSave(raw);
-            const { database } = normalizeLegacyDatabaseProjection(decoded);
-            // Relational rows omit chatPage and runtime fields; verify against that shape.
-            for (const char of database.characters ?? []) removeRuntimeCharacterFields(char);
-            return database;
-        },
-        normalizeProjection: normalizeJSON,
-    });
 
     let appDataReadyPromise = null;
     const logRemovedTriggerCode = createTriggerCodeLogger(logger);
@@ -123,51 +89,39 @@ function createCanonicalStorage({
         }
     }
 
+    function upgradeReleasedData() {
+        if (appDataStore.getState().initialized) {
+            const projection = appDataStore.exportProjection({ includeMessages: true });
+            importPromptPresetSelection(projection);
+            restoreColdStorageInDb(projection, { discardFailedChats: true });
+            assignMissingPersistentIds(projection);
+            normalizeOrphanFolderIds(projection);
+            if (bookmarkStore.needsLegacyMigration()) bookmarkStore.migrateLegacyDatabase(projection);
+            appDataStore.replaceFromProjection(projection, {
+                expectedRevision: appDataStore.getState().revision,
+            });
+        }
+        kvDelPrefix('coldstorage/');
+    }
+
     async function ensureCanonicalStorage() {
         if (appDataReadyPromise) return appDataReadyPromise;
         appDataReadyPromise = (async () => {
-            // Keep the exact pre-cutover bytes for downgrade or recovery.
-            const originalLegacyBlob = kvGet('database/database.bin');
-            if (originalLegacyBlob
-                && !appDataStore.getState().initialized
-                && !appDataMigration.getMarker()) {
-                const sourceHash = nodeCrypto.createHash('sha256')
-                    .update(originalLegacyBlob)
-                    .digest('hex');
-                const backupKey = `migration-backup/pre-relational-${sourceHash.slice(0, 16)}.bin`;
-                if (!kvGet(backupKey)) {
-                    kvSetChunked(backupKey, Buffer.from(originalLegacyBlob));
-                }
-            }
-            try {
-                await appDataMigration.run();
-            } catch (error) {
-                if (!(error instanceof AppDataMigrationCleanupError)
-                    || !appDataStore.getState().initialized) {
-                    throw error;
-                }
-                logger.warn('[AppData] Canonical rows installed; legacy blob cleanup will retry:', error);
-            }
-
-            migratePromptPresetSelection({ db: sqliteDb, appDataStore });
-            migrateTriggerCode({ db: sqliteDb, appDataStore });
-
-            if (appDataStore.getState().initialized) {
-                const fullProjection = appDataStore.exportProjection({ includeMessages: true });
-                // Resolve stubs left by older releases before removing cold-storage entries.
-                const coldRestored = hasColdStorage(fullProjection);
-                if (coldRestored) restoreColdStorageInDb(fullProjection, { discardFailedChats: true });
-                const idsAssigned = assignMissingPersistentIds(fullProjection);
-                const bookmarkMigration = bookmarkStore.needsLegacyMigration()
-                    ? bookmarkStore.migrateLegacyDatabase(fullProjection)
-                    : { changed: false };
-                if (coldRestored || idsAssigned || bookmarkMigration.changed) {
-                    appDataStore.replaceFromProjection(fullProjection, {
-                        expectedRevision: appDataStore.getState().revision,
-                    });
-                }
-                if (kvCount('coldstorage/') > 0) kvDelPrefix('coldstorage/');
-            }
+            await migrateLegacyDatabaseBlob({
+                db: sqliteDb,
+                appDataStore,
+                kvGet,
+                kvSetChunked,
+                kvDel,
+                decodeLegacyBlob: async raw => {
+                    const { database } = normalizeLegacyDatabaseProjection(await decodeRisuSave(raw));
+                    // Relational rows omit chatPage and runtime fields; verify against that shape.
+                    for (const char of database.characters ?? []) removeRuntimeCharacterFields(char);
+                    return database;
+                },
+                normalizeProjection: normalizeJSON,
+            });
+            runOnce(sqliteDb, 'released-data-upgrade', upgradeReleasedData);
             syncTrashRetention();
         })().catch(error => {
             appDataReadyPromise = null;

@@ -1,52 +1,10 @@
 import { withTransaction } from './sqlite.js';
 import crypto from 'node:crypto';
-import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
-import { hasDatabaseTriggerCode } from '../shared/triggerCode.mjs';
 
 const LEGACY_DATABASE_KEY = 'database/database.bin';
-const LEGACY_DATABASE_MIGRATION_KEY = 'legacy-database-bin-to-app-data-v1';
-
-class AppDataMigrationError extends Error {
-    constructor(message, options = {}) {
-        super(message, options.cause ? { cause: options.cause } : undefined);
-        this.name = 'AppDataMigrationError';
-        this.code = options.code;
-    }
-}
-
-class AppDataMigrationVerificationError extends AppDataMigrationError {
-    constructor(expectedHash, actualHash) {
-        super('Relational app data did not match the decoded legacy projection', {
-            code: 'APP_DATA_MIGRATION_VERIFICATION_FAILED',
-        });
-        this.name = 'AppDataMigrationVerificationError';
-        this.expectedHash = expectedHash;
-        this.actualHash = actualHash;
-    }
-}
-
-class AppDataMigrationCleanupError extends AppDataMigrationError {
-    constructor(cause, migrationResult) {
-        super('Relational app data is installed, but the legacy database blob could not be removed', {
-            cause,
-            code: 'APP_DATA_MIGRATION_CLEANUP_PENDING',
-        });
-        this.name = 'AppDataMigrationCleanupError';
-        this.migrationResult = migrationResult;
-    }
-}
 
 function sha256(value) {
     return crypto.createHash('sha256').update(value).digest('hex');
-}
-
-function asBuffer(value) {
-    if (Buffer.isBuffer(value)) return Buffer.from(value);
-    if (value instanceof ArrayBuffer) return Buffer.from(value);
-    if (ArrayBuffer.isView(value)) {
-        return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-    }
-    throw new TypeError('Legacy database storage must return a Buffer or Uint8Array');
 }
 
 function sortedJsonValue(value, ancestors = new Set()) {
@@ -79,287 +37,52 @@ function semanticProjectionHash(value) {
     return sha256(Buffer.from(serialized));
 }
 
-function assertSyncNormalized(normalizeProjection, value) {
-    const normalized = normalizeProjection(value);
-    if (normalized && typeof normalized.then === 'function') {
-        throw new TypeError('normalizeProjection must be synchronous');
+// 2.0.2 kept the whole database as one kv blob; relational rows always win over a leftover copy.
+async function migrateLegacyDatabaseBlob({
+    db,
+    appDataStore,
+    kvGet,
+    kvSetChunked,
+    kvDel,
+    decodeLegacyBlob,
+    normalizeProjection,
+}) {
+    const stored = kvGet(LEGACY_DATABASE_KEY);
+    if (!stored) return;
+    if (!appDataStore.getState().initialized) {
+        const blob = Buffer.from(stored);
+        // Keep the exact pre-relational bytes for recovery.
+        const backupKey = `migration-backup/pre-relational-${sha256(blob).slice(0, 16)}.bin`;
+        if (!kvGet(backupKey)) kvSetChunked(backupKey, blob);
+
+        const projection = normalizeProjection(await decodeLegacyBlob(new Uint8Array(blob)));
+        const expectedHash = semanticProjectionHash(projection);
+        withTransaction(db, () => {
+            appDataStore.replaceFromProjection(projection, {
+                expectedRevision: appDataStore.getState().revision,
+            });
+            const installed = normalizeProjection(appDataStore.exportProjection({ includeMessages: true }));
+            if (semanticProjectionHash(installed) !== expectedHash) {
+                throw new Error('Relational app data did not match the legacy database blob');
+            }
+        });
     }
-    if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
-        throw new TypeError('normalizeProjection must return a database object');
-    }
-    return normalized;
+    kvDel(LEGACY_DATABASE_KEY);
 }
 
-// normalizeProjection must be synchronous: it also runs inside the open verification transaction.
-function createAppDataMigration(options) {
-    const {
-        db,
-        appDataStore,
-        kv,
-        decodeLegacyBlob,
-        normalizeProjection = value => value,
-        legacyKey = LEGACY_DATABASE_KEY,
-        migrationKey = LEGACY_DATABASE_MIGRATION_KEY,
-        now = () => Date.now(),
-    } = options ?? {};
-
-    if (typeof db?.prepare !== 'function') {
-        throw new TypeError('createAppDataMigration requires a SQLite database');
-    }
-    if (!appDataStore
-        || typeof appDataStore.getState !== 'function'
-        || typeof appDataStore.replaceFromProjection !== 'function'
-        || typeof appDataStore.exportProjection !== 'function') {
-        throw new TypeError('createAppDataMigration requires an appDataStore');
-    }
-    if (!kv || typeof kv.get !== 'function' || typeof kv.delete !== 'function') {
-        throw new TypeError('createAppDataMigration requires synchronous kv.get/delete hooks');
-    }
-    if (typeof decodeLegacyBlob !== 'function') {
-        throw new TypeError('createAppDataMigration requires decodeLegacyBlob');
-    }
-    if (typeof normalizeProjection !== 'function') {
-        throw new TypeError('normalizeProjection must be a function');
-    }
-
+function runOnce(db, migrationKey, migrate) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS data_migrations (
-        migration_key    TEXT PRIMARY KEY,
-        source_sha256    TEXT,
-        projection_sha256 TEXT NOT NULL,
-        disposition      TEXT NOT NULL,
-        completed_at     INTEGER NOT NULL
+        migration_key TEXT PRIMARY KEY,
+        completed_at  INTEGER NOT NULL
       )
     `);
-
-    const selectMarker = db.prepare(`
-      SELECT migration_key, source_sha256, projection_sha256,
-             disposition, completed_at
-      FROM data_migrations WHERE migration_key = ?
-    `);
-    const upsertMarker = db.prepare(`
-      INSERT INTO data_migrations
-        (migration_key, source_sha256, projection_sha256, disposition, completed_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(migration_key) DO UPDATE SET
-        source_sha256 = excluded.source_sha256,
-        projection_sha256 = excluded.projection_sha256,
-        disposition = excluded.disposition,
-        completed_at = excluded.completed_at
-    `);
-    const selectCanonicalRows = db.prepare(`
-      SELECT EXISTS(SELECT 1 FROM root_fields LIMIT 1) AS found
-    `);
-
-    function markerFromRow(row) {
-        if (!row) return undefined;
-        return {
-            migrationKey: row.migration_key,
-            sourceHash: row.source_sha256,
-            projectionHash: row.projection_sha256,
-            disposition: row.disposition,
-            completedAt: row.completed_at,
-        };
-    }
-
-    function getMarker() {
-        return markerFromRow(selectMarker.get(migrationKey));
-    }
-
-    function hasCanonicalRows() {
-        return selectCanonicalRows.get().found === 1;
-    }
-
-    function readLegacyBlob() {
-        const value = kv.get(legacyKey);
-        return value === null || value === undefined ? undefined : asBuffer(value);
-    }
-
-    function projectionHashFromStore() {
-        const projection = appDataStore.exportProjection({ includeMessages: true });
-        return semanticProjectionHash(
-            assertSyncNormalized(normalizeProjection, projection),
-        );
-    }
-
-    function writeMarker(sourceHash, projectionHash, disposition) {
-        upsertMarker.run(
-            migrationKey,
-            sourceHash ?? null,
-            projectionHash,
-            disposition,
-            now(),
-        );
-        return getMarker();
-    }
-
-    // A leftover blob is stale once rows exist; overwriting them would lose post-cutover writes.
-    const adoptCanonicalTransaction = () => withTransaction(db, () => {
-        const existingMarker = getMarker();
-        if (!hasCanonicalRows()) return undefined;
-
-        if (existingMarker) {
-            return {
-                status: 'already-migrated',
-                marker: existingMarker,
-                revision: appDataStore.getState().revision,
-            };
-        }
-
-        const legacyBlob = readLegacyBlob();
-        const marker = writeMarker(
-            legacyBlob ? sha256(legacyBlob) : null,
-            projectionHashFromStore(),
-            legacyBlob ? 'canonical-kept' : 'canonical-existing',
-        );
-        return {
-            status: 'canonical-kept',
-            marker,
-            revision: appDataStore.getState().revision,
-        };
-    });
-
-    const installTransaction = (projection, expectedProjectionHash, expectedSourceHash) => withTransaction(db, () => {
-        // Another initializer may have won while the blob was decoded; adopt its rows.
-        const adopted = adoptCanonicalTransaction();
-        if (adopted) return adopted;
-
-        const currentBlob = readLegacyBlob();
-        if (!currentBlob || sha256(currentBlob) !== expectedSourceHash) {
-            throw new AppDataMigrationError(
-                'Legacy database blob changed while it was being decoded',
-                { code: 'APP_DATA_MIGRATION_SOURCE_CHANGED' },
-            );
-        }
-
-        const state = appDataStore.getState();
-        const committed = appDataStore.replaceFromProjection(projection, {
-            expectedRevision: state.revision,
-        });
-        const actualProjectionHash = projectionHashFromStore();
-        if (actualProjectionHash !== expectedProjectionHash) {
-            throw new AppDataMigrationVerificationError(
-                expectedProjectionHash,
-                actualProjectionHash,
-            );
-        }
-        if (!hasCanonicalRows() || !appDataStore.getState().initialized) {
-            throw new AppDataMigrationError(
-                'Relational app data did not become canonical after installation',
-                { code: 'APP_DATA_MIGRATION_NOT_INITIALIZED' },
-            );
-        }
-
-        const marker = writeMarker(
-            expectedSourceHash,
-            actualProjectionHash,
-            'legacy-import',
-        );
-        return {
-            status: 'migrated',
-            marker,
-            revision: committed.revision,
-        };
-    });
-
-    function cleanupLegacyBlob(result) {
-        try {
-            // Re-read after commit so a racing stale writer cannot make the preflight check authoritative.
-            if (!readLegacyBlob()) {
-                return { ...result, legacyBlobRemoved: false };
-            }
-            // Delete only after the verified install commits; a failure here is retried by the canonical-wins path.
-            kv.delete(legacyKey);
-            if (readLegacyBlob()) {
-                throw new Error('kv.delete returned without removing the legacy blob');
-            }
-        } catch (cause) {
-            throw new AppDataMigrationCleanupError(cause, {
-                ...result,
-                legacyBlobRemoved: false,
-            });
-        }
-        return { ...result, legacyBlobRemoved: true };
-    }
-
-    async function run() {
-        const marker = getMarker();
-        const rowsExist = hasCanonicalRows();
-        const legacyBlob = readLegacyBlob();
-
-        if (rowsExist) {
-            const result = marker
-                ? {
-                    status: 'already-migrated',
-                    marker,
-                    revision: appDataStore.getState().revision,
-                }
-                : adoptCanonicalTransaction();
-            return cleanupLegacyBlob(result);
-        }
-
-        if (!legacyBlob) {
-            const state = appDataStore.getState();
-            if (marker || state.initialized) {
-                throw new AppDataMigrationError(
-                    'Migration marker or initialized state exists without canonical rows or a legacy blob',
-                    { code: 'APP_DATA_MIGRATION_INCONSISTENT_STATE' },
-                );
-            }
-            return {
-                status: 'no-source',
-                marker: undefined,
-                revision: state.revision,
-                legacyBlobRemoved: false,
-            };
-        }
-
-        const sourceHash = sha256(legacyBlob);
-        const decoded = await decodeLegacyBlob(new Uint8Array(legacyBlob));
-        const projection = assertSyncNormalized(normalizeProjection, decoded);
-        const expectedProjectionHash = semanticProjectionHash(projection);
-        const result = installTransaction(
-            projection,
-            expectedProjectionHash,
-            sourceHash,
-        );
-        return cleanupLegacyBlob(result);
-    }
-
-    return { getMarker, run };
-}
-
-function migratePromptPresetSelection({ db, appDataStore }) {
     withTransaction(db, () => {
-        const state = appDataStore.getState();
-        if (!state.initialized) return;
-
-        if (!db.prepare("SELECT 1 FROM root_fields WHERE field_key = 'botPresetsId'").get()) return;
-
-        const projection = appDataStore.exportProjection({ includeMessages: false });
-        importPromptPresetSelection(projection);
-        appDataStore.syncStartupProjection(projection, {
-            expectedRevision: state.revision,
-        });
+        if (db.prepare('SELECT 1 FROM data_migrations WHERE migration_key = ?').get(migrationKey)) return;
+        migrate();
+        db.prepare('INSERT INTO data_migrations (migration_key, completed_at) VALUES (?, ?)')
+            .run(migrationKey, Date.now());
     });
 }
 
-function migrateTriggerCode({ db, appDataStore }) {
-    withTransaction(db, () => {
-        const state = appDataStore.getState();
-        if (!state.initialized) return;
-        const projection = appDataStore.exportProjection({ includeMessages: false });
-        if (!hasDatabaseTriggerCode(projection)) return;
-        appDataStore.syncStartupProjection(projection, { expectedRevision: state.revision });
-    });
-}
-
-export {
-    AppDataMigrationCleanupError,
-    AppDataMigrationVerificationError,
-    LEGACY_DATABASE_KEY,
-    createAppDataMigration,
-    migratePromptPresetSelection,
-    migrateTriggerCode,
-    semanticProjectionHash,
-};
+export { migrateLegacyDatabaseBlob, runOnce };

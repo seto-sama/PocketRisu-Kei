@@ -76,10 +76,8 @@ async function fullRestoreHarness(
     const set = db.prepare(
         'INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (?, ?, ?)',
     )
-    const del = db.prepare('DELETE FROM kv WHERE key = ?')
     const get = db.prepare('SELECT value FROM kv WHERE key = ?')
     set.run('assets/old.png', Buffer.from('old'), 1)
-    set.run('database/database.bin', Buffer.from('old compatibility blob'), 1)
     const logger = { info: () => {}, warn: () => {}, error: () => {} }
     const coldStorage = createLegacyRestoreService({
         kvGet: (key: string) => { const value = get.get(key)?.value; return value ? Buffer.from(value) : null },
@@ -89,11 +87,9 @@ async function fullRestoreHarness(
     const service = createBackupRestoreService({
         savePath,
         inlayDir,
-        inlayMigrationMarker: join(inlayDir, '.migrated_to_fs'),
         sqliteDb: db,
         kvGet: (key: string) => { const value = get.get(key)?.value; return value ? Buffer.from(value) : null },
         kvSet: (key: string, value: Buffer) => set.run(key, value, Date.now()),
-        kvDel: (key: string) => del.run(key),
         kvDelPrefix: (prefix: string) =>
             db.prepare('DELETE FROM kv WHERE key LIKE ?').run(`${prefix}%`),
         checkpointWal: () => {},
@@ -102,7 +98,6 @@ async function fullRestoreHarness(
         prepareDatabaseProjection,
         normalizeInlayExt: (ext: string) => ext || 'bin',
         isSafeInlayId: (id: string) => /^[a-zA-Z0-9_-]+$/.test(id),
-        decodeDataUri: () => ({ buffer: Buffer.alloc(0) }),
         ensureInlayDir: () => mkdir(inlayDir, { recursive: true }),
         normalizeColdStorageStorageKey: coldStorage.normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer: coldStorage.normalizeColdStorageBackupBuffer,
@@ -307,32 +302,18 @@ describe('createBackupRestoreService', () => {
         expect(liveAssetSeenDuringInstall).toEqual(newAsset)
         expect(get.get('assets/old.png')).toBeUndefined()
         expect(Buffer.from(get.get('assets/new.png').value)).toEqual(newAsset)
-        expect(get.get('database/database.bin')).toBeUndefined()
         expect(db.prepare('SELECT value FROM canonical_projection WHERE id = 1').get().value)
             .toBe('new projection')
     })
 
     it.each(['before', 'after'])('skips signature inlays with metadata %s their raw backup entries', async order => {
         const media = Buffer.from('image data')
-        const harness = await fullRestoreHarness(async () => ({ install() {} }), {
-            decodeDataUri: (data: string) => ({ buffer: Buffer.from(data.split(',')[1], 'base64') }),
-        })
-        const metadata = [
-            backupEntry('inlay_sidecar/raw', Buffer.from(JSON.stringify({ type: 'signature', ext: 'json' }))),
-            backupEntry('inlay_info/legacy', Buffer.from(JSON.stringify({ type: 'signature', ext: 'json' }))),
-        ]
-        const raw = [
-            backupEntry('inlay/raw.json', Buffer.from('opaque signature')),
-            backupEntry('inlay/legacy.json', Buffer.from('opaque signature')),
-        ]
+        const harness = await fullRestoreHarness(async () => ({ install() {} }))
+        const metadata = [backupEntry('inlay_sidecar/raw', Buffer.from(JSON.stringify({ type: 'signature', ext: 'json' })))]
+        const raw = [backupEntry('inlay/raw.json', Buffer.from('opaque signature'))]
         const backup = Buffer.concat([
             ...(order === 'before' ? metadata : raw),
-            backupEntry('inlay/unsupported', Buffer.from(JSON.stringify({
-                type: 'signature', ext: 'json', data: 'opaque signature',
-            }))),
-            backupEntry('inlay/image', Buffer.from(JSON.stringify({
-                type: 'image', ext: 'png', data: `data:image/png;base64,${media.toString('base64')}`,
-            }))),
+            backupEntry('inlay/image.png', media),
             ...(order === 'before' ? raw : metadata),
             backupEntry('database.risudat', Buffer.from('database')),
         ])
@@ -340,10 +321,8 @@ describe('createBackupRestoreService', () => {
         try {
             expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({ assetsRestored: 1 })
             expect(await readFile(join(harness.inlayDir, 'image.png'))).toEqual(media)
-            for (const id of ['unsupported', 'raw', 'legacy']) {
-                await expect(access(join(harness.inlayDir, `${id}.json`))).rejects.toThrow()
-                await expect(access(join(harness.inlayDir, `${id}.meta.json`))).rejects.toThrow()
-            }
+            await expect(access(join(harness.inlayDir, 'raw.json'))).rejects.toThrow()
+            await expect(access(join(harness.inlayDir, 'raw.meta.json'))).rejects.toThrow()
         } finally { harness.db.close() }
     })
 
@@ -485,7 +464,8 @@ describe('createBackupRestoreService', () => {
             expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({
                 coldStorageFailed: 0, pluginStorageColdFailed: 2,
             })
-            expect(harness.db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%'").all()).toEqual([])
+            expect(harness.db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%'").all())
+                .toEqual([{ key: 'coldstorage/missing-id' }])
             const stored = store.exportProjection().pluginCustomStorage
             expect(stored).toEqual(expected)
         } finally { harness.db.close() }
@@ -520,7 +500,6 @@ describe('createBackupRestoreService', () => {
             await expect(harness.service.importBackupFromSource(chunks())).rejects.toThrow('projection install failed')
             expect(Buffer.from(harness.get.get('assets/old.png').value)).toEqual(Buffer.from('old'))
             expect(harness.get.get('assets/new.png')).toBeUndefined()
-            expect(Buffer.from(harness.get.get('database/database.bin').value)).toEqual(Buffer.from('old compatibility blob'))
             expect(Buffer.from(harness.get.get('coldstorage/old-cold-id').value)).toEqual(oldColdValue)
             expect(harness.get.get(`coldstorage/${coldId}`)).toBeUndefined()
             expect(harness.db.prepare('SELECT value FROM canonical_projection WHERE id = 1').get().value).toBe('old projection')
@@ -558,14 +537,7 @@ describe('createBackupRestoreService', () => {
         expect(harness.db.prepare('SELECT key, value FROM kv ORDER BY key').all()
             .map(({ key, value }) => ({ key, value: Buffer.from(value) })))
             .toEqual([
-                {
-                    key: 'assets/old.png',
-                    value: Buffer.from('old'),
-                },
-                {
-                    key: 'database/database.bin',
-                    value: Buffer.from('old compatibility blob'),
-                },
+                { key: 'assets/old.png', value: Buffer.from('old') },
             ])
         expect(harness.db.prepare('SELECT value FROM canonical_projection WHERE id = 1').get().value)
             .toBe('old projection')

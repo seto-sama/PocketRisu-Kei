@@ -10,7 +10,7 @@ import { createReadStream } from 'node:fs';
 import { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } from '../../privacyGuardFilter.js';
 import { restoreGenerationOwnedMetadata } from '../../revenant/generationInputMetadata.js';
 import { codes, sendApiError } from '../../utils/apiErrors.js';
-import { getMimeFromExt, resolveAssetPayload } from '../../utils/mime.js';
+import { getMimeFromExt } from '../../utils/mime.js';
 
 function installAssetRoutes(app, {
     queueStorageOperation,
@@ -206,14 +206,13 @@ function installAssetRoutes(app, {
             const data = kvGet(key)
             if (!data) return res.status(404).set('Cache-Control', 'no-store').end()
 
-            const { binary, contentType } = resolveAssetPayload(key, data)
             if (download) res.attachment(filename || key.split('/').pop())
             res.set({
-                'Content-Type': contentType,
+                'Content-Type': getMimeFromExt(key.split('.').pop(), data),
                 'Cache-Control': 'public, max-age=31536000, immutable',
                 'ETag': etag,
             })
-            res.send(binary)
+            res.send(data)
         } catch (error) {
             logger.error('[Asset] Failed to serve asset:', error);
             res.status(500).end()
@@ -294,17 +293,12 @@ function installAssetRoutes(app, {
         }
         await queueStorageOperation(async () => {
             if (key.startsWith('inlay/')) {
-                const id = key.slice('inlay/'.length)
-                await deleteInlayFile(id)
-                kvDel(key);
-                kvDel(`inlay_thumb/${id}`);
-                kvDel(`inlay_info/${id}`);
-                return;
-            }
-            if (key.startsWith('inlay_info/')) {
+                await deleteInlayFile(key.slice('inlay/'.length));
+            } else if (key.startsWith('inlay_info/')) {
                 await fs.unlink(getInlaySidecarPath(key.slice('inlay_info/'.length))).catch(() => {});
+            } else {
+                kvDel(key);
             }
-            kvDel(key);
         });
         res.send({ success: true });
     });
@@ -428,14 +422,10 @@ function installAssetRoutes(app, {
                     height: typeof parsed?.height === 'number' ? parsed.height : undefined,
                     width: typeof parsed?.width === 'number' ? parsed.width : undefined,
                 });
-                kvDel(key);
-                kvDel(`inlay_thumb/${id}`);
-                kvDel(`inlay_info/${id}`);
             } else if (key.startsWith('inlay_info/')) {
                 const id = key.slice('inlay_info/'.length)
                 const parsed = JSON.parse(Buffer.from(fileContent).toString('utf-8'));
                 await writeInlaySidecar(id, parsed);
-                kvDel(key);
             } else if (key === 'database/database.bin') {
                 // Compatibility import; ordinary saves use PATCH /api/database.
                 try {

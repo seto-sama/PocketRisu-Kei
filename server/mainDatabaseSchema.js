@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { columnNames, migrateSchema, renameTable, tableExists, toBuffer } from './sqlite.js';
 import { encodeChunk } from './chunkStore.js';
 
@@ -29,15 +31,21 @@ const TABLE_RENAMES = [
     ['app_plugin_storage', 'plugin_storage'],
     ['app_root_fields', 'root_fields'],
     ['app_data_state', 'data_state'],
-    ['app_data_migrations', 'data_migrations'],
 ];
 
-// Converges every released layout (2.0.2 KV-only through 2.3.x).
+const OBSOLETE_SAVE_FILES = ['.migrated_to_sqlite', '__backup_path', '__instance_id', 'inlays/.migrated_to_fs'];
+const OBSOLETE_KV_PREFIXES = ['remotes/', 'inlay/', 'inlay_info/', 'inlay_thumb/'];
+
+// Converges every supported release layout (2.0.2, 2.1.7, 2.2.1, 2.3.0).
 function convergeReleasedSchema(db) {
-    // Pre-relational tables collide with the new names; match their `data` column so a renamed table survives.
-    for (const table of ['chats', 'characters', 'settings', 'presets', 'modules']) {
-        if (columnNames(db, table).has('data')) db.exec(`DROP TABLE ${table}`);
+    const saveDir = db.location() && path.dirname(db.location());
+    if (saveDir) for (const name of OBSOLETE_SAVE_FILES) fs.rmSync(path.join(saveDir, name), { force: true });
+    if (tableExists(db, 'kv')) {
+        db.exec("DELETE FROM kv WHERE key = 'migration/disable-remote-saving'");
+        const deletePrefix = db.prepare("DELETE FROM kv WHERE substr(key, 1, length(?)) = ?");
+        for (const prefix of OBSOLETE_KV_PREFIXES) deletePrefix.run(prefix, prefix);
     }
+    db.exec('DROP TABLE IF EXISTS app_data_migrations');
     // UNIQUE constraints cover chat/message order; chunk and clipboard stores recreate theirs under new names.
     db.exec(`
       DROP INDEX IF EXISTS app_chats_character_order;

@@ -5,13 +5,10 @@ import { migrateMainDatabase } from './mainDatabaseSchema.js'
 import { createAppDataStore } from './appDataStore.js'
 import { CHUNK_MARKER, createChunkStore } from './chunkStore.js'
 
-it('renames a released layout in place, drops orphans and duplicate indexes, and compresses chunks', () => {
+it('renames a released layout in place, drops duplicate indexes, and compresses chunks', () => {
     using db = openDatabase(':memory:')
     db.exec(`
       CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE characters (id TEXT PRIMARY KEY, data BLOB NOT NULL);
-      CREATE TABLE chats (char_id TEXT, chat_id TEXT, data BLOB, PRIMARY KEY (char_id, chat_id));
-      CREATE TABLE settings (id TEXT PRIMARY KEY, data BLOB);
       CREATE TABLE app_data_state (id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL,
         revision INTEGER NOT NULL, initialized INTEGER NOT NULL, updated_at INTEGER NOT NULL);
       INSERT INTO app_data_state VALUES (1, 2, 5, 1, 0);
@@ -43,7 +40,6 @@ it('renames a released layout in place, drops orphans and duplicate indexes, and
         .map(row => `${row.type}:${row.name}`)
     expect(objects).toContain('table:bones')
     expect(objects).toContain('index:idx_skeletons_hash')
-    expect(objects).not.toContain('table:settings')
     expect(objects.filter(name => /app_|chunks|manifest/.test(name))).toEqual([])
     expect(db.prepare('PRAGMA user_version').get().user_version).toBe(1)
     expect(store.getState()).toMatchObject({ revision: 5, initialized: true })

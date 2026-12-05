@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import fsSync from 'node:fs';
 import path from 'node:path';
 import nodeCrypto from 'node:crypto';
 import { binaryBodyParser } from './utils/binaryHttp.js';
@@ -8,8 +7,7 @@ import { isInlayMediaType, getInlayThumbnailScale } from '../shared/inlayTypes.m
 import { getImageType } from '../src/ts/media/imageType.ts';
 import { normalizeInlayExt } from './utils/mime.js';
 
-function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, kvList, logger }) {
-    const migrationMarker = path.join(inlayDir, '.migrated_to_fs');
+function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
     const thumbnailDirs = {
         image: path.join(inlayDir, '.image-thumbnails'),
         video: path.join(inlayDir, '.video-thumbnails'),
@@ -56,19 +54,6 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
         await fs.mkdir(inlayDir, { recursive: true });
     }
 
-    function decodeDataUri(dataUri) {
-        if (typeof dataUri !== 'string' || !dataUri.startsWith('data:')) {
-            throw new Error('Invalid data URI');
-        }
-        const commaIdx = dataUri.indexOf(',');
-        if (commaIdx === -1) throw new Error('Malformed data URI');
-        const meta = dataUri.substring(5, commaIdx);
-        return {
-            buffer: Buffer.from(dataUri.substring(commaIdx + 1), 'base64'),
-            mime: meta.split(';')[0] || 'application/octet-stream',
-        };
-    }
-
     function normalizeInlayInfo(id, info) {
         return {
             ext: normalizeInlayExt(info?.ext),
@@ -88,13 +73,9 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
         }
     }
 
-    async function readInlayInfo(id) {
-        return (await readInlaySidecar(id)) || (await readInlayLegacyInfo(id));
-    }
-
     async function resolveInlayFilePath(id, sidecar) {
         if (!isSafeInlayId(id)) return null;
-        if (sidecar === undefined) sidecar = await readInlayInfo(id);
+        if (sidecar === undefined) sidecar = await readInlaySidecar(id);
         if (sidecar) {
             const candidate = getInlayFilePath(id, sidecar.ext);
             try { await fs.access(candidate); return candidate; } catch {}
@@ -111,7 +92,7 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
     }
 
     async function getInlayFileInfo(id, sidecar) {
-        if (sidecar === undefined) sidecar = await readInlayInfo(id);
+        if (sidecar === undefined) sidecar = await readInlaySidecar(id);
         if (sidecar && !isInlayMediaType(sidecar.type)) return null;
         const filePath = await resolveInlayFilePath(id, sidecar);
         if (!filePath) return null;
@@ -162,17 +143,11 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
         await fs.unlink(getInlaySidecarPath(id)).catch(() => {});
     }
 
-    function deleteLegacyInlayData(id) {
-        kvDel(`inlay/${id}`);
-        kvDel(`inlay_thumb/${id}`);
-        kvDel(`inlay_info/${id}`);
-    }
-
     async function listInlayFiles() {
         await ensureInlayDir();
         const entries = await fs.readdir(inlayDir, { withFileTypes: true });
         const files = entries
-            .filter(entry => entry.isFile() && entry.name !== '.migrated_to_fs' && !entry.name.endsWith('.meta.json'))
+            .filter(entry => entry.isFile() && !entry.name.endsWith('.meta.json'))
             .map(entry => {
                 const ext = normalizeInlayExt(path.extname(entry.name).slice(1));
                 const id = entry.name.slice(0, -(ext.length + 1));
@@ -184,7 +159,7 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
         const metadataBatchSize = 32;
         for (let start = 0; start < ids.length; start += metadataBatchSize) {
             const batch = await Promise.all(ids.slice(start, start + metadataBatchSize).map(async id => {
-                const info = await readInlayInfo(id);
+                const info = await readInlaySidecar(id);
                 return info && !isInlayMediaType(info.type) ? id : undefined;
             }));
             for (const id of batch) {
@@ -194,23 +169,13 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
         return files.filter(entry => !unsupported.has(entry.id));
     }
 
-    async function readInlayLegacyInfo(id) {
-        const value = kvGet(`inlay_info/${id}`);
-        if (!value) return null;
-        try {
-            return normalizeInlayInfo(id, JSON.parse(value.toString('utf-8')));
-        } catch {
-            return null;
-        }
-    }
-
     async function readInlayInfoPayload(id) {
-        const info = await readInlayInfo(id);
+        const info = await readInlaySidecar(id);
         return info && isInlayMediaType(info.type) ? Buffer.from(JSON.stringify(info)) : null;
     }
 
     async function readInlayAssetPayload(id) {
-        const sidecar = await readInlayInfo(id);
+        const sidecar = await readInlaySidecar(id);
         const file = await readInlayFile(id, sidecar);
         if (!file) return null;
         const info = {
@@ -221,46 +186,6 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
             width: sidecar?.width,
         };
         return Buffer.from(encodeInlayAsset({ ...info, mime: file.mime }, file.buffer).buffer);
-    }
-
-    async function migrateInlaysToFilesystem() {
-        await ensureInlayDir();
-        if (fsSync.existsSync(migrationMarker)) return;
-
-        for (const key of kvList('inlay/')) {
-            const id = key.slice('inlay/'.length);
-            if (!isSafeInlayId(id)) continue;
-            const fileAlreadyExists = await getInlayFileInfo(id);
-            if (fileAlreadyExists) {
-                deleteLegacyInlayData(id);
-                continue;
-            }
-            const value = kvGet(key);
-            if (!value) continue;
-            try {
-                const parsed = JSON.parse(value.toString('utf-8'));
-                const type = typeof parsed?.type === 'string' ? parsed.type : 'image';
-                if (!isInlayMediaType(type)) {
-                    deleteLegacyInlayData(id);
-                    continue;
-                }
-                const ext = normalizeInlayExt(parsed?.ext);
-                const buffer = decodeDataUri(parsed?.data).buffer;
-                const info = (await readInlayLegacyInfo(id)) || {
-                    ext,
-                    name: typeof parsed?.name === 'string' ? parsed.name : id,
-                    type,
-                    height: typeof parsed?.height === 'number' ? parsed.height : undefined,
-                    width: typeof parsed?.width === 'number' ? parsed.width : undefined,
-                };
-                await writeInlayFile(id, ext, buffer, info);
-                deleteLegacyInlayData(id);
-            } catch (error) {
-                logger.warn(`[InlayFS] Failed to migrate ${key}:`, error?.message || error);
-            }
-        }
-
-        await fs.writeFile(migrationMarker, new Date().toISOString(), 'utf-8');
     }
 
     async function sumInlayFsBytes() {
@@ -413,7 +338,6 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
                     width: encoded.width,
                     height: encoded.height,
                 }, { preserveThumbnails: true });
-                kvDel(`inlay_thumb/${entry.id}`);
                 totalSaved += original.length - encoded.buffer.length;
                 compressed++;
             } catch {
@@ -429,14 +353,12 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
 
     return {
         inlayDir,
-        inlayMigrationMarker: migrationMarker,
         isSafeInlayId,
         normalizeInlayExt,
         ensureInlayDir,
         getInlaySidecarPath,
         getInlayFileInfo,
         readInlayFile,
-        decodeDataUri,
         decodeInlayAsset,
         readInlayAssetPayload,
         readInlayInfoPayload,
@@ -444,7 +366,6 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt, kvGet, kvDel, k
         writeInlayFile,
         deleteInlayFile,
         listInlayFiles,
-        migrateInlaysToFilesystem,
         sumInlayFsBytes,
         normalizeInlayImageSettings,
         encodeInlayImageBuffer,

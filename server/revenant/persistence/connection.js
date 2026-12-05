@@ -16,19 +16,10 @@ const db = openDatabase(dbPath);
 
 db.exec(walPragmas('main', 'FULL'));
 
-const LEGACY_JOB_COLUMNS = [
-    ['job_type', "TEXT NOT NULL DEFAULT 'model'"],
-    ['generation_info', 'TEXT'],
-    ['prompt_info', 'TEXT'],
-    ['reroll_snapshot', 'TEXT'],
-    ['operation_context', 'TEXT'],
-];
-
-// Converges every released layout (2.0.2 onward); indexes are recreated under new names below.
+// Converges every supported release layout (2.0.2, 2.1.7, 2.2.1, 2.3.0); indexes are recreated under new names below.
 function convergeReleasedSchema(db) {
     db.exec(`
         DROP VIEW IF EXISTS recoverable_main_jobs;
-        DROP INDEX IF EXISTS idx_generation_jobs_pending;
         DROP INDEX IF EXISTS idx_generation_jobs_chat;
         DROP INDEX IF EXISTS idx_generation_jobs_materialized;
         DROP INDEX IF EXISTS idx_generation_jobs_active_main_room;
@@ -41,9 +32,6 @@ function convergeReleasedSchema(db) {
     `);
     if (tableExists(db, 'generation_jobs')) {
         const columns = columnNames(db, 'generation_jobs');
-        for (const [name, type] of LEGACY_JOB_COLUMNS) {
-            if (!columns.has(name)) db.exec(`ALTER TABLE generation_jobs ADD COLUMN ${name} ${type}`);
-        }
         if (!columns.has('response_decoder')) {
             // Pre-decoder journals were replayed with adapter defaults; keep them rebuildable that way.
             db.exec(`

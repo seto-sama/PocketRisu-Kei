@@ -1,5 +1,4 @@
 import { describe, test, expect, afterAll } from 'vitest'
-import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Packr } from 'msgpackr'
 import { openDatabase } from './sqlite.js'
@@ -35,7 +34,6 @@ function bigDbBlob(salt = ''): Buffer {
   const database = { characters, apiType: 'openai', personas: [{ name: 'D', icon: '', personaPrompt: '' }], botPresets: [], botPresetsId: 0, selectedCharacter: 0 }
   return Buffer.concat([MAGIC_RAW, packr.encode(database)])
 }
-const DB_BLOB_HEX = Buffer.from('database/database.bin', 'utf-8').toString('hex')
 
 
 async function exportedDatabaseContains(client: RisuClient, text: string): Promise<boolean> {
@@ -66,16 +64,18 @@ describe('database backup round-trip and save-folder migration', () => {
     expect(chars.characters.length).toBeGreaterThanOrEqual(5)
   })
 
-  test('pre-SQLite hex save folder migrates chat data into relational storage', async () => {
+  test('2.0.2 KV database blob migrates chat data into relational storage', async () => {
     const srv = await spawnServer({
       seedSave: async (saveDir) => {
-        await writeFile(path.join(saveDir, DB_BLOB_HEX), bigDbBlob('HEX'))
+        using db = openDatabase(path.join(saveDir, 'risuai.db'))
+        db.exec('CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
+        db.prepare("INSERT INTO kv (key, value) VALUES ('database/database.bin', ?)").run(bigDbBlob('LEGACY-KV-BLOB'))
       },
     })
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
 
     expectNoLiveDatabaseBlob(srv)
-    expect(await exportedDatabaseContains(client, 'HEX')).toBe(true)
+    expect(await exportedDatabaseContains(client, 'LEGACY-KV-BLOB')).toBe(true)
   })
 })

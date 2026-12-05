@@ -17,10 +17,8 @@ const PLUGIN_STORAGE_BACKUP_NAMESPACES = new Set(['localStorage', 'localForage']
 function createBackupRestoreService({
     savePath,
     inlayDir,
-    inlayMigrationMarker,
     sqliteDb,
     kvSet,
-    kvDel,
     kvDelPrefix,
     checkpointWal,
     createBackupAndRotate,
@@ -29,7 +27,6 @@ function createBackupRestoreService({
     replacePluginStorage,
     normalizeInlayExt,
     isSafeInlayId,
-    decodeDataUri,
     ensureInlayDir,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
@@ -53,9 +50,9 @@ function createBackupRestoreService({
         if (!name.startsWith('inlay/') || isInvalidBackupPathSegment(name)) return null;
         const suffix = name.slice('inlay/'.length);
         const dotIdx = suffix.lastIndexOf('.');
-        const id = dotIdx > 0 ? suffix.slice(0, dotIdx) : suffix;
-        if (!isSafeInlayId(id)) return null;
-        return { id, ext: dotIdx > 0 ? suffix.slice(dotIdx + 1) : null };
+        const id = suffix.slice(0, dotIdx);
+        if (dotIdx <= 0 || !isSafeInlayId(id)) return null;
+        return { id, ext: suffix.slice(dotIdx + 1) };
     }
 
     function parseInlaySidecarBackupName(name) {
@@ -69,7 +66,7 @@ function createBackupRestoreService({
         if (Buffer.byteLength(name, 'utf-8') > maxEntryNameBytes) {
             throw new Error(`Backup entry name too long: ${name.slice(0, 64)}`);
         }
-        if (name.startsWith('inlay_thumb/') || name.startsWith('inlay_meta/')) {
+        if (name.startsWith('inlay_meta/')) {
             if (isInvalidBackupPathSegment(name)) {
                 throw new Error(`Invalid backup entry name: ${name}`);
             }
@@ -135,8 +132,7 @@ function createBackupRestoreService({
         const seenEntryNames = new Set();
         const seenStorageKeys = new Set();
         const stagedInlayPaths = new Map();
-        const explicitSidecarMap = new Map();
-        const legacyInlayInfoMap = new Map();
+        const sidecarMap = new Map();
 
         const stagingDir = path.join(savePath, 'inlays_import_staging');
         const backupInlayDir = path.join(savePath, 'inlays_import_backup');
@@ -189,18 +185,12 @@ function createBackupRestoreService({
             return filePath;
         }
         const stagingSidecarPath = (id) => stagingInlayFilePath(id, 'meta.json');
-        function writeStagingInlayFileSync(id, ext, buffer, info) {
+        function writeStagingInlayFileSync(id, ext, buffer) {
             const normalizedExt = normalizeInlayExt(ext);
             const filePath = stagingInlayFilePath(id, normalizedExt);
             fsSync.writeFileSync(filePath, Buffer.from(buffer));
             stagedInlayPaths.set(id, filePath);
-            fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify({
-                ext: normalizedExt,
-                name: typeof info?.name === 'string' ? info.name : id,
-                type: typeof info?.type === 'string' ? info.type : 'image',
-                height: typeof info?.height === 'number' ? info.height : undefined,
-                width: typeof info?.width === 'number' ? info.width : undefined,
-            }));
+            writeStagingSidecarSync(id, { ext: normalizedExt });
         }
         function writeStagingSidecarSync(id, info) {
             fsSync.writeFileSync(stagingSidecarPath(id), JSON.stringify({
@@ -271,70 +261,10 @@ function createBackupRestoreService({
                     const inlaySidecar = parseInlaySidecarBackupName(name);
 
                     if (inlayRaw) {
-                        if (inlayRaw.ext) {
-                            writeStagingInlayFileSync(
-                                inlayRaw.id,
-                                inlayRaw.ext,
-                                data,
-                                legacyInlayInfoMap.get(inlayRaw.id) ||
-                                    { ext: inlayRaw.ext, name: inlayRaw.id, type: 'image' },
-                            );
-                        } else if (data.length > 0 && data[0] === 0x7b) {
-                            const parsed = JSON.parse(data.toString('utf-8'));
-                            const type = typeof parsed?.type === 'string'
-                                ? parsed.type
-                                : 'image';
-                            if (!isInlayMediaType(type)) return;
-                            const ext = normalizeInlayExt(parsed?.ext);
-                            const buffer = decodeDataUri(parsed?.data).buffer;
-                            writeStagingInlayFileSync(
-                                inlayRaw.id,
-                                ext,
-                                buffer,
-                                legacyInlayInfoMap.get(inlayRaw.id) || {
-                                    ext,
-                                    name: typeof parsed?.name === 'string'
-                                        ? parsed.name
-                                        : inlayRaw.id,
-                                    type,
-                                    height: typeof parsed?.height === 'number'
-                                        ? parsed.height
-                                        : undefined,
-                                    width: typeof parsed?.width === 'number'
-                                        ? parsed.width
-                                        : undefined,
-                                },
-                            );
-                        } else {
-                            writeStagingInlayFileSync(
-                                inlayRaw.id,
-                                'bin',
-                                data,
-                                legacyInlayInfoMap.get(inlayRaw.id) ||
-                                    { ext: 'bin', name: inlayRaw.id, type: 'image' },
-                            );
-                        }
+                        writeStagingInlayFileSync(inlayRaw.id, inlayRaw.ext, data);
                         assetsRestored += 1;
                     } else if (inlaySidecar) {
-                        const parsed = JSON.parse(data.toString('utf-8'));
-                        explicitSidecarMap.set(inlaySidecar.id, parsed);
-                    } else if (name.startsWith('inlay_info/')) {
-                        const id = name.slice('inlay_info/'.length);
-                        if (!isSafeInlayId(id)) {
-                            throw new Error(`Invalid legacy inlay info entry name: ${name}`);
-                        }
-                        const parsed = JSON.parse(data.toString('utf-8'));
-                        legacyInlayInfoMap.set(id, {
-                            ext: normalizeInlayExt(parsed?.ext),
-                            name: typeof parsed?.name === 'string' ? parsed.name : id,
-                            type: typeof parsed?.type === 'string' ? parsed.type : 'image',
-                            height: typeof parsed?.height === 'number'
-                                ? parsed.height
-                                : undefined,
-                            width: typeof parsed?.width === 'number'
-                                ? parsed.width
-                                : undefined,
-                        });
+                        sidecarMap.set(inlaySidecar.id, JSON.parse(data.toString('utf-8')));
                     } else if (name === 'encryption.risudat') {
                         encryptionMarker = Buffer.from(data);
                     } else if (name === 'database.risudat') {
@@ -394,7 +324,7 @@ function createBackupRestoreService({
                             throw error;
                         }
                         hasPluginStorageEntries = true;
-                    } else if (!name.startsWith('inlay_thumb/')) {
+                    } else {
                         const storageKey = resolveBackupStorageKey(name);
                         const storageValue = storageKey.startsWith('coldstorage/')
                             ? normalizeColdStorageBackupBuffer(data, name)
@@ -437,8 +367,7 @@ function createBackupRestoreService({
             if (!hasPluginStorageSnapshot && hasPluginStorageEntries) {
                 throw new Error('Plugin storage backup entries require a manifest');
             }
-            const inlayMetadata = new Map([...legacyInlayInfoMap, ...explicitSidecarMap]);
-            for (const [id, info] of inlayMetadata) {
+            for (const [id, info] of sidecarMap) {
                 const filePath = stagedInlayPaths.get(id);
                 if (!isInlayMediaType(info?.type ?? 'image')) {
                     if (filePath) {
@@ -446,7 +375,7 @@ function createBackupRestoreService({
                         assetsRestored -= 1;
                     }
                     fsSync.rmSync(stagingSidecarPath(id), { force: true });
-                } else if (filePath || explicitSidecarMap.has(id)) {
+                } else {
                     writeStagingSidecarSync(id, info);
                 }
             }
@@ -484,19 +413,11 @@ function createBackupRestoreService({
             }
             await fs.rename(stagingDir, inlayDir);
             stagedInlaysPromoted = true;
-            await fs.writeFile(inlayMigrationMarker, new Date().toISOString(), 'utf-8');
 
             withTransaction(sqliteDb, () => {
                 kvDelPrefix('assets/');
-                kvDelPrefix('inlay/');
-                kvDelPrefix('inlay_thumb/');
                 kvDelPrefix('inlay_meta/');
-                kvDelPrefix('inlay_info/');
-                kvDelPrefix('coldstorage/');
                 kvDelPrefix('drafts/');
-                kvDelPrefix('remotes/');
-                // The compatibility blob is import input only; never keep it in kv.
-                kvDel('database/database.bin');
                 for (const row of iterateStagedKv.iterate()) {
                     // Cold storage is import input; restored bodies live in canonical rows.
                     if (row.key.startsWith('coldstorage/')) {

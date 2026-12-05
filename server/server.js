@@ -18,7 +18,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvCount, kvDelPrefix, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -143,7 +143,6 @@ const canonicalStorage = createCanonicalStorage({
     kvGet,
     kvSetChunked,
     kvDel,
-    kvCount,
     kvDelPrefix,
     checkpointWal,
     appDataStore,
@@ -237,14 +236,9 @@ const inlayService = createInlayService({
     inlayDir: path.join(savePath, 'inlays'),
     getVips,
     getMimeFromExt,
-    kvGet,
-    kvDel,
-    kvList,
-    logger,
 });
 const {
     inlayDir,
-    inlayMigrationMarker,
     isSafeInlayId,
     normalizeInlayExt,
     ensureInlayDir,
@@ -252,9 +246,7 @@ const {
     readInlayFile,
     listInlayFiles,
     writeInlayFile,
-    migrateInlaysToFilesystem,
     sumInlayFsBytes,
-    decodeDataUri,
 } = inlayService;
 
 const syncHub = createSyncHub();
@@ -566,11 +558,9 @@ installBackupRoutes(app, {
     appDataStore,
     savePath,
     inlayDir,
-    inlayMigrationMarker,
     prepareDatabaseExport,
     normalizeInlayExt,
     isSafeInlayId,
-    decodeDataUri,
     ensureInlayDir,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
@@ -705,7 +695,6 @@ async function getHttpsOptions() {
 
 async function startServer() {
     try {
-        await migrateInlaysToFilesystem();
         const port = process.env.PORT || 6001;
         const httpsOptions = await getHttpsOptions();
         const protocol = httpsOptions ? 'https' : 'http';

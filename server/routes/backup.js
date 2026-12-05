@@ -1,5 +1,5 @@
 import { withTransaction } from '../sqlite.js';
-import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
+import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, createReadStream, createWriteStream as createFsWriteStream, writeFileSync, unlinkSync } from 'node:fs';
@@ -51,11 +51,9 @@ function installBackupRoutes(app, {
     appDataStore,
     savePath,
     inlayDir,
-    inlayMigrationMarker,
     prepareDatabaseExport,
     normalizeInlayExt,
     isSafeInlayId,
-    decodeDataUri,
     ensureInlayDir,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
@@ -318,11 +316,8 @@ function installBackupRoutes(app, {
     } = createBackupRestoreService({
         savePath,
         inlayDir,
-        inlayMigrationMarker,
         sqliteDb,
-        kvGet,
         kvSet,
-        kvDel,
         kvDelPrefix,
         checkpointWal,
         createBackupAndRotate: createPreReplacementSnapshot,
@@ -331,7 +326,6 @@ function installBackupRoutes(app, {
         replacePluginStorage: (entries) => appDataStore.replacePluginStorage(entries),
         normalizeInlayExt,
         isSafeInlayId,
-        decodeDataUri,
         ensureInlayDir,
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,

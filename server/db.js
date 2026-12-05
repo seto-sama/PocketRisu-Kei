@@ -1,4 +1,4 @@
-import { checkpointDatabase, openDatabase, walPragmas, withTransaction } from './sqlite.js';
+import { checkpointDatabase, openDatabase, walPragmas } from './sqlite.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createChunkStore } from './chunkStore.js';
@@ -32,48 +32,7 @@ db.exec(`
   )
 `);
 
-const migrationMarker = path.join(saveDir, '.migrated_to_sqlite');
-
-function migrateFromSaveDir() {
-    if (fs.existsSync(migrationMarker)) return;
-
-    let files;
-    try {
-        files = fs.readdirSync(saveDir);
-    } catch {
-        return;
-    }
-
-    const hexFiles = files.filter(f => /^[0-9a-fA-F]+$/.test(f));
-    if (hexFiles.length === 0) return;
-
-    console.log(`[DB] Migrating ${hexFiles.length} file(s) from /save/ to SQLite...`);
-    const insert = db.prepare('INSERT OR IGNORE INTO kv (key, value, updated_at) VALUES (?, ?, ?)');
-    const now = Date.now();
-
-    withTransaction(db, () => {
-        hexFiles.forEach((file, i) => {
-            if (i % 100 === 0 || i === hexFiles.length - 1) {
-                console.log(`[DB] Migrating... ${i + 1}/${hexFiles.length}`);
-            }
-            const key = Buffer.from(file, 'hex').toString('utf-8');
-            const value = fs.readFileSync(path.join(saveDir, file));
-            // Chunk the legacy blob so an oversized database.bin does not hit the BLOB bind limit.
-            if (key === DB_BLOB_KEY) chunkStore.putValue(key, value);
-            else insert.run(key, value, now);
-        });
-    });
-
-    fs.writeFileSync(migrationMarker, new Date().toISOString(), 'utf-8');
-    console.log(`[DB] Migration complete. ${hexFiles.length} files preserved in /save/.`);
-    console.log('[DB] After verifying the migration, archive or remove the original hex-named files manually if desired.');
-}
-
-// Built before migrateFromSaveDir so the legacy blob can be chunked.
-const DB_BLOB_KEY = 'database/database.bin';
 const chunkStore = createChunkStore(db);
-
-migrateFromSaveDir();
 
 const sql = db.createTagStore();
 const queryKvList = prepareKvPrefixQuery('SELECT key FROM kv', 'all');
@@ -115,8 +74,7 @@ function prepareKvPrefixQuery(query, method, suffix = '', where = '') {
 }
 
 function kvSet(key, value) {
-    if (key === DB_BLOB_KEY) chunkStore.putValue(key, value);
-    else sql.run`INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (${key}, ${value}, ${Date.now()})`;
+    sql.run`INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (${key}, ${value}, ${Date.now()})`;
 }
 
 function kvGetUpdatedAt(key) {

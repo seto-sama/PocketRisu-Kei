@@ -71,18 +71,9 @@ function createLegacyRestoreService({
     }
 
     function readColdStorageJsonEntry(nameOrKey, getValue = kvGet) {
-        const canonicalKey = normalizeColdStorageStorageKey(nameOrKey);
-        const legacyBackupKey = `${canonicalKey}.json`;
-        let storageKey = canonicalKey;
-        let value = getValue(canonicalKey);
-        if (!value) {
-            storageKey = legacyBackupKey;
-            value = getValue(legacyBackupKey);
-        }
-        if (!value) return null;
-        return parseColdStorageJsonBuffer(value, storageKey, {
-            allowPlainJson: storageKey !== canonicalKey,
-        });
+        const storageKey = normalizeColdStorageStorageKey(nameOrKey);
+        const value = getValue(storageKey);
+        return value ? parseColdStorageJsonBuffer(value, storageKey) : null;
     }
 
     function restoreColdStorageCharacter(character, readEntry) {
@@ -159,14 +150,6 @@ function createLegacyRestoreService({
     const isColdChat = chat => typeof chat?.message?.[0]?.data === 'string'
         && chat.message[0].data.startsWith(COLD_STORAGE_HEADER);
 
-    function hasColdStorage(dbObj) {
-        const storage = dbObj?.pluginCustomStorage;
-        if (storage && typeof storage === 'object'
-            && RESERVED_KEYS.some(key => Object.prototype.hasOwnProperty.call(storage, key))) return true;
-        return (Array.isArray(dbObj?.characters) ? dbObj.characters : []).some(character => character?.coldstorage
-            || (Array.isArray(character?.chats) && character.chats.some(isColdChat)));
-    }
-
     // Imports abort on an unrecoverable chat; startup cleanup keeps the chat with an empty body.
     function restoreColdStorageInDb(dbObj, { getStagedValue, discardFailedChats = false } = {}) {
         const readEntry = key => readColdStorageJsonEntry(key, getStagedValue ?? kvGet);
@@ -215,7 +198,6 @@ function createLegacyRestoreService({
     return {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        hasColdStorage,
         restoreColdStorageInDb,
     };
 }

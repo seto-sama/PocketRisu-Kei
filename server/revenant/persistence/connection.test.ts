@@ -19,8 +19,9 @@ it('upgrades a released journal: backfills decoders, drops retired columns, rena
                 character_id TEXT, room_id TEXT, workflow_id TEXT, workflow_step_key TEXT,
                 step_execution_id TEXT, adapter_kind TEXT, streaming INTEGER NOT NULL DEFAULT 0,
                 is_continuation INTEGER NOT NULL DEFAULT 0, continuation_prefix TEXT,
-                dispatch_group TEXT, dispatch_max_concurrent INTEGER, dispatched_at INTEGER,
-                request_spec BLOB, status TEXT NOT NULL, response_status INTEGER, response_headers TEXT,
+                generation_info TEXT, prompt_info TEXT, reroll_snapshot TEXT, operation_context TEXT,
+                dispatch_group TEXT, dispatch_max_concurrent INTEGER, dispatch_requests_per_minute INTEGER,
+                dispatched_at INTEGER, request_spec TEXT, status TEXT NOT NULL, response_status INTEGER, response_headers TEXT,
                 raw_bytes INTEGER NOT NULL DEFAULT 0, normalized_projection TEXT, projection_error TEXT,
                 projected_at INTEGER, finish_reason TEXT, error TEXT, created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL, completed_at INTEGER, materialized_at INTEGER
@@ -42,7 +43,7 @@ it('upgrades a released journal: backfills decoders, drops retired columns, rena
 
         expect(rows.columns).not.toContain('streaming')
         expect(rows.columns).not.toContain('is_continuation')
-        expect(rows.columns).toContain('operation_context')
+        expect(rows.columns).not.toContain('dispatch_requests_per_minute')
         expect(rows.rows.map((row: { komet_id: string, response_decoder: string | null }) => [
             row.komet_id, row.response_decoder && JSON.parse(row.response_decoder),
         ])).toEqual([
