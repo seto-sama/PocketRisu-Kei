@@ -4,22 +4,19 @@
 
 # Remote Access Guide
 
-There are two ways to access PocketRisu running on your PC from another device (smartphone, tablet, another PC).
+There are two ways to access PocketKei running on your PC from another device (smartphone, tablet, another PC).
 
-- [1. Quick Tunnel](#1-quick-tunnel) — Built into PocketRisu. No additional app required. URL changes on server restart.
+- [1. Quick Tunnel](#1-quick-tunnel) — No additional app required. A new URL is generated each time it starts.
 - [2. Tailscale](#2-tailscale) — Based on a private network (VPN). Persistent URL.
-
-The browser requires HTTPS for remote access. Local access through `http://localhost:6001` or `http://127.0.0.1:6001` on the server device remains supported. Plain HTTP over a LAN IP, such as `http://192.168.0.10:6001`, is not supported. Both methods below provide an HTTPS URL; the local server can continue using HTTP.
-
 
 ## 1. Quick Tunnel
 
-A built-in feature of PocketRisu that issues a temporary remote access URL.
+A built-in feature of PocketKei that issues a temporary remote access URL.
 
-1. On your PC, in PocketRisu: Settings > Remote Access > "Open Remote Access"
+1. On your PC, open PocketKei, then go to Settings > Remote Access > "Open Remote Access".
 2. Scan the displayed QR code with your smartphone camera, or enter the URL directly in another device's browser.
 
-> The URL changes whenever the server restarts. For a persistent URL, use [Tailscale](#2-tailscale).
+> The URL changes each time you open remote access. For a persistent URL, use [Tailscale](#2-tailscale).
 
 
 ---
@@ -32,15 +29,14 @@ Builds a private network (VPN) accessible only from devices logged in with the s
 
 - PC: [tailscale.com](https://tailscale.com/)
 - Smartphone: Search for "Tailscale" in App Store / Google Play
-- Other PC: Same — [tailscale.com](https://tailscale.com/)
 
 ### Step 2: Sign in with the same account
 
-Sign into the Tailscale app on the PC and on every device you'll access from, using the same account (Google, Microsoft, etc.).
+Sign into the Tailscale app with the same account on all devices, including the PC running the server.
 
 ### Step 3: Enable HTTPS sharing on the PC
 
-In the terminal on the PC running PocketRisu, run once:
+In the terminal on the PC running PocketKei, run once:
 
 ```bash
 tailscale serve --bg http://localhost:6001

@@ -4,7 +4,7 @@
 
 # Installation Guide
 
-PocketRisu can be installed in two ways.
+PocketKei can be installed in two ways.
 
 - [1. Docker](#1-docker) — Container environment.
 - [2. Git Clone](#2-git-clone) — Clone and build from source.
@@ -55,7 +55,7 @@ docker compose pull && docker compose up -d
 
 ### Data Location
 
-All data (chats, characters, etc.) is stored in the Docker volume `risuai-save`. Data is preserved across updates.
+All data (chats, characters, etc.) is stored in the Docker volume `pocketrisu-kei_save`. Data is preserved across updates.
 
 
 ---

@@ -4,7 +4,7 @@
 
 # Termux Installation Guide
 
-This guide explains how to build and run PocketRisu directly on an Android phone using Termux. The intended use pattern is to open `http://localhost:6001` in the phone's own browser.
+This guide explains how to build and run PocketKei directly on an Android phone using Termux. The intended use pattern is to open `http://localhost:6001` in the phone's own browser.
 
 - [1. Prerequisites](#1-prerequisites) — F-Droid Termux and system requirements
 - [2. Install and Build](#2-install-and-build) — single-command setup
@@ -23,25 +23,19 @@ This guide explains how to build and run PocketRisu directly on an Android phone
 | **RAM**           | 2 GB            | 4 GB or more               |
 | **Free storage** | 2 GB            | 4 GB or more (with build)  |
 
-PocketRisu builds the application locally on the phone, so build time depends on phone performance.
+PocketKei builds the application locally on the phone, so build time depends on phone performance.
 
 
 ---
 
 ## 1. Prerequisites
 
-### Use the F-Droid or GitHub Releases build of Termux
-
-> ⚠️ **The Play Store version of Termux cannot be used.**
-> The Termux maintainers stopped updating the Play Store build in 2020, and it can no longer install the recent packages PocketRisu needs (Node.js 24.22.1+ (24.x) / 26.12.1+ (26.x)).
+This guide covers the F-Droid and GitHub Releases builds of Termux. See the [official Termux installation guide](https://github.com/termux/termux-app#installation) for differences between installation sources.
 
 Install Termux from one of:
 
 - **F-Droid (recommended)**: https://f-droid.org/packages/com.termux/
 - **GitHub Releases**: https://github.com/termux/termux-app/releases
-
-If you already have the Play Store version installed, uninstall it first and install from one of the sources above.
-
 
 ---
 
@@ -59,7 +53,7 @@ pkg install -y git && \
 The command takes care of:
 
 1. Installing `git`
-2. Cloning the PocketRisu repository
+2. Downloading the PocketKei source
 3. Installing build dependencies (`nodejs-lts`, `python`, `make`, `clang`, `pnpm`, etc.)
 4. `pnpm install` — JavaScript dependencies and optional native acceleration
 5. `pnpm build` — frontend bundling
@@ -93,7 +87,7 @@ http://localhost:6001
 
 On first run, open the one-time `http://localhost:6001/#setup=…` link printed in the server log instead and set a password.
 
-The PocketRisu UI should load. `localhost` is automatically treated as a secure context by the browser, so clipboard, `crypto.subtle`, and other secure-context APIs work normally.
+The PocketKei UI should load. Browsers treat `localhost` as a secure context, allowing features such as the clipboard and `crypto.subtle` to be used.
 
 Stop the server with `Ctrl + C`.
 
@@ -148,9 +142,9 @@ If you want to keep uncommitted changes, commit them or temporarily stash them w
 
 ## 6. Limitations
 
-**Quick Tunnel (Cloudflare auto tunnel) does not work on Termux.** The `cloudflared` binary is incompatible with Termux's DNS and TLS environment.
+**Quick Tunnel is currently unsupported on Termux** under Settings → Remote Access.
 
-PocketRisu detects the Termux environment automatically and shows a warning in the Remote Access menu, hiding the start button.
+PocketKei detects the Termux environment automatically and shows a warning in the Remote Access menu, hiding the start button.
 
 
 ---

@@ -6,7 +6,7 @@
 
 > 🌐 Diese Anleitung wurde maschinell übersetzt. Für die genauesten Informationen siehe die [englische](../en/install.md) oder [koreanische](../ko/install.md) Version.
 
-PocketRisu kann auf zwei Arten installiert werden.
+PocketKei kann auf zwei Arten installiert werden.
 
 - [1. Docker](#1-docker) — Container-Umgebung.
 - [2. Git Clone](#2-git-clone) — Quellcode klonen und selbst bauen.
@@ -57,7 +57,7 @@ docker compose pull && docker compose up -d
 
 ### Datenstandort
 
-Alle Daten (Chats, Charaktere usw.) werden im Docker-Volume `risuai-save` gespeichert. Daten bleiben bei Updates erhalten.
+Alle Daten (Chats, Charaktere usw.) werden im Docker-Volume `pocketrisu-kei_save` gespeichert. Daten bleiben bei Updates erhalten.
 
 
 ---
@@ -100,4 +100,4 @@ pnpm runserver
 
 ---
 
-← [Zurück zur README](../../i18n/README.de.md)
+← [Zurück zur README](./README.md)

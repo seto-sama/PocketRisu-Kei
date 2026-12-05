@@ -6,7 +6,7 @@
 
 > 🌐 Esta guía está traducida por máquina. Para obtener la información más precisa, consulte la versión en [inglés](../en/termux.md) o [coreano](../ko/termux.md).
 
-Esta guía explica cómo compilar y ejecutar PocketRisu directamente en un teléfono Android usando Termux. El patrón de uso previsto es abrir `http://localhost:6001` en el navegador del propio teléfono.
+Esta guía explica cómo compilar y ejecutar PocketKei directamente en un teléfono Android usando Termux. El patrón de uso previsto es abrir `http://localhost:6001` en el navegador del propio teléfono.
 
 - [1. Requisitos previos](#1-requisitos-previos) — Termux de F-Droid y requisitos del sistema
 - [2. Instalación y compilación](#2-instalación-y-compilación) — configuración con un solo comando
@@ -25,25 +25,19 @@ Esta guía explica cómo compilar y ejecutar PocketRisu directamente en un telé
 | **RAM**               | 2 GB          | 4 GB o más                             |
 | **Espacio libre**     | 2 GB          | 4 GB o más (incluida la compilación)   |
 
-PocketRisu compila la aplicación localmente en el teléfono, por lo que el tiempo de compilación depende de su rendimiento.
+PocketKei compila la aplicación localmente en el teléfono, por lo que el tiempo de compilación depende de su rendimiento.
 
 
 ---
 
 ## 1. Requisitos previos
 
-### Utilice la versión de Termux de F-Droid o GitHub Releases
-
-> ⚠️ **La versión de Termux de Play Store no se puede utilizar.**
-> Los mantenedores de Termux dejaron de actualizar la versión de Play Store en 2020, y ya no puede instalar los paquetes recientes que PocketRisu necesita (Node.js 24.22.1+ (24.x) / 26.12.1+ (26.x)).
+Esta guía usa las versiones de Termux de F-Droid o GitHub Releases. Consulta la [guía oficial de instalación de Termux](https://github.com/termux/termux-app#installation) para conocer las diferencias entre las fuentes de instalación.
 
 Instale Termux desde una de las siguientes fuentes:
 
 - **F-Droid (recomendado)**: https://f-droid.org/packages/com.termux/
 - **GitHub Releases**: https://github.com/termux/termux-app/releases
-
-Si ya tiene la versión de Play Store instalada, desinstálela primero e instálela desde una de las fuentes anteriores.
-
 
 ---
 
@@ -61,7 +55,7 @@ pkg install -y git && \
 El comando se encarga de:
 
 1. Instalar `git`
-2. Clonar el repositorio de PocketRisu
+2. Clonar el repositorio de PocketKei
 3. Instalar las dependencias de compilación (`nodejs-lts`, `python`, `make`, `clang`, `pnpm`, etc.)
 4. `pnpm install` — dependencias de JavaScript y aceleración nativa opcional
 5. `pnpm build` — empaquetado del frontend
@@ -95,7 +89,7 @@ http://localhost:6001
 
 En el primer inicio, abre en su lugar el enlace de un solo uso `http://localhost:6001/#setup=…` que aparece en el registro del servidor y establece una contraseña.
 
-La interfaz de PocketRisu debería cargarse. El navegador trata automáticamente a `localhost` como contexto seguro, por lo que el portapapeles, `crypto.subtle` y otras API que requieren contexto seguro funcionan con normalidad.
+Si aparece la interfaz de PocketKei, el inicio se ha completado correctamente.
 
 Detenga el servidor con `Ctrl + C`.
 
@@ -150,11 +144,11 @@ Si quiere conservar los cambios sin confirmar, confírmelos o guárdelos tempora
 
 ## 6. Limitaciones
 
-**Quick Tunnel (túnel automático de Cloudflare) no funciona en Termux.** El binario `cloudflared` no es compatible con el entorno DNS y TLS de Termux.
+Quick Tunnel no es compatible actualmente con Termux.
 
-PocketRisu detecta automáticamente el entorno Termux y muestra una advertencia en el menú de Acceso Remoto, ocultando el botón de inicio.
+PocketKei detecta automáticamente el entorno Termux, muestra un aviso en el menú Remote Access y oculta el botón para iniciarlo.
 
 
 ---
 
-← [Volver al README](../../i18n/README.es.md)
+← [Volver al README](./README.md)

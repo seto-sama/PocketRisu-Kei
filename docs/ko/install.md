@@ -4,7 +4,7 @@
 
 # 설치 가이드
 
-PocketRisu를 설치하는 방법은 두 가지가 있습니다.
+PocketKei를 설치하는 방법은 두 가지가 있습니다.
 
 - [1. Docker](#1-docker) — 컨테이너 환경.
 - [2. Git Clone](#2-git-clone) — 소스를 받아 직접 빌드.
@@ -55,7 +55,7 @@ docker compose pull && docker compose up -d
 
 ### 데이터 위치
 
-채팅·캐릭터 등 모든 데이터는 Docker 볼륨(`risuai-save`)에 저장됩니다. 업데이트해도 데이터는 유지됩니다.
+채팅·캐릭터 등 모든 데이터는 Docker 볼륨(`pocketrisu-kei_save`)에 저장됩니다. 업데이트해도 데이터는 유지됩니다.
 
 
 ---
@@ -123,4 +123,4 @@ Weight variable 폰트는 원본 family 이름과 파일에 포함된 weight 범
 
 ---
 
-← [README로 돌아가기](../../i18n/README.ko.md)
+← [README로 돌아가기](./README.md)

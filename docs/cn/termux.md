@@ -6,7 +6,7 @@
 
 > 🌐 此指南由机器翻译生成。如需获取最准确的信息,请参阅 [English](../en/termux.md) 或 [한국어](../ko/termux.md) 版本。
 
-本指南介绍如何通过 Termux 在 Android 手机上直接构建并运行 PocketRisu。预期使用方式是在同一台手机的浏览器中打开 `http://localhost:6001`。
+本指南介绍如何通过 Termux 在 Android 手机上直接构建并运行 PocketKei。预期使用方式是在同一台手机的浏览器中打开 `http://localhost:6001`。
 
 - [1. 准备工作](#1-准备工作) — F-Droid Termux 与系统要求
 - [2. 安装与构建](#2-安装与构建) — 单条命令完成
@@ -25,25 +25,19 @@
 | **内存**     | 2 GB         | 4 GB 或以上             |
 | **可用存储** | 2 GB         | 4 GB 或以上(含构建产物) |
 
-PocketRisu 会在手机上本地构建应用,因此构建时间取决于手机性能。
+PocketKei 会在手机上本地构建应用,因此构建时间取决于手机性能。
 
 
 ---
 
 ## 1. 准备工作
 
-### 使用 F-Droid 或 GitHub Releases 版本的 Termux
-
-> ⚠️ **Play Store 版本的 Termux 无法使用。**
-> Termux 维护者已于 2020 年停止更新 Play Store 版本,无法再安装 PocketRisu 所需的最新软件包(Node.js 24.22.1+ (24.x) / 26.12.1+ (26.x))。
+本指南以 F-Droid 或 GitHub Releases 版本的 Termux 为准。不同安装来源的差异请参阅 [Termux 官方安装指南](https://github.com/termux/termux-app#installation)。
 
 请从以下任一来源安装 Termux:
 
 - **F-Droid(推荐)**: https://f-droid.org/packages/com.termux/
 - **GitHub Releases**: https://github.com/termux/termux-app/releases
-
-如果已经安装了 Play Store 版本,请先卸载,然后从上述任一来源重新安装。
-
 
 ---
 
@@ -61,7 +55,7 @@ pkg install -y git && \
 该命令将自动完成:
 
 1. 安装 `git`
-2. 克隆 PocketRisu 仓库
+2. 克隆 PocketKei 仓库
 3. 安装构建依赖(`nodejs-lts`、`python`、`make`、`clang`、`pnpm` 等)
 4. `pnpm install` — JavaScript 依赖和可选的原生加速模块
 5. `pnpm build` — 前端打包
@@ -95,7 +89,7 @@ http://localhost:6001
 
 首次运行时，请改为打开服务器日志中输出的一次性链接 `http://localhost:6001/#setup=…` 并设置密码。
 
-PocketRisu UI 应当正常加载。浏览器自动将 `localhost` 视为安全上下文(secure context),因此剪贴板、`crypto.subtle` 等需要安全上下文的 API 均可正常工作。
+如果显示 PocketKei UI，即表示启动成功。
 
 使用 `Ctrl + C` 停止服务器。
 
@@ -150,11 +144,11 @@ git diff --cached
 
 ## 6. 限制
 
-**Quick Tunnel(Cloudflare 自动隧道)在 Termux 上无法使用。** `cloudflared` 二进制文件与 Termux 的 DNS 和 TLS 环境不兼容。
+Quick Tunnel 目前不支持在 Termux 上使用。
 
-PocketRisu 会自动检测 Termux 环境,在远程访问菜单中显示警告并隐藏启动按钮。
+PocketKei 会自动检测 Termux 环境，在 Remote Access 菜单中显示提示并隐藏启动按钮。
 
 
 ---
 
-← [返回 README](../../i18n/README.cn.md)
+← [返回 README](./README.md)
