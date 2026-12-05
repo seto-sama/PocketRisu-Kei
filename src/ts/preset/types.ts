@@ -290,28 +290,6 @@ export interface ModelPreset extends PresetTagFields {
     updatedAt: number
 }
 
-export type ModelBinding =
-    | { kind: 'modelPreset'; id: string }
-    | { kind: 'pluginModel'; id: string }
-    | { kind: 'manualRequired'; reason: string; legacySource?: string }
-    | { kind: 'none' }
-
-export type ResolvedTask =
-    | 'model'
-    | 'submodel'
-    | 'memory'
-    | 'emotion'
-    | 'translate'
-    | 'otherAx'
-
-export type TaskModelBindings = Partial<Record<ResolvedTask, ModelBinding>>
-
-export interface ModelBindingFields {
-    modelBinding?: ModelBinding
-    subModelBinding?: ModelBinding
-    taskModelBindings?: TaskModelBindings
-}
-
 // Keep dangling preset IDs so re-importing presets can reconnect bindings.
 export interface ModelBindingSet {
     main?: string
@@ -352,15 +330,6 @@ export interface RegistryCache {
         profiles?: Record<string, ModelProfile>
         baseProviders?: Record<string, BaseProviderDefinition>
     }>
-}
-
-// Retained for compatibility with imported databases.
-export interface ModelPresetMigrationSummary {
-    version: number
-    appliedAt: number
-    createdModelPresetCount: number
-    manualRequiredCount: number
-    warnings: string[]
 }
 
 export type SnapshotChangeKind = 'added' | 'removed' | 'modified'

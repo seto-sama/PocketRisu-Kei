@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow step executions', () => {
     it('groups multiple provider jobs under one attempt and preserves later attempts', () => {
@@ -43,7 +44,7 @@ describe('generation workflow step executions', () => {
             process.stdout.write(JSON.stringify({ workflow, jobs }));
         `
         try {
-            const output = execFileSync(process.execPath, ['-e', script, databaseModule], {
+            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
                 cwd: workingDirectory,
                 encoding: 'utf8',
             })
@@ -184,7 +185,7 @@ describe('generation workflow step executions', () => {
             }));
         `
         try {
-            const output = execFileSync(process.execPath, ['-e', script, databaseModule, providerBackend], {
+            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule, providerBackend], {
                 cwd: workingDirectory,
                 encoding: 'utf8',
             })

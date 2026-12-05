@@ -1,18 +1,12 @@
 import { importPromptPresetSelection } from '../../../shared/promptPresetSelection.mjs'
-import { Packr, Unpackr } from "msgpackr/index-no-eval";
+import { Unpackr } from "msgpackr/index-no-eval";
 import type { Database } from "./database.svelte";
 import { chatToStub } from '../../../shared/chatShape.mjs'
 import {
-    characterToClientWriteShape,
     characterToPersistentShape,
     characterWithServerBaseline,
-    rootValueToClientWriteShape,
     rootValueWithServerBaseline,
 } from './persistenceShape';
-
-const packr = new Packr({
-    useRecords:false
-});
 
 const unpackr = new Unpackr({
     int64AsType: 'number',
@@ -24,15 +18,6 @@ const magicCompressedHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69,
 const magicStreamCompressedHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9]);
 const magicRisuSaveHeader = new TextEncoder().encode("RISUSAVE\0");
 
-
-export function encodeRisuSaveLegacy(data:any){
-    const encoded:Uint8Array = packr.encode(data)
-    const result = new Uint8Array(encoded.length + magicHeader.length);
-    result.set(magicHeader, 0)
-    result.set(encoded, magicHeader.length)
-    return result
-}
-
 export type toSaveType = {
     character: string[];
     chat: [string, string][];
@@ -41,216 +26,6 @@ export type toSaveType = {
     modules: boolean;
     plugins: boolean;
     pluginCustomStorage: boolean;
-}
-
-const RisuSaveType = {
-    CONFIG: 0,
-    ROOT: 1,
-    CHARACTER_WITH_CHAT: 2,
-    CHAT: 3,
-    BOTPRESET: 4,
-    MODULES: 5,
-    UNSUPPORTED_REMOTE: 6,
-    CHARACTER_WITHOUT_CHAT: 7,
-    ROOT_COMPONENT: 8,
-    PLUGINS: 9,
-    LOADOUTS: 10,
-    PLUGIN_STORAGE: 11,
-    /** Reserved: upstream SaveKV namespace block, skipped by the server decoder */
-    UNSUPPORTED_KV: 12,
-} as const
-type RisuSaveType = typeof RisuSaveType[keyof typeof RisuSaveType]
-
-type EncodeBlockArg = {
-    data:string
-    type:RisuSaveType
-    name:string
-}
-
-function serializeRootValues(data: Database): Record<string, unknown> {
-    const root: Record<string, unknown> = {}
-    for (const key of Object.keys(data)) {
-        if (
-            key !== 'characters' && key !== 'botPresets' && key !== 'modules' &&
-            key !== 'plugins' && key !== 'pluginCustomStorage'
-        ) {
-            root[key] = rootValueToClientWriteShape(key, data[key])
-        }
-    }
-    return root
-}
-
-function serializeCharacterBlock(character: Database['characters'][number]): string {
-    const charForEncode = {
-        ...characterToClientWriteShape(character),
-        chats: character.chats.map(chat => chatToStub(chat)),
-    }
-    // Keep serialization strict so circular data fails the save.
-    return JSON.stringify(charForEncode)
-}
-
-export class RisuSaveEncoder {
-
-    private blocks: { [key: string]: Uint8Array } = {};
-    // Retain each character's JSON to avoid encoding unchanged blocks again.
-    private characterJsons: { [key: string]: string } = {};
-
-    async init(data:Database){
-        const obj = serializeRootValues(data)
-        this.blocks['root'] = this.encodeBlock({
-            data: JSON.stringify(obj),
-            type: RisuSaveType.ROOT,
-            name: 'root'
-        });
-        this.blocks['preset'] = this.encodeBlock({
-            data: JSON.stringify(data.botPresets),
-            type: RisuSaveType.BOTPRESET,
-            name: 'preset'
-        });
-        this.blocks['modules'] = this.encodeBlock({
-            data: JSON.stringify(data.modules),
-            type: RisuSaveType.MODULES,
-            name: 'modules'
-        });
-        this.blocks['plugins'] = this.encodeBlock({
-            data: JSON.stringify(data.plugins),
-            type: RisuSaveType.PLUGINS,
-            name: 'plugins'
-        });
-        this.blocks['pluginStorage'] = this.encodeBlock({
-            data: JSON.stringify(data.pluginCustomStorage),
-            type: RisuSaveType.PLUGIN_STORAGE,
-            name: 'pluginStorage'
-        });
-        this.characterJsons = {}
-        for( const character of data.characters) {
-            const charJson = serializeCharacterBlock(character)
-            this.blocks[character.chaId] = this.encodeBlock({
-                data: charJson,
-                type: RisuSaveType.CHARACTER_WITH_CHAT,
-                name: character.chaId
-            });
-            this.characterJsons[character.chaId] = charJson
-        }
-        this.blocks['config'] = this.encodeBlock({
-            data: JSON.stringify({
-                version: 1
-            }),
-            type: RisuSaveType.CONFIG,
-            name: "config"
-        })
-    }
-
-    async set(data:Database, toSave:toSaveType){
-        const obj = serializeRootValues(data)
-
-        for(const character of data.characters) {
-            if (!character?.chaId) {
-                continue
-            }
-            const chaId = character.chaId
-            const charJson = serializeCharacterBlock(character)
-            const hasChanged = this.characterJsons[chaId] !== charJson
-
-            if (hasChanged || !this.blocks[chaId]) {
-                this.blocks[chaId] = this.encodeBlock({
-                    data: charJson,
-                    type: RisuSaveType.CHARACTER_WITH_CHAT,
-                    name: character.chaId
-                });
-                this.characterJsons[chaId] = charJson
-            }
-        }
-
-        // Ensure stale character blocks are always removed even when deletion wasn't tracked in toSave.
-        // This prevents deleted characters from being resurrected after full-write fallback.
-        const currentCharacterIds = new Set<string>((data.characters ?? []).map((character) => character?.chaId).filter(Boolean));
-        for (const key of Object.keys(this.blocks)) {
-            if (key === 'root' || key === 'preset' || key === 'modules' || key === 'config'
-                || key === 'plugins' || key === 'pluginStorage') {
-                continue;
-            }
-            if (!currentCharacterIds.has(key)) {
-                delete this.blocks[key];
-                delete this.characterJsons[key];
-            }
-        }
-
-        if(toSave.botPreset){
-            this.blocks['preset'] = this.encodeBlock({
-                data: JSON.stringify(data.botPresets),
-                type: RisuSaveType.BOTPRESET,
-                name: 'preset'
-            });
-        }
-        if(toSave.modules){
-            this.blocks['modules'] = this.encodeBlock({
-                data: JSON.stringify(data.modules),
-                type: RisuSaveType.MODULES,
-                name: 'modules'
-            });
-        }
-
-        if(toSave.pluginCustomStorage){
-            this.blocks['pluginStorage'] = this.encodeBlock({
-                data: JSON.stringify(data.pluginCustomStorage),
-                type: RisuSaveType.PLUGIN_STORAGE,
-                name: 'pluginStorage'
-            });
-        }
-
-        if(toSave.plugins){
-            this.blocks['plugins'] = this.encodeBlock({
-                data: JSON.stringify(data.plugins),
-                type: RisuSaveType.PLUGINS,
-                name: 'plugins'
-            });
-        }
-
-        obj["__directory"] = Object.keys(this.blocks).filter(key => key !== 'root');
-        this.blocks['root'] = this.encodeBlock({
-            data: JSON.stringify(obj),
-            type: RisuSaveType.ROOT,
-            name: 'root'
-        });
-    }
-
-    encode(){
-        if(!this.blocks['config']){
-            return null
-        }
-        let totalLength = 0
-        for(const key in this.blocks){
-            totalLength += this.blocks[key].length;
-        }
-        totalLength += magicRisuSaveHeader.length;
-        const arrayBuf = new ArrayBuffer(totalLength);
-        const view = new Uint8Array(arrayBuf);
-        let offset = 0;
-        view.set(magicRisuSaveHeader, offset);
-        offset += magicRisuSaveHeader.length;
-        for(const key in this.blocks){
-            view.set(this.blocks[key], offset);
-            offset += this.blocks[key].length;
-        }
-        return arrayBuf;
-    }
-
-    encodeBlock(arg:EncodeBlockArg): Uint8Array {
-        const databuf = new TextEncoder().encode(arg.data);
-        const nameBuf = new TextEncoder().encode(arg.name);
-        const lengthBuf = new ArrayBuffer(4);
-        new Uint32Array(lengthBuf)[0] = databuf.length;
-        const arrayBuf = new ArrayBuffer(2 + 1 + nameBuf.length + 4 + databuf.length);
-        const buf = new Uint8Array(arrayBuf);
-        buf.set(new Uint8Array([arg.type, 0]), 0);
-        buf.set(new Uint8Array([nameBuf.length]), 2);
-        buf.set(nameBuf, 3);
-        buf.set(new Uint8Array(lengthBuf), 3 + nameBuf.length);
-        buf.set(databuf, 7 + nameBuf.length);
-        return buf;
-    }
-
 }
 
 export async function decodeRisuSave(data:Uint8Array){

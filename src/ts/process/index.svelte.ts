@@ -575,7 +575,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             type: 'postEverything'
         })
     }
-    if(currentChar.utilityBot && !DBState.db.promptSettings.utilOverride){
+    if(currentChar.utilityBot){
         promptTemplate = [
             {
               "type": "plain",
@@ -882,12 +882,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             }
             case 'lorebook':
                 return getLorebookPrompts(card.role)
-            case 'postEverything':{
-                const postEndInnerFormat = DBState.db.promptSettings.postEndInnerFormat
-                return postEndInnerFormat
-                    ? [...unformated.postEverything, { role: 'system', content: postEndInnerFormat }]
-                    : unformated.postEverything
-            }
+            case 'postEverything':
+                return unformated.postEverything
             case 'plain':
             case 'jailbreak':{
                 if(!DBState.db.jailbreakToggle && card.type === 'jailbreak') return null
@@ -954,10 +950,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             'editprocess'))
         }
 
-        if(DBState.db.promptSettings.sendName){
-            chat.content = `${currentChar.name}: ${chat.content}`
-            chat.attr = ['nameAdded']
-        }
         chats.push(chat)
         currentTokens += await tokenizer.tokenizeChat(chat)
     }
@@ -1054,16 +1046,9 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         let attr:string[] = []
         let role:'user'|'assistant'|'system' = msg.role === 'user' ? 'user' : 'assistant'
 
-        if(DBState.db.promptSettings.sendName){
-            const form = DBState.db.groupTemplate || `<{{char}}\'s Message>\n{{slot}}\n</{{char}}\'s Message>`
-            formatedChat = risuChatParser(form, {chara: currentChar.name}).replace('{{slot}}', formatedChat)
-        }
         let thoughts:string[] = []
-        const maxThoughtDepth = DBState.db.promptSettings?.maxThoughtTagDepth ?? -1
         formatedChat = formatedChat.replace(/<Thoughts>(.+)<\/Thoughts>/gms, (match, p1) => {
-            if(maxThoughtDepth === -1 || (maxThoughtDepth - ms.length) <= index){
-                thoughts.push(p1)
-            }
+            thoughts.push(p1)
             return ''
         })
 
@@ -1555,10 +1540,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             biasString: biases,
             currentChar: currentChar,
             useStreaming: true,
-            isGroupChat: false,
             bias: {},
             chatId: messageChatId,
-            imageResponse: DBState.db.outputImageModal,
             previewBody: arg.previewPrompt,
             escape: nowChatroom.type === 'character' && nowChatroom.escapeOutput,
             rememberToolUsage: DBState.db.rememberToolUsage,
@@ -1798,11 +1781,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 function systemizeChat(chat:OpenAIChat[]){
     for(let i=0;i<chat.length;i++){
         if(chat[i].role === 'user' || chat[i].role === 'assistant'){
-            const attr = chat[i].attr ?? []
             if(chat[i].name?.startsWith('example_')){
                 chat[i].content = chat[i].name + ': ' + chat[i].content
             }
-            else if(!attr.includes('nameAdded')){
+            else{
                 chat[i].content = chat[i].role + ': ' + chat[i].content
             }
             chat[i].role = 'system'

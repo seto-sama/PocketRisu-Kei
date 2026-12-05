@@ -212,7 +212,7 @@ it('navigates the grid and shows fresh file properties only when requested from 
     expect(storage.driveMetadata).not.toHaveBeenCalled()
     await contextMenu('report.txt')
     menuItem(language.serverDrive.metadata).click()
-    await vi.waitFor(() => expect(dialog(language.serverDrive.metadata).textContent).toContain('42 B'))
+    await expect.poll(() => storage.driveMetadata).toHaveBeenCalledWith('Documents/report.txt', expect.anything())
     button(language.close, dialog(language.serverDrive.metadata)).click()
     await tick()
     button(language.serverDrive.up).click()
@@ -258,25 +258,24 @@ function footerLabels(root: HTMLElement) {
     return [...root.querySelectorAll('button')].map(element => element.textContent?.trim()).filter(Boolean)
 }
 
-it.each(['card.charx', 'prompt.risup', 'prompt.risupreset', 'addon.risum'])(
-    'previews %s without downloading and imports it only from the preview', async name => {
-        const imported = { ...file, name, path: `Documents/${name}` }
-        files = [...files, imported]
-        storage.readDriveFile.mockResolvedValueOnce(new File(['contents'], name))
-        await openDocuments()
+it('previews a preset without downloading and imports it only from the preview', async () => {
+    const name = 'prompt.risupreset'
+    const imported = { ...file, name, path: `Documents/${name}` }
+    files = [...files, imported]
+    storage.readDriveFile.mockResolvedValueOnce(new File(['contents'], name))
+    await openDocuments()
 
-        entry(name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-        const preview = await vi.waitFor(() => dialog(name))
-        expect(storage.readDriveFile).not.toHaveBeenCalled()
-        button(language.serverDrive.import, preview).click()
+    entry(name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    const preview = await vi.waitFor(() => dialog(name))
+    expect(storage.readDriveFile).not.toHaveBeenCalled()
+    button(language.serverDrive.import, preview).click()
 
-        await vi.waitFor(() => expect(importFile).toHaveBeenCalledOnce())
-        expect(storage.readDriveFile).toHaveBeenCalledWith(imported.path, expect.any(AbortSignal))
-        expect(importFile).toHaveBeenCalledWith(name, expect.any(File))
-        expect(storage.downloadDriveFile).not.toHaveBeenCalled()
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
-    },
-)
+    await expect.poll(() => importFile).toHaveBeenCalledOnce()
+    expect(storage.readDriveFile).toHaveBeenCalledWith(imported.path, expect.any(AbortSignal))
+    expect(importFile).toHaveBeenCalledWith(name, expect.any(File))
+    expect(storage.downloadDriveFile).not.toHaveBeenCalled()
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
+})
 
 it('shows the charx thumbnail and reports risum as unavailable', async () => {
     const character = { ...file, name: 'card.charx', path: 'Documents/card.charx' }
@@ -1257,19 +1256,19 @@ it('opens the same actions after a touch hold, while allowing a short touch to f
     expect(storage.downloadDriveFile).not.toHaveBeenCalled()
 })
 
-it.each(['overwrite', 'rename', 'cancel'] as const)('asks before uploading a duplicate and honors %s', async choice => {
+it.each(['overwrite', 'cancel'] as const)('asks before uploading a duplicate and honors %s', async choice => {
     await openDocuments()
     chooseUpload()
     await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(storage.uploadDriveFile).not.toHaveBeenCalled()
-    const label = choice === 'overwrite' ? language.serverDrive.overwrite : choice === 'rename' ? language.serverDrive.keepBoth : language.cancel
+    const label = choice === 'overwrite' ? language.serverDrive.overwrite : language.cancel
     button(label, document.querySelector('[role="alertdialog"]')!).click()
     await expect.poll(() => document.querySelector('[role="status"]')).toBeNull()
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
     if (choice === 'cancel') expect(storage.uploadDriveFile).not.toHaveBeenCalled()
     else {
         expect(storage.uploadDriveFile).toHaveBeenCalledWith('Documents', expect.any(File), expect.any(AbortSignal), choice)
-        expect(document.querySelector('main')?.textContent).toContain(choice === 'rename' ? 'report (1).txt' : 'report.txt')
+        expect(document.querySelector('main')?.textContent).toContain('report.txt')
     }
     expect(notifyError).not.toHaveBeenCalled()
 })

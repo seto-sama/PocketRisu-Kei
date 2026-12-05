@@ -28,28 +28,4 @@ function getMimeFromExt(ext, buffer) {
     return ASSET_EXT_MIME[normalizeInlayExt(ext)] || detectMime(buffer);
 }
 
-function resolveAssetPayload(key, rawValue) {
-    if (key.startsWith('inlay/') || key.startsWith('inlay_thumb/')) {
-        try {
-            const json = JSON.parse(rawValue.toString('utf-8'))
-            const dataUri = json.data
-            if (typeof dataUri === 'string' && dataUri.startsWith('data:')) {
-                const commaIdx = dataUri.indexOf(',')
-                const meta = dataUri.substring(5, commaIdx)
-                const mime = meta.split(';')[0]
-                const binary = Buffer.from(dataUri.substring(commaIdx + 1), 'base64')
-                return { binary, contentType: mime || 'application/octet-stream' }
-            }
-            const ext = (json.ext || '').toLowerCase()
-            const mime = ASSET_EXT_MIME[ext] || 'application/octet-stream'
-            return { binary: rawValue, contentType: mime }
-        } catch {
-        }
-    }
-
-    const ext = key.split('.').pop()?.toLowerCase()
-    const contentType = ASSET_EXT_MIME[ext] || detectMime(rawValue)
-    return { binary: rawValue, contentType }
-}
-
-export { normalizeInlayExt, getMimeFromExt, resolveAssetPayload };
+export { normalizeInlayExt, getMimeFromExt };

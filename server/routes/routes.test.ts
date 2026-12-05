@@ -15,6 +15,7 @@ import { decodeBackup } from '../testSupport/compat/decode'
 import { openDatabase } from '../sqlite.js'
 import { createAppDataStore } from '../appDataStore.js'
 import { decodeRisuSave } from '../utils/risuSave.js'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('server route composition', () => {
     const characterId = 'route-character'
@@ -33,7 +34,7 @@ describe('server route composition', () => {
         writeFileSync(join(directory, 'package.json'), JSON.stringify({ version: pocketKeiVer }))
         writeFileSync(join(directory, 'dist', 'index.html'), '<html><head></head><body>route test</body></html>')
         const entry = resolve('server/server.js')
-        child = spawn(process.execPath, ['-e', `
+        child = spawn(process.execPath, [...workingSaveDirArgs, '-e', `
             const http = require('node:http');
             const nativeFetch = globalThis.fetch;
             globalThis.fetch = (input, init) => {
@@ -249,7 +250,7 @@ describe('server route composition', () => {
     })
 
     it('clears request payloads separately from metadata', async () => {
-        execFileSync(process.execPath, ['-e', `
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const logs = require(process.argv[1]);
             logs.addRequestLog({
                 id: 'scoped-clear', timestamp: 100, date: 'test',
@@ -505,9 +506,9 @@ describe('server route composition', () => {
     })
 
     it.each([
-        { name: 'JSON generation request', path: '/api/generation/jobs', type: 'application/json', body: JSON.stringify({ url: 'https://provider.test' }), status: 415 },
-        { name: 'truncated generation envelope', path: '/api/generation/jobs', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
-        { name: 'oversized generation data', path: '/api/generation/jobs', type: 'application/octet-stream', body: encodeBinaryMessage({}, new Uint8Array(MAX_GENERATION_BODY_BYTES + 1)), status: 413 },
+        { name: 'JSON generation request', path: '/api/generation/kometes', type: 'application/json', body: JSON.stringify({ url: 'https://provider.test' }), status: 415 },
+        { name: 'truncated generation envelope', path: '/api/generation/kometes', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
+        { name: 'oversized generation data', path: '/api/generation/kometes', type: 'application/octet-stream', body: encodeBinaryMessage({}, new Uint8Array(MAX_GENERATION_BODY_BYTES + 1)), status: 413 },
         { name: 'malformed inlay envelope', path: '/api/write', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
     ])('keeps route-specific parsing: $name', async ({ path, type, body, status }) => {
         const response = await fetch(base + path, {

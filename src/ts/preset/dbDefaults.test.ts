@@ -69,7 +69,7 @@ describe('applyModelPresetDefaults', () => {
         expect(db.modelProfileVisibleProviderIds).toEqual(['openai', 'anthropic'])
     })
 
-    test('preserves migration metadata and drops legacy official catalog data', () => {
+    test('drops legacy official catalog data', () => {
         const existingCache = { schemaVersion: 4, registries: {} as Record<string, unknown> }
         existingCache.registries.official = { fetchedAt: 123, indexVersion: 7 }
         const db: any = {
@@ -77,9 +77,6 @@ describe('applyModelPresetDefaults', () => {
             apiKeyPool: { keyA: { id: 'keyA' } },
             modelProfileRegistryCache: existingCache,
             modelProfileRegistryLastFetched: 456,
-            modelPresetMigrationVersion: 1,
-            modelPresetMigrationAppliedAt: 789,
-            modelPresetMigrationReport: { version: 1 },
         }
 
         applyModelPresetDefaults(db)
@@ -88,9 +85,6 @@ describe('applyModelPresetDefaults', () => {
         expect(db.apiKeyPool).toEqual({ keyA: { id: 'keyA' } })
         expect(db.modelProfileRegistryCache).toEqual({ schemaVersion: 4, registries: {} })
         expect(db.modelProfileRegistryLastFetched).toBe(456)
-        expect(db.modelPresetMigrationVersion).toBe(1)
-        expect(db.modelPresetMigrationAppliedAt).toBe(789)
-        expect(db.modelPresetMigrationReport).toEqual({ version: 1 })
     })
 
     test('removes retired profile revision counters from persisted data', () => {

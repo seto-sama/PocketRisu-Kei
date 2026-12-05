@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { reissueMessageIds } from './chatClone'
+import { reissueChatIds, reissueMessageIds } from './chatClone'
 import type { Chat } from './storage/database.svelte'
 
 function makeChat(): Chat {
     return {
+        id: 'source-room',
         name: 'source',
         note: '',
         localLore: [],
@@ -37,10 +38,12 @@ describe('reissueMessageIds', () => {
     it('gives a full copy independent ids and remaps message references', () => {
         const source = makeChat()
         const sourceIds = source.message.map(message => message.chatId)
-        const copy = reissueMessageIds(structuredClone(source), sourceIds)
+        const copy = reissueChatIds(structuredClone(source))
         const ids = copy.message.map(message => message.chatId)
 
         expect(ids.every(Boolean)).toBe(true)
+        expect(copy.id).toBeTruthy()
+        expect(copy.id).not.toBe(source.id)
         expect(new Set(ids).size).toBe(ids.length)
         expect(ids.some(id => sourceIds.includes(id))).toBe(false)
         expect(copy.hypaV3Data?.summaries.map(summary => summary.chatMemos)).toEqual([

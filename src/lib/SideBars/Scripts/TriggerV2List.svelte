@@ -323,15 +323,26 @@
     }
 
 
+    // Effect values come from imported cards and modules, and the summary is rendered as HTML.
+    const escapeDisplayValue = (value:unknown) => {
+        if(value === undefined || value === null || typeof value === 'number' || typeof value === 'boolean'){
+            return value
+        }
+        return escapeHtml(String(value))
+    }
+
+    const effectIndent = (effect:triggerEffect) => Number((effect as triggerEffectV2).indent) || 0
+
     const formatEffectDisplay = (effect:triggerEffect, triggerIndex = selectedIndex) => {
         const type = effect.type
+        const indent = effectIndent(effect)
 
         if(!checkSupported(type, triggerIndex)){
             return `<span class="text-danger">${language.triggerDesc.v2UnsupportedTriggerDesc}</span>`
         }
 
-        const txt = (language.triggerDesc[type + 'Desc'] as string || type).replace(/{{(.+?)}}/g, (match, p1) => {
-            const d = effect[p1]
+        const txt = (language.triggerDesc[type + 'Desc'] as string || escapeHtml(String(type))).replace(/{{(.+?)}}/g, (match, p1) => {
+            const d = escapeDisplayValue(effect[p1])
             
             if(type === 'v2Comment' && p1 === 'value') {
                 return `<span class="text-syntax-comment">${d || ''}</span>`
@@ -363,10 +374,10 @@
         })
 
         if(type === 'v2Comment') {
-            return `<div class="text-syntax-comment italic line-clamp-4" style="margin-left:${(effect as triggerEffectV2).indent}rem; word-break: break-all; overflow-wrap: break-word;">// ${txt}</div>`
+            return `<div class="text-syntax-comment italic line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">// ${txt}</div>`
         }
 
-        return `<div class="text-maintext line-clamp-4" style="margin-left:${(effect as triggerEffectV2).indent}rem; word-break: break-all; overflow-wrap: break-word;">${txt}</div>`
+        return `<div class="text-maintext line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">${txt}</div>`
     }
     
     $effect(() => {
@@ -530,7 +541,7 @@
                                     divider={topLevelDividerIndexes.has(effectIndex)}
                                     {triggerNames}
                                     titleHtml={effect.type === 'v2EndIndent'
-                                        ? `<span class="text-xs text-subtext" style="margin-left:${(effect as triggerEffectV2).indent}rem">${language.triggerInputLabels.blockEnd}</span>`
+                                        ? `<span class="text-xs text-subtext" style="margin-left:${effectIndent(effect)}rem">${language.triggerInputLabels.blockEnd}</span>`
                                         : formatEffectDisplay(effect, i)}
                                     onToggle={() => {
                                         if (effect.type !== 'v2EndIndent') toggleEffect(i, effect)

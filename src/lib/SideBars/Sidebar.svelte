@@ -84,7 +84,6 @@
       mergeVisibleSidebarMenuOrder,
       pluginSidebarMenuKey,
     } from "src/ts/sidebarMenuOrder";
-    import { serverDriveAvailable } from 'src/ts/serverDriveFilePicker.svelte';
 
   let sideBarMode = $state(0);
   let editMode = $state(false);
@@ -140,7 +139,7 @@
   ))
   let sidebarMenuPluginKeys = $derived([...sidebarMenuPluginsByKey.keys()])
   let visibleSidebarMenuOrder = $derived(
-    getVisibleSidebarMenuOrder(sidebarMenuOrder.filter(key => serverDriveAvailable || key !== SIDEBAR_MENU_DRIVE), sidebarMenuPluginKeys, editMode, sidebarMenuHidden)
+    getVisibleSidebarMenuOrder(sidebarMenuOrder, sidebarMenuPluginKeys, editMode, sidebarMenuHidden)
   )
   let displayedSidebarMenuOrder = $derived(
     getSidebarMenuDisplayOrder(visibleSidebarMenuOrder, !!DBState.db.hamburgerButtonBottom)

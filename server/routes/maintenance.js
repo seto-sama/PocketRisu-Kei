@@ -1,11 +1,14 @@
-import { withTransaction } from '../sqlite.js';
-import { kvList, db as sqliteDb, kvSize, chunkStorageStats, reclaimableChunkBytes, isDbBlobChunked, kvListWithSizes, kvDel, checkpointWal, estimateVacuumRequiredBytes, gcChunks, vacuumDatabase } from '../db.js';
+import { checkpointDatabases, vacuumDatabase, withTransaction } from '../sqlite.js';
+import { db as sqliteDb, kvBytes, kvCount, reclaimableChunkBytes, kvListWithSizes, kvDel, checkpointWal, estimateVacuumRequiredBytes, gcChunks } from '../db.js';
+import { categorizeSaveTree, measureDatabasePages, measureSaveTree } from '../storageUsage.js';
 import { STORED_ASSET_PREFIX, findOrphanAssets, collectProtectedAssetBasenames, assetBasename as statsBasename, collectDatabaseAssetBasenames, collectPersistentPluginAssetBasenames } from '../assetReferences.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '../logs/logs.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
+import { getSaveDir } from '../saveDir.js';
 import { statSync } from 'node:fs';
+import { createProgressiveJson } from '../utils/progressiveJson.js';
 
 function installMaintenanceRoutes(app, {
     checkAuth,
@@ -13,36 +16,52 @@ function installMaintenanceRoutes(app, {
     backupState,
     DEFAULT_BACKUPS_DIR,
     sumInlayFsBytes,
-    listColdStorageBackupEntries,
     appDataStore,
-    DB_BACKUP_PREFIX,
     BACKUP_FILENAME_REGEX,
     requireSyncClientId,
     queueStorageOperation,
+    databaseFiles = [{ db: sqliteDb, schema: 'main' }],
 }) {
-    // Mirrors the enumeration in /api/backup/server/save without writing anything.
-    function estimateServerBackupSize(inlayFsBytes) {
-        let total = appDataStore.getState().initialized
-            ? appDataStore.estimateProjectionBytes()
-            : 0;
-        for (const it of kvListWithSizes('assets/')) total += it.size;
-        for (const it of kvListWithSizes('inlay_meta/')) total += it.size;
-        for (const e of listColdStorageBackupEntries()) total += e.size;
-        return total + inlayFsBytes;
+    const HYPA_VECTOR_PREFIX = 'cache/hypa-vector/';
+    // risuai.db is measured per table by measureDatabasePages instead.
+    const sideDatabases = databaseFiles.filter(({ db }) => db !== sqliteDb);
+
+    // Freelist pages stay in the file until VACUUM.
+    function sideDatabaseUsage() {
+        let bytes = 0, live = 0, reclaimable = 0;
+        for (const { db, schema } of sideDatabases) {
+            const pageSize = db.prepare(`PRAGMA ${schema}.page_size`).get().page_size;
+            const pages = db.prepare(`PRAGMA ${schema}.page_count`).get().page_count;
+            const free = db.prepare(`PRAGMA ${schema}.freelist_count`).get().freelist_count;
+            bytes += pages * pageSize;
+            reclaimable += free * pageSize;
+            live = Math.max(live, (pages - free) * pageSize);
+        }
+        return { bytes, reclaimable, largestLive: live };
     }
 
-    const DB_BLOB_KEY = 'database/database.bin';
+    function logCheckpointFailures(label, failures) {
+        for (const { location, error } of failures) {
+            logger.warn(`[${label}] checkpoint failed for ${location}:`, error?.message || error);
+        }
+        return failures;
+    }
 
-    const ASSET_PREFIXES = [
-        STORED_ASSET_PREFIX,
-        'inlay/',
-        'inlay_thumb/',
-        'inlay_meta/',
-        'inlay_info/',
-        'coldstorage/',
-        'cache/hypa-vector/',
-        'cache/llm-translate/',
-    ];
+    const databaseFilesSize = () => databaseFiles
+        .reduce((sum, { db, schema }) => sum + (statSafe(db.location(schema))?.size ?? 0), 0);
+    const walFilesSize = () => databaseFiles
+        .reduce((sum, { db, schema }) => sum + (statSafe(`${db.location(schema)}-wal`)?.size ?? 0), 0);
+    // revenant.db sits in a folder, so match by top-level save/ entry.
+    const saveEntries = (saveDir, files) => [...new Set(files.map(({ db, schema }) =>
+        path.relative(saveDir, db.location(schema)).split(path.sep)[0]))];
+
+    // Mirrors the enumeration in /api/backup/server/save without writing anything.
+    function estimateServerBackupSize(inlayFsBytes) {
+        const projectionBytes = appDataStore.getState().initialized
+            ? appDataStore.estimateProjectionBytes()
+            : 0;
+        return projectionBytes + kvBytes(STORED_ASSET_PREFIX) + kvBytes('inlay_meta/') + inlayFsBytes;
+    }
 
     function statSafe(p) {
         try { return statSync(p); } catch { return null; }
@@ -55,164 +74,131 @@ function installMaintenanceRoutes(app, {
         } catch { return { free: null, total: null }; }
     }
 
+    // File backups are optional to the dashboard; an unreadable directory counts as empty.
+    async function scanFileBackups(backupsDir) {
+        const entries = await fs.readdir(backupsDir, { withFileTypes: true }).catch(() => []);
+        const stats = await Promise.all(entries
+            .filter(entry => entry.isFile() && BACKUP_FILENAME_REGEX.test(entry.name))
+            .map(entry => fs.stat(path.join(backupsDir, entry.name)).catch(() => null)));
+        const result = { count: 0, totalSize: 0, oldest: null, newest: null };
+        for (const st of stats) {
+            if (!st) continue;
+            result.count++;
+            result.totalSize += st.size;
+            if (!result.oldest || st.mtimeMs < result.oldest) result.oldest = st.mtimeMs;
+            if (!result.newest || st.mtimeMs > result.newest) result.newest = st.mtimeMs;
+        }
+        return result;
+    }
+
     app.get('/api/db/stats', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        await ensureCanonicalStorage();
-        const saveDir = path.join(process.cwd(), 'save');
-        const dbFilePath = path.join(saveDir, 'risuai.db');
-        const walPath = dbFilePath + '-wal';
-        const shmPath = dbFilePath + '-shm';
-
-        const files = {
-            db: statSafe(dbFilePath)?.size ?? 0,
-            wal: statSafe(walPath)?.size ?? 0,
-            shm: statSafe(shmPath)?.size ?? 0,
-        };
-
-        const disk = await diskFreeStat(saveDir);
-        // Backup destination disk — same as save/ in the default config but
-        // can diverge when the user points backupsDir at a different mount.
-        // Surfaced separately so backup-side warnings target the right disk.
-        // `sameAsSaveDir` is true when both paths land on the same filesystem
-        // (compared by Stat.dev). Dashboard uses this to decide whether to
-        // count file backups against the save/ disk in the storage chart.
-        let backupDisk;
-        if (backupState.backupsDir === DEFAULT_BACKUPS_DIR) {
-            backupDisk = { ...disk, path: backupState.backupsDir, sameAsSaveDir: true };
-        } else {
-            const bDisk = await diskFreeStat(backupState.backupsDir);
-            let sameAsSaveDir = false;
-            try {
-                const saveStat = statSync(saveDir);
-                const bStat = statSync(backupState.backupsDir);
-                sameAsSaveDir = saveStat.dev === bStat.dev;
-            } catch { /* non-fatal */ }
-            backupDisk = { ...bDisk, path: backupState.backupsDir, sameAsSaveDir };
-        }
-
-        // The backup page only needs capacity and a conservative next-backup
-        // estimate. Do not make that tab wait for chunk reachability, orphan
-        // asset discovery, or snapshot accounting used exclusively by the
-        // storage dashboard.
-        if (req.query?.scope === 'backup') {
-            const inlayFsBytes = await sumInlayFsBytes();
-            const estimatedBackupSize = estimateServerBackupSize(inlayFsBytes);
-            return res.json({
-                files,
-                disk,
-                backupDisk,
-                estimatedBackupSize,
-                inlayFsBytes,
-                etag: appDataStore.getState().projectionEtag,
-            });
-        }
-
-        const {
-            page_size: pageSize,
-            page_count: pageCount,
-            freelist_count: freelistCount,
-            journal_mode: journalMode,
-            auto_vacuum: autoVacuum,
-        } = sqliteDb.prepare(`
-            SELECT * FROM pragma_page_size, pragma_page_count, pragma_freelist_count,
-                pragma_journal_mode, pragma_auto_vacuum
-        `).get();
-        const reclaimable = freelistCount * pageSize;
-
-        const dbBlobSize = kvSize(DB_BLOB_KEY) || 0;
-
-        // Physical storage of the chunked DB blob (and all snapshots, which share
-        // chunks). This is where the blob bytes actually live post-chunking — kv
-        // holds only a tiny marker, so the chart must count this table separately.
-        const chunkStat = chunkStorageStats();
-        // Bytes the next gc() would reclaim (true orphans + chunks pinned only by
-        // stale/raw-overwritten manifests) — drives the Optimize button.
-        const orphanChunkBytes = reclaimableChunkBytes();
-        const liveChunked = isDbBlobChunked();
-
-        // Prefix breakdown — split database/ into the live blob vs rotated backups.
-        const prefixes = {};
-        prefixes[DB_BLOB_KEY] = { totalSize: dbBlobSize, count: dbBlobSize > 0 ? 1 : 0 };
-        const backupKeys = kvList(DB_BACKUP_PREFIX);
-        let backupTotal = 0;
-        let backupOldest = null, backupNewest = null;
-        for (const k of backupKeys) {
-            const sz = kvSize(k) || 0;
-            backupTotal += sz;
-            const tsRaw = parseInt(k.slice(DB_BACKUP_PREFIX.length, -4), 10);
-            if (Number.isFinite(tsRaw)) {
-                const ts = tsRaw * 100;
-                if (!backupOldest || ts < backupOldest) backupOldest = ts;
-                if (!backupNewest || ts > backupNewest) backupNewest = ts;
-            }
-        }
-        prefixes[DB_BACKUP_PREFIX] = { totalSize: backupTotal, count: backupKeys.length };
-        let storedAssets = [];
-        for (const p of ASSET_PREFIXES) {
-            const items = kvListWithSizes(p);
-            if (p === STORED_ASSET_PREFIX) storedAssets = items;
-            let total = 0;
-            for (const it of items) total += it.size;
-            prefixes[p] = { totalSize: total, count: items.length };
-        }
-
-        const { kvRows, kvTotalBytes } = sqliteDb.prepare(
-            'SELECT COUNT(*) AS kvRows, COALESCE(SUM(LENGTH(value)), 0) AS kvTotalBytes FROM kv',
-        ).get();
-
-        let fileBackups = { count: 0, totalSize: 0, oldest: null, newest: null };
+        const output = createProgressiveJson(req, res);
         try {
-            const entries = await fs.readdir(backupState.backupsDir, { withFileTypes: true });
-            for (const e of entries) {
-                if (!e.isFile() || !BACKUP_FILENAME_REGEX.test(e.name)) continue;
-                const st = await fs.stat(path.join(backupState.backupsDir, e.name));
-                fileBackups.count++;
-                fileBackups.totalSize += st.size;
-                const ts = st.mtimeMs;
-                if (!fileBackups.oldest || ts < fileBackups.oldest) fileBackups.oldest = ts;
-                if (!fileBackups.newest || ts > fileBackups.newest) fileBackups.newest = ts;
+            await ensureCanonicalStorage();
+            if (output.closed) return;
+            const backupsDir = backupState.backupsDir;
+            const saveDir = getSaveDir();
+            const dbFilePath = sqliteDb.location();
+            const files = {
+                db: statSafe(dbFilePath)?.size ?? 0,
+                // Manual WAL cleanup truncates every database file, so report their sum.
+                wal: walFilesSize(),
+                shm: statSafe(dbFilePath + '-shm')?.size ?? 0,
+            };
+
+            const disk = await diskFreeStat(saveDir);
+            // Backups on another filesystem don't count toward save/'s disk usage.
+            let backupDisk;
+            if (backupsDir === DEFAULT_BACKUPS_DIR) {
+                backupDisk = { ...disk, path: backupsDir, sameAsSaveDir: true };
+            } else {
+                const bDisk = await diskFreeStat(backupsDir);
+                const backupStat = statSafe(backupsDir);
+                const sameAsSaveDir = !!backupStat && statSafe(saveDir)?.dev === backupStat.dev;
+                backupDisk = { ...bDisk, path: backupsDir, sameAsSaveDir };
             }
-        } catch { /* backups dir may not exist */ }
+            const stats = { files, disk, backupDisk, etag: appDataStore.getState().projectionEtag };
 
-        // Scan the startup projection, then plugin values, for asset references.
-        let orphan = { count: 0, totalSize: 0, available: false };
-        const stripped = appDataStore.getState().initialized
-            ? appDataStore.exportProjection({ includeMessages: false })
-            : null;
-        if (stripped && Array.isArray(stripped.characters)) {
-            const victims = findOrphanAssets(
-                storedAssets,
-                collectProtectedAssetBasenames(stripped, appDataStore.exportPluginStorage()),
-            );
-            orphan.count = victims.length;
-            orphan.totalSize = victims.reduce((sum, asset) => sum + asset.size, 0);
-            orphan.available = true;
-        }
+            // The backup tab needs capacity first, then only the size estimate.
+            if (req.query?.scope === 'backup') {
+                if (!await output.update(stats)) return;
+                const inlayFsBytes = await sumInlayFsBytes();
+                Object.assign(stats, { estimatedBackupSize: estimateServerBackupSize(inlayFsBytes), inlayFsBytes });
+                await output.update(stats);
+                return output.finish(stats);
+            }
 
-        // Inlay payload now lives on the filesystem (post-migration) rather
-        // than in kv `inlay/*` prefixes. Surface explicitly so the dashboard
-        // chart can include it in the inlay slice instead of underreporting.
-        const inlayFsBytes = await sumInlayFsBytes();
-        const estimatedBackupSize = estimateServerBackupSize(inlayFsBytes);
+            const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX);
+            const { kvRows, kvTotalBytes } = sqliteDb.prepare(
+                'SELECT COUNT(*) AS kvRows, COALESCE(SUM(LENGTH(value)), 0) AS kvTotalBytes FROM kv',
+            ).get();
 
-        res.json({
-            files,
-            disk,
-            backupDisk,
-            sqlite: { pageSize, pageCount, freelistCount, reclaimable, journalMode, autoVacuum },
-            chunks: { count: chunkStat.count, bytes: chunkStat.bytes, orphanBytes: orphanChunkBytes, liveChunked },
-            prefixes,
-            kvRows,
-            kvTotalBytes,
-            estimatedBackupSize,
-            inlayFsBytes,
-            backups: {
-                kv: { count: backupKeys.length, totalSize: backupTotal, oldest: backupOldest, newest: backupNewest },
-                file: fileBackups,
-            },
-            orphan,
-            etag: appDataStore.getState().projectionEtag,
-        });
+            const orphan = { count: 0, totalSize: 0, available: false };
+            const stripped = appDataStore.getState().initialized
+                ? appDataStore.exportProjection({ includeMessages: false })
+                : null;
+            if (stripped && Array.isArray(stripped.characters)) {
+                const victims = findOrphanAssets(
+                    storedAssets,
+                    collectProtectedAssetBasenames(stripped, appDataStore.exportPluginStorage()),
+                );
+                orphan.count = victims.length;
+                orphan.totalSize = victims.reduce((sum, asset) => sum + asset.size, 0);
+                orphan.available = true;
+            }
+
+            // Backups inside save/ are excluded here and counted once as their own row.
+            const saveTree = categorizeSaveTree(await measureSaveTree(saveDir, { exclude: backupsDir }), {
+                database: saveEntries(saveDir, [{ db: sqliteDb, schema: 'main' }]),
+                logs: saveEntries(saveDir, sideDatabases),
+            });
+            const fileBackups = await scanFileBackups(backupsDir);
+            if (output.closed) return;
+
+            // Read SQLite page metrics without yielding; filesystem sizes were sampled above.
+            const {
+                page_size: pageSize,
+                page_count: pageCount,
+                freelist_count: freelistCount,
+                journal_mode: journalMode,
+                auto_vacuum: autoVacuum,
+            } = sqliteDb.prepare(`
+                SELECT * FROM pragma_page_size, pragma_page_count, pragma_freelist_count,
+                    pragma_journal_mode, pragma_auto_vacuum
+            `).get();
+            const reclaimable = freelistCount * pageSize;
+            const orphanChunkBytes = reclaimableChunkBytes();
+            const storage = measureDatabasePages(sqliteDb);
+            // Attribute unreferenced chunks to reclaimable space until gc removes them.
+            const orphanShare = Math.min(orphanChunkBytes, storage.snapshots ?? 0);
+            storage.snapshots = (storage.snapshots ?? 0) - orphanShare;
+            storage.reclaimable = (storage.reclaimable ?? 0) + orphanShare;
+            // Pages still in the WAL are already counted above, so only the excess is journal.
+            storage.journal = Math.max(0, saveTree.database - pageCount * pageSize);
+            storage.inlays = (storage.inlays ?? 0) + saveTree.inlays;
+            const side = sideDatabaseUsage();
+            // Free pages inside the log and Revenant files are reclaimable, not log data.
+            storage.logs = Math.max(0, saveTree.logs - side.reclaimable);
+            storage.reclaimable = (storage.reclaimable ?? 0) + side.reclaimable;
+            storage.drive = saveTree.drive;
+            storage.other = (storage.other ?? 0) + saveTree.other;
+            if (backupDisk.sameAsSaveDir !== false) storage.fileBackups = fileBackups.totalSize;
+            Object.assign(stats, {
+                sqlite: { pageSize, pageCount, freelistCount, reclaimable, journalMode, autoVacuum },
+                chunks: { orphanBytes: orphanChunkBytes },
+                sideDatabases: { bytes: side.bytes, reclaimable: side.reclaimable },
+                storage,
+                prefixes: {
+                    [HYPA_VECTOR_PREFIX]: { totalSize: kvBytes(HYPA_VECTOR_PREFIX), count: kvCount(HYPA_VECTOR_PREFIX) },
+                },
+                kvRows,
+                kvTotalBytes,
+                orphan,
+            });
+            await output.update(stats);
+            output.finish(stats);
+        } catch (error) { output.fail(error); }
     });
 
     app.get('/api/db/stats/characters', async (req, res) => {
@@ -333,8 +319,7 @@ function installMaintenanceRoutes(app, {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const result = await queueStorageOperation(async () => {
-            // Decide from persisted bytes after queued writes land; the
-            // dashboard's in-memory estimate is informational only.
+            // Decide from persisted bytes after queued writes land, not the dashboard estimate.
             if (!appDataStore.getState().initialized) {
                 return { error: 'No relational database' };
             }
@@ -376,10 +361,13 @@ function installMaintenanceRoutes(app, {
     app.post('/api/db/optimize', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const saveDir = path.join(process.cwd(), 'save');
-        const dbFilePath = path.join(saveDir, 'risuai.db');
-        const preDbSize = statSafe(dbFilePath)?.size ?? 0;
-        const requiredFreeBytes = estimateVacuumRequiredBytes(preDbSize);
+        const saveDir = getSaveDir();
+        const preDbSize = databaseFilesSize();
+        // VACUUMs run one at a time, so the largest file sets the free-space need.
+        const requiredFreeBytes = estimateVacuumRequiredBytes(Math.max(
+            statSafe(sqliteDb.location())?.size ?? 0,
+            sideDatabaseUsage().largestLive,
+        ));
 
         const { free } = await diskFreeStat(saveDir);
         if (requiredFreeBytes > 0 && free != null && free < requiredFreeBytes) {
@@ -391,18 +379,15 @@ function installMaintenanceRoutes(app, {
 
         const result = await queueStorageOperation(async () => {
             const t0 = Date.now();
-            // Reclaim chunks orphaned by edits/snapshot rotation before VACUUM, so
-            // their pages get compacted in the same pass. Serialized with saves by
-            // the surrounding queueStorageOperation.
+            // Drop orphaned chunks first so VACUUM compacts their pages in the same pass.
             let gcDeleted = 0;
             try { gcDeleted = gcChunks(); } catch (e) { logger.warn('[Optimize] chunk gc failed:', e?.message || e); }
-            try { checkpointWal('TRUNCATE'); } catch (e) { logger.warn('[Optimize] checkpoint failed:', e?.message || e); }
-            vacuumDatabase();
-            // VACUUM streams the whole DB through the WAL; without this checkpoint the
-            // -wal file stays inflated until the next 5-min background TRUNCATE.
-            try { checkpointWal('TRUNCATE'); } catch (e) { logger.warn('[Optimize] post-VACUUM checkpoint failed:', e?.message || e); }
+            logCheckpointFailures('Optimize', checkpointDatabases(databaseFiles, 'TRUNCATE'));
+            for (const { db, schema } of databaseFiles) vacuumDatabase(db, schema);
+            // VACUUM streams the whole DB through the WAL, which stays inflated until truncated.
+            logCheckpointFailures('Optimize', checkpointDatabases(databaseFiles, 'TRUNCATE'));
             const elapsed = Date.now() - t0;
-            const postDbSize = statSafe(dbFilePath)?.size ?? 0;
+            const postDbSize = databaseFilesSize();
             return {
                 ok: true,
                 elapsedMs: elapsed,
@@ -418,23 +403,22 @@ function installMaintenanceRoutes(app, {
     app.post('/api/db/wal-checkpoint', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const saveDir = path.join(process.cwd(), 'save');
-        const walFilePath = path.join(saveDir, 'risuai.db-wal');
-        const preWalSize = statSafe(walFilePath)?.size ?? 0;
+        const preWalSize = walFilesSize();
 
         const result = await queueStorageOperation(async () => {
             const t0 = Date.now();
-            checkpointWal('TRUNCATE');
+            const failures = logCheckpointFailures('WalCleanup', checkpointDatabases(databaseFiles, 'TRUNCATE'));
             const elapsed = Date.now() - t0;
-            const postWalSize = statSafe(walFilePath)?.size ?? 0;
+            const postWalSize = walFilesSize();
             return {
-                ok: true,
+                ok: failures.length === 0,
                 elapsedMs: elapsed,
                 preWalSize,
                 postWalSize,
                 reclaimed: Math.max(0, preWalSize - postWalSize),
             };
         });
+        if (!result.ok) return sendApiError(res, 503, codes.DATABASE_LOCKED);
         res.json(result);
     });
 }

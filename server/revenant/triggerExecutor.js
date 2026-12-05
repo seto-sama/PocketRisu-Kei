@@ -256,9 +256,6 @@ async function executeRevenantOutputTriggers(options) {
             executeUnhandled: async (effect, context) => {
                 const prefix = effectActionPrefix(context);
                 switch (effect.type) {
-                    case 'triggercode':
-                        // JavaScript triggercode is intentionally not executed on the server.
-                        break;
                     case 'triggerlua': {
                         const result = await executeRevenantLua({
                             code: effect.code,

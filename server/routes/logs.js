@@ -60,13 +60,13 @@ function installLogsRoutes(app, {
             excludeLevels: parseCsv(req.query.exclude_levels),
             excludeOrigins: parseCsv(req.query.exclude_origins),
             excludeBackground: req.query.exclude_background === '1',
+            search: req.query.q,
         };
         const rows = queryLogs({
             ...filterArgs,
             beforeId: req.query.before_id ? Number(req.query.before_id) : undefined,
             limit: req.query.limit ? Number(req.query.limit) : undefined,
         });
-        // total reflects rows matching the same filter — pagination math depends on it.
         res.send({ success: true, content: rows, total: countLogs(filterArgs) });
     });
 
@@ -93,8 +93,9 @@ function installLogsRoutes(app, {
             content: enrichRequestLogs(queryRequestLogs({
                 limit: req.query.limit,
                 beforeId: req.query.before_id,
+                search: req.query.q,
             }), getUsageByJobIds),
-            total: countRequestLogs(),
+            total: countRequestLogs(req.query.q),
             storage: getRequestLogStorage(),
         });
     });
@@ -143,7 +144,7 @@ function installLogsRoutes(app, {
     });
     app.get('/api/usage', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        const range = { start: req.query.start, end: req.query.end };
+        const range = { start: req.query.start, end: req.query.end, search: req.query.q };
         res.send({
             success: true,
             content: listUsage({

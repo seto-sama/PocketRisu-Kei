@@ -1,4 +1,5 @@
-import { columnNames, toBuffer, withTransaction } from './sqlite.js';
+import { toBuffer, withTransaction } from './sqlite.js';
+import { PLUGIN_STORAGE_TABLE_SQL } from './mainDatabaseSchema.js';
 import crypto from 'node:crypto';
 import { createContentReferenceCollector, validateReferenceCandidates, matchContentReferences } from '../shared/contentReferences.mjs';
 import { Packr, Unpackr } from 'msgpackr';
@@ -10,33 +11,20 @@ import {
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
 import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
-import { ensureDatabasePresetIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
+import { assertDatabaseIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
 import {
     classifiedPluginOwner,
     installedV3Plugins,
 } from './pluginStorageProjection.js';
 
-const APP_DATA_SCHEMA_VERSION = 2;
 const STATE_ROW_ID = 1;
-const PLUGIN_STORAGE_TABLE_SQL = `
-  CREATE TABLE IF NOT EXISTS app_plugin_storage (
-    namespace TEXT NOT NULL CHECK (namespace IN ('includedInSave', 'localStorage', 'localForage')),
-    storage_key TEXT NOT NULL,
-    payload BLOB NOT NULL,
-    revision INTEGER NOT NULL,
-    owner TEXT,
-    PRIMARY KEY (namespace, storage_key)
-  )
-`;
 
 const packr = new Packr({ useRecords: false });
 const unpackr = new Unpackr({ int64AsType: 'number', useRecords: false });
 
-// Large, independently edited root collections have their own physical rows.
-// Everything else remains a key-addressable root setting. Keeping the mapping
-// here makes the compatibility projection lossless without teaching callers
-// about the SQL layout.
+// Large, independently edited collections get their own rows; the rest stay root settings.
 const PRESET_FIELDS = new Map([
     ['botPresets', 'bot'],
     ['themePresets', 'theme'],
@@ -86,14 +74,15 @@ function withoutKeys(value, keys) {
     return result;
 }
 
-function normalizedProjection(value) {
+function normalizedProjection(value, onTriggerCodeRemoved, checkIds = assertDatabaseIds) {
     const normalized = normalizeJSON(value ?? {});
     if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
         throw new TypeError('Database projection must be an object');
     }
-    if (!Array.isArray(normalized.characters)) normalized.characters = [];
-    ensureDatabasePresetIds(normalized);
+    normalized.characters ??= [];
+    checkIds(normalized);
     normalizePromptPresetSelection(normalized);
+    for (const removed of removeDatabaseTriggerCode(normalized)) onTriggerCodeRemoved?.(removed);
     return normalized;
 }
 
@@ -110,31 +99,17 @@ function uniqueKey(candidate, position, used) {
     return key;
 }
 
-function persistentEntityId(candidate, used) {
-    if (typeof candidate === 'string' && candidate.length > 0 && !used.has(candidate)) {
-        used.add(candidate);
-        return candidate;
-    }
-    const generated = crypto.randomUUID();
-    used.add(generated);
-    return generated;
-}
-
 function collectionItemKey(item, position, used) {
     return uniqueKey(item?.id, position, used);
 }
 
-// List metadata is rebuilt from its fields alone. An incoming `_stub` marker
-// (older clients, backups) is never trusted, and a hydrated chat or runtime
-// placeholder can never replace the independently stored chat body.
+// Rebuild list metadata from fields; an incoming `_stub` marker is never trusted.
 function chatMetadata(chat, chatId) {
     return chatToStub({ ...withoutKeys(chat, ['_stub']), id: chatId });
 }
 
 function chatContent(chat) {
-    // Stub/list metadata has a separate authoritative row. Never duplicate it
-    // in the body payload: otherwise removing an optional stub key can expose
-    // the stale body copy again during hydration.
+    // Never copy stub metadata into the body, or a removed stub key reappears on hydration.
     return withoutKeys(chat, [
         ...chatMetadataFields, ...runtimeOnlyChatFields, 'message',
     ]);
@@ -148,35 +123,22 @@ function encodedEqual(left, right) {
     return encodeValue(left).equals(encodeValue(right));
 }
 
-function createAppDataStore(db) {
+function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     if (typeof db?.prepare !== 'function') {
         throw new TypeError('createAppDataStore requires a SQLite database');
     }
     const sql = db.createTagStore();
 
-    const pluginStorageColumns = columnNames(db, 'app_plugin_storage');
-    if (pluginStorageColumns.size && !pluginStorageColumns.has('namespace')) {
-        withTransaction(db, () => {
-            db.exec(`
-              ALTER TABLE app_plugin_storage RENAME TO app_plugin_storage_legacy;
-              ${PLUGIN_STORAGE_TABLE_SQL};
-              INSERT INTO app_plugin_storage (namespace, storage_key, payload, revision)
-                SELECT 'includedInSave', storage_key, payload, revision FROM app_plugin_storage_legacy;
-              DROP TABLE app_plugin_storage_legacy;
-            `);
-        });
-    }
     db.exec(`
-      CREATE TABLE IF NOT EXISTS app_data_state (
+      CREATE TABLE IF NOT EXISTS data_state (
         id             INTEGER PRIMARY KEY CHECK (id = 1),
-        schema_version INTEGER NOT NULL,
         revision       INTEGER NOT NULL DEFAULT 0,
         initialized    INTEGER NOT NULL DEFAULT 0,
         updated_at     INTEGER NOT NULL,
         metadata_revision INTEGER NOT NULL DEFAULT 0
       );
 
-      CREATE TABLE IF NOT EXISTS app_root_fields (
+      CREATE TABLE IF NOT EXISTS root_fields (
         field_key  TEXT PRIMARY KEY,
         position   INTEGER NOT NULL UNIQUE,
         field_kind TEXT NOT NULL,
@@ -185,7 +147,7 @@ function createAppDataStore(db) {
         revision   INTEGER NOT NULL
       );
 
-      CREATE TABLE IF NOT EXISTS app_presets (
+      CREATE TABLE IF NOT EXISTS presets (
         collection TEXT NOT NULL,
         item_key    TEXT NOT NULL,
         position    INTEGER NOT NULL,
@@ -195,14 +157,14 @@ function createAppDataStore(db) {
         UNIQUE (collection, position)
       );
 
-      CREATE TABLE IF NOT EXISTS app_modules (
+      CREATE TABLE IF NOT EXISTS modules (
         item_key  TEXT PRIMARY KEY,
         position  INTEGER NOT NULL UNIQUE,
         payload   BLOB NOT NULL,
         revision  INTEGER NOT NULL
       );
 
-      CREATE TABLE IF NOT EXISTS app_plugins (
+      CREATE TABLE IF NOT EXISTS plugins (
         collection TEXT NOT NULL,
         item_key    TEXT NOT NULL,
         position    INTEGER NOT NULL,
@@ -212,7 +174,7 @@ function createAppDataStore(db) {
         UNIQUE (collection, position)
       );
 
-      CREATE TABLE IF NOT EXISTS app_personas (
+      CREATE TABLE IF NOT EXISTS personas (
         item_key  TEXT PRIMARY KEY,
         position  INTEGER NOT NULL UNIQUE,
         payload   BLOB NOT NULL,
@@ -221,14 +183,14 @@ function createAppDataStore(db) {
 
       ${PLUGIN_STORAGE_TABLE_SQL};
 
-      CREATE TABLE IF NOT EXISTS app_characters (
+      CREATE TABLE IF NOT EXISTS characters (
         character_id TEXT PRIMARY KEY,
         position     INTEGER NOT NULL UNIQUE,
         payload      BLOB NOT NULL,
         revision     INTEGER NOT NULL
       );
 
-      CREATE TABLE IF NOT EXISTS app_chats (
+      CREATE TABLE IF NOT EXISTS chats (
         character_id   TEXT NOT NULL,
         chat_id        TEXT NOT NULL,
         position       INTEGER NOT NULL,
@@ -238,10 +200,10 @@ function createAppDataStore(db) {
         revision       INTEGER NOT NULL,
         PRIMARY KEY (character_id, chat_id),
         UNIQUE (character_id, position),
-        FOREIGN KEY (character_id) REFERENCES app_characters(character_id) ON DELETE CASCADE
+        FOREIGN KEY (character_id) REFERENCES characters(character_id) ON DELETE CASCADE
       );
 
-      CREATE TABLE IF NOT EXISTS app_messages (
+      CREATE TABLE IF NOT EXISTS messages (
         character_id TEXT NOT NULL,
         chat_id      TEXT NOT NULL,
         message_key  TEXT NOT NULL,
@@ -251,76 +213,54 @@ function createAppDataStore(db) {
         PRIMARY KEY (character_id, chat_id, message_key),
         UNIQUE (character_id, chat_id, position),
         FOREIGN KEY (character_id, chat_id)
-          REFERENCES app_chats(character_id, chat_id) ON DELETE CASCADE
+          REFERENCES chats(character_id, chat_id) ON DELETE CASCADE
       );
-
-      CREATE INDEX IF NOT EXISTS app_chats_character_order
-        ON app_chats(character_id, position);
-      CREATE INDEX IF NOT EXISTS app_messages_chat_order
-        ON app_messages(character_id, chat_id, position);
     `);
 
-    if (!columnNames(db, 'app_data_state').has('metadata_revision')) {
-        db.exec('ALTER TABLE app_data_state ADD COLUMN metadata_revision INTEGER NOT NULL DEFAULT 0');
-    }
-
     sql.run`
-      INSERT OR IGNORE INTO app_data_state (id, schema_version, revision, initialized, updated_at)
-      VALUES (${STATE_ROW_ID}, ${APP_DATA_SCHEMA_VERSION}, 0, 0, ${Date.now()})
+      INSERT OR IGNORE INTO data_state (id, revision, initialized, updated_at)
+      VALUES (${STATE_ROW_ID}, 0, 0, ${Date.now()})
     `;
 
     const readState = () => sql.get`
-      SELECT schema_version, revision, initialized, updated_at, metadata_revision
-      FROM app_data_state WHERE id = ${STATE_ROW_ID}
+      SELECT revision, initialized, updated_at, metadata_revision
+      FROM data_state WHERE id = ${STATE_ROW_ID}
     `;
-    // `revision` also advances on chat body commits. The startup projection
-    // ETag needs a counter that moves only when that projection does, so a
-    // body commit cannot fail an unrelated metadata patch.
+    // A separate counter so chat body commits cannot fail an unrelated metadata patch.
     const saveState = (revision, updatedAt, metadataChanged) => sql.run`
-      UPDATE app_data_state
+      UPDATE data_state
       SET revision = ${revision}, initialized = 1, updated_at = ${updatedAt},
           metadata_revision = metadata_revision + ${metadataChanged ? 1 : 0}
       WHERE id = ${STATE_ROW_ID}
     `;
 
-    const installedState = readState();
-    if (installedState.schema_version === 1) {
-        sql.run`UPDATE app_data_state SET schema_version = ${APP_DATA_SCHEMA_VERSION} WHERE id = ${STATE_ROW_ID}`;
-    } else if (installedState.schema_version !== APP_DATA_SCHEMA_VERSION) {
-        throw new Error(
-            `Unsupported app data schema ${installedState.schema_version}; `
-            + `expected ${APP_DATA_SCHEMA_VERSION}`,
-        );
-    }
-
     const insertRootField = (field, position, kind, collection, payload, revision) => sql.run`
-      INSERT INTO app_root_fields (field_key, position, field_kind, collection, payload, revision)
+      INSERT INTO root_fields (field_key, position, field_kind, collection, payload, revision)
       VALUES (${field}, ${position}, ${kind}, ${collection}, ${payload}, ${revision})
     `;
     const insertCharacter = (characterId, position, payload, revision) => sql.run`
-      INSERT INTO app_characters (character_id, position, payload, revision)
+      INSERT INTO characters (character_id, position, payload, revision)
       VALUES (${characterId}, ${position}, ${payload}, ${revision})
     `;
     const insertChat = (characterId, chatId, position, stub, content, etag, revision) => sql.run`
-      INSERT INTO app_chats
+      INSERT INTO chats
         (character_id, chat_id, position, stub_payload, content_payload, content_etag, revision)
       VALUES (${characterId}, ${chatId}, ${position}, ${stub}, ${content}, ${etag}, ${revision})
     `;
 
     const deleteAllProjectionRows = () => db.exec(`
-      DELETE FROM app_characters;
-      DELETE FROM app_root_fields;
-      DELETE FROM app_presets;
-      DELETE FROM app_modules;
-      DELETE FROM app_plugins;
-      DELETE FROM app_personas;
-      DELETE FROM app_plugin_storage WHERE namespace = 'includedInSave';
+      DELETE FROM characters;
+      DELETE FROM root_fields;
+      DELETE FROM presets;
+      DELETE FROM modules;
+      DELETE FROM plugins;
+      DELETE FROM personas;
+      DELETE FROM plugin_storage WHERE namespace = 'includedInSave';
     `);
 
     function getState() {
         const row = readState();
         return {
-            schemaVersion: row.schema_version,
             revision: row.revision,
             initialized: row.initialized === 1,
             updatedAt: row.updated_at,
@@ -347,25 +287,25 @@ function createAppDataStore(db) {
             switch (tableKind) {
                 case 'presets':
                     sql.run`
-                        INSERT INTO app_presets (collection, item_key, position, payload, revision)
+                        INSERT INTO presets (collection, item_key, position, payload, revision)
                         VALUES (${collection}, ${key}, ${position}, ${encodeValue(item)}, ${revision})
                     `;
                     break;
                 case 'modules':
                     sql.run`
-                        INSERT INTO app_modules (item_key, position, payload, revision)
+                        INSERT INTO modules (item_key, position, payload, revision)
                         VALUES (${key}, ${position}, ${encodeValue(item)}, ${revision})
                     `;
                     break;
                 case 'plugins':
                     sql.run`
-                        INSERT INTO app_plugins (collection, item_key, position, payload, revision)
+                        INSERT INTO plugins (collection, item_key, position, payload, revision)
                         VALUES (${collection}, ${key}, ${position}, ${encodeValue(item)}, ${revision})
                     `;
                     break;
                 case 'personas':
                     sql.run`
-                        INSERT INTO app_personas (item_key, position, payload, revision)
+                        INSERT INTO personas (item_key, position, payload, revision)
                         VALUES (${key}, ${position}, ${encodeValue(item)}, ${revision})
                     `;
                     break;
@@ -379,17 +319,16 @@ function createAppDataStore(db) {
         if (!value || typeof value !== 'object' || Array.isArray(value)) return;
         for (const key of Object.keys(value)) {
             sql.run`
-                INSERT INTO app_plugin_storage (namespace, storage_key, payload, revision)
+                INSERT INTO plugin_storage (namespace, storage_key, payload, revision)
                 VALUES ('includedInSave', ${key}, ${encodeValue(value[key])}, ${revision})
             `;
         }
     }
 
     function insertCharacterRows(characters, revision) {
-        const usedCharacters = new Set();
         for (let position = 0; position < characters.length; position++) {
-            const character = characters[position] ?? {};
-            const characterId = persistentEntityId(character.chaId, usedCharacters);
+            const character = characters[position];
+            const characterId = character.chaId;
             insertCharacter(
                 characterId,
                 position,
@@ -397,11 +336,10 @@ function createAppDataStore(db) {
                 revision,
             );
 
-            const usedChats = new Set();
             const chats = Array.isArray(character.chats) ? character.chats : [];
             for (let chatPosition = 0; chatPosition < chats.length; chatPosition++) {
-                const chat = chats[chatPosition] ?? {};
-                const chatId = persistentEntityId(chat.id, usedChats);
+                const chat = chats[chatPosition];
+                const chatId = chat.id;
                 const fullChat = {
                     ...chatContent(chat),
                     id: chatId,
@@ -423,7 +361,7 @@ function createAppDataStore(db) {
                 for (let messagePosition = 0; messagePosition < fullChat.message.length; messagePosition++) {
                     const message = fullChat.message[messagePosition];
                     sql.run`
-                        INSERT INTO app_messages
+                        INSERT INTO messages
                           (character_id, chat_id, message_key, position, payload, revision)
                         VALUES (${characterId}, ${chatId}, ${message.chatId}, ${messagePosition},
                             ${encodeValue(message)}, ${revision})
@@ -434,7 +372,7 @@ function createAppDataStore(db) {
     }
 
     const replaceFromProjection = (value, options = {}) => withTransaction(db, () => {
-        const projection = normalizedProjection(value);
+        const projection = normalizedProjection(value, onTriggerCodeRemoved, ensureDatabaseIds);
         const state = assertExpectedRevision(options.expectedRevision);
         const revision = state.revision + 1;
         deleteAllProjectionRows();
@@ -484,24 +422,24 @@ function createAppDataStore(db) {
     });
 
     const pluginRows = collection => sql.all`
-      SELECT payload FROM app_plugins WHERE collection = ${collection} ORDER BY position
+      SELECT payload FROM plugins WHERE collection = ${collection} ORDER BY position
     `;
-    const rootPayload = field => sql.get`SELECT payload FROM app_root_fields WHERE field_key = ${field}`?.payload;
-    const characterRows = () => sql.iterate`SELECT character_id, payload FROM app_characters ORDER BY position`;
+    const rootPayload = field => sql.get`SELECT payload FROM root_fields WHERE field_key = ${field}`?.payload;
+    const characterRows = () => sql.iterate`SELECT character_id, payload FROM characters ORDER BY position`;
     const chatRows = characterId => sql.iterate`
       SELECT chat_id, stub_payload, content_payload, content_etag
-      FROM app_chats WHERE character_id = ${characterId} ORDER BY position
+      FROM chats WHERE character_id = ${characterId} ORDER BY position
     `;
 
     function readCollection(kind, collection) {
         let rows;
         switch (kind) {
             case 'presets': rows = sql.all`
-                SELECT payload FROM app_presets WHERE collection = ${collection} ORDER BY position
+                SELECT payload FROM presets WHERE collection = ${collection} ORDER BY position
             `; break;
-            case 'modules': rows = sql.all`SELECT payload FROM app_modules ORDER BY position`; break;
+            case 'modules': rows = sql.all`SELECT payload FROM modules ORDER BY position`; break;
             case 'plugins': rows = pluginRows(collection); break;
-            case 'personas': rows = sql.all`SELECT payload FROM app_personas ORDER BY position`; break;
+            case 'personas': rows = sql.all`SELECT payload FROM personas ORDER BY position`; break;
             default: throw new Error(`Unknown collection kind: ${kind}`);
         }
         return rows.map(row => decodeValue(row.payload));
@@ -510,7 +448,7 @@ function createAppDataStore(db) {
     function readPluginStorage() {
         const result = {};
         for (const row of sql.all`
-            SELECT storage_key, payload FROM app_plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
+            SELECT storage_key, payload FROM plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
         `) {
             Object.defineProperty(result, row.storage_key, {
                 configurable: true,
@@ -522,11 +460,7 @@ function createAppDataStore(db) {
         return result;
     }
 
-    /**
-     * Lightweight startup guard data. Values are never decoded here: only the
-     * per-key SQLite payload lengths and the small ownership/plugin manifests
-     * are read, so the browser can decide before requesting the full DB.
-     */
+    // Reads payload lengths only, so the browser can decide before requesting the full DB.
     function pluginStorageFootprint() {
         const ownerPayload = rootPayload('pluginStorageMeta');
         const ownerMeta = decodeValue(ownerPayload) ?? {};
@@ -540,7 +474,7 @@ function createAppDataStore(db) {
         let unclassifiedBytes = 0;
         for (const row of sql.all`
             SELECT storage_key, LENGTH(payload) AS bytes
-            FROM app_plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
+            FROM plugin_storage WHERE namespace = 'includedInSave' ORDER BY rowid
         `) {
             const bytes = Number(row.bytes ?? 0);
             totalBytes += bytes;
@@ -564,14 +498,13 @@ function createAppDataStore(db) {
         };
     }
 
-    /** One plain root setting, read without assembling the projection. */
     function getRootValue(field) {
         return decodeValue(rootPayload(field));
     }
 
     function readMessages(characterId, chatId) {
         return sql.all`
-            SELECT payload FROM app_messages
+            SELECT payload FROM messages
             WHERE character_id = ${characterId} AND chat_id = ${chatId} ORDER BY position
         `
             .map(row => decodeValue(row.payload));
@@ -581,8 +514,7 @@ function createAppDataStore(db) {
         const stub = decodeValue(row.stub_payload);
         if (!includeMessages) return stub;
         const content = {
-            // Also sanitize rows created by pre-fix builds so stale duplicate
-            // metadata cannot reappear before that row is next rewritten.
+            // Older rows can still carry stub metadata in the body.
             ...chatContent(decodeValue(row.content_payload)),
             id: row.chat_id,
             message: readMessages(characterId, row.chat_id),
@@ -604,7 +536,7 @@ function createAppDataStore(db) {
         const result = {};
         for (const row of sql.all`
             SELECT field_key, field_kind, collection, payload
-            FROM app_root_fields ORDER BY position
+            FROM root_fields ORDER BY position
         `) {
             switch (row.field_kind) {
                 case 'value':
@@ -630,13 +562,11 @@ function createAppDataStore(db) {
         return result;
     }
 
-    // Only what folder visibility depends on, without plugin storage, presets or modules.
     function exportFolderProjection() {
         return { characterOrder: getRootValue('characterOrder') ?? [], characters: readCharacters(false) };
     }
 
-    // A consistent server snapshot, decoding one chat at a time. Only the
-    // caller-owned candidates receive usage flags; no text or ids leave the server.
+    // Only caller-owned candidates get usage flags; no text or ids leave the server.
     const scanContentReferences = (kind, candidates) => withTransaction(db, () => {
         validateReferenceCandidates(kind, candidates);
         const collector = createContentReferenceCollector(kind);
@@ -652,16 +582,16 @@ function createAppDataStore(db) {
     function estimateProjectionBytes() {
         return Number(sql.get`
             SELECT
-              (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_root_fields)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_presets)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_modules)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_plugins)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_personas)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_plugin_storage)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_characters)
+              (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM root_fields)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM presets)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM modules)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM plugins)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM personas)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM plugin_storage)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM characters)
               + (SELECT COALESCE(SUM(LENGTH(stub_payload) + LENGTH(content_payload)), 0)
-                   FROM app_chats)
-              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM app_messages)
+                   FROM chats)
+              + (SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM messages)
               AS payload_bytes
         `?.payload_bytes ?? 0);
     }
@@ -674,14 +604,14 @@ function createAppDataStore(db) {
               LENGTH(payload) AS card_bytes,
               COALESCE((
                 SELECT SUM(LENGTH(chat.stub_payload) + LENGTH(chat.content_payload))
-                FROM app_chats AS chat
+                FROM chats AS chat
                 WHERE chat.character_id = character.character_id
               ), 0) + COALESCE((
                 SELECT SUM(LENGTH(message.payload))
-                FROM app_messages AS message
+                FROM messages AS message
                 WHERE message.character_id = character.character_id
               ), 0) AS chat_bytes
-            FROM app_characters AS character
+            FROM characters AS character
             ORDER BY position
         `.map(row => ({
             character: { ...characterMetadata(decodeValue(row.payload)), chaId: row.character_id },
@@ -693,7 +623,7 @@ function createAppDataStore(db) {
     function listModuleStorage() {
         return sql.all`
             SELECT payload, LENGTH(payload) AS body_bytes
-            FROM app_modules ORDER BY position
+            FROM modules ORDER BY position
         `.map(row => ({
             module: decodeValue(row.payload),
             bodyBytes: Number(row.body_bytes ?? 0),
@@ -701,7 +631,7 @@ function createAppDataStore(db) {
     }
 
     function canonicalStartupProjection(value) {
-        const projection = normalizedProjection(value);
+        const projection = normalizedProjection(value, onTriggerCodeRemoved);
         const result = {};
         for (const field of Object.keys(projection)) {
             if (field !== 'characters') {
@@ -709,23 +639,11 @@ function createAppDataStore(db) {
                 continue;
             }
 
-            const usedCharacters = new Set();
-            result.characters = projection.characters.map(character => {
-                const characterId = persistentEntityId(
-                    character?.chaId,
-                    usedCharacters,
-                );
-                const usedChats = new Set();
-                const chats = Array.isArray(character?.chats) ? character.chats : [];
-                return {
-                    ...characterMetadata(character),
-                    chaId: characterId,
-                    chats: chats.map(chat => {
-                        const chatId = persistentEntityId(chat?.id, usedChats);
-                        return chatMetadata(chat, chatId);
-                    }),
-                };
-            });
+            result.characters = projection.characters.map(character => ({
+                ...characterMetadata(character),
+                chaId: character.chaId,
+                chats: (Array.isArray(character.chats) ? character.chats : []).map(chat => chatMetadata(chat, chat.id)),
+            }));
         }
         return result;
     }
@@ -733,35 +651,33 @@ function createAppDataStore(db) {
     function clearSpecialRows(special) {
         switch (special.kind) {
             case 'characters':
-                sql.run`DELETE FROM app_characters`;
+                sql.run`DELETE FROM characters`;
                 break;
             case 'presets':
                 sql.run`
-                    DELETE FROM app_presets WHERE collection = ${special.collection}
+                    DELETE FROM presets WHERE collection = ${special.collection}
                 `;
                 break;
             case 'modules':
-                sql.run`DELETE FROM app_modules`;
+                sql.run`DELETE FROM modules`;
                 break;
             case 'plugins':
                 sql.run`
-                    DELETE FROM app_plugins WHERE collection = ${special.collection}
+                    DELETE FROM plugins WHERE collection = ${special.collection}
                 `;
                 break;
             case 'personas':
-                sql.run`DELETE FROM app_personas`;
+                sql.run`DELETE FROM personas`;
                 break;
             case 'plugin-storage':
-                sql.run`DELETE FROM app_plugin_storage WHERE namespace = 'includedInSave'`;
+                sql.run`DELETE FROM plugin_storage WHERE namespace = 'includedInSave'`;
                 break;
             default:
                 throw new Error(`Unknown root field kind: ${special.kind}`);
         }
     }
 
-    // Shared reconciliation for payload-backed collections and chat messages.
-    // SQL identifiers come only from the fixed adapters below, never requests.
-    // Call inside the owning transaction so temporary positions cannot escape.
+    // SQL identifiers come only from the fixed adapters below. Call inside the owning transaction.
     function createPayloadRowSync(table, keyColumn, scopeColumns = [], ordered = true) {
         const scopeWhere = scopeColumns.map(column => `${column} = ?`).join(' AND ');
         const where = scopeWhere ? `${scopeWhere} AND ` : '';
@@ -785,9 +701,7 @@ function createAppDataStore(db) {
             for (const row of currentRows) {
                 if (!desiredIds.has(row.item_key)) remove.run(...scope, row.item_key);
             }
-            // Vacate only moved rows before assigning final positions. This
-            // handles swaps and insertions under UNIQUE(scope, position), while
-            // untouched rows receive no UPDATE at all.
+            // Vacate moved rows first so swaps never collide under UNIQUE(scope, position).
             if (ordered) {
                 for (let position = 0; position < items.length; position++) {
                     const row = currentById.get(items[position].key);
@@ -813,12 +727,12 @@ function createAppDataStore(db) {
     }
 
     const payloadRowSync = {
-        presets: createPayloadRowSync('app_presets', 'item_key', ['collection']),
-        modules: createPayloadRowSync('app_modules', 'item_key'),
-        plugins: createPayloadRowSync('app_plugins', 'item_key', ['collection']),
-        personas: createPayloadRowSync('app_personas', 'item_key'),
-        'plugin-storage': createPayloadRowSync('app_plugin_storage', 'storage_key', ['namespace'], false),
-        messages: createPayloadRowSync('app_messages', 'message_key', ['character_id', 'chat_id']),
+        presets: createPayloadRowSync('presets', 'item_key', ['collection']),
+        modules: createPayloadRowSync('modules', 'item_key'),
+        plugins: createPayloadRowSync('plugins', 'item_key', ['collection']),
+        personas: createPayloadRowSync('personas', 'item_key'),
+        'plugin-storage': createPayloadRowSync('plugin_storage', 'storage_key', ['namespace'], false),
+        messages: createPayloadRowSync('messages', 'message_key', ['character_id', 'chat_id']),
     };
 
     function keyedItems(value, itemKey) {
@@ -848,7 +762,7 @@ function createAppDataStore(db) {
     function syncChatRows(characterId, desiredChats, revision) {
         const currentRows = sql.all`
             SELECT chat_id, position, stub_payload, content_payload, content_etag, revision
-            FROM app_chats WHERE character_id = ${characterId} ORDER BY position
+            FROM chats WHERE character_id = ${characterId} ORDER BY position
         `;
         const currentById = new Map(currentRows.map(row => [row.chat_id, row]));
         const desiredIds = new Set(desiredChats.map(chat => chat.id));
@@ -861,13 +775,13 @@ function createAppDataStore(db) {
 
         if (orderChanged && currentRows.length > 0) {
             sql.run`
-                UPDATE app_chats SET position = -position - 1 WHERE character_id = ${characterId}
+                UPDATE chats SET position = -position - 1 WHERE character_id = ${characterId}
             `;
         }
         for (const row of currentRows) {
             if (!desiredIds.has(row.chat_id)) {
                 sql.run`
-                    DELETE FROM app_chats WHERE character_id = ${characterId} AND chat_id = ${row.chat_id}
+                    DELETE FROM chats WHERE character_id = ${characterId} AND chat_id = ${row.chat_id}
                 `;
             }
         }
@@ -906,7 +820,7 @@ function createAppDataStore(db) {
                 etag = computeChatEtag(reconciled);
             }
             sql.run`
-                UPDATE app_chats
+                UPDATE chats
                 SET position = ${position}, stub_payload = ${encodeValue(stub)},
                     content_payload = ${encodeValue(content)}, content_etag = ${etag},
                     revision = ${stubChanged || positionChanged ? revision : currentRow.revision}
@@ -918,7 +832,7 @@ function createAppDataStore(db) {
     function syncCharacterRows(desiredCharacters, revision) {
         const currentRows = sql.all`
             SELECT character_id, position, payload, revision
-            FROM app_characters ORDER BY position
+            FROM characters ORDER BY position
         `;
         const currentById = new Map(currentRows.map(row => [row.character_id, row]));
         const desiredIds = new Set(desiredCharacters.map(character => character.chaId));
@@ -930,11 +844,11 @@ function createAppDataStore(db) {
         );
 
         if (orderChanged && currentRows.length > 0) sql.run`
-            UPDATE app_characters SET position = -position - 1
+            UPDATE characters SET position = -position - 1
         `;
         for (const row of currentRows) {
             if (!desiredIds.has(row.character_id)) sql.run`
-                DELETE FROM app_characters WHERE character_id = ${row.character_id}
+                DELETE FROM characters WHERE character_id = ${row.character_id}
             `;
         }
 
@@ -958,7 +872,7 @@ function createAppDataStore(db) {
                 if (metadataChanged || positionChanged || orderChanged) {
                     const rowRevision = metadataChanged || positionChanged ? revision : currentRow.revision;
                     sql.run`
-                        UPDATE app_characters
+                        UPDATE characters
                         SET position = ${position}, payload = ${encodeValue(metadata)}, revision = ${rowRevision}
                         WHERE character_id = ${character.chaId}
                     `;
@@ -968,11 +882,7 @@ function createAppDataStore(db) {
         }
     }
 
-    /**
-     * Synchronize the browser's complete, stubs-only startup projection.
-     * Root/character/chat metadata and ordering are authoritative here; chat
-     * content and message rows remain owned by commitChat().
-     */
+    // Chat content and message rows stay owned by commitChat().
     const syncStartupProjection = (incoming, options = {}) => withTransaction(db, () => {
         const state = getState();
         const currentEtag = state.projectionEtag;
@@ -1030,7 +940,7 @@ function createAppDataStore(db) {
 
         const rootRows = sql.all`
             SELECT field_key, position, field_kind, collection, payload, revision
-            FROM app_root_fields ORDER BY position
+            FROM root_fields ORDER BY position
         `;
         const rootByField = new Map(rootRows.map(row => [row.field_key, row]));
         const rootOrderChanged = !sameOrderedIds(
@@ -1040,11 +950,11 @@ function createAppDataStore(db) {
             field => field,
         );
         if (rootOrderChanged && rootRows.length > 0) sql.run`
-            UPDATE app_root_fields SET position = -position - 1
+            UPDATE root_fields SET position = -position - 1
         `;
         for (const row of rootRows) {
             if (!desiredKeySet.has(row.field_key)) sql.run`
-                DELETE FROM app_root_fields WHERE field_key = ${row.field_key}
+                DELETE FROM root_fields WHERE field_key = ${row.field_key}
             `;
         }
         for (let position = 0; position < desiredKeys.length; position++) {
@@ -1071,7 +981,7 @@ function createAppDataStore(db) {
                 || currentRow.collection !== collection;
             if (rowChanged || rootOrderChanged) {
                 sql.run`
-                    UPDATE app_root_fields
+                    UPDATE root_fields
                     SET position = ${position}, field_kind = ${kind}, collection = ${collection}, payload = ${payload},
                         revision = ${rowChanged ? revision : currentRow.revision}
                     WHERE field_key = ${field}
@@ -1086,10 +996,9 @@ function createAppDataStore(db) {
 
     const chatRow = (characterId, chatId) => sql.get`
       SELECT chat_id, stub_payload, content_payload, content_etag, position
-      FROM app_chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
+      FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
     `;
 
-    /** The full chat with the content ETag that commitChat() compares against. */
     function getChatState(characterId, chatId) {
         const row = chatRow(characterId, chatId);
         return row
@@ -1100,7 +1009,7 @@ function createAppDataStore(db) {
     function getChatStubAt(characterId, position) {
         const row = sql.get`
             SELECT chat_id, stub_payload
-            FROM app_chats WHERE character_id = ${characterId} AND position = ${position}
+            FROM chats WHERE character_id = ${characterId} AND position = ${position}
         `;
         return row ? decodeValue(row.stub_payload) : undefined;
     }
@@ -1109,7 +1018,6 @@ function createAppDataStore(db) {
         return Boolean(chatRow(characterId, chatId));
     }
 
-    /** Commit a full chat body; an existing row requires its current content ETag. */
     const commitChat = (characterId, chatId, incoming, expectedEtag) => withTransaction(db, () => {
         if (!characterId || !chatId) throw new TypeError('characterId and chatId are required');
         const state = getState();
@@ -1122,7 +1030,7 @@ function createAppDataStore(db) {
             });
         }
         if (!sql.get`
-            SELECT 1 AS found FROM app_characters WHERE character_id = ${characterId}
+            SELECT 1 AS found FROM characters WHERE character_id = ${characterId}
         `) {
             throw new Error(`Character does not exist: ${characterId}`);
         }
@@ -1155,7 +1063,7 @@ function createAppDataStore(db) {
 
         if (currentRow) {
             sql.run`
-                UPDATE app_chats
+                UPDATE chats
                 SET content_payload = ${encodeValue(chatContent(content))}, content_etag = ${etag}, revision = ${revision}
                 WHERE character_id = ${characterId} AND chat_id = ${chatId}
             `;
@@ -1165,7 +1073,7 @@ function createAppDataStore(db) {
                 chatId,
                 sql.get`
                     SELECT COALESCE(MAX(position) + 1, 0) AS position
-                    FROM app_chats WHERE character_id = ${characterId}
+                    FROM chats WHERE character_id = ${characterId}
                 `.position,
                 encodeValue(stub),
                 encodeValue(chatContent(content)),
@@ -1182,7 +1090,6 @@ function createAppDataStore(db) {
         saveState(revision, updatedAt, !currentRow);
         return {
             chat: canonical, etag, revision, updatedAt, changed: true,
-            // Existing rows retain their stub metadata during content commits.
             projectionChanged: !currentRow,
         };
     });
@@ -1196,14 +1103,14 @@ function createAppDataStore(db) {
     function getPluginStorage(namespace, key) {
         assertPluginStorageNamespace(namespace);
         return toBuffer(sql.get`
-            SELECT payload FROM app_plugin_storage WHERE namespace = ${namespace} AND storage_key = ${key}
+            SELECT payload FROM plugin_storage WHERE namespace = ${namespace} AND storage_key = ${key}
         `?.payload) ?? null;
     }
 
     function listPluginStorage(namespace) {
         assertPluginStorageNamespace(namespace);
         return sql.all`
-            SELECT storage_key AS key, owner FROM app_plugin_storage WHERE namespace = ${namespace} ORDER BY rowid
+            SELECT storage_key AS key, owner FROM plugin_storage WHERE namespace = ${namespace} ORDER BY rowid
         `.map(({ key, owner }) => ({
             key, ...(owner ? { owner } : {}),
         }));
@@ -1218,16 +1125,16 @@ function createAppDataStore(db) {
         owner ||= null;
         if (options.ifAbsent) {
             sql.run`
-              INSERT OR IGNORE INTO app_plugin_storage (namespace, storage_key, payload, revision, owner)
+              INSERT OR IGNORE INTO plugin_storage (namespace, storage_key, payload, revision, owner)
               VALUES (${namespace}, ${key}, ${value}, 1, ${owner})
             `;
         } else {
             sql.run`
-              INSERT INTO app_plugin_storage (namespace, storage_key, payload, revision, owner)
+              INSERT INTO plugin_storage (namespace, storage_key, payload, revision, owner)
               VALUES (${namespace}, ${key}, ${value}, 1, ${owner})
               ON CONFLICT (namespace, storage_key) DO UPDATE SET
-                payload = excluded.payload, revision = app_plugin_storage.revision + 1,
-                owner = COALESCE(excluded.owner, app_plugin_storage.owner)
+                payload = excluded.payload, revision = plugin_storage.revision + 1,
+                owner = COALESCE(excluded.owner, plugin_storage.owner)
             `;
         }
     }
@@ -1235,19 +1142,19 @@ function createAppDataStore(db) {
     function removePluginStorage(namespace, key) {
         assertPluginStorageNamespace(namespace);
         sql.run`
-            DELETE FROM app_plugin_storage WHERE namespace = ${namespace} AND storage_key = ${key}
+            DELETE FROM plugin_storage WHERE namespace = ${namespace} AND storage_key = ${key}
         `;
     }
 
     function clearPluginStorage(namespace) {
         assertPluginStorageNamespace(namespace);
-        sql.run`DELETE FROM app_plugin_storage WHERE namespace = ${namespace}`;
+        sql.run`DELETE FROM plugin_storage WHERE namespace = ${namespace}`;
     }
 
     function* exportPluginStorage() {
         for (const row of sql.iterate`
             SELECT namespace, storage_key AS key, payload AS value, owner
-            FROM app_plugin_storage WHERE namespace != 'includedInSave' ORDER BY rowid
+            FROM plugin_storage WHERE namespace != 'includedInSave' ORDER BY rowid
         `) yield { ...row, value: toBuffer(row.value) };
     }
 

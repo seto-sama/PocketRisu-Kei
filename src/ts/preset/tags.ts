@@ -21,6 +21,9 @@ export function normalizeTagIds(value: unknown): string[] | undefined {
     return normalized.length > 0 ? normalized : undefined
 }
 
+// Imports pass these through so normalizePresetTagFields can turn PocketRisu's folderId into tags.
+export const importedTagFields = ['tagIds', 'folderId']
+
 export function normalizePresetTagFields<T extends object>(value: T): T & PresetTagFields {
     const fields = value as T & LegacyPresetTagFields
     const tagIds = normalizeTagIds(fields.tagIds ?? fields.folderId)

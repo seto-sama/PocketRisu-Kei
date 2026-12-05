@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from 'node-html-parser'
 import { afterEach, expect, it, vi } from 'vitest'
 import { isDebugEnabled } from '../src/ts/debug'
+import { workingSaveDirArgs } from './childScripts'
 
 const temporaryDirectories: string[] = []
 
@@ -28,7 +29,7 @@ it.each([
     const directory = temporaryDirectory()
     mkdirSync(join(directory, 'dist'))
     writeFileSync(join(directory, 'dist', 'index.html'), '<html><head><script type="module" src="/app.js"></script></head><body></body></html>')
-    const output = spawnSync(process.execPath, ['-e', `
+    const output = spawnSync(process.execPath, [...workingSaveDirArgs, '-e', `
         const { logger, countLogs } = require(${JSON.stringify(resolve('server/logs/logs.js'))});
         const { installWebRoutes } = require(${JSON.stringify(resolve('server/routes/web.js'))});
         const count = countLogs();

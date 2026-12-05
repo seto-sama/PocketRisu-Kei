@@ -28,6 +28,7 @@ import {
 } from './bookmarks/bookmarkService.svelte'
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
+import { reissueChatIds } from './chatClone'
 
 interface PackageManifest {
     type: 'risuCharacterPackage'
@@ -282,7 +283,7 @@ async function importChatsToCharacter(
             chat.bindedPersona = personaIdMap[chat.bindedPersona]
         }
         remapBookmarkTags(chat, bookmarkTagIdMap)
-        chat.id = createEntityId()
+        reissueChatIds(normalizeChat(chat))
     }
 
     if (mode === 'append') {
@@ -306,9 +307,9 @@ async function importChatsToCharacter(
             }
             targetChar.chatFolders = [...importedFolders, ...existingFolders]
         }
-        targetChar.chats.unshift(...importedChats.map(chat => normalizeChat(chat)))
+        targetChar.chats.unshift(...importedChats)
     } else {
-        targetChar.chats = importedChats.map(chat => normalizeChat(chat))
+        targetChar.chats = importedChats
         if (chatsJson.folders && Array.isArray(chatsJson.folders)) {
             targetChar.chatFolders = chatsJson.folders
         }
@@ -409,7 +410,6 @@ export async function exportCharacterPackage(
 
         const charName = sanitizeFileName(char.name, 'character')
 
-        // Hydrate placeholders before export to avoid omitting unloaded chat data.
         for (let i = 0; i < char.chats.length; i++) {
             const chat = char.chats[i]
             if (chat._placeholder && chat.id) {

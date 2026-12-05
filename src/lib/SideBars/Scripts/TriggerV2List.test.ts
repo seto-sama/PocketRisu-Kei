@@ -111,4 +111,35 @@ describe('Trigger V2 effect picker', () => {
             'v2SetLorebookAlwaysActive',
         ]);
     });
+
+    test('shows imported effect values in summaries as text, not HTML', async () => {
+        const target = document.createElement('div');
+        document.body.appendChild(target);
+        const payload = '<img src=x data-injected>';
+        const value = [
+            {
+                comment: '',
+                type: 'manual',
+                conditions: [],
+                effect: [{ type: 'v2Header', code: '', indent: 0 }],
+            },
+            {
+                comment: 'Imported',
+                type: 'manual',
+                conditions: [],
+                effect: [
+                    { type: 'v2SetVar', operator: '=', var: payload, value: payload, valueType: 'value', indent: '0;" data-injected="' },
+                    { type: 'v2Comment', value: payload, indent: 0 },
+                    { type: 'v2EndIndent', indent: '1"><img data-injected src=x>' },
+                ],
+            },
+        ] as unknown as triggerscript[];
+        mounted.push(mount(TriggerV2List, { target, props: { value } }));
+        await tick();
+        target.querySelector<HTMLElement>('[data-trigger-v2-index="1"] [data-disclosure-toggle]')!.click();
+        await expect.poll(() => target.textContent).toContain(payload);
+
+        expect(target.querySelector('[data-injected]')).toBeNull();
+        expect(target.querySelector('img')).toBeNull();
+    });
 });

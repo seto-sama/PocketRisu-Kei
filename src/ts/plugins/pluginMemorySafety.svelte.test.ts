@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
     applyPluginMemoryDecision,
     buildPluginMemoryDecision,
@@ -7,22 +7,14 @@ import {
     getPluginStorageWarningBytes,
     setPluginStorageWarningMB,
     pluginDisabledForMemorySession,
-    pluginMemorySessionStore,
-    selectedPluginStorageBytes,
-} from './pluginMemorySafety'
+} from './pluginMemorySafety.svelte'
 
 describe('plugin startup storage warning', () => {
-    beforeEach(() => pluginMemorySessionStore.set({
-        disableAll: false,
-        disabledPluginNames: [],
-    }))
-
     it('persists the browser-local threshold before database loading', () => {
         localStorage.removeItem('pluginStorageWarningMB')
         expect(getPluginStorageWarningMB()).toBe(256)
-        expect(getPluginStorageWarningBytes()).toBe(256_000_000)
         setPluginStorageWarningMB(512)
-        expect(getPluginStorageWarningBytes()).toBe(512_000_000)
+        expect(getPluginStorageWarningBytes()).toBe(512 * 1024 * 1024)
         setPluginStorageWarningMB(-1)
         expect(getPluginStorageWarningMB()).toBe(512)
         setPluginStorageWarningMB(-1000)
@@ -42,7 +34,6 @@ describe('plugin startup storage warning', () => {
             ],
         }
 
-        expect(selectedPluginStorageBytes(stats, ['small'], true)).toBe(40)
         expect(buildPluginMemoryDecision(stats, ['small'], true)).toEqual({
             excludedPluginNames: ['large'],
             excludeUnclassified: false,

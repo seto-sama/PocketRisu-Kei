@@ -47,7 +47,6 @@ vi.mock('./globalApi.svelte', () => {
         },
         checkCharOrder: vi.fn(),
         forageStorage: {},
-        loadAsset: vi.fn(),
         downloadFile: mocks.downloadFile,
         readImage: mocks.readImage,
         requestImmediateSave: vi.fn(),
@@ -60,7 +59,6 @@ vi.mock('./alert.svelte', () => ({
         alertConfirm: mocks.alertConfirm,
         alertClear: mocks.alertClear,
         alertError: mocks.alertError,
-        alertInput: vi.fn(),
         setAlert: mocks.setAlert,
         alertProgress: mocks.alertProgress,
         alertTOS: vi.fn(),
@@ -78,7 +76,6 @@ vi.mock('./process/files/inlays', () => ({ reencodeImage: mocks.reencodeImage })
 
 vi.mock('./util', () => ({
     checkNullish: vi.fn(),
-    decryptBuffer: vi.fn(),
     isKnownUri: vi.fn(() => false),
     selectFileByDom: vi.fn(),
     sleep: mocks.sleep,
@@ -90,7 +87,6 @@ vi.mock('./storage/database.svelte', () => ({
     newChatModelDefaults: () => ({}),
     pocketKeiVer: 'test',
     setDatabase: vi.fn(),
-    setDatabaseLite: vi.fn(),
 }))
 
 vi.mock('./stores.svelte', () => {
@@ -135,10 +131,9 @@ vi.mock('./pngChunk', () => ({
     },
 }))
 vi.mock('./characters', () => ({ characterFormatUpdate: vi.fn(), migrateEmotionImagesToAssets: vi.fn() }))
-vi.mock('./interchangeability', () => ({ convertCharacterToModule: vi.fn(), convertModuleToCharacter: vi.fn() }))
-vi.mock('./preset/tags', () => ({ normalizePresetTagFields: vi.fn() }))
+vi.mock('./interchangeability', () => ({ convertCharacterToModule: vi.fn((char: { name: string }) => ({ name: char.name })), convertModuleToCharacter: vi.fn() }))
+vi.mock('./preset/tags', () => ({ normalizePresetTagFields: vi.fn(<T>(value: T) => value) }))
 vi.mock('./process/moduleSelection', () => ({ getEnabledModules: vi.fn() }))
-vi.mock('./process/lorebook.svelte', () => ({ convertExternalLorebook: vi.fn() }))
 vi.mock('./routing', () => ({ AddonSettingsTab: {}, openAddonSettings: vi.fn(), openSettings: vi.fn(), SettingsRoute: {} }))
 vi.mock('./process/zip', () => ({ zip: {} }))
 vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
@@ -146,14 +141,14 @@ vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))
 vi.mock('src/lang', () => ({
     language: {
         lowLevelAccessConfirm: 'Allow low-level access?',
-        errors: { noData: 'Invalid or damaged file' },
+        errors: { noData: 'Invalid or damaged file', legacyCharacterCard: 'Convert with CCEditor' },
         browserDownloadStarted: 'Download started',
         export: 'Export',
         exportAssetsPreparing: 'Preparing assets...',
     },
 }))
 
-import { exportCharacterCard, exportModule, importCharacterProcess, importModule } from './characterCards'
+import { exportCharacterCard, exportModule, importCharacterProcess, importFile, importModule } from './characterCards'
 import { exportModuleLegacy } from './process/modules'
 import { convertModuleToCharacter } from './interchangeability'
 
@@ -390,6 +385,17 @@ describe('low-level import cancellation', () => {
         expect(mocks.alertError).not.toHaveBeenCalled()
     })
 
+    it('imports an exported module CharX dropped through importFile as a module', async () => {
+        mocks.alertConfirm.mockResolvedValueOnce(true)
+        const card = lowLevelCard('chara_card_v3')
+        mocks.cardData = JSON.stringify({ ...card, data: { ...card.data, name: 'Pack' } })
+
+        await importFile('Pack.module.charx', new Uint8Array())
+
+        expect(mocks.db.modules).toMatchObject([{ name: 'Pack' }])
+        expect(mocks.db.characters).toEqual([])
+    })
+
     it('still reports a CharX module with invalid card data', async () => {
         mocks.cardData = JSON.stringify({ spec: 'invalid' })
 
@@ -397,4 +403,25 @@ describe('low-level import cancellation', () => {
         expect(mocks.alertError).toHaveBeenCalledWith('Invalid or damaged file')
         expect(mocks.alertConfirm).not.toHaveBeenCalled()
     })
+})
+
+it('rejects a V1 card with the converter hint instead of importing it', async () => {
+    vi.clearAllMocks()
+    mocks.db.characters = []
+    const data = new TextEncoder().encode(JSON.stringify({ name: 'Old', description: 'desc', first_mes: 'hi' }))
+
+    expect(await importCharacterProcess({ name: 'old.json', data })).toBeUndefined()
+    expect(mocks.alertError).toHaveBeenCalledWith('Convert with CCEditor')
+    expect(mocks.db.characters).toEqual([])
+})
+
+it('keeps the legacy depth prompt from the card extensions', async () => {
+    vi.clearAllMocks()
+    mocks.db.characters = []
+    const card = { spec: 'chara_card_v3', data: { name: 'Card', extensions: { depth_prompt: { depth: 4, prompt: 'Stay in voice' } }, assets: [] } }
+
+    await importCharacterProcess({ name: 'card.json', data: new TextEncoder().encode(JSON.stringify(card)) })
+
+    expect(mocks.db.characters).toMatchObject([{ depth_prompt: { depth: 4, prompt: 'Stay in voice' } }])
+    expect(mocks.db.characters[0]).not.toHaveProperty('extentions.depth_prompt')
 })

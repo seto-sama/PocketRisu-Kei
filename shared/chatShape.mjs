@@ -6,7 +6,7 @@ export const runtimeOnlyChatFields = persistenceShape.runtimeOnlyChatFields
 export const optionalChatMetadataFields = chatMetadataFields.filter(field => field !== 'id' && field !== 'name')
 
 export function assertChatIdentity(chat, chatId) {
-    if (!chat || chat.id !== chatId || !Array.isArray(chat.message)) {
+    if (!chat || typeof chatId !== 'string' || !chatId || chat.id !== chatId || !Array.isArray(chat.message)) {
         throw new EntityIdValidationError('Chat must preserve its id and message list')
     }
     assertUniqueEntityIds(chat.message, 'chatId')

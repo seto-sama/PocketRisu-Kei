@@ -21,8 +21,7 @@ for (const [index, char] of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstu
 base64Values['-'.charCodeAt(0)] = 62
 base64Values['_'.charCodeAt(0)] = 63
 
-// Decodes like Buffer did, which shared cards rely on: URL-safe input, junk characters
-// skipped, everything after the first '=' ignored.
+// Matches Buffer's lenient decoding (URL-safe, junk skipped, stops at '='), which shared cards rely on.
 export function base64ToBytes(base64: string): Uint8Array {
     const bytes = new Uint8Array(Math.floor(base64.length * 3 / 4))
     let length = 0
@@ -58,4 +57,16 @@ export function hexToBytes(hex: string): Uint8Array {
         bytes[i] = parseInt(pair, 16)
     }
     return bytes
+}
+
+const BYTE_UNITS = ['KB', 'MB', 'GB', 'TB']
+
+export function formatBytes(bytes: number): string {
+    if (bytes === 0) return '0 KB'
+    let unit = 0
+    while (unit < BYTE_UNITS.length - 1 && Math.abs(bytes) >= 1024 ** (unit + 2)) unit++
+    const value = bytes / 1024 ** (unit + 1)
+    // Keep tiny non-empty values distinguishable from zero.
+    const shown = unit === 0 && bytes > 0 ? Math.max(value, 0.1) : value
+    return `${shown.toFixed(unit >= 2 ? 2 : 1)} ${BYTE_UNITS[unit]}`
 }

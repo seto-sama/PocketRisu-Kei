@@ -1,4 +1,5 @@
 import { helpKo } from "./help.ko";
+import { formatBytes } from "../ts/util/bytes";
 import { appendKoreanJosa } from "./koreanJosa";
 
 const missingItem = (item: string) => `${appendKoreanJosa(item, "이/가")} 없습니다.`;
@@ -94,7 +95,6 @@ export const languageKorean = {
     syncClientIdRequired: "동기화 클라이언트 ID가 필요합니다.",
     invalidFilePath: "올바른 파일 경로가 필요합니다.",
     chatNotFound: "채팅을 찾을 수 없습니다.",
-    chatRestoreFailed: "콜드 스토리지에서 채팅을 복원하지 못했습니다.",
     chatBodyMissing: "서버에서 이 채팅 내용을 찾지 못했습니다. 남아 있을 수 있는 메시지를 빈 채팅으로 덮어쓰지 않도록 그대로 두었습니다. 다른 기기나 백업을 확인하세요.",
     chatLoadFailed: "채팅을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.",
     chatLoadRetry: "다시 불러오기",
@@ -114,6 +114,8 @@ export const languageKorean = {
     unknownModel: "에러: 알 수 없는 모델 선택됨",
     httpError: "요청 에러:",
     noData: "올바른 파일이 아니거나 데이터가 손상됐습니다.",
+    importDownloadFailed: "파일을 내려받지 못했습니다. 다시 시도해 주세요.",
+    legacyCharacterCard: "지원하지 않는 캐릭터 카드입니다. CCEditor(https://lenml.github.io/CCEditor/?lang=ko) 등의 사이트에서 V3로 내보낸 뒤 다시 불러와 주세요.",
     onlyOneChat: "채팅이 하나 이상 필요합니다",
     onlyOnePreset: "프리셋이 하나 이상 필요합니다",
     emptyTranslationResponse: "번역 결과가 비어 있습니다.",
@@ -1253,14 +1255,12 @@ export const languageKorean = {
   assistantPrefill: "어시스턴트 프리필",
   postEndInnerFormat: "엔드 뒤 프롬프트",
   sendChatAsSystem: "시스템으로 채팅 보내기",
-  sendName: "그룹챗 밖에서도 이름 붙이기",
   utilOverride: "유틸리티 덮어쓰기",
   template: "템플릿",
   chatAsOriginalOnSystem: "기존 역할로 보내기",
   exportAsDataset: "데이터셋으로 세이브 엑스포트",
   editTranslationDisplay: "번역문 수정",
   maxThoughtTagDepth: "Thought 태그 최대 깊이",
-  inputCardPassword: "카드 비밀번호 입력",
   ccv2Desc: "Character Card V2은 챗봇 프로그램에서 자주 사용되는 포맷입니다.",
   ccv3Desc: "Character Card V3은 발전된 기능을 제공하는 포맷입니다.",
   password: "비밀번호",
@@ -1519,6 +1519,8 @@ export const languageKorean = {
   translationCache: "번역 캐시",
   translationCacheEntries: "번역 캐시 검색",
   translationCacheManagement: "번역 캐시 관리",
+  translationCacheUsage: (size: number, count: number) =>
+    `${count}개 · ${formatBytes(size)}`,
   exportTranslationCache: "번역 캐시 내보내기",
   importTranslationCache: "번역 캐시 가져오기",
   importTranslationCacheConfirm:
@@ -1718,7 +1720,6 @@ export const languageKorean = {
   confirmLeavePage: "페이지를 떠나시겠습니까?",
   loadingChatData: "채팅 데이터 로딩 중",
   selectChatToView: "채팅을 선택해주세요",
-  outputImageModal: "출력 이미지 모달",
   playMessageOnTranslateEnd: "번역 완료 시 오디오 재생",
   soundAndNotification: "소리 및 알림",
   soundAndDisplay: "화면 및 소리",
@@ -1950,6 +1951,9 @@ export const languageKorean = {
   requestLogsEmptyDesc:
     "리퀘스트를 보내면 서버에 보관되어 여기에 표시됩니다.",
   requestLogsSearchPlaceholder: "URL, 기기, 상태, 채팅 ID 검색",
+  requestLogsFilterResult: "결과",
+  requestLogsResultSuccess: "성공",
+  requestLogsResultFailure: "실패",
   requestLogsClearConfirm:
     "서버에 보관된 모든 리퀘스트 로그의 응답 본문 및 메타데이터를 삭제할까요? 삭제 후에는 되돌릴 수 없으며, 채팅 화면에서도 해당 요청 정보를 확인할 수 없게 됩니다.",
   requestLogsClearPayloadConfirm:
@@ -1977,7 +1981,7 @@ export const languageKorean = {
   usageStartDate: "시작 날짜",
   usageEndDate: "종료 날짜",
   usageChartTitle: "토큰 및 비용 현황",
-  usageEntries: "개별 기록 검색",
+  usageEntries: "개별 기록 목록",
   branchedText: "이 채팅은 {}에서 분기되었습니다.",
   disableMessage: "컨텍스트에서 제거",
   enableMessage: "컨텍스트에 포함",
@@ -2247,71 +2251,71 @@ export const languageKorean = {
 
   storageDiskUsage: "저장공간",
   storageDiskHeader: (used: number, total: number) =>
-    `${(total / 1024 / 1024 / 1024).toFixed(2)} GB 중 ${(used / 1024 / 1024 / 1024).toFixed(2)} GB 사용됨`,
+    `${formatBytes(total)} 중 ${formatBytes(used)} 사용됨`,
   storageDiskHeaderUnknown: "디스크 크기를 가져오지 못했습니다",
-  storageDiskOther: "기타 (시스템 및 다른 앱)",
+  storageDiskOther: "외부 사용 공간",
   storageDiskFree: "여유 공간",
   storageDiskRisuTotal: (size: number) =>
-    `총 ${(size / 1024 / 1024).toFixed(1)} MB 사용 중`,
+    `총 ${formatBytes(size)} 사용 중`,
 
-  storageRowFileBackups: "디스크 백업 (.bin)",
-  storageRowKvDatabase: "database.bin (활성)",
+  storageRowFileBackups: "백업 파일",
+  storageRowMainData: "메인 데이터",
+  storageRowPluginData: "플러그인 데이터",
+  storageRowLogs: "통계 기록",
   storageRowKvAssets: "캐릭터 에셋",
-  storageRowKvInlay: "인레이 데이터",
-  storageRowHypaVectorCache: "HypaMemory 벡터 캐시",
-  storageRowLlmTranslationCache: "LLM 번역 캐시",
+  storageRowKvInlay: "인레이 에셋",
+  storageRowDrive: "서버 드라이브",
   storageRowKvUncategorized: "기타 데이터",
-  storageRowSqliteOverhead: "DB 기본 공간",
   storageRowReclaimablePages: "정리 가능 공간",
   storageInternalOnly: "디스크 전체 보기",
 
   storageOptimize: "DB 정리",
   storageOptimizing: "정리 중...",
   storageOptimizeHeader: (dbSize: number, reclaim: number) =>
-    `${(dbSize / 1024 / 1024 / 1024).toFixed(2)} GB 중 ${(reclaim / 1024 / 1024).toFixed(1)} MB 회수 가능`,
+    `${formatBytes(dbSize)} 중 ${formatBytes(reclaim)} 회수 가능`,
   storageOptimizeBarUsed: "사용 중",
   storageOptimizeBarReclaimable: "회수 가능",
   storageOptimizeConfirm: "지금 정리할까요? 서버 저장이 수 초간 멈춥니다.",
   storageOptimizeNeedsSpace: (need: number, free: number) =>
-    `디스크 여유가 부족합니다. 약 ${(need / 1024 / 1024).toFixed(0)} MB 필요, 여유 ${(free / 1024 / 1024).toFixed(0)} MB.`,
+    `디스크 여유가 부족합니다. 약 ${formatBytes(need)} 필요, 여유 ${formatBytes(free)}.`,
   storageOptimizeDone: (reclaimed: number, ms: number) =>
-    `${(reclaimed / 1024 / 1024).toFixed(1)} MB 회수 (${(ms / 1000).toFixed(1)}초).`,
+    `${formatBytes(reclaimed)} 회수 (${(ms / 1000).toFixed(1)}초).`,
   storageOptimizeFailed: "정리 실패",
 
   storageCleanup: "DB 수동 정리",
 
   storageOrphan: "고아 에셋 정리",
   storageOrphanHeader: (count: number, size: number) =>
-    `${count.toLocaleString()}개 · ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `${count.toLocaleString()}개 · ${formatBytes(size)}`,
   storageOrphanUnavailable:
     "서버에서 데이터베이스 로딩을 마칠 때까지 에셋 참조를 검사할 수 없습니다.",
   storageOrphanPurge: "고아 에셋 삭제",
   storageOrphanPurging: "고아 에셋을 삭제하는 중...",
   storageOrphanConfirm: (count: number, size: number) =>
-    `참조되지 않는 에셋 ${count.toLocaleString()}개(${(size / 1024 / 1024).toFixed(1)} MB)를 삭제할까요? 되돌릴 수 없습니다.`,
+    `참조되지 않는 에셋 ${count.toLocaleString()}개(${formatBytes(size)})를 삭제할까요? 되돌릴 수 없습니다.`,
   storageOrphanDone: (count: number, size: number) =>
-    `에셋 ${count.toLocaleString()}개를 삭제했습니다 (${(size / 1024 / 1024).toFixed(1)} MB).`,
+    `에셋 ${count.toLocaleString()}개를 삭제했습니다 (${formatBytes(size)}).`,
   storageOrphanFailed: "고아 에셋 정리 실패",
   storageOrphanAutoClean: "시작할 때 자동 삭제",
 
   storageWalCleanup_btn: "WAL 정리",
   storageWalCleanuping: "WAL 정리 중...",
   storageWalCleanupConfirm: (walSize: number) =>
-    `WAL (${(walSize / 1024 / 1024).toFixed(1)} MB)을 지금 정리할까요? 서버 저장이 잠시 멈춥니다.`,
+    `WAL (${formatBytes(walSize)})을 지금 정리할까요? 서버 저장이 잠시 멈춥니다.`,
   storageWalCleanupDone: (reclaimed: number, ms: number) =>
-    `${(reclaimed / 1024 / 1024).toFixed(1)} MB 회수 (${ms}ms).`,
+    `${formatBytes(reclaimed)} 회수 (${ms}ms).`,
   storageWalCleanupNoop: "WAL은 이미 깨끗합니다.",
   storageWalCleanupFailed: "WAL 정리 실패",
 
   storageHypaCleanup: "HypaMemory 벡터 캐시 정리",
   storageHypaCleanupHeader: (size: number, count: number) =>
-    `${count}개 벡터 · ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `${count}개 벡터 · ${formatBytes(size)}`,
   storageHypaCleanup_btn: "미사용 벡터 삭제",
   storageHypaCleanuping: "HypaMemory를 확인하고 미사용 벡터를 정리하는 중...",
   storageHypaCleanupConfirm:
     "모든 채팅을 확인하여 현재 HypaMemory 요약에서 참조하지 않는 벡터 캐시를 삭제할까요?",
   storageHypaCleanupDone: (count: number, reclaimed: number) =>
-    `미사용 벡터 ${count}개를 삭제했습니다 (${(reclaimed / 1024 / 1024).toFixed(1)} MB).`,
+    `미사용 벡터 ${count}개를 삭제했습니다 (${formatBytes(reclaimed)}).`,
   storageHypaCleanupNoop: "정리할 미사용 HypaMemory 벡터가 없습니다.",
   storageHypaCleanupFailed: "HypaMemory 벡터 정리 실패",
 
@@ -2327,7 +2331,7 @@ export const languageKorean = {
   storageCharactersTrashed: "휴지통",
   storageCharactersGoTo: "이 캐릭터로 이동",
   storageCharactersOrphan: (count: number, size: number) =>
-    `고아 미디어 (어떤 캐릭터도 참조하지 않음): ${count}개, ${(size / 1024 / 1024).toFixed(1)} MB`,
+    `고아 미디어 (어떤 캐릭터도 참조하지 않음): ${count}개, ${formatBytes(size)}`,
   storageCharactersEmpty: "캐릭터 없음",
   storageLoadMore: (remaining: number) =>
     `더 보기 (${remaining.toLocaleString()}개 남음)`,
@@ -2380,17 +2384,13 @@ export const languageKorean = {
   backupSnapshotDeleted: "스냅샷이 삭제되었습니다.",
   backupSnapshotDeleteFailed: "스냅샷 삭제 실패",
   backupSnapshotLimits: (count: number, bytes: number) =>
-    `최대 ${count}개 · ${(bytes / 1024 / 1024).toFixed(0)} MB`,
+    `최대 ${count}개 · ${formatBytes(bytes)}`,
   backupSnapshotLimitsCurrent: (count: number, bytes: number, logicalBytes?: number) => {
-    const disk = (bytes / 1024 / 1024).toFixed(1)
     const saved = (logicalBytes ?? 0) - bytes
-    // Avoid displaying negligible deduplication savings.
     if (saved > 1024 * 1024) {
-      const data = ((logicalBytes ?? 0) / 1024 / 1024).toFixed(0)
-      const savedMB = (saved / 1024 / 1024).toFixed(0)
-      return `현재 ${count}개 · 디스크 ${disk} MB (데이터 ${data} MB, 중복 제거로 ${savedMB} MB 절약됨)`
+      return `현재 ${count}개 · 디스크 ${formatBytes(bytes)} (데이터 ${formatBytes(logicalBytes ?? 0)}, 중복 제거·압축으로 ${formatBytes(saved)} 절약됨)`
     }
-    return `현재 ${count}개 · ${disk} MB 사용`
+    return `현재 ${count}개 · ${formatBytes(bytes)} 사용`
   },
   backupSnapshotLimitsChange: "한도 설정",
   backupSnapshotLimitsDialog: "스냅샷 보관 한도",
@@ -2410,7 +2410,7 @@ export const languageKorean = {
 
   backupServer: "서버 백업",
   backupServerSummary: (count: number, bytes: number) =>
-    `현재 ${count}개 · 디스크 ${(bytes / 1024 / 1024).toFixed(1)} MB`,
+    `현재 ${count}개 · 디스크 ${formatBytes(bytes)}`,
   backupServerCreate: "서버 백업 만들기",
   manualSnapshotCreate: "스냅샷 만들기",
   manualSnapshotSaving: "스냅샷 저장 중...",
@@ -2421,9 +2421,9 @@ export const languageKorean = {
   backupBootReminderToggledOff: "부팅 시 백업 알림이 꺼졌습니다.",
   backupBootPromptTitle: "지금 서버 백업을 만들까요?",
   backupBootPromptEstimate: (size: number) =>
-    `예상 백업 크기: ${(size / 1024 / 1024).toFixed(0)} MB`,
+    `예상 백업 크기: ${formatBytes(size)}`,
   backupBootPromptDisk: (free: number, total: number) =>
-    `디스크 여유: ${(free / 1024 / 1024 / 1024).toFixed(1)} GB / 전체 ${(total / 1024 / 1024 / 1024).toFixed(1)} GB`,
+    `디스크 여유: ${formatBytes(free)} / 전체 ${formatBytes(total)}`,
   backupBootPromptSkip: "건너뛰기",
   backupScheduleEnabled: "자동 백업",
   backupScheduleServer: "서버 백업",

@@ -18,7 +18,7 @@ const serverActionObservations = new Set<string>()
 
 async function readServerImageJob(jobId: string): Promise<ServerImageJobStatus | undefined> {
     const headers = { 'risu-auth': await createRevenantGenerationAuth() }
-    const response = await fetch(`/api/image-generation/jobs/${encodeURIComponent(jobId)}`, { headers })
+    const response = await fetch(`/api/image-generation/kometes/${encodeURIComponent(jobId)}`, { headers })
     if (!response.ok) return undefined
     const job = await response.json() as ServerImageJobStatus
     if (job.provider === 'comfyui' && job.bridgeRequest
@@ -137,9 +137,7 @@ async function pollImageWorkflow(
                 throw new Error(error)
             }
             if (job?.status !== 'completed') {
-                // A 404 is possible for a few milliseconds while the server
-                // scheduler creates the durable image job. Check the workflow
-                // in that case; otherwise the job status is the cheaper poll.
+                // The durable image job can 404 briefly while the scheduler creates it; check the workflow then.
                 if (!job) workflow = await getRevenantWorkflow(initial.workflowId)
                 if (workflow.status === 'active') await sleep(500)
                 continue

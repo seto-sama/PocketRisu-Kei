@@ -146,7 +146,11 @@
 >
     {#snippet header()}
         <div class="min-w-0 flex-1 break-all text-sm">
-            {@html titleHtml || language.triggerDesc[value.type] || value.type}
+            {#if titleHtml}
+                {@html titleHtml}
+            {:else}
+                {language.triggerDesc[value.type] || value.type}
+            {/if}
         </div>
     {/snippet}
     {#snippet actions()}

@@ -20,7 +20,7 @@ describe('workflow request status snapshot', () => {
             { jobId: 'main', jobType: 'model', status: 'generating' },
         ])
         const send = vi.fn()
-        await routes.get('/api/generation/workflows/:workflowId/request-status')!(
+        await routes.get('/api/generation/zodiacs/:workflowId/request-status')!(
             { params: { workflowId: 'wf' } }, { send },
         )
         expect(repository.listGenerationWorkflowJobs).toHaveBeenCalledExactlyOnceWith('wf')

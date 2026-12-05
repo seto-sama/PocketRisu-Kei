@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
@@ -73,11 +74,6 @@
     })
     const hasUnknown = $derived(entries.some((e) => !e.owner))
 
-    function formatSize(bytes: number): string {
-        if (bytes < 1024) return bytes + ' B'
-        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-        return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-    }
 
     function deletePreview(value: string): string {
         const singleLine = value
@@ -184,7 +180,7 @@
             commitMode: 'submit',
             metadata: [
                 { label: language.pluginStorageMetaType, value: entry.type },
-                { label: entry.binarySize ? language.pluginStorageMetaBinarySize : language.pluginStorageMetaSize, value: formatSize(entry.size) },
+                { label: entry.binarySize ? language.pluginStorageMetaBinarySize : language.pluginStorageMetaSize, value: formatBytes(entry.size) },
                 ...(entry.mimeType ? [{ label: language.pluginStorageMetaMime, value: entry.mimeType }] : []),
                 ...(!entry.binarySize ? [{ label: language.pluginStorageMetaChars, value: entry.str.length.toLocaleString() }] : []),
                 ...(!entry.jsonEditable ? [{ label: language.pluginStorageMetaAccess, value: language.pluginStorageReadOnly }] : []),
@@ -345,7 +341,7 @@
                         <span aria-hidden="true">·</span>
                         <span class="uppercase tracking-wide shrink-0">{entry.type}</span>
                         <span aria-hidden="true">·</span>
-                        <span class="shrink-0 tabular-nums">{formatSize(entry.size)}</span>
+                        <span class="shrink-0 tabular-nums">{formatBytes(entry.size)}</span>
                         {#if entry.mimeType}
                             <span aria-hidden="true">·</span>
                             <span class="truncate max-w-40" title={entry.mimeType}>{entry.mimeType}</span>

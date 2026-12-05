@@ -10,6 +10,7 @@ import { alertInput, alertPassword } from "../alert.svelte"
 import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
+import { readNdjson, readProgressiveJson } from '../network/ndjson'
 import { CHAT_CONTENT_READ_POLICY, ConflictError, storageRequestError, StorageRequestError } from './storageRequest'
 export { ConflictError } from './storageRequest'
 import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
@@ -56,38 +57,6 @@ function serverErrorMessage(body: any, fallback: string): string {
     })
 }
 
-async function* readNdjson(response: Response): AsyncGenerator<any> {
-    if (!response.body) throw new Error('NDJSON response body is unavailable')
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let streamEnded = false
-
-    try {
-        while (true) {
-            const { done, value } = await reader.read()
-            if (done) {
-                streamEnded = true
-                buffer += decoder.decode()
-                break
-            }
-
-            buffer += decoder.decode(value, { stream: true })
-            const lines = buffer.split('\n')
-            buffer = lines.pop() ?? ''
-            for (const line of lines) {
-                if (line.trim()) yield JSON.parse(line)
-            }
-        }
-
-        if (buffer.trim()) yield JSON.parse(buffer)
-    } finally {
-        if (!streamEnded) await reader.cancel().catch(() => {})
-        reader.releaseLock()
-    }
-}
-
 async function readBackupResult<T>(
     response: Response,
     onProgress: ((progress: any) => void) | undefined,
@@ -116,6 +85,13 @@ export interface BackupRestoreResult {
     skippedSaveBlocks?: string[]
 }
 
+export interface ServerBackupEntry {
+    filename: string
+    size: number
+    createdAt: number
+    note: string
+}
+
 export interface PatchItemResult {
     conflictCode?: string
     success: boolean
@@ -126,6 +102,10 @@ export interface PatchItemResult {
 }
 
 export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
+
+export type KeySearch = { query: string; field?: string; caseSensitive?: boolean }
+export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
+export type KeyPage = { keys: string[]; total: number; bytes?: number; matched?: number }
 
 export interface DatabaseProjection<T = unknown> {
     database: T | null
@@ -257,7 +237,6 @@ export class NodeStorage{
         const token = await this._refreshToken()
         if (token) return token
 
-        // Reauthenticate after a rejected refresh to avoid reusing its invalid token.
         NodeStorage.cachedJwt = null
         NodeStorage.authChecked = false
         await this.checkAuth()
@@ -454,7 +433,7 @@ export class NodeStorage{
 
         return data
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<{ keys: string[]; total: number }>{
+    async keyPage(prefix: string = '', options?: KeyPageOptions):Promise<KeyPage>{
         const headers: Record<string, string> = {
         }
         if (prefix) {
@@ -468,6 +447,14 @@ export class NodeStorage{
         }
         if (options?.offset && Number.isSafeInteger(options.offset) && options.offset > 0) {
             headers['key-offset'] = String(options.offset)
+        }
+        if (options?.withBytes) {
+            headers['key-bytes'] = '1'
+        }
+        if (options?.search?.query) {
+            headers['key-search'] = bytesToHex(utf8ToBytes(options.search.query))
+            if (options.search.field) headers['key-search-field'] = options.search.field
+            if (options.search.caseSensitive) headers['key-search-case'] = 'sensitive'
         }
         const da = await this.authFetch('/api/list', {
             method: "GET",
@@ -483,9 +470,11 @@ export class NodeStorage{
         return {
             keys: data.content,
             total: Number(data.total) || data.content.length,
+            ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
+            ...typeof data.matched === 'number' ? { matched: data.matched } : {},
         }
     }
-    async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
         return (await this.keyPage(prefix, options)).keys
     }
     async removeItem(key:string){
@@ -1024,10 +1013,14 @@ export class NodeStorage{
         return readBackupResult(da, onProgress, 'Server backup save failed')
     }
 
-    async listServerBackups(): Promise<{backups: Array<{filename: string, size: number, createdAt: number, note?: string}>}> {
-        const da = await this.authFetch('/api/backup/server/list')
-        if (da.status < 200 || da.status >= 300) throw new Error(`server backup list error: ${da.status}`)
-        return da.json()
+    async listServerBackups(onEntry: (entry: ServerBackupEntry) => void, signal?: AbortSignal): Promise<void> {
+        const response = await this.authFetch('/api/backup/server/list', {
+            signal,
+            headers: { accept: 'application/x-ndjson' },
+        })
+        await readProgressiveJson<{ backups: ServerBackupEntry[] }>(response, data => {
+            for (const entry of data.backups) onEntry(entry)
+        }, 'Failed to load server backups')
     }
 
     async restoreServerBackup(

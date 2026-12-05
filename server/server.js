@@ -1,3 +1,5 @@
+// Must stay the first import: database modules below open the save directory as they load.
+import './useWorkingSaveDir.js';
 import express from 'express';
 import http from 'node:http';
 import https from 'node:https';
@@ -16,21 +18,24 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvList, checkpointWal, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createClipboardStore } from './clipboardStore.js';
 import { logger, installProcessHandlers, expressErrorMiddleware } from './logs/logs.js';
+import { createTriggerCodeLogger } from './triggerCodeLog.js';
 import { REVENANT_CAPACITY } from './revenant/capacity.js';
+import { db as revenantDb } from './revenant/persistence/connection.js';
+import { systemDb, requestDb } from './logs/logDatabases.js';
+import { getSaveDir } from './saveDir.js';
 import {
     generationDb,
     finishGenerationWorkflow,
     getGenerationWorkflow,
     cancelGenerationWorkflow,
-    cancelGenerationStepExecution,
     pruneRetainedGenerationJobs,
-    checkpointGenerationDb,
     installRevenantGenerationRoutes,
     installImageGenerationJobRoutes,
     createImageGenerationJobService,
@@ -75,8 +80,7 @@ const isDevelopment = process.argv.includes('--dev');
 let viteDevServer = null;
 
 let _vipsPromise = null
-// wasm-vips' ESM entry uses top-level await; importing it on first use keeps the
-// server graph loadable with require() and skips the module when no image is resized.
+// wasm-vips uses top-level await; a lazy import keeps the graph require()-able.
 const getVips = () => {
     if (!_vipsPromise) {
         _vipsPromise = import('wasm-vips').then(({ default: Vips }) => Vips()).catch(err => {
@@ -86,7 +90,7 @@ const getVips = () => {
     }
     return _vipsPromise
 }
-const appDataStore = createAppDataStore(sqliteDb);
+const appDataStore = createAppDataStore(sqliteDb, { onTriggerCodeRemoved: createTriggerCodeLogger(logger) });
 const outboundPolicy = createOutboundPolicy({
     getAllowedLocalUrls: createConfiguredLocalUrlProvider(appDataStore),
 });
@@ -106,6 +110,14 @@ function computeBufferEtag(buffer) {
 function computeDatabaseEtagFromObject(databaseObject) {
     return computeBufferEtag(Buffer.from(encodeRisuSaveLegacy(databaseObject)));
 }
+
+const databaseFiles = [
+    { db: sqliteDb, schema: 'main' },
+    { db: revenantDb, schema: 'main' },
+    { db: systemDb, schema: 'main' },
+    { db: requestDb, schema: 'main' },
+    { db: requestDb, schema: 'request_script' },
+];
 
 let storageOperationQueue = Promise.resolve();
 function queueStorageOperation(operation) {
@@ -129,9 +141,9 @@ const { DB_BACKUP_PREFIX, createBackupAndRotate, scheduleBackupAndRotate } = sna
 const canonicalStorage = createCanonicalStorage({
     sqliteDb,
     kvGet,
-    kvSet,
     kvSetChunked,
     kvDel,
+    kvDelPrefix,
     checkpointWal,
     appDataStore,
     bookmarkStore,
@@ -143,7 +155,6 @@ const canonicalStorage = createCanonicalStorage({
 const {
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
-    listColdStorageBackupEntries,
     normalizeLegacyDatabaseProjection,
     readTrashRetentionDays,
     syncTrashRetention,
@@ -163,12 +174,11 @@ function shouldCompress(req, res) {
     if (contentType.includes('text/event-stream')) {
         return false;
     }
-    // NDJSON progress streams must flush each line so keepalives reach reverse
-    // proxies before they time out; gzip would buffer them.
+    // gzip would buffer NDJSON keepalives until reverse proxies time out.
     if (contentType.includes('application/x-ndjson')) {
         return false;
     }
-    // Already-compressed media formats: gzip adds CPU cost with ~0% size gain
+    // Already-compressed media: gzip only costs CPU.
     if (contentType.startsWith('image/') || contentType.startsWith('video/') || contentType.startsWith('audio/')) {
         return false;
     }
@@ -189,7 +199,7 @@ if (!isDevelopment) {
     app.use(express.static(path.join(process.cwd(), 'dist'), {index: false, maxAge: 0}));
 }
 
-const savePath = path.join(process.cwd(), "save")
+const savePath = getSaveDir();
 if(!existsSync(savePath)){
     mkdirSync(savePath)
 }
@@ -226,14 +236,9 @@ const inlayService = createInlayService({
     inlayDir: path.join(savePath, 'inlays'),
     getVips,
     getMimeFromExt,
-    kvGet,
-    kvDel,
-    kvList,
-    logger,
 });
 const {
     inlayDir,
-    inlayMigrationMarker,
     isSafeInlayId,
     normalizeInlayExt,
     ensureInlayDir,
@@ -241,9 +246,7 @@ const {
     readInlayFile,
     listInlayFiles,
     writeInlayFile,
-    migrateInlaysToFilesystem,
     sumInlayFsBytes,
-    decodeDataUri,
 } = inlayService;
 
 const syncHub = createSyncHub();
@@ -328,7 +331,6 @@ const revenantMaterializer = createRevenantMaterializer({
 const generationWorkflowService = createGenerationWorkflowService({
     finishGenerationWorkflow,
     cancelGenerationWorkflow,
-    cancelGenerationStepExecution,
     generationRuntimeJobs,
     markGenerationJobDone,
     abortHypaWorkflowExecution,
@@ -412,7 +414,7 @@ function setupGenerationWebSocket(server) {
                 return;
             }
             const generationJournalMatch = reqUrl.pathname.match(
-                /^\/api\/generation\/jobs\/([^/]+)\/journal\/ws$/,
+                /^\/api\/generation\/kometes\/([^/]+)\/journal\/ws$/,
             );
             if (!generationJournalMatch) {
                 socket.destroy();
@@ -486,7 +488,6 @@ installRevenantGenerationRoutes(app, {
     notifyRevenantWorkflowUpdated: broadcastRevenantWorkflowUpdated,
     terminateGenerationWorkflow: generationWorkflowService.terminateWorkflow,
     commitWorkflowInput: generationWorkflowService.commitInput,
-    cancelGenerationStepExecution: generationWorkflowService.cancelStepExecution,
     generationRuntimeJobs,
     countActiveProviderJobs,
     capacity: REVENANT_CAPACITY,
@@ -557,18 +558,15 @@ installBackupRoutes(app, {
     appDataStore,
     savePath,
     inlayDir,
-    inlayMigrationMarker,
     prepareDatabaseExport,
     normalizeInlayExt,
     isSafeInlayId,
-    decodeDataUri,
     ensureInlayDir,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
     checkAuth,
     listInlayFiles,
     getInlaySidecarPath,
-    listColdStorageBackupEntries,
     requireSyncClientId,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
@@ -614,12 +612,11 @@ installMaintenanceRoutes(app, {
     backupState,
     DEFAULT_BACKUPS_DIR,
     sumInlayFsBytes,
-    listColdStorageBackupEntries,
     appDataStore,
-    DB_BACKUP_PREFIX,
     BACKUP_FILENAME_REGEX,
     requireSyncClientId,
     queueStorageOperation,
+    databaseFiles,
 });
 
 installInlaysRoutes(app, {
@@ -698,7 +695,6 @@ async function getHttpsOptions() {
 
 async function startServer() {
     try {
-        await migrateInlaysToFilesystem();
         const port = process.env.PORT || 6001;
         const httpsOptions = await getHttpsOptions();
         const protocol = httpsOptions ? 'https' : 'http';
@@ -742,8 +738,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
             .filter(Boolean);
         if (generationRuns.length > 0) await Promise.allSettled(generationRuns);
         if (imageGenerationRuns.length > 0) await Promise.allSettled(imageGenerationRuns);
-        try { checkpointWal('TRUNCATE'); } catch { /* non-fatal */ }
-        try { checkpointGenerationDb('TRUNCATE'); } catch { /* non-fatal */ }
+        checkpointDatabases(databaseFiles, 'TRUNCATE');
         process.exit(0);
     });
 }
@@ -768,18 +763,15 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 
     await startServer();
 
-    // TRUNCATE (vs RESTART) shrinks the -wal file on disk, not just the writer
-    // pointer — required for journal_size_limit to actually take effect.
-    setInterval(() => {
-        try { checkpointWal('TRUNCATE'); }
-        catch { /* non-fatal */ }
-        try { checkpointGenerationDb('PASSIVE'); }
-        catch { /* non-fatal */ }
-    }, 5 * 60 * 1000);
+    // TRUNCATE shrinks the -wal file so journal_size_limit takes effect.
+    setInterval(() => checkpointDatabases(databaseFiles, 'TRUNCATE'), 5 * 60 * 1000);
 
+    // VACUUM stays manual (needs ~2x free disk and stalls saves); freed pages are reused meanwhile.
     setInterval(() => {
         try { pruneRetainedGenerationJobs(); }
         catch (error) { logger.error('[GenerationJob] Retention cleanup failed:', error); }
+        queueStorageOperation(() => gcChunks())
+            .catch(error => logger.error('[Storage] Chunk garbage collection failed:', error));
     }, 60 * 60 * 1000);
 
 })();

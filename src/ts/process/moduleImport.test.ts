@@ -28,10 +28,11 @@ describe('prepareImportedModule', () => {
         mocks.saveAsset.mockReset()
     })
 
-    it('drops a bundled MCP server and assigns a new id without asking', async () => {
-        const module = await prepareImportedModule(importedModule({ mcp: { url: 'internal:fs' } }))
+    it('drops a bundled MCP server and unknown fields and assigns a new id without asking', async () => {
+        const module = await prepareImportedModule(importedModule({ mcp: { url: 'internal:fs' }, retiredField: true } as any))
         expect(module).not.toBeNull()
         expect(module).not.toHaveProperty('mcp')
+        expect(module).not.toHaveProperty('retiredField')
         expect(module!.id).not.toBe('source-id')
         expect(mocks.confirm).not.toHaveBeenCalled()
     })

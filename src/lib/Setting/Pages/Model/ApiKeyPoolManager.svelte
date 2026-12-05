@@ -29,7 +29,6 @@
     import SelectOption from "../../../UI/components/SelectOption.svelte";
     import SortableList from "../../../UI/components/SortableList.svelte";
 
-    // Read straight off the reactive pool so the list reflects add/edit/delete.
     const entries = $derived(
         sortApiKeys(Object.values(DBState.db.apiKeyPool ?? {}))
     );
@@ -61,7 +60,6 @@
         return allProviderOptions.find((p) => p.id === normalized)?.name ?? normalized;
     }
 
-    // Single form doubles as add (editId null) and edit (editId set).
     let formOpen = $state(false);
     let editId = $state<string | null>(null);
     let fName = $state('');
@@ -114,7 +112,7 @@
 
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4 mt-2">
     {#snippet apiKeyForm()}
         <div {@attach revealForm} class="flex flex-col gap-3 border border-darkborderc rounded-md p-3 scroll-mb-16">
             <div class="flex flex-col gap-1">

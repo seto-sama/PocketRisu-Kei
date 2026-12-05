@@ -21,6 +21,14 @@ describe('chat working copies', () => {
         pruneChatServerStates([])
     })
 
+    it('rejects a missing message ID without changing the live chat during save', () => {
+        const chat = { id: 'room', message: [{ data: 'missing ID' }] } as any
+        const before = structuredClone(chat)
+
+        expect(() => createChatCommitSnapshot('character', chat)).toThrow()
+        expect(chat).toEqual(before)
+    })
+
     it('installs a cancelled reroll swipe even when its local projection was marked dirty', () => {
         const target = {
             chatId: 'target', role: 'char', data: 'old', swipes: ['old'], swipeId: 0,

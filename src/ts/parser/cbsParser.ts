@@ -1,6 +1,5 @@
 import { getDatabase, pocketKeiVer } from '../storage/database.svelte'
 import { DBState, selIdState, triggerRuntime } from '../stores.svelte'
-import { isNodeServer } from 'src/ts/platform'
 import { getChatVar, getGlobalChatVar, setChatVar } from './chatVar.svelte'
 import { calcString } from '../process/infunctions'
 import { getPersonaPrompt, getUserName, pickHashRand } from '../util'
@@ -44,7 +43,7 @@ function initMatcher(){
         getGenerationModelString,
         getGenerationModelMetadata,
         callInternalFunction: () => '',
-        isNodeServer,
+        isNodeServer: true,
         isMobile: false,
         pocketKeiVer,
     })

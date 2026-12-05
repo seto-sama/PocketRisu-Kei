@@ -634,12 +634,21 @@ export async function importLoreBook(mode:'global'|'local'){
     if(!lorebook){
         return
     }
+    let importedlore: any
     try {
-        const importedlore = JSON.parse(Buffer.from(lorebook).toString('utf-8'))
-        const entries: loreBook[] = importedlore.type === 'risu' && Array.isArray(importedlore.data)
+        importedlore = JSON.parse(Buffer.from(lorebook).toString('utf-8'))
+    } catch {
+        alertError(language.errors.noData)
+        return
+    }
+    try {
+        const entries: loreBook[] = importedlore?.type === 'risu' && Array.isArray(importedlore.data)
             ? importedlore.data
-            : importedlore.entries ? convertExternalLorebook(importedlore.entries) : []
-        if (entries.length === 0) return
+            : importedlore?.entries ? convertExternalLorebook(importedlore.entries) : []
+        if (entries.length === 0) {
+            alertError(language.unsupportedFileType)
+            return
+        }
         const character = getTargetCharacter()
         if (!character) return
         if(mode === 'global'){

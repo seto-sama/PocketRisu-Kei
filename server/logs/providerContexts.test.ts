@@ -20,12 +20,13 @@ type ProviderContextStore = {
     }>
 }
 
-// Fresh module instances open their databases under the mocked cwd.
+// Fresh module instances open their own databases under a new save directory.
 async function withIsolatedStore<T>(run: (store: ProviderContextStore) => T): Promise<T> {
     const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-provider-contexts-'))
-    const workingDirectorySpy = vi.spyOn(process, 'cwd').mockReturnValue(workingDirectory)
     const sqliteTmpdir = process.env.SQLITE_TMPDIR
     vi.resetModules()
+    const { setSaveDir } = await import('../saveDir.js')
+    setSaveDir(workingDirectory)
     const databases = await import('./logDatabases.js')
     const mainDatabase = await import('../db.js')
     try {
@@ -34,7 +35,6 @@ async function withIsolatedStore<T>(run: (store: ProviderContextStore) => T): Pr
         databases.requestDb.close()
         databases.systemDb.close()
         mainDatabase.db.close()
-        workingDirectorySpy.mockRestore()
         if (sqliteTmpdir === undefined) delete process.env.SQLITE_TMPDIR
         else process.env.SQLITE_TMPDIR = sqliteTmpdir
         rmSync(workingDirectory, { recursive: true, force: true })

@@ -194,7 +194,7 @@ export async function listRecoverableAuxiliaryGenerations(
     const requestId = ++auxiliaryGenerationListRequestId
     const request = (async () => {
         const auth = await createRevenantGenerationAuth()
-        const response = await fetch('/api/generation/jobs/auxiliary-recoverable?limit=500', {
+        const response = await fetch('/api/generation/kometes/auxiliary-recoverable?limit=500', {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) {
@@ -230,7 +230,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
 ): Promise<RecoverableAuxiliaryJob> {
     while (true) {
         const auth = await createRevenantGenerationAuth()
-        const response = await fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}`, {
+        const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) {

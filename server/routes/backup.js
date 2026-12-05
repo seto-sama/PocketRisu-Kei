@@ -1,5 +1,5 @@
 import { withTransaction } from '../sqlite.js';
-import { db as sqliteDb, kvList, snapshotSetFootprint, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, clearEntities, checkpointWal, kvListWithSizes } from '../db.js';
+import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, createReadStream, createWriteStream as createFsWriteStream, writeFileSync, unlinkSync } from 'node:fs';
@@ -24,8 +24,10 @@ import {
 } from '../assetReferences.js';
 import { normalizeBackupNote, setBackupNote, readBackupNotes, getBackupNote, deleteBackupNote } from '../backupNotes.js';
 import { codes as API_ERROR_CODES, createApiError, normalizeApiError, sendApiError } from '../utils/apiErrors.js';
+import { createProgressiveJson } from '../utils/progressiveJson.js';
 import { withExportColorSchemes } from '../utils/colorScheme.js';
 import { watchUploadStall } from '../uploadStall.js';
+import { getSaveDir } from '../saveDir.js';
 
 // Once an NDJSON response has started, a failure can only travel as its final record.
 function endStreamWithError(res, caught, fallbackMessage) {
@@ -49,18 +51,15 @@ function installBackupRoutes(app, {
     appDataStore,
     savePath,
     inlayDir,
-    inlayMigrationMarker,
     prepareDatabaseExport,
     normalizeInlayExt,
     isSafeInlayId,
-    decodeDataUri,
     ensureInlayDir,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
     checkAuth,
     listInlayFiles,
     getInlaySidecarPath,
-    listColdStorageBackupEntries,
     requireSyncClientId,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
@@ -93,12 +92,7 @@ function installBackupRoutes(app, {
     // Physical usage matches quota trimming; logicalBytes measures dedup savings.
     function snapshotUsage() {
         const keys = kvList(DB_BACKUP_PREFIX);
-        const bytes = snapshotSetFootprint(keys);
-        let logicalBytes = 0;
-        for (const k of keys) {
-            logicalBytes += (kvSize(k) || 0);
-        }
-        return { count: keys.length, bytes, logicalBytes };
+        return { count: keys.length, ...snapshotSetUsage(keys) };
     }
 
     const MANAGED_BACKUP_PATH_ROOTS = new Set(['server', 'dist', 'scripts', 'bin', 'node_modules']);
@@ -125,9 +119,36 @@ function installBackupRoutes(app, {
     }
 
     function getBackupNotesDir() {
-        // File-backed backup notes travel with the configured backup directory and
-        // are never part of a database restore.
+        // Backup notes live with the backup directory and are never part of a restore.
         return backupState.backupsDir;
+    }
+
+    async function sendBackupFileList(req, res, { dir, pattern, field, toEntry }) {
+        const progressive = createProgressiveJson(req, res);
+        try {
+            const names = (await fs.readdir(dir, { withFileTypes: true }).catch(error => {
+                if (error.code === 'ENOENT') return [];
+                throw error;
+            }))
+                .filter(entry => entry.isFile() && pattern.test(entry.name))
+                .map(entry => ({ name: entry.name, ts: Number(entry.name.match(/\d+/)[0]) }))
+                .sort((a, b) => b.ts - a.ts);
+            const notes = readBackupNotes(getBackupNotesDir());
+            const items = [];
+            for (const { name, ts } of names) {
+                const stat = await fs.stat(path.join(dir, name)).catch(error => {
+                    if (error.code === 'ENOENT') return null;
+                    throw error;
+                });
+                if (!stat) continue;
+                const item = toEntry(name, ts, stat.size, notes);
+                items.push(item);
+                if (!await progressive.update({ [field]: [item] })) return;
+            }
+            progressive.finish({ [field]: items });
+        } catch (error) {
+            progressive.fail(error);
+        }
     }
 
     function isValidBackupNoteTarget(kind, id) {
@@ -206,8 +227,7 @@ function installBackupRoutes(app, {
 
     async function checkDiskSpace(requiredBytes) {
         try {
-            const saveDir = path.join(process.cwd(), 'save');
-            const stats = await fs.statfs(saveDir);
+            const stats = await fs.statfs(getSaveDir());
             const availableBytes = stats.bavail * stats.bsize;
             return { ok: availableBytes >= requiredBytes, available: availableBytes };
         } catch {
@@ -273,7 +293,6 @@ function installBackupRoutes(app, {
         return {
             coldStorageFailed: coldRestoreResult.characters.failed,
             pluginStorageColdFailed: coldRestoreResult.pluginStorage.failed,
-            discardedStorageKeys: coldRestoreResult.pluginStorage.discardedStorageKeys,
             skippedSaveBlocks,
             install() {
                 bookmarkStore.replaceDatabaseCompatibility(database);
@@ -297,13 +316,9 @@ function installBackupRoutes(app, {
     } = createBackupRestoreService({
         savePath,
         inlayDir,
-        inlayMigrationMarker,
         sqliteDb,
-        kvGet,
         kvSet,
-        kvDel,
         kvDelPrefix,
-        clearEntities,
         checkpointWal,
         createBackupAndRotate: createPreReplacementSnapshot,
         syncTrashRetention,
@@ -311,7 +326,6 @@ function installBackupRoutes(app, {
         replacePluginStorage: (entries) => appDataStore.replacePluginStorage(entries),
         normalizeInlayExt,
         isSafeInlayId,
-        decodeDataUri,
         ensureInlayDir,
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
@@ -450,9 +464,7 @@ function installBackupRoutes(app, {
     const MAX_PREPARED_EXPORTS = 4;
 
     async function prepareBackupExport(options, onProgress) {
-        // ?target=upstream excludes application-specific inlay namespaces and
-        // plugin storage entries. The database still contains includedInSave
-        // under pluginCustomStorage for RisuAI compatibility.
+        // Upstream exports keep includedInSave only inside pluginCustomStorage.
         const target = options.target === 'upstream' ? 'upstream' : 'pocketrisu';
         const settingsOnly = options.mode === 'settings';
         const partialOnly = options.mode === 'partial';
@@ -523,7 +535,6 @@ function installBackupRoutes(app, {
                     sortKey: entry.key,
                     size: entry.size,
                 })),
-            ...(settingsOnly || partialOnly ? [] : listColdStorageBackupEntries()),
             ...pluginStorageEntries,
             ...inlayMetaEntries,
             ...inlayEntries,
@@ -652,17 +663,13 @@ function installBackupRoutes(app, {
         }
         importInProgress = true;
 
-        // Disable timeouts for large backup uploads
         const httpServer = req.socket.server;
         const prevRequestTimeout = httpServer?.requestTimeout;
         req.socket.setTimeout(0);
         req.socket.setKeepAlive(true);
         if (httpServer) httpServer.requestTimeout = 0;
 
-        // NDJSON streaming keeps the response socket alive during long
-        // post-upload work (WAL checkpoint, cold-storage migration). Without it
-        // a reverse proxy in front of the server can hit its response timeout
-        // and bounce the request back to the client as 502 Bad Gateway.
+        // Stream NDJSON so a reverse proxy does not time out into a 502 during post-upload work.
         const wantsNdjson = String(req.headers['accept'] ?? '').includes('application/x-ndjson');
         let heartbeatTimer = null;
         const stall = watchUploadStall(req, BACKUP_UPLOAD_STALL_MS);
@@ -688,8 +695,7 @@ function installBackupRoutes(app, {
                 res.setHeader('x-accel-buffering', 'no');
                 res.flushHeaders();
 
-                // Periodic keepalive — covers the post-stream phase (commit,
-                // inlay dir swap, cold storage migration) where onProgress is silent.
+                // Keepalive for silent phases (commit, inlay swap, cold storage migration).
                 heartbeatTimer = setInterval(() => {
                     if (!res.writableEnded) res.write('{"type":"heartbeat"}\n');
                 }, BACKUP_NDJSON_HEARTBEAT_MS);
@@ -817,28 +823,14 @@ function installBackupRoutes(app, {
 
     app.get('/api/backup/server/list', async (req, res) => {
         if (!await checkAuth(req, res)) { return; }
-        const notes = readBackupNotes(getBackupNotesDir());
-        let entries;
-        try {
-            entries = await fs.readdir(backupState.backupsDir, { withFileTypes: true });
-        } catch {
-            res.json({ backups: [] });
-            return;
-        }
-        const backups = [];
-        for (const entry of entries) {
-            if (!entry.isFile() || !BACKUP_FILENAME_REGEX.test(entry.name)) continue;
-            const stat = await fs.stat(path.join(backupState.backupsDir, entry.name));
-            const tsMatch = entry.name.match(/^risu-backup-(\d+)\.bin$/);
-            backups.push({
-                filename: entry.name,
-                size: stat.size,
-                createdAt: tsMatch ? Number(tsMatch[1]) : stat.mtimeMs,
-                note: getBackupNote(notes, 'server', entry.name),
-            });
-        }
-        backups.sort((a, b) => b.createdAt - a.createdAt);
-        res.json({ backups });
+        await sendBackupFileList(req, res, {
+            dir: backupState.backupsDir,
+            pattern: BACKUP_FILENAME_REGEX,
+            field: 'backups',
+            toEntry: (filename, ts, size, notes) => ({
+                filename, size, createdAt: ts, note: getBackupNote(notes, 'server', filename),
+            }),
+        });
     });
 
     app.put('/api/backup/notes', async (req, res) => {
@@ -1097,20 +1089,32 @@ function installBackupRoutes(app, {
 
     app.get('/api/db/snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        const out = kvList(DB_BACKUP_PREFIX).map((key) => {
-            const tsRaw = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
-            const ts = Number.isFinite(tsRaw) ? tsRaw * 100 : null;
-            // Display full backup size; quota trimming counts shared chunks once.
-            return { key, size: kvSize(key) || 0, timestamp: ts };
-        }).sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
-        res.json({ snapshots: out });
+        const progressive = createProgressiveJson(req, res);
+        try {
+            const keys = kvList(DB_BACKUP_PREFIX).map(key => {
+                const tsRaw = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
+                return { key, timestamp: Number.isFinite(tsRaw) ? tsRaw * 100 : null };
+            }).sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+            const out = [];
+            for (const item of keys) {
+                // Display full backup size; quota trimming counts shared chunks once.
+                const size = kvSize(item.key);
+                if (size == null) continue;
+                const snapshot = { ...item, size };
+                out.push(snapshot);
+                if (!await progressive.update({ snapshots: [snapshot] })) return;
+            }
+            progressive.finish({ snapshots: out });
+        } catch (error) {
+            progressive.fail(error);
+        }
     });
 
     app.delete('/api/db/snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const key = typeof req.query?.key === 'string' ? req.query.key : '';
-        // Restrict to snapshot prefix — never let this endpoint touch other kv keys.
+        // Never let this endpoint touch kv keys outside the snapshot prefix.
         if (!key.startsWith(DB_BACKUP_PREFIX)) {
             return sendApiError(res, 400, API_ERROR_CODES.INVALID_SNAPSHOT_KEY);
         }
@@ -1134,9 +1138,7 @@ function installBackupRoutes(app, {
 
         const database = normalizeJSON(await decodeRisuSave(raw));
         importPromptPresetSelection(database);
-        // New snapshots keep bookmarks in a dedicated snapshot table. Project
-        // that historical catalog into the portable file; legacy snapshots
-        // already carry their bookmark compatibility fields in the blob.
+        // Legacy snapshots already carry bookmark fields in the blob; newer ones keep them in a side table.
         bookmarkStore.projectSnapshotDatabaseCompatibility(key, database);
         const blob = await encodeRisuSave(exportPromptPresetSelection(database));
 
@@ -1195,9 +1197,7 @@ function installBackupRoutes(app, {
                 } else {
                     bookmarkStore.migrateLegacyDatabase(database);
                 }
-                // Snapshot blobs contain compatibility fields by design. A restored
-                // bookmark side-table does not mutate that decoded object, so strip
-                // them unconditionally before installing canonical chat rows.
+                // Snapshot blobs embed bookmark fields by design; strip them before installing chat rows.
                 bookmarkStore.stripDatabaseCompatibility(database);
                 appDataStore.replaceFromProjection(database, {
                     expectedRevision: appDataStore.getState().revision,
@@ -1226,28 +1226,14 @@ function installBackupRoutes(app, {
 
     app.get('/api/db/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        const dir = getManualSnapshotsDir();
-        const notes = readBackupNotes(getBackupNotesDir());
-        let entries;
-        try {
-            entries = await fs.readdir(dir, { withFileTypes: true });
-        } catch {
-            return res.json({ snapshots: [], path: dir });
-        }
-        const snapshots = [];
-        for (const entry of entries) {
-            if (!entry.isFile() || !MANUAL_SNAPSHOT_FILENAME_REGEX.test(entry.name)) continue;
-            const stat = await fs.stat(path.join(dir, entry.name));
-            const tsMatch = entry.name.match(/^dbbackup-(\d+)\.bin$/);
-            snapshots.push({
-                filename: entry.name,
-                size: stat.size,
-                timestamp: tsMatch ? Number(tsMatch[1]) * 100 : stat.mtimeMs,
-                note: getBackupNote(notes, 'manual', entry.name),
-            });
-        }
-        snapshots.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
-        res.json({ snapshots, path: dir });
+        await sendBackupFileList(req, res, {
+            dir: getManualSnapshotsDir(),
+            pattern: MANUAL_SNAPSHOT_FILENAME_REGEX,
+            field: 'snapshots',
+            toEntry: (filename, ts, size, notes) => ({
+                filename, size, timestamp: ts * 100, note: getBackupNote(notes, 'manual', filename),
+            }),
+        });
     });
 
     app.post('/api/db/manual-snapshots', async (req, res) => {
@@ -1396,12 +1382,10 @@ function installBackupRoutes(app, {
                 error: 'Backup path cannot be inside PocketRisu Kei app files. Choose a separate folder such as data/backups.',
             });
         }
-        // Ensure parent exists / target is writable. Create the dir if missing.
         try {
             if (!existsSync(resolved)) {
                 mkdirSync(resolved, { recursive: true });
             }
-            // Probe writability with a tmpfile.
             const probe = path.join(resolved, `.risu-write-probe-${Date.now()}`);
             writeFileSync(probe, '');
             unlinkSync(probe);

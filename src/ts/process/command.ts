@@ -1,6 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { setMessageContent } from 'src/ts/storage/messageContent'
+import { ensureMessageId } from 'src/ts/storage/messageIdentity'
 import { getCurrentCharacter, getCurrentChat, getDatabase, normalizeChat, setDatabase } from "../storage/database.svelte";
 import { selIdState } from "../stores.svelte";
 import { alertInput, alertMd, alertNormal, alertSelect } from "../alert.svelte";
@@ -101,18 +102,18 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
             return pipe
         }
         case 'send': {
-            currentChat.message.push({
+            currentChat.message.push(ensureMessageId({
                 role: "user",
                 data: arg
-            })
+            }))
             setDatabase(db)
             return pipe
         }
         case 'sendas': {
-            currentChat.message.push({
+            currentChat.message.push(ensureMessageId({
                 role: "char",
                 data: arg
-            })
+            }))
             setDatabase(db)
             return pipe
         }
@@ -170,10 +171,10 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
                 if(clearMode){
                     currentChat.message = []
                 }
-                currentChat.message.push({
+                currentChat.message.push(ensureMessageId({
                     role: 'user',
                     data: e
-                })
+                }))
                 await sendChat(-1)
             }
             return ''

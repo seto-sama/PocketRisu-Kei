@@ -10,8 +10,9 @@ import {
     themePresetTemplate,
     type themePreset,
 } from '../storage/database.svelte'
-import { prebuiltPresets } from '../process/templates/templates'
-import { normalizePresetTagFields } from './tags'
+import { importedTagFields, normalizePresetTagFields } from './tags'
+import { pickFields } from '../util/pickFields'
+import { defaultColorScheme, normalizeColorScheme } from '../gui/colorscheme'
 
 export type PresetImportFile = {
     name: string
@@ -19,6 +20,21 @@ export type PresetImportFile = {
 }
 
 const themeFields = Object.keys(themePresetTemplate).filter(key => key !== 'id' && key !== 'name')
+const importedThemeFields = [...Object.keys(themePresetTemplate), ...importedTagFields]
+
+const optionalPromptPresetFields = {
+    tagIds: true, image: true, seperateModels: false, seperateModelsForAxModels: false,
+    seperateParameters: false, seperateParametersEnabled: false,
+} satisfies Record<Exclude<keyof botPreset, keyof typeof presetTemplate>, boolean>
+const importedPromptPresetFields = [
+    ...Object.keys(presetTemplate),
+    ...Object.keys(optionalPromptPresetFields).filter(field => optionalPromptPresetFields[field as keyof typeof optionalPromptPresetFields]),
+    ...importedTagFields,
+]
+
+function importedPromptPreset(value:unknown):botPreset{
+    return {...presetTemplate, ...pickFields<botPreset>(value, importedPromptPresetFields)}
+}
 
 function isThemePreset(value: unknown): value is Partial<themePreset> {
     return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -28,7 +44,13 @@ function isThemePreset(value: unknown): value is Partial<themePreset> {
 export async function readThemePresetFile(file: PresetImportFile): Promise<themePreset> {
     const decoded = await forageStorage.decodeFile(file.name.endsWith('.risutheme') ? 'theme' : 'json', file.data)
     if (!isThemePreset(decoded)) throw new Error(`Unsupported theme preset format: ${file.name}`)
-    const pre = { ...structuredClone(themePresetTemplate), ...decoded }
+    const pre = { ...structuredClone(themePresetTemplate), ...pickFields<themePreset>(decoded, importedThemeFields) }
+    // PocketRisu files keep the width under its pre-rename key.
+    const legacyWidth = (decoded as { nodeOnlyStandardChatWidth?: unknown }).nodeOnlyStandardChatWidth
+    if (!Object.hasOwn(decoded, 'standardChatWidth') && (legacyWidth === 'standard' || legacyWidth === 'wide' || legacyWidth === 'full')) {
+        pre.standardChatWidth = legacyWidth
+    }
+    pre.colorScheme = normalizeColorScheme(pre.colorScheme) ?? structuredClone(defaultColorScheme)
     pre.name = pre.name ?? "Imported Theme"
     pre.id = createEntityId()
     pre.theme = normalizeTheme(pre.theme)
@@ -48,22 +70,10 @@ function isRisuPreset(value:unknown):value is Partial<botPreset>{
         || typeof preset.globalNote === 'string'
 }
 
-function isNovelAIPreset(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const preset = value as Record<string, unknown>
-    return typeof preset.presetVersion === 'number'
-        && preset.presetVersion >= 3
-        && !!preset.parameters
-        && typeof preset.parameters === 'object'
-        && !Array.isArray(preset.parameters)
-}
-
 export async function isSupportedPromptPresetJSON(content:string):Promise<boolean>{
     try {
         const parsed = JSON.parse(content)
-        if(isNovelAIPreset(parsed) || isRisuPreset(parsed)) return true
+        if(isRisuPreset(parsed)) return true
     } catch {
         return false
     }
@@ -90,7 +100,7 @@ export async function readPromptPresetFiles(files:PresetImportFile[]):Promise<bo
         }
         const importedPreset = await forageStorage.decodeFile('preset', nativeFiles[0].data)
         const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
-        return finishImportedPreset({...presetTemplate, ...importedPreset}, hasPromptTemplate)
+        return finishImportedPreset(importedPromptPreset(importedPreset), hasPromptTemplate)
     }
 
     // Load tokenizer-heavy conversion code only for non-native imports.
@@ -118,19 +128,9 @@ export async function readPromptPresetFiles(files:PresetImportFile[]):Promise<bo
     }
 
     const importedPreset = await forageStorage.decodeFile('json', files[0].data)
-    if(isNovelAIPreset(importedPreset)){
-        const pre = {...presetTemplate, ...importedPreset}
-        const pr = structuredClone(prebuiltPresets.NAI)
-        pr.temperature = pre.parameters.temperature * 100
-        pr.maxResponse = pre.parameters.max_length
-        pr.PresensePenalty = pre.parameters.repetition_penalty_presence * 100
-        pr.name = pre.name ?? "Imported"
-        return finishImportedPreset(pr)
-    }
-
     if(!isRisuPreset(importedPreset)){
         throw new Error(`Unsupported prompt preset format: ${conversionFile.name}`)
     }
     const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
-    return finishImportedPreset({...presetTemplate, ...importedPreset}, hasPromptTemplate)
+    return finishImportedPreset(importedPromptPreset(importedPreset), hasPromptTemplate)
 }

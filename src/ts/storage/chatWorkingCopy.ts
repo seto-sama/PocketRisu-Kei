@@ -1,7 +1,7 @@
 import type { Chat } from './database.svelte'
 import { applyDelta, createDelta, valuesEqual as chatValuesEqual } from '../../../shared/guardedDelta.mjs'
 import { reconcilePendingChanges } from './patchRebase'
-import { chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
+import { assertChatIdentity, chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
 
 export function cloneChatValue<T>(value: T): T {
     try {
@@ -80,6 +80,7 @@ export function createChatCommitSnapshot(
     chat: Chat,
     currentServerEtag?: string,
 ): ChatCommitSnapshot {
+    assertChatIdentity(chat, chat.id)
     const key = chatWorkingCopyKey(characterId, chat.id)
     const dirty = dirtyChats.get(key)
     const server = serverChats.get(key)

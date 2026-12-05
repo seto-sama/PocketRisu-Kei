@@ -30,7 +30,7 @@
 {:else if settingsMenu.accessibility === 1}
     <SettingRenderer items={accessibilityScrollItems} layout="row" />
 {:else if settingsMenu.accessibility === 2}
-    <h3 class="text-base font-bold mt-4 mb-1">{language.accSectionChatPanel}</h3>
+    <h3 class="text-base font-bold mt-2 mb-1">{language.accSectionChatPanel}</h3>
     <SettingRenderer items={accessibilityChatPanelItems} layout="row" />
     <h3 class="text-base font-bold mt-8 mb-1">{language.accSectionInput}</h3>
     <SettingRenderer items={accessibilityInputItems} layout="row" />

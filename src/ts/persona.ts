@@ -154,11 +154,17 @@ export async function importUserPersona() {
         }
 
         if (!decoded) {
+            alertError(language.unsupportedFileType)
+            return
+        }
+        let data: PersonaCard
+        try {
+            data = JSON.parse(Buffer.from(decoded, 'base64').toString('utf-8'))
+        } catch {
             alertError(language.errors.noData)
             return
         }
-        const data: PersonaCard = JSON.parse(Buffer.from(decoded, 'base64').toString('utf-8'))
-        if (data.name && data.personaPrompt) {
+        if (data?.name && data.personaPrompt) {
             let db = getDatabase()
             db.personas = appendPresetItem(db.personas, {
                 name: data.name,

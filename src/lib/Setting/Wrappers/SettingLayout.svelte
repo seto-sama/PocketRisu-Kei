@@ -62,7 +62,6 @@
         clearLabel?: string;
         onClear?: () => void;
         className?: string;
-        /** Convenience API for the common settings action buttons. */
         actionLabel?: string;
         onAction?: () => void | Promise<void>;
         actionDisabled?: boolean;
@@ -94,6 +93,32 @@
         onkeydown?.(event);
     }
 </script>
+
+{#snippet actionControl()}
+    {#if control}
+        {@render control()}
+    {:else if actions.length > 0}
+        <div class="flex items-center gap-2 flex-wrap justify-end">
+            {#each actions as action}
+                <Button variant={action.variant ?? 'outline'} size={action.size ?? 'sm'} onclick={action.onclick} disabled={action.disabled} data-file-picker={action.filePicker || undefined}>
+                    {#if action.icon}
+                        {const ActionIcon = $derived(action.icon)}
+                        <ActionIcon />
+                    {/if}
+                    {action.label}
+                </Button>
+            {/each}
+        </div>
+    {:else if actionLabel && onAction}
+        <Button variant={actionVariant} size={actionSize} onclick={onAction} disabled={actionDisabled} data-file-picker={actionFilePicker || undefined}>
+            {#if actionIcon}
+                {const ActionIcon = $derived(actionIcon)}
+                <ActionIcon />
+            {/if}
+            {actionLabel}
+        </Button>
+    {/if}
+{/snippet}
 
 {#if variant === 'panel'}
     <div class="border border-darkborderc bg-darkbg/40 rounded-md p-4 mb-4 {className}">
@@ -142,7 +167,7 @@
     </div>
 {:else if variant === 'filter'}
     <Collapsible.Root bind:open>
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2 min-h-8">
             <Collapsible.Trigger class="group flex items-center gap-1 text-subtext risu-interactive-foreground text-sm transition-colors">
                 <FilterIcon size={12} />
                 <span>{title}</span>
@@ -176,29 +201,7 @@
             {/if}
         </div>
         <div class="shrink-0">
-            {#if control}
-                {@render control()}
-            {:else if actions.length > 0}
-                <div class="flex items-center gap-2 flex-wrap justify-end">
-                    {#each actions as action}
-                        <Button variant={action.variant ?? 'outline'} size={action.size ?? 'sm'} onclick={action.onclick} disabled={action.disabled} data-file-picker={action.filePicker || undefined}>
-                            {#if action.icon}
-                                {const ActionIcon = $derived(action.icon)}
-                                <ActionIcon />
-                            {/if}
-                            {action.label}
-                        </Button>
-                    {/each}
-                </div>
-            {:else if actionLabel && onAction}
-                <Button variant={actionVariant} size={actionSize} onclick={onAction} disabled={actionDisabled} data-file-picker={actionFilePicker || undefined}>
-                    {#if actionIcon}
-                        {const ActionIcon = $derived(actionIcon)}
-                        <ActionIcon />
-                    {/if}
-                    {actionLabel}
-                </Button>
-            {/if}
+            {@render actionControl()}
         </div>
     </div>
 {:else if variant === 'section'}
@@ -211,28 +214,8 @@
         {#snippet control()}
             {#if stacked}
                 {@render children?.()}
-            {:else if control}
-                {@render control()}
-            {:else if actions.length > 0}
-                <div class="flex items-center gap-2 flex-wrap justify-end">
-                    {#each actions as action}
-                        <Button variant={action.variant ?? 'outline'} size={action.size ?? 'sm'} onclick={action.onclick} disabled={action.disabled} data-file-picker={action.filePicker || undefined}>
-                            {#if action.icon}
-                                {const ActionIcon = $derived(action.icon)}
-                                <ActionIcon />
-                            {/if}
-                            {action.label}
-                        </Button>
-                    {/each}
-                </div>
-            {:else if actionLabel && onAction}
-                <Button variant={actionVariant} size={actionSize} onclick={onAction} disabled={actionDisabled} data-file-picker={actionFilePicker || undefined}>
-                    {#if actionIcon}
-                        {const ActionIcon = $derived(actionIcon)}
-                        <ActionIcon />
-                    {/if}
-                    {actionLabel}
-                </Button>
+            {:else}
+                {@render actionControl()}
             {/if}
         {/snippet}
     </SettingRow>

@@ -1,81 +1,47 @@
 import { withTransaction } from './sqlite.js';
-import nodeCrypto from 'node:crypto';
 import { codes as API_ERROR_CODES, createApiError } from './utils/apiErrors.js';
 import { removeRuntimeCharacterFields } from './persistenceShape.js';
-import {
-    AppDataMigrationCleanupError,
-    createAppDataMigration,
-    migratePromptPresetSelection,
-} from './appDataMigration.js';
+import { migrateLegacyDatabaseBlob, runOnce } from './appDataMigration.js';
 import { createLegacyRestoreService } from './dataRestore/index.js';
 import { decodeRisuSave } from './utils/risuSave.js';
 import { normalizeJSON } from './utils/json.js';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { createEntityId, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
+import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
+import { createTriggerCodeLogger } from './triggerCodeLog.js';
 import { normalizeTrashRetentionDays } from '../shared/trashRetention.mjs';
 import { applyGenerationInputMetadata } from './revenant/generationInputMetadata.js';
 import { applyMutationPatch } from './revenant/materializer.js';
 
 function assignMissingPersistentIds(dbObj) {
-    let changed = false;
-    if (!dbObj?.characters) return changed;
-    const characterIds = new Set();
+    if (!Array.isArray(dbObj?.characters)) return;
+    ensureUniqueEntityIds(dbObj.characters, createEntityId, 'chaId');
     for (const char of dbObj.characters) {
-        if (!char) continue;
-        if (!char.chaId || characterIds.has(char.chaId)) {
-            char.chaId = nodeCrypto.randomUUID();
-            changed = true;
-        }
-        characterIds.add(char.chaId);
-        if (!char?.chats) continue;
-        const chatIds = new Set();
-        for (const chat of char.chats) {
-            // A metadata-only legacy entry names a body stored elsewhere;
-            // renaming it here would orphan that body.
-            if (!Array.isArray(chat?.message)) continue;
-            if (!chat.id || chatIds.has(chat.id)) {
-                chat.id = nodeCrypto.randomUUID();
-                changed = true;
-            }
-            chatIds.add(chat.id);
-            const messageIds = new Set();
-            for (const message of chat.message) {
-                if (!message) continue;
-                if (typeof message.chatId !== 'string' || !message.chatId || messageIds.has(message.chatId)) {
-                    message.chatId = nodeCrypto.randomUUID();
-                    changed = true;
-                }
-                messageIds.add(message.chatId);
-            }
-        }
+        if (!Array.isArray(char?.chats)) continue;
+        // Stub IDs locate bodies stored separately.
+        const loaded = char.chats.filter(chat => Array.isArray(chat?.message));
+        const stubIds = char.chats.filter(chat => chat && !Array.isArray(chat.message)).map(chat => chat.id);
+        ensureUniqueEntityIds(loaded, createEntityId, 'id', stubIds);
+        for (const chat of loaded) ensureUniqueEntityIds(chat.message, createEntityId, 'chatId');
     }
-    return changed;
 }
 
-// Older saves can keep a folderId for a deleted folder, which hides the chat
-// from every sidebar section; clear it so those chats show up again.
+// Older saves can point at a deleted folder, which hides the chat from every sidebar section.
 function normalizeOrphanFolderIds(dbObj) {
-    let changed = false;
-    if (!dbObj?.characters) return changed;
-    for (const char of dbObj.characters) {
-        if (!char?.chats) continue;
-        const validIds = new Set((char.chatFolders ?? []).map(f => f?.id).filter(Boolean));
-        for (const chat of char.chats) {
-            if (!chat) continue;
-            if (chat.folderId && !validIds.has(chat.folderId)) {
-                chat.folderId = null;
-                changed = true;
-            }
+    for (const char of dbObj?.characters ?? []) {
+        const validIds = new Set((char?.chatFolders ?? []).map(f => f?.id).filter(Boolean));
+        for (const chat of char?.chats ?? []) {
+            if (chat?.folderId && !validIds.has(chat.folderId)) chat.folderId = null;
         }
     }
-    return changed;
 }
 
 function createCanonicalStorage({
     sqliteDb,
     kvGet,
-    kvSet,
     kvSetChunked,
     kvDel,
+    kvDelPrefix,
     checkpointWal,
     appDataStore,
     bookmarkStore,
@@ -86,43 +52,20 @@ function createCanonicalStorage({
     const {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        listColdStorageBackupEntries,
         restoreColdStorageInDb,
-        restoreColdStorageChat,
-    } = createLegacyRestoreService({
-        sqliteDb,
-        kvGet,
-        kvSet,
-        kvDel,
-        logger,
-    });
-
-    const appDataMigration = createAppDataMigration({
-        db: sqliteDb,
-        appDataStore,
-        kv: {
-            get: kvGet,
-            delete: kvDel,
-        },
-        decodeLegacyBlob: async raw => {
-            const decoded = await decodeRisuSave(raw);
-            const { database } = normalizeLegacyDatabaseProjection(decoded);
-            // Relational rows omit chatPage and runtime fields; verify against that shape.
-            for (const char of database.characters ?? []) removeRuntimeCharacterFields(char);
-            return database;
-        },
-        normalizeProjection: normalizeJSON,
-    });
+    } = createLegacyRestoreService({ kvGet, logger });
 
     let appDataReadyPromise = null;
+    const logRemovedTriggerCode = createTriggerCodeLogger(logger);
 
     function normalizeLegacyDatabaseProjection(dbObj, options) {
         const normalized = normalizeJSON(dbObj);
         importPromptPresetSelection(normalized);
+        const coldRestoreResult = restoreColdStorageInDb(normalized, options);
         assignMissingPersistentIds(normalized);
         normalizeOrphanFolderIds(normalized);
-
-        const coldRestoreResult = restoreColdStorageInDb(normalized, options);
+        // Strip before legacy install hashes the projection, or the store's own stripping fails verification.
+        removeDatabaseTriggerCode(normalized).forEach(logRemovedTriggerCode);
         return { database: normalized, coldRestoreResult };
     }
 
@@ -146,49 +89,39 @@ function createCanonicalStorage({
         }
     }
 
+    function upgradeReleasedData() {
+        if (appDataStore.getState().initialized) {
+            const projection = appDataStore.exportProjection({ includeMessages: true });
+            importPromptPresetSelection(projection);
+            restoreColdStorageInDb(projection, { discardFailedChats: true });
+            assignMissingPersistentIds(projection);
+            normalizeOrphanFolderIds(projection);
+            if (bookmarkStore.needsLegacyMigration()) bookmarkStore.migrateLegacyDatabase(projection);
+            appDataStore.replaceFromProjection(projection, {
+                expectedRevision: appDataStore.getState().revision,
+            });
+        }
+        kvDelPrefix('coldstorage/');
+    }
+
     async function ensureCanonicalStorage() {
         if (appDataReadyPromise) return appDataReadyPromise;
         appDataReadyPromise = (async () => {
-            // Preserve the exact pre-cutover bytes as a downgrade/recovery escape
-            // hatch; the live blob is deleted after relational install verifies.
-            const originalLegacyBlob = kvGet('database/database.bin');
-            if (originalLegacyBlob
-                && !appDataStore.getState().initialized
-                && !appDataMigration.getMarker()) {
-                const sourceHash = nodeCrypto.createHash('sha256')
-                    .update(originalLegacyBlob)
-                    .digest('hex');
-                const backupKey = `migration-backup/pre-relational-${sourceHash.slice(0, 16)}.bin`;
-                if (!kvGet(backupKey)) {
-                    kvSetChunked(backupKey, Buffer.from(originalLegacyBlob));
-                }
-            }
-            try {
-                await appDataMigration.run();
-            } catch (error) {
-                if (!(error instanceof AppDataMigrationCleanupError)
-                    || !appDataStore.getState().initialized) {
-                    throw error;
-                }
-                logger.warn('[AppData] Canonical rows installed; legacy blob cleanup will retry:', error);
-            }
-
-            migratePromptPresetSelection({ db: sqliteDb, appDataStore });
-
-            if (appDataStore.getState().initialized) {
-                const fullProjection = appDataStore.exportProjection({ includeMessages: true });
-                const idsAssigned = assignMissingPersistentIds(fullProjection);
-                // Bookmarks already have a canonical relational store. Ingest the
-                // compatibility fields once, then remove them from chat payloads.
-                const bookmarkMigration = bookmarkStore.needsLegacyMigration()
-                    ? bookmarkStore.migrateLegacyDatabase(fullProjection)
-                    : { changed: false };
-                if (idsAssigned || bookmarkMigration.changed) {
-                    appDataStore.replaceFromProjection(fullProjection, {
-                        expectedRevision: appDataStore.getState().revision,
-                    });
-                }
-            }
+            await migrateLegacyDatabaseBlob({
+                db: sqliteDb,
+                appDataStore,
+                kvGet,
+                kvSetChunked,
+                kvDel,
+                decodeLegacyBlob: async raw => {
+                    const { database } = normalizeLegacyDatabaseProjection(await decodeRisuSave(raw));
+                    // Relational rows omit chatPage and runtime fields; verify against that shape.
+                    for (const char of database.characters ?? []) removeRuntimeCharacterFields(char);
+                    return database;
+                },
+                normalizeProjection: normalizeJSON,
+            });
+            runOnce(sqliteDb, 'released-data-upgrade', upgradeReleasedData);
             syncTrashRetention();
         })().catch(error => {
             appDataReadyPromise = null;
@@ -212,31 +145,13 @@ function createCanonicalStorage({
         }
     }
 
-    // Commit restored cold-storage bodies under the row's ETag; if restoration
-    // fails, return the stored chat with coldRestoreFailed.
     async function loadCanonicalChat(characterId, chatId) {
         await ensureCanonicalStorage();
         if (!appDataStore.getState().initialized || !characterId || !chatId) return undefined;
-        const state = appDataStore.getChatState(characterId, chatId);
-        if (!state) return undefined;
-        const { chat } = state;
-        const storedMessages = chat.message;
-        let coldRestoreFailed;
-        try {
-            coldRestoreFailed = !restoreColdStorageChat(chat);
-        } catch (error) {
-            logger.error(`[ColdStorage] restore failed for ${characterId}/${chatId}:`, error);
-            coldRestoreFailed = true;
-        }
-        const restored = chat.message !== storedMessages;
-        if (!restored) return { ...state, coldRestoreFailed };
-        assignMissingPersistentIds({ characters: [{ chaId: characterId, chats: [chat] }] });
-        const committed = appDataStore.commitChat(characterId, chatId, chat, state.etag);
-        return { chat: committed.chat, etag: committed.etag, coldRestoreFailed };
+        return appDataStore.getChatState(characterId, chatId);
     }
 
-    // Update activity metadata from the store in the same transaction so
-    // concurrent devices do not race using client-side snapshots.
+    // Read activity metadata inside the transaction so devices don't race on client snapshots.
     async function persistCanonicalChat({
         characterId,
         chatId,
@@ -277,7 +192,6 @@ function createCanonicalStorage({
     return {
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
-        listColdStorageBackupEntries,
         normalizeLegacyDatabaseProjection,
         readTrashRetentionDays,
         syncTrashRetention,

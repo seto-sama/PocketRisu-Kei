@@ -212,7 +212,7 @@ describe('active workflow client state', () => {
             if (String(input).includes('/active?')) {
                 return new Response(JSON.stringify({ workflow }), { status: 200 })
             }
-            expect(String(input)).toBe('/api/generation/workflows/workflow-1/cancel')
+            expect(String(input)).toBe('/api/generation/zodiacs/workflow-1/cancel')
             expect(init?.method).toBe('POST')
             expect(init?.body).toBeUndefined()
             expect(new Headers(init?.headers).get('x-revenant-workflow-owner-epoch')).toBeNull()
@@ -237,7 +237,7 @@ describe('active workflow client state', () => {
         await expect(cancelRevenantWorkflow('workflow-1')).resolves.toBeUndefined()
         expect(fetchMock).toHaveBeenNthCalledWith(
             2,
-            '/api/generation/workflows/workflow-1',
+            '/api/generation/zodiacs/workflow-1',
             expect.anything(),
         )
     })

@@ -1,6 +1,7 @@
 import { encoding_for_model, get_encoding } from '@dqbd/tiktoken';
 import { requestDb as db } from './logDatabases.js';
 import { extractRequestModel } from './requestMetadata.js';
+import { textSearchCondition, textSearchNeedle } from '../sqlite.js';
 
 const USAGE_LIST_LIMIT = 100;
 
@@ -9,13 +10,15 @@ const sql = db.createTagStore();
 const fallbackOpenAIEncoding = get_encoding('o200k_base');
 
 const camelCase = name => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
-const toUsage = ({ seq, usage_json, ...row }) =>
-    Object.fromEntries(Object.entries(row).map(([key, value]) => [camelCase(key), value]));
+const toUsage = ({ seq, usage_json, komet_id, ...row }) => ({
+    jobId: komet_id,
+    ...Object.fromEntries(Object.entries(row).map(([key, value]) => [camelCase(key), value])),
+});
 
 function upsertUsage(usage) {
     sql.run`
         INSERT INTO usage (
-            job_id, timestamp, chat_id, provider, model,
+            komet_id, timestamp, chat_id, provider, model,
             prompt_tokens, completion_tokens, total_tokens,
             cached_tokens, cache_read_tokens, cache_creation_tokens, reasoning_tokens,
             service_tier, gateway_cost, usage_json
@@ -25,7 +28,7 @@ function upsertUsage(usage) {
             ${usage.cachedTokens}, ${usage.cacheReadTokens}, ${usage.cacheCreationTokens}, ${usage.reasoningTokens},
             ${usage.serviceTier}, ${usage.gatewayCost}, ${usage.usageJson}
         )
-        ON CONFLICT(job_id) DO UPDATE SET
+        ON CONFLICT(komet_id) DO UPDATE SET
             timestamp = excluded.timestamp, chat_id = excluded.chat_id,
             provider = excluded.provider, model = excluded.model,
             prompt_tokens = excluded.prompt_tokens, completion_tokens = excluded.completion_tokens,
@@ -44,7 +47,7 @@ function getUsageByJobIds(jobIds) {
             .map(id => id.slice(0, 128))
     )].slice(0, USAGE_LIST_LIMIT);
     if (ids.length === 0) return [];
-    return sql.all`SELECT * FROM usage WHERE job_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`
+    return sql.all`SELECT * FROM usage WHERE komet_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`
         .map(toUsage);
 }
 
@@ -67,9 +70,7 @@ function estimateOpenAICompletionTokens(text, model) {
             encoder = encoding_for_model(model);
             disposable = true;
         } catch {
-            // Newly released model IDs may not be known by this tiktoken build.
-            // Current OpenAI text models use the o200k family, which is a much
-            // closer fallback than treating a visible response as zero tokens.
+            // Unknown new model IDs fall back to o200k, closer than counting zero tokens.
         }
     }
     try {
@@ -284,6 +285,13 @@ function normalizeUsageRange(options = {}) {
     };
 }
 
+const USAGE_SEARCH = textSearchCondition(['provider', 'model', 'komet_id']);
+const USAGE_CURSOR = '(timestamp, seq) < (SELECT timestamp, rowid FROM usage WHERE komet_id = ?)';
+const USAGE_ORDER = 'ORDER BY timestamp DESC, seq DESC LIMIT ?';
+const searchUsage = db.prepare(`SELECT * FROM reported_usage WHERE timestamp BETWEEN ? AND ? AND ${USAGE_SEARCH} ${USAGE_ORDER}`);
+const searchUsageBefore = db.prepare(`SELECT * FROM reported_usage WHERE timestamp BETWEEN ? AND ? AND ${USAGE_SEARCH} AND ${USAGE_CURSOR} ${USAGE_ORDER}`);
+const countSearchedUsage = db.prepare(`SELECT COUNT(*) AS total FROM reported_usage WHERE timestamp BETWEEN ? AND ? AND ${USAGE_SEARCH}`);
+
 function listUsage(options = {}) {
     if (typeof options === 'number') options = { limit: options };
     const { start, end } = normalizeUsageRange(options);
@@ -291,22 +299,34 @@ function listUsage(options = {}) {
         Math.max(Number(options.limit) || USAGE_LIST_LIMIT, 1),
         USAGE_LIST_LIMIT,
     );
-    const rows = options.beforeId
-        ? sql.all`
-            SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
-                AND (timestamp, seq) < (SELECT timestamp, rowid FROM usage WHERE job_id = ${String(options.beforeId).slice(0, 128)})
-            ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
-        `
-        : sql.all`
-            SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
-            ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
-        `;
+    const beforeId = options.beforeId ? String(options.beforeId).slice(0, 128) : null;
+    const needle = textSearchNeedle(options.search);
+    let rows;
+    if (needle) {
+        rows = beforeId
+            ? searchUsageBefore.all(start, end, needle, beforeId, limit)
+            : searchUsage.all(start, end, needle, limit);
+    } else {
+        rows = beforeId
+            ? sql.all`
+                SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
+                    AND (timestamp, seq) < (SELECT timestamp, rowid FROM usage WHERE komet_id = ${beforeId})
+                ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
+            `
+            : sql.all`
+                SELECT * FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}
+                ORDER BY timestamp DESC, seq DESC LIMIT ${limit}
+            `;
+    }
     return rows.map(toUsage);
 }
 
 function countUsage(options = {}) {
     const { start, end } = normalizeUsageRange(options);
-    return sql.get`SELECT COUNT(*) AS total FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}`.total;
+    const needle = textSearchNeedle(options.search);
+    return needle
+        ? countSearchedUsage.get(start, end, needle).total
+        : sql.get`SELECT COUNT(*) AS total FROM reported_usage WHERE timestamp BETWEEN ${start} AND ${end}`.total;
 }
 
 function summarizeUsage(options = {}) {
@@ -324,7 +344,7 @@ function clearUsage() {
 }
 
 function deleteUsage(jobId) {
-    return sql.run`DELETE FROM usage WHERE job_id = ${String(jobId).slice(0, 128)}`.changes === 1;
+    return sql.run`DELETE FROM usage WHERE komet_id = ${String(jobId).slice(0, 128)}`.changes === 1;
 }
 
 

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('server-owned cancellation materialization', () => {
     it('retains the cancelled model projection until the materializer commits it', () => {
@@ -34,7 +35,7 @@ describe('server-owned cancellation materialization', () => {
         try {
             const result = JSON.parse(execFileSync(
                 process.execPath,
-                ['-e', script, databaseModule],
+                [...workingSaveDirArgs, '-e', script, databaseModule],
                 { cwd: workingDirectory, encoding: 'utf8' },
             ))
             expect(result.model.status).toBe('cancelled')

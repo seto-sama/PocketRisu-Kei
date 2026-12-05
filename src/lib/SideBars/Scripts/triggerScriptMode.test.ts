@@ -20,10 +20,6 @@ describe('trigger script mode detection', () => {
         expect(getTriggerScriptMode(scripts('setvar'))).toBe('v1');
     });
 
-    test('preserves the legacy code-mode distinction', () => {
-        expect(getTriggerScriptMode(scripts('triggercode'))).toBe('v1code');
-    });
-
     test('projects structured V1 data as V2 in the editor', () => {
         expect(getDisplayedTriggerScriptMode(scripts('setvar'))).toBe('v2');
         expect(getDisplayedTriggerScriptMode([])).toBe('v2');

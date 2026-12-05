@@ -14,9 +14,7 @@
     import BookmarkList from './lib/Others/BookmarkList.svelte';
     import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte';
     import Settings from './lib/Setting/Settings.svelte';
-    import { showRealmInfoStore, importCharacterProcess, importModule } from './ts/characterCards';
-    import { setDatabase } from './ts/storage/database.svelte';
-    import { importPresets } from './ts/preset/transfer';
+    import { showRealmInfoStore, importFile } from './ts/characterCards';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
     import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
@@ -28,7 +26,6 @@
     import Themepreset from './lib/Setting/themepreset.svelte';
     import ListedPersona from './lib/Setting/listedPersona.svelte';
     import ListedHypaV3Preset from './lib/Setting/listedHypaV3Preset.svelte';
-    import { checkCharOrder } from './ts/globalApi.svelte';
     import HypaV3Modal from './lib/Others/HypaV3Modal.svelte';
     import HypaV3Progress from './lib/Others/HypaV3Progress.svelte';
     import PopupEditor from './lib/Others/PopupEditor.svelte';
@@ -48,7 +45,7 @@
     import { mdViewport } from './ts/gui/breakpoints'
     import { requestDialogCloseAction } from './ts/gui/escapeKey'
     import { initializePwaInstall } from './ts/pwaInstall.svelte'
-    import { installFilePickerContextMenu, serverDriveAvailable, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
+    import { installFilePickerContextMenu, serverDriveFileRequest } from './ts/serverDriveFilePicker.svelte'
 
     let gridOpen = $state(false)
     let driveOpen = $state(false)
@@ -78,7 +75,6 @@
     }
 
     function openServerDrive() {
-        if (!serverDriveAvailable) return
         driveOpen = true
         if (DynamicGUI.current) uiState.sideBarOpen = false
     }
@@ -127,22 +123,7 @@
         return
     }
     const file = e.dataTransfer.files[0]
-    if (file) {
-        const name = file.name.toLowerCase()
-
-        if (name.endsWith('.risup')) {
-            const data = new Uint8Array(await file.arrayBuffer())
-            await importPresets('prompt', [{ name: file.name, data }])
-        } else if (name.endsWith('.risum')) {
-            await importModule({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })
-        } else {
-            await importCharacterProcess({
-                name: file.name,
-                data: file
-            })
-            checkCharOrder()
-        }
-    }
+    if (file) await importFile(file.name, file)
 }} onclick={() => {
     if (!DBState.db.keepSessionAlive) return
     keepAliveAudio ??= createKeepAliveAudio()

@@ -144,6 +144,16 @@ describe('legacy prompt template migration', () => {
     })
 })
 
+test('keeps only current prompt preset fields on import', async () => {
+    const preset = await readPromptPresetFiles([{
+        name: 'preset.risup',
+        data: new TextEncoder().encode(JSON.stringify({ name: 'Imported', image: 'preset-image', folderId: 'folder', chainOfThought: true })),
+    }])
+
+    expect(preset).toMatchObject({ name: 'Imported', image: 'preset-image', tagIds: ['folder'] })
+    expect(preset).not.toHaveProperty('chainOfThought')
+})
+
 describe('external prompt preset import', () => {
     test.each([
         ['Risu', { name: 'Risu preset', promptTemplate: [] }],
@@ -153,7 +163,6 @@ describe('external prompt preset import', () => {
             prompt_order: [],
         }],
         ['parameter', { temp: 0.7, rep_pen: 1, min_length: 1 }],
-        ['NovelAI', { presetVersion: 3, parameters: { temperature: 1 } }],
     ])('recognizes supported %s JSON', async (_name, preset) => {
         expect(await isSupportedPromptPresetJSON(JSON.stringify(preset))).toBe(true)
     })

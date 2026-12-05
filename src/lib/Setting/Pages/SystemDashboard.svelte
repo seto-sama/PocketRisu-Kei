@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
+    import { onDestroy } from 'svelte'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
     import Badge from '../../UI/components/Badge.svelte'
@@ -21,7 +23,7 @@
     import { uiState } from 'src/ts/stores.svelte'
     import { getDatabase, type Chat } from 'src/ts/storage/database.svelte'
     import { fetchChatFromServer } from 'src/ts/storage/chatStorage'
-    import { listPersistentKeys, readPersistentJson, removePersistentKey } from 'src/ts/storage/persistentKv'
+    import { readPersistentJsonBatches, removePersistentKey } from 'src/ts/storage/persistentKv'
     import {
         hypaVectorCache,
         hypaVectorCachePrefix,
@@ -35,6 +37,8 @@
     import { apiErrorCodes } from 'src/ts/network/apiError'
 
     interface PrefixInfo { totalSize: number; count: number }
+    type StorageCategory = 'mainData' | 'pluginData' | 'snapshots' | 'assets' | 'inlays' | 'hypaCache'
+        | 'translationCache' | 'drive' | 'logs' | 'journal' | 'other' | 'reclaimable' | 'fileBackups'
     interface Stats {
         files: { db: number; wal: number; shm: number }
         disk: { free: number | null; total: number | null }
@@ -43,15 +47,12 @@
             pageSize: number; pageCount: number; freelistCount: number;
             reclaimable: number; journalMode: string; autoVacuum: number | string;
         }
-        chunks?: { count: number; bytes: number; orphanBytes: number; liveChunked: boolean }
+        chunks?: { orphanBytes: number }
+        sideDatabases?: { bytes: number; reclaimable: number }
         prefixes: Record<string, PrefixInfo>
         kvRows: number
         kvTotalBytes: number
-        inlayFsBytes?: number
-        backups: {
-            kv: { count: number; totalSize: number; oldest: number | null; newest: number | null }
-            file: { count: number; totalSize: number; oldest: number | null; newest: number | null }
-        }
+        storage?: Partial<Record<StorageCategory, number>>
         orphan: OrphanAssetStats
         etag: string | null
     }
@@ -74,6 +75,8 @@
     let stats = $state<Stats | null>(null)
     let loading = $state(false)
     let loadError = $state<string | null>(null)
+    let statsRequest: AbortController | undefined
+    const pendingLabel = $derived(loading ? language.loading : '—')
 
     let characters = $state<CharStats | null>(null)
     let charLoading = $state(false)
@@ -97,28 +100,29 @@
 
     const PAGE_SIZE = 50
 
-    function fmtBytes(n: number | null | undefined): string {
-        if (n == null) return '—'
-        if (n < 1024) return `${n} B`
-        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-        if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-        return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
-    }
 
     async function loadStats() {
+        statsRequest?.abort()
+        const request = statsRequest = new AbortController()
         loading = true
         loadError = null
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/stats', { headers: { 'risu-auth': auth } })
+            const res = await fetch('/api/db/stats', {
+                headers: { 'risu-auth': auth },
+                signal: request.signal,
+            })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            stats = await res.json()
+            const data: Stats = await res.json()
+            if (!request.signal.aborted) stats = data
         } catch (err) {
-            loadError = err instanceof Error ? err.message : String(err)
+            if (!request.signal.aborted) loadError = err instanceof Error ? err.message : String(err)
         } finally {
-            loading = false
+            if (statsRequest === request) loading = false
         }
     }
+
+    onDestroy(() => statsRequest?.abort())
 
     async function loadCharacters() {
         charLoading = true
@@ -210,27 +214,27 @@
                 }
             }
 
-            const keys = await listPersistentKeys(hypaVectorCachePrefix)
             const unused: { storageKey: string; cacheKey: string; bytes: number }[] = []
-            const BATCH_SIZE = 50
-            for (let i = 0; i < keys.length; i += BATCH_SIZE) {
-                const inspected = await Promise.all(keys.slice(i, i + BATCH_SIZE).map(async (storageKey) => {
-                    const payload = await readPersistentJson<{ key: string; value: memoryVector }>(storageKey)
+            for await (const { keys, values } of readPersistentJsonBatches<{ key: string; value: memoryVector }>(hypaVectorCachePrefix)) {
+                for (const storageKey of keys) {
+                    const payload = values.get(storageKey)
                     if (!payload?.value?.content) {
-                        return { storageKey, cacheKey: payload?.key ?? '', bytes: 0 }
+                        unused.push({ storageKey, cacheKey: payload?.key ?? '', bytes: 0 })
+                        continue
                     }
                     const referenced = currentSummaries.some((summary) =>
                         summary === payload.value.content || summary.includes(payload.value.content)
                     )
-                    if (referenced) return null
-                    return {
+                    if (referenced) continue
+                    unused.push({
                         storageKey,
                         cacheKey: payload.key,
                         bytes: new TextEncoder().encode(JSON.stringify(payload)).byteLength,
-                    }
-                }))
-                unused.push(...inspected.filter((item): item is NonNullable<typeof item> => item !== null))
+                    })
+                }
             }
+
+            const BATCH_SIZE = 50
 
             for (let i = 0; i < unused.length; i += BATCH_SIZE) {
                 const batch = unused.slice(i, i + BATCH_SIZE)
@@ -293,7 +297,8 @@
     }
 
     interface DiskRow {
-        id: string
+        id: StorageCategory
+        includes?: StorageCategory[]
         label: string
         desc: string
         size: number
@@ -301,54 +306,25 @@
     }
 
     const diskRows = $derived.by<DiskRow[]>(() => {
-        if (!stats) return []
-        const p = stats.prefixes
-        const get = (k: string) => p[k]?.totalSize ?? 0
-        // Inlays can be in SQLite kv or in save/inlays/ after migration.
-        const inlayKvTotal = get('inlay/') + get('inlay_thumb/') + get('inlay_meta/') + get('inlay_info/')
-        const inlayFsBytes = stats.inlayFsBytes ?? 0
-        const inlayTotal = inlayKvTotal + inlayFsBytes
-        // Chunked blobs leave only a marker in kv. Snapshots share chunks with the live database.
-        const chunkedDbBytes = stats.chunks?.bytes ?? 0
-        // Unreferenced chunks stay on disk until Optimize runs.
-        const orphanChunkBytes = stats.chunks?.orphanBytes ?? 0
-        const retainedChunkBytes = Math.max(0, chunkedDbBytes - orphanChunkBytes)
-        // Small live DBs remain raw kv values; snapshots may still use chunks after the DB shrinks.
-        const rawDbBlob = stats.chunks?.liveChunked ? 0 : get('database/database.bin')
-        const dbRowSize = retainedChunkBytes + rawDbBlob
-        const knownKv =
-            get('assets/') + inlayKvTotal + get('cache/hypa-vector/')
-            + get('cache/llm-translate/') + rawDbBlob
-        const uncategorizedKv = Math.max(0, stats.kvTotalBytes - knownKv)
-        const otherData = uncategorizedKv + stats.files.wal + stats.files.shm
-        // The chunk table occupies space in the file outside kvTotalBytes.
-        const reclaimable = stats.sqlite.reclaimable
-        const totalReclaimable = reclaimable + orphanChunkBytes
-        const structuralOverhead = Math.max(0, stats.files.db - stats.kvTotalBytes - chunkedDbBytes - reclaimable)
-        const rows: DiskRow[] = [
-            { id: 'kv-database',     label: language.storageRowKvDatabase,     desc: language.help.storageRowKvDatabaseDesc,     size: dbRowSize,                     color: 'bg-palette-5' },
-            { id: 'kv-assets',       label: language.storageRowKvAssets,       desc: language.help.storageRowKvAssetsDesc,       size: get('assets/'),                color: 'bg-palette-2' },
-            { id: 'kv-inlay',        label: language.storageRowKvInlay,        desc: language.help.storageRowKvInlayDesc,        size: inlayTotal,                    color: 'bg-palette-1' },
-            { id: 'hypa-vector',      label: language.storageRowHypaVectorCache, desc: language.help.storageRowHypaVectorCacheDesc, size: get('cache/hypa-vector/'), color: 'bg-palette-7' },
-            { id: 'llm-translation',  label: language.storageRowLlmTranslationCache, desc: language.help.storageRowLlmTranslationCacheDesc, size: get('cache/llm-translate/'), color: 'bg-palette-6' },
-            { id: 'kv-uncat',        label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, size: otherData,                   color: 'bg-palette-8' },
-            { id: 'overhead',        label: language.storageRowSqliteOverhead, desc: language.help.storageRowSqliteOverheadDesc, size: structuralOverhead,            color: 'bg-palette-9' },
-            { id: 'reclaimable',     label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, size: totalReclaimable,          color: 'bg-palette-3' },
-            // Exclude backups on another mount; they appear in the Backups card instead.
-            ...(stats.backupDisk?.sameAsSaveDir !== false
-                ? [{ id: 'file-backup', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, size: stats.backups.file.totalSize, color: 'bg-palette-4' }]
-                : []),
+        const storage = stats?.storage
+        if (!storage) return []
+        const rows: Omit<DiskRow, 'size'>[] = [
+            { id: 'mainData', label: language.storageRowMainData, desc: language.help.storageRowMainDataDesc, color: 'bg-palette-5' },
+            { id: 'pluginData', label: language.storageRowPluginData, desc: language.help.storageRowPluginDataDesc, color: 'bg-palette-4' },
+            { id: 'assets', label: language.storageRowKvAssets, desc: language.help.storageRowKvAssetsDesc, color: 'bg-palette-2' },
+            { id: 'inlays', label: language.storageRowKvInlay, desc: language.help.storageRowKvInlayDesc, color: 'bg-palette-1' },
+            { id: 'drive', label: language.storageRowDrive, desc: language.help.storageRowDriveDesc, color: 'bg-palette-6' },
+            { id: 'logs', label: language.storageRowLogs, desc: language.help.storageRowLogsDesc, color: 'bg-palette-7' },
+            { id: 'other', includes: ['journal', 'snapshots', 'hypaCache', 'translationCache'], label: language.storageRowKvUncategorized, desc: language.help.storageRowKvUncategorizedDesc, color: 'bg-palette-8' },
+            { id: 'reclaimable', label: language.storageRowReclaimablePages, desc: language.help.storageRowReclaimablePagesDesc, color: 'bg-palette-3' },
+            { id: 'fileBackups', label: language.storageRowFileBackups, desc: language.help.storageRowFileBackupsDesc, color: 'bg-palette-9' },
         ]
-        return rows.filter(r => r.size > 0)
+        return rows
+            .map(row => ({ ...row, size: [row.id, ...row.includes ?? []].reduce((sum, id) => sum + (storage[id] ?? 0), 0) }))
+            .filter(row => row.size > 0)
     })
 
-    const risuFootprint = $derived(
-        stats
-            ? stats.files.db + stats.files.wal + stats.files.shm
-              + (stats.backupDisk?.sameAsSaveDir !== false ? stats.backups.file.totalSize : 0)
-              + (stats.inlayFsBytes ?? 0)
-            : 0
-    )
+    const risuFootprint = $derived(diskRows.reduce((sum, row) => sum + row.size, 0))
 
     const diskTotal = $derived(stats?.disk.total ?? null)
     const diskFree = $derived(stats?.disk.free ?? null)
@@ -386,28 +362,27 @@
     const modSlice = $derived(modules?.modules.slice(0, modShown) ?? [])
     const modRemaining = $derived((modules?.modules.length ?? 0) - modShown)
 
-    // Optimize reclaims both SQLite freelist pages and unreferenced content chunks.
+    const databaseBytes = $derived(stats ? stats.files.db + (stats.sideDatabases?.bytes ?? 0) : 0)
     const totalReclaimable = $derived(
-        stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) : 0,
+        stats ? stats.sqlite.reclaimable + (stats.chunks?.orphanBytes ?? 0) + (stats.sideDatabases?.reclaimable ?? 0) : 0,
     )
-    const overheadUsed = $derived(stats ? Math.max(0, stats.files.db - totalReclaimable) : 0)
+    const overheadUsed = $derived(Math.max(0, databaseBytes - totalReclaimable))
 
-    // The details modal makes the breakdown accessible by touch and keyboard.
     function openRowDetails(label: string, desc: string, size: number) {
-        alertMd(`### ${label}\n\n${fmtBytes(size)}\n\n${desc}`)
+        alertMd(`### ${label}\n\n${formatBytes(size)}\n\n${desc}`)
     }
 
     $effect(() => { loadStats() })
 </script>
 
-{#if loadError}
-    <Alert variant="destructive" className="mb-4">
-        {#snippet icon()}<TriangleAlertIcon />{/snippet}
-        {language.storageFailedLoad}: {loadError}
-    </Alert>
-{/if}
+<div class="mt-2">
+    {#if loadError}
+        <Alert variant="destructive" className="mb-4">
+            {#snippet icon()}<TriangleAlertIcon />{/snippet}
+            {language.storageFailedLoad}: {loadError}
+        </Alert>
+    {/if}
 
-{#if stats}
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
             <div class="flex items-center gap-2 text-maintext">
@@ -415,7 +390,9 @@
                 <span class="font-medium">{language.storageDiskUsage}</span>
             </div>
             <span class="text-subtext text-sm tabular-nums">
-                {#if !showFullDisk}
+                {#if !stats}
+                    {pendingLabel}
+                {:else if !showFullDisk}
                     {language.storageDiskRisuTotal(risuFootprint)}
                 {:else if diskTotal != null && diskUsed != null}
                     {language.storageDiskHeader(diskUsed, diskTotal)}
@@ -444,7 +421,7 @@
                         <div {...props} class={row.color + ' cursor-help'} style:width={slicePct(row.size).toFixed(3) + '%'}></div>
                     {/snippet}
                     <div class="font-medium">{row.label}</div>
-                    <div class="text-subtext tabular-nums">{fmtBytes(row.size)}</div>
+                    <div class="text-subtext tabular-nums">{formatBytes(row.size)}</div>
                 </Tooltip>
             {/each}
             {#if showFullDisk && otherUsed != null && otherUsed > 0}
@@ -453,7 +430,7 @@
                         <div {...props} class="bg-subtext/40 cursor-help" style:width={slicePct(otherUsed).toFixed(3) + '%'}></div>
                     {/snippet}
                     <div class="font-medium">{language.storageDiskOther}</div>
-                    <div class="text-subtext tabular-nums">{fmtBytes(otherUsed)}</div>
+                    <div class="text-subtext tabular-nums">{formatBytes(otherUsed)}</div>
                 </Tooltip>
             {/if}
         </div>
@@ -477,15 +454,28 @@
                         {/snippet}
                         {row.desc}
                     </Tooltip>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(row.size)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(row.size)}</span>
                 </div>
             {/each}
             {#if showFullDisk && otherUsed != null && otherUsed > 0}
                 <div class="flex items-center gap-2 py-1.5 border-b border-darkborderc/30 last:border-b-0">
                     <span class="inline-block size-3 rounded-sm shrink-0 bg-subtext/40"></span>
                     <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskOther}</span>
-                    <span class="size-3.5 shrink-0"></span>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(otherUsed)}</span>
+                    <Tooltip className="max-w-70">
+                        {#snippet trigger(props)}
+                            <button
+                                {...props}
+                                type="button"
+                                class="text-subtext risu-interactive-accent cursor-pointer shrink-0 leading-none"
+                                aria-label={language.storageDiskOther}
+                                onclick={() => openRowDetails(language.storageDiskOther, language.help.storageDiskOtherDesc, otherUsed ?? 0)}
+                            >
+                                <InfoIcon size={12} />
+                            </button>
+                        {/snippet}
+                        {language.help.storageDiskOtherDesc}
+                    </Tooltip>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(otherUsed)}</span>
                 </div>
             {/if}
             {#if showFullDisk && diskFree != null}
@@ -493,7 +483,7 @@
                     <span class="inline-block size-3 rounded-sm shrink-0 border border-darkborderc bg-lightbg"></span>
                     <span class="text-maintext text-sm flex-1 min-w-0 truncate">{language.storageDiskFree}</span>
                     <span class="size-3.5 shrink-0"></span>
-                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{fmtBytes(diskFree)}</span>
+                    <span class="text-maintext text-sm tabular-nums shrink-0 w-20 text-right">{formatBytes(diskFree)}</span>
                 </div>
             {/if}
         </div>
@@ -514,46 +504,59 @@
                 <span class="font-medium">{language.storageCleanup}</span>
             </div>
             <span class="text-subtext text-sm tabular-nums">
-                {language.storageOptimizeHeader(stats.files.db, totalReclaimable)}
+                {#if stats}
+                    {language.storageOptimizeHeader(databaseBytes, totalReclaimable)}
+                {:else}
+                    {pendingLabel}
+                {/if}
             </span>
         </div>
 
+        {#if stats}
         <div class="flex h-7 bg-lightbg border border-darkborderc rounded-md overflow-hidden mb-3">
             <Tooltip>
                 {#snippet trigger(props)}
-                    <div {...props} class="bg-primary cursor-help" style:width={pctOf(overheadUsed, stats.files.db).toFixed(3) + '%'}></div>
+                    <div {...props} class="bg-primary cursor-help" style:width={pctOf(overheadUsed, databaseBytes).toFixed(3) + '%'}></div>
                 {/snippet}
                 <div class="font-medium">{language.storageOptimizeBarUsed}</div>
-                <div class="text-subtext tabular-nums">{fmtBytes(overheadUsed)}</div>
+                <div class="text-subtext tabular-nums">{formatBytes(overheadUsed)}</div>
             </Tooltip>
             <Tooltip>
                 {#snippet trigger(props)}
-                    <div {...props} class="bg-warning cursor-help" style:width={pctOf(totalReclaimable, stats.files.db).toFixed(3) + '%'}></div>
+                    <div {...props} class="bg-warning cursor-help" style:width={pctOf(totalReclaimable, databaseBytes).toFixed(3) + '%'}></div>
                 {/snippet}
                 <div class="font-medium">{language.storageOptimizeBarReclaimable}</div>
-                <div class="text-subtext tabular-nums">{fmtBytes(totalReclaimable)}</div>
+                <div class="text-subtext tabular-nums">{formatBytes(totalReclaimable)}</div>
             </Tooltip>
         </div>
         <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mb-3 tabular-nums">
-            <span><span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarUsed} {fmtBytes(overheadUsed)}</span>
-            <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {fmtBytes(totalReclaimable)}</span>
+            <span><span class="inline-block size-2 bg-primary rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarUsed} {formatBytes(overheadUsed)}</span>
+            <span><span class="inline-block size-2 bg-warning rounded-sm align-middle mr-1"></span>{language.storageOptimizeBarReclaimable} {formatBytes(totalReclaimable)}</span>
         </div>
+        {/if}
 
         <p class="text-subtext text-sm leading-relaxed mb-2">{language.help.storageOptimizeWhat}</p>
         <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageWalCleanupWhat}</p>
         <div class="flex justify-end gap-2">
-            <Button variant="outline" onclick={runWalCleanup} disabled={walCleanupOpen}>
+            <Button variant="outline" onclick={runWalCleanup} disabled={walCleanupOpen || loading || !stats}>
                 <HardDriveIcon />
                 {language.storageWalCleanup_btn}
             </Button>
-            <Button variant="primary" onclick={runOptimize} disabled={totalReclaimable < 50 * 1024 * 1024}>
+            <Button variant="primary" onclick={runOptimize} disabled={loading || totalReclaimable < 50 * 1024 * 1024}>
                 <SparklesIcon />
                 {language.storageOptimize}
             </Button>
         </div>
     </SettingLayout>
 
-    <OrphanAssetCleanupCard orphan={stats.orphan} onPurged={refreshAfterOrphanCleanup} />
+    {#if stats}
+        <OrphanAssetCleanupCard orphan={stats.orphan} onPurged={refreshAfterOrphanCleanup} />
+    {:else}
+        <SettingLayout variant="panel">
+            <div class="font-medium text-maintext mb-3">{language.storageOrphan}</div>
+            <p class="text-subtext text-sm">{pendingLabel}</p>
+        </SettingLayout>
+    {/if}
 
     <SettingLayout variant="panel">
         <div class="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
@@ -562,10 +565,14 @@
                 <span class="font-medium">{language.storageHypaCleanup}</span>
             </div>
             <span class="text-subtext text-sm tabular-nums">
-                {language.storageHypaCleanupHeader(
-                    stats.prefixes['cache/hypa-vector/']?.totalSize ?? 0,
-                    stats.prefixes['cache/hypa-vector/']?.count ?? 0,
-                )}
+                {#if stats}
+                    {language.storageHypaCleanupHeader(
+                        stats.prefixes['cache/hypa-vector/']?.totalSize ?? 0,
+                        stats.prefixes['cache/hypa-vector/']?.count ?? 0,
+                    )}
+                {:else}
+                    {pendingLabel}
+                {/if}
             </span>
         </div>
         <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageHypaCleanupWhat}</p>
@@ -573,7 +580,7 @@
             <Button
                 variant="outline"
                 onclick={runHypaCleanup}
-                disabled={hypaCleanupOpen || (stats.prefixes['cache/hypa-vector/']?.count ?? 0) === 0}
+                disabled={hypaCleanupOpen || loading || (stats?.prefixes['cache/hypa-vector/']?.count ?? 0) === 0}
             >
                 <SparklesIcon />
                 {language.storageHypaCleanup_btn}
@@ -626,17 +633,17 @@
                                     {/if}
                                     <span class="text-maintext text-sm truncate">{c.name || '(unnamed)'}</span>
                                 </div>
-                                <span class="text-maintext text-sm tabular-nums shrink-0">{fmtBytes(c.totalBytes)}</span>
+                                <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(c.totalBytes)}</span>
                             </div>
                             <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                                <div class="bg-rose-500" style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-amber-500" style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-cyan-500" style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-1" style:width={pctOf(c.cardBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-2" style:width={pctOf(c.imgBytes, c.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-5" style:width={pctOf(c.chatBytes, c.totalBytes).toFixed(2) + '%'}></div>
                             </div>
                             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                                <span><span class="inline-block size-2 bg-rose-500 rounded-sm align-middle mr-1"></span>{language.storageCharactersCard} {fmtBytes(c.cardBytes)}</span>
-                                <span><span class="inline-block size-2 bg-amber-500 rounded-sm align-middle mr-1"></span>{language.storageCharactersImage} {fmtBytes(c.imgBytes)}</span>
-                                <span><span class="inline-block size-2 bg-cyan-500 rounded-sm align-middle mr-1"></span>{language.storageCharactersChat} {fmtBytes(c.chatBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-1 rounded-sm align-middle mr-1"></span>{language.storageCharactersCard} {formatBytes(c.cardBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"></span>{language.storageCharactersImage} {formatBytes(c.imgBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-5 rounded-sm align-middle mr-1"></span>{language.storageCharactersChat} {formatBytes(c.chatBytes)}</span>
                             </div>
                         </button>
                     {/each}
@@ -692,15 +699,15 @@
                         <div class="border border-darkborderc/50 rounded-md p-2">
                             <div class="flex items-baseline justify-between gap-2 mb-1">
                                 <span class="text-maintext text-sm truncate min-w-0">{m.name || '(unnamed)'}</span>
-                                <span class="text-maintext text-sm tabular-nums shrink-0">{fmtBytes(m.totalBytes)}</span>
+                                <span class="text-maintext text-sm tabular-nums shrink-0">{formatBytes(m.totalBytes)}</span>
                             </div>
                             <div class="flex h-1.5 bg-lightbg border border-darkborderc rounded-md overflow-hidden">
-                                <div class="bg-violet-500" style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}></div>
-                                <div class="bg-amber-500" style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-7" style:width={pctOf(m.bodyBytes, m.totalBytes).toFixed(2) + '%'}></div>
+                                <div class="bg-palette-2" style:width={pctOf(m.assetBytes, m.totalBytes).toFixed(2) + '%'}></div>
                             </div>
                             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-subtext text-xs mt-1 tabular-nums">
-                                <span><span class="inline-block size-2 bg-violet-500 rounded-sm align-middle mr-1"></span>{language.storageModulesBody} {fmtBytes(m.bodyBytes)}</span>
-                                <span><span class="inline-block size-2 bg-amber-500 rounded-sm align-middle mr-1"></span>{language.storageModulesAssets} {fmtBytes(m.assetBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-7 rounded-sm align-middle mr-1"></span>{language.storageModulesBody} {formatBytes(m.bodyBytes)}</span>
+                                <span><span class="inline-block size-2 bg-palette-2 rounded-sm align-middle mr-1"></span>{language.storageModulesAssets} {formatBytes(m.assetBytes)}</span>
                             </div>
                         </div>
                     {/each}
@@ -716,6 +723,7 @@
         {/if}
     </SettingLayout>
 
+    {#if stats}
     <Accordion name={language.storageDebug} variant="card">
         <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-subtext text-sm font-mono">
             <div>journal_mode</div><div class="text-maintext">{stats.sqlite.journalMode}</div>
@@ -724,12 +732,12 @@
             <div>freelist_count</div><div class="text-maintext tabular-nums">{stats.sqlite.freelistCount.toLocaleString()}</div>
             <div>auto_vacuum</div><div class="text-maintext">{stats.sqlite.autoVacuum}</div>
             <div>kv rows</div><div class="text-maintext tabular-nums">{stats.kvRows.toLocaleString()}</div>
-            <div>kv total bytes</div><div class="text-maintext tabular-nums">{fmtBytes(stats.kvTotalBytes)}</div>
+            <div>kv total bytes</div><div class="text-maintext tabular-nums">{formatBytes(stats.kvTotalBytes)}</div>
             <div>etag</div><div class="text-maintext truncate">{stats.etag ?? '—'}</div>
         </div>
     </Accordion>
-
-{/if}
+    {/if}
+</div>
 
 <ProgressDialog open={optimizeOpen} title={language.storageOptimize} message={optimizeMessage} />
 <ProgressDialog open={walCleanupOpen} title={language.storageWalCleanup_btn} message={language.storageWalCleanuping} />

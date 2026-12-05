@@ -21,7 +21,6 @@
   "SYNC_CLIENT_ID_REQUIRED": "A sync client ID is required.",
   "INVALID_FILE_PATH": "A valid file path is required.",
   "CHAT_NOT_FOUND": "The chat could not be found.",
-  "CHAT_RESTORE_FAILED": "The chat could not be restored from cold storage.",
   "BOOKMARK_NOT_FOUND": "The bookmark could not be found.",
   "SNAPSHOT_NOT_FOUND": "The snapshot could not be found.",
   "INVALID_BACKUP_FILENAME": "A valid backup filename is required.",

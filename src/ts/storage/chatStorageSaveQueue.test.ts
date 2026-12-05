@@ -89,7 +89,7 @@ describe('chat save serialization', () => {
         const chat = {
             id: 'copy',
             name: 'Copy',
-            message: [{ role: 'user', data: 'before' }],
+            message: [{ chatId: 'copied-message', role: 'user', data: 'before' }],
         } as any
         const gate = storage.pauseNextSave()
         const creation = saveChatToServer('character', 0, chat.id, chat)
@@ -106,7 +106,7 @@ describe('chat save serialization', () => {
     it('saves an edited answer before reroll and keeps its empty preview out of storage', async () => {
         const chat = {
             id: 'room',
-            message: [{ role: 'char', data: 'edited answer' }],
+            message: [{ chatId: 'answer', role: 'char', data: 'edited answer' }],
         } as any
         const edited = structuredClone(chat)
         markChatWorkingCopyDirty('character', chat.id)

@@ -1,38 +1,28 @@
-import { withTransaction } from '../sqlite.js';
+import { textSearchCondition, textSearchNeedle, withTransaction } from '../sqlite.js';
 import { systemDb as db } from './logDatabases.js';
 import { debuglog } from 'node:util';
 
 const MAX_ROWS = 5000;
-const MAX_DESCRIPTION_BYTES = 10 * 1024; // 10KB per entry
-const MAX_BATCH_SIZE = 1000;             // per addLogBatch / per /api/logs request
-const ROTATE_EVERY_N_ROWS = 100;         // amortize DELETE cost
+const MAX_DESCRIPTION_BYTES = 10 * 1024;
+const MAX_BATCH_SIZE = 1000;
+// Rotating in batches amortizes the DELETE cost.
+const ROTATE_EVERY_N_ROWS = 100;
 
 const sql = db.createTagStore();
 
-// Sources captured by monkey-patched console / window handlers / Express
-// middleware rather than explicit logger calls. Mirrors the client-side
-// BACKGROUND_SOURCES list in LogsSettings.svelte — kept in sync manually.
+// Captured by console/error hooks rather than logger calls; kept in sync with SystemLogsPanel.svelte by hand.
 const BACKGROUND_SOURCES = ['console', 'uncaught', 'promise', 'express'];
 
-// ─── Masking ─────────────────────────────────────────────────────────────────
-// Sanitize strings before persisting. Order matters: apply specific patterns first.
+// Order matters: specific patterns must run before the generic ones they overlap.
 const MASK_PATTERNS = [
-    // JWT (three base64url segments joined by dots, starts with eyJ)
     { re: /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, replacement: '[REDACTED_JWT]' },
-    // JSON-quoted auth headers:  "x-api-key": "secret"  /  "authorization": "Bearer …"
     { re: /"((?:x-)?api[-_]?key)"\s*:\s*"[^"]*"/gi, replacement: '"$1":"[REDACTED_API_KEY]"' },
     { re: /"authorization"\s*:\s*"[^"]*"/gi, replacement: '"authorization":"[REDACTED_TOKEN]"' },
-    // Bearer tokens
     { re: /Bearer\s+[A-Za-z0-9_.\-+/=]{10,}/gi, replacement: 'Bearer [REDACTED_TOKEN]' },
-    // Authorization header values (non-JSON form)
     { re: /(Authorization\s*[:=]\s*)[^\s,;)}{]+/gi, replacement: '$1[REDACTED_TOKEN]' },
-    // Header-style api key fields (x-api-key, api-key, api_key, apikey) — non-JSON form
     { re: /((?:x-)?api[-_]?key\s*[:=]\s*)['"]?[^'"\s,;)}{]+/gi, replacement: '$1[REDACTED_API_KEY]' },
-    // Anthropic keys (more specific than sk-)
     { re: /sk-ant-[A-Za-z0-9_\-]{20,}/g, replacement: '[REDACTED_API_KEY]' },
-    // Google API keys
     { re: /AIza[0-9A-Za-z_\-]{35}/g, replacement: '[REDACTED_API_KEY]' },
-    // OpenAI-style keys (catch remaining sk- after Anthropic pattern handled)
     { re: /sk-[A-Za-z0-9_\-]{20,}/g, replacement: '[REDACTED_API_KEY]' },
 ];
 
@@ -48,12 +38,10 @@ function maskSensitive(value) {
 function truncate(value, maxBytes) {
     if (typeof value !== 'string') return value;
     if (Buffer.byteLength(value, 'utf8') <= maxBytes) return value;
-    // crude truncation at byte boundary, then re-encode to avoid broken surrogate
     const buf = Buffer.from(value, 'utf8').subarray(0, maxBytes);
     return buf.toString('utf8') + '...[truncated]';
 }
 
-// ─── Insert ──────────────────────────────────────────────────────────────────
 function insertEntry(entry) {
     const timestamp = typeof entry.timestamp === 'number' ? entry.timestamp : Date.now();
     const level = ['error', 'warning', 'info'].includes(entry.level) ? entry.level : 'info';
@@ -84,7 +72,6 @@ function addLog(entry) {
 
 function addLogBatch(entries) {
     if (!Array.isArray(entries) || entries.length === 0) return 0;
-    // Defensive cap: prefer the most recent entries when truncating.
     const capped = entries.length > MAX_BATCH_SIZE
         ? entries.slice(entries.length - MAX_BATCH_SIZE)
         : entries;
@@ -187,7 +174,6 @@ function makeServerLogger() {
             }
         }
     }
-    // varargs-compatible — drop-in for console.error / console.warn
     return {
         debug: debuglog('pocketrisu'),
         error: (...args) => { log('error', args); markLogged(args); console.error(...args); },
@@ -199,12 +185,15 @@ function makeServerLogger() {
 
 const logger = makeServerLogger();
 
-// ─── Query ───────────────────────────────────────────────────────────────────
-// Shared filter builder. All dimensions except pagination (beforeId/limit) go
-// here so countLogs() and queryLogs() produce consistent totals vs. results.
-function buildFilterWhere({ level, origin, since, excludeLevels, excludeOrigins, excludeBackground } = {}) {
+// Every filter except paging lives here so countLogs() totals match queryLogs() pages.
+function buildFilterWhere({ level, origin, since, excludeLevels, excludeOrigins, excludeBackground, search } = {}) {
     const conditions = [];
     const params = [];
+    const needle = textSearchNeedle(search);
+    if (needle) {
+        conditions.push(textSearchCondition(['message', 'description', 'source', 'platform', 'client_id', 'user_agent']));
+        params.push(needle);
+    }
     if (level) { conditions.push(`level = ?`); params.push(level); }
     if (origin) { conditions.push(`origin = ?`); params.push(origin); }
     if (typeof since === 'number') { conditions.push(`timestamp >= ?`); params.push(since); }
@@ -261,7 +250,6 @@ function countLogs(opts = {}) {
     return row ? row.n : 0;
 }
 
-// ─── Global error handlers ──────────────────────────────────────────────────
 let handlersInstalled = false;
 function installProcessHandlers() {
     if (handlersInstalled) return;
@@ -302,9 +290,7 @@ function installProcessHandlers() {
     });
 }
 
-// ─── Express middleware ─────────────────────────────────────────────────────
 function expressErrorMiddleware(err, req, res, next) {
-    // Skip if the route already logged this error via logger.* — prevents double-entry.
     if (err && typeof err === 'object' && err.__logged) return next(err);
     try {
         addLog({

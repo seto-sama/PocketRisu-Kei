@@ -8,7 +8,6 @@ import {
 } from './serverDriveFilePicker.svelte'
 
 const db = vi.hoisted(() => ({ useServerDriveForFileImport: false }))
-vi.mock('./platform', () => ({ isNodeServer: true, isPrivacyGuardActive: false }))
 vi.mock('./storage/database.svelte', () => ({ getDatabase: () => db }))
 
 it('resolves the pick with files finished through the shared request', async () => {

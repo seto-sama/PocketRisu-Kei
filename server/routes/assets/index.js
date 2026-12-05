@@ -4,13 +4,13 @@ import { binaryBodyParser } from '../../utils/binaryHttp.js';
 
 import { logger } from '../../logs/logs.js';
 import { encodeRisuSaveLegacy, decodeRisuSave } from '../../utils/risuSave.js';
-import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvCount, db as sqliteDb } from '../../db.js';
+import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvSearchJson, kvCount, kvBytes, db as sqliteDb } from '../../db.js';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } from '../../privacyGuardFilter.js';
 import { restoreGenerationOwnedMetadata } from '../../revenant/generationInputMetadata.js';
 import { codes, sendApiError } from '../../utils/apiErrors.js';
-import { getMimeFromExt, resolveAssetPayload } from '../../utils/mime.js';
+import { getMimeFromExt } from '../../utils/mime.js';
 
 function installAssetRoutes(app, {
     queueStorageOperation,
@@ -45,14 +45,14 @@ function installAssetRoutes(app, {
     } = inlayService;
 
     installAssetBatchRoutes(app, {
-        checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet,
+        checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet, queueStorageOperation,
         transaction: fn => withTransaction(sqliteDb, fn),
     });
 
     const hexRegex = /^[0-9a-fA-F]+$/;
 
     function isHex(str) {
-        return hexRegex.test(str.toUpperCase().trim()) || str === '__password';
+        return hexRegex.test(str.toUpperCase().trim());
     }
 
     function parseSingleByteRange(rangeHeader, size) {
@@ -195,7 +195,6 @@ function installAssetRoutes(app, {
                 return pipeFileResponse(res, thumbnail.filePath)
             }
 
-            // Avoid loading the blob when the client's cache is current.
             const updatedAt = kvGetUpdatedAt(key)
             if (updatedAt === null) return res.status(404).set('Cache-Control', 'no-store').end()
 
@@ -207,14 +206,13 @@ function installAssetRoutes(app, {
             const data = kvGet(key)
             if (!data) return res.status(404).set('Cache-Control', 'no-store').end()
 
-            const { binary, contentType } = resolveAssetPayload(key, data)
             if (download) res.attachment(filename || key.split('/').pop())
             res.set({
-                'Content-Type': contentType,
+                'Content-Type': getMimeFromExt(key.split('.').pop(), data),
                 'Cache-Control': 'public, max-age=31536000, immutable',
                 'ETag': etag,
             })
-            res.send(binary)
+            res.send(data)
         } catch (error) {
             logger.error('[Asset] Failed to serve asset:', error);
             res.status(500).end()
@@ -293,18 +291,15 @@ function installAssetRoutes(app, {
                 code: 'DATABASE_BIN_PROJECTION_ONLY',
             });
         }
-        if (key.startsWith('inlay/')) {
-            const id = key.slice('inlay/'.length)
-            await deleteInlayFile(id)
-            kvDel(key);
-            kvDel(`inlay_thumb/${id}`);
-            kvDel(`inlay_info/${id}`);
-            return res.send({ success: true });
-        }
-        if (key.startsWith('inlay_info/')) {
-            await fs.unlink(getInlaySidecarPath(key.slice('inlay_info/'.length))).catch(() => {});
-        }
-        kvDel(key);
+        await queueStorageOperation(async () => {
+            if (key.startsWith('inlay/')) {
+                await deleteInlayFile(key.slice('inlay/'.length));
+            } else if (key.startsWith('inlay_info/')) {
+                await fs.unlink(getInlaySidecarPath(key.slice('inlay_info/'.length))).catch(() => {});
+            } else {
+                kvDel(key);
+            }
+        });
         res.send({ success: true });
     });
 
@@ -341,11 +336,23 @@ function installAssetRoutes(app, {
                     : 0,
             }
             : undefined;
+        const keySearch = keyPrefix !== 'inlay/' && typeof req.headers['key-search'] === 'string'
+            ? Buffer.from(req.headers['key-search'], 'hex').toString('utf-8')
+            : '';
         let data;
+        let matched;
         if (keyPrefix === 'inlay/') {
             let ids = [...new Set((await listInlayFiles()).map((entry) => entry.id))];
             if (isPrivacyGuardActive()) ids = await withoutHiddenInlays(ids);
             data = ids.map((id) => `inlay/${id}`);
+        } else if (keySearch) {
+            const result = kvSearchJson(keyPrefix || undefined, keySearch, {
+                ...listOptions,
+                field: req.headers['key-search-field'] || undefined,
+                caseSensitive: req.headers['key-search-case'] === 'sensitive',
+            });
+            data = result.keys;
+            matched = result.total;
         } else {
             data = kvList(keyPrefix || undefined, listOptions);
         }
@@ -353,6 +360,8 @@ function installAssetRoutes(app, {
             success: true,
             content: data,
             total: keyPrefix === 'inlay/' ? data.length : kvCount(keyPrefix || undefined),
+            ...matched !== undefined ? { matched } : {},
+            ...req.headers['key-bytes'] === '1' && keyPrefix !== 'inlay/' ? { bytes: kvBytes(keyPrefix || undefined) } : {},
         });
     });
 
@@ -413,14 +422,10 @@ function installAssetRoutes(app, {
                     height: typeof parsed?.height === 'number' ? parsed.height : undefined,
                     width: typeof parsed?.width === 'number' ? parsed.width : undefined,
                 });
-                kvDel(key);
-                kvDel(`inlay_thumb/${id}`);
-                kvDel(`inlay_info/${id}`);
             } else if (key.startsWith('inlay_info/')) {
                 const id = key.slice('inlay_info/'.length)
                 const parsed = JSON.parse(Buffer.from(fileContent).toString('utf-8'));
                 await writeInlaySidecar(id, parsed);
-                kvDel(key);
             } else if (key === 'database/database.bin') {
                 // Compatibility import; ordinary saves use PATCH /api/database.
                 try {
@@ -434,9 +439,7 @@ function installAssetRoutes(app, {
                         incomingDb = mergeHiddenFolders(currentDb, incomingDb);
                         restoreGenerationOwnedMetadata(incomingDb, currentDb);
                     }
-                    // A chat without a message list is not full content, whatever
-                    // it claims to be. Importing it would replace the stored body
-                    // with an empty one, so reject the whole import instead.
+                    // A chat without a message list would replace the stored body with an empty one.
                     const withoutBody = [];
                     for (const character of incomingDb.characters ?? []) {
                         for (const chat of character?.chats ?? []) {

@@ -22,10 +22,7 @@
     import Tooltip from "../../UI/components/Tooltip.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
     import { deletePluginWithUndo } from "src/ts/settingsUndo";
-    import {
-        pluginDisabledForMemorySession,
-        pluginMemorySessionStore,
-    } from "src/ts/plugins/pluginMemorySafety";
+    import { pluginDisabledForMemorySession } from "src/ts/plugins/pluginMemorySafety.svelte";
 
     let showParams = $state<string[]>([])
     let pluginSearch = $state('')
@@ -148,7 +145,7 @@
     {/if}
     {#each visiblePlugins as { plugin, index } (plugin.name)}
         {const pluginUnsupported = $derived(!isSupportedPlugin(plugin))}
-        {const memoryPowerLocked = $derived(pluginDisabledForMemorySession(plugin, $pluginMemorySessionStore))}
+        {const memoryPowerLocked = $derived(pluginDisabledForMemorySession(plugin))}
         {const pluginPowerLocked = $derived(memoryPowerLocked || pluginUnsupported)}
         {const pluginPoweredOn = $derived(!!plugin.enabled && !pluginPowerLocked)}
         {const pluginPowerLabel = $derived(pluginUnsupported

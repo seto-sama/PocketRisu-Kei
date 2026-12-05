@@ -48,7 +48,7 @@ describe('generation job creation route', () => {
         })
         const send = vi.fn()
 
-        await routes.get('/api/generation/jobs')?.(
+        await routes.get('/api/generation/kometes')?.(
             {
                 body: Buffer.from(encodeGenerationRequest({
                     url: 'https://provider.example/v1beta/models/gemini-test:generateContent',
@@ -95,7 +95,7 @@ describe('generation journal snapshot route', () => {
         const set = vi.fn()
         const send = vi.fn()
 
-        await routes.get('/api/generation/jobs/:jobId/journal/snapshot')?.(
+        await routes.get('/api/generation/kometes/:jobId/journal/snapshot')?.(
             { params: { jobId: 'job-1' }, query: { format: 'events' } },
             { set, send, status: vi.fn() },
         )
@@ -147,7 +147,7 @@ describe('generation job cancellation route', () => {
 
         const send = vi.fn()
         const next = vi.fn()
-        await routes.get('/api/generation/jobs/:jobId')?.(
+        await routes.get('/api/generation/kometes/:jobId')?.(
             { params: { jobId: 'job-1' } },
             { send },
             next,
@@ -200,7 +200,7 @@ describe('generation job cancellation route', () => {
             markGenerationMaterialized: repository.markGenerationMaterialized,
         })
 
-        const request = routes.get('/api/generation/jobs/:jobId')?.(
+        const request = routes.get('/api/generation/kometes/:jobId')?.(
             { params: { jobId: 'job-1' } },
             { send: vi.fn() },
             vi.fn(),
@@ -238,7 +238,7 @@ describe('generation job cancellation route', () => {
         })
 
         const send = vi.fn()
-        await routes.get('/api/generation/jobs/:jobId/consume')?.(
+        await routes.get('/api/generation/kometes/:jobId/consume')?.(
             { params: { jobId: 'job-1' } },
             { send, status: vi.fn() },
         )
@@ -277,7 +277,7 @@ describe('generation job cancellation route', () => {
 
         const send = vi.fn()
         const status = vi.fn(() => ({ send }))
-        await routes.get('/api/generation/jobs/:jobId/consume')?.(
+        await routes.get('/api/generation/kometes/:jobId/consume')?.(
             { params: { jobId: 'job-1' } },
             { send, status },
         )
@@ -317,7 +317,7 @@ describe('generation job cancellation route', () => {
         })
 
         const send = vi.fn()
-        await routes.get('/api/generation/jobs/:jobId/consume')?.(
+        await routes.get('/api/generation/kometes/:jobId/consume')?.(
             { params: { jobId: 'job-1' } },
             { send, status: vi.fn() },
         )
@@ -350,7 +350,7 @@ describe('provider result route', () => {
             setGenerationJobProviderResult: repository.setGenerationJobProviderResult,
             scheduleRevenantPostprocess,
         })
-        return { handler: routes.get('/api/generation/jobs/:jobId/provider-result'), scheduleRevenantPostprocess }
+        return { handler: routes.get('/api/generation/kometes/:jobId/provider-result'), scheduleRevenantPostprocess }
     }
 
     const pendingJob = {

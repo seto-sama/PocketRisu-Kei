@@ -71,7 +71,8 @@ const presetTransfers = {
             saveCurrentThemePreset(copy)
             const preset = withExportColorSchemes(cloneChatValue(copy.themePresets[index]))
             preset.customBackground = ''
-            return preset
+            // PocketRisu still reads the width under its pre-rename key.
+            return { ...preset, nodeOnlyStandardChatWidth: preset.standardChatWidth }
         },
         fileName: preset => `${preset.name}_theme.json`,
         encode: preset => forageStorage.encodeFile('json', preset),

@@ -8,9 +8,13 @@ import { createEntityId } from "../id"
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from "../rpack/rpack_js"
 import { uiState } from "../stores.svelte"
-import { normalizePresetTagFields, type PresetTagFields } from "../preset/tags"
+import { importedTagFields, normalizePresetTagFields, type PresetTagFields } from "../preset/tags"
 import { exportPresetFile, showExportAssetProgress } from "../preset/export"
 import { getEnabledModules } from './moduleSelection'
+import { removeTriggerCode } from '../../../shared/triggerCode.mjs'
+import { logRemovedTriggerCode } from '../triggerCodeLog'
+import { updateLorebooks } from './lorebookUpgrade'
+import { pickFields } from '../util/pickFields'
 
 export interface MCPModule{
     url: string
@@ -224,31 +228,25 @@ export async function readModule(
     return module
 }
 
-// MCP servers are only added from the MCP settings, never through an imported module.
-export async function prepareImportedModule(module:RisuModule):Promise<RisuModule|null>{
-    delete module.mcp
+// MCP servers can run local commands and must be configured through settings.
+const importedModuleFields = {
+    name: true, description: true, lorebook: true, imageTagBundleLorebookId: true, regex: true, cjs: false,
+    trigger: true, id: true, lowLevelAccess: true, hideIcon: true, backgroundEmbedding: true, assets: true,
+    namespace: true, customModuleToggle: true, mcp: false, icon: true, tagIds: true,
+} satisfies Record<keyof RisuModule, boolean>
+
+export async function prepareImportedModule(source:RisuModule):Promise<RisuModule|null>{
+    const module = pickFields<RisuModule>(source, [...Object.keys(importedModuleFields)
+        .filter(field => importedModuleFields[field as keyof RisuModule]), ...importedTagFields]) as RisuModule
     if(module.lowLevelAccess && !await alertConfirm(language.lowLevelAccessConfirm)){
         return null
     }
     module.id = createEntityId()
+    const { triggers, removed } = removeTriggerCode(module.trigger, `module "${module.name}"`)
+    module.trigger = triggers
+    logRemovedTriggerCode(removed)
+    if (Array.isArray(module.lorebook)) module.lorebook = updateLorebooks(module.lorebook)
     return normalizePresetTagFields(module)
-}
-
-export function isModuleImportJSON(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const importData = value as Record<string, any>
-    if(importData.type === 'risuModule'){
-        return !!importData.name && !!importData.id
-    }
-    if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
-        return true
-    }
-    if(importData.entries){
-        return true
-    }
-    return importData.type === 'regex' && !!importData.data
 }
 
 export function getModules(character = getCurrentCharacter(), chat = getCurrentChat()){

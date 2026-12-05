@@ -1,4 +1,4 @@
-import type { ApiKeyPoolEntry, ModelPreset, ModelPresetMigrationSummary, RegistryCache, ResolvedModelProfileSnapshot } from './types'
+import type { ApiKeyPoolEntry, ModelPreset, RegistryCache, ResolvedModelProfileSnapshot } from './types'
 import { resolveSnapshot } from './registry/snapshot'
 import { loadSpecialRegistry } from './registry/loader'
 import {
@@ -8,9 +8,6 @@ import {
 
 export interface ModelPresetDefaultsTarget {
     modelPresets?: ModelPreset[]
-    modelPresetMigrationVersion?: number
-    modelPresetMigrationAppliedAt?: number
-    modelPresetMigrationReport?: ModelPresetMigrationSummary
     apiKeyPool?: Record<string, ApiKeyPoolEntry>
     modelProfileRegistryCache?: RegistryCache
     modelProfileRegistryLastFetched?: number
