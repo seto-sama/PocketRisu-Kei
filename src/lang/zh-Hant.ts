@@ -607,7 +607,6 @@ export const languageChineseTraditional = {
     "exportAsDataset": "將對話紀錄匯出成資料集",
     "editTranslationDisplay": "修改翻譯顯示",
     "maxThoughtTagDepth": "思維標籤最大深度",
-    "inputCardPassword": "輸入角色卡密碼",
     "ccv2Desc": "V2 角色卡是目前廣泛使用的標準角色前端格式。",
     "ccv3Desc": "V3 角色卡是用於對話角色前端的新型格式。",
     "password": "密碼",

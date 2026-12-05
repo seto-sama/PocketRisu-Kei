@@ -35,11 +35,11 @@ describe('JSON chat import', () => {
         mocks.finalizeBookmarks.mockResolvedValue(undefined)
     })
 
-    it('gives repeated v1 imports fresh IDs and explicitly saves every chat body', async () => {
+    it('gives repeated imports fresh IDs and explicitly saves every chat body', async () => {
         const target = makeCharacter()
         const payload = () => ({
             type: 'risuAllChats',
-            ver: 1,
+            ver: 2,
             data: [
                 { id: 'exported-id', name: 'Saved chat', message: [{ chatId: 'exported-message', data: 'body' }] },
                 { name: 'Unopened chat', message: [] },
@@ -63,10 +63,9 @@ describe('JSON chat import', () => {
             target.chats.slice(0, 2).map((chat: any) => ({ characterId: 'character-1', chatId: chat.id })),
         ])
         expect(mocks.mergeTags).not.toHaveBeenCalled()
-        expect(mocks.finalizeBookmarks).not.toHaveBeenCalled()
     })
 
-    it('keeps v2 folder and bookmark handling in the shared import path', async () => {
+    it('remaps imported folders and bookmark tags', async () => {
         const target = makeCharacter()
         target.chatFolders.push({ id: 'folder-1', folded: false })
 

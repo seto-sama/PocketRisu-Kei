@@ -241,23 +241,6 @@ export async function prepareImportedModule(module:RisuModule):Promise<RisuModul
     return normalizePresetTagFields(module)
 }
 
-export function isModuleImportJSON(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const importData = value as Record<string, any>
-    if(importData.type === 'risuModule'){
-        return !!importData.name && !!importData.id
-    }
-    if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
-        return true
-    }
-    if(importData.entries){
-        return true
-    }
-    return importData.type === 'regex' && !!importData.data
-}
-
 export function getModules(character = getCurrentCharacter(), chat = getCurrentChat()){
     return getEnabledModules(getDatabase(), character, chat)
 }

@@ -536,7 +536,7 @@
             signal.throwIfAborted()
             const { importFile } = await import('src/ts/characterCards')
             signal.throwIfAborted()
-            if (!await importFile(entry.name, data)) { notifyError(language.errors.noData); return }
+            if (!await importFile(entry.name, data)) return
             signal.throwIfAborted()
             preview = null
             open = false

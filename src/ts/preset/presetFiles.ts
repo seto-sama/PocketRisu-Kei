@@ -10,7 +10,6 @@ import {
     themePresetTemplate,
     type themePreset,
 } from '../storage/database.svelte'
-import { prebuiltPresets } from '../process/templates/templates'
 import { normalizePresetTagFields } from './tags'
 
 export type PresetImportFile = {
@@ -48,22 +47,10 @@ function isRisuPreset(value:unknown):value is Partial<botPreset>{
         || typeof preset.globalNote === 'string'
 }
 
-function isNovelAIPreset(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const preset = value as Record<string, unknown>
-    return typeof preset.presetVersion === 'number'
-        && preset.presetVersion >= 3
-        && !!preset.parameters
-        && typeof preset.parameters === 'object'
-        && !Array.isArray(preset.parameters)
-}
-
 export async function isSupportedPromptPresetJSON(content:string):Promise<boolean>{
     try {
         const parsed = JSON.parse(content)
-        if(isNovelAIPreset(parsed) || isRisuPreset(parsed)) return true
+        if(isRisuPreset(parsed)) return true
     } catch {
         return false
     }
@@ -118,16 +105,6 @@ export async function readPromptPresetFiles(files:PresetImportFile[]):Promise<bo
     }
 
     const importedPreset = await forageStorage.decodeFile('json', files[0].data)
-    if(isNovelAIPreset(importedPreset)){
-        const pre = {...presetTemplate, ...importedPreset}
-        const pr = structuredClone(prebuiltPresets.NAI)
-        pr.temperature = pre.parameters.temperature * 100
-        pr.maxResponse = pre.parameters.max_length
-        pr.PresensePenalty = pre.parameters.repetition_penalty_presence * 100
-        pr.name = pre.name ?? "Imported"
-        return finishImportedPreset(pr)
-    }
-
     if(!isRisuPreset(importedPreset)){
         throw new Error(`Unsupported prompt preset format: ${conversionFile.name}`)
     }

@@ -554,7 +554,6 @@ export const languageVietnamese = {
     "exportAsDataset": "Xuất Lưu dưới dạng Dataset",
     "editTranslationDisplay": "Chỉnh sửa hiển thị dịch",
     "maxThoughtTagDepth": "Độ sâu thẻ suy nghĩ tối đa",
-    "inputCardPassword": "Nhập mật khẩu thẻ",
     "ccv2Desc": "Character Card V2 là định dạng được sử dụng rộng rãi trong các chương trình chatbot.",
     "ccv3Desc": "Character Card V3 là định dạng thế hệ tiếp theo được sử dụng trong các chương trình chatbot.",
     "password": "Mật khẩu",

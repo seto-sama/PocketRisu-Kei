@@ -1,11 +1,11 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
 import { writable, type Writable } from "svelte/store"
-import { alertCardExport, alertClear, alertConfirm, alertError, alertInput, alertNormal, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
-import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, setDatabaseLite, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
+import { alertCardExport, alertClear, alertConfirm, alertError, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
+import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
 import { isSupportedPromptPresetJSON } from "./preset/presetFiles"
 import { importPresets } from "./preset/transfer"
-import { checkNullish, decryptBuffer, isKnownUri, selectSingleImportFile, sleep } from "./util"
+import { checkNullish, isKnownUri, selectSingleImportFile, sleep } from "./util"
 import { language } from "src/lang"
 import { createEntityId } from 'src/ts/id';
 import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from "./characters"
@@ -13,16 +13,14 @@ import { AppendableBuffer, BlankWriter, checkCharOrder, type LocalWriter, readIm
 import { exportPresetFile, showExportAssetProgress } from './preset/export'
 import { compressImage, getImageType } from "./media"
 import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from "./routing"
-import { sha256Hex } from "src/ts/hash"
 import { type CharacterCardV3, type LorebookEntry } from '@risuai/ccardlib'
 import { reencodeImage } from "./process/files/inlays"
 import { PngChunk } from "./pngChunk"
 import { CharXImporter, CharXWriter } from "./process/processzip"
 import { zip } from "./process/zip"
-import { encodeModuleLegacy, isModuleImportJSON, prepareImportedModule, readModule, type RisuModule } from "./process/modules"
+import { encodeModuleLegacy, prepareImportedModule, readModule, type RisuModule } from "./process/modules"
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from "./avatarImage"
 import { convertCharacterToModule, convertModuleToCharacter } from "./interchangeability"
-import { convertExternalLorebook } from "./process/lorebook.svelte"
 import { normalizePresetTagFields } from "./preset/tags"
 import { getFileType } from "../../shared/fileTypes.mjs"
 import { getRealmProxyUrl } from './network/proxy'
@@ -34,7 +32,8 @@ import { logRemovedTriggerCode } from './triggerCodeLog'
 
 export const realmURL = 'https://realm.risuai.net';
 
-function isOffspecCharacterImportJSON(value:unknown):boolean{
+// Recognized only to point users at a converter; V1 cards are no longer imported.
+function isLegacyCharacterCardJSON(value:unknown):boolean{
     if(!value || typeof value !== 'object' || Array.isArray(value)){
         return false
     }
@@ -45,13 +44,11 @@ function isOffspecCharacterImportJSON(value:unknown):boolean{
 }
 
 function isCharacterImportJSON(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const data = value as Record<string, any>
-    return data.spec === 'chara_card_v2'
-        || data.spec === 'chara_card_v3'
-        || isOffspecCharacterImportJSON(value)
+    return isCurrentCharacterCard(value) || isLegacyCharacterCardJSON(value)
+}
+
+function isCurrentCharacterCard(value:any):boolean{
+    return value?.spec === 'chara_card_v2' || value?.spec === 'chara_card_v3'
 }
 
 export async function getCharacterImageFormat(data:Uint8Array):Promise<'png'|'charx'|null>{
@@ -68,12 +65,18 @@ export async function getCharacterImageFormat(data:Uint8Array):Promise<'png'|'ch
     }
 }
 
+function rejectUnsupportedImport():false{
+    alertError(language.unsupportedFileType)
+    return false
+}
+
 export async function importFile(name:string, data:Uint8Array|File):Promise<boolean>{
-    let type = getFileType(name)
+    // Module CharX carries no marker inside the card; only the exported file name tells it apart.
+    let type = /\.module\.charx$/i.test(name) ? 'module' : getFileType(name)
     if(type === 'image' && /\.(png|jpe?g)$/i.test(name)){
         data = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
         const format = await getCharacterImageFormat(data)
-        if(!format) return false
+        if(!format) return rejectUnsupportedImport()
         name = `${name}.${format}`
         type = 'character'
     }
@@ -81,11 +84,13 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
         data = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
         const content = bytesToUtf8(data)
         let parsed:unknown
-        try { parsed = JSON.parse(content) } catch { return false }
+        try { parsed = JSON.parse(content) } catch {
+            alertError(language.errors.noData)
+            return false
+        }
         if(isCharacterImportJSON(parsed)) type = 'character'
-        else if(isModuleImportJSON(parsed)) type = 'module'
         else if(await isSupportedPromptPresetJSON(content)) type = 'preset'
-        else return false
+        else return rejectUnsupportedImport()
     }
     if(type === 'character'){
         try {
@@ -96,7 +101,7 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
         }
         return true
     }
-    if(type !== 'preset' && type !== 'module') return false
+    if(type !== 'preset' && type !== 'module') return rejectUnsupportedImport()
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
     if(type === 'preset'){
         if(await importPresets('prompt', [{ name, data: bytes }])){
@@ -120,9 +125,16 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         }
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer())
         let da: any
-        try { da = JSON.parse(bytesToUtf8(data)) } catch { da = null }
-        if(!isCharacterImportJSON(da)){
+        try { da = JSON.parse(bytesToUtf8(data)) } catch {
             alertError(language.errors.noData)
+            return
+        }
+        if(!isCharacterImportJSON(da)){
+            alertError(language.unsupportedFileType)
+            return
+        }
+        if(!isCurrentCharacterCard(da)){
+            alertError(language.errors.legacyCharacterCard)
             return
         }
         const imported = await importCharacterCardSpec(da)
@@ -132,13 +144,6 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         if(imported){
             let db = getDatabase()
             return db.characters.length - 1 as any
-        }
-        if(isOffspecCharacterImportJSON(da)){
-            let db = getDatabase()
-            db.characters.push(convertOffSpecCards(da))
-            setDatabaseLite(db)
-            notifySuccess(language.importedCharacter)
-            return
         }
         else{
             alertError(language.errors.noData)
@@ -164,7 +169,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         }
         const card:CharacterCardV3 = JSON.parse(cardData)
         if(card.spec !== 'chara_card_v3'){
-            alertError(language.errors.noData)
+            alertError(language.unsupportedFileType)
             return
         }
         let lorebook:loreBook[] = null
@@ -190,7 +195,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
     }
 
     if(!fileName.endsWith('.png')){
-        alertError(language.errors.noData)
+        alertError(language.unsupportedFileType)
         return
     }
     
@@ -274,7 +279,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
     }
 
     if(!readedChara && !readedCCv3){
-        alertError(language.errors.noData)
+        alertError(language.unsupportedFileType)
         return
     }
 
@@ -287,78 +292,18 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         return
     }
 
-    if(readedChara.startsWith('rcc||')){
-        const parts = readedChara.split('||')
-        const type = parts[1]
-        if(type === 'rccv1'){
-            if(parts.length !== 5){
-                alertError(language.errors.noData)
-                return
-            }
-            const encrypted = base64ToBytes(parts[2])
-            const hashed = await sha256Hex(encrypted)
-            if(hashed !== parts[3]){
-                alertError(language.errors.noData)
-                return
-            }
-            const metaData:RccCardMetaData = JSON.parse(bytesToUtf8(base64ToBytes(parts[4])))
-            if(metaData.usePassword){
-                const password = await alertInput(language.inputCardPassword)
-                if(!password){
-                    return
-                }
-                else{
-                    try {
-                        const decrypted = await decryptBuffer(encrypted, password)         
-                        const charaData:CharacterCardV2Risu = JSON.parse(bytesToUtf8(decrypted))
-                        const imported = await importCharacterCardSpec(charaData, img, "normal", assets)
-                        if(imported === null){
-                            return null
-                        }
-                        if(imported){
-                            let db = getDatabase()
-                            return db.characters.length - 1
-                        }
-                        else{
-                            throw new Error('Error while importing')
-                        }
-                    } catch (error) {
-                        alertError(language.errors.wrongPassword)
-                        return
-                    }
-                }
-            }
-            else{
-                const decrypted = await decryptBuffer(encrypted, 'RISU_NONE')
-                try {
-                    const charaData:CharacterCardV2Risu = JSON.parse(bytesToUtf8(decrypted))
-                    const imported = await importCharacterCardSpec(charaData, img, "normal", assets)
-                    if(imported === null){
-                        return null
-                    }
-                    if(imported){
-                        let db = getDatabase()
-                        return db.characters.length - 1
-                    }   
-                } catch (error) {
-                    alertError(language.errors.noData)
-                    return
-                }
-            }
-
-        }
+    let parsed:any
+    try { parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara))) } catch {
+        alertError(language.errors.noData)
+        return
     }
-    const parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara)))
     if(typeof (parsed as CharacterCardV2Risu)?.data?.character_version === 'number'){
         (parsed as CharacterCardV2Risu).data.character_version = (parsed as CharacterCardV2Risu).data.character_version.toString()
     }
 
-    if(parsed.spec !== 'chara_card_v2' && parsed.spec !== 'chara_card_v3'){
-        const imgp = await saveAsset(img)
-        db.characters.push(convertOffSpecCards(parsed as OldTavernChar, imgp))
-        setDatabaseLite(db)
-        notifySuccess(language.importedCharacter)
-        return db.characters.length - 1
+    if(!isCurrentCharacterCard(parsed)){
+        alertError(language.errors.legacyCharacterCard)
+        return
     }
     const imported = await importCharacterCardSpec(parsed, img, "normal", assets)
     if(!imported){
@@ -395,55 +340,50 @@ export const getRealmInfo = async (realmPath:string) => {
 
 export const showRealmInfoStore:Writable<null|hubType> = writable(null)
 
+async function downloadImportFile(request:() => Promise<Response>):Promise<{ response: Response, bytes: Uint8Array }|null>{
+    try {
+        const response = await request()
+        if(!response.ok) throw new Error(`HTTP ${response.status}`)
+        return { response, bytes: new Uint8Array(await response.arrayBuffer()) }
+    } catch (error) {
+        console.error(error)
+        notifyError(language.errors.importDownloadFailed)
+        return null
+    }
+}
+
 export async function characterURLImport() {
     const realmPath = (new URLSearchParams(location.search)).get('realm')
     if (realmPath) getRealmInfo(realmPath)
 
     const charPath = (new URLSearchParams(location.search)).get('charahub')
-    try {
-        if(charPath){
-            alertWait('Loading from Chub...')
-            const url = new URL(location.href);
-            url.searchParams.delete('charahub');
-            window.history.pushState(null, '', url.toString());
-            const chara = await fetch("https://api.chub.ai/api/characters/download", {
-                method: "POST",
-                body: JSON.stringify({
-                    "format": "tavern",
-                    "fullPath": charPath,
-                    "version": "main"
-                }),
-                headers: {
-                    "content-type": "application/json"
-                }
-            })
-            const img = new Uint8Array(await chara.arrayBuffer())
-            await importCharacterProcess({
-                name: 'charahub.png',
-                data: img
-            })
-        }
-    } catch (error) {
-        notifyError(language.errors.noData)
-        return null
+    if(charPath){
+        alertWait('Loading from Chub...')
+        const url = new URL(location.href);
+        url.searchParams.delete('charahub');
+        window.history.pushState(null, '', url.toString());
+        const data = await downloadImportFile(() => fetch("https://api.chub.ai/api/characters/download", {
+            method: "POST",
+            body: JSON.stringify({
+                "format": "tavern",
+                "fullPath": charPath,
+                "version": "main"
+            }),
+            headers: {
+                "content-type": "application/json"
+            }
+        }))
+        if(!data) return null
+        await importFile('charahub.png', data.bytes)
     }
-
 
     const hash = location.hash
     if(hash.startsWith('#import=')){
         location.hash = ''
         const url = hash.replace('#import=', '')
-        try {
-            const res = await fetch(url, {
-                method: 'GET',
-            })
-            const data = new Uint8Array(await res.arrayBuffer())
-            await importFile(getFileName(res), data)
-            checkCharOrder()
-        } catch (error) {
-            notifyError(language.errors.noData)
-            return null
-        }
+        const data = await downloadImportFile(() => fetch(url, { method: 'GET' }))
+        if(!data) return null
+        await importFile(getFileName(data.response), data.bytes)
     }
     if(hash.startsWith('#import_module=')){
         const data = hash.replace('#import_module=', '')
@@ -544,68 +484,6 @@ export async function characterURLImport() {
     }
 }
 
-
-function convertOffSpecCards(charaData:OldTavernChar|CharacterCardV2Risu, imgp:string|undefined = undefined):character{
-    const data = charaData.spec_version === '2.0' ? charaData.data : charaData
-    const charbook = charaData.spec_version === '2.0' ? charaData.data.character_book : null
-    let lorebook:loreBook[] = []
-    let loresettings:undefined|loreSettings = undefined
-    let loreExt:undefined|any = undefined
-    if(charbook){
-        const a = convertCharbook({
-            lorebook,
-            charbook,
-            loresettings,
-            loreExt
-        })
-
-        lorebook = a.lorebook
-        loresettings = a.loresettings
-        loreExt = a.loreExt
-    }
-
-    return {
-        name: data.name ?? 'unknown name',
-        firstMessage: data.first_mes ?? 'unknown first message',
-        desc:  data.description ?? '',
-        notes: '',
-        chats: [{
-            message: [],
-            note: '',
-            name: 'Chat 1',
-            localLore: [],
-            id: createEntityId(),
-            ...newChatModelDefaults()
-        }],
-        image: imgp,
-        bias: [],
-        globalLore: lorebook,
-        chaId: createEntityId(),
-        utilityBot: false,
-        lowLevelAccess: false,
-        hideChatIcon: false,
-        escapeOutput: false,
-        customscript: [],
-        exampleMessage: data.mes_example,
-        creatorNotes:'',
-        systemPrompt: (charaData.spec_version === '2.0' ? charaData.data.system_prompt : '') ?? '',
-        postHistoryInstructions: (charaData.spec_version === '2.0' ? charaData.data.post_history_instructions : '') ?? '',
-        alternateGreetings:[],
-        tags:[],
-        creator:"",
-        characterVersion: '',
-        personality: data.personality ?? '',
-        scenario:data.scenario ?? '',
-        firstMsgIndex: -1,
-        replaceGlobalNote: "",
-        triggerscript: [],
-        additionalText: '',
-        loreExt: loreExt,
-        loreSettings: loresettings,
-        chatFolders: []
-        
-    }
-}
 
 export async function exportChar(charaID:number):Promise<string> {
     const db = getDatabase({snapshot: true})
@@ -1655,19 +1533,6 @@ type CharacterCardV2Risu = {
 }  
 
 
-interface OldTavernChar{
-    avatar: "none"
-    chat: string
-    create_date: string
-    description: string
-    first_mes: string
-    mes_example: string
-    name: string
-    personality: string
-    scenario: string
-    talkativeness: "0.5"
-    spec_version?: '1.0'
-}
 type CharacterBook = {
     name?: string
     description?: string
@@ -1698,10 +1563,6 @@ interface charBookEntry{
     use_regex?:boolean
     mode?: string
     folder?: string
-}
-
-interface RccCardMetaData{
-    usePassword?: boolean
 }
 
 export async function exportModule(module:RisuModule){
@@ -1765,71 +1626,6 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
             return false
         }
     }
-    let importData:any
-    try {
-        importData = JSON.parse(bytesToUtf8(fileData))
-    } catch (error) {
-        console.error(error)
-        alertNormal(language.errors.noData)
-        return false
-    }
-    if(!isModuleImportJSON(importData)){
-        alertNormal(language.errors.noData)
-        return false
-    }
-
-    try {
-        if(importData.type === 'risuModule'){
-            const module = await prepareImportedModule(importData)
-            if(!module){
-                return false
-            }
-            db.modules.push(module)
-            notifySuccess(language.successImport)
-            return true
-        }
-        // HypaV3 preset exports also use type 'risu'; they differ by array vs record data.
-        if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
-            const lores:loreBook[] = importData.data
-            const importModule = {
-                name: importData.name || 'Imported Lorebook',
-                description: importData.description || 'Converted from risu lorebook',
-                lorebook: lores,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-        if(importData.entries){
-            const lores:loreBook[] = convertExternalLorebook(importData.entries)
-            const importModule = {
-                name: importData.name || 'Imported Lorebook',
-                description: importData.description || 'Converted from external lorebook',
-                lorebook: lores,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-        if(importData.type === 'regex'  && importData.data){
-            const regexs:customscript[] = importData.data
-            const importModule = {
-                name: importData.name || 'Imported Regex',
-                description: importData.description || 'Converted from risu regex',
-                regex: regexs,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-    } catch (error) {
-        console.error(error)
-        alertNormal(language.errors.noData)
-        return false
-    }
-
+    alertError(language.unsupportedFileType)
     return false
 }

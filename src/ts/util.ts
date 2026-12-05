@@ -193,29 +193,6 @@ export function getAuthorNoteDefaultText(){
 
 }
 
-export async function decryptBuffer(data:Uint8Array, keys:string){
-    const keyArray = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keys))
-
-    const key = await window.crypto.subtle.importKey(
-        "raw",
-        keyArray,
-        "AES-GCM",
-        false,
-        ["encrypt", "decrypt"]
-    )
-
-    const result = await window.crypto.subtle.decrypt(
-        {
-            name: "AES-GCM",
-            iv: new Uint8Array(12),
-        },
-        key,
-        asBuffer(data)
-    )
-
-    return result
-}
-
 export function BufferToText(data:Uint8Array){
     if(!TextDecoder){
         return Buffer.from(data).toString('utf-8')

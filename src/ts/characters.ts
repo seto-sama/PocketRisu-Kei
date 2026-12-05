@@ -2,7 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
-import { type character, type Chat, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, newChatModelDefaults } from "./storage/database.svelte";
+import { type character, type Chat, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
 import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
 import { dismissClaimedLoadingOverlay, uiState, selectCharacter, selIdState } from "./stores.svelte";
@@ -10,7 +10,7 @@ import { language } from "../lang";
 import { findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImportFile } from "./util";
 import { createEntityId } from 'src/ts/id';
 import { getImageType } from "./media";
-import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, saveAsset } from "./globalApi.svelte";
+import { AppendableBuffer, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, saveAsset } from "./globalApi.svelte";
 import { parseMarkdownSafe } from "./parser/htmlSanitize";
 import { translateHTML } from "./translator/translator";
 import { PngChunk } from "./pngChunk";
@@ -402,72 +402,28 @@ export async function importChat(){
     if(!dat){
         return
     }
+    let json: unknown
     try {
-        const selectedID = selIdState.selId
-        let db = getDatabase()
-
-        if(dat.name.endsWith('jsonl')){
-            const lines = Buffer.from(dat.data).toString('utf-8').split('\n')
-            let newChat:Chat = {
-                message: [],
-                note: "",
-                name: "Imported Chat",
-                localLore: [],
-                fmIndex: -1,
-                ...newChatModelDefaults()
-            }
-
-            let isFirst = true
-            for(const line of lines){
-                
-                const presedLine = JSON.parse(line)
-                if(presedLine.name && presedLine.is_user, presedLine.mes){
-                    if(!isFirst){
-                        newChat.message.push({
-                            role: presedLine.is_user ? "user" : 'char',
-                            data: formatTavernChat(presedLine.mes, db.characters[selectedID].name)
-                        })
-                    }
-                }
-
-                isFirst = false
-            }
-
-            if(newChat.message.length === 0){
-                alertError(language.errors.noData)
-                return
-            }
-
-            if(db.characters[selectedID].chatFolders
-                .filter(folder => folder.id === newChat.folderId).length === 0) {
-                newChat.folderId = null
-            }
-
-            await importRisuChats({ type: 'risuChat', ver: 1, data: newChat }, db.characters[selectedID])
-            changeChatTo(0)
-            notifySuccess(language.successImport)
+        if(dat.name.endsWith('.json')){
+            json = JSON.parse(Buffer.from(dat.data).toString('utf-8'))
         }
-        else if(dat.name.endsWith('json')){
-            const json = JSON.parse(Buffer.from(dat.data).toString('utf-8'))
-            if (await importRisuChats(json, db.characters[selectedID])) notifySuccess(language.successImport)
-            else alertError(language.errors.noData)
-            return
-        }
-        else if(dat.name.endsWith('html')){
+        else if(dat.name.endsWith('.html')){
             const doc = new DOMParser().parseFromString(Buffer.from(dat.data).toString('utf-8'), 'text/html')
-            const chat = doc.querySelector('.idat').textContent
-            const json = JSON.parse(chat)
+            const chat = doc.querySelector('.idat')?.textContent
             const bookmarkTagData = doc.querySelector(`.${BOOKMARK_TAG_DATA_CLASS}`)?.textContent
-            if (await importRisuChats({
-                type: 'risuChat', ver: 2, data: json,
+            json = chat && {
+                type: 'risuChat', ver: 2, data: JSON.parse(chat),
                 bookmarkTags: bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
-            }, db.characters[selectedID])) {
-                notifySuccess(language.successImport)
-            }
-            else{
-                alertError(language.errors.noData)
             }
         }
+    } catch (error) {
+        console.error(error)
+        alertError(language.errors.noData)
+        return
+    }
+    try {
+        if (await importRisuChats(json, getDatabase().characters[selIdState.selId])) notifySuccess(language.successImport)
+        else alertError(language.unsupportedFileType)
     } catch (error) {
         alertError(error)
     }
@@ -505,10 +461,6 @@ export async function exportAllChats() {
     } catch (error) {
         alertError(error)
     }
-}
-
-function formatTavernChat(chat:string, charName:string){
-    return chat.replace(/<([Uu]ser)>|\{\{([Uu]ser)\}\}/g, getUserName()).replace(/((\{\{)|<)([Cc]har)(=.+)?((\}\})|>)/g, charName)
 }
 
 export function characterFormatUpdate(indexOrCharacter:number|character){

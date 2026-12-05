@@ -37,23 +37,18 @@ export async function importRegex(o:customscript[]):Promise<customscript[]>{
     if(!filedata){
         return o
     }
+    let imported: any
     try {
-        const imported= JSON.parse(Buffer.from(filedata).toString('utf-8'))
-        if(imported.type === 'regex' && imported.data){
-            const datas:customscript[] = imported.data
-            const script = o
-            for(const data of datas){
-                script.push(data)
-            }
-            return o
-        }
-        else{
-            alertError("File invaid or corrupted")
-        }
-
-    } catch (error) {
-        alertError(error)
+        imported = JSON.parse(Buffer.from(filedata).toString('utf-8'))
+    } catch {
+        alertError(language.errors.noData)
+        return o
     }
+    if(imported?.type !== 'regex' || !Array.isArray(imported.data)){
+        alertError(language.unsupportedFileType)
+        return o
+    }
+    o.push(...imported.data)
     return o
 }
 

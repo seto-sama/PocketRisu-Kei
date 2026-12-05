@@ -554,7 +554,6 @@ export const languageGerman = {
     "exportAsDataset": "Speicherstand als Datensatz exportieren",
     "editTranslationDisplay": "Übersetzungsanzeige bearbeiten",
     "maxThoughtTagDepth": "Maximale Gedanken-Tag-Tiefe",
-    "inputCardPassword": "Kartenpasswort eingeben",
     "ccv2Desc": "Charakterkarte V2 ist ein Format, das häufig in Chatbot-Programmen verwendet wird.",
     "ccv3Desc": "Charakterkarte V3 ist ein Format der nächsten Generation, das in Chatbot-Programmen verwendet wird.",
     "password": "Passwort",

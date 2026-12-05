@@ -554,7 +554,6 @@ export const languageChinese = {
     "exportAsDataset": "导出保存数据为数据集",
     "editTranslationDisplay": "修改翻译显示",
     "maxThoughtTagDepth": "思维标记最大深度",
-    "inputCardPassword": "输入角色卡密码",
     "ccv2Desc": "V2 角色卡是广泛用于聊天机器人前端的格式。",
     "ccv3Desc": "V3 角色卡是用于聊天机器人前端的新型格式。",
     "password": "密码",

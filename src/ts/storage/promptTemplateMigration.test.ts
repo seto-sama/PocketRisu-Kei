@@ -153,7 +153,6 @@ describe('external prompt preset import', () => {
             prompt_order: [],
         }],
         ['parameter', { temp: 0.7, rep_pen: 1, min_length: 1 }],
-        ['NovelAI', { presetVersion: 3, parameters: { temperature: 1 } }],
     ])('recognizes supported %s JSON', async (_name, preset) => {
         expect(await isSupportedPromptPresetJSON(JSON.stringify(preset))).toBe(true)
     })

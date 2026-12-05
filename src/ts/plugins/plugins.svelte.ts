@@ -384,7 +384,7 @@ export async function importPlugin(code:string|null = null, argu:{
         
     } catch (error) {
         console.error(error)
-        alertError(language.errors.noData)
+        alertError(error)
         return false
     }
 }

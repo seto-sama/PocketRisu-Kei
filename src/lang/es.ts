@@ -554,7 +554,6 @@ export const languageSpanish = {
     "exportAsDataset": "Exportar Guardado como Conjunto de Datos",
     "editTranslationDisplay": "Editar Visualización de Traducción",
     "maxThoughtTagDepth": "Profundidad Máxima de Etiqueta de Pensamiento",
-    "inputCardPassword": "Ingresa la Contraseña de la Tarjeta",
     "ccv2Desc": "Character Card V2 es un formato ampliamente utilizado en programas de chatbot.",
     "ccv3Desc": "Character Card V3 es un formato de próxima generación que se usa en programas de chatbot.",
     "password": "Contraseña",

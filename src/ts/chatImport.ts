@@ -15,14 +15,13 @@ export async function importRisuChats(data: unknown, target: character | undefin
         folders?: ChatFolder[]
         bookmarkTags?: unknown[]
     }
-    if ((json.type !== 'risuAllChats' && json.type !== 'risuChat') || (json.ver !== 1 && json.ver !== 2)) return false
+    if ((json.type !== 'risuAllChats' && json.type !== 'risuChat') || json.ver !== 2) return false
 
     const chats = Array.isArray(json.data) ? json.data : [json.data]
     if (!chats.length || chats.some(chat => !chat || typeof chat !== 'object' || Array.isArray(chat))) return false
 
-    const metadata = json.ver === 2 ? json : undefined
     const folderIdMap = new Map<string, string>()
-    const folders = metadata?.folders ?? []
+    const folders = json.folders ?? []
     for (const folder of folders) {
         const id = target.chatFolders?.some(existing => existing.id === folder.id) ? createEntityId() : folder.id
         folderIdMap.set(folder.id, id)
@@ -33,15 +32,13 @@ export async function importRisuChats(data: unknown, target: character | undefin
         target.chatFolders.push(...folders)
     }
 
-    const tagIdMap = metadata?.bookmarkTags?.length
-        ? await mergeBookmarkTagsForImport(metadata.bookmarkTags)
+    const tagIdMap = json.bookmarkTags?.length
+        ? await mergeBookmarkTagsForImport(json.bookmarkTags)
         : {}
     const importedChats = (chats as Chat[]).map(chat => {
         chat.fmIndex ??= -1
-        if (metadata) {
-            if (chat.folderId) chat.folderId = folderIdMap.get(chat.folderId) ?? chat.folderId
-            remapBookmarkTags(chat, tagIdMap)
-        }
+        if (chat.folderId) chat.folderId = folderIdMap.get(chat.folderId) ?? chat.folderId
+        remapBookmarkTags(chat, tagIdMap)
         return reissueChatIds(normalizeChat(chat))
     })
 
@@ -50,6 +47,6 @@ export async function importRisuChats(data: unknown, target: character | undefin
         characterIds: [target.chaId],
         chatTargets: importedChats.map(chat => ({ characterId: target.chaId, chatId: chat.id })),
     })
-    if (metadata) await finalizeImportedBookmarks(importedChats)
+    await finalizeImportedBookmarks(importedChats)
     return true
 }
