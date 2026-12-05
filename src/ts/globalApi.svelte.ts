@@ -746,9 +746,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             }
 
             patcher = new RisuSavePatcher()
-            // The merged value contains changes that the server rejected.
-            // Keep them live and dirty, but diff from the exact server
-            // pre-image so the retry sends them again.
+            // Server-rejected changes stay live and dirty; diff from the server pre-image so the retry resends them.
             await patcher.init(serverBaseline)
             acceptPatcherBaseline()
         }
@@ -994,10 +992,8 @@ export async function saveDb(onReady?: () => Promise<void>) {
                     tracked: structuredClone(toSave),
                 })
             } catch (error) {
-                // RisuSavePatcher advances its in-memory baseline while it
-                // builds a patch. Until the response is acknowledged, retain
-                // the last accepted projection; DeltaSave replays an uncertain
-                // request before creating the next delta.
+                // The patcher advances its baseline while building a patch; keep the last accepted one until acked,
+                // since DeltaSave replays an uncertain request first.
                 await resetPatcherToAcceptedBaseline()
                 throw error
             }
@@ -1012,9 +1008,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             throw new Error('Database projection patch failed')
         }
 
-        // The projection is now acknowledged even if a deferred chat body
-        // later fails in transport. Imported chats already own stable ids,
-        // so the patcher's normalized local projection is the server shape.
+        // Acknowledged even if a deferred chat body fails later; imported chats already have stable ids.
         if (!projectionUnchanged) acceptPatcherBaseline()
 
         for (const [chaId, chatId] of deferredNewCharacterChats) {

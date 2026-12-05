@@ -7,7 +7,7 @@ import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./
 import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
 import { checkRisuUpdate } from "./update";
 import { syncPublicStatsVisibility } from "./publicStats";
-import { DBState, LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
+import { LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
 import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
 import { characterURLImport } from "./characterCards";
@@ -17,7 +17,7 @@ import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { applyEarlyLanguage, changeLanguage, language } from "src/lang";
 import { startObserveDom } from "./observer.svelte";
 import { updateGuisize } from "./gui/guisize";
-import { updateLorebooks } from "./characters";
+import { updateLorebooks } from "./process/lorebookUpgrade";
 import { initHotkey } from "./hotkey";
 import { syncMobileBackNavigationGuard } from "./mobileBackNavigation";
 import { moduleUpdate } from "./process/modules";
@@ -29,7 +29,8 @@ import {
     requestImmediateSave,
     checkCharOrder
 } from "./globalApi.svelte";
-import { convertStubsToPlaceholders } from "./storage/chatStorage";
+import { convertStubsToPlaceholders, saveChatToServer } from "./storage/chatStorage";
+import { markChatWorkingCopyDirty } from "./storage/chatWorkingCopy";
 import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { startSyncReceiver } from "./syncReceiver.svelte";
 import { purgeOrphanAssets } from './storage/orphanAssets';
@@ -44,6 +45,7 @@ import {
     getPluginStorageWarningBytes,
     requestPluginMemoryDecision,
 } from './plugins/pluginMemorySafety.svelte';
+import { ensureCharacterDefaults } from "./blankCharacter";
 
 async function configurePluginStartupMemoryGuard() {
     const thresholdBytes = getPluginStorageWarningBytes()
@@ -110,7 +112,7 @@ export async function loadData() {
                 await loadPlugins()
             } catch (error) { }
             LoadingStatusState.text = "Checking For Format Update..."
-            await checkNewFormat()
+            const createdChatCharacterIds = await checkNewFormat()
 
             {
                 const dbForConvert = getDatabase()
@@ -149,9 +151,9 @@ export async function loadData() {
             uiState.loaded = true
             selectCharacter(-1)
             startObserveDom()
-            assignIds()
             saveDb(async () => {
                 try {
+                    await saveCreatedChats(createdChatCharacterIds)
                     await migrateRealmMutes(() => requestImmediateSave({ requireSuccess: true }))
                     if (!isPrivacyGuardActive && restoreKeiClipboardAfterPrivacyGuard()) {
                         await requestImmediateSave({ requireSuccess: true })
@@ -317,35 +319,13 @@ function updateErrorHandling() {
     window.addEventListener('unhandledrejection', rejectHandler);
 }
 
-async function checkNewFormat(): Promise<void> {
+// New chat bodies must wait until saveDb installs dirty tracking.
+async function checkNewFormat(): Promise<string[]> {
     let db = getDatabase();
 
-    db.characters = db.characters.map((v) => {
-        if (!v) {
-            return null;
-        }
-        v.chaId ??= createEntityId();
-        v.type ??= 'character';
-        v.chats ??= [];
-        v.customscript ??= [];
-        v.firstMessage ??= '';
-        v.globalLore ??= [];
-        v.name ??= '';
-
-        if (v.type === 'character') {
-            v.bias ??= [];
-            v.characterVersion ??= '';
-            v.creator ??= '';
-            v.desc ??= '';
-            v.utilityBot ??= false;
-            v.tags ??= [];
-            v.systemPrompt ??= '';
-            v.scenario ??= '';
-        }
-        return v;
-    }).filter((v) => {
-        return v !== null;
-    });
+    db.characters = db.characters.filter(Boolean);
+    const chatless = db.characters.filter(character => !character.chats?.length);
+    db.characters = db.characters.map(ensureCharacterDefaults);
 
     const removedGroupChats = purgeUnsupportedGroupChats(db)
     if (removedGroupChats > 0) {
@@ -482,6 +462,19 @@ async function checkNewFormat(): Promise<void> {
         }
     }
     void sweepOrphanDrafts(validDraftKeys);
+    return chatless.map(character => character.chaId);
+}
+
+async function saveCreatedChats(characterIds: string[]): Promise<void> {
+    const characters = getDatabase().characters.filter(character => characterIds.includes(character.chaId));
+    for (const character of characters) {
+        const chat = character.chats[0];
+        markChatWorkingCopyDirty(character.chaId, chat.id);
+        await saveChatToServer(character.chaId, 0, chat.id, chat);
+    }
+    if (characters.length) {
+        await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true });
+    }
 }
 
 async function cleanChunks() {
@@ -492,36 +485,6 @@ async function cleanChunks() {
         }
         catch(error){
             console.warn('[bootstrap] automatic orphan asset cleanup failed:', error)
-        }
-    }
-}
-
-
-function assignIds() {
-    if (!DBState?.db?.characters) {
-        return
-    }
-    const assignedIds = new Set<string>()
-    for (let i = 0; i < DBState.db.characters.length; i++) {
-        const cha = DBState.db.characters[i]
-        if (!cha.chaId) {
-            cha.chaId = createEntityId()
-        }
-        if (assignedIds.has(cha.chaId)) {
-            console.warn(`Duplicate chaId found: ${cha.chaId}. Assigning new ID.`);
-            cha.chaId = createEntityId();
-        }
-        assignedIds.add(cha.chaId)
-        for (let i2 = 0; i2 < cha.chats.length; i2++) {
-            const chat = cha.chats[i2]
-            if (!chat.id) {
-                chat.id = createEntityId()
-            }
-            if (assignedIds.has(chat.id)) {
-                console.warn(`Duplicate chat ID found: ${chat.id}. Assigning new ID.`);
-                chat.id = createEntityId();
-            }
-            assignedIds.add(chat.id)
         }
     }
 }

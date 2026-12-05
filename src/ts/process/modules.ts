@@ -13,6 +13,7 @@ import { exportPresetFile, showExportAssetProgress } from "../preset/export"
 import { getEnabledModules } from './moduleSelection'
 import { removeTriggerCode } from '../../../shared/triggerCode.mjs'
 import { logRemovedTriggerCode } from '../triggerCodeLog'
+import { updateLorebooks } from './lorebookUpgrade'
 
 export interface MCPModule{
     url: string
@@ -236,6 +237,7 @@ export async function prepareImportedModule(module:RisuModule):Promise<RisuModul
     const { triggers, removed } = removeTriggerCode(module.trigger, `module "${module.name}"`)
     module.trigger = triggers
     logRemovedTriggerCode(removed)
+    if (Array.isArray(module.lorebook)) module.lorebook = updateLorebooks(module.lorebook)
     return normalizePresetTagFields(module)
 }
 

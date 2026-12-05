@@ -1,5 +1,6 @@
 import zlib from 'node:zlib';
 import { RESERVED_KEYS, resolveUpstreamPluginStorage } from './upstreamPluginStorage.js';
+import { fillCharacterDefaults } from '../../shared/characterDefaults.mjs';
 
 const COLD_STORAGE_HEADER = '\uEF01COLDSTORAGE\uEF01';
 
@@ -109,35 +110,8 @@ function createLegacyRestoreService({
 
     function promoteFailedColdStorageStub(char) {
         const coldKey = char.coldstorage;
-        const defaults = {
-            firstMessage: '', desc: '', notes: '', chatFolders: [],
-            bias: [], globalLore: [],
-            sdData: [
-                ['always', 'solo, 1girl'], ['negative', ''],
-                ["|character's appearance", ''], ['current situation', ''],
-                ["$character's pose", ''], ["$character's emotion", ''],
-                ['current location', ''],
-            ],
-            utilityBot: false, customscript: [], exampleMessage: '',
-            creatorNotes: '', systemPrompt: '', postHistoryInstructions: '',
-            alternateGreetings: [], tags: [], creator: '', characterVersion: '',
-            personality: '', scenario: '', firstMsgIndex: -1,
-            replaceGlobalNote: '', additionalText: '',
-            triggerscript: [
-                {
-                    comment: '', type: 'manual', conditions: [],
-                    effect: [{ type: 'v2Header', code: '', indent: 0 }],
-                },
-                { comment: 'New Event', type: 'manual', conditions: [], effect: [] },
-            ],
-        };
-        for (const [key, value] of Object.entries(defaults)) {
-            if (char[key] === undefined || char[key] === null) char[key] = value;
-        }
+        fillCharacterDefaults(char);
         char.firstMsgIndex = -1;
-        if (!Array.isArray(char.chats) || char.chats.length === 0) {
-            char.chats = [{ message: [], note: '', name: 'Chat 1', localLore: [] }];
-        }
         char.desc =
             `[Cold storage restore failed. Original key: ${coldKey}]\n\n${char.desc || ''}`.trim();
         delete char.coldstorage;

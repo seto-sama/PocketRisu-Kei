@@ -248,7 +248,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       VALUES (${characterId}, ${chatId}, ${position}, ${stub}, ${content}, ${etag}, ${revision})
     `;
 
-    // Characters cascade through chats and messages.
     const deleteAllProjectionRows = () => db.exec(`
       DELETE FROM characters;
       DELETE FROM root_fields;
