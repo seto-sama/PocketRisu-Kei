@@ -2,6 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getDatabase } from 'src/ts/storage/database.svelte';
+import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 import { selIdState } from 'src/ts/stores.svelte';
 import { doingChat, sendChat } from '../index.svelte';
 import { downloadFile } from 'src/ts/globalApi.svelte';
@@ -44,10 +45,10 @@ async function sendPofile(arg:sendFileArg){
             if(note !== ''){
                 text = `Note: ${note}\n${text}`
             }
-            currentChat.message.push({
+            currentChat.message.push(ensureMessageId({
                 role: 'user',
                 data: text
-            })
+            }))
             currentChar.chats[getChatPage(currentChar)] = currentChat
             db.characters[selIdState.selId] = currentChar
             doingChat.set(false)

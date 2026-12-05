@@ -2,6 +2,7 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { untrack } from "svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 
     import { DBState, uiState, overlayState, selIdState, showPopupEditor } from "src/ts/stores.svelte";
     import Input from "../UI/components/Input.svelte";
@@ -118,10 +119,10 @@
                 const db = DBState.db
                 const currentChar = db.characters[selIdState.selId]
                 const currentChat = currentChar.chats[getChatPage(currentChar)]
-                currentChat.message.push({
+                currentChat.message.push(ensureMessageId({
                     role: 'user',
                     data: uiState.devToolAutopilot[i],
-                })
+                }))
                 currentChar.chats[getChatPage(currentChar)] = currentChat
                 db.characters[selIdState.selId] = currentChar
 

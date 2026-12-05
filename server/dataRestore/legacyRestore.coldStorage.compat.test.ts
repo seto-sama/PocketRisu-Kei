@@ -65,7 +65,9 @@ describe('character cold storage migration', () => {
         desc: 'A restored character',
         firstMessage: 'Hello from cold storage!',
         chats: [{
-          message: [{ role: 'char', data: 'Hello from cold storage!' }],
+          message: [{ chatId: 'cold-message', role: 'char', data: 'Hello from cold storage!' }],
+          bookmarks: ['cold-message'],
+          bookmarkNames: { 'cold-message': 'Restored bookmark' },
           note: '', name: 'Chat 1', localLore: [],
         }],
         chatPage: 0,
@@ -105,13 +107,17 @@ describe('character cold storage migration', () => {
 
     const exportBin = await client.exportBackup()
     expect(decodeBackup(exportBin).some(entry => entry.name.startsWith('coldstorage'))).toBe(false)
-    const { normalized } = normalizeBackup(exportBin)
+    const { normalized, raw } = normalizeBackup(exportBin)
 
     const coldChar = normalized.characters.find(c => c.chaId === 'cold-char-cs-key-1')
     expect(coldChar).toBeDefined()
     expect(coldChar!.name).toBe('ColdChar')
     expect(coldChar!.messageCounts[0]).toBeGreaterThan(0)
     expect(coldChar!.firstMessages[0]).toBe('Hello from cold storage!')
+    const restoredChat = (raw.characters as any[]).find(c => c.chaId === 'cold-char-cs-key-1').chats[0]
+    expect(restoredChat.id).toEqual(expect.any(String))
+    expect(restoredChat.bookmarks).toEqual(['cold-message'])
+    expect(restoredChat.bookmarkNames).toEqual({ 'cold-message': 'Restored bookmark' })
   })
 
   test('promotes failed cold storage character to blank with recovery info', async () => {

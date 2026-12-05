@@ -16,12 +16,11 @@ import type { HypaV3Settings, HypaV3Preset } from '../process/memory/hypav3'
 import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import { normalizeTranslatorPresetState, type TranslatorPreset } from '../translator/presets'
 import { isSupportedTranslatorType, type TranslatorType } from '../translator/types'
-import { createEntityId, ensureDatabasePresetIds } from 'src/ts/id';
+import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from 'src/ts/id';
 import { applyModelPresetDefaults } from '../preset/dbDefaults';
 import type { ApiKeyPoolEntry, ModelBindingFields, ModelBindingSet, ModelPreset, RegistryCache } from '../preset/types';
 import { emptyModelBinding } from '../preset/types';
 import { defaultHotkeys, defaultMobileGestures, type Hotkey, type MobileGestures } from '../defaulthotkeys';
-import { ensureMessageId } from './messageIdentity';
 import { isChatStub } from './chatStub';
 import { normalizeTextTheme } from '../gui/textTheme';
 import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline';
@@ -255,7 +254,7 @@ export function normalizePromptTemplate(
 }
 
 export function setDatabase(data:Database){
-    ensureDatabasePresetIds(data)
+    ensureDatabaseIds(data)
     logRemovedTriggerCode(removeDatabaseTriggerCode(data))
     data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays);
     normalizePresetTagState(data)
@@ -669,7 +668,7 @@ function installDatabase(data: Database) {
 }
 
 export function setDatabaseLite(data:Database){
-    ensureDatabasePresetIds(data)
+    ensureDatabaseIds(data)
     normalizePresetTagState(data)
     installDatabase(data)
 }
@@ -1432,7 +1431,7 @@ export type FormatingOrderItem = 'main'|'jailbreak'|'chats'|'lorebook'|'globalNo
 export function normalizeChat(chat: Partial<Chat>): Chat {
     const c = chat as Chat
     if (!Array.isArray(c.message)) c.message = []
-    for (const message of c.message) ensureMessageId(message)
+    ensureUniqueEntityIds(c.message, createEntityId, 'chatId')
     if (typeof c.note !== 'string') c.note = ''
     if (typeof c.name !== 'string') c.name = ''
     if (!Array.isArray(c.localLore)) c.localLore = []

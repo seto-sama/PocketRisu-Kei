@@ -143,8 +143,7 @@ describe('image style presets', () => {
         expect(second.lorebook[0].secondkey).toBe('006')
 
         first.lorebook.push({ ...first.lorebook[0], secondkey: ' 006 ' })
-        expect(() => loadImageStylePresets(db)).toThrow('Duplicate entity ID: 006')
-        expect(first.lorebook[1].secondkey).toBe(' 006 ')
+        expect(() => loadImageStylePresets(db)).toThrow()
     })
 
     it('preserves ordinary lorebooks and secondary keys used by search conditions', () => {

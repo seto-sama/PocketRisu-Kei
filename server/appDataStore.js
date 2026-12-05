@@ -11,7 +11,7 @@ import {
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
 import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
-import { ensureDatabasePresetIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
+import { assertDatabaseIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
 import {
@@ -74,13 +74,13 @@ function withoutKeys(value, keys) {
     return result;
 }
 
-function normalizedProjection(value, onTriggerCodeRemoved) {
+function normalizedProjection(value, onTriggerCodeRemoved, checkIds = assertDatabaseIds) {
     const normalized = normalizeJSON(value ?? {});
     if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
         throw new TypeError('Database projection must be an object');
     }
-    if (!Array.isArray(normalized.characters)) normalized.characters = [];
-    ensureDatabasePresetIds(normalized);
+    normalized.characters ??= [];
+    checkIds(normalized);
     normalizePromptPresetSelection(normalized);
     for (const removed of removeDatabaseTriggerCode(normalized)) onTriggerCodeRemoved?.(removed);
     return normalized;
@@ -97,16 +97,6 @@ function uniqueKey(candidate, position, used) {
     }
     used.add(key);
     return key;
-}
-
-function persistentEntityId(candidate, used) {
-    if (typeof candidate === 'string' && candidate.length > 0 && !used.has(candidate)) {
-        used.add(candidate);
-        return candidate;
-    }
-    const generated = crypto.randomUUID();
-    used.add(generated);
-    return generated;
 }
 
 function collectionItemKey(item, position, used) {
@@ -337,10 +327,9 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
 
     function insertCharacterRows(characters, revision) {
-        const usedCharacters = new Set();
         for (let position = 0; position < characters.length; position++) {
-            const character = characters[position] ?? {};
-            const characterId = persistentEntityId(character.chaId, usedCharacters);
+            const character = characters[position];
+            const characterId = character.chaId;
             insertCharacter(
                 characterId,
                 position,
@@ -348,11 +337,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                 revision,
             );
 
-            const usedChats = new Set();
             const chats = Array.isArray(character.chats) ? character.chats : [];
             for (let chatPosition = 0; chatPosition < chats.length; chatPosition++) {
-                const chat = chats[chatPosition] ?? {};
-                const chatId = persistentEntityId(chat.id, usedChats);
+                const chat = chats[chatPosition];
+                const chatId = chat.id;
                 const fullChat = {
                     ...chatContent(chat),
                     id: chatId,
@@ -385,7 +373,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
 
     const replaceFromProjection = (value, options = {}) => withTransaction(db, () => {
-        const projection = normalizedProjection(value, onTriggerCodeRemoved);
+        const projection = normalizedProjection(value, onTriggerCodeRemoved, ensureDatabaseIds);
         const state = assertExpectedRevision(options.expectedRevision);
         const revision = state.revision + 1;
         deleteAllProjectionRows();
@@ -652,23 +640,11 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                 continue;
             }
 
-            const usedCharacters = new Set();
-            result.characters = projection.characters.map(character => {
-                const characterId = persistentEntityId(
-                    character?.chaId,
-                    usedCharacters,
-                );
-                const usedChats = new Set();
-                const chats = Array.isArray(character?.chats) ? character.chats : [];
-                return {
-                    ...characterMetadata(character),
-                    chaId: characterId,
-                    chats: chats.map(chat => {
-                        const chatId = persistentEntityId(chat?.id, usedChats);
-                        return chatMetadata(chat, chatId);
-                    }),
-                };
-            });
+            result.characters = projection.characters.map(character => ({
+                ...characterMetadata(character),
+                chaId: character.chaId,
+                chats: (Array.isArray(character.chats) ? character.chats : []).map(chat => chatMetadata(chat, chat.id)),
+            }));
         }
         return result;
     }

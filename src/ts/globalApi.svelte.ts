@@ -27,7 +27,7 @@ import {
     rebaseChatWorkingCopy,
     pruneChatServerStates,
 } from './storage/chatWorkingCopy';
-import { reissueMessageIds } from './chatClone';
+import { reissueChatIds } from './chatClone';
 import { reconcilePendingChanges } from "./storage/patchRebase";
 import { createDelta } from '../../shared/guardedDelta.mjs';
 import { chooseSaveConflict } from './storage/saveConflict';
@@ -1534,9 +1534,8 @@ export async function createPersistedChatCopy(
     const sourceMessageIds = source.message.map(message => message.chatId)
     const copy = normalizeChat(cloneChatValue(source))
     copy.name = createChatCopyName(copy.name, type, character.chats)
-    copy.id = createEntityId()
     prepare?.(copy)
-    reissueMessageIds(copy, sourceMessageIds)
+    reissueChatIds(copy, sourceMessageIds)
 
     return createPersistedChat(character, copy)
 }

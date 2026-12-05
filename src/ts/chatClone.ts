@@ -1,6 +1,14 @@
 import { createEntityId } from 'src/ts/id';
 import type { Chat } from './storage/database.svelte'
 
+export function reissueChatIds(
+    chat: Chat,
+    sourceMessageIds: Iterable<string | undefined> = chat.message.map(message => message.chatId),
+): Chat {
+    chat.id = createEntityId()
+    return reissueMessageIds(chat, sourceMessageIds)
+}
+
 // sourceMessageIds must include messages past the branch cut to distinguish them from legacy orphans.
 export function reissueMessageIds(
     chat: Chat,

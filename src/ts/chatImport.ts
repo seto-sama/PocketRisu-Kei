@@ -1,4 +1,5 @@
 import { createEntityId } from './id'
+import { reissueChatIds } from './chatClone'
 import { normalizeChat, type Chat, type ChatFolder, type character } from './storage/database.svelte'
 import { requestImmediateSave } from './globalApi.svelte'
 import { remapBookmarkTags } from './bookmarks/bookmarkData'
@@ -19,7 +20,6 @@ export async function importRisuChats(data: unknown, target: character | undefin
     const chats = Array.isArray(json.data) ? json.data : [json.data]
     if (!chats.length || chats.some(chat => !chat || typeof chat !== 'object' || Array.isArray(chat))) return false
 
-    // v1 has chat bodies only; absent metadata follows the same path as v2's empty metadata.
     const metadata = json.ver === 2 ? json : undefined
     const folderIdMap = new Map<string, string>()
     const folders = metadata?.folders ?? []
@@ -42,8 +42,7 @@ export async function importRisuChats(data: unknown, target: character | undefin
             if (chat.folderId) chat.folderId = folderIdMap.get(chat.folderId) ?? chat.folderId
             remapBookmarkTags(chat, tagIdMap)
         }
-        chat.id = createEntityId()
-        return normalizeChat(chat)
+        return reissueChatIds(normalizeChat(chat))
     })
 
     target.chats.unshift(...importedChats)

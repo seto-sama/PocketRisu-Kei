@@ -1,5 +1,6 @@
 import { calculateExpression } from './calculate.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
+import { ensureMessageId } from '../storage/messageIdentity.ts'
 import { selectedFirstMessage } from './selectedFirstMessage.ts'
 import type { Message } from '../storage/database.svelte.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
@@ -258,7 +259,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
             }
             case 'v2Impersonate':
                 if (!adapter.chat) return { handled: false, nextIndex: index, visit }
-                adapter.chat.message.push({ role: effect.role === 'user' ? 'user' : 'char', data: read(effect) })
+                adapter.chat.message.push(ensureMessageId({ role: effect.role === 'user' ? 'user' : 'char', data: read(effect) }))
                 adapter.onChatMutation?.('message')
                 break
             case 'v2ExtractRegex': {

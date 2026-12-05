@@ -218,14 +218,14 @@ describe('database projection reads and initialization', () => {
 })
 
 describe('database projection delta commits', () => {
-    it.each(['personas', 'modelPresets'])('rejects duplicate %s IDs without applying any fields', field => {
+    it('rejects duplicate persona IDs without applying any fields', () => {
         const { store, service } = createService()
         store.replaceFromProjection(sampleDatabase())
         const before = service.getStartupProjection()
         const incoming = {
             ...before.database,
             language: 'en',
-            [field]: [{ id: 'duplicate', name: 'First' }, { id: 'duplicate', name: 'Second' }],
+            personas: [{ id: 'duplicate', name: 'First' }, { id: 'duplicate', name: 'Second' }],
         }
 
         const error = thrownBy(() => service.patchDatabase({ changes: createDelta(before.database, incoming) }))

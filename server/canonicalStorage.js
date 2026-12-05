@@ -12,6 +12,7 @@ import { createLegacyRestoreService } from './dataRestore/index.js';
 import { decodeRisuSave } from './utils/risuSave.js';
 import { normalizeJSON } from './utils/json.js';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { createEntityId, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
 import { createTriggerCodeLogger } from './triggerCodeLog.js';
 import { normalizeTrashRetentionDays } from '../shared/trashRetention.mjs';
@@ -19,36 +20,15 @@ import { applyGenerationInputMetadata } from './revenant/generationInputMetadata
 import { applyMutationPatch } from './revenant/materializer.js';
 
 function assignMissingPersistentIds(dbObj) {
-    let changed = false;
-    if (!dbObj?.characters) return changed;
-    const characterIds = new Set();
+    if (!Array.isArray(dbObj?.characters)) return false;
+    let changed = ensureUniqueEntityIds(dbObj.characters, createEntityId, 'chaId');
     for (const char of dbObj.characters) {
-        if (!char) continue;
-        if (!char.chaId || characterIds.has(char.chaId)) {
-            char.chaId = nodeCrypto.randomUUID();
-            changed = true;
-        }
-        characterIds.add(char.chaId);
-        if (!char?.chats) continue;
-        const chatIds = new Set();
-        for (const chat of char.chats) {
-            // A metadata-only legacy entry names a body stored elsewhere; renaming would orphan it.
-            if (!Array.isArray(chat?.message)) continue;
-            if (!chat.id || chatIds.has(chat.id)) {
-                chat.id = nodeCrypto.randomUUID();
-                changed = true;
-            }
-            chatIds.add(chat.id);
-            const messageIds = new Set();
-            for (const message of chat.message) {
-                if (!message) continue;
-                if (typeof message.chatId !== 'string' || !message.chatId || messageIds.has(message.chatId)) {
-                    message.chatId = nodeCrypto.randomUUID();
-                    changed = true;
-                }
-                messageIds.add(message.chatId);
-            }
-        }
+        if (!Array.isArray(char?.chats)) continue;
+        // Stub IDs locate bodies stored separately.
+        const loaded = char.chats.filter(chat => Array.isArray(chat?.message));
+        const stubIds = char.chats.filter(chat => chat && !Array.isArray(chat.message)).map(chat => chat.id);
+        changed = ensureUniqueEntityIds(loaded, createEntityId, 'id', stubIds) || changed;
+        for (const chat of loaded) changed = ensureUniqueEntityIds(chat.message, createEntityId, 'chatId') || changed;
     }
     return changed;
 }
@@ -115,10 +95,9 @@ function createCanonicalStorage({
     function normalizeLegacyDatabaseProjection(dbObj, options) {
         const normalized = normalizeJSON(dbObj);
         importPromptPresetSelection(normalized);
+        const coldRestoreResult = restoreColdStorageInDb(normalized, options);
         assignMissingPersistentIds(normalized);
         normalizeOrphanFolderIds(normalized);
-
-        const coldRestoreResult = restoreColdStorageInDb(normalized, options);
         // Strip before legacy install hashes the projection, or the store's own stripping fails verification.
         removeDatabaseTriggerCode(normalized).forEach(logRemovedTriggerCode);
         return { database: normalized, coldRestoreResult };

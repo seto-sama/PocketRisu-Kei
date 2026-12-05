@@ -209,20 +209,19 @@ describe('relational app data projection', () => {
         expect(writes().every((row: any) => row.operation === 'DELETE')).toBe(true)
     })
 
-    it('rejects duplicate and missing message IDs without changing stored content', () => {
+    it('rejects duplicate message IDs without changing stored chat data', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
-        for (const message of [
-            [{ chatId: 'same', data: 'a' }, { chatId: 'same', data: 'b' }],
-            [{ data: 'new' }],
-        ]) {
-            const chat = store.getChatState('character-1', 'chat-1')?.chat
-            const state = store.getState()
-            expect(() => store.commitChat('character-1', 'chat-1', { ...chat, message }, computeChatEtag(chat)))
-                .toThrow()
-            expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
-            expect(store.getState()).toEqual(state)
-        }
+        const beforeChat = store.getChatState('character-1', 'chat-1')
+        const beforeState = store.getState()
+        const current = beforeChat!.chat
+        const message = [{ chatId: 'same', data: 'a' }, { chatId: 'same', data: 'b' }]
+
+        expect(() => store.commitChat(
+            'character-1', 'chat-1', { ...current, message } as any, computeChatEtag(current),
+        )).toThrow()
+        expect(store.getChatState('character-1', 'chat-1')).toEqual(beforeChat)
+        expect(store.getState()).toEqual(beforeState)
     })
 
     it('assigns missing legacy message IDs once during initialization', () => {

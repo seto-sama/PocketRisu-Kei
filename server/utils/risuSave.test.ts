@@ -7,16 +7,12 @@ const magicCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0
 const magicStreamCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9)
 
 describe('decodeRisuSave', () => {
-    it('assigns legacy preset IDs and rejects duplicate persona IDs during decode', async () => {
+    it('assigns legacy preset IDs during decode', async () => {
         const decoded = await decodeRisuSave(encodeRisuSaveLegacy({
             characters: [], botPresets: [{ name: 'Legacy' }], personas: [{ id: 'existing', name: 'Persona' }],
         }))
         expect(decoded.botPresets[0].id).toEqual(expect.any(String))
         expect(decoded.personas[0].id).toBe('existing')
-
-        await expect(decodeRisuSave(encodeRisuSaveLegacy({
-            characters: [], personas: [{ id: 'duplicate' }, { id: 'duplicate' }],
-        }))).rejects.toThrow('personas: Duplicate entity ID: duplicate')
     })
 
     it('rejects REMOTE saves with actionable conversion guidance', async () => {

@@ -39,15 +39,14 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
 }
 
 describe('canonical chat service', () => {
-    it('rejects duplicate message IDs before a server mutation commit', async () => {
+    it('rejects duplicate message IDs from server mutations as bad requests', async () => {
         const initial = room({ message: [{ chatId: 'message-1', role: 'user', data: 'hello' }] })
-        const next = { ...initial, message: [...initial.message, { ...initial.message[0], data: 'duplicate' }] }
+        const duplicate = { ...initial, message: [...initial.message, { ...initial.message[0], data: 'duplicate' }] }
         const harness = createServiceHarness(initial)
-        const request = harness.service.commitServerMutation({
-            characterId: 'character-1', chatId: initial.id, mutate: () => next,
-        })
 
-        await expect(request).rejects.toMatchObject({ httpStatus: 400 })
+        await expect(harness.service.commitServerMutation({
+            characterId: 'character-1', chatId: initial.id, mutate: () => duplicate,
+        })).rejects.toMatchObject({ httpStatus: 400 })
         expect(harness.stored()).toEqual(initial)
     })
 

@@ -1,1 +1,1 @@
-export { createEntityId, ensureUniqueEntityIds, ensureDatabasePresetIds } from '../../shared/entityIds.mjs'
+export { createEntityId, assertUniqueEntityIds, ensureUniqueEntityIds, assertDatabaseIds, ensureDatabaseIds } from '../../shared/entityIds.mjs'

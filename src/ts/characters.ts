@@ -2,7 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
-import { type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
+import { type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, newChatModelDefaults } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
 import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
 import { dismissClaimedLoadingOverlay, uiState, selectCharacter, selIdState } from "./stores.svelte";
@@ -16,11 +16,6 @@ import { translateHTML } from "./translator/translator";
 import { PngChunk } from "./pngChunk";
 import { PRODUCT_NAME } from "./branding";
 import {
-    remapBookmarkTags,
-} from './bookmarks/bookmarkData'
-import {
-    finalizeImportedBookmarks,
-    mergeBookmarkTagsForImport,
     prepareBookmarkCompatibleChats,
 } from './bookmarks/bookmarkService.svelte'
 import { archiveCurrentCharacterIcon, emotionImageToAsset } from './characterAssets'
@@ -177,7 +172,6 @@ export async function exportChat(page:number){
         const selectedID = selIdState.selId
         const db = getDatabase()
         const char = db.characters[selectedID]
-        // Export needs the full chat body, not a server placeholder.
         if(char.chats[page]?._placeholder){
             await ensureChatHydrated(char, page)
         }
@@ -418,7 +412,6 @@ export async function importChat(){
                 name: "Imported Chat",
                 localLore: [],
                 fmIndex: -1,
-                id: createEntityId(),
                 ...newChatModelDefaults()
             }
 
@@ -448,7 +441,7 @@ export async function importChat(){
                 newChat.folderId = null
             }
 
-            db.characters[selectedID].chats.unshift(newChat)
+            await importRisuChats({ type: 'risuChat', ver: 1, data: newChat }, db.characters[selectedID])
             changeChatTo(0)
             notifySuccess(language.successImport)
         }
@@ -463,22 +456,10 @@ export async function importChat(){
             const chat = doc.querySelector('.idat').textContent
             const json = JSON.parse(chat)
             const bookmarkTagData = doc.querySelector(`.${BOOKMARK_TAG_DATA_CLASS}`)?.textContent
-            const bookmarkTagIdMap = await mergeBookmarkTagsForImport(
-                bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
-            )
-            if(!(checkNullish(json.message) || checkNullish(json.note) || checkNullish(json.name) || checkNullish(json.localLore))){
-                remapBookmarkTags(json, bookmarkTagIdMap)
-                json.id = createEntityId()
-                const importedChat = normalizeChat(json)
-                db.characters[selectedID].chats.unshift(importedChat)
-                await requestImmediateSave({
-                    characterIds: [db.characters[selectedID].chaId],
-                    chatTargets: [{
-                        characterId: db.characters[selectedID].chaId,
-                        chatId: importedChat.id,
-                    }],
-                })
-                await finalizeImportedBookmarks([importedChat])
+            if (await importRisuChats({
+                type: 'risuChat', ver: 2, data: json,
+                bookmarkTags: bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
+            }, db.characters[selectedID])) {
                 notifySuccess(language.successImport)
             }
             else{
