@@ -22,7 +22,6 @@ function blankCharacterFields() {
         alternateGreetings: [],
         tags: [],
         creator: '',
-        characterVersion: '',
         personality: '',
         scenario: '',
         firstMsgIndex: -1,

@@ -181,10 +181,9 @@ export async function decodeTranslatorPresetFile(data: Uint8Array): Promise<Tran
         throw new Error("Invalid translator preset file.");
     }
 
-    // an imported file always becomes a new preset; other fields (e.g. RisuAI's maxResponse) are kept
     return createTranslatorPreset(
         parsedPreset.name.trim().length > 0 ? parsedPreset.name : "Imported Preset",
-        { ...parsedPreset, id: undefined }
+        { prompt: parsedPreset.prompt, tagIds: parsedPreset.tagIds, folderId: parsedPreset.folderId }
     );
 }
 

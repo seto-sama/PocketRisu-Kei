@@ -18,7 +18,7 @@ import { normalizeTranslatorPresetState, type TranslatorPreset } from '../transl
 import { isSupportedTranslatorType, type TranslatorType } from '../translator/types'
 import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from 'src/ts/id';
 import { applyModelPresetDefaults } from '../preset/dbDefaults';
-import type { ApiKeyPoolEntry, ModelBindingFields, ModelBindingSet, ModelPreset, RegistryCache } from '../preset/types';
+import type { ApiKeyPoolEntry, ModelBindingSet, ModelPreset, RegistryCache } from '../preset/types';
 import { emptyModelBinding } from '../preset/types';
 import { defaultHotkeys, defaultMobileGestures, type Hotkey, type MobileGestures } from '../defaulthotkeys';
 import { isChatStub } from './chatStub';
@@ -1193,7 +1193,6 @@ export interface character{
     alternateGreetings:string[]
     tags:string[]
     creator:string
-    characterVersion: string
     personality:string
     scenario:string
     firstMsgIndex:number
@@ -1211,7 +1210,6 @@ export interface character{
     backgroundHTML?:string
     backgroundCSS?:string
     license?:string
-    private?:boolean
     additionalText:string
     scriptstate?:{[key:string]:string|number|boolean}
     depth_prompt?: { depth: number, prompt: string }
@@ -1333,7 +1331,6 @@ export interface botPreset extends PresetTagFields {
         otherAx: string
     }
     verbosity?:number
-    modelBinding?: ModelBindingFields['modelBinding']
 }
 
 export interface PromptPresetFolder {
@@ -1567,7 +1564,7 @@ export interface PromptDiffPrefs {
     contextRadius: number
 }
 
-export const presetTemplate:botPreset = {
+export const presetTemplate = {
     id: '',
     name: "New Preset",
     mainPrompt: defaultMainPrompt,
@@ -1612,7 +1609,7 @@ export const presetTemplate:botPreset = {
     reasonEffort: 0,
     thinkingTokens: null,
     verbosity: 1,
-}
+} satisfies botPreset
 
 const promptPresetFieldPairs = [
     ...([
@@ -1707,7 +1704,7 @@ export function saveCurrentPreset(){
     if (!currentPreset) return
     const target = { ...currentPreset } as unknown as FieldRecord
     const source = db as unknown as FieldRecord
-    // Spread keeps fields unknown to this version so imported presets round-trip.
+    // Preserve preset-specific fields and unknown legacy keys when saving.
     for (const [presetKey, dbKey] of promptPresetFieldPairs) {
         target[presetKey] = cloneChatValue(source[dbKey])
     }
@@ -1816,7 +1813,7 @@ export function changeToThemePreset(id = 0, savecurrent = true){
 
 import type { RisuModule } from '../process/modules';
 import { DBState, selIdState } from '../stores.svelte';
-import { LLMFormat, type LLMFlags } from '../model/types';
+import type { LLMFlags } from '../model/types';
 import type { HypaModel } from '../process/memory/hypamemory';
 import type { SerializableHypaV3Data } from '../process/memory/hypav3';
 import type { OpenAIChat } from '../process/index.svelte';

@@ -62,11 +62,11 @@ const cases: Record<Kind, Case> = {
     theme: {
         seed: () => ({
             themePresetsId: 99,
-            themePresets: [{ ...structuredClone(themePresetTemplate), id: 't1', name: 'Theme', tagIds: ['tag'], customBackground: 'bg.png', colorScheme: { ...defaultColorScheme, lightbg: '#123456' } }],
+            themePresets: [{ ...structuredClone(themePresetTemplate), id: 't1', name: 'Theme', tagIds: ['tag'], customBackground: 'bg.png', standardChatWidth: 'wide', colorScheme: { ...defaultColorScheme, lightbg: '#123456' } }],
         }),
         list: db => db.themePresets,
-        expected: original => ({ name: original.name, tagIds: original.tagIds, customBackground: '', colorScheme: { lightbg: '#123456' } }),
-        extra: file => expect(JSON.parse(file).colorScheme.bgcolor).toBe('#123456'),
+        expected: original => ({ name: original.name, tagIds: original.tagIds, customBackground: '', standardChatWidth: 'wide', colorScheme: { lightbg: '#123456' } }),
+        extra: file => expect(JSON.parse(file)).toMatchObject({ colorScheme: { bgcolor: '#123456' }, nodeOnlyStandardChatWidth: 'wide' }),
     },
     prompt: {
         seed: () => ({ activePromptPresetId: 'none', botPresets: [{ ...structuredClone(presetTemplate), id: 'p1', name: 'Prompt', mainPrompt: 'main text' }] }),
@@ -81,8 +81,12 @@ const cases: Record<Kind, Case> = {
     translator: {
         seed: () => ({ translatorPresetId: 0, translatorPresets: [Object.assign(createTranslatorPreset('Translator', { prompt: 'into {{slot}}', tagIds: ['tag'] }), { maxResponse: 256 })] }),
         list: db => db.translatorPresets,
-        expected: original => ({ name: original.name, prompt: original.prompt, tagIds: original.tagIds, maxResponse: 777 }),
-        extra: file => expect(JSON.parse(file).value).not.toHaveProperty('id'),
+        expected: original => ({ name: original.name, prompt: original.prompt, tagIds: original.tagIds }),
+        extra: file => {
+            const value = JSON.parse(file).value
+            expect(value).not.toHaveProperty('id')
+            expect(value.maxResponse).toBe(777)
+        },
     },
     hypaV3: {
         seed: () => ({ hypaV3PresetId: 0, hypaV3Presets: [{ ...createHypaV3Preset('Hypa', { maxChatsPerSummary: 9 }), tagIds: ['tag'] }] }),
@@ -139,6 +143,24 @@ beforeEach(() => {
 })
 
 describe('preset transfer', () => {
+    it('imports a PocketRisu theme with its color names and width key', async () => {
+        DBState.db = reactive({ themePresetsId: 0, themePresets: [] }) as any
+        const pocketRisuTheme = {
+            name: 'Pocket', nodeOnlyStandardChatWidth: 'full',
+            colorScheme: { bgcolor: '#101010', darkbg: '#202020', borderc: '#303030', selected: '#404040', draculared: '#505050',
+                textcolor: '#606060', textcolor2: '#707070', darkBorderc: '#808080', darkbutton: '#909090', primary: '#a0a0a0', type: 'light' },
+        }
+
+        await importPresets('theme', [{ name: 'pocket_theme.json', data: new TextEncoder().encode(JSON.stringify(pocketRisuTheme)) }])
+
+        expect(DBState.db.themePresets[0]).toMatchObject({
+            standardChatWidth: 'full',
+            colorScheme: { lightbg: '#101010', lightborderc: '#303030', danger: '#505050', maintext: '#606060', subtext: '#707070',
+                darkborderc: '#808080', button: '#909090', primary: '#a0a0a0', type: 'light' },
+        })
+        expect(DBState.db.themePresets[0].colorScheme).not.toHaveProperty('bgcolor')
+    })
+
     it.each(Object.keys(cases) as Kind[])('%s: an exported file imports back as a new preset without touching the source', async kind => {
         const { seed, list, expected, extra } = cases[kind]
         DBState.db = reactive(seed()) as any

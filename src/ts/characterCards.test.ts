@@ -414,3 +414,14 @@ it('rejects a V1 card with the converter hint instead of importing it', async ()
     expect(mocks.alertError).toHaveBeenCalledWith('Convert with CCEditor')
     expect(mocks.db.characters).toEqual([])
 })
+
+it('keeps the legacy depth prompt from the card extensions', async () => {
+    vi.clearAllMocks()
+    mocks.db.characters = []
+    const card = { spec: 'chara_card_v3', data: { name: 'Card', extensions: { depth_prompt: { depth: 4, prompt: 'Stay in voice' } }, assets: [] } }
+
+    await importCharacterProcess({ name: 'card.json', data: new TextEncoder().encode(JSON.stringify(card)) })
+
+    expect(mocks.db.characters).toMatchObject([{ depth_prompt: { depth: 4, prompt: 'Stay in voice' } }])
+    expect(mocks.db.characters[0]).not.toHaveProperty('extentions.depth_prompt')
+})

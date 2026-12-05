@@ -526,7 +526,6 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
     let db = getDatabase()
 
     let emotions:[string, string][] = []
-    let bias:[string, number][] = []
     let customScripts:customscript[] = []
     let utilityBot = false
     let extAssets:[string,string,string][] = []
@@ -579,7 +578,6 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
             }
         }
         if(risuext){
-            bias = risuext.bias ?? bias
             customScripts = risuext.customScripts ?? customScripts
             utilityBot = risuext.utilityBot ?? utilityBot
         }
@@ -648,7 +646,6 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         }
 
         if(risuext){
-            bias = risuext.bias ?? bias
             customScripts = risuext.customScripts ?? customScripts
             utilityBot = risuext.utilityBot ?? utilityBot
         }
@@ -673,16 +670,9 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         loreExt = a.loreExt
     }
 
-    let ext = structuredClone(data?.extensions ?? {})
-
-    for(const key in ext){
-        if(key === 'risuai'){
-            delete ext[key]
-        }
-        if(key === 'depth_prompt'){
-            delete ext[key]
-        }
-    }
+    const ext = structuredClone(data?.extensions ?? {})
+    delete ext.risuai
+    delete ext.depth_prompt
 
     const { triggers, removed } = removeTriggerCode(data?.extensions?.risuai?.triggerscript ?? [], `character "${data.name}"`)
     logRemovedTriggerCode(removed)
@@ -701,7 +691,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         }],
         image: im,
         emotionImages: emotions,
-        bias: bias,
+        bias: [],
         globalLore: lorebook,
         chaId: createEntityId(),
         utilityBot: utilityBot,
@@ -716,7 +706,6 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         alternateGreetings:data.alternate_greetings ?? [],
         tags:data.tags ?? [],
         creator:data.creator ?? '',
-        characterVersion: `${data.character_version}` || '',
         personality:data.personality ?? '',
         scenario:data.scenario ?? '',
         firstMsgIndex: -1,
@@ -733,8 +722,11 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         backgroundHTML: data?.extensions?.risuai?.backgroundHTML,
         license: data?.extensions?.risuai?.license,
         triggerscript: triggers,
-        private: data?.extensions?.risuai?.private ?? false,
         additionalText: data?.extensions?.risuai?.additionalText ?? '',
+        depth_prompt: {
+            depth: Number.isFinite(data?.extensions?.depth_prompt?.depth) ? data.extensions.depth_prompt.depth : 0,
+            prompt: typeof data?.extensions?.depth_prompt?.prompt === 'string' ? data.extensions.depth_prompt.prompt : '',
+        },
         extentions: ext ?? {},
         largePortrait: data?.extensions?.risuai?.largePortrait ?? (!data?.extensions?.risuai),
         source: card?.data?.extensions?.risuai?.source ?? [],
@@ -959,7 +951,7 @@ function createBaseV2(char:character) {
 
     if(char.extentions){
         for(const key in char.extentions){
-            if(key === 'risuai' || key === 'depth_prompt'){
+            if(key === 'risuai'){
                 continue
             }
             card.data.extensions[key] = char.extentions[key]
@@ -1317,7 +1309,7 @@ export function createBaseV3(char:character){
 
     if(char.extentions){
         for(const key in char.extentions){
-            if(key === 'risuai' || key === 'depth_prompt'){
+            if(key === 'risuai'){
                 continue
             }
             card.data.extensions[key] = char.extentions[key]
@@ -1522,7 +1514,6 @@ type CharacterCardV2Risu = {
                 backgroundHTML?:string,
                 license?:string,
                 triggerscript?:triggerscript[]
-                private?:boolean
                 additionalText?:string
                 virtualscript?:string
                 largePortrait?:boolean
