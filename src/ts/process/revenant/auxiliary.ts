@@ -12,6 +12,7 @@ import {
     type RevenantOperationContext,
     type RecoverableAuxiliaryJob,
 } from './types'
+import { sleep } from '../../sleep'
 
 let auxiliaryGenerationListCache: {
     at: number
@@ -125,29 +126,6 @@ export function subscribeRecoverableTranslations(listener: () => void): () => vo
     return () => recoverableTranslationListeners.delete(listener)
 }
 
-export function hasRecoverableTranslation(options: {
-    cacheKey: string
-    characterId: string
-    roomId: string
-}): boolean {
-    const intentKey = translationIntentKey(options)
-    if (Array.from(recoveredTranslationIntents.values()).some(intent => intent.key === intentKey)) return true
-    return auxiliaryGenerationSnapshot.some(job =>
-        !isRevenantGenerationLocallyObserved(job.jobId)
-        && isTranslationPending(job)
-        && getTranslationJobKey(job)?.cacheKey === options.cacheKey
-        && job.characterId === options.characterId
-        && job.roomId === options.roomId)
-}
-
-export function hasRecoverableTranslationForTarget(options: {
-    characterId: string
-    roomId: string
-    target: RevenantChatMessageTranslationTarget
-}): boolean {
-    return getRecoverableTranslationCacheKeyForTarget(options) !== null
-}
-
 export function getRecoverableTranslationCacheKeyForTarget(options: {
     characterId: string
     roomId: string
@@ -216,7 +194,7 @@ export async function listRecoverableAuxiliaryGenerations(
     const requestId = ++auxiliaryGenerationListRequestId
     const request = (async () => {
         const auth = await createRevenantGenerationAuth()
-        const response = await fetch('/api/generation/jobs/auxiliary-recoverable?limit=500', {
+        const response = await fetch('/api/generation/kometes/auxiliary-recoverable?limit=500', {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) {
@@ -252,7 +230,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
 ): Promise<RecoverableAuxiliaryJob> {
     while (true) {
         const auth = await createRevenantGenerationAuth()
-        const response = await fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}`, {
+        const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) {
@@ -263,7 +241,7 @@ export async function waitForRecoverableAuxiliaryGeneration(
         updateAuxiliaryGenerationJob(job)
         onUpdate?.(job)
         if (!isRevenantJobActive(job.status)) return job
-        await new Promise(resolve => setTimeout(resolve, 500))
+        await sleep(500)
     }
 }
 

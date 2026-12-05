@@ -1,12 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type { PromptItem } from './prompt'
+import { tokenizePreset } from './prompt'
 
 vi.mock('../tokenizer', () => ({
     tokenizeAccurate: async (text: string, consistantChar?: boolean) => consistantChar ? text.length : NaN,
     tokenize: async (text: string) => text.length * 10,
 }))
-
-const { tokenizePreset } = await import('./prompt')
 
 it('counts only the fixed text each prompt block contributes', async () => {
     const template: PromptItem[] = [

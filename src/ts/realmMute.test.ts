@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { hubType } from './characterCards'
 import type { RealmMuteEntry } from './realmMute'

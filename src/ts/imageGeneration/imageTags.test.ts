@@ -16,6 +16,8 @@ it('completes the typed prefix with a separator while preserving following text 
         ['1girl, {긴 머리<cursor>}', '1girl, {long hair}, '],
         ['artist:토리야마 아키라<cursor>, 1girl', 'artist:long hair, 1girl'],
         ['head<cursor>\nout', 'long hair\nout'],
+        ['>>C3|장발<cursor><<', '>>C3|long hair, <<'],
+        ['1girl, >>긴 머<cursor>, smile<<', '1girl, >>long hair, smile<<'],
     ]) {
         const cursor = marked.indexOf('<cursor>')
         const text = marked.replace('<cursor>', '')
@@ -24,6 +26,7 @@ it('completes the typed prefix with a separator while preserving following text 
     }
     expect(getImageTagRange('1girl | ', 8)).toBeNull()
     expect(getImageTagRange('{{char}}', 6)).toBeNull()
+    expect(getImageTagRange('>>C3|red hair<<', 4)).toBeNull()
 })
 
 it('keeps Korean search results visible and exposes their descriptions and category', async () => {

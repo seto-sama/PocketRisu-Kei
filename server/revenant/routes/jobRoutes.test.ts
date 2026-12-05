@@ -1,24 +1,16 @@
 // @vitest-environment node
 import { encodeGenerationRequest } from '../../../src/ts/process/revenant/transport/protocol'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installRevenantJobRoutes } from './jobRoutes.js'
 
 const repository = {
     getGenerationWorkflow: vi.fn(),
-    hasGenerationWorkflowClientActionClaim: vi.fn(),
-    updateGenerationWorkflowStep: vi.fn(),
     createGenerationJob: vi.fn(),
     getGenerationJob: vi.fn(),
-    listGenerationWorkflowJobs: vi.fn(),
     setGenerationJobProviderResult: vi.fn(),
-    updateGenerationJobMetadata: vi.fn(),
     finishGenerationJob: vi.fn(),
-    listRecoverableGenerationJobs: vi.fn(),
-    listRecoverableAuxiliaryJobs: vi.fn(),
     markGenerationMaterialized: vi.fn(),
-    pruneRetainedGenerationJobs: vi.fn(),
 }
-
-const { installRevenantJobRoutes } = await import('./jobRoutes.cjs') as any
 
 describe('generation job creation route', () => {
     beforeEach(() => vi.clearAllMocks())
@@ -56,7 +48,7 @@ describe('generation job creation route', () => {
         })
         const send = vi.fn()
 
-        await routes.get('/api/generation/jobs')?.(
+        await routes.get('/api/generation/kometes')?.(
             {
                 body: Buffer.from(encodeGenerationRequest({
                     url: 'https://provider.example/v1beta/models/gemini-test:generateContent',
@@ -103,7 +95,7 @@ describe('generation journal snapshot route', () => {
         const set = vi.fn()
         const send = vi.fn()
 
-        await routes.get('/api/generation/jobs/:jobId/journal/snapshot')?.(
+        await routes.get('/api/generation/kometes/:jobId/journal/snapshot')?.(
             { params: { jobId: 'job-1' }, query: { format: 'events' } },
             { set, send, status: vi.fn() },
         )
@@ -155,7 +147,7 @@ describe('generation job cancellation route', () => {
 
         const send = vi.fn()
         const next = vi.fn()
-        await routes.get('/api/generation/jobs/:jobId')?.(
+        await routes.get('/api/generation/kometes/:jobId')?.(
             { params: { jobId: 'job-1' } },
             { send },
             next,
@@ -208,7 +200,7 @@ describe('generation job cancellation route', () => {
             markGenerationMaterialized: repository.markGenerationMaterialized,
         })
 
-        const request = routes.get('/api/generation/jobs/:jobId')?.(
+        const request = routes.get('/api/generation/kometes/:jobId')?.(
             { params: { jobId: 'job-1' } },
             { send: vi.fn() },
             vi.fn(),
@@ -246,7 +238,7 @@ describe('generation job cancellation route', () => {
         })
 
         const send = vi.fn()
-        await routes.get('/api/generation/jobs/:jobId/consume')?.(
+        await routes.get('/api/generation/kometes/:jobId/consume')?.(
             { params: { jobId: 'job-1' } },
             { send, status: vi.fn() },
         )
@@ -285,7 +277,7 @@ describe('generation job cancellation route', () => {
 
         const send = vi.fn()
         const status = vi.fn(() => ({ send }))
-        await routes.get('/api/generation/jobs/:jobId/consume')?.(
+        await routes.get('/api/generation/kometes/:jobId/consume')?.(
             { params: { jobId: 'job-1' } },
             { send, status },
         )
@@ -325,7 +317,7 @@ describe('generation job cancellation route', () => {
         })
 
         const send = vi.fn()
-        await routes.get('/api/generation/jobs/:jobId/consume')?.(
+        await routes.get('/api/generation/kometes/:jobId/consume')?.(
             { params: { jobId: 'job-1' } },
             { send, status: vi.fn() },
         )
@@ -358,7 +350,7 @@ describe('provider result route', () => {
             setGenerationJobProviderResult: repository.setGenerationJobProviderResult,
             scheduleRevenantPostprocess,
         })
-        return { handler: routes.get('/api/generation/jobs/:jobId/provider-result'), scheduleRevenantPostprocess }
+        return { handler: routes.get('/api/generation/kometes/:jobId/provider-result'), scheduleRevenantPostprocess }
     }
 
     const pendingJob = {
@@ -403,7 +395,7 @@ describe('provider result route', () => {
             response,
         )
 
-        await vi.waitFor(() => expect(repository.getGenerationJob).toHaveBeenCalled())
+        await expect.poll(() => repository.getGenerationJob).toHaveBeenCalled()
         expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
         repository.getGenerationJob.mockReturnValue(pendingJob)
         finishProvider()

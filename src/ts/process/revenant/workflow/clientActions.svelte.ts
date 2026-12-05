@@ -1,8 +1,8 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { createEntityId } from 'src/ts/id';
-import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert'
-import { fetchNative, readImage } from '../../../globalApi.svelte'
+import { alertConfirm, alertError, alertInput, alertNormal, alertSelect } from '../../../alert.svelte'
+import { fetchNative } from '../../../globalApi.svelte'
 import { parseChatML } from '../../../parser/chatML'
 import type { ModelPreset } from '../../../preset/types'
 import { getDatabase, type Chat, type character } from '../../../storage/database.svelte'
@@ -11,15 +11,17 @@ import { presentSaveConflict } from '../../../gui/saveConflictPresentation'
 import type { MergeConflict } from '../../../storage/patchRebase'
 import { language } from '../../../../lang'
 import { invalidateChatMessageRender, invalidateDisplay } from '../../../stores.svelte'
-import { asBuffer, getUserIcon } from '../../../util'
+import { getUserIcon } from '../../../util'
 import { processMultiCommand } from '../../command'
-import { getInlayAsset, writeInlayImage } from '../../files/inlays'
+import { runPluginEditHandlers } from '../../scripts'
+import { getInlayAsset } from '../../files/inlays'
+import { assetToInlay } from '../../files/assetInlay'
 import { requestModelPresetData } from '../../request/request'
 import { collectStreamingText } from '../../request/shared'
 import { extractLuaLlmInlays, LUA_AX_LLM_MODES, normalizeLuaLlmPrompt, type LuaAxLlmMode } from '../../luaLlmCore'
 import { sayTTS } from '../../tts'
 import { loadLoreBookV3Prompt } from '../../lorebook.svelte'
-import { risuChatParser } from '../../../parser/parser.svelte'
+import { risuChatParser } from '../../../parser/cbsParser'
 import { HypaProcesser } from '../../memory/hypamemory'
 import { tokenize } from '../../../tokenizer'
 import type { OpenAIChat } from '../../index.svelte'
@@ -124,8 +126,7 @@ async function executeProviderAction(
                 : 'Plugin provider completed without dispatching a durable model request'
             return { success: false, result: detail }
         }
-        // Tool-call responses need the processed provider result, so keep
-        // consuming it after durable registration while the server waits.
+        // Tool calls need the processed result even after durable registration.
         void coordinated.result.then(response => {
             if (response.type === 'streaming') return collectStreamingText(response.result)
         }).catch(error => {
@@ -160,26 +161,6 @@ async function executeProviderAction(
     return { success: true, result: response.result }
 }
 
-async function imageToInlay(dataUrl: string, name?: string): Promise<string> {
-    const image = new Image()
-    image.src = dataUrl
-    const id = await writeInlayImage(image, name ? { name } : {})
-    return id ? `{{inlayed::${id}}}` : ''
-}
-
-async function assetToInlay(assetId: string | undefined): Promise<string> {
-    if (!assetId) return ''
-    const data = await readImage(assetId)
-    const extension = assetId.split('.').at(-1) || 'png'
-    const url = URL.createObjectURL(new Blob([asBuffer(data)], { type: `image/${extension}` }))
-    try {
-        return await imageToInlay(url, assetId)
-    }
-    finally {
-        URL.revokeObjectURL(url)
-    }
-}
-
 async function executeClientAction(
     workflow: RevenantWorkflow,
     stepKey: string,
@@ -205,7 +186,11 @@ async function executeClientAction(
                 return null;
             }
         }
-        case 'ui.input': return alertInput(String(payload.message ?? ''))
+        case 'ui.input': return alertInput(
+            String(payload.message ?? ''),
+            undefined,
+            typeof payload.defaultValue === 'string' ? payload.defaultValue : undefined,
+        )
         case 'ui.select': return alertSelect(
             Array.isArray(payload.options) ? payload.options.map(String) : [],
             typeof payload.message === 'string' ? payload.message : undefined,
@@ -255,8 +240,7 @@ async function executeClientAction(
                     }
                     catch { /* Notifications are best-effort foreground effects. */ }
                 }
-                // chat.resend is acknowledged here. The observer starts the
-                // next workflow only after this workflow materializes.
+                // chat.resend must wait for materialization before the observer starts the next workflow.
             }
             return resultChat ? { chat: resultChat } : true
         }
@@ -267,6 +251,14 @@ async function executeClientAction(
             }
             const response = await fetchNative(url, { method: 'GET' })
             return JSON.stringify({ status: response.status, data: await response.text() })
+        }
+        case 'plugin.edit-output': {
+            const text = String(payload.text ?? '')
+            // A rejected action is never resolved, which would park the workflow in waiting_client.
+            return runPluginEditHandlers('editoutput', text).catch(error => {
+                console.error(error)
+                return text
+            })
         }
         case 'asset.character-image': return assetToInlay(character.image)
         case 'asset.persona-image': return assetToInlay(getUserIcon())
@@ -312,6 +304,7 @@ function canExecuteClientAction(action: RevenantClientAction): boolean {
         || action.kind === 'network.request'
         || action.kind.startsWith('utility.')
         || action.kind.startsWith('asset.')
+        || action.kind === 'plugin.edit-output'
 }
 
 export async function serviceRevenantClientActions(
@@ -351,8 +344,7 @@ export async function serviceRevenantClientActions(
                     result: `Error: ${error instanceof Error ? error.message : String(error)}`,
                 }
             }
-            // A successful main provider registration atomically completes the
-            // dispatch action on the server alongside model.main creation.
+            // Main provider registration atomically completes dispatch alongside model.main creation.
             if (
                 claim.action.kind !== 'provider.main'
                 || !(result && typeof result === 'object'

@@ -6,6 +6,7 @@ import type { RevenantWorkflow } from '../types'
 import { createRevenantGenerationAuth } from '../transport/client'
 import { beginImageGenerationWorkflow, getRevenantWorkflow } from './workflow'
 import { serviceComfyBridgeJob, type ComfyBridgeJobStatus } from './comfyBridge'
+import { sleep } from '../../../sleep'
 
 interface ServerImageJobStatus extends ComfyBridgeJobStatus {
     progress?: { value: number, max: number, node?: string }
@@ -17,7 +18,7 @@ const serverActionObservations = new Set<string>()
 
 async function readServerImageJob(jobId: string): Promise<ServerImageJobStatus | undefined> {
     const headers = { 'risu-auth': await createRevenantGenerationAuth() }
-    const response = await fetch(`/api/image-generation/jobs/${encodeURIComponent(jobId)}`, { headers })
+    const response = await fetch(`/api/image-generation/kometes/${encodeURIComponent(jobId)}`, { headers })
     if (!response.ok) return undefined
     const job = await response.json() as ServerImageJobStatus
     if (job.provider === 'comfyui' && job.bridgeRequest
@@ -43,38 +44,45 @@ export function observeRevenantServerImageActions(workflow: RevenantWorkflow): v
                 kind: 'image',
                 label: getCurrentImageGenerationPreset(getDatabase()).name,
                 chatId: workflow.roomId,
+                characterId: workflow.characterId,
                 phase: 'connecting',
                 now: Date.now(),
             })
         }
         void (async () => {
-            while (true) {
-                const job = await readServerImageJob(jobId)
-                if (!job) {
-                    const latest = await getRevenantWorkflow(workflow.workflowId).catch(() => undefined)
-                    if (latest && latest.status !== 'active') {
-                        const failedStep = latest.steps.find(item => item.status === 'failed')
-                        if (reportStatus) endStatus(statusId, latest.status === 'cancelled' ? 'aborted' : 'failed', {
-                            now: Date.now(),
-                            error: String(failedStep?.metadata?.error || `Image workflow ${latest.status}`),
-                        })
-                        break
+            try {
+                while (true) {
+                    const job = await readServerImageJob(jobId)
+                    if (!job) {
+                        const latest = await getRevenantWorkflow(workflow.workflowId).catch(() => undefined)
+                        if (latest && latest.status !== 'active') {
+                            const failedStep = latest.steps.find(item => item.status === 'failed')
+                            if (reportStatus) endStatus(statusId, latest.status === 'cancelled' ? 'aborted' : 'failed', {
+                                now: Date.now(),
+                                error: String(failedStep?.metadata?.error || `Image workflow ${latest.status}`),
+                            })
+                            break
+                        }
+                        await sleep(500)
+                        continue
                     }
-                    await new Promise(resolve => setTimeout(resolve, 500))
-                    continue
+                    if (reportStatus && job.progress) setStatusProgress(statusId, job.progress)
+                    if (job.status === 'queued' || job.status === 'waiting_client' || job.status === 'generating') {
+                        await sleep(500)
+                        continue
+                    }
+                    if (reportStatus) endStatus(statusId, job.status === 'completed' ? 'done' : 'failed', {
+                        now: Date.now(),
+                        error: job.error,
+                    })
+                    break
                 }
-                if (reportStatus && job.progress) setStatusProgress(statusId, job.progress)
-                if (job.status === 'queued' || job.status === 'waiting_client' || job.status === 'generating') {
-                    await new Promise(resolve => setTimeout(resolve, 500))
-                    continue
-                }
-                if (reportStatus) endStatus(statusId, job.status === 'completed' ? 'done' : 'failed', {
-                    now: Date.now(),
-                    error: job.error,
-                })
-                break
+            } catch (error) {
+                if (reportStatus) endStatus(statusId, 'failed', { now: Date.now(), error: String(error) })
+            } finally {
+                serverActionObservations.delete(jobId)
             }
-        })().finally(() => serverActionObservations.delete(jobId))
+        })()
     }
 }
 
@@ -96,11 +104,27 @@ async function observe(
             kind: 'image',
             label: context.label,
             chatId: context.messageId,
+            characterId: initial.characterId,
             phase: 'connecting',
             now: Date.now(),
             onActivate,
         })
     }
+    try {
+        return await pollImageWorkflow(initial, jobId, statusId, reportStatus)
+    } catch (error) {
+        // A failed poll would otherwise leave the request status running forever.
+        if (reportStatus) endStatus(statusId, 'failed', { now: Date.now(), error: error instanceof Error ? error.message : String(error) })
+        throw error
+    }
+}
+
+async function pollImageWorkflow(
+    initial: RevenantWorkflow,
+    jobId: string,
+    statusId: string,
+    reportStatus: boolean,
+): Promise<RevenantWorkflow> {
     let workflow = initial
     let jobCompleted = false
     while (workflow.status === 'active') {
@@ -113,17 +137,15 @@ async function observe(
                 throw new Error(error)
             }
             if (job?.status !== 'completed') {
-                // A 404 is possible for a few milliseconds while the server
-                // scheduler creates the durable image job. Check the workflow
-                // in that case; otherwise the job status is the cheaper poll.
+                // The durable image job can 404 briefly while the scheduler creates it; check the workflow then.
                 if (!job) workflow = await getRevenantWorkflow(initial.workflowId)
-                if (workflow.status === 'active') await new Promise(resolve => setTimeout(resolve, 500))
+                if (workflow.status === 'active') await sleep(500)
                 continue
             }
             jobCompleted = true
         }
         workflow = await getRevenantWorkflow(initial.workflowId)
-        if (workflow.status === 'active') await new Promise(resolve => setTimeout(resolve, 500))
+        if (workflow.status === 'active') await sleep(500)
     }
     if (workflow.status === 'completed') {
         if (reportStatus) endStatus(statusId, 'done', { now: Date.now() })
@@ -150,15 +172,22 @@ export function observeRevenantImageGenerationWorkflow(
     return promise
 }
 
+export function nextNovelAIRequestDelayMs(random = Math.random): number {
+    const delay = 1000 + random() * 1000
+    return Math.round(random() < 0.02 ? delay * (1.5 + random() * 0.5) : delay)
+}
+
 export async function generateImageWorkflowSequence(
     requests: Parameters<typeof beginImageGenerationWorkflow>[0][],
     options: {
         onActivate?: (workflow: RevenantWorkflow) => void
         onStart?: (pendingCount: number) => void
         shouldStop?: () => boolean
+        delayMs?: () => number
     } = {},
 ): Promise<void> {
     for (const [index, request] of requests.entries()) {
+        if (index > 0 && options.delayMs) await sleep(options.delayMs())
         if (options.shouldStop?.()) break
         options.onStart?.(requests.length - index - 1)
         const workflow = await beginImageGenerationWorkflow(request)
@@ -171,6 +200,7 @@ export async function generateImageThroughWorkflow(arg: {
     roomId: string | undefined
     prompt: string
     negativePrompt?: string
+    name?: string
     orientation?: ImageOrientation
 }): Promise<string> {
     if (!arg.roomId) throw new Error('Image generation requires a chat ID')

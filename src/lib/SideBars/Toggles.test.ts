@@ -1,19 +1,17 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import Toggles from './Toggles.svelte'
-import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
-import { alertTogglePresets } from 'src/ts/alert'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
-import { risuChatParser } from 'src/ts/parser/parser.svelte'
+import { risuChatParser } from 'src/ts/parser/cbsParser'
 import { applyToggleValues, saveTogglesToChat } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: null } }))
-vi.mock('src/ts/characters', () => ({ createBlankChar: () => ({}), getCharImage: () => '' }))
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(async () => true),
-    alertTogglePresets: vi.fn(),
     notifySuccess: vi.fn(),
     alertError: vi.fn(),
 }))
@@ -21,7 +19,7 @@ vi.mock('src/ts/alert', () => ({
 const mounted: ReturnType<typeof mount>[] = []
 
 beforeEach(() => {
-    selectedCharID.set(0)
+    selectCharacter(0)
     DBState.db = {
         characters: [{ chats: [{
             message: [],
@@ -87,6 +85,6 @@ describe('toggle pin controls', () => {
         const target = await renderToggles()
         target.querySelector<HTMLButtonElement>('button')!.click()
         await tick()
-        expect(alertTogglePresets).toHaveBeenCalledOnce()
+        expect(overlayState.togglePresetsOpen).toBe(true)
     })
 })

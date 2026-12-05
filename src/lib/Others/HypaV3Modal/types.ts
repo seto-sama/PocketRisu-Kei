@@ -49,7 +49,6 @@ export interface SummaryResultState {
     translation: string | null;
 }
 
-// Category Management Types
 export interface Category {
     id: string;
     name: string;
@@ -60,13 +59,11 @@ export interface CategoryManagerState {
     editingCategory: Category | null;
 }
 
-// Re-summary selection state
 export interface ResummarySelectionState {
     isEnabled: boolean;
     selectedSummaries: Set<number>;
 }
 
-// Filter States
 export interface FilterState {
     showImportantOnly: boolean;
     selectedCategoryFilter: string;

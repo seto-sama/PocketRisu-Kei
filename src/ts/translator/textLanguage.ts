@@ -59,13 +59,7 @@ function stripCBSTokens(source: string): string {
     return visibleChunks.join('')
 }
 
-/**
- * Compares the dominant Unicode script in a message with the UI language.
- * Chain-of-thought and CBS tokens are removed first. Common characters
- * (digits, punctuation, emoji and markdown delimiters) are ignored. This
- * intentionally detects script rather than making an unreliable guess between
- * languages that share Latin characters.
- */
+// Detects script rather than guessing between languages that share Latin characters.
 export function isTextLikelyDifferentFromUiLanguage(text: string, uiLanguage: string): boolean {
     const visibleText = stripCBSTokens(stripDisplayedThoughts(text))
     const uiScriptPattern = getUiLanguageScriptPattern(uiLanguage)
@@ -81,11 +75,7 @@ export function isTextLikelyDifferentFromUiLanguage(text: string, uiLanguage: st
     return otherScriptLetters > uiScriptLetters
 }
 
-/**
- * Extracts the text a user can actually read from fully rendered chat HTML.
- * Media metadata and chain-of-thought containers must not influence language
- * detection even though they can contain a large amount of foreign text.
- */
+// Media metadata and chain-of-thought can hold lots of foreign text, so they are excluded.
 export function getRenderedTextForLanguageDetection(html: string): string {
     const withoutRawThoughts = stripDisplayedThoughts(html)
     if (typeof DOMParser === 'undefined') {

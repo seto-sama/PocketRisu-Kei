@@ -1,7 +1,7 @@
 import { MCPClientLike } from "./internalmcp";
 import type { MCPTool, RPCToolCallContent } from "./mcplib";
 import { fetchNative } from "../../globalApi.svelte";
-import { alertInput } from "../../alert";
+import { alertInput } from "../../alert.svelte";
 interface WebSearchArgs {
     query: string;
     num?: number;

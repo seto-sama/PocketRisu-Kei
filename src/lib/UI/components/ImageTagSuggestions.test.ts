@@ -1,17 +1,14 @@
+// @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import Textarea from './Textarea.svelte'
-import { DBState, selectedCharID } from 'src/ts/stores.svelte'
+import { DBState, selectCharacter } from 'src/ts/stores.svelte'
 
-vi.mock('src/ts/stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
-    return { DBState: { db: {} }, selectedCharID: writable(-1), showPopupEditor: vi.fn() }
+vi.mock('src/ts/stores.svelte', () => {
+    const selIdState = { selId: -1 }
+    return { DBState: { db: {} }, selIdState, selectCharacter: (id: number) => { selIdState.selId = id }, showPopupEditor: vi.fn() }
 })
-vi.mock('src/ts/gui/guisize', async () => {
-    const { writable } = await import('svelte/store')
-    return { textAreaSize: writable(0), textAreaTextSize: writable(0) }
-})
-vi.mock('src/ts/alert', () => ({ alertConfirm: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn() }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: async () => 'test-token' } }))
 
 const mounted: unknown[] = []
@@ -34,7 +31,7 @@ afterEach(async () => {
     vi.unstubAllGlobals()
     document.body.replaceChildren()
     Object.assign(DBState.db, { characters: [], modules: [] })
-    selectedCharID.set(-1)
+    selectCharacter(-1)
 })
 
 it('shows Korean descriptions and commits the completed prefix while preserving following prompt text', async () => {
@@ -44,7 +41,7 @@ it('shows Korean descriptions and commits the completed prefix while preserving 
     input.setSelectionRange(10, 10)
     input.focus()
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="option"]')?.textContent).toContain('긴 머리, 장발'))
+    await expect.poll(() => document.querySelector('[role="option"]')?.textContent).toContain('긴 머리, 장발')
     expect(input.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector<HTMLElement>('.risu-completion-list')?.style.getPropertyValue('--risu-completion-width')).toBe('360px')
 
@@ -66,12 +63,12 @@ it('offers current-character bundles after the marker and inserts a name without
             content: '### Miku\nboy, black hair',
         }] }],
     })
-    selectedCharID.set(0)
+    selectCharacter(0)
     const { input } = await render('###')
     input.focus()
     input.setSelectionRange(3, 3)
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="option"]')?.textContent).toContain('### Miku'))
+    await expect.poll(() => document.querySelector('[role="option"]')?.textContent).toContain('### Miku')
     expect(document.querySelector('.risu-completion-detail')?.textContent).toBe('Hatsune Miku')
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await tick()
@@ -86,20 +83,19 @@ it('keeps focus when using the list, dismisses with Escape, navigates and accept
     input.setSelectionRange(2, 2)
     input.focus()
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2))
+    await expect.poll(() => document.querySelectorAll('[role="option"]')).toHaveLength(2)
     const list = document.querySelector<HTMLElement>('[role="listbox"]')!
     const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
     list.dispatchEvent(mouseDown)
     expect(mouseDown.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(input)
-    expect(document.querySelector('[role="listbox"]')).toBe(list)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await tick()
     expect(document.querySelector('[role="listbox"]')).toBeNull()
     expect(document.activeElement).toBe(input)
     expect(input.value).toBe('장발')
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2))
+    await expect.poll(() => document.querySelectorAll('[role="option"]')).toHaveLength(2)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
     await tick()
     expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain('very long hair')
@@ -120,7 +116,7 @@ it('searches the active Korean syllable without accepting the Enter that confirm
     input.value = '1.3::장발'
     input.setSelectionRange(6, 7)
     input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="option"]')).not.toBeNull()
     expect(new URL(fetch.mock.calls[0][0] as string, location.href).searchParams.get('q')).toBe('장발')
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true })
     input.dispatchEvent(enter)
@@ -148,7 +144,7 @@ it('opens only after typing and discards a pending search when the user clicks t
     expect(fetch).not.toHaveBeenCalled()
 
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+    await expect.poll(() => resolveResponse).toBeTypeOf('function')
     input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     resolveResponse!(new Response(JSON.stringify({ tags: [longHair] })))
     await tick()
@@ -165,13 +161,12 @@ it('never opens an empty loading list and does not repeat an unchanged query', a
     input.setSelectionRange(input.value.length, input.value.length)
     input.focus()
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Downloading'))
+    await expect.poll(() => document.querySelector('[role="status"]')).not.toBeNull()
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(document.querySelector('[role="listbox"]')).toBeNull()
 
     resolveResponse!(new Response(JSON.stringify({ tags: [] })))
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="status"]')).toBeNull()
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(fetch).toHaveBeenCalledOnce()

@@ -3,10 +3,9 @@ import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { createServer, type RequestListener } from 'node:http'
 import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { installProxyRoutes } = require('./proxy.cjs')
-const { logger } = require('../logs/logs.cjs')
-const { createOutboundPolicy } = require('../outboundPolicy.cjs')
+import { installProxyRoutes } from './proxy.js'
+import { logger } from '../logs/logs.js'
+import { createOutboundPolicy } from '../outboundPolicy.js'
 const clientFetch = globalThis.fetch
 
 describe('proxy routes', () => {
@@ -226,6 +225,27 @@ describe('proxy routes', () => {
         await closed.promise
         expect(errors).toEqual([])
         expect(logError).not.toHaveBeenCalled()
+    })
+
+    it('marks Charon responses uncacheable because every target shares one URL', async () => {
+        handleUpstream = (_req, res) => {
+            res.writeHead(200, {
+                'content-type': 'text/plain',
+                'cache-control': 'public, max-age=3600',
+                'cdn-cache-control': 'max-age=3600',
+                etag: '"kept"',
+            })
+            res.end('target body')
+        }
+        const response = await fetch(url)
+        expect(await response.text()).toBe('target body')
+        expect(response.headers.get('cache-control')).toBe('private, no-store')
+        expect(response.headers.has('cdn-cache-control')).toBe(false)
+        expect(response.headers.get('etag')).toBe('"kept"')
+
+        const missing = await fetch(url.replace(/\?url=.*$/, ''))
+        expect(missing.status).toBe(400)
+        expect(missing.headers.get('cache-control')).toBe('private, no-store')
     })
 
     it('keeps Realm requests on the fixed upstream without forwarding local credentials', async () => {

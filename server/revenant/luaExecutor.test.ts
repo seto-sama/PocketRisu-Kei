@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import executorPkg from './luaExecutor.cjs'
-
-const { executeRevenantLua } = executorPkg as {
-    executeRevenantLua: (options: any) => Promise<any>
-}
+import { executeRevenantLua } from './luaExecutor.js'
 
 function recipe(backend = 'http') {
     return {
@@ -105,6 +101,27 @@ describe('revenant headless Lua executor', () => {
         expect(input.chat.scriptstate).toEqual({ $mode: 'input' })
         expect(start.chat.scriptstate).toEqual({ $mode: 'start' })
         expect(button.chat.scriptstate).toEqual({ $mode: 'button' })
+    })
+
+    it('forwards alertInput defaults through the replayable client action', async () => {
+        const code = `onOutput = async(function(id)
+            local value = alertInput(id, 'Preset name', 'Existing name')
+            setChatVar(id, 'input', value)
+        end)`
+        const waiting = await executeRevenantLua({
+            code, mode: 'output', data: '', recipe: recipe(), chat: recipe().chat,
+        })
+        expect(waiting.action).toMatchObject({
+            kind: 'ui.input',
+            payload: { message: 'Preset name', defaultValue: 'Existing name' },
+        })
+
+        const replayed = await executeRevenantLua({
+            code, mode: 'output', data: '', recipe: recipe(), chat: recipe().chat,
+            responses: { [waiting.action.actionId]: 'Typed name' },
+        })
+        expect(replayed.status).toBe('completed')
+        expect(replayed.chat.scriptstate.$input).toBe('Typed name')
     })
 
     it('runs editOutput and output triggers once against an isolated chat', async () => {
@@ -331,6 +348,9 @@ describe('revenant headless Lua executor', () => {
     it.each([
         ['', { prompt: 'prompt', negativePrompt: 'negative' }],
         [", { orientation = 'portrait' }", { prompt: 'prompt', negativePrompt: 'negative', orientation: 'portrait' }],
+        [", { orientation = 'landscape', name = 'Scene sketch' }", {
+            prompt: 'prompt', negativePrompt: 'negative', orientation: 'landscape', name: 'Scene sketch',
+        }],
     ])('forwards generateImage options %j', async (options, payload) => {
         const waiting = await executeRevenantLua({
             code: `onOutput = async(function(id) generateImage(id, 'prompt', 'negative'${options}):await() end)`,

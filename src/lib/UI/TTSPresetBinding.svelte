@@ -1,12 +1,11 @@
 <script lang="ts">
     import { language } from "src/lang";
     import { openSettings, SettingsRoute } from "src/ts/routing";
-    import { DBState, OtherBotsSubmenuIndex } from "src/ts/stores.svelte";
+    import { DBState, settingsMenu } from "src/ts/stores.svelte";
     import PresetBindingTrigger from "./PresetBindingTrigger.svelte";
     import PresetPickerLayout from "./PresetPickerLayout.svelte";
 
-    // Legacy characters have no ttsPresetId. A bindable prop with a concrete
-    // fallback cannot accept an explicitly bound undefined value in Svelte 5.
+    // Legacy characters omit ttsPresetId; a concrete Svelte 5 fallback rejects bound undefined.
     let { value = $bindable() }: { value?: string } = $props();
     let open = $state(false);
     let visibleItemIndexes = $state<number[]>([]);
@@ -21,7 +20,7 @@
 
     function configure() {
         open = false;
-        OtherBotsSubmenuIndex.set(1);
+        settingsMenu.otherBots = 1;
         openSettings(SettingsRoute.OtherBots);
     }
 </script>

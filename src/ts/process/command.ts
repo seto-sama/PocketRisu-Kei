@@ -1,12 +1,12 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { setMessageContent } from 'src/ts/storage/messageContent'
-import { get } from "svelte/store";
+import { ensureMessageId } from 'src/ts/storage/messageIdentity'
 import { getCurrentCharacter, getCurrentChat, getDatabase, normalizeChat, setDatabase } from "../storage/database.svelte";
-import { selectedCharID } from "../stores.svelte";
-import { alertInput, alertMd, alertNormal, alertSelect } from "../alert";
+import { selIdState } from "../stores.svelte";
+import { alertInput, alertMd, alertNormal, alertSelect } from "../alert.svelte";
 import { sayTTS } from "./tts";
-import { risuChatParser } from "../parser/parser.svelte";
+import { risuChatParser } from "../parser/cbsParser";
 import { sendChat } from "./index.svelte";
 import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { runTrigger } from "./triggers";
@@ -48,7 +48,7 @@ export async function processMultiCommand(command:string) {
 
 async function processCommand(command:string, pipe:string):Promise<false | string>{
     const db = getDatabase()
-    const currentChar = db.characters[get(selectedCharID)]
+    const currentChar = db.characters[selIdState.selId]
     const currentChat = currentChar.chats[getChatPage(currentChar)]
     let {commandName, arg, namedArg} = commandParser(command, pipe)
 
@@ -68,7 +68,6 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
     }
 
     switch(commandName){
-        //STScript compatibility commands
         case 'input':{
             pipe = await alertInput(arg)
             return pipe
@@ -94,7 +93,6 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
             return pipe
         }
         case 'setinput': {
-            //NOT IMPLEMENTED
             return false
         }
         case 'speak': {
@@ -104,19 +102,18 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
             return pipe
         }
         case 'send': {
-            currentChat.message.push({
+            currentChat.message.push(ensureMessageId({
                 role: "user",
                 data: arg
-            })
+            }))
             setDatabase(db)
             return pipe
         }
         case 'sendas': {
-            //name not implemented
-            currentChat.message.push({
+            currentChat.message.push(ensureMessageId({
                 role: "char",
                 data: arg
-            })
+            }))
             setDatabase(db)
             return pipe
         }
@@ -174,10 +171,10 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
                 if(clearMode){
                     currentChat.message = []
                 }
-                currentChat.message.push({
+                currentChat.message.push(ensureMessageId({
                     role: 'user',
                     data: e
-                })
+                }))
                 await sendChat(-1)
             }
             return ''
@@ -187,7 +184,7 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
                 console.debug(namedArg, arg)
             }
             const db = getDatabase()
-            const selectedChar = get(selectedCharID)
+            const selectedChar = selIdState.selId
             const char = db.characters[selectedChar]
             const chat = char.chats[getChatPage(char)]
             chat.scriptstate = chat.scriptstate ?? {}
@@ -203,7 +200,7 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
         }
         case 'addvar':{
             const db = getDatabase()
-            const selectedChar = get(selectedCharID)
+            const selectedChar = selIdState.selId
             const char = db.characters[selectedChar]
             const chat = char.chats[getChatPage(char)]
             chat.scriptstate = chat.scriptstate ?? {}
@@ -216,7 +213,7 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
         }
         case 'getvar':{
             const db = getDatabase()
-            const selectedChar = get(selectedCharID)
+            const selectedChar = selIdState.selId
             const char = db.characters[selectedChar]
             const chat = char.chats[getChatPage(char)]
             chat.scriptstate = chat.scriptstate ?? {}

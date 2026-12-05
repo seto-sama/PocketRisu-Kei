@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from 'node-html-parser'
 import { afterEach, expect, it, vi } from 'vitest'
 import { isDebugEnabled } from '../src/ts/debug'
+import { workingSaveDirArgs } from './childScripts'
 
 const temporaryDirectories: string[] = []
 
@@ -28,9 +29,9 @@ it.each([
     const directory = temporaryDirectory()
     mkdirSync(join(directory, 'dist'))
     writeFileSync(join(directory, 'dist', 'index.html'), '<html><head><script type="module" src="/app.js"></script></head><body></body></html>')
-    const output = spawnSync(process.execPath, ['-e', `
-        const { logger, countLogs } = require(${JSON.stringify(resolve('server/logs/logs.cjs'))});
-        const { installWebRoutes } = require(${JSON.stringify(resolve('server/routes/web.cjs'))});
+    const output = spawnSync(process.execPath, [...workingSaveDirArgs, '-e', `
+        const { logger, countLogs } = require(${JSON.stringify(resolve('server/logs/logs.js'))});
+        const { installWebRoutes } = require(${JSON.stringify(resolve('server/routes/web.js'))});
         const count = countLogs();
         logger.debug('debug-probe');
         let handler;
@@ -71,7 +72,7 @@ it.each([
             mode: process.env.NODE_ENV, args: process.argv.slice(2),
         }));
     `)
-    const output = execFileSync(process.execPath, [resolve('server/debug.cjs'), ...command], {
+    const output = execFileSync(process.execPath, [resolve('server/debug.js'), ...command], {
         cwd: directory,
         env: { ...process.env, NODE_ENV: 'production', NODE_DEBUG: 'other' },
         encoding: 'utf8',

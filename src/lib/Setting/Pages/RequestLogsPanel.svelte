@@ -1,7 +1,11 @@
 <script lang="ts">
+    import { untrack } from 'svelte'
+    import { formatLogTimestamp } from './logTime'
     import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
+    import Select from '../../UI/components/Select.svelte'
+    import SelectOption from '../../UI/components/SelectOption.svelte'
     import Tooltip from '../../UI/components/Tooltip.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
     import { Collapsible } from 'bits-ui'
@@ -11,7 +15,7 @@
         ChevronDownIcon,
         ScrollTextIcon,
     } from '@lucide/svelte'
-    import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert'
+    import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert.svelte'
     import {
         clearFetchLogs,
         clearServerFetchLogs,
@@ -42,34 +46,30 @@
     let requestLogsHasMore = $state(false)
     let requestLogsError = $state<string | null>(null)
     let requestSearch = $state('')
+    const requestQuery = $derived(requestSearch.trim())
+    // Paging must keep the query its first page was fetched with.
+    let requestLoadedQuery = ''
+    let requestLoadGeneration = 0
+    let filtersOpen = $state(false)
+    let resultFilter = $state<'' | 'success' | 'failure'>('')
+    let providerFilter = $state('')
+    let modelFilter = $state('')
+    const activeFilterCount = $derived(Number(!!resultFilter) + Number(!!providerFilter) + Number(!!modelFilter))
+    const clearFilters = () => { resultFilter = ''; providerFilter = ''; modelFilter = '' }
     const requestLogs = $derived(serverRequestLogs)
-    const filteredRequestLogs = $derived.by(() => {
-        const needle = requestSearch.trim().toLowerCase()
-        if (!needle) return requestLogs
-        return requestLogs.filter(log => [
-            log.url,
-            log.status,
-            log.success,
-            log.clientId,
-            log.platform,
-            log.chatId,
-            log.responseType,
-            log.provider,
-            log.model,
-            log.date,
-        ].join(' ').toLowerCase().includes(needle))
-    })
-    const displayedRequestLogs = $derived(filteredRequestLogs)
-
-    function formatAbsolute(ts: number): string {
-        const d = new Date(ts)
-        const pad = (n: number) => String(n).padStart(2, '0')
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-    }
+    const uniqueSorted = (values: (string | undefined)[]) =>
+        [...new Set(values.filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b))
+    const availableProviders = $derived(uniqueSorted(requestLogs.map(log => log.provider)))
+    const availableModels = $derived(uniqueSorted(requestLogs
+        .filter(log => !providerFilter || log.provider === providerFilter)
+        .map(log => log.model)))
+    const displayedRequestLogs = $derived(requestLogs.filter(log => (!resultFilter || log.success === (resultFilter === 'success'))
+        && (!providerFilter || log.provider === providerFilter)
+        && (!modelFilter || log.model === modelFilter)))
 
     function formatRequestLogTime(log: { timestamp?: number; date: string }): string {
         if (!log.timestamp) return log.date
-        return formatAbsolute(log.timestamp)
+        return formatLogTimestamp(log.timestamp)
     }
 
     function number(value?: number): string {
@@ -91,6 +91,8 @@
     }
 
     async function loadServerRequestLogs() {
+        const generation = ++requestLoadGeneration
+        const query = requestQuery
         requestDetailRevision += 1
         requestLogsLoading = true
         requestLogsError = null
@@ -99,32 +101,39 @@
         requestDetailLoading = {}
         requestDetailErrors = {}
         try {
-            const page = await getServerFetchLogs({ limit: LIST_LIMIT })
+            const page = await getServerFetchLogs({ limit: LIST_LIMIT, search: query })
+            if (generation !== requestLoadGeneration) return
+            requestLoadedQuery = query
             serverRequestLogs = page.content
             requestLogsTotal = page.total
             requestLogsHasMore = page.content.length > 0 && page.content.length < page.total
         } catch (err) {
+            if (generation !== requestLoadGeneration) return
             requestLogsError = err instanceof Error ? err.message : String(err)
         } finally {
-            requestLogsLoading = false
+            if (generation === requestLoadGeneration) requestLogsLoading = false
         }
     }
 
     async function loadMoreServerRequestLogs() {
-        if (requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
+        if (requestLogsLoading || requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
+        const generation = requestLoadGeneration
         requestLogsLoadingMore = true
         requestLogsError = null
         try {
             const page = await getServerFetchLogs({
                 limit: LIST_LIMIT,
                 beforeId: serverRequestLogs[serverRequestLogs.length - 1].id,
+                search: requestLoadedQuery,
             })
+            if (generation !== requestLoadGeneration) return
             const existing = new Set(serverRequestLogs.map(log => log.id))
             const fresh = page.content.filter(log => !existing.has(log.id))
             serverRequestLogs = [...serverRequestLogs, ...fresh]
             requestLogsTotal = page.total
             requestLogsHasMore = fresh.length > 0 && serverRequestLogs.length < page.total
         } catch (err) {
+            if (generation !== requestLoadGeneration) return
             requestLogsError = err instanceof Error ? err.message : String(err)
         } finally {
             requestLogsLoadingMore = false
@@ -236,14 +245,42 @@
 
     $effect(() => {
         revision
-        loadServerRequestLogs()
+        requestQuery
+        untrack(() => loadServerRequestLogs())
     })
 </script>
 
 <div class="flex flex-col gap-3 mb-4">
-    <p class="text-subtext text-sm m-0">{language.requestLogsDesc}</p>
+    <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}
+        activeCount={activeFilterCount} clearLabel={language.systemLogsFilterClear} onClear={clearFilters}>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+            <div class="flex flex-col gap-1 text-xs text-subtext">
+                <span>{language.requestLogsFilterResult}</span>
+                <Select bind:value={resultFilter} size="sm">
+                    <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
+                    <SelectOption value="success">{language.requestLogsResultSuccess}</SelectOption>
+                    <SelectOption value="failure">{language.requestLogsResultFailure}</SelectOption>
+                </Select>
+            </div>
+            <div class="flex flex-col gap-1 text-xs text-subtext">
+                <span>{language.provider}</span>
+                <Select bind:value={providerFilter} size="sm" onchange={() => modelFilter = ''}>
+                    <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
+                    {#each availableProviders as provider (provider)}<SelectOption value={provider}>{provider}</SelectOption>{/each}
+                </Select>
+            </div>
+            <div class="flex flex-col gap-1 text-xs text-subtext">
+                <span>{language.model}</span>
+                <Select bind:value={modelFilter} size="sm">
+                    <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
+                    {#each availableModels as model (model)}<SelectOption value={model}>{model}</SelectOption>{/each}
+                </Select>
+            </div>
+        </div>
+    </SettingLayout>
+
     <SettingLayout variant="search">
-        <Input bind:value={requestSearch} placeholder={language.requestLogsSearchPlaceholder} />
+        <Input bind:value={requestSearch} commitMode="debounce" placeholder={language.requestLogsSearchPlaceholder} />
         {#snippet control()}
         <Button variant="destructive" size="default" onclick={handleClearRequestLogs}>
             <Trash2Icon />
@@ -259,13 +296,13 @@
 {#if !requestLogsLoading && !requestLogsError && displayedRequestLogs.length === 0}
     <div class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30">
         <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
-        {#if requestSearch.trim()}
+        {#if requestQuery || activeFilterCount > 0}
             <EmptyState />
         {:else}
             <EmptyState title={language.noRequestLogs} description={language.requestLogsEmptyDesc} />
         {/if}
     </div>
-{:else}
+{:else if displayedRequestLogs.length > 0}
     <SettingLayout variant="list">
             {#each displayedRequestLogs as log (log.id)}
                 <Collapsible.Root

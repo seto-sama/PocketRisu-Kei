@@ -12,7 +12,6 @@
   let nextTarget = $derived(getNextSummarizationTarget(hypaV3Data));
 </script>
 
-<!-- Next Summarization Target -->
 <div class="mt-2 sm:mt-4">
   {#await nextTarget then nextMessage}
     {#if nextMessage}
@@ -49,7 +48,6 @@
 </div>
 
 <div class="mt-2 sm:mt-4">
-  <!-- No First Message -->
   {#if !getFirstMessage()}
     <span class="text-sm text-danger"
       >{language.hypaV3Modal.emptySelectedFirstMessageLabel}</span

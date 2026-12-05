@@ -1,14 +1,14 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { Buffer } from 'buffer'
+import { bytesToUtf8 } from '../util/bytes'
 import { language } from '../../lang'
 import { getDatabase, setDatabaseLite } from '../storage/database.svelte'
-import { alertConfirm, alertError } from '../alert'
+import { alertConfirm, alertError } from '../alert.svelte'
 import { selectSingleImportFile } from '../util'
 import { requestImmediateSave } from '../globalApi.svelte'
 import { DBState } from '../stores.svelte'
 import { loadV3Plugins, reloadV3Plugin } from './apiV3/v3.svelte'
 import { pluginCodeTranspiler } from './apiV3/transpiler'
-import { pluginDisabledForMemorySession } from './pluginMemorySafety'
+import { pluginDisabledForMemorySession } from './pluginMemorySafety.svelte'
 
 const supportedPluginApiVersion = '3.0'
 
@@ -156,8 +156,7 @@ export async function importPlugin(code:string|null = null, argu:{
             if(f.name.endsWith('.ts')){
                 isTypescript = true
             }
-            //support utf-8 with BOM or without BOM
-            jsFile = Buffer.from(f.data).toString('utf-8').replace(/^\uFEFF/gm, "");
+            jsFile = bytesToUtf8(f.data).replace(/^\uFEFF/gm, "");
         }
         else{
             jsFile = code
@@ -385,7 +384,7 @@ export async function importPlugin(code:string|null = null, argu:{
         
     } catch (error) {
         console.error(error)
-        alertError(language.errors.noData)
+        alertError(error)
         return false
     }
 }
@@ -401,13 +400,15 @@ export async function handlePluginInstallViaPlugin(plugins: RisuPlugin[]){
 
     const trimmedPlugins: RisuPlugin[] = []
     for(const plugin of plugins){
-        if(!(DBState.db.plugins ?? []).find((p: RisuPlugin) => p.name === plugin.name && p.script === plugin.script)){
+        const installed = (DBState.db.plugins ?? []).find((p: RisuPlugin) => p.name === plugin.name)
+        if(!installed || installed.script !== plugin.script){
 
             if(!isSupportedPlugin(plugin)){
                 console.warn(`Plugin "${plugin.name}" has version "${plugin.version}", which is not supported for installation via plugin. Only API version 3.0 plugins can be installed via plugin. Skipping installation of this plugin.`)
                 continue
             }
-            const confirmation = await alertConfirm(language.confirmInstallPluginViaPlugin.replace('{plugin}', plugin.name))
+            const message = installed ? language.confirmReplacePluginViaPlugin : language.confirmInstallPluginViaPlugin
+            const confirmation = await alertConfirm(message.replace('{plugin}', plugin.name))
             if(confirmation){
                 trimmedPlugins.push(plugin)
             }

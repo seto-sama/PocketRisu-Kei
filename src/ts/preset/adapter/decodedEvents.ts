@@ -1,11 +1,11 @@
-import { ModelPresetAdapterError, normalizeFetchError } from './error'
+import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
 import type {
     AdapterChatResponse,
     AdapterChatStreamDelta,
     AdapterError,
     AdapterReasoningPart,
     AdapterUsage,
-} from './types'
+} from './types.ts'
 
 /**
  * A provider response after the server ran the adapter's decoder. `error`
@@ -23,7 +23,6 @@ export interface DecodedChatProgress {
     awaitingProviderResult?: boolean
 }
 
-/** Serializes one event as an NDJSON line. */
 export function encodeDecodedChatEvent(event: DecodedChatEvent): string {
     return `${JSON.stringify(event)}\n`
 }
@@ -40,7 +39,6 @@ function rethrowDecodedError(error: Omit<AdapterError, 'cause'>): never {
     throw new ModelPresetAdapterError(error.kind, error.message, error)
 }
 
-/** Reads the server-decoded result of a non-streaming chat request. */
 export async function readDecodedChatResponse(response: Response): Promise<AdapterChatResponse> {
     if (!response.body) throw new ModelPresetAdapterError('parse', 'Decoded chat response has no body')
     let decoded: AdapterChatResponse | undefined
@@ -57,7 +55,6 @@ export async function readDecodedChatResponse(response: Response): Promise<Adapt
     return decoded
 }
 
-/** Reads the server-decoded deltas of a streaming chat request. */
 export async function* readDecodedChatStream(
     stream: ReadableStream<Uint8Array>,
 ): AsyncGenerator<AdapterChatStreamDelta, void, void> {
@@ -72,10 +69,7 @@ export async function* readDecodedChatStream(
     }
 }
 
-/**
- * Reads NDJSON decoded events. A trailing line without its newline is an
- * interrupted write and is not an event.
- */
+// A trailing line without a newline indicates an interrupted write, not an event.
 export async function* readDecodedChatEvents(
     stream: ReadableStream<Uint8Array>,
 ): AsyncGenerator<DecodedChatEvent, void, void> {
@@ -114,7 +108,6 @@ function isToolFinish(finishReason?: string): boolean {
     return finishReason === 'tool_calls' || finishReason === 'tool_use'
 }
 
-/** Folds decoded events into the message text and request progress. */
 export function createDecodedChatProjection() {
     let reasoning: AdapterReasoningPart[] = []
     let text = ''
@@ -130,8 +123,7 @@ export function createDecodedChatProjection() {
                 reasoning = (response.reasoning ?? []).map(part => ({ ...part }))
                 text = response.text
                 usage = response.usage ?? usage
-                // Tool calls and generated media are finished by the browser
-                // (tool execution, inlay storage) and posted back as the result.
+                // The browser executes tools and stores media before posting the final result.
                 awaitingProviderResult ||= !!response.toolCalls?.length
                     || !!response.media?.length
                     || isToolFinish(response.finishReason)

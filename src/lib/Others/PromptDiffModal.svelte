@@ -3,7 +3,7 @@
     import { XIcon } from "@lucide/svelte"
     import { getDatabase, type PromptDiffPrefs } from "../../ts/storage/database.svelte"
     import type { PromptItem } from "src/ts/process/prompt";
-    import { promptRoleLabel, promptType2Label, promptTypeLabel } from "src/ts/process/promptLabels";
+    import { promptItemName, promptRoleLabel, promptType2Label, promptTypeLabel } from "src/ts/process/promptLabels";
     import Checkbox from "../UI/components/Checkbox.svelte";
     import ChoiceGroup from "../UI/components/ChoiceGroup.svelte";
     import Slider from "../UI/components/Slider.svelte";
@@ -21,16 +21,12 @@
     let { firstPresetIndex, secondPresetIndex, onClose = () => {} }: Props = $props();
 
 
-// Config / constants
-// -----------------------------------------------------------------------------
     const SIM_THRESHOLD = 0.35
     const DEFAULT_BAND_MIN = 15
     const DEFAULT_BAND_RATIO = 0.15
     const FULL_DP_LIMIT = 100
     const BANDED_DP_LIMIT = 1000
 
-// Types
-// -----------------------------------------------------------------------------
     type DiffCounts = { modifiedCount: number; addedCount: number; removedCount: number }
     type SimpleDiff = 'same' | 'add' | 'remove'
 
@@ -131,8 +127,6 @@
     type FormatStyle = 'raw' | 'card'
     type ViewStyle = 'unified' | 'split'
     
-// UI state
-// -----------------------------------------------------------------------------
     const DEFAULT_PROMPT_DIFF_PREFS: PromptDiffPrefs = {
         diffStyle: 'line',
         formatStyle: 'raw',
@@ -183,8 +177,6 @@
     }
 
 
-// Derived values
-// -----------------------------------------------------------------------------
     const cardlineFlatResult = $derived.by<DiffResult | null>(() => {
         if (!cardDiffResult) return null
 
@@ -210,8 +202,6 @@
         })
     })
 
-// UI option lists
-// -----------------------------------------------------------------------------
     const diffOptions = [
         { value: 'line', label: language.promptDiff.line },
         { value: 'intraline', label: language.promptDiff.character },
@@ -227,13 +217,9 @@
         { value: 'split', label: language.promptDiff.splitView },
     ]
 
-// Inputs
-// -----------------------------------------------------------------------------
     const firstCards  = $derived.by(() => getPromptCards(firstPresetIndex))
     const secondCards = $derived.by(() => getPromptCards(secondPresetIndex))
 
-// Effects (state invariants + diff recompute)
-// -----------------------------------------------------------------------------
     $effect(() => {
         if (diffStyle !== 'line' && isGrouped) {
             isGrouped = false
@@ -252,8 +238,6 @@
         expandedRanges = []
     })
  
-// Style helpers (classnames)
-// -----------------------------------------------------------------------------
     const diffLineBase = 'whitespace-pre-wrap'
     const diffLineCommon = 'border-l-4 rounded-sm pl-2'
 
@@ -323,8 +307,6 @@
 
   
 
-// Data shaping (prompt → cards/lines/raw)
-// -----------------------------------------------------------------------------
     function getPromptCards(id: number): PromptCard[] {
         const preset = getDatabase().botPresets[id]
         const sendChatAsSystem = !!preset.promptSettings?.sendChatAsSystem
@@ -332,7 +314,7 @@
         return (preset.promptTemplate ?? []).map((item): PromptCard => {
             const card = (body: string | null | undefined, ...details: (string | null | false | undefined)[]): PromptCard => ({
                 type: item.type,
-                name: item.name || promptTypeLabel(item.type),
+                name: promptItemName(item),
                 header: [promptTypeLabel(item.type), ...details].filter(Boolean).join(' · '),
                 body: body || null,
             })
@@ -379,8 +361,6 @@
         return out
     }
 
-// Diff core
-// -----------------------------------------------------------------------------
     async function recomputeDiff(firstCards: PromptCard[], secondCards: PromptCard[], signal: AbortSignal) {
         const cr = await computeCardViewDiff(firstCards, secondCards, diffStyle)
         if (signal.aborted) return
@@ -658,8 +638,6 @@
     }
 
 
-// Line alignment (similarity + DP + pairing)
-// -----------------------------------------------------------------------------
     function normalizeText(s: string): string {
         return s.trim().replace(/^[\s>*\-•]+/, "").replace(/\s+/g, " ").replace(/[!?.,]+$/, "").toLowerCase()
     }
@@ -724,15 +702,11 @@
         }
 
         const maxLen = Math.max(la, lb)
-        const edgeMatchCount = prefix + suffix  // Matching characters at both ends (prefix + suffix). 0 <= edgeMatchCount <= minLen
-        const sMax = edgeMatchCount / maxLen    // Overlap relative to the longer string
-        const sMin = edgeMatchCount / minLen    // Overlap relative to the shorter string
-        const lengthRatio = minLen / maxLen     // How similar the lengths of the two strings are (1 = same length, 0 = very different)
-        // Interpolate between sMax and sMin based on length similarity:
-        // - When lengths are similar, the score is closer to sMin
-        //   (rewarding full coverage of the shorter string).
-        // - When lengths differ a lot (lengthRatio small), the score is closer to sMax
-        //   (penalizing big length mismatches).
+        const edgeMatchCount = prefix + suffix // 0 <= edgeMatchCount <= minLen
+        const sMax = edgeMatchCount / maxLen
+        const sMin = edgeMatchCount / minLen
+        const lengthRatio = minLen / maxLen // 1 = same length
+        // Similar lengths lean toward sMin (covering the shorter string); mismatched lengths toward sMax.
         const boosted = sMax + (sMin - sMax) * lengthRatio
         return boosted
     }
@@ -776,7 +750,6 @@
     }
 
     // 0: none, 1: up, 2: left, 3: diag
-    // const DIR_NONE = 0
     const DIR_UP = 1
     const DIR_LEFT = 2
     const DIR_DIAG = 3
@@ -839,7 +812,6 @@
             currentScores = completedScores
         }
 
-        // backtrack
         const pairs: Pair[] = []
         let i = n
         let j = m
@@ -874,8 +846,8 @@
         ]
 
         for (let k = 0; k < extPairs.length - 1; k++) {
-            const curr = extPairs[k]         // current anchor pair or sentinel
-            const next = extPairs[k + 1]    // next next anchor pair or sentinel
+            const curr = extPairs[k]
+            const next = extPairs[k + 1]
 
             let i = curr.leftIndex + 1
             let j = curr.rightIndex + 1
@@ -903,8 +875,6 @@
         return cells
     }
 
-// View helpers
-// -----------------------------------------------------------------------------
     function buildSegments(parts: DiffPart[], opts: SegmentOptions): DiffSegment[] {
         const { showOnlyChanges, contextRadius, scope, expandedRanges } = opts
         const len = parts.length
@@ -1127,7 +1097,6 @@
 {#snippet renderModify(part: ModifyPart, idx: number)}
   {const tag = $derived(tagText(part))}
   {#if diffStyle === 'line'}
-    <!-- line diff -->
     <div
       class={`whitespace-pre-wrap ${lineRemoveClass}`}
       class:mt-5={isLineby(part) && part.right.lineRole === 'name' && idx > 0}
@@ -1159,7 +1128,6 @@
 
 {#snippet renderModifyGroup(parts: ModifyPart[])}
   {#if diffStyle === 'line'}
-    <!-- grouped + line diff -->
     <div class={`whitespace-pre-wrap ${lineRemoveClass}`}>
     {#each parts as part, i (i)}
       {@render renderTokens(part.tokens, 'add', tokenPackLineRemove)}{#if tagText(part)}<span class={nameHeaderTagClass}>{tagText(part)}</span>{/if}
@@ -1191,9 +1159,7 @@
     {#if part && part.src === 'linebyline'}
       {#if part.k === 'modify'}
         {#if diffStyle === 'line'}
-          <!-- line diff -->
           {#if side === null}
-            <!-- unified -->
             <div class="whitespace-pre-wrap text-danger">
               {@render renderTokens(part.tokens, 'add', tokenPackLineRemove)}
             </div>
@@ -1211,14 +1177,11 @@
           {/if}
 
         {:else}
-          <!-- intraline diff -->
           {#if side === null}
-            <!-- unified intraline -->
             <div class="whitespace-pre-wrap">
               {@render renderTokens(part.tokens, null, tokenPackIntraline)}
             </div>
           {:else}
-            <!-- split intraline: -->
             <div class={`whitespace-pre-wrap ${side === 'left' ? 'text-danger' : 'text-success'}`}>
               {@render renderTokens(
                 part.tokens,
@@ -1230,7 +1193,6 @@
         {/if}
 
       {:else}
-        <!-- same/add/remove -->
         <div
           class={`whitespace-pre-wrap ${
             part.k === 'same'
@@ -1434,7 +1396,6 @@
               {const bodyParts = $derived(lines.slice(2))}
 
               <div class="prompt-diff-hover bg-lightbg border border-darkborderc rounded-xl p-3 flex flex-col gap-2">
-                <!-- name / header / card diff -->
                 <div class="flex items-start justify-between gap-2">
                   <div class="flex min-w-0 flex-col gap-0.5">
                     {@render renderCardMeta(namePart, 'name', null)}
@@ -1497,7 +1458,6 @@
                   </div>
 
                   <div class="relative z-10 grid grid-cols-2 gap-x-3 p-px">
-                    <!-- left header -->
                     <div class="p-3">
                       {#if leftExists && namePart && headerPart}
                         <div class="flex items-start justify-between gap-2">
@@ -1514,7 +1474,6 @@
                       {/if}
                     </div>
 
-                    <!-- right header -->
                     <div class="p-3">
                       {#if rightExists && namePart && headerPart}
                         <div class="flex items-start justify-between gap-2">
@@ -1534,7 +1493,6 @@
                     <div class="h-px bg-darkborderc/50 mx-3"></div>
                     <div class="h-px bg-darkborderc/50 mx-3"></div>
 
-                    <!-- body rows -->
                     {#each rows as r, rIdx (r.key)}
                       {#if r.kind === 'divider'}
                         <div class="col-span-2 px-2">

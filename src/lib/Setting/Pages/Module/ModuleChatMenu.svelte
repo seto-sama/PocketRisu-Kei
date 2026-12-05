@@ -9,14 +9,12 @@
     import Switch from "../../../UI/components/Switch.svelte";
     import { requestImmediateSave } from "src/ts/globalApi.svelte";
     import { AddonSettingsTab, openAddonSettings } from "src/ts/routing";
-    import { DBState, invalidateDisplay, selectedCharID } from "src/ts/stores.svelte";
-    import { removePresetTag, togglePresetTag } from "src/ts/preset/tags";
+    import { DBState, invalidateDisplay, selIdState } from "src/ts/stores.svelte";
+    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
     import { movePresetItem } from "src/ts/preset/collection";
 
     interface Props {
         open?: boolean;
-        onSelect?: (id: string) => void;
-        alertMode?: boolean;
         folderManagement?: boolean;
         onCreateModule?: () => void;
         onImportModule?: () => void;
@@ -27,8 +25,6 @@
 
     let {
         open = $bindable(true),
-        onSelect,
-        alertMode = false,
         folderManagement = false,
         onCreateModule,
         onImportModule,
@@ -43,7 +39,7 @@
     const moduleTags = $derived(DBState.db.moduleTags ?? []);
 
     function currentCharacter() {
-        return DBState.db.characters[$selectedCharID];
+        return DBState.db.characters[selIdState.selId];
     }
 
     function currentChat() {
@@ -111,28 +107,17 @@
     }
 
     function assignModuleToTag(index: number, tagId: string | undefined) {
-        const rmodule = DBState.db.modules[index];
-        if (!rmodule) return;
-        rmodule.tagIds = togglePresetTag(rmodule.tagIds, tagId);
-        DBState.db.modules = [...DBState.db.modules];
+        if (!DBState.db.modules[index]) return;
+        DBState.db.modules = toggleItemTag(DBState.db.modules, index, tagId);
         void requestImmediateSave();
     }
 
-    function selectModule(index: number) {
-        const rmodule = DBState.db.modules[index];
-        if (!rmodule) return;
-        if (folderManagement) return;
-        if (alertMode) onSelect?.(rmodule.id);
-    }
+    // PresetPickerLayout renders the sortable row list only when a row handler exists.
+    const ignoreRowSelect = () => {};
 
     function openModuleSettings() {
         openAddonSettings(AddonSettingsTab.Module);
-        closePicker();
-    }
-
-    function closePicker() {
         open = false;
-        onSelect?.('');
     }
 </script>
 
@@ -142,6 +127,7 @@
     folders={moduleTags}
     itemFolderIds={DBState.db.modules.map((rmodule) => rmodule.tagIds)}
     organizationKind="tag"
+    organizationUndoKeys={['modules', 'moduleTags']}
     itemNames={DBState.db.modules.map((rmodule) => rmodule.name)}
     itemSearchTexts={DBState.db.modules.map((rmodule) => `${rmodule.name}\n${rmodule.description ?? ''}`)}
     searchPlaceholder={language.search}
@@ -151,7 +137,7 @@
     bind:visibleItemIndexes={visibleModuleIndexes}
     bind:emptyMessage={emptyModuleMessage}
     onMoveItem={moveModule}
-    onSelectItem={selectModule}
+    onSelectItem={ignoreRowSelect}
     onDuplicateItem={folderManagement ? onDuplicateModule : undefined}
     onExportItem={folderManagement ? onExportModule : undefined}
     onDeleteItem={folderManagement ? onDeleteModule : undefined}
@@ -159,16 +145,13 @@
     showDuplicateItem={(index) => !DBState.db.modules[index]?.mcp}
     showExportItem={(index) => !DBState.db.modules[index]?.mcp}
     bind:open
-    onRequestClose={onSelect ? closePicker : undefined}
     onFoldersChange={(next) => {
         DBState.db.moduleTags = next;
         void requestImmediateSave();
     }}
     onAssignItem={assignModuleToTag}
     onDeleteFolder={(tagId) => {
-        DBState.db.modules = DBState.db.modules.map((rmodule) =>
-            ({ ...rmodule, tagIds: removePresetTag(rmodule.tagIds, tagId) })
-        );
+        DBState.db.modules = removeTagFromItems(DBState.db.modules, tagId);
         void requestImmediateSave();
     }}
     configure={folderManagement ? undefined : openModuleSettings}
@@ -186,7 +169,6 @@
             editorLeadingInset={rmodule.mcp ? 'border' : 'row'}
             placeholder="string"
             disabled={!folderManagement}
-            onActivate={() => selectModule(index)}
         >
             {#snippet display()}
                 <span class="min-w-0 truncate">
@@ -198,15 +180,12 @@
             {/snippet}
         </InlineEditableName>
 
-        {#if !alertMode && !folderManagement}
-            <!-- The switch is chat-scoped on left click and character-scoped on right click/long press. -->
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
+        {#if !folderManagement}
             <div
                 class="mr-1 flex shrink-0 items-center"
                 role="presentation"
                 onclick={(event) => event.stopPropagation()}
                 oncontextmenu={(event) => toggleScoped(rmodule.id, event)}
-                title={language.chatModulesInfo}
             >
                 <Switch
                     checked={isPrimary(rmodule.id) || isScoped(rmodule.id)}

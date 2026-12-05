@@ -24,6 +24,5 @@ export function writeViewPreference(key: string, value: string) {
     try {
         localStorage.setItem(key, value);
     } catch {
-        // Storage can be unavailable in private or restricted browser contexts.
     }
 }

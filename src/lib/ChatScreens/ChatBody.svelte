@@ -1,10 +1,16 @@
 <script lang="ts">
     import isEqual from "fast-deep-equal"
     import { DBState } from 'src/ts/stores.svelte'
-    import { alertError } from "../../ts/alert"
-    import { onDestroy, tick } from 'svelte'
-    import { addMetadataToElement, isChatImagePreloadingEnabled, prepareMarkdownSource, preloadInlayAssets, preloadInlayAssetsWhenNear, preloadRenderedChatImages, renderPreparedMarkdown, replaceBrokenChatImage, resolveBareAssetSrc, resolveInlayPlaceholders, trimMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
-    import { getCurrentCharacter } from "src/ts/storage/database.svelte";
+    import { alertError } from "../../ts/alert.svelte"
+    import { onDestroy, tick, untrack } from 'svelte'
+    import { addMetadataToElement, prepareMarkdownSource, renderPreparedMarkdown } from "../../ts/parser/parser"
+    import { isChatImagePreloadingEnabled, preloadRenderedChatImages } from "../../ts/parser/chatImagePreload"
+    import { preloadInlayAssets, preloadInlayAssetsWhenNear, resolveInlayPlaceholders } from "../../ts/parser/inlayRender"
+    import { replaceBrokenChatImage } from "../../ts/parser/imageNotice"
+    import { resolveBareAssetImages } from "../../ts/parser/chatAssets.svelte"
+    import { trimMarkdown } from "../../ts/parser/htmlSanitize"
+    import type { CbsConditions } from "../../ts/parser/cbsCore"
+    import type { MarkdownRenderMode, simpleCharacterArgument } from "../../ts/parser/types"
     import { createChatBodyRenderController, translationLoadingHTML } from "./chatBodyRenderController.svelte";
     import type { RevenantChatTranslationRecovery, RevenantChatTranslationRecoverySnapshot } from "src/ts/process/revenant/recovery";
     import { getLLMTranslationCacheRevision } from "src/ts/translator/translator";
@@ -19,12 +25,13 @@
         firstMessage?: boolean
         idx?: number
         msgDisplay?: string
-        name?: string
         role: string|null
         translated: boolean
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
+        onTranslationLayoutChange?: () => (() => void) | null
+        onBodyReplace?: () => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
         translationRevision?: number
@@ -51,6 +58,8 @@
         retranslate = $bindable(false),
         onTranslationTaskChange = () => {},
         onTranslationCancelAvailabilityChange = () => {},
+        onTranslationLayoutChange = () => null,
+        onBodyReplace = () => null,
         bodyRoot,
         modelShortName = '',
         translationRevision = 0,
@@ -67,7 +76,6 @@
         adjacentSwipeMessages = [],
     }: Props =  $props()
 
-    // svelte-ignore non_reactive_update
     let lastParsed = ''
     let lastCharArg:string|simpleCharacterArgument = null
     let lastChatId = -10
@@ -83,7 +91,6 @@
         firstMessage: boolean
         key: string
     } | null = null
-    // The persistent streaming DOM reads this flag to choose its loading branch.
     let lastParsedTranslated = $state(false)
     let completedRender: {
         data: string
@@ -103,6 +110,7 @@
         translated: boolean
         retranslate: boolean
         translationRevision: number
+        cacheRevision: number
         renderRevision: string
         renderCacheKey: string
         translationTaskKey: string
@@ -138,24 +146,24 @@
     const runMarkParsingRequest = async (request: MarkParsingRequest): Promise<ChatBodyRenderResult> => {
         const preloadImages = isChatImagePreloadingEnabled() && !request.streaming
         if (preloadImages) await preloadInlayAssets(request.data)
-        const result: ChatBodyRenderResult = {
-            html: await markParsing(
-                request.data,
-                request.charArg,
-                request.chatId,
-                undefined,
-                request,
-            ),
+        const html = await markParsing(
+            request.data,
+            request.charArg,
+            request.chatId,
+            undefined,
+            request,
+        )
+        return {
+            html: preloadImages ? await preloadRenderedChatImages(html, resolveBareAssetImages) : html,
             streamingRender: request.streamingRender,
         }
-        if (preloadImages) await preloadRenderedChatImages(result.html)
-        return result
     }
     const markParsingQueue = createLatestTaskQueue<
         MarkParsingRequest,
         ChatBodyRenderResult
     >(runMarkParsingRequest)
     onDestroy(() => {
+        finishTranslationLayoutHold()
         stopInlayPreloadObservation()
         stopInlayPlaceholderObservation()
         markParsingQueue.destroy()
@@ -185,10 +193,6 @@
         tries?:number,
         requestContext?: MarkParsingRequest,
     ): Promise<string> => {
-        // Track translation state and revision as render dependencies.
-        translated;
-        retranslate;
-        translationRevision;
         const requestTranslated = requestContext?.translated ?? translated
         const requestRetranslate = requestContext?.retranslate ?? retranslate
         const requestTranslationRevision = requestContext?.translationRevision ?? translationRevision
@@ -208,8 +212,7 @@
             requestContext.postRenderStateUpdates ??= []
             requestContext.postRenderStateUpdates.push(update)
         }
-        // Cache-key discovery for ordinary auto-translation is render-local;
-        // do not mutate the shared revenant snapshot passed down by Chat.
+        // Render-local cache-key discovery must not mutate Chat's shared revenant snapshot.
         const recoverySnapshot = {
             ...(requestContext?.recoverySnapshot ?? revenantTranslationRecoverySnapshot),
         }
@@ -296,7 +299,7 @@
         }
         const parseMessageMarkdown = (
             value:string,
-            mode:'normal'|'back'|'pretranslate'|'notrim',
+            mode:MarkdownRenderMode,
         ) => renderPass.parseMarkdown(value, charArg, mode, chatID, getCbsCondition(requestContext))
         let lastParsedQueue = ''
         let currentParsedTranslated = false
@@ -365,7 +368,7 @@
                     const lastTranslated = requestTranslated
 
                     if (lastTranslated !== translateText) {
-                        // Render the discovered state now; publish it only after its HTML is ready.
+                        // Publishing translation state before its HTML is ready would trigger another parse.
                         translatedStateUpdate = translateText
                     }
                 } catch (error) {
@@ -524,37 +527,14 @@
         }
     }
 
-    // Bare asset names in <img src> come from older asset prompts and bot HTML.
+    // Covers renders that skipped image preloading, such as streaming.
     const checkImg = () => {
         if(!bodyRoot){
             return
         }
-        const imgs = bodyRoot.querySelectorAll('img:not([src^="data:"]):not([src^="http:"]):not([src^="https:"]):not([src^="blob:"]):not([src^="file:"]):not([src^="/"]):not([noimage]):not([data-asset-lookup])') as NodeListOf<HTMLImageElement>
-        if(imgs.length === 0){
-            return
-        }
-        const currentCharacter = getCurrentCharacter()
-        const styl = currentCharacter.prebuiltAssetStyle
-        imgs.forEach(async (img) => {
-            const name = img.getAttribute('src') ?? ''
-            img.setAttribute('data-asset-lookup', '')
-            const src = name.length <= 200 && !name.includes(':')
-                ? await resolveBareAssetSrc(name, currentCharacter)
-                : null
-            img.removeAttribute('data-asset-lookup')
-            if(img.getAttribute('src') !== name){
-                return
-            }
-            if(!src){
-                img.setAttribute('noimage', 'true')
-                // A load that already failed was skipped by the chat error handler while this lookup ran.
-                if(img.complete && img.naturalWidth === 0) replaceBrokenChatImage(img)
-                return
-            }
-            if(img.classList.length === 0){
-                img.classList.add('root-loaded-image', 'root-loaded-image-' + styl)
-            }
-            img.src = src
+        void resolveBareAssetImages(bodyRoot, (img) => {
+            // A load that already failed was skipped by the chat error handler while this lookup ran.
+            if(img.complete && img.naturalWidth === 0) replaceBrokenChatImage(img)
         })
     }
 
@@ -563,10 +543,7 @@
         const charArg = character
         const chatId = idx
         const translatedState = translated
-        // A fresh body may restore both its HTML and translated state from the
-        // room cache. Once this body has rendered, or the requested state has
-        // changed while its first render is in flight, a mismatched cache entry
-        // must not undo the user's translation toggle.
+        // Allow first-render cache restores until the user changes the pending translation toggle.
         const allowCachedTranslationStateRestore = completedRender === null
             && (
                 currentMarkParsingRequest === null
@@ -579,6 +556,7 @@
             translated: translatedState,
             retranslate,
             translationRevision,
+            cacheRevision: renderController.getCacheRevision(),
             renderRevision,
             renderCacheKey,
             translationTaskKey,
@@ -594,15 +572,11 @@
         if (
             currentMarkParsingPromise
             && skipNextTranslatedRender === translatedState
+            && currentMarkParsingRequest?.cacheRevision === request.cacheRevision
         ) {
             skipNextTranslatedRender = null
             // Update the active request in place so revisions settled this tick apply to its cached HTML.
-            if (currentMarkParsingRequest) {
-                Object.assign(currentMarkParsingRequest, request)
-            }
-            else {
-                currentMarkParsingRequest = request
-            }
+            Object.assign(currentMarkParsingRequest, request)
             return currentMarkParsingPromise
         }
         skipNextTranslatedRender = null
@@ -615,8 +589,7 @@
             && currentMarkParsingRequest.translated === request.translated
             && currentMarkParsingRequest.retranslate === request.retranslate
             && currentMarkParsingRequest.translationRevision === request.translationRevision
-            && currentMarkParsingRequest.renderRevision === request.renderRevision
-            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
+            && currentMarkParsingRequest.cacheRevision === request.cacheRevision
             && currentMarkParsingRequest.translationTaskKey === request.translationTaskKey
             && currentMarkParsingRequest.streaming === request.streaming
             && isEqual(currentMarkParsingRequest.recoverySnapshot, request.recoverySnapshot)
@@ -624,28 +597,12 @@
             && currentMarkParsingRequest.firstMessage === request.firstMessage
             && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
             && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
+            && (!currentMarkParsingSettled || (
+                currentMarkParsingRequest.renderRevision === request.renderRevision
+                && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
+            ))
         ) {
-            return currentMarkParsingPromise
-        }
-        if (
-            currentMarkParsingPromise
-            && !currentMarkParsingSettled
-            && currentMarkParsingRequest
-            && currentMarkParsingRequest.data === request.data
-            && isEqual(currentMarkParsingRequest.charArg, request.charArg)
-            && currentMarkParsingRequest.chatId === request.chatId
-            && currentMarkParsingRequest.translated === request.translated
-            && currentMarkParsingRequest.retranslate === request.retranslate
-            && currentMarkParsingRequest.translationRevision === request.translationRevision
-            && currentMarkParsingRequest.translationTaskKey === request.translationTaskKey
-            && currentMarkParsingRequest.streaming === request.streaming
-            && isEqual(currentMarkParsingRequest.recoverySnapshot, request.recoverySnapshot)
-            && currentMarkParsingRequest.role === request.role
-            && currentMarkParsingRequest.firstMessage === request.firstMessage
-            && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
-            && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
-        ) {
-            // The in-flight render already uses the selected room's state; restarting it would duplicate work.
+            // Reuse matching work; an in-flight render can also adopt the room's latest revision and cache key.
             currentMarkParsingRequest.renderRevision = request.renderRevision
             currentMarkParsingRequest.renderCacheKey = request.renderCacheKey
             return currentMarkParsingPromise
@@ -660,8 +617,7 @@
         const promise = request.streaming || completesStreaming
             ? markParsingQueue.enqueue(request)
             : (() => {
-                // Swipe/edit/translation transitions are user-visible state
-                // changes and must not wait behind a long streaming parse.
+                // User-visible transitions should bypass a long streaming parse.
                 markParsingQueue.clearPending()
                 return runMarkParsingRequest(request)
             })()
@@ -688,6 +644,32 @@
             : () => {}
     })
 
+    const translationInFlight = $derived(
+        translationPending || retranslate || (translated && !lastParsedTranslated)
+    )
+    let previousTranslationInFlight: boolean | null = null
+    let releaseTranslationLayoutHold: (() => void) | null = null
+    let translationLayoutHoldFrame = 0
+    function finishTranslationLayoutHold() {
+        cancelAnimationFrame(translationLayoutHoldFrame)
+        translationLayoutHoldFrame = 0
+        releaseTranslationLayoutHold?.()
+        releaseTranslationLayoutHold = null
+    }
+
+    $effect.pre(() => {
+        const inFlight = translationInFlight
+        const changed = previousTranslationInFlight !== null && previousTranslationInFlight !== inFlight
+        previousTranslationInFlight = inFlight
+        if (!changed) return
+        untrack(() => {
+            finishTranslationLayoutHold()
+            releaseTranslationLayoutHold = onTranslationLayoutChange()
+            // Chained render microtasks finish before the next frame and paint.
+            translationLayoutHoldFrame = requestAnimationFrame(finishTranslationLayoutHold)
+        })
+    })
+
     $effect(() => {
         const promise = markParsingResult
         stopInlayPlaceholderObservation()
@@ -696,8 +678,15 @@
         checkImg()
         void promise.then(async (result) => {
             if (committedRenderPromise !== promise) return
+            const releaseBodyReplaceHold = committedRender && !isStreamingDisplay
+                ? untrack(onBodyReplace)
+                : null
             committedRender = result
             await tick()
+            if (releaseBodyReplaceHold) {
+                // Browser layout clamps scroll after the swap, so release after that frame.
+                requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
+            }
             if (committedRenderPromise !== promise) return
             checkImg()
             if (bodyRoot) {
@@ -706,6 +695,11 @@
             }
         }, () => {})
     })
+
+    // Keep the fallback cache nonreactive so DOM updates wait for committedRender.
+    function renderFallbackHtml() {
+        return addMetadataToElement(trimMarkdown(lastParsed), modelShortName)
+    }
 </script>
 
 {#if DBState.db.showTranslationLoading && (translationPending || retranslate || (translated && !lastParsedTranslated))}
@@ -720,5 +714,5 @@
         {@html addMetadataToElement(trimMarkdown(committedRender.html), modelShortName)}
     {/if}
 {:else}
-    {@html addMetadataToElement(trimMarkdown(lastParsed), modelShortName)}
+    {@html renderFallbackHtml()}
 {/if}

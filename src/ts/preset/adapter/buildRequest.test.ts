@@ -461,11 +461,9 @@ describe('buildPreparedRequest', () => {
             tools: [{ name: 'search' }],
             extras: { nested: { value: 1 } },
         })
-        // input objects must remain untouched
         expect(defaults).toEqual({ thinking: { type: 'enabled' } })
         expect(bodyTemplate).toEqual({ tools: [{ name: 'search' }] })
         expect(customBody).toEqual({ extras: { nested: { value: 1 } } })
-        // body subtree must be its own reference graph
         expect(result.body.thinking).not.toBe(defaults.thinking)
         expect(result.body.tools).not.toBe(bodyTemplate.tools)
         expect((result.body.extras as Record<string, unknown>).nested)
@@ -473,7 +471,6 @@ describe('buildPreparedRequest', () => {
     })
 
     test('falls back to snapshot.modelId when modelId schema field default is backfilled', () => {
-        // simulates the post-backfill snapshot resolveSnapshot produces for model-specific profiles
         const preset = makePreset({
             profileSnapshot: makeSnapshot({
                 modelId: 'gpt-5',

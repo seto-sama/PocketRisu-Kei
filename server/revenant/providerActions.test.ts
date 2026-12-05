@@ -3,15 +3,15 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import providerPkg from './providerActions.cjs'
-import workerPkg from './postprocessWorker.cjs'
-import projectionPkg from './generationProjection.cjs'
-import serviceAccountPkg from '../googleServiceAccount.cjs'
+import {
+    createServerProviderActionExecutor,
+    canExecuteServerProviderAction,
+} from './providerActions.js'
+import { createRevenantPostprocessWorker } from './postprocessWorker.js'
+import { projectGenerationJournal } from './generationProjection.js'
+import { createServerServiceAccountTokenCache } from '../googleServiceAccount.js'
 import { makeServiceAccountFixture } from '../../src/ts/preset/adapter/googleServiceAccount/__testFixtures'
-
-const { createServerProviderActionExecutor, canExecuteServerProviderAction } = providerPkg
-const { createRevenantPostprocessWorker } = workerPkg
-const { projectGenerationJournal } = projectionPkg
+import { workingSaveDirArgs } from '../childScripts'
 
 function preset(adapterKind = 'openai-compatible') {
     return {
@@ -114,10 +114,10 @@ describe('server postprocess provider actions', () => {
             const path = require('path');
             const fs = require('fs');
             const base = process.argv[1];
-            const db = require(path.join(base, 'generationDb.cjs'));
-            const { generationJournalStore } = require(path.join(base, 'generationJournal.cjs'));
-            const { createServerProviderActionExecutor } = require(path.join(base, 'providerActions.cjs'));
-            const { projectGenerationJournal } = require(path.join(base, 'generationProjection.cjs'));
+            const db = require(path.join(base, 'generationDb.js'));
+            const { generationJournalStore } = require(path.join(base, 'generationJournal.js'));
+            const { createServerProviderActionExecutor } = require(path.join(base, 'providerActions.js'));
+            const { projectGenerationJournal } = require(path.join(base, 'generationProjection.js'));
             const { recipe, action } = JSON.parse(process.argv[2]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'char-1', roomId: 'room-1',
@@ -157,7 +157,7 @@ describe('server postprocess provider actions', () => {
             });
         `
         try {
-            const output = JSON.parse(execFileSync(process.execPath, ['-e', script,
+            const output = JSON.parse(execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script,
                 resolve('server/revenant'), JSON.stringify({ recipe: h.recipe, action: h.action }),
             ], { cwd: directory, encoding: 'utf8' }))
             expect(output.result).toEqual({ success: true, result: 'persisted answer' })
@@ -195,7 +195,7 @@ describe('server postprocess provider actions', () => {
         await worker.pump()
         // Repeated wakes while an action is running must not duplicate its request.
         await worker.pump()
-        await vi.waitFor(() => expect(h.workflow.status).toBe('completed'))
+        await expect.poll(() => h.workflow.status).toBe('completed')
         expect(h.jobs).toHaveLength(2)
         const bodies = h.jobs.map(job => JSON.parse(Buffer.from(job.requestSpec.body).toString()))
         expect(bodies.map(body => body.messages[0].content)).toEqual(['first', 'answer-1'])
@@ -241,7 +241,7 @@ describe('server postprocess provider actions', () => {
         model.userValues = { location: 'us-central1' }
         const fetchImpl = vi.fn(async () => Response.json({ access_token: 'google-token', expires_in: 3600 }))
         const h = harness(model, {
-            tokenCache: serviceAccountPkg.createServerServiceAccountTokenCache({ fetchImpl }),
+            tokenCache: createServerServiceAccountTokenCache({ fetchImpl }),
             getDatabase: () => ({ apiKeyPool: { 'pool-key': { key: JSON.stringify(sa) } } }),
         })
         if (kind === 'google-gemini') {

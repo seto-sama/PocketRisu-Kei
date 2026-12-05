@@ -3,11 +3,12 @@
     import { DownloadIcon, PlusIcon, TrashIcon, LinkIcon, PowerIcon, PowerOffIcon, ShieldIcon, SquarePenIcon, UploadIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import SettingPage from "../../UI/components/SettingPage.svelte";
-    import { alertConfirm, notifySuccess } from "src/ts/alert";
+    import { alertConfirm, notifyError, notifySuccess } from "src/ts/alert.svelte";
 
     import { DBState, showPopupEditor } from "src/ts/stores.svelte";
     import { checkPluginUpdate, createBlankPlugin, getBlankPluginSource, importPlugin, isSupportedPlugin, loadPlugins, updatePlugin, type RisuPlugin } from "src/ts/plugins/plugins.svelte";
     import { downloadFile, requestImmediateSave } from "src/ts/globalApi.svelte";
+    import { sanitizeFileName } from "src/ts/download";
     import { resetPluginPermission } from "src/ts/plugins/apiV3/v3.svelte";
     import Input from "../../UI/components/Input.svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
@@ -20,11 +21,8 @@
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import Tooltip from "../../UI/components/Tooltip.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
-    import { removePluginSidebarMenuItems } from "src/ts/sidebarMenuOrder";
-    import {
-        pluginDisabledForMemorySession,
-        pluginMemorySessionStore,
-    } from "src/ts/plugins/pluginMemorySafety";
+    import { deletePluginWithUndo } from "src/ts/settingsUndo";
+    import { pluginDisabledForMemorySession } from "src/ts/plugins/pluginMemorySafety.svelte";
 
     let showParams = $state<string[]>([])
     let pluginSearch = $state('')
@@ -109,11 +107,6 @@
             },
         })
     }
-
-    function pluginFileName(plugin: RisuPlugin) {
-        const safeName = plugin.name.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_').trim()
-        return `${safeName || 'plugin'}.js`
-    }
 </script>
 
 {#snippet content()}
@@ -152,7 +145,7 @@
     {/if}
     {#each visiblePlugins as { plugin, index } (plugin.name)}
         {const pluginUnsupported = $derived(!isSupportedPlugin(plugin))}
-        {const memoryPowerLocked = $derived(pluginDisabledForMemorySession(plugin, $pluginMemorySessionStore))}
+        {const memoryPowerLocked = $derived(pluginDisabledForMemorySession(plugin))}
         {const pluginPowerLocked = $derived(memoryPowerLocked || pluginUnsupported)}
         {const pluginPoweredOn = $derived(!!plugin.enabled && !pluginPowerLocked)}
         {const pluginPowerLabel = $derived(pluginUnsupported
@@ -162,7 +155,6 @@
                 : pluginPoweredOn
                     ? language.disablePlugin
                     : language.enablePlugin)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
             data-sortable-key={pluginKey(plugin, index)}
             class="flex items-center text-maintext border border-darkborderc rounded-md p-3 risu-interactive-surface transition-colors text-left cursor-grab active:cursor-grabbing"
@@ -187,17 +179,22 @@
             {#if plugin.customLink}
                 {#each plugin.customLink as link}
                     {#if typeof link.link === "string" && (link.link.startsWith("http://") || link.link.startsWith("https://"))}
-                        <a
-                            href={link.link}
-                            target="_blank"
-                            rel="nofollow noopener noreferrer"
-                            class="inline-flex size-6 shrink-0 items-center justify-center text-subtext risu-interactive-accent"
-                            title={link.hoverText ?? link.link}
-                            aria-label={link.hoverText ?? link.link}
-                            onclick={(e) => { e.stopPropagation() }}
-                        >
-                            <LinkIcon></LinkIcon>
-                        </a>
+                        <Tooltip size="compact">
+                            {#snippet trigger(props)}
+                                <a
+                                    {...props}
+                                    href={link.link}
+                                    target="_blank"
+                                    rel="nofollow noopener noreferrer"
+                                    class="inline-flex size-6 shrink-0 items-center justify-center text-subtext risu-interactive-accent"
+                                    aria-label={link.hoverText ?? link.link}
+                                    onclick={(e) => { e.stopPropagation() }}
+                                >
+                                    <LinkIcon></LinkIcon>
+                                </a>
+                            {/snippet}
+                            <span class="risu-plain-text">{link.hoverText ?? link.link}</span>
+                        </Tooltip>
                     {/if}
                 {/each}
             {/if}
@@ -287,13 +284,12 @@
                 aria-label={language.exportPlugin}
                 onclick={async (e) => {
                     e.stopPropagation()
-                    await downloadFile(pluginFileName(plugin), plugin.script)
+                    await downloadFile(`${sanitizeFileName(plugin.name, 'plugin')}.js`, plugin.script)
                 }}
             >
                 <DownloadIcon />
             </IconButton>
 
-            <!--Also, remove button.-->
             <IconButton
                 title={language.removePlugin}
                 aria-label={language.removePlugin}
@@ -305,15 +301,11 @@
                             (plugin.displayName ?? plugin.name),
                     );
                     if (v) {
-                        removePluginSidebarMenuItems(DBState.db, plugin.name)
-                        if (DBState.db.currentPluginProvider === plugin.name) {
-                            DBState.db.currentPluginProvider = "";
+                        try {
+                            await deletePluginWithUndo(plugin.name)
+                        } catch (error) {
+                            notifyError(error)
                         }
-                        let plugins = DBState.db.plugins ?? [];
-                        plugins.splice(index, 1);
-                        DBState.db.plugins = plugins;
-                        loadPlugins()
-                        void requestImmediateSave()
                     }
                 }}
             >
@@ -327,7 +319,6 @@
                     .replace("{{plugin_version}}", "API V1")
                     .replace("{{required_version}}", "API V3")}
             </span>
-            <!--List up args-->
         {:else if Object.keys(plugin.arguments).filter((i) => !i.startsWith("hidden_")).length > 0 && showParams.includes(pluginKey(plugin, index))}
             <div class="flex flex-col bg-dark-900/50 p-3 rounded-md border border-darkborderc">
                 {#each Object.keys(plugin.arguments) as arg}

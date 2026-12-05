@@ -18,20 +18,22 @@ describe('CBS preview helpers', () => {
         ])
     })
 
-    it('collects toggle and chat-variable references from #when conditions', () => {
-        expect(extractCBSPreviewReferences(
-            '{{#when::keep::Zag_Setting::tis::0}}yes{{:else}}no{{/when}} {{#when::mood::vis::happy}}ok{{/when}}',
-        )).toEqual([
-            { kind: 'toggle', key: 'Zag_Setting' },
-            { kind: 'chat', key: 'mood' },
-        ])
-    })
-
-    it('recognizes custom toggles read through getglobalvar', () => {
-        expect(extractCBSPreviewReferences(
-            '{{getglobalvar::toggle_TSUS_Preference}} {{getvar::mood}}',
-        )).toEqual([
-            { kind: 'toggle', key: 'TSUS_Preference' },
+    it.each([
+        {
+            source: 'direct reads',
+            text: '{{getglobalvar::toggle_feature_enabled}} {{getvar::mood}}',
+        },
+        {
+            source: '#when conditions',
+            text: '{{#when::keep::feature_enabled::tis::0}}yes{{:else}}no{{/when}} {{#when::mood::vis::happy}}ok{{/when}}',
+        },
+        {
+            source: 'mixed reads with repeated references',
+            text: '{{getglobalvar::toggle_feature_enabled}} {{getvar::mood}} {{#when::feature_enabled::tis::1}}yes{{/when}} {{#when::mood::vis::happy}}ok{{/when}}',
+        },
+    ])('collects unique toggle and chat-variable references from $source', ({ text }) => {
+        expect(extractCBSPreviewReferences(text)).toEqual([
+            { kind: 'toggle', key: 'feature_enabled' },
             { kind: 'chat', key: 'mood' },
         ])
     })
@@ -46,14 +48,6 @@ describe('CBS preview helpers', () => {
         expect(extractCBSPreviewReferences(
             '{{settempvar::mood::happy}}{{tempvar::mood}} {{random::a::b}}',
         )).toEqual([])
-    })
-
-    it('deduplicates the same toggle across direct reads and #when conditions', () => {
-        expect(extractCBSPreviewReferences(
-            '{{getglobalvar::toggle_TSUS_Preference}}{{#when::TSUS_Preference::tis::1}}yes{{/when}}',
-        )).toEqual([
-            { kind: 'toggle', key: 'TSUS_Preference' },
-        ])
     })
 
     it('applies temporary preview overrides', () => {

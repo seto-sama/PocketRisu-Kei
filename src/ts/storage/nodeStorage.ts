@@ -2,14 +2,15 @@ import { encodeAssetBatch, decodeAssetBatch, getAssetUrl } from './assetTranspor
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
-import { Buffer } from 'buffer'
+import { bytesToHex, utf8ToBytes } from '../util/bytes'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
-import { alertInput, alertPassword } from "../alert"
+import { alertInput, alertPassword } from "../alert.svelte"
 import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
+import { readNdjson, readProgressiveJson } from '../network/ndjson'
 import { CHAT_CONTENT_READ_POLICY, ConflictError, storageRequestError, StorageRequestError } from './storageRequest'
 export { ConflictError } from './storageRequest'
 import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
@@ -26,6 +27,14 @@ import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 const BOOKMARKS_API_PATH = '/api/bookmarks'
 const BOOKMARK_TAGS_API_PATH = '/api/bookmark-tags'
 const CLIPBOARD_API_PATH = '/api/clipboard'
+
+function readSetupToken(): string {
+    return new URLSearchParams(location.hash.slice(1)).get('setup') ?? ''
+}
+
+function clearSetupToken() {
+    history.replaceState(history.state, '', location.pathname + location.search)
+}
 
 function authRequest(input: string, init: RequestInit): Promise<Response> {
     return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
@@ -46,38 +55,6 @@ function serverErrorMessage(body: any, fallback: string): string {
             : typeof body?.message === 'string' ? body.message : '',
         fallback,
     })
-}
-
-async function* readNdjson(response: Response): AsyncGenerator<any> {
-    if (!response.body) throw new Error('NDJSON response body is unavailable')
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let streamEnded = false
-
-    try {
-        while (true) {
-            const { done, value } = await reader.read()
-            if (done) {
-                streamEnded = true
-                buffer += decoder.decode()
-                break
-            }
-
-            buffer += decoder.decode(value, { stream: true })
-            const lines = buffer.split('\n')
-            buffer = lines.pop() ?? ''
-            for (const line of lines) {
-                if (line.trim()) yield JSON.parse(line)
-            }
-        }
-
-        if (buffer.trim()) yield JSON.parse(buffer)
-    } finally {
-        if (!streamEnded) await reader.cancel().catch(() => {})
-        reader.releaseLock()
-    }
 }
 
 async function readBackupResult<T>(
@@ -108,6 +85,13 @@ export interface BackupRestoreResult {
     skippedSaveBlocks?: string[]
 }
 
+export interface ServerBackupEntry {
+    filename: string
+    size: number
+    createdAt: number
+    note: string
+}
+
 export interface PatchItemResult {
     conflictCode?: string
     success: boolean
@@ -118,6 +102,10 @@ export interface PatchItemResult {
 }
 
 export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
+
+export type KeySearch = { query: string; field?: string; caseSensitive?: boolean }
+export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
+export type KeyPage = { keys: string[]; total: number; bytes?: number; matched?: number }
 
 export interface DatabaseProjection<T = unknown> {
     database: T | null
@@ -219,8 +207,7 @@ export class NodeStorage{
     _lastDbEtag: string | null = null
     _lastDbRevision: number | null = null
     private chatEtags = new Map<string, string>()
-    // Login belongs to the page, not the instance: inlay stores keep their own NodeStorage,
-    // and under privacy guard an instance without a JWT would ask for the password again.
+    // Share auth across inlay stores to avoid repeated privacy-guard password prompts.
     private static authChecked = false
     private static cachedJwt: { token: string; expiresAt: number } | null = null
     private static sessionInitialized = false
@@ -250,7 +237,6 @@ export class NodeStorage{
         const token = await this._refreshToken()
         if (token) return token
 
-        // Reauthenticate after a rejected refresh to avoid reusing its invalid token.
         NodeStorage.cachedJwt = null
         NodeStorage.authChecked = false
         await this.checkAuth()
@@ -373,7 +359,7 @@ export class NodeStorage{
     async setItem(key:string, value:Uint8Array, etag?:string) {
         const headers: Record<string, string> = {
             'content-type': 'application/octet-stream',
-            'file-path': Buffer.from(key, 'utf-8').toString('hex')
+            'file-path': bytesToHex(utf8ToBytes(key))
         }
         if (etag) {
             headers['x-if-match'] = etag
@@ -425,9 +411,9 @@ export class NodeStorage{
         if (!response.ok) throw await storageRequestError('saveInlayVideoThumbnail', response)
     }
 
-    async getItem(key:string):Promise<Buffer> {
+    async getItem(key:string):Promise<Uint8Array> {
         const headers: Record<string, string> = {
-            'file-path': Buffer.from(key, 'utf-8').toString('hex')
+            'file-path': bytesToHex(utf8ToBytes(key))
         }
 
         const da = await this.authFetch('/api/read', { method: "GET", headers })
@@ -440,14 +426,14 @@ export class NodeStorage{
             this._lastDbEtag = etag
         }
 
-        const data = Buffer.from(await da.arrayBuffer())
+        const data = new Uint8Array(await da.arrayBuffer())
         if (data.length === 0){
             return null
         }
 
         return data
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<{ keys: string[]; total: number }>{
+    async keyPage(prefix: string = '', options?: KeyPageOptions):Promise<KeyPage>{
         const headers: Record<string, string> = {
         }
         if (prefix) {
@@ -461,6 +447,14 @@ export class NodeStorage{
         }
         if (options?.offset && Number.isSafeInteger(options.offset) && options.offset > 0) {
             headers['key-offset'] = String(options.offset)
+        }
+        if (options?.withBytes) {
+            headers['key-bytes'] = '1'
+        }
+        if (options?.search?.query) {
+            headers['key-search'] = bytesToHex(utf8ToBytes(options.search.query))
+            if (options.search.field) headers['key-search-field'] = options.search.field
+            if (options.search.caseSensitive) headers['key-search-case'] = 'sensitive'
         }
         const da = await this.authFetch('/api/list', {
             method: "GET",
@@ -476,16 +470,18 @@ export class NodeStorage{
         return {
             keys: data.content,
             total: Number(data.total) || data.content.length,
+            ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
+            ...typeof data.matched === 'number' ? { matched: data.matched } : {},
         }
     }
-    async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
         return (await this.keyPage(prefix, options)).keys
     }
     async removeItem(key:string){
         const da = await this.authFetch('/api/remove', {
             method: "GET",
             headers: {
-                'file-path': Buffer.from(key, 'utf-8').toString('hex')
+                'file-path': bytesToHex(utf8ToBytes(key))
             }
         })
         if(da.status < 200 || da.status >= 300){
@@ -521,11 +517,16 @@ export class NodeStorage{
             })).json()
 
             if(data.status === 'unset'){
+                const setupToken = readSetupToken()
+                if(!setupToken){
+                    throw new Error(language.nodeSetupLinkRequired)
+                }
                 const input = await digestPassword(await alertInput(language.setNodePassword))
                 const response = await authRequest('/api/set_password',{
                     method: "POST",
                     body:JSON.stringify({
-                        password: input 
+                        password: input,
+                        setupToken,
                     }),
                     headers: {
                         'content-type': 'application/json'
@@ -537,6 +538,7 @@ export class NodeStorage{
                 }
 
                 await response.arrayBuffer()
+                clearSetupToken()
                 await this.loginWithPassword(input)
                 if (!NodeStorage.cachedJwt) throw new Error('Node auth unavailable')
                 await this.initSession(NodeStorage.cachedJwt.token)
@@ -710,7 +712,7 @@ export class NodeStorage{
         return { success: true, etag: nextEtag, revision: nextRevision }
     }
 
-    async getItems(keys: string[]): Promise<{key: string, value: Buffer}[]> {
+    async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {
         const da = await this.authFetch('/api/assets/bulk-read', {
             method: 'POST',
             body: JSON.stringify(keys),
@@ -723,7 +725,7 @@ export class NodeStorage{
 
         const entries = decodeAssetBatch(new Uint8Array(await da.arrayBuffer()))
         // Each cached asset owns its bytes instead of retaining the entire batch.
-        return entries.map(({ key, value }) => ({ key, value: Buffer.from(value) }))
+        return entries.map(({ key, value }) => ({ key, value: value.slice() }))
     }
 
     async setItems(entries: {key: string, value: Uint8Array}[]) {
@@ -1011,10 +1013,14 @@ export class NodeStorage{
         return readBackupResult(da, onProgress, 'Server backup save failed')
     }
 
-    async listServerBackups(): Promise<{backups: Array<{filename: string, size: number, createdAt: number, note?: string}>}> {
-        const da = await this.authFetch('/api/backup/server/list')
-        if (da.status < 200 || da.status >= 300) throw new Error(`server backup list error: ${da.status}`)
-        return da.json()
+    async listServerBackups(onEntry: (entry: ServerBackupEntry) => void, signal?: AbortSignal): Promise<void> {
+        const response = await this.authFetch('/api/backup/server/list', {
+            signal,
+            headers: { accept: 'application/x-ndjson' },
+        })
+        await readProgressiveJson<{ backups: ServerBackupEntry[] }>(response, data => {
+            for (const entry of data.backups) onEntry(entry)
+        }, 'Failed to load server backups')
     }
 
     async restoreServerBackup(

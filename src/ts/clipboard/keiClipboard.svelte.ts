@@ -1,37 +1,21 @@
 import { language } from 'src/lang'
-import { notifyError, notifySuccess } from '../alert'
+import { notifyError, notifySuccess } from '../alert.svelte'
 import { forageStorage } from '../storage/autoStorage'
 import { DBState } from '../stores.svelte'
 import { isPrivacyGuardActive } from '../platform'
 import type { KeiClipboardCatalog, KeiClipboardEntry } from './keiClipboardTypes'
-import { focusedEditableField, textInputOf } from '../gui/editableField'
-
-/**
- * In-app copies skip the OS clipboard so role-play text cannot be pasted into another
- * app by accident. Pasting in is no leak, so Ctrl+V still yields to an OS clipboard
- * that changed after the newest Kei clipboard entry.
- */
+import { captureClipboardTarget, focusedEditableField, textInputOf } from '../gui/editableField'
 
 export const keiClipboard = $state({ entries: [] as KeiClipboardEntry[] })
 
 export const keiClipboardPicker = $state({ open: false })
 
-interface PasteTarget {
-    element: HTMLElement
-    selectionStart: number | null
-    selectionEnd: number | null
-}
-
-let pickerTarget: PasteTarget | null = null
+let pickerTarget: ((text: string | null) => void) | null = null
 let requestQueue: Promise<unknown> = Promise.resolve()
 let queuedRefresh: Promise<void> | null = null
 let localSequence = 0
-// Copies whose POST has not settled. A catalog fetched before the server stored them
-// must not undo them, or Ctrl+V would paste the previous entry meanwhile.
 const pendingCopies = new Set<string>()
-// An OS clipboard change can only come from another app, so it happened after the
-// user last left this page; that, not when a paste first notices it, orders it
-// against Kei clipboard copies.
+// External copy times are unavailable; use the last time the user left the page.
 let lastLeftPageAt = Date.now()
 let nativeClipboardPassthrough = false
 
@@ -42,21 +26,12 @@ export function keiClipboardEnabled(): boolean {
     return DBState.db?.keiClipboard !== false
 }
 
-/**
- * The privacy guard is for showing the app to others, so it turns the Kei clipboard on.
- * The user's own value is kept in the database so any device can restore it, and only
- * the first one is kept so a retried enable cannot overwrite it with the forced value.
- */
 export function enableKeiClipboardForPrivacyGuard() {
     DBState.db.keiClipboardBeforePrivacyGuard ??= DBState.db.keiClipboard !== false
     DBState.db.keiClipboard = true
 }
 
-/**
- * Runs when enabling fails, and at startup once the guard is off rather than on disable:
- * that save would happen before the password is checked or, after the switch, from the
- * guarded projection.
- */
+// Restore on unguarded startup or roll back a failed guard enable.
 export function restoreKeiClipboardAfterPrivacyGuard(): boolean {
     const previous = DBState.db.keiClipboardBeforePrivacyGuard
     if (previous === undefined) return false
@@ -65,7 +40,7 @@ export function restoreKeiClipboardAfterPrivacyGuard(): boolean {
     return true
 }
 
-// Only a fingerprint of OS clipboard text is kept, never the text itself.
+// Persist fingerprints so OS clipboard text stays out of localStorage.
 function fingerprint(text: string): string {
     let hash = 0x811c9dc5
     for (let i = 0; i < text.length; i++) {
@@ -89,15 +64,10 @@ function readSeen(key: string): SeenMark | null {
 function writeSeen(key: string, mark: SeenMark) {
     try {
         localStorage.setItem(key, JSON.stringify(mark))
-    } catch {
-        // Storage can be unavailable in private or restricted browser contexts.
-    }
+    } catch {}
 }
 
-/**
- * Keyed by text so the server acknowledging a copy made here keeps the copy's own time;
- * `copiedNow` makes a re-copy of the same text count as new.
- */
+// Server acknowledgements preserve the local copy time; re-copying resets it.
 function noteTopEntry(copiedNow = false) {
     const top = keiClipboard.entries[0]
     if (!top) return
@@ -105,7 +75,6 @@ function noteTopEntry(copiedNow = false) {
     if (copiedNow || readSeen(TOP_SEEN_KEY)?.hash !== hash) writeSeen(TOP_SEEN_KEY, { hash, at: Date.now() })
 }
 
-/** An explicit OS copy from this page is newer than anything already in the Kei clipboard. */
 function noteSystemClipboardWrite(text: string) {
     writeSeen(EXTERNAL_SEEN_KEY, { hash: fingerprint(text), at: Date.now() })
 }
@@ -121,14 +90,12 @@ function noteExternalText(text: string): SeenMark | null {
 }
 
 function installCatalog(catalog: KeiClipboardCatalog) {
-    // Copies still in flight stay on top, even when an older catalog already holds the
-    // same text further down.
+    // A stale refresh must not displace copies still waiting for acknowledgement.
     const copying = keiClipboard.entries.filter(entry => pendingCopies.has(entry.text))
     keiClipboard.entries = [...copying, ...catalog.entries.filter(entry => !pendingCopies.has(entry.text))]
     noteTopEntry()
 }
 
-// Requests run one at a time, so a refresh can never overtake an earlier write.
 function enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const run = requestQueue.then(operation)
     requestQueue = run.catch(() => {})
@@ -196,33 +163,6 @@ function selectedText(): string {
     return window.getSelection()?.toString() ?? ''
 }
 
-function insertText(target: HTMLElement, text: string) {
-    target.focus({ preventScroll: true })
-    // execCommand keeps the native undo stack and fires the input events bindings listen to.
-    if (document.execCommand('insertText', false, text)) return
-    const input = textInputOf(target)
-    if (!input) return
-    const start = input.selectionStart ?? input.value.length
-    input.setRangeText(text, start, input.selectionEnd ?? start, 'end')
-    input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: text }))
-}
-
-/**
- * Rich editors (CodeMirror) get the text as a paste event so their own paste rules
- * apply, such as pasting a line-wise copy as a whole line; plain fields and editors
- * that ignore it fall back to inserting the text.
- */
-function pasteInto(target: HTMLElement, text: string) {
-    if (!textInputOf(target)) {
-        const clipboardData = new DataTransfer()
-        clipboardData.setData('text/plain', text)
-        const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
-        if (!target.dispatchEvent(paste)) return
-    }
-    insertText(target, text)
-}
-
-/** The fallback covers plain HTTP, where the async Clipboard API is missing. */
 export async function writeSystemClipboard(text: string): Promise<void> {
     try {
         if (navigator.clipboard?.writeText) {
@@ -251,7 +191,6 @@ export async function writeSystemClipboard(text: string): Promise<void> {
     noteSystemClipboardWrite(text)
 }
 
-/** Copy entry point for in-app buttons; text meant for other apps uses writeSystemClipboard. */
 export async function copyText(text: string): Promise<void> {
     if (keiClipboardEnabled()) {
         addKeiClipboardText(text)
@@ -260,7 +199,6 @@ export async function copyText(text: string): Promise<void> {
     await writeSystemClipboard(text)
 }
 
-/** The browser's own copy keeps the selection's formatting and works over plain HTTP. */
 export function copySelectionToSystemClipboard(): boolean {
     const text = selectedText()
     if (!text) return false
@@ -275,17 +213,16 @@ export function copySelectionToSystemClipboard(): boolean {
     return true
 }
 
-/** Buttons pass their field explicitly, since clicking them has already moved focus. */
 export function openKeiClipboardPicker(element: HTMLElement | null = focusedEditableField()): boolean {
     if (!keiClipboardEnabled()) return false
     // Reopening would retarget the paste at the picker's own search field.
     if (keiClipboardPicker.open) return true
-    const input = textInputOf(element)
-    pickerTarget = element && {
-        element,
-        selectionStart: input?.selectionStart ?? null,
-        selectionEnd: input?.selectionEnd ?? null,
-    }
+    return openKeiClipboardPickerFor(captureClipboardTarget(element))
+}
+
+export function openKeiClipboardPickerFor(target: ((text: string | null) => void) | null): boolean {
+    if (!keiClipboardEnabled() || keiClipboardPicker.open) return false
+    pickerTarget = target
     keiClipboardPicker.open = true
     void refreshKeiClipboard().catch(reportFailure)
     return true
@@ -294,20 +231,14 @@ export function openKeiClipboardPicker(element: HTMLElement | null = focusedEdit
 export function applyKeiClipboardChoice(entry: KeiClipboardEntry | null) {
     const target = pickerTarget
     pickerTarget = null
-    if (!target?.element.isConnected) return
-    target.element.focus({ preventScroll: true })
-    const input = textInputOf(target.element)
-    if (input && target.selectionStart !== null) {
-        input.setSelectionRange(target.selectionStart, target.selectionEnd ?? target.selectionStart)
-    }
-    if (entry) pasteInto(target.element, entry.text)
+    target?.(entry?.text ?? null)
 }
 
 function handleCopy(event: ClipboardEvent) {
     if (nativeClipboardPassthrough || !keiClipboardEnabled() || !event.clipboardData) return
     let text: string
     if (event.defaultPrevented) {
-        // An editor already filled the transfer itself; take its text back off the OS path.
+        // Editors may supply their own transfer; keep it off the OS clipboard too.
         text = event.clipboardData.getData('text/plain')
         if (!text) return
         event.clipboardData.clearData()
@@ -321,20 +252,25 @@ function handleCopy(event: ClipboardEvent) {
 }
 
 function handlePaste(event: ClipboardEvent) {
-    // Our own re-dispatched paste for rich editors must reach them untouched.
+    // Let the synthetic paste reach the editor without intercepting it again.
     if (!event.isTrusted) return
-    if (!keiClipboardEnabled()) return
     const data = event.clipboardData
-    const external = noteExternalText(data?.getData('text/plain') ?? '')
     if (data && Array.from(data.items).some(item => item.kind === 'file')) return
-    const top = keiClipboard.entries[0]
-    if (!top) return
-    if (external && external.at > (readSeen(TOP_SEEN_KEY)?.at ?? 0)) return
+    const text = resolveKeiClipboardPaste(data?.getData('text/plain') ?? '')
+    if (text === null) return
     const target = focusedEditableField()
     if (!target) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    pasteInto(target, top.text)
+    captureClipboardTarget(target)?.(text)
+}
+
+export function resolveKeiClipboardPaste(osText: string): string | null {
+    if (!keiClipboardEnabled()) return null
+    const external = noteExternalText(osText)
+    const top = keiClipboard.entries[0]
+    if (!top || (external && external.at > (readSeen(TOP_SEEN_KEY)?.at ?? 0))) return null
+    return top.text
 }
 
 function notePageLeft() {

@@ -1,18 +1,18 @@
-import type { ModelPreset } from '../types'
+import type { ModelPreset } from '../types.ts'
 import {
     ModelPresetAdapterError,
     normalizeFetchError,
-} from './error'
+} from './error.ts'
 import {
     deriveAdapterHttpError,
     openPreparedChatStream,
     parseResponseJson,
     sendPreparedChatRequest,
-} from './httpTransport'
-import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents'
-import type { LLMRequestInit } from '../../network/transportTypes'
-import { prepareAdapterRequest } from './resolveCredential'
-import { parseSseStream } from './sse'
+} from './httpTransport.ts'
+import { readDecodedChatResponse, readDecodedChatStream } from './decodedEvents.ts'
+import type { LLMRequestInit } from '../../network/transportTypes.ts'
+import { prepareAdapterRequest } from './resolveCredential.ts'
+import { parseSseStream } from './sse.ts'
 import type {
     AdapterChatMessage,
     AdapterChatOptions,
@@ -25,13 +25,11 @@ import type {
     AdapterToolCall,
     AdapterToolDef,
     AdapterUsage,
-} from './types'
-import { resolveWireModelId } from './wireInvariants'
-import { isCustomPreset } from './customPreset'
+} from './types.ts'
+import { resolveWireModelId } from './wireInvariants.ts'
+import { isCustomPreset } from './customPreset.ts'
 
-// The Messages API requires max_tokens. Snapshots persisted before the base
-// provider supplied it keep `defaults: {}` until refreshed; `=== undefined`
-// preserves any explicit 0 or negative override.
+// Old snapshots may lack required max_tokens; preserve explicit overrides.
 const ANTHROPIC_FALLBACK_MAX_TOKENS = 4096
 const ANTHROPIC_PROVIDER_ID = 'anthropic'
 const ANTHROPIC_BATCH_POLL_MS = 3_000
@@ -156,10 +154,7 @@ async function prepareAnthropicBody(
         tokenCache: options.tokenCache,
         abortSignal: options.abortSignal,
     })
-    // Wire invariants overwrite any customBody collisions (plan §4-5):
-    //   - messages / system  → adapter owns the prompt structure
-    //   - model              → adapter selects the wire model id
-    //   - stream             → adapter controls the transport mode
+    // Custom bodies cannot override adapter-owned prompt, model, or stream fields.
     const modelId = resolveWireModelId(preset, { vendorName: 'Anthropic' })
     const { system, systemCachePoint, chat } = collectSystemAndChat(options.messages)
     const hasDirectCachePoint = systemCachePoint || chat.some((message) => message.cachePoint)
@@ -176,9 +171,7 @@ async function prepareAnthropicBody(
     if (options.tools && options.tools.length > 0) {
         prepared.body.tools = options.tools.map(toAnthropicTool)
     } else {
-        // Tools are gated by the request, not customBody / additionalParams:
-        // strip the whole tool-control surface when off so the OFF toggle is a
-        // hard text-only gate (a lingering tool_choice would 400).
+        // Keep OFF a hard gate; Anthropic rejects tool_choice without tools.
         delete prepared.body.tools
         delete prepared.body.tool_choice
     }
@@ -278,19 +271,12 @@ function collectSystemAndChat(messages: AdapterChatMessage[]): {
             systems.push(message.content)
             if (message.cachePoint) systemCachePoint = true
         } else {
-            // tool / user / assistant are all carried into the wire builder,
-            // which groups tool results onto a user turn (Anthropic shape).
             chat.push(message)
         }
     }
     return { system: systems.join('\n\n'), systemCachePoint, chat }
 }
 
-// Build the Anthropic message array. Consecutive tool-role messages are merged
-// into ONE user message carrying multiple `tool_result` blocks (Anthropic
-// requires every tool_use to be answered in the immediately following user
-// turn). Assistant turns emit thinking blocks first, then text, then tool_use —
-// the order Anthropic requires when thinking is enabled.
 function toAnthropicWireMessages(
     chat: AdapterChatMessage[],
     cacheControl?: AnthropicCacheControl,
@@ -322,8 +308,7 @@ function toAnthropicWireMessages(
         }
         flushToolResults()
         if (message.role === 'assistant') {
-            // Verbatim re-send of the model's own turn (thinking signatures intact)
-            // when captured this request; reconstruct for history-restored turns.
+            // Reuse captured blocks verbatim to preserve thinking signatures.
             const content = Array.isArray(message.providerEcho)
                 ? (message.providerEcho as AnthropicContentBlock[]).map((block) => ({ ...block }))
                 : toAssistantBlocks(message)
@@ -351,9 +336,6 @@ function addCacheBoundary(
     }
 }
 
-// A user turn: the text block (always present, even empty, so a pure-image turn
-// still carries the field) followed by one image block per attachment. Anthropic
-// wants the raw base64 + media_type split out of the data URL.
 function toUserBlocks(message: AdapterChatMessage): AnthropicContentBlock[] {
     const blocks: AnthropicContentBlock[] = [{ type: 'text', text: message.content }]
     for (const img of message.images ?? []) {
@@ -380,7 +362,6 @@ function toAssistantBlocks(message: AdapterChatMessage): AnthropicContentBlock[]
     for (const call of message.toolCalls ?? []) {
         blocks.push({ type: 'tool_use', id: call.id, name: call.name, input: parseToolArgs(call.arguments) })
     }
-    // Anthropic rejects an assistant message with an empty content array.
     if (blocks.length === 0) blocks.push({ type: 'text', text: '' })
     return blocks
 }
@@ -548,7 +529,6 @@ function deriveStreamError(data: string): ModelPresetAdapterError {
         const parsed = JSON.parse(data) as { error?: { message?: unknown; type?: unknown } }
         if (typeof parsed?.error?.message === 'string') message = parsed.error.message
     } catch {
-        // fall through with default message
     }
     return new ModelPresetAdapterError('server', message)
 }
@@ -590,8 +570,7 @@ export function parseAnthropicMessage(raw: unknown): AdapterChatResponse {
         text,
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
         reasoning: reasoning.length > 0 ? reasoning : undefined,
-        // Keep the raw content blocks so a tool follow-up resends the assistant
-        // turn verbatim (thinking signatures must come back byte-for-byte).
+        // Preserve thinking signatures byte-for-byte for tool follow-ups.
         providerEcho: Array.isArray(content) ? content : undefined,
         finishReason,
         usage: parseAnthropicUsage(raw['usage']),
@@ -605,8 +584,7 @@ export function parseAnthropicStreamDelta(eventName: string | undefined, raw: un
         if (isPlainObject(delta) && delta['type'] === 'text_delta' && typeof delta['text'] === 'string') {
             return { textDelta: delta['text'] as string }
         }
-        // thinking_delta carries the model's reasoning — keep it separate so it is
-        // displayed as <Thoughts>, not concatenated into the visible answer.
+        // Keep reasoning deltas out of the visible answer.
         if (isPlainObject(delta) && delta['type'] === 'thinking_delta' && typeof delta['thinking'] === 'string') {
             return { textDelta: '', reasoningDelta: delta['thinking'] as string }
         }

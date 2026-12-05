@@ -29,10 +29,6 @@ function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}): Re
             },
         ],
         uiSchema: { groups: [], fields: [] },
-        // Mirrors the `anthropic` base provider's defaultBody (registry v2).
-        // `max_tokens` is required by the Messages API; supplied here as the
-        // conservative default. Tests that exercise overrides set it via
-        // `overrides.defaults` (which replaces this entire object).
         defaults: { max_tokens: 4096 },
         headerTemplate: {
             'Content-Type': 'application/json',
@@ -364,9 +360,6 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('snapshot defaults.max_tokens overrides the registry-supplied default', async () => {
-        // The base provider's defaultBody supplies max_tokens: 4096; a
-        // per-profile or per-preset override (here via snapshot defaults)
-        // should win.
         const { fetchImpl, calls } = captureFetch(
             jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
         )
@@ -382,8 +375,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('stale v1 snapshots (empty defaults) get max_tokens from the adapter safety net', async () => {
-        // Snapshots persisted before the base provider supplied max_tokens
-        // keep `defaults: {}` until the user refreshes the profile.
+        // Old snapshots keep empty defaults until refreshed.
         const { fetchImpl, calls } = captureFetch(
             jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
         )
@@ -399,10 +391,6 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('explicit zero max_tokens in defaults is preserved by the adapter (not clobbered by the safety net)', async () => {
-        // The fallback guards on `=== undefined`, so any explicit value
-        // (including 0 or a negative number) must survive. This protects
-        // intentional overrides through customBody / userValues mapping that
-        // happen to use a falsy number.
         const { fetchImpl, calls } = captureFetch(
             jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
         )
@@ -468,7 +456,6 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
                 { type: 'tool_use', id: 'call-2', name: 'b', input: {} },
             ],
         })
-        // Both tool results collapse into ONE user turn.
         expect(msgs[2]).toEqual({
             role: 'user',
             content: [

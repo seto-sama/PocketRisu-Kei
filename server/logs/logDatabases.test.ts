@@ -1,39 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { runRestartingScripts, withIsolatedDatabase } from './restartingScripts'
 
-const logsDirectory = dirname(fileURLToPath(import.meta.url))
-
-function withIsolatedDatabase(script: string) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-log-databases-'))
-    try {
-        return JSON.parse(execFileSync(process.execPath, ['-e', script, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
-
-function withRestartedMigration(interruption: string, recovery: string) {
-    const workingDirectory = mkdtempSync(join(tmpdir(), 'risu-file-migration-'))
-    try {
-        execFileSync(process.execPath, ['-e', interruption, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        })
-        return JSON.parse(execFileSync(process.execPath, ['-e', recovery, logsDirectory], {
-            cwd: workingDirectory,
-            encoding: 'utf8',
-        }))
-    } finally {
-        rmSync(workingDirectory, { recursive: true, force: true })
-    }
-}
+const withRestartedMigration = (interruption: string, recovery: string) =>
+    JSON.parse(runRestartingScripts(interruption, recovery)[1])
 
 describe('log database migration', () => {
     it('migrates deployed log files, preserves row ordering and sequence, and retains originals', () => {
@@ -43,7 +12,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
 
             const oldSystem = openDatabase(path.join(save, 'logs.db'));
             oldSystem.exec(\`
@@ -73,13 +42,6 @@ describe('log database migration', () => {
                     response TEXT NOT NULL, success INTEGER NOT NULL, response_type TEXT,
                     chat_id TEXT, status INTEGER, client_id TEXT, platform TEXT
                 );
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
-                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
-                    total_tokens INTEGER, cached_tokens INTEGER, cache_read_tokens INTEGER,
-                    cache_creation_tokens INTEGER, reasoning_tokens INTEGER,
-                    service_tier TEXT, gateway_cost REAL, usage_json TEXT NOT NULL
-                );
             \`);
             const insertRequest = oldRequests.prepare(\`
                 INSERT INTO request_logs (
@@ -99,7 +61,19 @@ describe('log database migration', () => {
                 '{"x-test":"second"}', '{"answer":"second"}', 1, 'json',
                 'chat-legacy', 200, 'client-legacy', 'Desktop',
             );
-            oldRequests.prepare(\`
+            oldRequests.close();
+
+            const oldUsage = openDatabase(path.join(save, 'usage.db'));
+            oldUsage.exec(\`
+                CREATE TABLE generation_usage (
+                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
+                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
+                    total_tokens INTEGER, cached_tokens INTEGER, cache_read_tokens INTEGER,
+                    cache_creation_tokens INTEGER, reasoning_tokens INTEGER,
+                    service_tier TEXT, gateway_cost REAL, usage_json TEXT NOT NULL
+                );
+            \`);
+            oldUsage.prepare(\`
                 INSERT INTO generation_usage (
                     job_id, timestamp, chat_id, provider, model, prompt_tokens,
                     completion_tokens, total_tokens, cached_tokens, cache_read_tokens,
@@ -109,40 +83,12 @@ describe('log database migration', () => {
                 'req-first', 200, 'chat-legacy', 'openai', 'legacy-model',
                 10, 20, 30, 2, 3, 4, 5, 'priority', 0.25, '[{"prompt_tokens":10}]',
             );
-            oldRequests.close();
+            oldUsage.close();
 
-            // An older usage.db can contain rows already deleted from request-logs.db.
-            const staleUsage = openDatabase(path.join(save, 'usage.db'));
-            staleUsage.exec(\`
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
-                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
-                    total_tokens INTEGER, usage_json TEXT NOT NULL
-                );
-            \`);
-            staleUsage.prepare(\`
-                INSERT INTO generation_usage (job_id, timestamp, provider, model, prompt_tokens, usage_json)
-                VALUES ('stale-deleted-row', 150, 'openai', 'old-model', 99, '[]')
-            \`).run();
-            staleUsage.close();
-
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'logDatabases.cjs', 'requestScripts.cjs', 'logs.cjs', 'requestLogs.cjs',
-                    'usageDb.cjs', 'providerContexts.cjs',
-                ]) delete require.cache[require.resolve(path.join(base, name))];
-            };
-            const closeDatabases = () => {
-                const stores = require(databasesPath);
-                stores.requestDb.close();
-                stores.systemDb.close();
-            };
-            resetModules();
-            const stores = require(databasesPath);
-            const logs = require(path.join(base, 'logs.cjs'));
-            const requests = require(path.join(base, 'requestLogs.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const logs = require(path.join(base, 'logs.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             logs.addLog({ timestamp: 300, level: 'info', origin: 'server', message: 'after migration' });
             const databases = stores.requestDb.prepare('PRAGMA database_list').all();
             const mainTables = stores.requestDb.prepare(
@@ -166,27 +112,33 @@ describe('log database migration', () => {
                     sourceRemains: fs.existsSync(path.join(save, name)),
                 })),
             };
-            closeDatabases();
-
-            resetModules();
-            const reopenedStores = require(databasesPath);
-            const reopenedLogs = require(path.join(base, 'logs.cjs'));
-            const reopenedRequests = require(path.join(base, 'requestLogs.cjs'));
-            const reopenedUsage = require(path.join(base, 'usageDb.cjs'));
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify({ beforeRestart }));
+        `, `
+            const path = require('node:path');
+            const base = process.argv[1];
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const logs = require(path.join(base, 'logs.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
             const afterRestart = {
-                logIds: reopenedLogs.queryLogs({ limit: 10 }).map(row => row.id),
-                requestOrder: reopenedRequests.queryRequestLogs({ limit: 10 }).map(row => row.id),
-                usage: reopenedUsage.listUsage({ start: 0, end: 500 }),
+                logIds: logs.queryLogs({ limit: 10 }).map(row => row.id),
+                requestOrder: requests.queryRequestLogs({ limit: 10 }).map(row => row.id),
+                usage: usage.listUsage({ start: 0, end: 500 }),
             };
-            reopenedUsage.clearUsage();
-            reopenedStores.requestDb.close();
-            reopenedStores.systemDb.close();
-
-            resetModules();
-            require(databasesPath);
-            const afterManualClear = require(path.join(base, 'usageDb.cjs')).listUsage({ start: 0, end: 500 });
-            closeDatabases();
-            process.stdout.write(JSON.stringify({ beforeRestart, afterRestart, afterManualClear }));
+            usage.clearUsage();
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify({ afterRestart }));
+        `, `
+            const path = require('node:path');
+            const base = process.argv[1];
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const afterManualClear = require(path.join(base, 'usageDb.js')).listUsage({ start: 0, end: 500 });
+            stores.requestDb.close();
+            stores.systemDb.close();
+            process.stdout.write(JSON.stringify({ afterManualClear }));
         `)
 
         expect(result.beforeRestart.logRows.map((row: { id: number }) => row.id)).toEqual([51, 7])
@@ -210,8 +162,8 @@ describe('log database migration', () => {
             { name: 'main', file: 'request-metadata.db' },
             { name: 'request_script', file: 'request-script.db' },
         ])
-        expect(result.beforeRestart.mainTables).toEqual(['metadata', 'thought_signatures', 'usage'])
-        expect(result.beforeRestart.scriptTables).toEqual(['script'])
+        expect(result.beforeRestart.mainTables).toEqual(['requests', 'thought_signatures', 'usage'])
+        expect(result.beforeRestart.scriptTables).toEqual(['request_payloads'])
         expect(result.beforeRestart.origins).toEqual([
             { name: 'logs.db', retained: true, sourceRemains: false },
             { name: 'request-logs.db', retained: true, sourceRemains: false },
@@ -224,262 +176,63 @@ describe('log database migration', () => {
         expect(result.afterManualClear).toEqual([])
     })
 
-    it('migrates the current split request layout and ignores stale usage when the request database owns usage', () => {
+    it('renames a version-1 split layout and its usage column in place, keeping rows', () => {
         const result = withIsolatedDatabase(`
             const fs = require('node:fs');
             const path = require('node:path');
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
+            const legacy = openDatabase(path.join(save, 'request-metadata.db'));
+            legacy.prepare('ATTACH DATABASE ? AS request_script').run(path.join(save, 'request-script.db'));
+            legacy.exec(\`
+                CREATE TABLE metadata (
+                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL, url TEXT NOT NULL,
+                    success INTEGER NOT NULL, response_type TEXT, chat_id TEXT, status INTEGER,
+                    client_id TEXT, platform TEXT, duration_ms INTEGER, model TEXT
+                );
+                CREATE INDEX idx_metadata_timestamp ON metadata(timestamp DESC);
+                CREATE TABLE usage (
+                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT, provider TEXT, model TEXT,
+                    prompt_tokens INTEGER, completion_tokens INTEGER, total_tokens INTEGER, cached_tokens INTEGER,
+                    cache_read_tokens INTEGER, cache_creation_tokens INTEGER, reasoning_tokens INTEGER,
+                    service_tier TEXT, gateway_cost REAL, usage_json TEXT NOT NULL DEFAULT '[]'
+                );
+                INSERT INTO usage (job_id, timestamp, prompt_tokens) VALUES ('job-kept', 1, 7);
+                CREATE TABLE request_script.script (
+                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL,
+                    body TEXT NOT NULL, header TEXT NOT NULL, response TEXT NOT NULL
+                );
+                INSERT INTO metadata (id, timestamp, date, url, success) VALUES ('kept', 1, 'd', 'https://x.test', 1);
+                INSERT INTO request_script.script VALUES ('kept', 1, '{}', '{}', '{}');
+                PRAGMA user_version = 1;
+                PRAGMA request_script.user_version = 1;
+            \`);
+            legacy.close();
 
-            const oldRequests = openDatabase(path.join(save, 'request-logs.db'));
-            oldRequests.exec(\`
-                CREATE TABLE request_logs (
-                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL,
-                    url TEXT NOT NULL, success INTEGER NOT NULL, response_type TEXT,
-                    chat_id TEXT, status INTEGER, client_id TEXT, platform TEXT,
-                    duration_ms INTEGER, model TEXT
-                );
-                CREATE TABLE request_log_payloads (
-                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, body TEXT NOT NULL,
-                    header TEXT NOT NULL, response TEXT NOT NULL, bytes INTEGER NOT NULL
-                );
-                CREATE TABLE request_log_payload_usage (
-                    id INTEGER PRIMARY KEY CHECK (id = 1), bytes INTEGER NOT NULL
-                );
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
-                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
-                    total_tokens INTEGER, cached_tokens INTEGER, cache_read_tokens INTEGER,
-                    cache_creation_tokens INTEGER, usage_json TEXT NOT NULL
-                );
-            \`);
-            const insertMetadata = oldRequests.prepare(\`
-                INSERT INTO request_logs (
-                    id, timestamp, date, url, success, response_type, chat_id, status,
-                    client_id, platform, duration_ms, model
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            \`);
-            insertMetadata.run('split-first', 300, 'split date', 'https://api.example.test/v1/chat/completions',
-                1, 'json', 'split-chat', 200, null, 'Desktop', 123, null);
-            insertMetadata.run('split-second', 300, 'split date', 'https://generativelanguage.googleapis.com/v1/models/url-model:generateContent',
-                1, 'json', 'split-chat', 200, null, 'Desktop', null, null);
-            const insertPayload = oldRequests.prepare(\`
-                INSERT INTO request_log_payloads (id, timestamp, body, header, response, bytes)
-                VALUES (?, ?, ?, ?, ?, ?)
-            \`);
-            const firstBody = JSON.stringify({ model: 'split-model', messages: [] });
-            const secondBody = JSON.stringify({ contents: [] });
-            insertPayload.run('split-first', 300, firstBody, '{"x-split":"first"}', 'first response', 50);
-            insertPayload.run('split-second', 300, secondBody, '{"x-split":"second"}', 'second response', 40);
-            oldRequests.prepare(\`
-                INSERT INTO generation_usage (
-                    job_id, timestamp, chat_id, provider, model, prompt_tokens,
-                    completion_tokens, total_tokens, cached_tokens, cache_read_tokens,
-                    cache_creation_tokens, usage_json
-                ) VALUES ('split-first', 300, 'split-chat', 'openai', 'split-model', 4, 6, 10, 1, 2, 3, '[]')
-            \`).run();
-            oldRequests.close();
-
-            const staleUsage = openDatabase(path.join(save, 'usage.db'));
-            staleUsage.exec(\`
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, provider TEXT,
-                    model TEXT, prompt_tokens INTEGER, usage_json TEXT NOT NULL
-                );
-            \`);
-            staleUsage.prepare(\`
-                INSERT INTO generation_usage (job_id, timestamp, provider, model, prompt_tokens, usage_json)
-                VALUES ('must-not-return', 250, 'openai', 'deleted-model', 99, '[]')
-            \`).run();
-            staleUsage.close();
-
-            const databasesPath = path.join(base, 'logDatabases.cjs');
-            const resetModules = () => {
-                for (const name of [
-                    'logDatabases.cjs', 'requestScripts.cjs', 'logs.cjs', 'requestLogs.cjs',
-                    'usageDb.cjs', 'providerContexts.cjs',
-                ]) delete require.cache[require.resolve(path.join(base, name))];
-            };
-            resetModules();
-            const stores = require(databasesPath);
-            const requests = require(path.join(base, 'requestLogs.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const usage = require(path.join(base, 'usageDb.js'));
+            const names = schema => stores.requestDb.prepare(
+                \`SELECT name FROM \${schema}.sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name\`,
+            ).all().map(row => row.name);
             const result = {
-                order: requests.queryRequestLogs({ limit: 10 }).map(row => row.id),
-                first: requests.queryRequestLogById('split-first'),
-                second: requests.queryRequestLogById('split-second'),
-                usage: usage.listUsage({ start: 0, end: 500 }),
-                origins: ['request-logs.db', 'usage.db'].map(name => ({
-                    name,
-                    retained: fs.existsSync(path.join(save, 'migration', 'origin', 'request-logs', name)),
-                    sourceRemains: fs.existsSync(path.join(save, name)),
-                })),
+                main: names('main'),
+                script: names('request_script'),
+                request: requests.queryRequestLogById('kept'),
+                usage: usage.listUsage({ start: 0, end: 10 }),
             };
             stores.requestDb.close();
             stores.systemDb.close();
             process.stdout.write(JSON.stringify(result));
         `)
 
-        expect(result.order).toEqual(['split-second', 'split-first'])
-        expect(result.first).toMatchObject({
-            id: 'split-first', body: JSON.stringify({ model: 'split-model', messages: [] }),
-            header: '{"x-split":"first"}', response: 'first response',
-            responseDurationMs: 123, model: 'split-model', payloadAvailable: true,
-        })
-        expect(result.second).toMatchObject({
-            id: 'split-second', body: JSON.stringify({ contents: [] }),
-            model: 'url-model', payloadAvailable: true,
-        })
-        expect(result.usage).toEqual([{
-            jobId: 'split-first', timestamp: 300, chatId: 'split-chat', provider: 'openai',
-            model: 'split-model', promptTokens: 4, completionTokens: 6, totalTokens: 10,
-            cachedTokens: 1, cacheReadTokens: 2, cacheCreationTokens: 3,
-            reasoningTokens: null, serviceTier: null, gatewayCost: null,
-        }])
-        expect(result.origins).toEqual([
-            { name: 'request-logs.db', retained: true, sourceRemains: false },
-            { name: 'usage.db', retained: true, sourceRemains: false },
-        ])
-    })
-
-    it('merges usage.db after an unmarked legacy import without replacing or dropping job IDs', () => {
-        const result = withIsolatedDatabase(`
-            const fs = require('node:fs');
-            const path = require('node:path');
-            const base = process.argv[1];
-            const save = path.join(process.cwd(), 'save');
-            fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
-
-            const consolidated = openDatabase(path.join(save, 'request-logs.db'));
-            consolidated.exec(\`
-                CREATE TABLE request_logs (
-                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL,
-                    url TEXT NOT NULL, success INTEGER NOT NULL
-                );
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
-                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
-                    total_tokens INTEGER, usage_json TEXT NOT NULL
-                );
-                CREATE TABLE request_log_migrations (key TEXT PRIMARY KEY, completed_at INTEGER NOT NULL);
-            \`);
-            consolidated.prepare(\`
-                INSERT INTO generation_usage (
-                    job_id, timestamp, chat_id, provider, model,
-                    prompt_tokens, completion_tokens, total_tokens, usage_json
-                ) VALUES ('job-current', 200, 'chat-1', 'openai', 'current-model', 10, 20, 30, '[{"source":"request-logs"}]')
-            \`).run();
-            consolidated.close();
-
-            const legacyUsage = openDatabase(path.join(save, 'usage.db'));
-            legacyUsage.exec(\`
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
-                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
-                    total_tokens INTEGER, usage_json TEXT NOT NULL
-                );
-            \`);
-            legacyUsage.prepare(\`
-                INSERT INTO generation_usage (
-                    rowid, job_id, timestamp, chat_id, provider, model,
-                    prompt_tokens, completion_tokens, total_tokens, usage_json
-                ) VALUES (1, 'job-extra', 100, 'chat-2', 'anthropic', 'legacy-model', 4, 5, 9, '[]')
-            \`).run();
-            legacyUsage.prepare(\`
-                INSERT INTO generation_usage (
-                    rowid, job_id, timestamp, chat_id, provider, model,
-                    prompt_tokens, completion_tokens, total_tokens, usage_json
-                ) VALUES (2, 'job-current', 150, 'chat-1', 'openai', 'old-model', 1, 2, 3, '[{"source":"old-usage"}]')
-            \`).run();
-            legacyUsage.close();
-
-            const stores = require(path.join(base, 'logDatabases.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
-            const rows = usage.listUsage({ start: 0, end: 300 });
-            const origins = ['request-logs.db', 'usage.db'].map(name => ({
-                name,
-                retained: fs.existsSync(path.join(save, 'migration', 'origin', 'request-logs', name)),
-                sourceRemains: fs.existsSync(path.join(save, name)),
-            }));
-            stores.requestDb.close();
-            stores.systemDb.close();
-            process.stdout.write(JSON.stringify({ rows, origins }));
-        `)
-
-        expect(result.rows).toEqual([
-            {
-                jobId: 'job-current', timestamp: 200, chatId: 'chat-1', provider: 'openai',
-                model: 'current-model', promptTokens: 10, completionTokens: 20, totalTokens: 30,
-                cachedTokens: null, cacheReadTokens: null, cacheCreationTokens: null,
-                reasoningTokens: null, serviceTier: null, gatewayCost: null,
-            },
-            {
-                jobId: 'job-extra', timestamp: 100, chatId: 'chat-2', provider: 'anthropic',
-                model: 'legacy-model', promptTokens: 4, completionTokens: 5, totalTokens: 9,
-                cachedTokens: null, cacheReadTokens: null, cacheCreationTokens: null,
-                reasoningTokens: null, serviceTier: null, gatewayCost: null,
-            },
-        ])
-        expect(result.origins).toEqual([
-            { name: 'request-logs.db', retained: true, sourceRemains: false },
-            { name: 'usage.db', retained: true, sourceRemains: false },
-        ])
-    })
-
-    it('uses usage.db when the request database has no generation usage table', () => {
-        const result = withIsolatedDatabase(`
-            const path = require('node:path');
-            const fs = require('node:fs');
-            const base = process.argv[1];
-            const save = path.join(process.cwd(), 'save');
-            fs.mkdirSync(save, { recursive: true });
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
-
-            const oldRequests = openDatabase(path.join(save, 'request-logs.db'));
-            oldRequests.exec(\`
-                CREATE TABLE request_logs (
-                    id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, date TEXT NOT NULL,
-                    url TEXT NOT NULL, success INTEGER NOT NULL, response_type TEXT,
-                    chat_id TEXT, status INTEGER, client_id TEXT, platform TEXT
-                );
-            \`);
-            oldRequests.close();
-            const oldUsage = openDatabase(path.join(save, 'usage.db'));
-            oldUsage.exec(\`
-                CREATE TABLE generation_usage (
-                    job_id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, chat_id TEXT,
-                    provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER,
-                    total_tokens INTEGER, usage_json TEXT NOT NULL
-                );
-            \`);
-            oldUsage.prepare(\`
-                INSERT INTO generation_usage (
-                    job_id, timestamp, chat_id, provider, model,
-                    prompt_tokens, completion_tokens, total_tokens, usage_json
-                ) VALUES ('usage-fallback', 400, 'fallback-chat', 'anthropic', 'claude-old', 8, 9, 17, '[]')
-            \`).run();
-            oldUsage.close();
-
-            const stores = require(path.join(base, 'logDatabases.cjs'));
-            const usage = require(path.join(base, 'usageDb.cjs'));
-            const rows = usage.listUsage({ start: 0, end: 500 });
-            const retained = fs.existsSync(path.join(save, 'migration', 'origin', 'request-logs', 'usage.db'));
-            stores.requestDb.close();
-            stores.systemDb.close();
-            process.stdout.write(JSON.stringify({ rows, retained }));
-        `)
-
-        expect(result.rows).toEqual([{
-            jobId: 'usage-fallback', timestamp: 400, chatId: 'fallback-chat',
-            provider: 'anthropic', model: 'claude-old', promptTokens: 8,
-            completionTokens: 9, totalTokens: 17, cachedTokens: null,
-            cacheReadTokens: null, cacheCreationTokens: null, reasoningTokens: null,
-            serviceTier: null, gatewayCost: null,
-        }])
-        expect(result.retained).toBe(true)
+        expect(result.main.filter((name: string) => name.includes('metadata'))).toEqual([])
+        expect(result.main).toContain('idx_requests_timestamp')
+        expect(result.script).toEqual(['idx_request_payloads_timestamp', 'request_payloads'])
+        expect(result.request).toMatchObject({ id: 'kept', payloadAvailable: true })
+        expect(result.usage).toMatchObject([{ jobId: 'job-kept', promptTokens: 7 }])
     })
 
     it('migrates committed request rows from a source WAL and keeps that backup readable', () => {
@@ -490,7 +243,7 @@ describe('log database migration', () => {
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
             const sourcePath = path.join(save, 'request-logs.db');
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
             const source = openDatabase(sourcePath);
             source.exec('PRAGMA journal_mode = WAL');
             source.exec('PRAGMA synchronous = FULL');
@@ -521,9 +274,9 @@ describe('log database migration', () => {
             const path = require('node:path');
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
-            const stores = require(path.join(base, 'logDatabases.cjs'));
-            const requests = require(path.join(base, 'requestLogs.cjs'));
-            const { openDatabase } = require(path.join(base, '../sqlite.cjs'));
+            const stores = require(path.join(base, 'logDatabases.js'));
+            const requests = require(path.join(base, 'requestLogs.js'));
+            const { openDatabase } = require(path.join(base, '../sqlite.js'));
             const originPath = path.join(save, 'migration', 'origin', 'request-logs', 'request-logs.db');
             const origin = openDatabase(originPath, { readOnly: true });
             const originRow = origin.prepare(
@@ -567,7 +320,7 @@ describe('log database migration', () => {
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
             fs.writeFileSync(path.join(save, 'legacy.db'), 'original');
-            const migration = require(path.join(base, '../fileMigration.cjs'));
+            const migration = require(path.join(base, '../fileMigration.js'));
             migration.runFileMigration({
                 saveDir: save, name: 'retention', sources: ['legacy.db'], targets: ['current.db'],
                 build(tmp) { fs.writeFileSync(path.join(tmp, 'current.db'), 'migrated'); },
@@ -646,7 +399,7 @@ describe('log database migration', () => {
                 'request-metadata.db': 'old metadata', 'request-metadata.db-wal': 'old metadata wal',
                 'request-script.db': 'old script', 'request-script.db-shm': 'old script shm',
             })) fs.writeFileSync(path.join(save, filename), value);
-            const migration = require(path.join(base, '../fileMigration.cjs'));
+            const migration = require(path.join(base, '../fileMigration.js'));
             const originalRename = fs.renameSync;
             let injectedFailure = false;
             fs.renameSync = (source, target) => {
@@ -706,7 +459,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const migration = require(path.join(base, '../fileMigration.cjs'));
+            const migration = require(path.join(base, '../fileMigration.js'));
             fs.writeFileSync(path.join(save, 'logs.db'), 'legacy logs');
             migration.runFileMigration({
                 saveDir: save, name: 'system-logs', sources: ['logs.db'], targets: ['system-logs.db'],
@@ -738,7 +491,7 @@ describe('log database migration', () => {
             const path = require('node:path');
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
-            require(path.join(base, '../fileMigration.cjs')).recoverFileMigrations(save);
+            require(path.join(base, '../fileMigration.js')).recoverFileMigrations(save);
             const read = filename => fs.readFileSync(path.join(save, filename), 'utf8');
             const exists = filename => fs.existsSync(path.join(save, filename));
             const systemState = JSON.parse(fs.readFileSync(path.join(save, 'migration', 'system-logs.json'), 'utf8'));

@@ -8,7 +8,7 @@
     import Dialog from '../UI/components/Dialog.svelte'
     import EmptyState from '../UI/components/EmptyState.svelte'
     import Input from '../UI/components/Input.svelte'
-    import { alertError } from 'src/ts/alert'
+    import { alertError } from 'src/ts/alert.svelte'
     import type { character as Character, Chat, OnboardingQuestion } from 'src/ts/storage/database.svelte'
     import type { ChatWorkingCopyTarget } from 'src/ts/storage/chatWorkingCopy'
     import {
@@ -23,12 +23,12 @@
         readOnboardingVar,
         stringifyMultipleValue,
     } from 'src/ts/onboarding'
-    import { parseOnboardingHTML } from 'src/ts/parser/parser.svelte'
+    import { parseOnboardingHTML } from 'src/ts/parser/parser'
 
     interface Props {
         open?: boolean
         character: Character
-        /** The chat that receives the answers. Without it, the creator's draft is previewed. */
+        // Omit chat to preview the creator's draft.
         chat?: Chat
     }
 
@@ -38,7 +38,7 @@
     const onboarding = $derived(preview ? character.onboarding : getActiveOnboarding(character))
     const questions = $derived(onboarding?.questions?.filter((q) => q.varName) ?? [])
 
-    // Answers are staged here and only written on Done, so Skip and dismissing leave the variables untouched.
+    // Stage answers so Skip or dismissal can discard them.
     let answers: Record<string, string> = $state({})
     let renderedHTML = $state('')
     let htmlContainer: HTMLDivElement | undefined = $state()
@@ -120,7 +120,6 @@
         return chat ? readOnboardingVar(character, chat, varName) : undefined
     }
 
-    // Inputs are filled on open; subsequent edits only update the matching choices.
     function syncHTMLState(fillInputs: boolean, varName: string){
         const current = getStagedValue(varName)
         for(const el of htmlBindings.get(varName) ?? []){
@@ -212,8 +211,6 @@
         {#if !onboarding}
             <EmptyState title={language.noData} layout="section" density="compact" />
         {:else if onboarding.mode === 'html'}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
                 class="chattext prose max-w-full wrap-break-word risu-rich-text text-maintext"
                 bind:this={htmlContainer}

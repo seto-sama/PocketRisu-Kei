@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -17,7 +18,7 @@ vi.mock('../../ts/translator/translator', () => ({
     subscribeLLMTranslationCache: () => () => {},
     translateHTML: mocks.translateHTML,
 }))
-vi.mock('../../ts/parser/parser.svelte', () => ({
+vi.mock('../../ts/parser/parser', () => ({
     ParseMarkdown: vi.fn(async (value: string) => value),
     postTranslationParse: (value: string) => value,
 }))
@@ -77,7 +78,7 @@ describe('chat body translation task lifetime', () => {
         const deferred = createDeferredTranslation()
         const controller = createChatBodyRenderController(() => {})
         const result = renderTranslation(controller)
-        await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
+        await expect.poll(() => deferred.getSignal()).toBeDefined()
         expect(hasSharedTranslationTask('room:message:swipe:0')).toBe(true)
 
         controller.dispose()
@@ -92,7 +93,7 @@ describe('chat body translation task lifetime', () => {
         const deferred = createDeferredTranslation()
         const firstController = createChatBodyRenderController(() => {})
         const firstResult = renderTranslation(firstController)
-        await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
+        await expect.poll(() => deferred.getSignal()).toBeDefined()
 
         firstController.dispose()
 
@@ -101,7 +102,7 @@ describe('chat body translation task lifetime', () => {
         expect(restoredController.getActiveTranslationCacheKey('room:message:swipe:0')).toBe('source')
         expect(restoredController.isTranslationBusy(false, false, 'room:message:swipe:0')).toBe(true)
         const restoredResult = renderTranslation(restoredController)
-        await vi.waitFor(() => expect(taskChanges).toContain(1))
+        await expect.poll(() => taskChanges).toContain(1)
 
         deferred.resolve('translated')
         await expect(firstResult).rejects.toMatchObject({ name: 'AbortError' })
@@ -117,7 +118,7 @@ describe('chat body translation task lifetime', () => {
         const deferred = createDeferredTranslation()
         const firstController = createChatBodyRenderController(() => {})
         const firstResult = renderTranslation(firstController, { retranslate: true })
-        await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
+        await expect.poll(() => deferred.getSignal()).toBeDefined()
 
         firstController.dispose()
 
@@ -125,7 +126,7 @@ describe('chat body translation task lifetime', () => {
         const restoredController = createChatBodyRenderController(delta => taskChanges.push(delta))
         expect(restoredController.isTranslationBusy(false, false, 'room:message:swipe:0')).toBe(true)
         const restoredResult = renderTranslation(restoredController)
-        await vi.waitFor(() => expect(taskChanges).toContain(1))
+        await expect.poll(() => taskChanges).toContain(1)
         expect(mocks.translateHTML).toHaveBeenCalledTimes(1)
 
         deferred.resolve('fresh translation')
@@ -143,7 +144,7 @@ describe('chat body translation task lifetime', () => {
             nextCancel => cancel = nextCancel,
         )
         const result = renderTranslation(controller)
-        await vi.waitFor(() => expect(cancel).not.toBeNull())
+        await expect.poll(() => cancel).not.toBeNull()
 
         cancel?.()
 
@@ -158,7 +159,7 @@ describe('chat body translation task lifetime', () => {
         const deferred = createDeferredTranslation()
         const controller = createChatBodyRenderController(() => {})
         const result = renderTranslation(controller)
-        await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
+        await expect.poll(() => deferred.getSignal()).toBeDefined()
 
         controller.dispose()
 
@@ -168,7 +169,7 @@ describe('chat body translation task lifetime', () => {
     })
 
     it('puts the current widget into a cached translation keyed by the masked source', async () => {
-        const widget = '<div translate="no"><button risu-btn="lb-xnai-gen/0_1#op-new">new</button></div>'
+        const widget = '<div translate="no"><button risu-btn="widget-refresh">new</button></div>'
         const maskedKey = '<p>Hello</p><x-notrans n="0"></x-notrans>'
         mocks.translateHTML.mockResolvedValueOnce('<p>Hallo</p><x-notrans n="0"></x-notrans>')
         const controller = createChatBodyRenderController(() => {})
@@ -190,7 +191,7 @@ describe('chat body translation task lifetime', () => {
 
     it('translates raw text with masked tags and renders the current ones', async () => {
         mocks.db.translateBeforeHTMLFormatting = true
-        const tag = '<lb-xnai translate="no" id="scene-1" operation="op-new" scene="1">{{inlay::new}}</lb-xnai>'
+        const tag = '<x-widget translate="no">{{inlay::new}}</x-widget>'
         mocks.translateHTML.mockResolvedValueOnce('Hallo\n<x-notrans n="0"></x-notrans>')
         const parseMarkdown = vi.fn(async (value: string) => value)
         const controller = createChatBodyRenderController(() => {})

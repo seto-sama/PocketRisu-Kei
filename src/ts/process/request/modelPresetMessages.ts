@@ -3,10 +3,10 @@ import type {
     AdapterImagePart,
     AdapterMediaPart,
 } from 'src/ts/preset/adapter'
-import { extractThinkTags } from '../../preset/thinkingTags'
-import type { OpenAIChat } from '../index.svelte'
-import type { toolCallData } from '../mcp/mcp'
-import type { RPCToolCallContent } from '../mcp/mcplib'
+import { extractThinkTags } from '../../preset/thinkingTags.ts'
+import type { OpenAIChat } from '../index.svelte.ts'
+import type { toolCallData } from '../mcp/mcp.ts'
+import type { RPCToolCallContent } from '../mcp/mcplib.ts'
 
 // Inject tool decoding to avoid importing the MCP and database runtime here.
 export type DecodeToolCall = (text: string) => Promise<toolCallData | undefined>
@@ -15,7 +15,6 @@ export function getPromptResponseId(message: OpenAIChat): string | undefined {
     return message.responseId ?? message.memo
 }
 
-// Expand saved tool markers into assistant calls and their results.
 export async function expandAdapterMessages(
     formated: OpenAIChat[],
     decode: DecodeToolCall,

@@ -1,23 +1,23 @@
-import type { ModelPreset } from '../types'
+import type { ModelPreset } from '../types.ts'
 import {
     hasCustomFlag,
     hasCustomModelIdToken,
     hasPresetFlag,
     isCustomPreset,
-} from './customPreset'
-import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags'
+} from './customPreset.ts'
+import { extractThinkTags, ThinkTagStreamParser } from '../thinkingTags.ts'
 import {
     ModelPresetAdapterError,
     normalizeFetchError,
-} from './error'
+} from './error.ts'
 import {
     openPreparedChatStream,
     parseResponseJson,
     sendPreparedChatRequest,
-} from './httpTransport'
-import { readDecodedChatStream } from './decodedEvents'
-import { prepareAdapterRequest } from './resolveCredential'
-import { parseSseStream } from './sse'
+} from './httpTransport.ts'
+import { readDecodedChatStream } from './decodedEvents.ts'
+import { prepareAdapterRequest } from './resolveCredential.ts'
+import { parseSseStream } from './sse.ts'
 import type {
     AdapterChatMessage,
     AdapterChatOptions,
@@ -31,26 +31,26 @@ import type {
     AdapterToolCall,
     AdapterToolDef,
     AdapterUsage,
-} from './types'
-import { resolveWireModelId } from './wireInvariants'
-import { applyOpenAiApiModeEndpoint, resolveModelPresetAdapterKind } from './openaiApiMode'
+} from './types.ts'
+import { resolveWireModelId } from './wireInvariants.ts'
+import {
+    applyOpenAiApiModeEndpoint,
+    resolveModelPresetAdapterKind,
+    supportsOpenAiPromptCacheControls,
+} from './openaiApiMode.ts'
 import {
     applyBedrockAuthentication,
     resolveBedrockRegion,
-} from './amazonBedrock'
+} from './amazonBedrock.ts'
 
 interface WireToolCall {
     id: string
     type: 'function'
     function: { name: string; arguments: string }
-    // OpenRouter passes Gemini's thought signature through this OpenAI-compatible
-    // extension. It must round-trip or thinking-enabled Gemini (via OpenRouter)
-    // rejects the follow-up tool turn.
+    // OpenRouter requires this Gemini signature on follow-up tool turns.
     extra_content?: { google?: { thought_signature?: string } }
 }
 
-// Content is a plain string for text turns, or the OpenAI multimodal content-part
-// array `[{type:'text'...}, {type:'image_url'...}]` when a user turn carries images.
 type WireContentPart =
     | { type: 'text'; text: string; prompt_cache_breakpoint?: { mode: 'explicit' } }
     | { type: 'image_url'; image_url: { url: string; detail?: OpenAiImageDetail }; prompt_cache_breakpoint?: { mode: 'explicit' } }
@@ -157,15 +157,11 @@ export async function* decodeChatCompletionStream(
             }
         }
     } catch (err) {
-        // Intentional domain errors (parse, etc.) pass through;
-        // fetch/abort/network failures during stream body read get normalized.
         if (err instanceof ModelPresetAdapterError) throw err
         throw normalizeFetchError(err)
     }
 }
 
-// Build the request without sending it (previewBody). Must never hit the network
-// or the tool loop.
 export function previewChatRequest(
     preset: ModelPreset,
     options: AdapterChatOptions,
@@ -182,7 +178,7 @@ async function prepareOpenAiBody(
 ): Promise<AdapterPreparedRequest> {
     const modelId = resolveWireModelId(preset, { vendorName: 'OpenAI-compatible' })
     const directImageGeneration = isDirectImageGenerationPreset(preset)
-    const supportsPromptCacheBreakpoints = !directImageGeneration && modelId.startsWith('gpt-5.6')
+    const supportsPromptCacheBreakpoints = supportsOpenAiPromptCacheControls(modelId)
     const prepared = await prepareAdapterRequest({
         preset,
         credential,
@@ -193,10 +189,7 @@ async function prepareOpenAiBody(
             : undefined,
     })
     applyOpenAiApiModeEndpoint(preset, prepared)
-    // messages, model, and stream are wire invariants per plan §4-5 and must
-    // not be overridden by customBody. Resolve modelId from the preset's user
-    // values / schema (not the customBody-merged body), then overwrite the
-    // body fields after the shared merge so customBody collisions lose.
+    // Apply wire fields after merging preset parameters so they cannot be overridden.
     if (directImageGeneration) {
         prepared.body = {
             model: modelId,
@@ -223,9 +216,7 @@ async function prepareOpenAiBody(
     )
     prepared.body.model = modelId
     prepared.body.stream = stream
-    // OpenAI only emits usage for a streamed Chat Completions response when
-    // include_usage is requested. Keep this first-party-only: arbitrary
-    // OpenAI-compatible servers may reject the otherwise optional field.
+    // OpenAI requires include_usage for streamed usage; compatible servers may reject it.
     if (stream && preset.profileSnapshot.providerBaseId === 'openai') {
         const streamOptions = isPlainObject(prepared.body.stream_options)
             ? prepared.body.stream_options
@@ -248,24 +239,11 @@ async function prepareOpenAiBody(
         delete prepared.body.response_format
     }
     if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
-    // `tools` is a wire invariant when the caller supplies them: the request
-    // builder must own tool declaration so customBody cannot smuggle a
-    // conflicting list. When absent, leave any profile-declared tools untouched.
-    if (options.tools && options.tools.length > 0) {
+    // Tool availability follows the request, including when the toggle is off.
+    if (options.tools?.length) {
         prepared.body.tools = options.tools.map(toWireToolDef)
     } else {
-        // Tools are gated by the request, not customBody. With no tools on the
-        // request (toggle off), strip any customBody-provided tools so the OFF
-        // state is a hard gate — otherwise the model could emit tool calls the
-        // inactive text path would silently drop.
         delete prepared.body.tools
-    }
-    // Tool-coupled fields are rejected by OpenAI-compatible APIs when no tools
-    // are present ("parallel_tool_calls is only allowed when tools are
-    // specified"). Profiles may default these (e.g. gpt-5.5 ships
-    // parallel_tool_calls: true), so strip them on tool-less (text) requests.
-    const hasTools = Array.isArray(prepared.body.tools) && prepared.body.tools.length > 0
-    if (!hasTools) {
         delete prepared.body.parallel_tool_calls
         delete prepared.body.tool_choice
     }
@@ -293,9 +271,7 @@ function toWireMessage(
     assistantPrefillMode?: AssistantPrefillMode,
     includeDeepSeekThinkingInput = false,
 ): WireMessage {
-    // Verbatim re-send of the model's own assistant turn (reasoning_details,
-    // tool_calls, etc.) when we captured it this request. Reconstruction below is
-    // the fallback for history-restored turns (no providerEcho).
+    // Re-send captured assistant messages verbatim; tool follow-ups may need provider-specific fields.
     if (message.role === 'assistant' && isPlainObject(message.providerEcho)) {
         const wire = { ...message.providerEcho } as unknown as WireMessage
         applyAssistantPrefill(wire, assistantPrefillMode)
@@ -304,8 +280,6 @@ function toWireMessage(
     }
     const wire: WireMessage = {
         role: message.role,
-        // A user turn with images becomes a content-part array; otherwise the
-        // plain string (unchanged from text-only behavior).
         content: (message.role === 'user' && message.images && message.images.length > 0)
             || (message.cachePoint && supportsPromptCacheBreakpoints)
             ? toContentParts(
@@ -340,8 +314,6 @@ function toWireMessage(
     return wire
 }
 
-// {{prefill_supported}} follows the wire: prompts add a trailing assistant
-// message only when the request can carry it as a prefill.
 export function modelPresetSupportsPrefill(preset: ModelPreset): boolean {
     if (hasCustomFlag(preset, 'hasPrefill')) return true
     return resolveModelPresetAdapterKind(preset) === 'openai-compatible'
@@ -349,9 +321,7 @@ export function modelPresetSupportsPrefill(preset: ModelPreset): boolean {
 }
 
 function resolveAssistantPrefillMode(preset: ModelPreset): AssistantPrefillMode | undefined {
-    // Current profiles carry provider metadata, so they do not need model-ID
-    // guessing. Developer Custom has no provider metadata and therefore keeps
-    // the explicit opt-in plus its model-ID fallback.
+    // Developer Custom lacks provider metadata, so it keeps explicit opt-in and model-ID fallback.
     if (isCustomPreset(preset)) {
         if (!hasCustomFlag(preset, 'hasPrefill')) return undefined
         if (hasCustomModelIdToken(preset, 'kimi')) return 'kimi'
@@ -406,9 +376,6 @@ function applyDirectDeepSeekPrefillEndpoint(
     }
 }
 
-// Build the OpenAI multimodal content array: the text part (when non-empty)
-// followed by one image_url part per image. The image_url URL is the `data:` URL
-// reconstructed from the raw base64 + mime (OpenAI accepts data URLs directly).
 function toContentParts(
     text: string,
     images: AdapterImagePart[],
@@ -518,8 +485,7 @@ function parseChatCompletion(
         text,
         toolCalls,
         reasoning,
-        // Keep the raw assistant message so a tool follow-up resends it verbatim
-        // (preserves reasoning_details / any provider extension OpenRouter requires).
+        // Preserve raw assistant fields that a provider may require on tool follow-up.
         providerEcho: isPlainObject(message) ? message : undefined,
         finishReason,
         usage: parseUsage(raw['usage']),
@@ -527,11 +493,7 @@ function parseChatCompletion(
 }
 
 
-// Surface the model's reasoning text for display only. OpenRouter exposes it as
-// `reasoning`, some OpenAI-compatible servers (DeepSeek etc.) as
-// `reasoning_content`. The opaque signature payload needed to ECHO reasoning back
-// on a tool follow-up rides in providerEcho (reasoning_details), so this string
-// is purely for the <Thoughts> display and need not round-trip.
+// Reasoning text is display-only; tool follow-ups require the separate opaque signature payload.
 function parseReasoning(message: Record<string, unknown>): AdapterReasoningPart[] | undefined {
     const raw = typeof message['reasoning'] === 'string'
         ? (message['reasoning'] as string)
@@ -556,8 +518,6 @@ function parseToolCalls(raw: unknown): AdapterToolCall[] | undefined {
     return calls.length > 0 ? calls : undefined
 }
 
-// OpenRouter relays Gemini's thoughtSignature here. Returns undefined for the
-// common (non-Gemini-via-OpenRouter) case.
 function extractThoughtSignature(extraContent: unknown): string | undefined {
     if (!isPlainObject(extraContent)) return undefined
     const google = extraContent['google']
@@ -582,8 +542,7 @@ function parseChatStreamDelta(
             if (typeof delta['content'] === 'string') {
                 textDelta = delta['content'] as string
             }
-            // OpenRouter streams reasoning as `reasoning`, DeepSeek-style servers as
-            // `reasoning_content`. Keep it separate from the visible answer.
+            // Keep provider reasoning separate from the visible answer.
             if (includeReasoningOutput && typeof delta['reasoning'] === 'string') {
                 reasoningDelta = delta['reasoning'] as string
             } else if (

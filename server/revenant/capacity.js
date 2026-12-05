@@ -1,0 +1,37 @@
+import { apiErrorMessage, codes } from '../utils/apiErrors.js';
+
+const BASE_REVENANT_CAPACITY = 32;
+
+// Workflows reserve orchestration state; provider jobs draw from the finer outbound pool and wait in the durable queue.
+const REVENANT_CAPACITY = Object.freeze({
+    maxActiveWorkflows: BASE_REVENANT_CAPACITY,
+    maxActiveProviderJobs: BASE_REVENANT_CAPACITY * 2,
+});
+
+function createCapacityError(code, limit) {
+    const error = new Error(apiErrorMessage(code));
+    error.code = code;
+    error.httpStatus = 429;
+    error.details = { limit };
+    return error;
+}
+
+function createWorkflowCapacityError(capacity = REVENANT_CAPACITY) {
+    return createCapacityError(
+        codes.REVENANT_WORKFLOW_LIMIT,
+        capacity.maxActiveWorkflows,
+    );
+}
+
+function createProviderCapacityError(capacity = REVENANT_CAPACITY) {
+    return createCapacityError(
+        codes.REVENANT_PROVIDER_CAPACITY,
+        capacity.maxActiveProviderJobs,
+    );
+}
+
+export {
+    REVENANT_CAPACITY,
+    createProviderCapacityError,
+    createWorkflowCapacityError,
+};

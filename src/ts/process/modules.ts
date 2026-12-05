@@ -1,21 +1,20 @@
-import { Buffer } from 'buffer'
 import { language } from "src/lang"
-import { alertClear, alertConfirm, alertError, alertModuleSelect, alertNormal, alertWait, notifySuccess } from "../alert"
-import { getCurrentCharacter, getCurrentChat, getDatabase, setCurrentCharacter, setDatabase, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
-import { AppendableBuffer, forageStorage, readImage, saveAsset } from "../globalApi.svelte"
-import { checkPersonaBinded, selectSingleImportFile, sleep } from "../util"
+import { bytesToUtf8, utf8ToBytes } from "../util/bytes"
+import { alertClear, alertConfirm, alertError, alertWait } from "../alert.svelte"
+import { getCurrentCharacter, getCurrentChat, getDatabase, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
+import { AppendableBuffer, readImage, saveAsset } from "../globalApi.svelte"
+import { sleep } from "../util"
 import { createEntityId } from "../id"
-import { convertExternalLorebook } from "./lorebook.svelte"
 import { compressImage } from '../media'
 import { decodeRPack, encodeRPack } from "../rpack/rpack_js"
-import { HideIconStore, moduleBackgroundEmbedding } from "../stores.svelte"
-import {get} from "svelte/store"
-import { convertCharacterToModule, convertModuleToCharacter } from "../interchangeability"
-import { exportCharacterCard, importCharacterProcess } from "../characterCards"
-import { readDefaultAvatarImage } from "../avatarImage"
-import { normalizePresetTagFields, type PresetTagFields } from "../preset/tags"
+import { uiState } from "../stores.svelte"
+import { importedTagFields, normalizePresetTagFields, type PresetTagFields } from "../preset/tags"
 import { exportPresetFile, showExportAssetProgress } from "../preset/export"
 import { getEnabledModules } from './moduleSelection'
+import { removeTriggerCode } from '../../../shared/triggerCode.mjs'
+import { logRemovedTriggerCode } from '../triggerCodeLog'
+import { updateLorebooks } from './lorebookUpgrade'
+import { pickFields } from '../util/pickFields'
 
 export interface MCPModule{
     url: string
@@ -40,36 +39,17 @@ export interface RisuModule extends PresetTagFields {
     icon?:string
 }
 
-export async function exportModule(module:RisuModule){
-    const moduleName = module.name
-    const char = convertModuleToCharacter(module)
-    if(!char.image){
-        char.image = await saveAsset(await readDefaultAvatarImage())
-        char.extentions ??= {}
-        char.extentions['moduleNoneImage'] = true
-    }
-    await exportCharacterCard(char, 'charx', {
-        spec: 'v3',
-        fileName: `${moduleName}.module.charx`
-    })
-}
-
 export async function encodeModuleLegacy(
     module:RisuModule,
     onProgress?:(completed:number, total:number) => void
 ):Promise<Uint8Array>{
     const apb = new AppendableBuffer()
     const writeLength = (len:number) => {
-        const lenbuf = Buffer.alloc(4)
-        lenbuf.writeUInt32LE(len, 0)
+        const lenbuf = new Uint8Array(4)
+        new DataView(lenbuf.buffer).setUint32(0, len, true)
         apb.append(lenbuf)
     }
-    const writeByte = (byte:number) => {
-        //byte is 0-255
-        const buf = Buffer.alloc(1)
-        buf.writeUInt8(byte, 0)
-        apb.append(buf)
-    }
+    const writeByte = (byte:number) => apb.append(Uint8Array.of(byte))
 
     module = structuredClone(module)
     const assets = module.assets ?? []
@@ -77,13 +57,13 @@ export async function encodeModuleLegacy(
         return [asset[0], '', asset[2]] as [string,string,string]
     })
 
-    const mainbuf = await encodeRPack(Buffer.from(JSON.stringify({
+    const mainbuf = await encodeRPack(utf8ToBytes(JSON.stringify({
         module: module,
         type: 'risuModule'
-    }, null, 2), 'utf-8'))
+    }, null, 2)))
 
-    writeByte(111) //magic number
-    writeByte(0) //version
+    writeByte(111)
+    writeByte(0)
     writeLength(mainbuf.length)
     apb.append(mainbuf)
 
@@ -92,18 +72,18 @@ export async function encodeModuleLegacy(
     }
     for(let i=0;i<assets.length;i++){
         const asset = assets[i]
-        writeByte(1) //mark as asset
+        writeByte(1)
         let rData = await readImage(asset[1])
         if(!rData){
-            rData = new Uint8Array(0) //blank buffer
+            rData = new Uint8Array(0)
         }
-        const encoded = await encodeRPack(Buffer.from(await compressImage(rData)))
+        const encoded = await encodeRPack(await compressImage(rData))
         writeLength(encoded.length)
         apb.append(encoded)
         onProgress?.(i + 1, assets.length)
     }
 
-    writeByte(0) //end of file
+    writeByte(0)
 
     return apb.buffer
 }
@@ -114,19 +94,20 @@ export async function exportModuleLegacy(module:RisuModule){
     await exportPresetFile(fileName, encoded)
 }
 
-export async function readModule(buf:Buffer):Promise<RisuModule> {
+// prepare runs before any asset is saved, so a declined import leaves no orphan assets.
+export async function readModule(
+    buf:Uint8Array,
+    prepare:(module:RisuModule) => Promise<RisuModule|null> = async module => module,
+):Promise<RisuModule|null> {
     let pos = 0
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
 
     const readLength = () => {
-        const len = buf.readUInt32LE(pos)
+        const len = view.getUint32(pos, true)
         pos += 4
         return len
     }
-    const readByte = () => {
-        const byte = buf.readUInt8(pos)
-        pos += 1
-        return byte
-    }
+    const readByte = () => view.getUint8(pos++)
     const readData = (len:number) => {
         const data = buf.subarray(pos, pos + len)
         pos += len
@@ -136,12 +117,12 @@ export async function readModule(buf:Buffer):Promise<RisuModule> {
     if(readByte() !== 111){
         console.error("Invalid magic number")
         alertError(language.errors.noData)
-        return
+        return null
     }
-    if(readByte() !== 0){ //Version check
+    if(readByte() !== 0){
         console.error("Invalid version")
         alertError(language.errors.noData)
-        return
+        return null
     }
 
     const mainLen = readLength()
@@ -149,15 +130,18 @@ export async function readModule(buf:Buffer):Promise<RisuModule> {
     const main:{
         type:'risuModule'
         module:RisuModule
-    } = JSON.parse(Buffer.from(await decodeRPack(mainData)).toString())
+    } = JSON.parse(bytesToUtf8(await decodeRPack(mainData)))
 
     if(main.type !== 'risuModule'){
         console.error("Invalid module type")
         alertError(language.errors.noData)
-        return
+        return null
     }
 
-    let module = main.module
+    const module = await prepare(main.module)
+    if(!module){
+        return null
+    }
 
     const maxConcurrentAssetSaves = 10
     const retryDelayMs = 5000
@@ -215,7 +199,7 @@ export async function readModule(buf:Buffer):Promise<RisuModule> {
         }
         if(mark !== 1){
             alertError(language.errors.noData)
-            return
+            return null
         }
         const len = readLength()
         const data = readData(len)
@@ -241,159 +225,28 @@ export async function readModule(buf:Buffer):Promise<RisuModule> {
         alertClear()
     }
 
+    return module
+}
+
+// MCP servers can run local commands and must be configured through settings.
+const importedModuleFields = {
+    name: true, description: true, lorebook: true, imageTagBundleLorebookId: true, regex: true, cjs: false,
+    trigger: true, id: true, lowLevelAccess: true, hideIcon: true, backgroundEmbedding: true, assets: true,
+    namespace: true, customModuleToggle: true, mcp: false, icon: true, tagIds: true,
+} satisfies Record<keyof RisuModule, boolean>
+
+export async function prepareImportedModule(source:RisuModule):Promise<RisuModule|null>{
+    const module = pickFields<RisuModule>(source, [...Object.keys(importedModuleFields)
+        .filter(field => importedModuleFields[field as keyof RisuModule]), ...importedTagFields]) as RisuModule
+    if(module.lowLevelAccess && !await alertConfirm(language.lowLevelAccessConfirm)){
+        return null
+    }
     module.id = createEntityId()
+    const { triggers, removed } = removeTriggerCode(module.trigger, `module "${module.name}"`)
+    module.trigger = triggers
+    logRemovedTriggerCode(removed)
+    if (Array.isArray(module.lorebook)) module.lorebook = updateLorebooks(module.lorebook)
     return normalizePresetTagFields(module)
-}
-
-export function isModuleImportJSON(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const importData = value as Record<string, any>
-    if(importData.type === 'risuModule'){
-        return !!importData.name && !!importData.id
-    }
-    if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
-        return true
-    }
-    if(importData.entries){
-        return true
-    }
-    return importData.type === 'regex' && !!importData.data
-}
-
-export async function importModule(input?:{name:string, data:Uint8Array}):Promise<boolean>{
-    const f = input ?? await selectSingleImportFile()
-    if(!f){
-        return false
-    }
-    let fileData = f.data
-    const fileName = f.name.toLowerCase()
-    const db = getDatabase()
-    if(fileName.endsWith('.charx')){
-        try {
-            const buf = Buffer.from(fileData)
-            const char = await importCharacterProcess({
-                name: f.name,
-                data: buf,
-                returnCharacter: true
-            })
-            if(!char || typeof char === 'number'){
-                alertError(language.errors.noData)
-                return false
-            }
-            const module = convertCharacterToModule(char)
-            db.modules.push(normalizePresetTagFields(module))
-            notifySuccess(language.successImport)
-            return true
-        } catch (error) {
-            console.error(error)
-            alertError(language.errors.noData)
-            return false
-        }
-    }
-    if(fileName.endsWith('.risum')){
-        try {
-            const buf = Buffer.from(fileData)
-            const module = await readModule(buf)
-            db.modules.push(normalizePresetTagFields(module))
-            notifySuccess(language.successImport)
-            return true
-        } catch (error) {
-            console.error(error)
-            alertError(language.errors.noData)
-            return false
-        }
-    }
-    let importData:any
-    try {
-        importData = JSON.parse(Buffer.from(fileData).toString())
-    } catch (error) {
-        console.error(error)
-        alertNormal(language.errors.noData)
-        return false
-    }
-    if(!isModuleImportJSON(importData)){
-        alertNormal(language.errors.noData)
-        return false
-    }
-
-    try {
-        if(importData.type === 'risuModule'){
-            importData.id = createEntityId()
-
-            if(importData.lowLevelAccess){
-                const conf = await alertConfirm(language.lowLevelAccessConfirm)
-                if(!conf){
-                    return false
-                }
-            }
-            db.modules.push(normalizePresetTagFields(importData))
-            notifySuccess(language.successImport)
-            return true
-        }
-        // importData.type === 'risu' in conflict with HypaV3 preset exports
-        // difference: record vs. array
-        if(importData.type === 'risu' && importData.data && Array.isArray(importData.data)){
-            const lores:loreBook[] = importData.data
-            const importModule = {
-                name: importData.name || 'Imported Lorebook',
-                description: importData.description || 'Converted from risu lorebook',
-                lorebook: lores,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-        if(importData.entries){
-            const lores:loreBook[] = convertExternalLorebook(importData.entries)
-            const importModule = {
-                name: importData.name || 'Imported Lorebook',
-                description: importData.description || 'Converted from external lorebook',
-                lorebook: lores,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-        if(importData.type === 'regex'  && importData.data){
-            const regexs:customscript[] = importData.data
-            const importModule = {
-                name: importData.name || 'Imported Regex',
-                description: importData.description || 'Converted from risu regex',
-                regex: regexs,
-                id: createEntityId()
-            }
-            db.modules.push(importModule)
-            notifySuccess(language.successImport)
-            return true
-        }
-    } catch (error) {
-        console.error(error)
-        alertNormal(language.errors.noData)
-        return false
-    }
-
-    return false
-}
-
-function getModuleById(id:string){
-    const db = getDatabase()
-    for(let i=0;i<db.modules.length;i++){
-        if(db.modules[i].id === id){
-            return db.modules[i]
-        }
-    }
-
-    if(id === '$embedded'){
-        const persona = checkPersonaBinded()
-        if(persona && persona.embeddedModule){
-            return persona.embeddedModule
-        }
-    }
-    return null
 }
 
 export function getModules(character = getCurrentCharacter(), chat = getCurrentChat()){
@@ -469,42 +322,6 @@ export function getModuleMcps() {
     return modules.map((v) => v.mcp?.url).filter((v) => v)
 }
 
-export async function applyModule() {
-    const sel = await alertModuleSelect()
-    if (!sel) {
-        return
-    }
-
-    const module = structuredClone(getModuleById(sel))
-    if (!module) {
-        return
-    }
-
-    const currentChar = getCurrentCharacter()
-    if (!currentChar) {
-        return
-    }
-    if (module.lorebook) {
-        for (const lore of module.lorebook) {
-            currentChar.globalLore.push(lore)
-        }
-    }
-    if (module.regex) {
-        for (const regex of module.regex) {
-            currentChar.customscript.push(regex)
-        }
-    }
-    if (module.trigger) {
-        for (const trigger of module.trigger) {
-            currentChar.triggerscript.push(trigger)
-        }
-    }
-
-    setCurrentCharacter(currentChar)
-
-    notifySuccess(language.successApplyModule)
-}
-
 export function moduleUpdate(){
 
 
@@ -525,9 +342,7 @@ export function moduleUpdate(){
         }
     })
 
-    if(backgroundEmbedding){
-        moduleBackgroundEmbedding.set(backgroundEmbedding)
-    }
-    HideIconStore.set(getCurrentCharacter()?.hideChatIcon || moduleHideIcon)
+    uiState.moduleBackgroundEmbedding = backgroundEmbedding
+    uiState.hideIcon = getCurrentCharacter()?.hideChatIcon || moduleHideIcon
 
 }

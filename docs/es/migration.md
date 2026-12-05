@@ -6,51 +6,11 @@
 
 > 🌐 Esta guía está traducida por máquina. Para obtener la información más precisa, consulte la versión en [inglés](../en/migration.md) o [coreano](../ko/migration.md).
 
-Hay dos formas de migrar datos desde una instalación existente de RisuAI (RisuAI Web, RisuAI Local) a PocketRisu. Elija según su entorno de origen y el tamaño de los datos.
+Los datos de una instalación de RisuAI existente (web, local o PocketRisu) se pueden exportar como una copia local `.bin` e importar después en PocketKei.
 
-- [1. Archivo de copia de seguridad local (.bin)](#1-archivo-de-copia-de-seguridad-local-bin) — Funciona en todos los entornos. El método más común.
-- [2. Copia directa de la carpeta save](#2-copia-directa-de-la-carpeta-save) — RisuAI Local, datos grandes.
+- **RisuAI (web/local)**: Configuración > Cuenta & Archivos > "Guardar Respaldo Localmente" para exportar un archivo `.bin`.
+- **PocketRisu**: Configuración > System > Backups > "Download backup to device" para exportar un archivo `.bin`.
 
+Importa el archivo exportado en PocketKei desde Configuración > Storage > Backups > "Cargar Respaldo Localmente".
 
-## Antes de comenzar
-
-> ⚠️ **Haga una copia de seguridad de sus datos existentes** antes de migrar. Puede exportar un archivo `.bin` desde Configuración > Copia de seguridad en RisuAI.
-
-
----
-
-## 1. Archivo de copia de seguridad local (.bin)
-
-Exporte un archivo de copia de seguridad `.bin` desde RisuAI existente y luego impórtelo en PocketRisu. Funciona independientemente del entorno de origen (web / Capacitor / local).
-
-1. **En RisuAI existente**: Configuración > Copia de seguridad > "Guardar copia local" para exportar un archivo `.bin`.
-2. **En PocketRisu**: Configuración > Migración de datos > "Importar copia local de Risu original" para importar el archivo `.bin`.
-
-
----
-
-## 2. Copia directa de la carpeta save
-
-Apropiado para grandes conjuntos de datos (varios GB o más). Requiere acceso directo al sistema de archivos del servidor.
-
-1. Detenga el servidor PocketRisu.
-2. Sobrescriba la carpeta `save` de PocketRisu con la carpeta `save` del RisuAI existente.
-3. Reinicie el servidor PocketRisu — la migración automática comienza.
-    - Monitoree el progreso en el terminal o en los logs de PM2.
-4. Después de verificar la migración, archive o elimine manualmente los archivos hex originales si lo desea.
-
-
----
-
-## ¿Qué método debo elegir?
-
-| Situación                                                       | Método recomendado                       |
-| --------------------------------------------------------------- | ---------------------------------------- |
-| Migrar desde RisuAI Web                                         | 1. Copia `.bin`                          |
-| Migrar desde RisuAI Local, datos grandes (10GB+)                | 2. Copia directa de la carpeta save      |
-| No estoy seguro                                                 | 1. Copia `.bin`                          |
-
-
----
-
-← [Volver al README](../../i18n/README.es.md)
+← [Volver al README](./README.md)

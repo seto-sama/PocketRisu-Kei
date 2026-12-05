@@ -13,7 +13,6 @@ export function normalizeGenerationCount(value: unknown): number {
     return Math.min(GENERATION_COUNT_MAX, Math.max(GENERATION_COUNT_MIN, Math.floor(parsed)))
 }
 
-/** Runs the same main reroll action sequentially for the remaining generation count. */
 export async function runAutomaticRerolls(
     totalGenerationCount: number,
     reroll: () => Promise<AutomaticRerollResult>,

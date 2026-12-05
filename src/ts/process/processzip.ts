@@ -1,7 +1,7 @@
 import { AppendableBuffer, saveAsset, type LocalWriter, type VirtualWriter } from "../globalApi.svelte";
 import { zip } from "./zip";
 import { asBuffer, Semaphore } from "../util";
-import { alertStore } from "../alert";
+import { alertWait } from "../alert.svelte";
 
 const MAX_ASSET_SIZE_BYTES = 50 * 1024 * 1024;
 const MAX_CONCURRENT_ASSET_SAVES = 10;
@@ -9,9 +9,11 @@ const ASSET_BYTES_PER_SAVE_SLOT = MAX_ASSET_SIZE_BYTES / MAX_CONCURRENT_ASSET_SA
 
 export class CharXWriter {
     private zip: zip.ZipWriter<unknown>;
+    private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter;
     #takenFilenames = new Set<string>();
 
-    constructor(private writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
+    constructor(writer: LocalWriter | WritableStreamDefaultWriter<Uint8Array> | VirtualWriter) {
+        this.writer = writer;
         const output = new WritableStream<Uint8Array>({
             write: data => this.writer.write(data),
             close: () => this.writer.close(),
@@ -199,7 +201,7 @@ export class CharXImporter {
             for (let slot = 0; slot < saveSlots; slot++) this.semaphore.release();
             this.totalCompleted++;
             if (this.alertInfo) {
-                alertStore.set({ type: 'wait', msg: `Loading... (Saving Assets ${this.totalCompleted}/${this.totalEnqueued})` });
+                alertWait(`Loading... (Saving Assets ${this.totalCompleted}/${this.totalEnqueued})`);
             }
         }
     }

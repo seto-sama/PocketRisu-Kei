@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('server-owned main generation terminal state', () => {
     it('keeps the workflow active so a failed provider round can be retried', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-main-failure-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
@@ -39,7 +40,7 @@ describe('server-owned main generation terminal state', () => {
         try {
             const result = JSON.parse(execFileSync(
                 process.execPath,
-                ['-e', script, databaseModule],
+                [...workingSaveDirArgs, '-e', script, databaseModule],
                 { cwd: workingDirectory, encoding: 'utf8' },
             ))
             expect(result.afterFailure.status).toBe('active')
@@ -68,7 +69,7 @@ describe('server-owned main generation terminal state', () => {
 
     it('acknowledges an older terminal room job before a new workflow starts', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-terminal-room-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
@@ -93,7 +94,7 @@ describe('server-owned main generation terminal state', () => {
         try {
             const result = JSON.parse(execFileSync(
                 process.execPath,
-                ['-e', script, databaseModule],
+                [...workingSaveDirArgs, '-e', script, databaseModule],
                 { cwd: workingDirectory, encoding: 'utf8' },
             ))
             expect(result.before.materializedAt).toBeNull()

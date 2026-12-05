@@ -1,4 +1,4 @@
-import persistenceShape from '../../../shared/persistenceShape.json'
+import persistenceShape from '../../../shared/persistenceShape.json' with { type: 'json' }
 
 /** One ownership manifest is consumed by both browser and Node persistence. */
 const nonPersistentCharacterFields = new Set(persistenceShape.legacyCharacterFields)
@@ -19,20 +19,6 @@ export function characterToPersistentShape<T extends Record<string, any>>(charac
     const persistent = { ...character }
     for (const key of nonPersistentCharacterFields) delete persistent[key]
     return persistent
-}
-
-export function characterToClientWriteShape<T extends Record<string, any>>(character: T) {
-    const writable = characterToPersistentShape(character) as Record<string, any>
-    for (const key of serverOwnedCharacterFields) delete writable[key]
-    return writable
-}
-
-export function rootValueToClientWriteShape(key: string, value: any) {
-    const serverOwned = getServerOwnedRootFields(key)
-    if (!serverOwned || !value || typeof value !== 'object') return value
-    const writable = { ...value }
-    for (const field of serverOwned) delete writable[field]
-    return writable
 }
 
 /** Read only browser-owned root values inside a reactive dependency tracker. */

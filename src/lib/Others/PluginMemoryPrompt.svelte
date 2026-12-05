@@ -1,18 +1,20 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import { language } from "src/lang";
     import {
         buildPluginMemoryDecision,
-        pluginMemoryPromptStore,
+        pluginMemoryState,
         selectedPluginStorageBytes,
+        settlePluginMemoryPrompt,
         type PluginMemoryPromptData,
-    } from "src/ts/plugins/pluginMemorySafety";
+    } from "src/ts/plugins/pluginMemorySafety.svelte";
     import Dialog from "../UI/components/Dialog.svelte";
     import Button from "../UI/components/Button.svelte";
     import Switch from "../UI/components/Switch.svelte";
     import Alert from "../UI/components/Alert.svelte";
     import { TriangleAlertIcon } from "@lucide/svelte";
 
-    const data = $derived($pluginMemoryPromptStore);
+    const data = $derived(pluginMemoryState.prompt);
     let initializedPrompt = $state<PluginMemoryPromptData['resolve'] | null>(null);
     let pluginSelections = $state<Array<{
         name: string;
@@ -39,19 +41,6 @@
         ? selectedPluginStorageBytes(data.stats, enabledPluginNames, unclassifiedEnabled)
         : 0);
     const bytesToDisable = $derived(Math.max(0, includedBytes - (data?.thresholdBytes ?? 0)));
-    const sizeFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-
-    function formatBytes(bytes:number) {
-        if (bytes < 1000) return `${bytes} B`;
-        const units = ['KB', 'MB', 'GB', 'TB'];
-        let value = bytes / 1000;
-        let index = 0;
-        while (value >= 1000 && index < units.length - 1) {
-            value /= 1000;
-            index++;
-        }
-        return `${sizeFormatter.format(value)} ${units[index]}`;
-    }
 
     function enableAll() {
         for (const plugin of pluginSelections) plugin.enabled = true;
@@ -64,15 +53,8 @@
     }
 
     function proceed() {
-        const current = $pluginMemoryPromptStore;
-        if (!current) return;
-        const decision = buildPluginMemoryDecision(
-            current.stats,
-            enabledPluginNames,
-            unclassifiedEnabled,
-        );
-        pluginMemoryPromptStore.set(null);
-        current.resolve(decision);
+        if (!data) return;
+        settlePluginMemoryPrompt(buildPluginMemoryDecision(data.stats, enabledPluginNames, unclassifiedEnabled));
     }
 </script>
 

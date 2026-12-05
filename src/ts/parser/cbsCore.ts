@@ -1,9 +1,7 @@
-import type { matcherArg, RegisterCallback } from '../cbs'
-import type { Database, character } from '../storage/database.svelte'
+import type { matcherArg, RegisterCallback } from '../cbs.ts'
+import type { Database, character } from '../storage/database.svelte.ts'
 
-// Environment-independent CBS parsing core shared by the browser parser
-// (`risuChatParser`) and the server-side Revenant renderer, so both evaluate
-// templates identically. Only data access is injected through CbsParserEnv.
+// Shared by browser and server renderers to keep template results identical.
 
 export type CbsConditions = {
     firstmsg?:boolean
@@ -38,14 +36,14 @@ export type CbsParserEnv = {
 }
 
 const escapeReplacements = [
-    '{', //0xE9B8
-    '}', //0xE9B9
-    '(', //0xE9BA
-    ')', //0xE9BB
-    '&lt;', //0xE9BC
-    '&gt;', //0xE9BD
-    ':', //0xE9BE
-    ';', //0xE9BF
+    '{',
+    '}',
+    '(',
+    ')',
+    '&lt;',
+    '&gt;',
+    ':',
+    ';',
 ]
 
 export function risuUnescape(text:string){
@@ -61,7 +59,7 @@ export function risuEscape(text:string){
             case '{': return '\uE9B8'
             case '}': return '\uE9B9'
             case '(': return '\uE9BA'
-            default: return '\uE9BB' // ')'
+            default: return '\uE9BB'
         }
     })
 }
@@ -262,22 +260,22 @@ function blockStartMatcher(p1:string,matcherArg:matcherArg,env:CbsParserEnv):{ty
                         statement.push(isTruthy(variable) ? '1' : '0')
                         break
                     }
-                    case 'vis':{ //vis = variable is
+                    case 'vis':{
                         const variable = getPreviewChatVar(statement.pop())
                         statement.push(variable === condition ? '1' : '0')
                         break
                     }
-                    case 'visnot':{ //visnot = variable is not
+                    case 'visnot':{
                         const variable = getPreviewChatVar(statement.pop())
                         statement.push(variable !== condition ? '1' : '0')
                         break
                     }
-                    case 'tis':{ //tis = toggle is
+                    case 'tis':{
                         const variable = getPreviewGlobalVar('toggle_' + statement.pop())
                         statement.push(variable === condition ? '1' : '0')
                         break
                     }
-                    case 'tisnot':{ //tisnot = toggle is not
+                    case 'tisnot':{
                         const variable = getPreviewGlobalVar('toggle_' + statement.pop())
                         statement.push(variable !== condition ? '1' : '0')
                         break
@@ -465,9 +463,7 @@ export function parseCbs(da:string, arg:CbsParserArg, env:CbsParserEnv):string{
         return 'ERROR: Call stack limit reached'
     }
 
-    // Only `{{`, `{#` and <user>/<char>/<bot> tags start a CBS construct; any
-    // other text is copied through verbatim, so skip the scan. Regex scripts
-    // re-parse the whole message after every script, mostly hitting this path.
+    // Regex scripts reparse messages, so skip scans when no CBS opener is present.
     if(!da.includes('{{') && !da.includes('{#') && !/<(?:user|char|bot)>/i.test(da)){
         return da
     }

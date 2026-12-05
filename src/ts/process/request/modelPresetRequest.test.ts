@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { get } from 'svelte/store'
 
@@ -43,7 +44,7 @@ vi.mock('src/ts/process/mcp/mcp', async importOriginal => ({
 }))
 
 import { pluginProviderRequestContextKey, pluginRuntime } from 'src/ts/plugins/pluginRuntime'
-import { customV3ProviderMetaStore } from 'src/ts/plugins/apiV3/v3.svelte'
+import { v3ProviderModels } from 'src/ts/plugins/apiV3/providerModels.svelte'
 import {
     modelPresetRequestFailurePolicy,
     requestModelPresetData,
@@ -100,7 +101,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         pluginRuntime.providers.clear()
-        customV3ProviderMetaStore.length = 0
+        v3ProviderModels.length = 0
         requestStatuses.set(new Map())
         stopStatusTimer()
         delete mockDb.showRequestStatus
@@ -109,7 +110,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
     test('resolves an auxiliary request from its captured chat instead of the current selection', async () => {
         const preset = pluginPreset()
         mockDb.modelPresets = [preset]
-        customV3ProviderMetaStore.push({
+        v3ProviderModels.push({
             id: 'pluginmodel:::test-provider', name: 'Test provider',
             provider: LLMProvider.AsIs, format: LLMFormat.Plugin,
             flags: [LLMFlags.hasFullSystemPrompt], parameters: [], tokenizer: LLMTokenizer.Unknown,
@@ -177,7 +178,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
     test('calls the registered addProvider function with preset-scoped parameters', async () => {
         let received: any
         let receivedSignal: AbortSignal | undefined
-        customV3ProviderMetaStore.push({
+        v3ProviderModels.push({
             id: 'pluginmodel:::test-provider',
             name: 'Test provider',
             provider: LLMProvider.AsIs,
@@ -230,7 +231,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
 
     test('drains a plugin stream when the caller disables streaming', async () => {
         mockDb.showRequestStatus = false
-        customV3ProviderMetaStore.push({
+        v3ProviderModels.push({
             id: 'pluginmodel:::test-provider',
             name: 'Test provider',
             provider: LLMProvider.AsIs,
@@ -253,8 +254,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
         preset.useStreaming = true
         preset.profileSnapshot.capabilities = ['streaming']
 
-        // The editor test path explicitly opts out of a streaming response even
-        // if the plugin chooses a streaming transport internally.
+        // The editor test path never streams, even over a streaming plugin transport.
         const result = await testModelPreset(preset, 'hello')
 
         expect(result).toMatchObject({
@@ -265,7 +265,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
 
     test.each([false, true])('checkpoints the completed plugin reply for tool-call processing (streaming=%s)', async streaming => {
         mockDb.showRequestStatus = false
-        customV3ProviderMetaStore.push({
+        v3ProviderModels.push({
             id: 'pluginmodel:::test-provider', name: 'Test provider',
             provider: LLMProvider.AsIs, format: LLMFormat.Plugin,
             flags: [LLMFlags.hasFullSystemPrompt, LLMFlags.hasStreaming],
@@ -296,7 +296,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
         const text = result.type === 'streaming' ? await collectStreamingText(result.result) : result.result
         expect(text).toBe('Processed reply')
         expect(fetch).toHaveBeenCalledOnce()
-        expect(fetch.mock.calls[0][0]).toBe('/api/generation/jobs/tool-round/provider-result')
+        expect(fetch.mock.calls[0][0]).toBe('/api/generation/kometes/tool-round/provider-result')
         expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toEqual({ content: 'Processed reply' })
     })
 })
@@ -312,7 +312,7 @@ describe('HTTP ModelPreset completion', () => {
         let round = 0
         let checkpoint: Record<string, unknown> | undefined
         vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
-            if (url.startsWith('/api/generation/jobs/')) {
+            if (url.startsWith('/api/generation/kometes/')) {
                 checkpoint = JSON.parse(options.body as string)
                 return new Response(JSON.stringify({ error: 'Completion refused' }), { status: checkpointStatus })
             }

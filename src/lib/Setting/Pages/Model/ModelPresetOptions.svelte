@@ -1,6 +1,6 @@
 <script lang="ts">
     import SettingRenderer from "../../SettingRenderer.svelte";
-    import { alertClear, alertConfirm, alertStore, notifyError, notifySuccess } from "src/ts/alert";
+    import { alertClear, alertConfirm, alertProgress, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { language } from "src/lang";
     import { DBState } from "src/ts/stores.svelte";
     import { emptyModelBinding, type ModelBindingSet } from "src/ts/preset/types";
@@ -45,11 +45,10 @@
         let nextTarget = 0;
         let count = 0;
         const updateProgress = () => {
-            alertStore.set({
-                type: 'progress',
-                msg: `${language.modelPresetOverwriteProgress} ${count}/${targets.length}`,
-                submsg: (targets.length > 0 ? count / targets.length * 100 : 100).toFixed(1),
-            });
+            alertProgress(
+                `${language.modelPresetOverwriteProgress} ${count}/${targets.length}`,
+                targets.length > 0 ? count / targets.length * 100 : 100,
+            );
         };
 
         try {
@@ -140,8 +139,8 @@
         title={language.modelPresetOverwriteTitle}
         description={language.help.modelPresetOverwriteDesc}
         actions={[
-            { label: language.modelPresetOverwriteModelShort, onclick: () => overwriteChatBindings('main') },
-            { label: language.modelPresetOverwriteSubmodelShort, onclick: () => overwriteChatBindings('sub') },
+            { label: language.model, onclick: () => overwriteChatBindings('main') },
+            { label: language.submodel, onclick: () => overwriteChatBindings('sub') },
         ]}
     />
 </SettingLayout>

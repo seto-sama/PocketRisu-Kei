@@ -1,8 +1,7 @@
 import { describe, test, expect } from 'vitest'
 import { findChatInternalFieldOps } from '../../../shared/chatShape.mjs'
 
-// The server rejects these patches and the client refuses to send them; both
-// sides share this one rule: chat paths may touch list metadata only.
+// Server and client share this rule: chat paths can touch list metadata only.
 describe('findChatInternalFieldOps', () => {
     test('passes ops outside chats, whole-slot ops, and metadata fields', () => {
         expect(findChatInternalFieldOps([

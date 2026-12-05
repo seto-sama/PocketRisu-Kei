@@ -4,7 +4,7 @@ import type {
     triggerEffectV1,
     triggerEffectV2,
     triggerscript,
-} from './triggers'
+} from './triggers.ts'
 
 const legacyEffectTypes = new Set<triggerEffectV1['type']>([
     'setvar',
@@ -166,20 +166,16 @@ function isLegacyEffect(effect: triggerEffect): effect is triggerEffectV1 {
     return legacyEffectTypes.has(effect.type as triggerEffectV1['type'])
 }
 
-/**
- * Builds a current Trigger V2 view of persisted V1 triggers for one execution
- * without mutating or persisting the source array.
- */
+// V1 migration is execution-only; persisted triggers remain unchanged.
 export function migrateTriggerV1ToV2(triggers: triggerscript[]): triggerscript[] {
     let migrated = triggers.length === 0
     const firstEffectType = triggers[0]?.effect[0]?.type
     const collectionIsV1 = firstEffectType !== 'v2Header'
         && firstEffectType !== 'triggerlua'
-        && firstEffectType !== 'triggercode'
     const normalized = triggers.map((trigger, triggerIndex) => {
         const hasLegacyEffects = trigger.effect.some(isLegacyEffect)
         const hasLegacyConditions = trigger.conditions.length > 0
-        const isCodeTrigger = trigger.effect.some(effect => effect.type === 'triggerlua' || effect.type === 'triggercode')
+        const isCodeTrigger = trigger.effect.some(effect => effect.type === 'triggerlua')
         if (isCodeTrigger || (!collectionIsV1 && !hasLegacyEffects && !hasLegacyConditions)) return trigger
 
         migrated = true

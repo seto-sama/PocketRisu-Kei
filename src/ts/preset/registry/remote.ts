@@ -100,8 +100,7 @@ async function hydrateRuntimeCache(
                 }
                 adoptCatalog(cached.catalog, cached.fetchedAt, cached.contentHash, dependencies)
             } catch {
-                // A broken cache must never hide built-in Developer profiles or
-                // prevent a fresh network fetch.
+                // Cache failures must not hide Developer profiles or prevent a fresh fetch.
             }
         })()
     }
@@ -128,13 +127,11 @@ function adoptCatalog(
         dependencies.db.modelProfileHiddenProviderIds,
     )
     dependencies.db.modelProfileVisibleProviderIds = [...visibleProviderIds].sort()
-    // The old inverse representation is no longer needed after the current
-    // catalog has supplied the IDs required to migrate it.
+    // Hidden IDs can be discarded only after the current catalog supplies migration IDs.
     delete dependencies.db.modelProfileHiddenProviderIds
     dependencies.db.modelProfileProviderFilterInitialized = true
 
-    // This DB field is only a tiny reactive revision marker. The catalog itself
-    // lives in the dedicated persistent KV cache above, never in the main DB.
+    // Persist only a reactive revision marker; the catalog belongs in the KV cache.
     dependencies.db.modelProfileRegistryLastFetched = Math.max(
         dependencies.now(),
         (dependencies.db.modelProfileRegistryLastFetched ?? 0) + 1,
@@ -224,8 +221,7 @@ export async function syncRemoteRegistry(
                 catalog,
             })
         } catch {
-            // Keep the freshly built in-memory catalog. A later app session can
-            // fetch again if the separate cache could not be written.
+            // Cache write failures must not discard the usable in-memory catalog.
         }
 
         return { ok: true, changed, downloaded: true }
@@ -239,19 +235,13 @@ export async function syncRemoteRegistry(
     }
 }
 
-/** Developer profiles return immediately; models.dev appears after hydration. */
 export function getOfficialRegistry(): RegistryCache {
-    // Establish Svelte's dependency on the revision marker assigned by
-    // adoptCatalog(), without persisting the multi-megabyte catalog in DBState.
+    // Track Svelte revisions without persisting the multi-megabyte catalog in DBState.
     void DBState.db.modelProfileRegistryLastFetched
     return mergeWithSpecial(runtimeRegistry)
 }
 
-/**
- * Returns the current raw models.dev catalog, hydrating the persistent cache
- * first when necessary. Pricing intentionally stays in this runtime catalog
- * instead of being copied into persisted model-preset snapshots.
- */
+// Pricing stays in the runtime catalog to avoid persisting it in preset snapshots.
 export async function getModelsDevCatalog(
     dependencies: RemoteRegistryDependencies = {},
 ): Promise<ModelsDevCatalog | undefined> {
@@ -276,8 +266,7 @@ export function getPresetUpdateStatus(preset: ModelPreset): ProfileUpdateStatus 
 }
 
 function hashText(value: string): string {
-    // Fast non-cryptographic content gate. It is only used to decide whether
-    // update UI should refresh; catalog shape validation is the trust boundary.
+    // This hash gates UI refreshes; catalog validation is the trust boundary.
     let hash = 0x811c9dc5
     for (let i = 0; i < value.length; i++) {
         hash ^= value.charCodeAt(i)

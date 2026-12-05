@@ -1,38 +1,37 @@
-import type { ResolvedModelProfileSnapshot } from '../types'
+import type { ResolvedModelProfileSnapshot } from '../types.ts'
 import {
     getEffectiveMappedValue,
     getEffectivePresetValue,
-} from '../runtime/effectiveConfig'
+} from '../runtime/effectiveConfig.ts'
 import {
     applyAdditionalParameters,
     parseAdditionalParametersText,
-} from '../runtime/additionalParameters'
-import { appendQuery, applyAuth } from './auth'
+} from '../runtime/additionalParameters.ts'
+import { appendQuery, applyAuth } from './auth.ts'
 import {
     buildCloudflareAiEndpointUrl,
     CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID,
-} from './cloudflareEndpoint'
+} from './cloudflareEndpoint.ts'
 import {
     BEDROCK_CUSTOM_PATH_REGION,
     buildBedrockConverseEndpointUrl,
     buildBedrockMantleEndpointUrl,
-} from './bedrockEndpoint'
-import { ModelPresetAdapterError } from './error'
-import type { AdapterPreparedRequest, AdapterRequestContext } from './types'
-import { applyCustomRequestValues, resolvePresetAuth } from './customPreset'
+} from './bedrockEndpoint.ts'
+import { ModelPresetAdapterError } from './error.ts'
+import type { AdapterPreparedRequest, AdapterRequestContext } from './types.ts'
+import { applyCustomRequestValues, resolvePresetAuth } from './customPreset.ts'
 import {
     buildVertexGeminiEndpointUrl,
     buildVertexOpenAIEndpointUrl,
     resolveVertexProject,
     VERTEX_CUSTOM_PATH_LOCATION,
     type VertexEndpointInput,
-} from './vertexEndpoint'
+} from './vertexEndpoint.ts'
 
 const VERTEX_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Request-Type'
 const VERTEX_SHARED_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Shared-Request-Type'
 
-// Reasoning Effort "Budget" was removed; presets saved before their profile
-// was refreshed can still hold it.
+// Refreshed profiles remove Budget, but saved presets may retain it.
 const RETIRED_BUDGET_MESSAGE = 'Reasoning Effort "Budget" is no longer supported. '
     + 'Choose another Reasoning Effort, or set a thinking budget in Additional Parameters, '
     + 'e.g. thinking=json::{"type":"enabled","budget_tokens":4096} for Claude or '
@@ -52,9 +51,7 @@ export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPrepare
     for (const field of snapshot.schema) {
         if (!field.mapsTo) continue
         const effective = getEffectivePresetValue(ctx.preset, field.key)
-        // Treat an empty string as "unset": a combobox/text field cleared back
-        // to blank leaves '' in userValues, and sending e.g. reasoning_effort:''
-        // is rejected by providers (no enum match). Skip it like undefined.
+        // Providers may reject cleared fields sent as ''.
         if (effective === undefined || effective === '') continue
         if (field.semantic === 'reasoningEffort' && effective === 'budget') {
             throw new ModelPresetAdapterError('invalid-request', RETIRED_BUDGET_MESSAGE, {
@@ -74,15 +71,11 @@ export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPrepare
                 break
             case 'auth':
             case 'custom':
-                // 'auth' values flow through applyAuth via credential; 'custom' is adapter-specific.
                 break
         }
     }
 
-    // Vertex Flex/Priority PayGo uses a pair of headers when the selected tier
-    // should be used directly. The profile maps the user-facing tier to the
-    // shared-request header; complete the companion routing header here.
-    // customHeaders is applied below and can still intentionally override it.
+    // Vertex routing requires the companion request-type header for shared tiers.
     if (
         snapshot.endpoint.kind === 'vertex-gemini'
         && headers[VERTEX_SHARED_REQUEST_TYPE_HEADER]
@@ -100,10 +93,7 @@ export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPrepare
         Object.assign(headers, ctx.preset.customHeaders)
     }
     applyCustomRequestValues(ctx.preset, body, headers)
-    // Freeform "additional parameters" textarea.
-    // Routes `header::` prefix to headers, everything else to body. Sits
-    // AFTER customBody so user-typed overrides have the final say, but
-    // BEFORE applyAuth so auth headers cannot be hijacked.
+    // User overrides follow customBody but cannot override auth headers.
     const additionalText = ctx.preset.additionalParamsText
     if (typeof additionalText === 'string' && additionalText.trim().length > 0) {
         applyAdditionalParameters(
@@ -132,15 +122,7 @@ export function resolveEndpointUrl(
     userValues: Record<string, unknown>,
     serviceAccountJson?: string,
 ): string {
-    // Endpoint override primitive: a schema field with
-    // `mapsTo: { target: 'custom', path: 'endpointUrl' }` lets users plug in
-    // a base URL on profiles that ship with an empty endpoint.url
-    // (e.g. openai-compatible:custom). Migration analyzer writes this value
-    // into `userValues.endpointUrl` for custom OpenAI-compatible providers.
-    // Vertex kinds assemble their URL from project/location, so an absent or
-    // blank `endpointUrl` field there means "no override → assemble", not an
-    // error. For other kinds (e.g. openai-compatible:custom whose only URL
-    // source IS this field) a present-but-empty override stays a hard error.
+    // Vertex assembles URLs for blank overrides; custom endpoints have no fallback.
     const overrideOptional =
         snapshot.endpoint.kind === 'vertex-openai' || snapshot.endpoint.kind === 'vertex-gemini'
     const override = pickEndpointOverride(snapshot, userValues)

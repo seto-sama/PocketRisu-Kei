@@ -26,11 +26,9 @@
         });
     }
 
-    // Process options to support labelKey translation and conditional rendering
     let processedOptions = $derived((item.options?.selectOptions ?? []).filter(opt => !opt.condition || opt.condition(ctx)));
 
-    // Reset value if current selection becomes hidden.
-    // Falls back to the first option (treated as the default by convention — see SelectOption).
+    // Use the first visible option if conditions hide the current selection.
     $effect(() => {
         const currentValue = untrack(() => localValue);
         if (processedOptions.length > 0 && currentValue !== undefined && !processedOptions.some(o => o.value === currentValue)) {
@@ -40,9 +38,9 @@
 </script>
 
 {#if ctx.layout === 'row'}
-    <SettingItemRow {item}>
+    <SettingItemRow {item} compact={ctx.compact}>
         {#snippet control()}
-            <Select className="w-48" size="sm" bind:value={() => localValue, commitValue}>
+            <Select className="w-(--risu-control-width)" size="sm" bind:value={() => localValue, commitValue}>
                 {#each processedOptions as opt}
                     <SelectOption value={opt.value}>
                         {opt.labelKey ? (language as any)[opt.labelKey] : opt.label}

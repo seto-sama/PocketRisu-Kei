@@ -2,7 +2,7 @@
     import type { SettingItem, SettingContext } from 'src/ts/setting/types';
     import { getLabel } from 'src/ts/setting/utils';
     import Accordion from '../../UI/components/Accordion.svelte';
-    import SettingRenderer from '../SettingRenderer.svelte'; // Recursive import
+    import SettingRenderer from '../SettingRenderer.svelte';
 
     interface Props {
         item: SettingItem;

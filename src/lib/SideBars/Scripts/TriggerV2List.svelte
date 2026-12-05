@@ -8,14 +8,16 @@
     import Select from "../../UI/components/Select.svelte";
     import Input from "../../UI/components/Input.svelte";
     import { type triggerEffectV2, type triggerEffect, type triggerscript, displayAllowList, requestAllowList } from "src/ts/process/triggers";
-    import { onDestroy, onMount } from "svelte";
+    import { onDestroy } from "svelte";
     import IconButton from "../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import ActionBar from "../../UI/components/ActionBar.svelte";
     import DisclosureList from "../../UI/components/DisclosureList.svelte";
     import Sortable, { type Options, type SortableEvent } from "sortablejs";
     import { selectFileByDom, sleep, sortableOptions } from "src/ts/util";
-    import { alertConfirm } from "src/ts/alert";
+    import { getAnimationDuration } from "src/ts/gui/animation";
+    import { removeWithUndo } from "src/ts/listUndo";
+    import { escapeHtml } from "src/ts/util/html";
     import TriggerV2EffectData from "./TriggerV2EffectData.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
     import { createTriggerV2Effect, effectCategories } from "./triggerV2EffectRegistry";
@@ -30,9 +32,10 @@
     interface Props {
         value?: triggerscript[];
         lowLevelAble?: boolean;
+        undoSource?: triggerscript[];
     }
 
-    let { value = $bindable([]), lowLevelAble = false }: Props = $props();
+    let { value = $bindable([]), lowLevelAble = false, undoSource }: Props = $props();
     let selectedIndex = $state(0)
     let selectedCategory = $state('Control')
     let triggerListElement = $state<HTMLDivElement | null>(null)
@@ -123,16 +126,16 @@
         }
     }
 
-    const removeTriggerAt = async (index: number) => {
+    const removeTriggerAt = (index: number) => {
         const trigger = value?.[index]
         if (!trigger || index === 0) return
-        const confirmed = await alertConfirm(language.removeConfirm + (trigger.comment || 'Unnamed Trigger'))
-        if (!confirmed) return
-        openedTriggers.delete(trigger)
-        for (const effect of trigger.effect) openedEffects.delete(effect)
-        value = value.filter((_, triggerIndex) => triggerIndex !== index)
-        addingEffectForIndex = -1
-        if (selectedIndex === index) selectedIndex = 0
+        void removeWithUndo([undoSource ?? value], () => {
+            openedTriggers.delete(trigger)
+            for (const effect of trigger.effect) openedEffects.delete(effect)
+            value = value.filter((_, triggerIndex) => triggerIndex !== index)
+            addingEffectForIndex = -1
+            if (selectedIndex === index) selectedIndex = 0
+        }, language.triggerRemoved, language.removeConfirm + (trigger.comment || 'Unnamed Trigger'))
     }
 
     const getTriggerTypeLabel = (type: triggerscript['type']) => {
@@ -159,6 +162,13 @@
         trigger.comment = comment
     }
 
+    const destroyTriggerListSortable = () => {
+        try {
+            triggerListSortable?.destroy()
+        } catch {}
+        triggerListSortable = null
+    }
+
     const createTriggerListSortable = () => {
         if (!triggerListElement || triggerListSortable || openedTriggers.size > 0) return
         triggerListSortable = Sortable.create(triggerListElement, {
@@ -166,17 +176,14 @@
                 const indexes = Array.from(triggerListElement?.querySelectorAll('[data-trigger-v2-index]') ?? [])
                     .map((element) => Number(element.getAttribute('data-trigger-v2-index')))
                 value = [value[0], ...indexes.map((index) => value[index]).filter(Boolean)]
-                try {
-                    triggerListSortable?.destroy()
-                } catch (error) {}
-                triggerListSortable = null
+                destroyTriggerListSortable()
                 triggerListKey += 1
                 await sleep(1)
                 createTriggerListSortable()
             },
             ...sortableOptions,
             handle: '[data-disclosure-toggle]',
-            animation: 150,
+            animation: getAnimationDuration(150),
             chosenClass: 'risu-chosen-item',
             dragClass: 'risu-drag-item',
             ghostClass: 'risu-ghost-item',
@@ -201,10 +208,12 @@
     const removeEffectAt = (triggerIndex: number, effectIndex: number) => {
         const effect = value[triggerIndex]?.effect[effectIndex]
         if (!effect) return
-        value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)
-        openedEffects.delete(effect)
-        value = [...value]
-        pruneOpenedEffects()
+        void removeWithUndo([undoSource ?? value], () => {
+            value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)
+            openedEffects.delete(effect)
+            value = [...value]
+            pruneOpenedEffects()
+        }, language.triggerEffectRemoved, language.removeConfirm + (language.triggerDesc[effect.type] || effect.type))
     }
 
     const pruneOpenedEffects = () => {
@@ -255,10 +264,7 @@
 
     $effect(() => {
         if (openedTriggers.size > 0 && triggerListSortable) {
-            try {
-                triggerListSortable.destroy()
-            } catch (error) {}
-            triggerListSortable = null
+            destroyTriggerListSortable()
         } else if (openedTriggers.size === 0 && triggerListElement && !triggerListSortable) {
             createTriggerListSortable()
         }
@@ -317,15 +323,26 @@
     }
 
 
+    // Effect values come from imported cards and modules, and the summary is rendered as HTML.
+    const escapeDisplayValue = (value:unknown) => {
+        if(value === undefined || value === null || typeof value === 'number' || typeof value === 'boolean'){
+            return value
+        }
+        return escapeHtml(String(value))
+    }
+
+    const effectIndent = (effect:triggerEffect) => Number((effect as triggerEffectV2).indent) || 0
+
     const formatEffectDisplay = (effect:triggerEffect, triggerIndex = selectedIndex) => {
         const type = effect.type
+        const indent = effectIndent(effect)
 
         if(!checkSupported(type, triggerIndex)){
             return `<span class="text-danger">${language.triggerDesc.v2UnsupportedTriggerDesc}</span>`
         }
 
-        const txt = (language.triggerDesc[type + 'Desc'] as string || type).replace(/{{(.+?)}}/g, (match, p1) => {
-            const d = effect[p1]
+        const txt = (language.triggerDesc[type + 'Desc'] as string || escapeHtml(String(type))).replace(/{{(.+?)}}/g, (match, p1) => {
+            const d = escapeDisplayValue(effect[p1])
             
             if(type === 'v2Comment' && p1 === 'value') {
                 return `<span class="text-syntax-comment">${d || ''}</span>`
@@ -357,21 +374,17 @@
         })
 
         if(type === 'v2Comment') {
-            return `<div class="text-syntax-comment italic line-clamp-4" style="margin-left:${(effect as triggerEffectV2).indent}rem; word-break: break-all; overflow-wrap: break-word;">// ${txt}</div>`
+            return `<div class="text-syntax-comment italic line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">// ${txt}</div>`
         }
 
-        return `<div class="text-maintext line-clamp-4" style="margin-left:${(effect as triggerEffectV2).indent}rem; word-break: break-all; overflow-wrap: break-word;">${txt}</div>`
+        return `<div class="text-maintext line-clamp-4" style="margin-left:${indent}rem; word-break: break-all; overflow-wrap: break-word;">${txt}</div>`
     }
     
-    onMount(createTriggerListSortable)
-
-    onDestroy(() => {
-        if (triggerListSortable) {
-            try {
-                triggerListSortable.destroy()
-            } catch (error) {}
-        }
+    $effect(() => {
+        triggerListSortable?.option('animation', getAnimationDuration(150))
     })
+
+    onDestroy(destroyTriggerListSortable)
 </script>
 
 <div class="relative">
@@ -528,7 +541,7 @@
                                     divider={topLevelDividerIndexes.has(effectIndex)}
                                     {triggerNames}
                                     titleHtml={effect.type === 'v2EndIndent'
-                                        ? `<span class="text-xs text-subtext" style="margin-left:${(effect as triggerEffectV2).indent}rem">${language.triggerInputLabels.blockEnd}</span>`
+                                        ? `<span class="text-xs text-subtext" style="margin-left:${effectIndent(effect)}rem">${language.triggerInputLabels.blockEnd}</span>`
                                         : formatEffectDisplay(effect, i)}
                                     onToggle={() => {
                                         if (effect.type !== 'v2EndIndent') toggleEffect(i, effect)

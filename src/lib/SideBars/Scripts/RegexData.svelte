@@ -2,7 +2,6 @@
     import { TrashIcon } from "@lucide/svelte";
     import { language } from "src/lang";
     import { invalidateDisplay } from "src/ts/stores.svelte";
-    import { alertConfirm } from "src/ts/alert";
     import type { customscript } from "src/ts/storage/database.svelte";
     import Input from "../../UI/components/Input.svelte";
     import Textarea from "../../UI/components/Textarea.svelte";
@@ -84,14 +83,12 @@
     }
 
     const flags = [
-        //Vanila JS flags
         ['Global (g)', 'g'],
         ['Case Insensitive (i)', 'i'],
         ['Multi Line (m)', 'm'],
         ['Unicode (u)', 'u'],
         ['Dot All (s)', 's'],
 
-        //Custom flags
         ['Move Top', '<move_top>'],
         ['Move Bottom', '<move_bottom>'],
         ['Repeat Back', '<repeat_back>'],
@@ -152,12 +149,7 @@
         <span>{value.comment.length === 0 ? 'Unnamed Script' : value.comment}</span>
     {/snippet}
     {#snippet actions()}
-        <IconButton size={actionIconSize} tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={async () => {
-            const d = await alertConfirm(language.removeConfirm + value.comment)
-            if(d){
-                onRemove()
-            }
-        }}>
+        <IconButton size={actionIconSize} tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={onRemove}>
             <TrashIcon />
         </IconButton>
     {/snippet}
@@ -241,7 +233,7 @@
                     <Help key="regexOrder"/>
                 </span>
                 <NumberInput
-                    className="w-48 h-8 text-sm"
+                    className="w-(--risu-control-width) h-8 text-sm"
                     size="sm"
                     value={getOrder(value.flag)}
                     onChange={(e) => {

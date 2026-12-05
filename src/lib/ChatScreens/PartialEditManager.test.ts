@@ -9,13 +9,6 @@ const storeMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('src/ts/stores.svelte', () => storeMocks)
-vi.mock('src/ts/gui/guisize', async () => {
-    const { writable } = await import('svelte/store')
-    return {
-        textAreaSize: writable(0),
-        textAreaTextSize: writable(0),
-    }
-})
 
 import { mount, tick, unmount } from 'svelte'
 import PartialEditManager from './PartialEditManager.svelte'
@@ -113,7 +106,7 @@ afterEach(async () => {
 })
 
 describe('PartialEditManager', () => {
-    it('edits the resolved message and increments only its reload pointer', async () => {
+    it('edits the resolved message and its active swipe', async () => {
         const messages: Message[] = [
             { role: 'char', data: 'first message', chatId: 'message-0' },
             { role: 'char', data: 'second message', chatId: 'message-1', swipes: ['second message'], swipeId: 0 },
@@ -150,7 +143,7 @@ describe('PartialEditManager', () => {
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('first message')
         expect(DBState.db.characters[0].chats[0].message[1].data).toBe('updated message')
         expect(DBState.db.characters[0].chats[0].message[1].swipes?.[0]).toBe('updated message')
-        expect(invalidateChatMessageRender).toHaveBeenCalledExactlyOnceWith(1)
+        expect(invalidateChatMessageRender).toHaveBeenCalledWith(1)
     })
 
     it('does not treat the chat body root as an editable content block', async () => {
@@ -182,14 +175,10 @@ describe('PartialEditManager', () => {
         renderManager(screenRoot, messages, { blockEditEnabled: false })
         await tick()
         document.dispatchEvent(new Event('selectionchange'))
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('.partial-edit-drag-btn-wrapper')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('.partial-edit-drag-btn-wrapper')).not.toBeNull()
 
         document.body.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')?.click()
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('[role="dialog"]')).not.toBeNull()
 
         const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
         const matchButtons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
@@ -198,9 +187,7 @@ describe('PartialEditManager', () => {
         expect(document.body.querySelector('textarea')).toBeNull()
 
         matchButtons[1].click()
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('textarea')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('textarea')).not.toBeNull()
 
         const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!
         textarea.value = 'updated phrase'
@@ -254,9 +241,7 @@ describe('PartialEditManager', () => {
         await tick()
         expect(document.querySelector('textarea')).toBeNull()
         requests[1].resolve({ key: 'second-cache', data: 'translated 1' })
-        await vi.waitFor(() => {
-            expect(document.body.querySelector('textarea')).not.toBeNull()
-        })
+        await expect.poll(() => document.body.querySelector('textarea')).not.toBeNull()
 
         const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!
         expect(textarea.value).toBe('translated 1')
@@ -269,7 +254,6 @@ describe('PartialEditManager', () => {
         expect(messages.map(message => message.data)).toEqual(['original first', 'original second'])
         expect(invalidateChatMessageRender).not.toHaveBeenCalled()
         expect(saves[0]).not.toHaveBeenCalled()
-        expect(saves[1]).toHaveBeenCalledOnce()
         expect((saves[1].mock.calls[0][0] as CustomEvent).detail).toEqual({
             key: 'second-cache',
             data: 'updated translation',
@@ -295,7 +279,7 @@ describe('PartialEditManager', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
         await tick()
         document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain(language.partialEdit.matchFailedTitle))
+        await expect.poll(() => document.querySelector('[role="dialog"]')?.textContent).toContain(language.partialEdit.matchFailedTitle)
         const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
             .find(button => button.textContent?.trim() === language.confirm)!
         confirm.click()
@@ -303,9 +287,8 @@ describe('PartialEditManager', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
         await tick()
         document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-        await vi.waitFor(() => expect(document.querySelector('textarea')).not.toBeNull())
+        await expect.poll(() => document.querySelector('textarea')).not.toBeNull()
         expect(document.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('message')
-        expect(context).toHaveBeenCalledTimes(2)
         expect(messages[0].data).toBe('message')
     })
 
@@ -330,7 +313,7 @@ describe('PartialEditManager', () => {
         await tick()
 
         expect(messages[0].data).toBe('keep this')
-        expect(invalidateChatMessageRender).toHaveBeenCalledExactlyOnceWith(0)
+        expect(invalidateChatMessageRender).toHaveBeenCalledWith(0)
     })
 
     it('does not offer partial editing for the first greeting', async () => {

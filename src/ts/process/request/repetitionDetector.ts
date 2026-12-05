@@ -40,17 +40,16 @@ function splitSnapshotChannels(snapshot: string): Array<[suffix: string, text: s
     ]
 }
 
-/**
- * Detects a repeated suffix made from completed sentence/line units.
- * `repeatLimit` counts copies after the original, so a value of 1 detects
- * `A A` (or `A B A B`) rather than treating the first occurrence as a repeat.
- */
+// `repeatLimit` counts copies after the original, so 1 already detects `A A`.
 export class OutputRepetitionDetector {
     private snapshot = ''
     private pending = ''
     private units: string[] = []
+    private readonly repeatLimit: number
 
-    constructor(private readonly repeatLimit: number) {}
+    constructor(repeatLimit: number) {
+        this.repeatLimit = repeatLimit
+    }
 
     update(snapshot: string): RepetitionMatch | null {
         if (!snapshot.startsWith(this.snapshot)) {
@@ -68,8 +67,7 @@ export class OutputRepetitionDetector {
         for (let i = 0; i < this.pending.length; i += 1) {
             if (!UNIT_END.test(this.pending[i])) continue
 
-            // Treat a run of terminators as one boundary. This keeps blank
-            // lines and ellipses from becoming artificial repeated units.
+            // A run of terminators is one boundary so blank lines and ellipses don't form units.
             while (i + 1 < this.pending.length && UNIT_END.test(this.pending[i + 1])) {
                 i += 1
             }
@@ -82,8 +80,7 @@ export class OutputRepetitionDetector {
         }
         this.pending = this.pending.slice(unitStart)
 
-        // Streaming snapshots arrive much more often than sentence boundaries.
-        // A suffix cannot become newly repetitive until another unit completes.
+        // A suffix can only become repetitive once another unit completes.
         return completedUnit ? this.findRepeatedSuffix() : null
     }
 
@@ -109,11 +106,7 @@ export class OutputRepetitionDetector {
     }
 }
 
-/**
- * Relays accumulated-text snapshots until a repeated suffix is found. The
- * triggering snapshot is delivered before the source is cancelled, preserving
- * the partial response already received from the model.
- */
+// Deliver the triggering snapshot before cancelling to keep the partial response.
 export function cancelOnOutputRepetition<T extends Record<string, string>>(
     source: ReadableStream<T>,
     repeatLimit: number,

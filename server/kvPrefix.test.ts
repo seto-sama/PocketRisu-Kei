@@ -4,15 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'vitest'
+import { workingSaveDirArgs } from './childScripts'
 
-const dbPath = fileURLToPath(new URL('./db.cjs', import.meta.url))
+const dbPath = fileURLToPath(new URL('./db.js', import.meta.url))
 
 function runWithKv(source: string) {
     const directory = mkdtempSync(join(tmpdir(), 'kei-kv-prefix-'))
     try {
-        execFileSync(process.execPath, ['-e', `
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const assert = require('node:assert/strict');
-            const { db, kvSet, kvList, kvCount, kvListWithSizes, kvDelPrefix } = require(${JSON.stringify(dbPath)});
+            const { db, kvSet, kvList, kvSearchJson, kvCount, kvListWithSizes, kvDelPrefix } = require(${JSON.stringify(dbPath)});
             const keys = [
                 'assets/', 'assets/a.png', 'assets/B.PNG', 'Assets/upper.png',
                 'assets', 'assets0', 'assetsX/x', 'assets/%_\\\\odd.png',
@@ -61,6 +62,27 @@ describe('KV prefix queries', () => {
                 assert.deepEqual(kvList(prefix, { order: 'updated-desc', limit: 2, offset: 1 }), expected.slice(1, 3));
                 assert.equal(kvCount(prefix), expected.length);
             }
+        `)
+    })
+
+    it('searches JSON string fields latest-first with paging, field and case options', () => {
+        runWithKv(`
+            const put = (key, value, at) => {
+                kvSet(key, Buffer.from(JSON.stringify(value)));
+                db.prepare('UPDATE kv SET updated_at = ? WHERE key = ?').run(at, key);
+            };
+            put('cache/a', { key: 'Hello "world"', value: '안녕 세계' }, 1);
+            put('cache/b', { key: 'other', value: 'HELLO again' }, 2);
+            put('cache/c', { key: 'none', value: 'nothing' }, 3);
+            put('other/d', { key: 'hello', value: 'x' }, 4);
+            kvSet('cache/broken', Buffer.from('not json'));
+            assert.deepEqual(kvSearchJson('cache/', 'hello'), { keys: ['cache/b', 'cache/a'], total: 2 });
+            assert.deepEqual(kvSearchJson('cache/', 'hello', { limit: 1, offset: 1 }), { keys: ['cache/a'], total: 2 });
+            assert.deepEqual(kvSearchJson('cache/', '세계').keys, ['cache/a']);
+            assert.deepEqual(kvSearchJson('cache/', '"world"').keys, ['cache/a']);
+            assert.deepEqual(kvSearchJson('cache/', 'value').keys, []);
+            assert.deepEqual(kvSearchJson('cache/', 'hello', { field: 'key' }).keys, ['cache/a']);
+            assert.deepEqual(kvSearchJson('cache/', 'hello', { caseSensitive: true }).keys, []);
         `)
     })
 

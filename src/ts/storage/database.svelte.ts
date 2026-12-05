@@ -1,33 +1,26 @@
-import { Buffer } from 'buffer'
 import { normalizeTrashRetentionDays } from '../trashRetention';
 import { getEnabledModules } from '../process/moduleSelection';
-import { withExportColorSchemes } from "../../../server/utils/colorScheme.js";
 import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
-import { get } from 'svelte/store';
-import { checkNullish, parseToggleSyntax, selectMultipleImportFiles, selectSingleImportFile } from '../util';
+import { checkNullish } from '../util/nullish';
+import { parseToggleSyntax } from '../util/toggleSyntax';
 import { changeLanguage, language } from '../../lang';
 import { DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES, DEFAULT_CHAT_LOAD_INITIAL_PAGES, normalizeChatLoadPages } from '../chatLoadPages';
 import { getChatPage, initializeChatSelection } from './chatSelection.svelte';
 import type { RisuPlugin } from '../plugins/plugins.svelte';
 import type {triggerscript as triggerscriptMain} from '../process/triggers';
-import { forageStorage, saveAsset as saveImageGlobal } from '../globalApi.svelte';
-import { exportPresetFile } from '../preset/export';
 import { defaultJailbreak, defaultMainPrompt } from './defaultPrompts';
-import { alertError, notifySuccess } from '../alert';
-import type { NAISettings } from '../process/models/nai';
-import { prebuiltNAIpresets, prebuiltPresets } from '../process/templates/templates';
-import { defaultColorScheme, normalizeColorScheme, type ColorScheme } from '../gui/colorscheme';
+import { defaultColorScheme, normalizeColorScheme } from '../../../server/utils/colorScheme.js';
+import type { ColorScheme } from '../gui/colorscheme';
 import type { PromptItem, PromptSettings } from '../process/prompt';
-import type { OobaChatCompletionRequestParams } from '../model/ooba';
-import { type HypaV3Settings, type HypaV3Preset, createHypaV3Preset } from '../process/memory/hypav3'
+import type { HypaV3Settings, HypaV3Preset } from '../process/memory/hypav3'
+import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import { normalizeTranslatorPresetState, type TranslatorPreset } from '../translator/presets'
 import { isSupportedTranslatorType, type TranslatorType } from '../translator/types'
-import { createEntityId, ensureDatabasePresetIds } from 'src/ts/id';
+import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from 'src/ts/id';
 import { applyModelPresetDefaults } from '../preset/dbDefaults';
-import type { ApiKeyPoolEntry, ModelBindingFields, ModelBindingSet, ModelPreset, ModelPresetMigrationSummary, RegistryCache } from '../preset/types';
+import type { ApiKeyPoolEntry, ModelBindingSet, ModelPreset, RegistryCache } from '../preset/types';
 import { emptyModelBinding } from '../preset/types';
-import { defaultHotkeys, type Hotkey } from '../defaulthotkeys';
-import { ensureMessageId } from './messageIdentity';
+import { defaultHotkeys, defaultMobileGestures, type Hotkey, type MobileGestures } from '../defaulthotkeys';
 import { isChatStub } from './chatStub';
 import { normalizeTextTheme } from '../gui/textTheme';
 import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline';
@@ -35,15 +28,19 @@ import { normalizeSidebarMenuHidden, normalizeSidebarMenuOrder } from '../sideba
 import { normalizeSettingsMenuOrder } from '../settingsMenuOrder';
 import type { RealmMuteEntry } from '../realmMute';
 import { normalizeImageGenerationPresetState, type ImageGenerationPreset } from '../imageGeneration/presets';
+import type { NAIReferencePreset } from '../imageGeneration/novelaiReference';
+import { normalizeImageReferencePresetState } from '../imageGeneration/referencePresets';
 import { normalizeTTSPresetState, type TTSPreset } from '../tts/presets';
 import { normalizeGenerationCount } from '../process/automaticReroll';
 import { OUTPUT_REPETITION_DISABLED } from '../process/request/repetitionDetector';
-import { normalizePresetTagFields, normalizePresetTagState, type PresetTag, type PresetTagFields } from '../preset/tags';
-import { appendPresetItem, clonePresetWithNewId, duplicatePresetItem } from '../preset/collection';
+import { normalizePresetTagState, type PresetTag, type PresetTagFields } from '../preset/tags';
+import { clonePresetWithNewId, duplicatePresetItem } from '../preset/collection';
+import { cloneChatValue } from './chatWorkingCopy';
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs';
+import { removeDatabaseTriggerCode } from '../../../shared/triggerCode.mjs';
+import { logRemovedTriggerCode } from '../triggerCodeLog';
 
 export { pocketKeiVer } from '../version'
-export let webAppSubVer = ''
 
 const supportedThemes = new Set([
     '',
@@ -54,7 +51,6 @@ const supportedThemes = new Set([
 ])
 
 // Unknown or removed themes may still be present in legacy DBs and theme presets.
-// Coerce every unsupported value to PocketRisu Standard at each entry point.
 export function normalizeTheme(theme: string | undefined | null): string {
     return typeof theme === 'string' && supportedThemes.has(theme) ? theme : ''
 }
@@ -211,12 +207,11 @@ function createPromptTemplateFromLegacy(source: LegacyPromptTemplateSource = {})
     return template
 }
 
-function normalizePromptTemplate(
+export function normalizePromptTemplate(
     template: PromptItem[]|null|undefined,
     legacySource: LegacyPromptTemplateSource = {},
 ): PromptItem[] {
-    // A missing template selected the legacy formatter. Materialize its fields
-    // before making templates always-on; an explicit [] still means "No Format".
+    // Missing templates use legacy fields; an explicit [] still means "No Format".
     if(!Array.isArray(template)){
         return createPromptTemplateFromLegacy(legacySource)
     }
@@ -259,7 +254,8 @@ function normalizePromptTemplate(
 }
 
 export function setDatabase(data:Database){
-    ensureDatabasePresetIds(data)
+    ensureDatabaseIds(data)
+    logRemovedTriggerCode(removeDatabaseTriggerCode(data))
     data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays);
     normalizePresetTagState(data)
     delete (data as Database & { modelRegistrySeen?: unknown }).modelRegistrySeen
@@ -282,44 +278,12 @@ export function setDatabase(data:Database){
         delete legacyPreset.useInstructPrompt
     }
     data.promptTemplate = normalizePromptTemplate(data.promptTemplate, data)
+    fillPromptPresetDefaults(data)
     if(checkNullish(data.characters)){
         data.characters = []
     }
-    if(checkNullish(data.apiType)){
-        data.apiType = 'gemini-3-flash-preview'
-    }
-    if(checkNullish(data.openAIKey)){
-        data.openAIKey = ''
-    }
-    if(checkNullish(data.mainPrompt)){
-        data.mainPrompt = defaultMainPrompt
-    }
-    if(checkNullish(data.jailbreak)){
-        data.jailbreak = defaultJailbreak
-    }
-    if(checkNullish(data.globalNote)){
-        data.globalNote = ``
-    }
-    if(checkNullish(data.temperature)){
-        data.temperature = 80
-    }
-    if(checkNullish(data.maxContext)){
-        data.maxContext = 4000
-    }
-    if(checkNullish(data.maxResponse)){
-        data.maxResponse = 500
-    }
-    if(checkNullish(data.frequencyPenalty)){
-        data.frequencyPenalty = 70
-    }
-    if(checkNullish(data.PresensePenalty)){
-        data.PresensePenalty = 70
-    }
     if(checkNullish(data.jailbreakToggle)){
         data.jailbreakToggle = false
-    }
-    if(checkNullish(data.formatingOrder)){
-        data.formatingOrder = [...DEFAULT_PROMPT_FORMAT_ORDER]
     }
     if(checkNullish(data.loreBookDepth)){
         data.loreBookDepth = 5
@@ -337,9 +301,6 @@ export function setDatabase(data:Database){
     if (checkNullish(data.userNote)){
         data.userNote = ''
     }
-    if(checkNullish(data.forceReplaceUrl)){
-        data.forceReplaceUrl = ''
-    }
     if(checkNullish(data.language)){
         data.language = 'en'
     }
@@ -348,9 +309,6 @@ export function setDatabase(data:Database){
     }
     if(checkNullish(data.translator)){
         data.translator = ''
-    }
-    if(checkNullish(data.currentPluginProvider)){
-        data.currentPluginProvider = ''
     }
     if(checkNullish(data.plugins)){
         data.plugins = []
@@ -412,9 +370,6 @@ export function setDatabase(data:Database){
     if(checkNullish(data.waifuWidth)){
         data.waifuWidth = 100
     }
-    if(checkNullish(data.proxyKey)){
-        data.proxyKey = ""
-    }
     if(checkNullish(data.botPresets)){
         let defaultPreset = createBotPresetTemplate()
         defaultPreset.name = "Default"
@@ -442,12 +397,6 @@ export function setDatabase(data:Database){
     if(checkNullish(data.NAIImgModel)){
         data.NAIImgModel = 'nai-diffusion-4-5-full'
     }
-    if(checkNullish(data.NAII2I)){
-        data.NAII2I = false
-    }
-    if(checkNullish(data.NAIREF)){
-        data.NAIREF = false
-    }
     data.textTheme = normalizeTextTheme(data.textTheme)
     if(checkNullish(data.requestRetrys)){
         data.requestRetrys = 2
@@ -460,9 +409,6 @@ export function setDatabase(data:Database){
     }
     if(checkNullish(data.useSayNothing)){
         data.useSayNothing = true
-    }
-    if(checkNullish(data.bias)){
-        data.bias = []
     }
     if(checkNullish(data.showFirstMessagePages)){
         data.showFirstMessagePages = false
@@ -491,75 +437,12 @@ export function setDatabase(data:Database){
             steps:28,
             scale:5,
             cfg_rescale: 0,
-            noise:0.0,
-            strength:0.6,
-            image:"",
-            base64image:"",
-            InfoExtracted:1,
-            autoSmea:false,
             legacy_uc:false,
-            use_coords:false,
-            v4_prompt:{
-                caption:{
-                    base_caption:'',
-                    char_captions:[]
-                },
-                use_coords:false,
-                use_order:true
-            },
-            v4_negative_prompt:{
-                caption:{
-                    base_caption:'',
-                    char_captions:[]
-                },
-                legacy_uc:false,
-            },
             variety_plus: false,
-            reference_mode: '',
-            character_image: '',
-            character_base64image: '',
-            style_aware: false,
-            reference_type: 'character',
-            reference_strength: 1,
-            reference_fidelity: 1,
         }
     }
-    if(checkNullish(data.NAIImgConfig.v4_prompt)){
-        data.NAIImgConfig.autoSmea = false;
-        data.NAIImgConfig.use_coords = false;
-        data.NAIImgConfig.legacy_uc = false;
-        data.NAIImgConfig.v4_prompt = {
-            caption:{
-                base_caption:"",
-                char_captions:[]
-            },
-            use_coords:false,
-            use_order:true
-        };
-        data.NAIImgConfig.v4_negative_prompt = {
-            caption:{
-                base_caption:"",
-                char_captions:[]
-            },
-            legacy_uc:false,
-        };
-    }
-    // NovelAI renamed Character Reference to Precise Reference and split it
-    // into character/style modes. Fill values individually for older saves so
-    // bound UI controls never receive undefined.
-    data.NAIImgConfig.reference_mode ??= '';
-    if (data.NAIImgConfig.reference_mode === 'character') {
-        data.NAIImgConfig.reference_mode = 'reference';
-    }
-    data.NAIImgConfig.character_image ??= '';
-    data.NAIImgConfig.character_base64image ??= '';
-    data.NAIImgConfig.style_aware ??= false;
-    data.NAIImgConfig.reference_type ??= data.NAIImgConfig.style_aware ? 'character&style' : 'character';
-    data.NAIImgConfig.reference_strength ??= 1;
-    data.NAIImgConfig.reference_fidelity ??= 1;
-    data.NAIImgConfig.InfoExtracted ??= 1;
-    if (!Array.isArray(data.NAIImgConfig.reference_strength_multiple) || data.NAIImgConfig.reference_strength_multiple.length === 0) {
-        data.NAIImgConfig.reference_strength_multiple = [0.7];
+    if(checkNullish(data.NAIImgConfig.legacy_uc)){
+        data.NAIImgConfig.legacy_uc = false
     }
     if(checkNullish(data.customTextTheme)){
         data.customTextTheme = {
@@ -569,13 +452,6 @@ export function setDatabase(data:Database){
             FontColorItalicBold: "#8C8D93",
             FontColorQuote1: '#8BE9FD',
             FontColorQuote2: '#FFB86C'
-        }
-    }
-    if(checkNullish(data.hordeConfig)){
-        data.hordeConfig = {
-            apiKey: "",
-            model: "",
-            softPrompt: ""
         }
     }
     if(checkNullish(data.novelai)){
@@ -609,109 +485,34 @@ export function setDatabase(data:Database){
     normalizePersonaSelection(data)
     data.personaTags ??= []
     data.classicMaxWidth ??= false
-    data.ooba ??= structuredClone(defaultOoba)
-    data.ainconfig ??= structuredClone(defaultAIN)
-    data.openrouterKey ??= ''
-    data.openrouterRequestModel ??= 'openai/gpt-3.5-turbo'
-    data.nanogptKey ??= ''
-    data.nanogptRequestModel ??= ''
-    data.nanogptRequestModelName ??= ''
-    data.nanogptProvider ??= ''
-    data.nanogptSubscriptionState ??= ''
-    data.nanogptUseSubscriptionEndpoint ??= false
-    data.NAIsettings ??= structuredClone(prebuiltNAIpresets)
     data.assetWidth ??= -1
-    data.animationSpeed ??= 0.4
+    data.animationDurationMultiplier ??= 1
     data.colorScheme = normalizeColorScheme(data.colorScheme) ?? structuredClone(defaultColorScheme)
     data.colorSchemeName ??= 'default'
-    data.NAIsettings.starter ??= ""
     if (!(remoteHypaModels as readonly string[]).includes(data.hypaModel)) {
         data.hypaModel = data.voyageApiKey ? 'voyageContext3' : DEFAULT_HYPA_MODEL
     }
-    data.mancerHeader ??= ''
     data.translatorType ??= 'bergamot'
     if (!isSupportedTranslatorType(data.translatorType)) {
         data.translatorType = 'bergamot'
     }
     data.htmlTranslation ??= false
     data.translateBeforeHTMLFormatting ??= true
-    data.NAIadventure ??= false
-    data.NAIappendName ??= true
-    data.NAIsettings.cfg_scale ??= 1
-    data.NAIsettings.mirostat_tau ??= 0
-    data.NAIsettings.mirostat_lr ??= 1
-    data.customProxyRequestModel ??= ''
-    data.generationSeed ??= -1
-    data.presetRegex ??= []
-    data.reverseProxyOobaArgs ??= {
-        mode: 'instruct'
-    }
-    data.top_p ??= 1
     if(typeof(data.top_p) !== 'number'){
-        // Restore the supported numeric default for malformed persisted values.
         data.top_p = 1
     }
-    //@ts-expect-error data.google has required fields (accessToken, projectId), but we use empty object as default and populate below
-    data.google ??= {}
-    data.google.accessToken ??= ''
-    data.google.projectId ??= ''
     data.genTime = normalizeGenerationCount(data.genTime)
-    data.promptSettings ??= {
-        assistantPrefill: '',
-        postEndInnerFormat: '',
-        sendChatAsSystem: false,
-        sendName: false,
-        utilOverride: false,
-        maxThoughtTagDepth: -1
-    }
-    if (data.sdProvider === 'kei') data.sdProvider = ''
-    data.top_k ??= 0
     data.promptSettings.maxThoughtTagDepth ??= -1
-    data.openrouterFallback ??= true
-    data.openrouterMiddleOut ??= false
     data.modules ??= []
     data.moduleTags ??= []
     data.enabledModules ??= []
     data.personaEnabledModules ??= {}
     data.additionalParams ??= []
-    data.ollamaURL ??= ''
-    data.ollamaModel ??= ''
-    data.repetition_penalty ??= 1
-    data.min_p ??= 0
-    data.top_a ??= 0
-    // Migration: convert old string type into new provider object
-    if (typeof data.openrouterProvider === 'string') {
-        const oldProvider = data.openrouterProvider as unknown as string;
-        data.openrouterProvider = {
-            order: oldProvider ? [oldProvider] : [],
-            only: [],
-            ignore: []
-        }
-    }
-    if (data.botPresets) {
-        for (const preset of data.botPresets) {
-            if (typeof preset.openrouterProvider === 'string') {
-                const oldProvider = preset.openrouterProvider as unknown as string;
-                preset.openrouterProvider = {
-                    order: oldProvider ? [oldProvider] : [],
-                    only: [],
-                    ignore: []
-                }
-            }
-        }
-    }
-    data.openrouterProvider ??= {
-        order: [],
-        only: [],
-        ignore: []
-    }
     data.textAreaSize ??= 0
     data.sideBarSize ??= 0
     data.textAreaTextSize ??= 0
     data.combineTranslation ??= false
-    data.customPromptTemplateToggle ??= ''
     data.globalChatVariables ??= {}
-    data.templateDefaultVariables ??= ''
     data.customTextTheme.FontColorQuote1 ??= '#8BE9FD'
     data.customTextTheme.FontColorQuote2 ??= '#FFB86C'
     data.font ??= 'default'
@@ -737,28 +538,20 @@ export function setDatabase(data:Database){
         defaultName: language.imageGenerationPresetDefault,
         fallbackName: index => `${language.imageGenerationPresetNew} ${index + 1}`,
     })
+    normalizeImageReferencePresetState(data, index => `${language.imageReferencePresetNew} ${index + 1}`)
     data.imageStylePresetId ??= ''
     data.imageStylePresetTags ??= []
     data.imageStylePresetTagBindings ??= {}
     data.imageStylePresetOrder ??= []
     data.translatorInputLanguage ??= 'auto'
     data.customCSS ??= ''
-    data.strictJsonSchema ??= true
     data.statics ??= {
         messages: 0,
         imports: 0
     }
     data.customQuotes ??= false
     data.customQuotesData ??= ['“','”','‘','’']
-    data.groupOtherBotRole ??= 'user'
-    data.customAPIFormat ??= LLMFormat.OpenAICompatible
-    data.systemContentReplacement ??= `system: {{slot}}`
     data.systemRoleReplacement = normalizeSystemRoleReplacement(data.systemRoleReplacement)
-    data.vertexAccessToken ??= ''
-    data.vertexAccessTokenExpires ??= 0
-    data.vertexClientEmail ??= ''
-    data.vertexPrivateKey ??= ''
-    data.vertexRegion ??= 'global'
     data.seperateParametersEnabled ??= false
     data.seperateParameters ??= {
         memory: {},
@@ -768,14 +561,10 @@ export function setDatabase(data:Database){
         overrides: {}
     }
     data.seperateParameters.overrides ??= {}
-    data.customFlags ??= []
-    data.enableCustomFlags ??= false
     data.assetMaxDifference ??= 4
     data.showSavingIcon ??= false
     data.hidePublicStats ??= false
     data.banCharacterset ??= []
-    data.OaiCompAPIKeys ??= {}
-    data.reasoningEffort ??= 0
     data.hypaV3Presets ??= [
         createHypaV3Preset("Default", {
             summarizationPrompt: (data as any).supaMemoryPrompt || "",
@@ -794,16 +583,11 @@ export function setDatabase(data:Database){
     }
     data.hypaV3PresetTags ??= []
     data.hypaV3PresetId ??= 0
-    data.hypaPresetIntegration ??= ""
     normalizeTranslatorPresetState(data)
     data.translationDialogPromptPresetId ??=
         data.translatorPresets[data.translatorPresetId]?.id ?? ''
     data.returnCSSError ??= true
-    data.checkCorruption ??= false
-    data.toggleConfirmRecommendedPreset ??= false
     data.useExperimentalGoogleTranslator ??= false
-    data.thinkingType ??= 'budget'
-    data.adaptiveThinkingEffort ??= 'high'
     data.hypaCustomSettings = {
         url: data.hypaCustomSettings?.url ?? "",
         key: data.hypaCustomSettings?.key ?? "",
@@ -821,10 +605,10 @@ export function setDatabase(data:Database){
             data.hotkeys.push(...structuredClone(missingHotkeys))
         }
     }
+    data.mobileGestures = { ...defaultMobileGestures, ...data.mobileGestures }
     data.authRefreshes ??= []
     data.rememberToolUsage ??= true
     data.simplifiedToolUse ??= false
-    data.streamGeminiThoughts ??= false
     data.settingsCloseButtonSize ??= 24
     data.showModelInSidebar ??= true
     data.showPresetInSidebar ??= true
@@ -884,7 +668,7 @@ function installDatabase(data: Database) {
 }
 
 export function setDatabaseLite(data:Database){
-    ensureDatabasePresetIds(data)
+    ensureDatabaseIds(data)
     normalizePresetTagState(data)
     installDatabase(data)
 }
@@ -901,7 +685,7 @@ export function getDatabase(options:getDatabaseOptions = {}):Database{
 }
 
 export function getCurrentCharacter(options:getDatabaseOptions = {}):character{
-    return getCharacterByIndex(get(selectedCharID), options)
+    return getCharacterByIndex(selIdState.selId, options)
 }
 
 export function setCurrentCharacter(char:character){
@@ -909,7 +693,7 @@ export function setCurrentCharacter(char:character){
     if(!DBState.db.characters){
         DBState.db.characters = []
     }
-    DBState.db.characters[get(selectedCharID)] = char
+    DBState.db.characters[selIdState.selId] = char
 }
 
 export function getCharacterByIndex(index:number,options:getDatabaseOptions = {}):character{
@@ -934,13 +718,6 @@ export function getCurrentChat(){
     return char?.chats[getChatPage(char)]
 }
 
-export function setCurrentChat(chat:Chat){
-    const char = getCurrentCharacter()
-    char.chats[getChatPage(char)] = normalizeChat(chat)
-    setCurrentCharacter(char)
-}
-
-/** Seed the global default model-preset binding into a freshly created chat. */
 export function newChatModelDefaults(): Pick<Chat, 'modelBinding'> {
     const db = getDatabase()
     const def = db.defaultModelBinding
@@ -949,14 +726,10 @@ export function newChatModelDefaults(): Pick<Chat, 'modelBinding'> {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Toggle Preset
-// ─────────────────────────────────────────────────────────────────────
-
 export interface TogglePreset {
     name: string
-    values: Record<string, string>   // toggle_key → value
-    promptPresetName?: string        // name of the prompt preset active when saved
+    values: Record<string, string>
+    promptPresetName?: string
 }
 
 export function getToggleTemplate(db:Database = getDatabase(), char:character = getCurrentCharacter(), chat:Chat = getCurrentChat()):string{
@@ -1015,8 +788,6 @@ export function loadTogglesFromChat(chat:Chat):void{
     initializeToggleValues(db, getCurrentCharacter(), chat)
 }
 
-// ─────────────────────────────────────────────────────────────────────
-
 export interface RisuPersona extends PresetTagFields {
     personaPrompt:string
     name:string
@@ -1031,9 +802,6 @@ export type TTSApiKeyProvider = 'elevenlabs' | 'fishspeech'
 
 export interface Database{
     characters: character[],
-    apiType: string
-    openAIKey: string
-    proxyKey:string
     mainPrompt: string
     jailbreak: string
     globalNote:string
@@ -1047,11 +815,9 @@ export interface Database{
     loreBookDepth: number
     loreBookToken: number,
     disableGlobalLorebookRecursiveScanning: boolean
-    cipherChat: boolean,
     username: string
     userIcon: string
     userNote: string
-    forceReplaceUrl: string
     language: string
     translator: string
     plugins: RisuPlugin[]
@@ -1060,24 +826,13 @@ export interface Database{
     hiddenCharacterIds?: string[]
     trashRetentionDays: number
     customBackground:string
-    /** Custom CSS that is applied independently of the selected theme preset. */
     globalCustomCSS:string
     autoTranslate: boolean
-    /** Sound for the message-complete notification. Holds either a bundled
-     * preset id (e.g. "bell") or an uploaded asset path ("assets/<hash>.mp3").
-     * Empty => silent. Not theme-scoped. */
     messageSound:string
-    /** Playback volume (0-100) for the message-complete notification. */
     messageSoundVolume:number
-    /** Sound for the translation-complete notification. Same format as
-     * {@link messageSound}. Empty => silent. */
     translateSound:string
-    /** Playback volume (0-100) for the translation-complete notification. */
     translateSoundVolume:number
-    /** User-uploaded notification sounds, shown alongside bundled presets in
-     * the sound picker. `id` is a stable uuid (list identity / render key);
-     * `path` is the "assets/<hash>" asset path (content-hashed, deduped by
-     * saveAsset); `name` is the original filename for display. Not theme-scoped. */
+    /** Upload IDs stay stable for list identity; paths reference deduplicated, content-hashed assets. */
     customSounds:{ id:string, name:string, path:string }[]
     iconsize:number
     theme: string
@@ -1085,19 +840,15 @@ export interface Database{
     formatversion:number
     waifuWidth:number
     botPresets:botPreset[]
-    /** User-defined tags for organizing prompt presets. */
     promptPresetTags?:PresetTag[]
     activePromptPresetId:string
     themePresets:themePreset[]
-    /** User-defined tags for organizing theme presets. */
     themePresetTags?:PresetTag[]
     themePresetsId:number
     togglePresets?:TogglePreset[]
     sdProvider: string
     NAIApiKey:string
     NAIImgModel:string
-    NAII2I:boolean
-    NAIREF:boolean
     NAIImgConfig:NAIImgConfig
     ttsEnabled?:boolean
     ttsAutoSpeech?:boolean
@@ -1109,6 +860,9 @@ export interface Database{
     imageGenerationPresets: ImageGenerationPreset[]
     imageGenerationPresetTags?: PresetTag[]
     imageGenerationPresetId: number
+    imageReferencePresets: NAIReferencePreset[]
+    imageReferencePresetTags?: PresetTag[]
+    imageReferencePresetIds: string[]
     imageStylePresetId: string
     imageStylePresetTags: PresetTag[]
     imageStylePresetTagBindings: Record<string, string[]>
@@ -1136,25 +890,17 @@ export interface Database{
     textBorder?:boolean
     textBorderColor?:string
     characterOrder:(string|folder)[]
-    hordeConfig:hordeConfig,
     novelai:{
         token:string,
         model:string
     }
     sendWithEnter:boolean
-    /** Desktop send-key mode. 'enter': Enter sends (Shift+Enter newline);
-     * 'ctrl-enter'/'shift-enter': that combo sends (Enter newline);
-     * 'button': only the send button (Enter newline). Replaces sendWithEnter. */
     sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
-    /** Mobile send-key mode, for Bluetooth/external keyboards. Same options as sendKeyPC. */
     sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
     fixedChatTextarea:boolean
     clickToEdit: boolean
     enableBlockPartialEdit: boolean
     enableDragPartialEdit: boolean
-    koboldURL:string
-    claudeAPIKey:string,
-    novellistAPI:string,
     imageCompression:boolean
     inlayImageCompression:boolean
     inlayImageSize:'1k' | '2k' | '4k' | 'original'
@@ -1164,27 +910,13 @@ export interface Database{
     classicMaxWidth: boolean,
     useAdditionalAssetsPreview:boolean,
     memoryAlgorithmType:string
-    ooba:OobaSettings
-    ainconfig: AINsettings
     personaPrompt:string
-    openrouterRequestModel:string
-    openrouterKey:string
-    openrouterMiddleOut:boolean
-    nanogptKey:string
-    nanogptRequestModel:string
-    nanogptRequestModelName:string
-    nanogptProvider:string
-    nanogptSubscriptionState:string
-    nanogptUseSubscriptionEndpoint:boolean
-    openrouterFallback:boolean
     selectedPersona:number
     personas:RisuPersona[]
-    /** User-defined tags for organizing personas. */
     personaTags?:PresetTag[]
     assetWidth:number
-    animationSpeed:number
+    animationDurationMultiplier:number
     botSettingAtStart:false
-    NAIsettings:NAISettings
     blockedRealmCreators: RealmMuteEntry[]
     blockedRealmCharacters: RealmMuteEntry[]
     hideRealm:boolean
@@ -1193,44 +925,25 @@ export interface Database{
     colorSchemeName:string
     promptTemplate:PromptItem[]
     hypaModel:HypaModel
-    saveTime?:number
-    mancerHeader:string
     showMenuChatList?:boolean,
     translatorType:TranslatorType,
     translatorInputLanguage?:string
     htmlTranslation?:boolean,
-    NAIadventure?:boolean,
-    NAIappendName?:boolean,
-    localStopStrings?:string[]
-    customProxyRequestModel:string
-    generationSeed:number
-    reverseProxyOobaMode:boolean
-    reverseProxyOobaArgs: OobaChatCompletionRequestParams
     translatorPrompt:string
     translatorPresets: TranslatorPreset[]
-    /** User-defined tags for organizing translator presets. */
     translatorPresetTags?: PresetTag[]
     translatorPresetId: number
-    /** Prompt/model selections used only by the manual translation dialog. */
     translationDialogPromptPresetId: string
     translationDialogModelPresetId: string
     translationDialogClearAfterConfirm: boolean
     top_p: number,
-    google: {
-        accessToken: string
-        projectId: string
-    }
-    mistralKey?:string
     genTime:number
     promptSettings: PromptSettings
     top_k:number
     repetition_penalty:number
     min_p:number
     top_a:number
-    claudeAws:boolean
-    lastPatchNoteCheckVersion?:string,
     modules: RisuModule[]
-    /** User-defined tags for organizing modules. */
     moduleTags?: PresetTag[]
     enabledModules: string[]
     personaEnabledModules: Record<string, string[]>
@@ -1238,13 +951,6 @@ export interface Database{
     requestInfoInsideChat?:boolean
     stickyChatToolbar?:boolean
     additionalParams:[string, string][]
-    ollamaURL:string
-    ollamaModel:string
-    openrouterProvider: {
-        order: string[]
-        only: string[]
-        ignore: string[]
-    }
     textAreaSize:number
     sideBarSize:number
     textAreaTextSize:number
@@ -1275,17 +981,10 @@ export interface Database{
     customQuotes:boolean
     customQuotesData?:[string, string, string, string]
     groupTemplate?:string
-    groupOtherBotRole?:string
     guiHTML:string
     OAIPrediction:string
-    customAPIFormat:LLMFormat
     systemContentReplacement:string
     systemRoleReplacement:'user'|'assistant'
-    vertexPrivateKey: string
-    vertexClientEmail: string
-    vertexAccessToken: string
-    vertexAccessTokenExpires: number
-    vertexRegion: string
     seperateParametersEnabled:boolean
     seperateParameters:{
         memory: SeparateParameters,
@@ -1300,7 +999,6 @@ export interface Database{
     notification: boolean
     customFlags: LLMFlags[]
     enableCustomFlags: boolean
-    geminiStream?:boolean
     assetMaxDifference:number
     showModelInSidebar:boolean
     showPresetInSidebar:boolean
@@ -1313,22 +1011,17 @@ export interface Database{
     presetRegex: customscript[]
     banCharacterset:string[]
     hypaV3:boolean
-    hypaV3Settings: HypaV3Settings // legacy
+    hypaV3Settings: HypaV3Settings // Seeds hypaV3Presets when migrating older databases.
     hypaV3Presets: HypaV3Preset[]
     hypaV3PresetId: number
     hypaV3PresetTags?: PresetTag[]
-    OaiCompAPIKeys: {[key:string]:string}
     reasoningEffort:number
     bulkEnabling:boolean
     showTranslationLoading: boolean
     showPreviousChatSwipeButtons: boolean
     returnCSSError:boolean
-    checkCorruption?: boolean
-    toggleConfirmRecommendedPreset?: boolean
     useExperimentalGoogleTranslator:boolean
     thinkingTokens: number
-    thinkingType: 'off' | 'budget' | 'adaptive'
-    adaptiveThinkingEffort: 'low' | 'medium' | 'high' | 'max'
     hypaCustomSettings: {
         url: string,
         key: string,
@@ -1337,8 +1030,6 @@ export interface Database{
     localActivationInGlobalLorebook: boolean
     automaticCachePoint: boolean
     showRequestStatus: boolean
-    chatCompression: boolean
-    outputImageModal: boolean
     seperateModelsForAxModels:boolean
     seperateModels:{
         memory: string
@@ -1347,36 +1038,24 @@ export interface Database{
         otherAx: string
     }
     hotkeys: Hotkey[]
+    mobileGestures: MobileGestures
     modelPresets: ModelPreset[]
-    /** User-defined tags for organizing model presets. */
     modelPresetTags?: PresetTag[]
-    // Global default binding copied into new chats. Existing chats without a
-    // binding resolve against it at runtime.
+    // Existing chats without a binding resolve against the global default at runtime.
     defaultModelBinding?: ModelBindingSet
-    /**
-     * Per-module override from module id to a local ModelPreset id. Kept
-     * outside RisuModule so exported modules never carry environment-local
-     * preset references. Dangling ids are retained for automatic reconnect.
-     */
+    // Keep local preset IDs outside exported modules; retain dangling IDs so they can reconnect.
     moduleModelBindings?: Record<string, string>
-    modelPresetMigrationVersion?: number
-    modelPresetMigrationAppliedAt?: number
-    modelPresetMigrationReport?: ModelPresetMigrationSummary
     apiKeyPool?: Record<string, ApiKeyPoolEntry>
     modelProfileRegistryCache?: RegistryCache
-    // Small reactivity/revalidation timestamp only. The models.dev catalog is
-    // stored separately in persistent KV and never embedded in this DB.
+    // Keep the models.dev catalog in persistent KV; only its reactivity timestamp belongs here.
     modelProfileRegistryLastFetched?: number
-    // Catalog display level: retired profiles can be hidden from the browser.
-    // Display-only — profiles are still downloaded.
+    // Hidden profiles are still downloaded.
     modelProfileVisibilityLevel?: 'all' | 'hideDeprecated'
-    // models.dev provider-group IDs shown in the official profile browser.
-    // This allowlist makes providers introduced by a later catalog default off.
+    // The allowlist keeps providers introduced by later catalogs off by default.
     modelProfileVisibleProviderIds?: string[]
     // Legacy inverse representation, removed after catalog hydration.
     modelProfileHiddenProviderIds?: string[]
-    // Distinguishes the curated first-run allowlist from an intentional
-    // user-selected empty visible list ("hide all").
+    // Distinguish first-run defaults from an intentional empty list ("hide all").
     modelProfileProviderFilterInitialized?: boolean
     modelPresetDefaultMaxContext?: number
     modelPresetDefaultMaxResponse?: number
@@ -1390,17 +1069,14 @@ export interface Database{
         clientSecret:string
     }[]
     promptInfoInsideChat:boolean
-    promptTextInfoInsideChat:boolean
     claudeBatching:boolean
     claude1HourCaching:boolean
     rememberToolUsage:boolean
     simplifiedToolUse:boolean
-    /** Idle minutes before privacy guard returns to the password prompt; -1000 turns it off. */
+    /** -1000 disables the idle lock. */
     privacyGuardIdleLockMinutes:number
     showFirstMessagePages:boolean
-    streamGeminiThoughts:boolean
     verbosity:number
-    hubServerType?:string
     pluginCustomStorage:{[key:string]:any}
     // Ownership stays separate so existing plugin storage values keep their shape.
     pluginStorageMeta?:{[key:string]:{plugin:string,updatedAt:number}}
@@ -1429,11 +1105,9 @@ export interface Database{
     cornerBracketStyling?:boolean
     scrollButtonType?:'four'|'two'|'off'
     hideRecentChats?:boolean
-    /** Opt-in server-side orphan asset sweep after startup. */
     autoCleanAssets?:boolean
     seperateParametersByModel?:boolean
     keepSessionAlive: boolean
-    /** Route in-app copy/paste through the server-side clipboard instead of the OS one. */
     keiClipboard?: boolean
     /** The user's keiClipboard value while the privacy guard forces it on; restored after. */
     keiClipboardBeforePrivacyGuard?: boolean
@@ -1452,7 +1126,6 @@ export interface SeparateParameters{
     thinking_tokens?:number
     thinking_type?: 'off' | 'budget' | 'adaptive'
     adaptive_thinking_effort?: 'low' | 'medium' | 'high' | 'max'
-    outputImageModal?:boolean
     verbosity?:number
 }
 
@@ -1520,7 +1193,6 @@ export interface character{
     alternateGreetings:string[]
     tags:string[]
     creator:string
-    characterVersion: string
     personality:string
     scenario:string
     firstMsgIndex:number
@@ -1538,15 +1210,11 @@ export interface character{
     backgroundHTML?:string
     backgroundCSS?:string
     license?:string
-    private?:boolean
     additionalText:string
-    virtualscript?:string
     scriptstate?:{[key:string]:string|number|boolean}
     depth_prompt?: { depth: number, prompt: string }
     extentions?:{[key:string]:any}
     largePortrait?:boolean
-    realmId?:string
-    imported?:boolean
     trashTime?:number
     /** Folder the character left when trashed; restoring recreates it if it was dropped while empty. */
     trashFolder?:Omit<folder, 'data'>
@@ -1612,8 +1280,6 @@ export function purgeUnsupportedGroupChats(db: Database): number {
 export interface botPreset extends PresetTagFields {
     id?: string
     name?:string
-    apiType?: string
-    openAIKey?: string
     mainPrompt: string
     jailbreak: string
     globalNote:string
@@ -1624,31 +1290,13 @@ export interface botPreset extends PresetTagFields {
     PresensePenalty: number
     formatingOrder: FormatingOrderItem[]
     currentPluginProvider?:string
-    forceReplaceUrl?:string
-    forceReplaceUrl2?:string
     bias: [string, number][]
-    openrouterRequestModel?:string
-    proxyKey?:string
-    ooba: OobaSettings
-    ainconfig: AINsettings
-    koboldURL?: string
-    NAISettings?: NAISettings
     promptTemplate?:PromptItem[]
-    NAIadventure?: boolean
-    NAIappendName?: boolean
-    localStopStrings?: string[]
-    customProxyRequestModel?: string
-    reverseProxyOobaArgs?: OobaChatCompletionRequestParams
     top_p?: number
     promptSettings?: PromptSettings
     repetition_penalty?:number
     min_p?:number
     top_a?:number
-    openrouterProvider?: {
-        order: string[]
-        only: string[]
-        ignore: string[]
-    }
     customPromptTemplateToggle?:string
     templateDefaultVariables?:string
     moduleIntergration?:string
@@ -1659,7 +1307,6 @@ export interface botPreset extends PresetTagFields {
     strictJsonSchema?:boolean
     extractJson?:string
     groupTemplate?:string
-    groupOtherBotRole?:string
     seperateParametersEnabled?:boolean
     seperateParameters?:{
         memory: SeparateParameters,
@@ -1668,7 +1315,6 @@ export interface botPreset extends PresetTagFields {
         otherAx: SeparateParameters
         overrides: Record<string, SeparateParameters>
     }
-    customAPIFormat?:LLMFormat
     systemContentReplacement?: string
     systemRoleReplacement?: 'user'|'assistant'
     enableCustomFlags?: boolean
@@ -1677,9 +1323,6 @@ export interface botPreset extends PresetTagFields {
     regex?:customscript[]
     reasonEffort?:number
     thinkingTokens?:number
-    thinkingType?: 'off' | 'budget' | 'adaptive'
-    adaptiveThinkingEffort?: 'low' | 'medium' | 'high' | 'max'
-    outputImageModal?:boolean
     seperateModelsForAxModels?:boolean
     seperateModels?:{
         memory: string
@@ -1688,9 +1331,6 @@ export interface botPreset extends PresetTagFields {
         otherAx: string
     }
     verbosity?:number
-    modelBinding?: ModelBindingFields['modelBinding']
-    subModelBinding?: ModelBindingFields['subModelBinding']
-    taskModelBindings?: ModelBindingFields['taskModelBindings']
 }
 
 export interface PromptPresetFolder {
@@ -1705,7 +1345,6 @@ export type { PresetTag }
 export interface themePreset extends PresetTagFields {
     id: string
     name: string
-    // Theme tab (submenu 0)
     theme: string
     standardChatWidth?: 'standard' | 'wide' | 'full'
     guiHTML: string
@@ -1724,7 +1363,6 @@ export interface themePreset extends PresetTagFields {
     }
     font: string
     customFont: string
-    // Size & Speed tab (submenu 1)
     zoomsize: number
     lineHeight: number
     iconsize: number
@@ -1732,9 +1370,8 @@ export interface themePreset extends PresetTagFields {
     textAreaTextSize: number
     sideBarSize: number
     assetWidth: number
-    animationSpeed: number
+    animationDurationMultiplier: number
     settingsCloseButtonSize: number
-    // Others tab (submenu 2)
     showFirstMessagePages: boolean
     hideRealm: boolean
     hideAllImages?: boolean
@@ -1753,12 +1390,6 @@ export interface themePreset extends PresetTagFields {
     customQuotesData?: [string, string, string, string]
 }
 
-interface hordeConfig{
-    apiKey:string
-    model:string
-    softPrompt:string
-}
-
 export type FolderDisplayMode = 'icon' | 'image' | 'name'
 
 export interface folder{
@@ -1774,7 +1405,7 @@ export interface folder{
 }
 
 
-export interface NAIImgConfig{
+export interface NAIImgConfig {
     width:number,
     height:number,
     sampler:string,
@@ -1782,80 +1413,10 @@ export interface NAIImgConfig{
     steps:number,
     scale:number,
     cfg_rescale:number,
-    noise:number,
-    strength:number,
-    image:string,
-    base64image:string,
-    InfoExtracted:number,
-    autoSmea:boolean,
-    use_coords:boolean,
     legacy_uc: boolean,
-    v4_prompt:NAIImgConfigV4Prompt,
-    v4_negative_prompt:NAIImgConfigV4NegativePrompt,
-    reference_image_multiple?:string[],
-    reference_strength_multiple?:number[],
-    vibe_data?:NAIVibeData,
-    vibe_model_selection?:string
     variety_plus:boolean,
-    reference_mode:string,
-    character_image:string,
-    character_base64image:string,
-    style_aware:boolean,
-    reference_type:'character' | 'style' | 'character&style',
-    reference_strength:number,
-    reference_fidelity:number,
 }
 
-interface NAIImgConfigV4Prompt{
-    caption: NAIImgConfigV4Caption,
-    use_coords: boolean,
-    use_order: boolean
-}
-interface NAIImgConfigV4NegativePrompt{
-    caption: NAIImgConfigV4Caption,
-    legacy_uc: boolean
-}
-interface NAIImgConfigV4Caption{
-    base_caption: string,
-    char_captions: NAIImgConfigV4CharCaption[]
-}
-interface NAIImgConfigV4CharCaption{
-    char_caption: string,
-    centers:
-        {
-            x: number,
-            y: number
-        }[]
-}
-
-// NAI Vibe Data interfaces
-interface NAIVibeData {
-    identifier: string;
-    version: number;
-    type: string;
-    image: string;
-    id: string;
-    encodings: {
-        [key: string]: {
-            [key: string]: NAIVibeEncoding;
-        }
-    };
-    name: string;
-    thumbnail: string;
-    createdAt: number;
-    importInfo: {
-        model: string;
-        information_extracted: number;
-        strength: number;
-    };
-}
-
-interface NAIVibeEncoding {
-    encoding: string;
-    params: {
-        information_extracted: number;
-    };
-}
 
 interface ComfyConfig{
     workflow:string,
@@ -1864,14 +1425,10 @@ interface ComfyConfig{
 
 export type FormatingOrderItem = 'main'|'jailbreak'|'chats'|'lorebook'|'globalNote'|'authorNote'|'lastChat'|'description'|'postEverything'|'personaPrompt'
 
-/**
- * Ensure a Chat object has all required fields.
- * Call at trust boundaries: after hydration, before assigning to character.chats, etc.
- */
 export function normalizeChat(chat: Partial<Chat>): Chat {
     const c = chat as Chat
     if (!Array.isArray(c.message)) c.message = []
-    for (const message of c.message) ensureMessageId(message)
+    ensureUniqueEntityIds(c.message, createEntityId, 'chatId')
     if (typeof c.note !== 'string') c.note = ''
     if (typeof c.name !== 'string') c.name = ''
     if (!Array.isArray(c.localLore)) c.localLore = []
@@ -1886,14 +1443,12 @@ export interface Chat{
     isStreaming?:boolean
     scriptstate?:{[key:string]:string|number|boolean}
     modules?:string[]
+    imageReferencePresetIds?:string[]
     id?:string
     bindedPersona?:string
     bindedBotPreset?:string
     fmIndex?:number
-    /** Per-chat toggle to exclude the first message (greeting) from the prompt
-     * context. The greeting still renders in the UI. Absent/undefined => included
-     * (default). The greeting lives on the character, not in `message`, so this
-     * cannot reuse the message-level `disabled` flag. */
+    /** Separate from message.disabled because the greeting lives on the character, not in message[]. */
     firstMessageDisabled?:boolean
     hypaV3Data?:SerializableHypaV3Data
     folderId?:string
@@ -1905,9 +1460,6 @@ export interface Chat{
     supaMemory?: boolean
     savedToggleValues?: Record<string, string>
     modelBinding?: ModelBindingSet
-    /** Per-chat opt-in: when this chat's MAIN request goes through a ModelPreset,
-     * override the preset's sampling parameters with the active prompt preset's
-     * (temperature, top_p, penalties, ...). Off (or absent) => preset params only. */
     usePromptPresetParams?: boolean
     onboardingDone?: boolean
     /** Runtime-only: true while awaiting hydration from server. Never persisted. */
@@ -1930,7 +1482,6 @@ export interface OnboardingQuestion{
     placeholder?:string
 }
 
-/** A creator-defined set of choices shown before a chat starts. Each answer is written to a chat variable. */
 export interface CharacterOnboarding{
     enabled:boolean
     mode:'form'|'html'
@@ -1938,13 +1489,10 @@ export interface CharacterOnboarding{
     description?:string
     questions:OnboardingQuestion[]
     html?:string
-    /** Also shows a floating button on the chat screen that opens the onboarding. */
     floatingButton?:boolean
 }
 
-// `ChatStub` and `isChatStub` live in chatStub.ts so they can be unit-tested
-// without loading the Svelte runtime. Re-exported here to preserve existing
-// import paths across the codebase.
+// Keep chat-stub helpers testable without Svelte while preserving existing imports.
 export type { ChatStub } from './chatStub'
 export { isChatStub }
 
@@ -1969,17 +1517,13 @@ export interface Message{
     generationInfo?: MessageGenerationInfo
     promptInfo?: MessagePresetInfo
     name?:string
-    otherUser?:boolean
     disabled?:false|true|'allBefore'
     isComment?:boolean
     isRecovering?:boolean
     recoveryDisplayData?:string
     swipes?: string[]
     swipeId?: number
-    /** Diagnostic context for each regenerated response in `swipes`.
-     * Kept parallel to the string array so existing card/save formats remain
-     * backwards compatible while request logs and prompt metadata can follow
-     * the currently selected swipe. */
+    // Parallel metadata keeps swipes as strings for card/save compatibility.
     swipeMetadata?: MessageSwipeMetadata[]
 }
 
@@ -1994,8 +1538,7 @@ export interface MessageGenerationInfo{
     model?: string
     generationId?: string
     inputTokens?: number
-    /** Configured maximum response tokens; retained under the legacy field
-     * name for save compatibility. This is not actual generated usage. */
+    // Save compatibility keeps this name for the configured token limit, not actual usage.
     outputTokens?: number
     maxContext?: number
     stageTiming?: {
@@ -2021,129 +1564,76 @@ export interface PromptDiffPrefs {
     contextRadius: number
 }
 
-interface AINsettings{
-    top_p: number,
-    rep_pen: number,
-    top_a: number,
-    rep_pen_slope:number,
-    rep_pen_range: number,
-    typical_p:number
-    badwords:string
-    stoptokens:string
-    top_k:number
-}
-
-export interface OobaSettings{
-    max_new_tokens: number,
-    do_sample: boolean,
-    temperature: number,
-    top_p: number,
-    typical_p: number,
-    repetition_penalty: number,
-    encoder_repetition_penalty: number,
-    top_k: number,
-    min_length: number,
-    no_repeat_ngram_size: number,
-    num_beams: number,
-    penalty_alpha: number,
-    length_penalty: number,
-    early_stopping: boolean,
-    seed: number,
-    add_bos_token: boolean,
-    truncation_length: number,
-    ban_eos_token: boolean,
-    skip_special_tokens: boolean,
-    top_a: number,
-    tfs: number,
-    epsilon_cutoff: number,
-    eta_cutoff: number,
-    formating:{
-        header:string,
-        systemPrefix:string,
-        userPrefix:string,
-        assistantPrefix:string
-        seperator:string
-        useName:boolean
-    }
-}
-
-
-export const saveImage = saveImageGlobal
-
-export const defaultAIN:AINsettings = {
-    top_p: 0.7,
-    rep_pen: 1.0625,
-    top_a: 0.08,
-    rep_pen_slope: 1.7,
-    rep_pen_range: 1024,
-    typical_p: 1.0,
-    badwords: '',
-    stoptokens: '',
-    top_k: 140
-}
-
-export const defaultOoba:OobaSettings = {
-    max_new_tokens: 180,
-    do_sample: true,
-    temperature: 0.7,
-    top_p: 0.9,
-    typical_p: 1,
-    repetition_penalty: 1.15,
-    encoder_repetition_penalty: 1,
-    top_k: 20,
-    min_length: 0,
-    no_repeat_ngram_size: 0,
-    num_beams: 1,
-    penalty_alpha: 0,
-    length_penalty: 1,
-    early_stopping: false,
-    seed: -1,
-    add_bos_token: true,
-    truncation_length: 4096,
-    ban_eos_token: false,
-    skip_special_tokens: true,
-    top_a: 0,
-    tfs: 1,
-    epsilon_cutoff: 0,
-    eta_cutoff: 0,
-    formating:{
-        header: "Below is an instruction that describes a task. Write a response that appropriately completes the request.",
-        systemPrefix: "### Instruction:",
-        userPrefix: "### Input:",
-        assistantPrefix: "### Response:",
-        seperator:"",
-        useName:false,
-    }
-}
-
-
-export const presetTemplate:botPreset = {
+export const presetTemplate = {
     id: '',
     name: "New Preset",
-    apiType: "gemini-3-flash-preview",
-    openAIKey: "",
     mainPrompt: defaultMainPrompt,
     jailbreak: defaultJailbreak,
     globalNote: "",
     temperature: 80,
     maxContext: 4000,
-    maxResponse: 300,
+    maxResponse: 500,
     frequencyPenalty: 70,
     PresensePenalty: 70,
     formatingOrder: [...DEFAULT_PROMPT_FORMAT_ORDER],
     promptTemplate: createPromptTemplateFromLegacy(),
     currentPluginProvider: "",
-    forceReplaceUrl: '',
-    forceReplaceUrl2: '',
-    proxyKey: '',
     bias: [],
-    ooba: structuredClone(defaultOoba),
-    ainconfig: structuredClone(defaultAIN),
-    reverseProxyOobaArgs: {
-        mode: 'instruct'
-    },
     top_p: 1,
-    verbosity: 1
+    promptSettings: {
+        assistantPrefill: '',
+        postEndInnerFormat: '',
+        sendChatAsSystem: false,
+        sendName: false,
+        utilOverride: false,
+        maxThoughtTagDepth: -1,
+    },
+    repetition_penalty: 1,
+    min_p: 0,
+    top_a: 0,
+    customPromptTemplateToggle: '',
+    templateDefaultVariables: '',
+    moduleIntergration: '',
+    hypaPresetIntegration: '',
+    top_k: 0,
+    jsonSchemaEnabled: false,
+    jsonSchema: '',
+    strictJsonSchema: true,
+    extractJson: '',
+    groupTemplate: '',
+    systemContentReplacement: 'system: {{slot}}',
+    systemRoleReplacement: 'user',
+    customFlags: [],
+    enableCustomFlags: false,
+    regex: [],
+    reasonEffort: 0,
+    thinkingTokens: null,
+    verbosity: 1,
+} satisfies botPreset
+
+const promptPresetFieldPairs = [
+    ...([
+        'mainPrompt', 'jailbreak', 'globalNote', 'temperature', 'maxContext', 'maxResponse',
+        'frequencyPenalty', 'PresensePenalty', 'formatingOrder', 'currentPluginProvider', 'bias',
+        'top_p', 'promptSettings', 'repetition_penalty', 'min_p', 'top_a', 'customPromptTemplateToggle',
+        'templateDefaultVariables', 'moduleIntergration', 'hypaPresetIntegration', 'top_k',
+        'jsonSchemaEnabled', 'jsonSchema', 'strictJsonSchema', 'extractJson',
+        'groupTemplate', 'systemContentReplacement', 'systemRoleReplacement',
+        'customFlags', 'enableCustomFlags', 'thinkingTokens',
+        'verbosity',
+    ] as const).map(key => [key, key] as const),
+    ['regex', 'presetRegex'],
+    ['reasonEffort', 'reasoningEffort'],
+] as const satisfies readonly (readonly [keyof botPreset, keyof Database])[]
+
+type FieldRecord = Record<string, unknown>
+
+function fillPromptPresetDefaults(data: Database) {
+    const target = data as unknown as FieldRecord
+    const defaults = presetTemplate as unknown as FieldRecord
+    for (const [presetKey, dbKey] of promptPresetFieldPairs) {
+        target[dbKey] ??= cloneChatValue(defaults[presetKey])
+    }
 }
 
 export const themePresetTemplate: themePreset = {
@@ -2174,7 +1664,7 @@ export const themePresetTemplate: themePreset = {
     textAreaTextSize: 0,
     sideBarSize: 0,
     assetWidth: -1,
-    animationSpeed: 0.4,
+    animationDurationMultiplier: 1,
     settingsCloseButtonSize: 24,
     showFirstMessagePages: false,
     hideRealm: false,
@@ -2212,75 +1702,20 @@ export function saveCurrentPreset(){
     const db = getDatabase()
     const currentPreset = getActiveBotPreset()
     if (!currentPreset) return
-    const savedPreset:botPreset =  {
-        // Preserve fields unknown to this version so imported presets can be
-        // round-tripped by both database backups and individual preset exports.
-        ...currentPreset,
-        id: currentPreset.id,
-        name: currentPreset.name,
-        tagIds: structuredClone(currentPreset.tagIds),
-        apiType: db.apiType,
-        openAIKey: db.openAIKey,
-        mainPrompt:db.mainPrompt,
-        jailbreak: db.jailbreak,
-        globalNote: db.globalNote,
-        temperature: db.temperature,
-        maxContext: db.maxContext,
-        maxResponse: db.maxResponse,
-        frequencyPenalty: db.frequencyPenalty,
-        PresensePenalty: db.PresensePenalty,
-        formatingOrder: db.formatingOrder,
-        currentPluginProvider: db.currentPluginProvider,
-        forceReplaceUrl: db.forceReplaceUrl,
-        bias: db.bias,
-        koboldURL: db.koboldURL,
-        proxyKey: db.proxyKey,
-        ooba: structuredClone(db.ooba),
-        ainconfig: structuredClone(db.ainconfig),
-        openrouterRequestModel: db.openrouterRequestModel,
-        NAISettings: structuredClone(db.NAIsettings),
+    const target = { ...currentPreset } as unknown as FieldRecord
+    const source = db as unknown as FieldRecord
+    // Preserve preset-specific fields and unknown legacy keys when saving.
+    for (const [presetKey, dbKey] of promptPresetFieldPairs) {
+        target[presetKey] = cloneChatValue(source[dbKey])
+    }
+    const savedPreset: botPreset = {
+        ...(target as unknown as botPreset),
         promptTemplate: normalizePromptTemplate(db.promptTemplate, db),
-        NAIadventure: db.NAIadventure ?? false,
-        NAIappendName: db.NAIappendName ?? false,
-        localStopStrings: db.localStopStrings,
-        customProxyRequestModel: db.customProxyRequestModel,
-        reverseProxyOobaArgs: structuredClone(db.reverseProxyOobaArgs) ?? null,
-        top_p: db.top_p ?? 1,
-        promptSettings: structuredClone(db.promptSettings) ?? null,
-        repetition_penalty: db.repetition_penalty,
-        min_p: db.min_p,
-        top_a: db.top_a,
-        openrouterProvider: db.openrouterProvider,
-        customPromptTemplateToggle: db.customPromptTemplateToggle ?? "",
-        templateDefaultVariables: db.templateDefaultVariables ?? "",
-        moduleIntergration: db.moduleIntergration ?? "",
-        hypaPresetIntegration: db.hypaPresetIntegration ?? "",
-        top_k: db.top_k,
-        jsonSchemaEnabled:db.jsonSchemaEnabled??false,
-        jsonSchema:db.jsonSchema ?? '',
-        strictJsonSchema:db.strictJsonSchema ?? true,
-        extractJson:db.extractJson ?? '',
-        groupOtherBotRole: db.groupOtherBotRole ?? 'user',
-        groupTemplate: db.groupTemplate ?? '',
-        // Kept in serialized prompt presets for backward compatibility only.
-        // setPreset intentionally does not restore these auxiliary parameters.
+        // Auxiliary parameters stay global; these copies exist only for older exports and clients.
         seperateParametersEnabled: db.seperateParametersEnabled ?? false,
-        seperateParameters: structuredClone(db.seperateParameters),
-        customAPIFormat: structuredClone(db.customAPIFormat),
-        systemContentReplacement: db.systemContentReplacement,
-        systemRoleReplacement: db.systemRoleReplacement,
-        customFlags: structuredClone(db.customFlags),
-        enableCustomFlags: db.enableCustomFlags,
-        regex: db.presetRegex,
-        image: currentPreset.image ?? '',
-        reasonEffort: db.reasoningEffort ?? 0,
-        thinkingTokens: db.thinkingTokens ?? null,
-        thinkingType: db.thinkingType ?? 'budget',
-        adaptiveThinkingEffort: db.adaptiveThinkingEffort ?? 'high',
-        outputImageModal: db.outputImageModal ?? false,
+        seperateParameters: cloneChatValue(db.seperateParameters),
         seperateModelsForAxModels: false,
         seperateModels: null,
-        verbosity: db.verbosity ?? 1
     }
     db.botPresets = db.botPresets.map(preset => preset.id === currentPreset.id ? savedPreset : preset)
 }
@@ -2310,7 +1745,6 @@ export function changeToPreset(id: string){
     }
 }
 
-/** Select the named memory preset without changing the user's memory enable switches. */
 export function applyHypaPresetIntegration(db: Database) {
     const name = db.hypaPresetIntegration
     if (!name) return
@@ -2319,130 +1753,36 @@ export function applyHypaPresetIntegration(db: Database) {
 }
 
 export function setPreset(db:Database, newPres: botPreset){
-    db.apiType = newPres.apiType ?? db.apiType
-    db.mainPrompt = newPres.mainPrompt ?? db.mainPrompt
-    db.jailbreak = newPres.jailbreak ?? db.jailbreak
-    db.globalNote = newPres.globalNote ?? db.globalNote
-    db.temperature = newPres.temperature ?? db.temperature
-    db.maxContext = newPres.maxContext ?? db.maxContext
-    db.maxResponse = newPres.maxResponse ?? db.maxResponse
-    db.frequencyPenalty = newPres.frequencyPenalty ?? db.frequencyPenalty
-    db.PresensePenalty = newPres.PresensePenalty ?? db.PresensePenalty
-    db.formatingOrder = newPres.formatingOrder ?? db.formatingOrder
-    db.currentPluginProvider = newPres.currentPluginProvider ?? db.currentPluginProvider
-    db.forceReplaceUrl = newPres.forceReplaceUrl ?? db.forceReplaceUrl
-    db.bias = newPres.bias ?? db.bias
-    db.koboldURL = newPres.koboldURL ?? db.koboldURL
-    db.proxyKey = newPres.proxyKey ?? db.proxyKey
-    db.ooba = structuredClone(newPres.ooba ?? db.ooba)
-    db.ainconfig = structuredClone(newPres.ainconfig ?? db.ainconfig)
-    db.openrouterRequestModel = newPres.openrouterRequestModel ?? db.openrouterRequestModel
-    db.NAIsettings = newPres.NAISettings ?? db.NAIsettings
+    const target = db as unknown as FieldRecord
+    const source = newPres as unknown as FieldRecord
+    const defaults = presetTemplate as unknown as FieldRecord
+    // Fields missing from older presets reset to defaults instead of leaking from the previous preset.
+    for (const [presetKey, dbKey] of promptPresetFieldPairs) {
+        target[dbKey] = cloneChatValue(source[presetKey] ?? defaults[presetKey])
+    }
     db.promptTemplate = normalizePromptTemplate(newPres.promptTemplate, newPres)
-    db.NAIadventure = newPres.NAIadventure
-    db.NAIappendName = newPres.NAIappendName
-    db.NAIsettings.cfg_scale ??= 1
-    db.NAIsettings.mirostat_tau ??= 0
-    db.NAIsettings.mirostat_lr ??= 1
-    db.localStopStrings = newPres.localStopStrings
-    db.customProxyRequestModel = newPres.customProxyRequestModel ?? ''
-    db.reverseProxyOobaArgs = structuredClone(newPres.reverseProxyOobaArgs) ?? {
-        mode: 'instruct'
-    }
-    db.top_p = newPres.top_p ?? 1
-    db.promptSettings = structuredClone(newPres.promptSettings) ?? {
-        assistantPrefill: '',
-        postEndInnerFormat: '',
-        sendChatAsSystem: false,
-        sendName: false,
-        utilOverride: false,
-    }
     db.promptSettings.maxThoughtTagDepth ??= -1
-    db.repetition_penalty = newPres.repetition_penalty
-    db.min_p = newPres.min_p
-    db.top_a = newPres.top_a
-    db.openrouterProvider = newPres.openrouterProvider
-    db.customPromptTemplateToggle = newPres.customPromptTemplateToggle ?? ''
-    db.templateDefaultVariables = newPres.templateDefaultVariables ?? ''
-    db.moduleIntergration = newPres.moduleIntergration ?? ''
-    db.hypaPresetIntegration = newPres.hypaPresetIntegration ?? ''
     applyHypaPresetIntegration(db)
-    db.top_k = newPres.top_k ?? db.top_k
-    db.jsonSchemaEnabled = newPres.jsonSchemaEnabled ?? false
-    db.jsonSchema = newPres.jsonSchema ?? ''
-    db.strictJsonSchema = newPres.strictJsonSchema ?? true
-    db.extractJson = newPres.extractJson ?? ''
-    db.groupOtherBotRole = newPres.groupOtherBotRole ?? 'user'
-    db.groupTemplate = newPres.groupTemplate ?? ''
-    db.customAPIFormat = structuredClone(newPres.customAPIFormat) ?? LLMFormat.OpenAICompatible
-    db.systemContentReplacement = newPres.systemContentReplacement ?? ''
-    db.systemRoleReplacement = newPres.systemRoleReplacement ?? 'user'
-    db.customFlags = structuredClone(newPres.customFlags) ?? []
-    db.enableCustomFlags = newPres.enableCustomFlags ?? false
-    db.presetRegex = newPres.regex ?? []
-    db.reasoningEffort = newPres.reasonEffort ?? 0
-    db.thinkingTokens = newPres.thinkingTokens ?? null
-    db.thinkingType = newPres.thinkingType ?? 'budget'
-    db.adaptiveThinkingEffort = newPres.adaptiveThinkingEffort ?? 'high'
-    db.outputImageModal = newPres.outputImageModal ?? false
-    // Auxiliary model selection and parameters are decoupled from prompt presets:
-    // switching a prompt preset does not restore newPres.seperateModels,
-    // newPres.seperateParametersEnabled, or newPres.seperateParameters. The global
-    // database values remain the single source of truth; preset copies are retained
-    // only so older exports and clients can still round-trip them.
-    db.verbosity = newPres.verbosity ?? 1
-
     return db
 }
 
-// Theme preset functions
+const themePresetFields = (Object.keys(themePresetTemplate) as (keyof themePreset)[])
+    .filter(key => key !== 'id' && key !== 'name')
 
 export function saveCurrentThemePreset(db: Database = getDatabase()){
-    let pres = db.themePresets
-    const saved: themePreset = {
-        id: pres[db.themePresetsId]?.id ?? createEntityId(),
-        name: pres[db.themePresetsId]?.name ?? "Default",
-        tagIds: structuredClone(pres[db.themePresetsId]?.tagIds),
-        theme: normalizeTheme(db.theme),
-        standardChatWidth: db.standardChatWidth,
-        guiHTML: db.guiHTML,
-        customCSS: db.customCSS,
-        waifuWidth: db.waifuWidth,
-        colorSchemeName: db.colorSchemeName,
-        colorScheme: structuredClone(db.colorScheme),
-        textTheme: normalizeTextTheme(db.textTheme),
-        customTextTheme: structuredClone(db.customTextTheme),
-        font: db.font,
-        customFont: db.customFont,
-        zoomsize: db.zoomsize,
-        lineHeight: db.lineHeight,
-        iconsize: db.iconsize,
-        textAreaSize: db.textAreaSize,
-        textAreaTextSize: db.textAreaTextSize,
-        sideBarSize: db.sideBarSize,
-        assetWidth: db.assetWidth,
-        animationSpeed: db.animationSpeed,
-        settingsCloseButtonSize: db.settingsCloseButtonSize,
-        showFirstMessagePages: db.showFirstMessagePages,
-        hideRealm: db.hideRealm,
-        hideAllImages: db.hideAllImages,
-        preloadChatImages: db.preloadChatImages,
-        customBackground: db.customBackground,
-        textScreenColor: db.textScreenColor,
-        textBorder: db.textBorder,
-        textBorderColor: db.textBorderColor,
-        showSavingIcon: db.showSavingIcon,
-        useAdditionalAssetsPreview: db.useAdditionalAssetsPreview,
-        useLegacyGUI: db.useLegacyGUI,
-        unformatQuotes: db.unformatQuotes,
-        blockquoteStyling: db.blockquoteStyling,
-        cornerBracketStyling: db.cornerBracketStyling,
-        customQuotes: db.customQuotes,
-        customQuotesData: db.customQuotesData ? [...db.customQuotesData] as [string,string,string,string] : ['"','"','\u2018','\u2019'],
+    const pres = Array.isArray(db.themePresets) ? db.themePresets : []
+    const current = pres[db.themePresetsId]
+    const source = db as unknown as FieldRecord
+    const saved = {
+        id: current?.id ?? createEntityId(),
+        name: current?.name ?? "Default",
+        tagIds: cloneChatValue(current?.tagIds),
+    } as themePreset
+    for (const key of themePresetFields) {
+        (saved as unknown as FieldRecord)[key] = cloneChatValue(source[key])
     }
-    if(!Array.isArray(pres)){
-        pres = []
-    }
+    saved.theme = normalizeTheme(db.theme)
+    saved.textTheme = normalizeTextTheme(db.textTheme)
     if(db.themePresetsId >= pres.length){
         pres.push(saved)
     } else {
@@ -2455,263 +1795,25 @@ export function changeToThemePreset(id = 0, savecurrent = true){
     if(savecurrent){
         saveCurrentThemePreset()
     }
-    let db = getDatabase()
-    const pres = db.themePresets
-    const p = pres[id]
+    const db = getDatabase()
+    const p = db.themePresets[id]
     if(!p) return
     db.themePresetsId = id
-    db.theme = normalizeTheme(p.theme ?? db.theme)
-    db.standardChatWidth = p.standardChatWidth ?? db.standardChatWidth
-    db.guiHTML = p.guiHTML ?? db.guiHTML
-    db.customCSS = p.customCSS ?? db.customCSS
-    db.waifuWidth = p.waifuWidth ?? db.waifuWidth
-    db.colorSchemeName = p.colorSchemeName ?? db.colorSchemeName
-    db.colorScheme = normalizeColorScheme(p.colorScheme ?? db.colorScheme) ?? db.colorScheme
-    db.textTheme = normalizeTextTheme(p.textTheme ?? db.textTheme)
-    db.customTextTheme = structuredClone(p.customTextTheme ?? db.customTextTheme)
-    db.font = p.font ?? db.font
-    db.customFont = p.customFont ?? db.customFont
-    db.zoomsize = p.zoomsize ?? db.zoomsize
-    db.lineHeight = p.lineHeight ?? db.lineHeight
-    db.iconsize = p.iconsize ?? db.iconsize
-    db.textAreaSize = p.textAreaSize ?? db.textAreaSize
-    db.textAreaTextSize = p.textAreaTextSize ?? db.textAreaTextSize
-    db.sideBarSize = p.sideBarSize ?? db.sideBarSize
-    db.assetWidth = p.assetWidth ?? db.assetWidth
-    db.animationSpeed = p.animationSpeed ?? db.animationSpeed
-    db.settingsCloseButtonSize = p.settingsCloseButtonSize ?? db.settingsCloseButtonSize
-    db.showFirstMessagePages = p.showFirstMessagePages ?? db.showFirstMessagePages
-    db.hideRealm = p.hideRealm ?? db.hideRealm
-    db.hideAllImages = p.hideAllImages ?? db.hideAllImages
-    db.preloadChatImages = p.preloadChatImages ?? db.preloadChatImages
-    db.customBackground = p.customBackground ?? db.customBackground
-    db.textScreenColor = p.textScreenColor ?? DEFAULT_TEXT_SCREEN_COLOR
-    db.textBorder = p.textBorder
-    db.textBorderColor = p.textBorderColor ?? DEFAULT_TEXT_BORDER_COLOR
-    db.showSavingIcon = p.showSavingIcon ?? db.showSavingIcon
-    db.useAdditionalAssetsPreview = p.useAdditionalAssetsPreview ?? db.useAdditionalAssetsPreview
-    db.useLegacyGUI = p.useLegacyGUI ?? db.useLegacyGUI
-    db.unformatQuotes = p.unformatQuotes ?? db.unformatQuotes
-    db.blockquoteStyling = p.blockquoteStyling ?? db.blockquoteStyling
-    db.cornerBracketStyling = p.cornerBracketStyling ?? db.cornerBracketStyling
-    db.customQuotes = p.customQuotes ?? db.customQuotes
-    db.customQuotesData = p.customQuotesData ? [...p.customQuotesData] as [string,string,string,string] : db.customQuotesData
-}
-
-export function copyThemePreset(id: number){
-    saveCurrentThemePreset()
-    let db = getDatabase()
-    const result = duplicatePresetItem(db.themePresets, id, source => {
-        const copy = clonePresetWithNewId(source)
-        copy.name += " Copy"
-        return copy
-    })
-    if (result.changed) db.themePresets = result.items
-}
-
-export async function downloadThemePreset(id: number){
-    const current = getDatabase()
-    if (!current.themePresets[id]) return
-    const db = { ...current, themePresets: [...current.themePresets] }
-    saveCurrentThemePreset(db)
-    const pres = withExportColorSchemes(structuredClone(db.themePresets[id]))
-    pres.customBackground = ''
-
-    await exportPresetFile(`${pres.name}_theme.json`, forageStorage.encodeFile('json', pres))
-}
-
-export async function importThemePreset(f: {
-    name: string
-    data: Uint8Array
-} | null = null){
-    if(!f){
-        f = await selectSingleImportFile()
+    const target = db as unknown as FieldRecord
+    const source = p as unknown as FieldRecord
+    const defaults = themePresetTemplate as unknown as FieldRecord
+    // Fields missing from older presets reset to defaults instead of leaking from the previous preset.
+    for (const key of themePresetFields) {
+        target[key] = cloneChatValue(source[key] ?? defaults[key])
     }
-    if(!f) return
-
-    let pre: any
-    if(f.name.endsWith('.risutheme')){
-        pre = {
-            ...structuredClone(themePresetTemplate),
-            ...await forageStorage.decodeFile('theme', f.data)
-        }
-    } else {
-        pre = {
-            ...structuredClone(themePresetTemplate),
-            ...await forageStorage.decodeFile('json', f.data)
-        }
-    }
-
-    if(!pre) return
-
-    let db = getDatabase()
-    pre.name = pre.name ?? "Imported Theme"
-    pre.id = createEntityId()
-    pre.theme = normalizeTheme(pre.theme)
-    pre.textTheme = normalizeTextTheme(pre.textTheme)
-    db.themePresets = appendPresetItem(db.themePresets, normalizePresetTagFields(pre)).items
-    notifySuccess(language.successImport)
+    db.theme = normalizeTheme(db.theme)
+    db.textTheme = normalizeTextTheme(db.textTheme)
+    db.colorScheme = normalizeColorScheme(db.colorScheme) ?? structuredClone(defaultColorScheme)
 }
 
 import type { RisuModule } from '../process/modules';
-import { DBState, selectedCharID } from '../stores.svelte';
-import { LLMFormat, type LLMFlags } from '../model/types';
+import { DBState, selIdState } from '../stores.svelte';
+import type { LLMFlags } from '../model/types';
 import type { HypaModel } from '../process/memory/hypamemory';
 import type { SerializableHypaV3Data } from '../process/memory/hypav3';
 import type { OpenAIChat } from '../process/index.svelte';
-
-export async function downloadPreset(index:number){
-    const db = getDatabase()
-    if (!db.botPresets[index]) return
-    saveCurrentPreset()
-    const pres = structuredClone(db.botPresets[index])
-    pres.openAIKey = ''
-    pres.forceReplaceUrl = ''
-    pres.forceReplaceUrl2 = ''
-    pres.proxyKey = ''
-
-    await exportPresetFile(pres.name + "_preset.risup", forageStorage.encodeFile('preset', pres))
-}
-
-
-type PresetImportFile = {
-    name:string
-    data:Uint8Array
-}
-
-function isRisuPreset(value:unknown):value is Partial<botPreset>{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const preset = value as Record<string, unknown>
-    return Object.prototype.hasOwnProperty.call(preset, 'promptTemplate')
-        || Array.isArray(preset.formatingOrder)
-        || typeof preset.mainPrompt === 'string'
-        || typeof preset.jailbreak === 'string'
-        || typeof preset.globalNote === 'string'
-        || typeof preset.apiType === 'string'
-}
-
-function isNovelAIPreset(value:unknown):boolean{
-    if(!value || typeof value !== 'object' || Array.isArray(value)){
-        return false
-    }
-    const preset = value as Record<string, unknown>
-    return typeof preset.presetVersion === 'number'
-        && preset.presetVersion >= 3
-        && !!preset.parameters
-        && typeof preset.parameters === 'object'
-        && !Array.isArray(preset.parameters)
-}
-
-export async function isSupportedPromptPresetJSON(content:string):Promise<boolean>{
-    try {
-        const parsed = JSON.parse(content)
-        if(isNovelAIPreset(parsed) || isRisuPreset(parsed)) return true
-    } catch {
-        return false
-    }
-    const { detectPromptJSONType } = await import('../process/prompt')
-    return detectPromptJSONType(content) !== 'NOTSUPPORTED'
-}
-
-function addImportedPreset(pre:botPreset, hasImportedPromptTemplate = true){
-    normalizePresetTagFields(pre)
-    pre.promptTemplate = normalizePromptTemplate(hasImportedPromptTemplate ? pre.promptTemplate : undefined, pre)
-    pre.name ||= "Imported"
-    pre.id = createEntityId()
-    const db = getDatabase()
-    if(!Array.isArray(db.botPresets)){
-        db.botPresets = []
-    }
-    db.botPresets = appendPresetItem(db.botPresets, pre).items
-}
-
-export async function importPreset(input:PresetImportFile|PresetImportFile[]|null = null):Promise<boolean>{
-    try{
-        const files = input
-            ? (Array.isArray(input) ? input : [input])
-            : await selectMultipleImportFiles()
-        if(files.length === 0){
-            return false
-        }
-
-        const nativeFiles = files.filter(file => {
-            const name = file.name.toLowerCase()
-            return name.endsWith('.risupreset') || name.endsWith('.risup')
-        })
-        if(nativeFiles.length > 0){
-            if(files.length !== 1){
-                throw new Error('Risu preset files must be imported one at a time.')
-            }
-            const file = nativeFiles[0]
-            const importedPreset = await forageStorage.decodeFile('preset', file.data)
-            const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
-            addImportedPreset({...presetTemplate, ...importedPreset}, hasPromptTemplate)
-            return true
-        }
-
-        // Prompt conversion pulls in tokenizer-related code, so load it only when
-        // importing a non-native preset rather than on every database startup.
-        const { convertPromptFiles, detectPromptJSONType } = await import('../process/prompt')
-        const conversionFiles = files.map(file => {
-            const content = Buffer.from(file.data).toString('utf-8')
-            return {
-                name: file.name,
-                content,
-                type: detectPromptJSONType(content),
-            }
-        })
-
-        if(files.length > 1){
-            const unsupported = conversionFiles.find(file => file.type === 'NOTSUPPORTED')
-            if(unsupported){
-                throw new Error(`Unsupported prompt preset format: ${unsupported.name}`)
-            }
-            addImportedPreset(convertPromptFiles(conversionFiles, presetTemplate))
-            return true
-        }
-
-        const conversionFile = conversionFiles[0]
-        if(conversionFile.type !== 'NOTSUPPORTED'){
-            addImportedPreset(convertPromptFiles(conversionFiles, presetTemplate))
-            return true
-        }
-
-        const importedPreset = await forageStorage.decodeFile('json', files[0].data)
-        if(isNovelAIPreset(importedPreset)){
-            // NovelAI preset
-            const pre = {...presetTemplate, ...importedPreset}
-            const pr = structuredClone(prebuiltPresets.NAI)
-            pr.temperature = pre.parameters.temperature * 100
-            pr.maxResponse = pre.parameters.max_length
-            pr.NAISettings.topK = pre.parameters.top_k
-            pr.NAISettings.topP = pre.parameters.top_p
-            pr.NAISettings.topA = pre.parameters.top_a
-            pr.NAISettings.typicalp = pre.parameters.typical_p
-            pr.NAISettings.tailFreeSampling = pre.parameters.tail_free_sampling
-            pr.NAISettings.repetitionPenalty = pre.parameters.repetition_penalty
-            pr.NAISettings.repetitionPenaltyRange = pre.parameters.repetition_penalty_range
-            pr.NAISettings.repetitionPenaltySlope = pre.parameters.repetition_penalty_slope
-            pr.NAISettings.frequencyPenalty = pre.parameters.repetition_penalty_frequency
-            pr.NAISettings.repostitionPenaltyPresence = pre.parameters.repetition_penalty_presence
-            pr.PresensePenalty = pre.parameters.repetition_penalty_presence * 100
-            pr.NAISettings.cfg_scale = pre.parameters.cfg_scale
-            pr.NAISettings.mirostat_lr = pre.parameters.mirostat_lr
-            pr.NAISettings.mirostat_tau = pre.parameters.mirostat_tau
-            pr.name = pre.name ?? "Imported"
-            addImportedPreset(pr)
-            return true
-        }
-
-        if(!isRisuPreset(importedPreset)){
-            throw new Error(`Unsupported prompt preset format: ${conversionFile.name}`)
-        }
-        const hasPromptTemplate = Object.prototype.hasOwnProperty.call(importedPreset, 'promptTemplate')
-        addImportedPreset({...presetTemplate, ...importedPreset}, hasPromptTemplate)
-        return true
-    } catch(error){
-        alertError(error)
-        return false
-    }
-}

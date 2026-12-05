@@ -1,56 +1,30 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { get } from "svelte/store";
-import { saveImage, setDatabase, type character, type Chat, type loreBook, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat, normalizeChat, newChatModelDefaults } from "./storage/database.svelte";
+import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
+import { type character, type Chat, getDatabase, getCharacterByIndex, setCharacterByIndex, getCurrentChat, loadTogglesFromChat } from "./storage/database.svelte";
 import { ensureChatHydrated } from "./storage/chatStorage";
-import { alertAddCharacter, alertConfirm, alertError, alertSelect, alertStore, alertWait, notifySuccess, notifyInfo } from "./alert";
-import { dismissClaimedLoadingOverlay, chatDeselected } from "./stores.svelte";
+import { alertConfirm, alertError, alertSelect, alertWait, notifySuccess, notifyInfo } from "./alert.svelte";
+import { dismissClaimedLoadingOverlay, uiState, selectCharacter, selIdState } from "./stores.svelte";
 import { language } from "../lang";
-import { checkNullish, findCharacterbyId, getUserName, selectFileByDom, selectSingleImageFile, selectSingleImportFile } from "./util";
+import { findCharacterbyId, getUserName, selectSingleImageFile, selectSingleImportFile } from "./util";
 import { createEntityId } from 'src/ts/id';
 import { getImageType } from "./media";
-import { OpenRealmStore, selectedCharID } from "./stores.svelte";
-import { AppendableBuffer, changeChatTo, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, requiresFullEncoderReload } from "./globalApi.svelte";
-import { parseMarkdownSafe } from "./parser/parser.svelte";
+import { AppendableBuffer, checkCharOrder, hydrateSelectedChat, downloadFile, getFileSrc, requestImmediateSave, saveAsset } from "./globalApi.svelte";
+import { parseMarkdownSafe } from "./parser/htmlSanitize";
 import { translateHTML } from "./translator/translator";
-import { importCharacterProcess } from "./characterCards";
-import { importCharacterPackage } from "./characterPackage";
 import { PngChunk } from "./pngChunk";
 import { PRODUCT_NAME } from "./branding";
 import {
-    remapBookmarkTags,
-} from './bookmarks/bookmarkData'
-import {
-    finalizeImportedBookmarks,
-    mergeBookmarkTagsForImport,
     prepareBookmarkCompatibleChats,
-} from './bookmarks/bookmarkService'
+} from './bookmarks/bookmarkService.svelte'
 import { archiveCurrentCharacterIcon, emotionImageToAsset } from './characterAssets'
 import { moveToTrash, restoreFromTrash } from './characterTrash'
 import { importRisuChats } from './chatImport'
+import { updateLorebooks } from './process/lorebookUpgrade'
+import { ensureCharacterDefaults } from './blankCharacter'
 
 const BOOKMARK_TAG_DATA_CLASS = 'bookmark-tag-data'
-
-async function importCharactersAndPackages() {
-    const files = await selectFileByDom(['*'], 'multiple')
-    if (!files.length) return
-    const existingCharacterIds = new Set(getDatabase().characters.map(character => character.chaId))
-
-    for (const file of files) {
-        if (file.name.toLowerCase().endsWith('.zip')) {
-            await importCharacterPackage({
-                name: file.name,
-                data: new Uint8Array(await file.arrayBuffer()),
-            })
-        } else {
-            await importCharacterProcess({ name: file.name, data: file })
-            checkCharOrder()
-        }
-    }
-    return getDatabase().characters.findLast(character =>
-        !character.trashTime && !existingCharacterIds.has(character.chaId))?.chaId
-}
 
 export async function getCharImage(loc:string, type:'plain'|'css'|'contain'|'lgcss') {
     const db = getDatabase()
@@ -80,6 +54,19 @@ export async function getCharImage(loc:string, type:'plain'|'css'|'contain'|'lgc
 
     else{
         return `background: url("${filesrc}");background-size: contain;background-repeat: no-repeat;background-position: center;`
+    }
+}
+
+export async function getCustomBackground(db:string){
+    if(db.length < 2){
+        return ''
+    }
+    else{
+        const filesrc = await getCharImage(db, 'plain')
+        if(!filesrc){
+            return ''
+        }
+        return `background: url("${filesrc}"); background-size: cover;`
     }
 }
 
@@ -128,7 +115,7 @@ export async function selectCharImg(charIndex:number) {
 
 
 
-    const imgp = await saveImage(img)
+    const imgp = await saveAsset(img)
     dumpCharImage(charIndex)
     db.characters[charIndex].image = imgp
 }
@@ -184,10 +171,9 @@ export async function exportChat(page:number){
             if(personaNameMode === '-1') return
             anonymous = personaNameMode === '1'
         }
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         const db = getDatabase()
         const char = db.characters[selectedID]
-        // Export needs the full chat body, not a server placeholder.
         if(char.chats[page]?._placeholder){
             await ensureChatHydrated(char, page)
         }
@@ -328,7 +314,7 @@ export async function exportChat(page:number){
                             <div class="chat">
                                 <h2>${char.name}</h2>
                                 <div>${await htmlChatParse(
-                                    chat.fmIndex === -1 ? char.firstMessage : char.alternateGreetings?.[chat.fmIndex ?? 0]
+                                    selectedFirstMessage(char, chat.fmIndex)
                                 )}</div>
                             </div>
                             ${chatContentHTML}
@@ -416,85 +402,28 @@ export async function importChat(){
     if(!dat){
         return
     }
+    let json: unknown
     try {
-        const selectedID = get(selectedCharID)
-        let db = getDatabase()
-
-        if(dat.name.endsWith('jsonl')){
-            const lines = Buffer.from(dat.data).toString('utf-8').split('\n')
-            let newChat:Chat = {
-                message: [],
-                note: "",
-                name: "Imported Chat",
-                localLore: [],
-                fmIndex: -1,
-                id: createEntityId(),
-                ...newChatModelDefaults()
-            }
-
-            let isFirst = true
-            for(const line of lines){
-                
-                const presedLine = JSON.parse(line)
-                if(presedLine.name && presedLine.is_user, presedLine.mes){
-                    if(!isFirst){
-                        newChat.message.push({
-                            role: presedLine.is_user ? "user" : 'char',
-                            data: formatTavernChat(presedLine.mes, db.characters[selectedID].name)
-                        })
-                    }
-                }
-
-                isFirst = false
-            }
-
-            if(newChat.message.length === 0){
-                alertError(language.errors.noData)
-                return
-            }
-
-            if(db.characters[selectedID].chatFolders
-                .filter(folder => folder.id === newChat.folderId).length === 0) {
-                newChat.folderId = null
-            }
-
-            db.characters[selectedID].chats.unshift(newChat)
-            changeChatTo(0)
-            notifySuccess(language.successImport)
+        if(dat.name.endsWith('.json')){
+            json = JSON.parse(Buffer.from(dat.data).toString('utf-8'))
         }
-        else if(dat.name.endsWith('json')){
-            const json = JSON.parse(Buffer.from(dat.data).toString('utf-8'))
-            if (await importRisuChats(json, db.characters[selectedID])) notifySuccess(language.successImport)
-            else alertError(language.errors.noData)
-            return
-        }
-        else if(dat.name.endsWith('html')){
+        else if(dat.name.endsWith('.html')){
             const doc = new DOMParser().parseFromString(Buffer.from(dat.data).toString('utf-8'), 'text/html')
-            const chat = doc.querySelector('.idat').textContent
-            const json = JSON.parse(chat)
+            const chat = doc.querySelector('.idat')?.textContent
             const bookmarkTagData = doc.querySelector(`.${BOOKMARK_TAG_DATA_CLASS}`)?.textContent
-            const bookmarkTagIdMap = await mergeBookmarkTagsForImport(
-                bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
-            )
-            if(!(checkNullish(json.message) || checkNullish(json.note) || checkNullish(json.name) || checkNullish(json.localLore))){
-                remapBookmarkTags(json, bookmarkTagIdMap)
-                json.id = createEntityId()
-                const importedChat = normalizeChat(json)
-                db.characters[selectedID].chats.unshift(importedChat)
-                await requestImmediateSave({
-                    characterIds: [db.characters[selectedID].chaId],
-                    chatTargets: [{
-                        characterId: db.characters[selectedID].chaId,
-                        chatId: importedChat.id,
-                    }],
-                })
-                await finalizeImportedBookmarks([importedChat])
-                notifySuccess(language.successImport)
-            }
-            else{
-                alertError(language.errors.noData)
+            json = chat && {
+                type: 'risuChat', ver: 2, data: JSON.parse(chat),
+                bookmarkTags: bookmarkTagData ? JSON.parse(bookmarkTagData) : undefined,
             }
         }
+    } catch (error) {
+        console.error(error)
+        alertError(language.errors.noData)
+        return
+    }
+    try {
+        if (await importRisuChats(json, getDatabase().characters[selIdState.selId])) notifySuccess(language.successImport)
+        else alertError(language.unsupportedFileType)
     } catch (error) {
         alertError(error)
     }
@@ -502,7 +431,7 @@ export async function importChat(){
 
 export async function exportAllChats() {
     try {
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         const db = getDatabase()
         const char = db.characters[selectedID]
         const date = new Date().toISOString().replace(/[:.]/g, "-")
@@ -534,69 +463,22 @@ export async function exportAllChats() {
     }
 }
 
-function formatTavernChat(chat:string, charName:string){
-    return chat.replace(/<([Uu]ser)>|\{\{([Uu]ser)\}\}/g, getUserName()).replace(/((\{\{)|<)([Cc]har)(=.+)?((\}\})|>)/g, charName)
-}
-
 export function characterFormatUpdate(indexOrCharacter:number|character){
-    let cha = typeof(indexOrCharacter) === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter
-    if (!cha.chaId) cha.chaId = createEntityId()
+    let cha = ensureCharacterDefaults(typeof(indexOrCharacter) === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter)
     initializeChatSelection(cha)
-    if(cha.chats.length === 0){
-        cha.chats = [{
-            message: [],
-            note: '',
-            name: 'Chat 1',
-            localLore: [],
-            ...newChatModelDefaults()
-        }]
-    }
     if(!cha.chats[getChatPage(cha)]){
         setChatPage(cha, 0)
     }
     if(!cha.chats[getChatPage(cha)].message){
         cha.chats[getChatPage(cha)].message = []
     }
-    if(!cha.type){
-        cha.type = 'character'
-    }
-    if(checkNullish(cha.utilityBot)){
-        cha.utilityBot = false
-    }
-    cha.triggerscript = cha.triggerscript ?? []
-    cha.alternateGreetings = cha.alternateGreetings ?? []
-    cha.exampleMessage = cha.exampleMessage ?? ''
-    cha.creatorNotes = cha.creatorNotes ?? ''
-    cha.systemPrompt = cha.systemPrompt ?? ''
-    cha.tags = cha.tags ?? []
-    cha.creator = cha.creator ?? ''
-    cha.characterVersion = cha.characterVersion ?? ''
-    cha.personality = cha.personality ?? ''
-    cha.scenario = cha.scenario ?? ''
-    cha.firstMsgIndex = cha.firstMsgIndex ?? -1
-    cha.additionalData = cha.additionalData ?? {
-        tag: [],
-        creator: '',
-        character_version: ''
-    }
     if(cha.postHistoryInstructions){
         cha.chats[getChatPage(cha)].note += "\n" + cha.postHistoryInstructions
         cha.chats[getChatPage(cha)].note = cha.chats[getChatPage(cha)].note.trim()
         cha.postHistoryInstructions = null
     }
-    cha.additionalText ??= ''
-    cha.depth_prompt ??= {
-        depth: 0,
-        prompt: ''
-    }
-    cha.backgroundHTML ??= ''
-    cha.backgroundCSS ??= ''
-    cha.creation_date ??= Date.now()
     cha.globalLore = updateLorebooks(cha.globalLore)
     migrateEmotionImagesToAssets(cha)
-    if(checkNullish(cha.customscript)){
-        cha.customscript = []
-    }
     if(typeof(indexOrCharacter) === 'number'){
         setCharacterByIndex(indexOrCharacter, cha)
     }
@@ -619,7 +501,6 @@ type LegacyEmotionCharacter = character & {
     newGenData?: unknown
 }
 
-/** Moves legacy emotion images into additional assets so the asset prompt can show them. */
 export function migrateEmotionImagesToAssets(cha:character): void {
     const legacy = cha as LegacyEmotionCharacter
     const emotions = (cha.emotionImages ?? []).filter((emotion) => emotion?.[0] && emotion?.[1])
@@ -636,80 +517,6 @@ export function migrateEmotionImagesToAssets(cha:character): void {
     if(legacy.viewScreen !== undefined) delete legacy.viewScreen
     if(legacy.inlayViewScreen !== undefined) delete legacy.inlayViewScreen
     if(legacy.newGenData !== undefined) delete legacy.newGenData
-}
-
-export function updateLorebooks(book:loreBook[]){
-    return book.map((v) => {
-        v.bookVersion ??= 1
-        if(v.bookVersion >= 2){
-            return v
-        }
-        if(v.activationPercent){
-            const perc = v.activationPercent
-            v.activationPercent = null
-
-            v.content = `@@probability ${perc}\n${v.content}`
-        }
-        v.content = v.content.replace(/@@@?end/g, '@@depth 0').replace(/\<(char|bot)\>/g, '{{char}}').replace(/\<(user)\>/g, '{{user}}')
-        v.bookVersion = 2
-        return v
-    })
-
-}
-
-// SYNC: server/server.cjs promoteFailedColdStorageStub() mirrors these defaults.
-export function createBlankChar():character{
-    return {
-        name: '',
-        firstMessage: '',
-        desc: '',
-        notes: '',
-        chats: [{
-            message: [],
-            note: '',
-            name: 'Chat 1',
-            localLore: [],
-            ...newChatModelDefaults()
-        }],
-        chatFolders: [],
-        bias: [],
-        globalLore: [],
-        chaId: createEntityId(),
-        type: 'character',
-        utilityBot: false,
-        lowLevelAccess: false,
-        hideChatIcon: false,
-        escapeOutput: false,
-        customscript: [],
-        exampleMessage: '',
-        creatorNotes:'',
-        systemPrompt:'',
-        postHistoryInstructions:'',
-        alternateGreetings:[],
-        tags:[],
-        creator:"",
-        characterVersion: '',
-        personality:"",
-        scenario:"",
-        firstMsgIndex: -1,
-        replaceGlobalNote: "",
-        triggerscript: [{
-            comment: "",
-            type: "manual",
-            conditions: [],
-            effect: [{
-                type: "v2Header",
-                code: "",
-                indent: 0
-            }]
-        }, {
-            comment: "New Event",
-            type: 'manual',
-            conditions: [],
-            effect: []
-        }],
-        additionalText: ''
-    }
 }
 
 
@@ -756,8 +563,7 @@ export async function removeChar(index:number,name:string, type:'normal'|'perman
         }
         checkCharOrder()
         db.characters = chars
-        requiresFullEncoderReload.state = true
-        selectedCharID.set(-1)
+        selectCharacter(-1)
         await requestImmediateSave({ characterIds: [targetCharacter.chaId] })
     }
     finally{
@@ -801,8 +607,7 @@ export async function emptyCharacterTrash(){
 
         db.characters = db.characters.filter((character) => !character.trashTime)
         checkCharOrder()
-        requiresFullEncoderReload.state = true
-        selectedCharID.set(-1)
+        selectCharacter(-1)
         await requestImmediateSave({ characterIds: trashedCharacterIds })
         notifySuccess(language.trashEmptied.replace('{count}', trashedCount.toString()))
         return true
@@ -810,32 +615,6 @@ export async function emptyCharacterTrash(){
     finally{
         emptyingCharacterTrash = false
     }
-}
-
-export async function addCharacter(arg:{
-    reseter?:()=>any,
-} = {}){
-    const r = await alertAddCharacter()
-    let characterId: string | undefined
-    switch(r){
-        case 'importFromRealm':
-            selectedCharID.set(-1)
-            OpenRealmStore.set(true)
-            return
-        case 'createfromScratch': {
-            const character = createBlankChar()
-            getDatabase().characters.push(character)
-            checkCharOrder()
-            characterId = character.chaId
-            break
-        }
-        case 'importCharacter':
-            characterId = await importCharactersAndPackages()
-            break
-        default:
-            return
-    }
-    if(characterId) changeChar(characterId, arg)
 }
 
 export function changeChar(characterId: string, arg:{
@@ -847,9 +626,9 @@ export function changeChar(characterId: string, arg:{
     const char = characters[index]
     dismissClaimedLoadingOverlay()
     arg.reseter?.()
-    chatDeselected.set(false)
+    uiState.chatDeselected = false
     characterFormatUpdate(index);
-    selectedCharID.set(index);
+    selectCharacter(index);
     const chat = getCurrentChat()
     if(chat){
         if(chat._placeholder){

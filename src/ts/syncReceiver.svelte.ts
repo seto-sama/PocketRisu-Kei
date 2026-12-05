@@ -11,7 +11,7 @@ import {
     syncChatKey,
     type SyncChatTarget,
 } from './sync/databaseSync'
-import { refreshBookmarkCatalog } from './bookmarks/bookmarkService'
+import { refreshBookmarkCatalog } from './bookmarks/bookmarkService.svelte'
 import { refreshKeiClipboard } from './clipboard/keiClipboard.svelte'
 
 type SyncMessage = {
@@ -175,9 +175,7 @@ function handleSyncMessage(message: SyncMessage) {
             pendingChats.add(key)
             if (isTerminalCanonicalReason(message.reason)) {
                 pendingTerminalCanonicalChats.add(key)
-                // This invalidation is emitted only after the canonical body
-                // is durable, so it can arm handoff without waiting for the
-                // separate workflow-status frame.
+                // Sent only after the canonical body is durable, so it can arm handoff without the workflow-status frame.
                 awaitChatGenerationCanonical(chat.characterId, chat.chatId)
             }
         }

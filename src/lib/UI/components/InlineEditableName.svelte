@@ -128,8 +128,6 @@
     }
 </script>
 
-<!-- This composite control owns its label/input gestures; the rename action can live in a sibling action group. -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
     bind:this={root}
     role="group"

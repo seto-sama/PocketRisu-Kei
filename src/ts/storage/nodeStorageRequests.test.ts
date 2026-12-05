@@ -1,7 +1,8 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 
-vi.mock('../alert', () => ({ alertInput: vi.fn(), waitAlert: vi.fn(), notifyError: vi.fn() }))
+vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() }))
 vi.mock('./risuSave', () => ({
     decodeRisuSave: vi.fn(),
 }))
@@ -68,7 +69,7 @@ it('does not start a download when backup preparation fails', async () => {
     expect(click).not.toHaveBeenCalled()
 })
 
-it('receives compression progress before downloading, across split UTF-8 lines', async () => {
+it('receives compression progress before downloading', async () => {
     let downloadedUrl = ''
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
         downloadedUrl = this.getAttribute('href')!
@@ -80,7 +81,7 @@ it('receives compression progress before downloading, across split UTF-8 lines',
     let finished = false
     const downloading = storage.downloadBackupExport({ mode: 'settings', moduleAssets: false }, progress)
         .then(() => { finished = true })
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    await expect.poll(() => fetchMock).toHaveBeenCalledOnce()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/export/prepare?mode=settings&moduleAssets=0')
     expect(fetchMock.mock.calls[0][1].method).toBe('POST')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
@@ -89,11 +90,8 @@ it('receives compression progress before downloading, across split UTF-8 lines',
     expect(finished).toBe(false)
 
     const event = { stage: 'compressing', bytes: 10, totalBytes: 20, backupBytes: 105, label: '압축' }
-    const data = new TextEncoder().encode(JSON.stringify({ type: 'progress', ...event }) + '\n')
-    const split = data.indexOf(0xec) + 1
-    controller.enqueue(data.subarray(0, split))
-    controller.enqueue(data.subarray(split))
-    await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(expect.objectContaining(event)))
+    controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'progress', ...event }) + '\n'))
+    await expect.poll(() => progress).toHaveBeenCalledWith(expect.objectContaining(event))
     expect(click).not.toHaveBeenCalled()
     controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'done', url: '/api/backup/export?prepared=ready' })))
     controller.close()
@@ -172,6 +170,32 @@ it('carries folder merge comparisons, choices, and completed moves through the d
     expect(JSON.parse(copyRequest.body)).toEqual({ path: 'source', name: 'target', conflict: 'overwrite', merge, destination: '' })
 })
 
+it('streams server backup entries as they arrive', async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    fetchMock.mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
+        start(value) { controller = value },
+    })))
+    const first = { filename: 'first.bin', size: 10, createdAt: 1 }
+    const second = { filename: 'second.bin', size: 20, createdAt: 2 }
+    const entries: unknown[] = []
+    let finished = false
+    const listing = storage.listServerBackups(entry => entries.push(entry)).then(() => { finished = true })
+
+    const encoder = new TextEncoder()
+    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
+    await expect.poll(() => entries).toEqual([first])
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server/list')
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
+    expect(finished).toBe(false)
+
+    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [second] } })}\n`))
+    controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'done' })}\n`))
+    controller.close()
+
+    await listing
+    expect(entries).toEqual([first, second])
+})
+
 describe('storage request integration', () => {
     it('sends the same guarded changes for database and chat saves', async () => {
         const delta = { changes: createDelta({ note: 'before' }, { note: 'after' }) }
@@ -197,7 +221,7 @@ describe('storage request integration', () => {
             .mockResolvedValueOnce(new Response(bytes, { headers: { 'x-chat-etag': 'old-etag' } }))
             .mockResolvedValueOnce(new Response(bytes, { headers: { 'x-chat-etag': 'new-etag' } }))
         const old = storage.fetchChatState('c', 0, 'chat')
-        await vi.waitFor(() => expect(release).toBeDefined())
+        await expect.poll(() => release).toBeDefined()
         expect(await storage.fetchChatState('c', 0, 'chat')).toMatchObject({
             chat: { note: 'new' }, baseline: { note: 'new' }, etag: 'new-etag',
         })

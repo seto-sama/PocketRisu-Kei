@@ -1,12 +1,5 @@
 <script lang="ts">
-    // Developer-only panel. Standalone settings page (SettingsMenuIndex === 99),
-    // gated by localStorage['risu-dev-panel']='1'. The menu button in
-    // Settings.svelte and the route render branch are both behind the same flag.
-    //
-    // Each button drives the production alert* / notify* / update APIs through
-    // realistic Korean copy so the migrated dialogs can be exercised
-    // end-to-end (chains, loading transitions, nested overlays) without
-    // leaving the settings page.
+    // Developer-only page gated by localStorage['risu-dev-panel']='1'.
     import {
         alertError,
         alertNormal,
@@ -18,13 +11,13 @@
         alertSelect,
         alertWait,
         alertClear,
+        alertProgress,
         waitAlert,
         notifySuccess,
         notifyInfo,
         notifyError,
-    } from "src/ts/alert";
+    } from "src/ts/alert.svelte";
     import { language } from "src/lang";
-    import { alertStore } from "src/ts/stores.svelte";
     import { sleep } from "src/ts/util";
     import { resetAllPluginPermissions } from "src/ts/plugins/apiV3/v3.svelte";
     import { updatePopupStore, type UpdateInfo } from "src/ts/update";
@@ -86,8 +79,6 @@
     function setResult(s: string) {
         lastResult = s;
     }
-
-    // ─── Section 1: Basic alert* triggers ────────────────────────────────────
 
     function triggerErrorWithStack() {
         alertError(new Error('샘플 에러: 스택 트레이스 포함\n  at devPanel (DevPanel.svelte:42)'));
@@ -222,8 +213,6 @@ function hello(): string {
         else notifySuccess(`선택: index=${idx}`);
     }
 
-    // ─── Section 2: Loading transitions ──────────────────────────────────────
-
     async function triggerWaitShort() {
         alertWait('잠시만 기다려주세요...');
         await sleep(2500);
@@ -257,7 +246,7 @@ function hello(): string {
 
     async function triggerProgressBar() {
         for (let i = 0; i <= 100; i += 5) {
-            alertStore.set({ type: 'progress', msg: '대용량 업로드 진행 중', submsg: i.toString() });
+            alertProgress('대용량 업로드 진행 중', i);
             await sleep(80);
         }
         alertClear();
@@ -265,11 +254,8 @@ function hello(): string {
         setResult('progress 0→100% 시뮬레이션 종료');
     }
 
-    // ─── Section 3: Chained sequences (real patterns) ────────────────────────
-
     async function simulateBackupRestoreSuccess() {
-        // Mirrors serverBackupManager.svelte:39-61 happy path:
-        // alertConfirm × 2 → alertWait → progress updates → success
+        // Mirrors serverBackupManager's happy path.
         if (!(await alertConfirm('정말로 이 백업을 복원하시겠습니까?\n현재 데이터가 모두 덮어써집니다.'))) {
             notifyInfo('1단계 취소');
             setResult('백업 복원 1단계 취소');
@@ -283,7 +269,7 @@ function hello(): string {
         alertWait('백업 복원 중...');
         await sleep(800);
         for (let p = 20; p <= 100; p += 20) {
-            alertStore.set({ type: 'progress', msg: '백업 복원 중...', submsg: String(p) });
+            alertProgress('백업 복원 중...', p);
             await sleep(500);
         }
         alertClear();
@@ -292,8 +278,7 @@ function hello(): string {
     }
 
     async function simulateBackupRestorePartialFail() {
-        // Mirrors serverBackupManager.svelte:50-52 partial-fail path:
-        // alertConfirm → alertWait → alertError → waitAlert → notifyInfo
+        // Mirrors serverBackupManager's partial-fail path.
         if (!(await alertConfirm('백업을 복원하시겠습니까?'))) return;
         alertWait('백업 복원 중...');
         await sleep(1200);
@@ -346,8 +331,6 @@ function hello(): string {
         setResult('이미지 생성 시퀀스 종료 (notify 경로)');
     }
 
-    // ─── Section 4: Nested overlay (custom modal + alertConfirm) ────────────
-
     let nestedDialogOpen = $state(false);
     let nestedItems = $state(['프리셋 A', '프리셋 B', '프리셋 C']);
 
@@ -377,13 +360,7 @@ function hello(): string {
         }
     }
 
-    // ─── Section 5: Reset utilities ──────────────────────────────────────────
-
-    // ─── Section 6: UpdatePopup simulation ───────────────────────────────────
-    // Drives updatePopupStore directly so the real
-    // <UpdatePopup /> mounted in App.svelte renders. dismissUpdatePopup()
-    // does NOT touch the per-version dismissed key (only showUpdatePopupOnce
-    // does), so triggering demos here is safe — real updates are not lost.
+    // dismissUpdatePopup() leaves the per-version dismissed key alone, so real updates aren't lost.
     const SAMPLE_UPDATE_BASE: UpdateInfo = {
         currentVersion: '1.3.0',
         latestVersion: '99.99.99-demo',
@@ -396,9 +373,7 @@ function hello(): string {
         updatePopupStore.set({ ...SAMPLE_UPDATE_BASE, ...overrides });
     }
 
-    // ─── Section 7: Component gallery ────────────────────────────────────────
-    // Live preview of the shared components in their current vega-derived spec.
-    // Buttons are no-ops; widgets bind to local state for interaction feel.
+    // Gallery buttons are no-ops; widgets bind to local state.
 
     let galleryToggle1 = $state(false);
     let galleryToggle2 = $state(true);
@@ -445,7 +420,6 @@ function hello(): string {
         각 버튼은 실제 alert* / notify* 호출을 발생시켜 마이그레이션된 다이얼로그를 end-to-end로 검증합니다.
     </p>
 
-    <!-- Section 1 -->
     <div class="mt-2 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">1. 기본 alert*</h3>
         <div class="flex flex-wrap gap-2">
@@ -466,7 +440,6 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 2 -->
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">2. 로딩 / 진행 전환</h3>
         <p class="text-xs text-subtext">
@@ -480,7 +453,6 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 3 -->
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">3. 실제 시퀀스 시뮬레이션</h3>
         <p class="text-xs text-subtext">
@@ -496,11 +468,10 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 4 -->
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">4. 중첩 오버레이</h3>
         <p class="text-xs text-subtext">
-            Dialog (자체 state) 위에 alertConfirm / alertInput (alertStore 기반)을 띄워 togglePresets 류의 중첩 패턴을 검증합니다.
+            Dialog (자체 state) 위에 alertConfirm / alertInput (alert 상태 기반)을 띄워 togglePresets 류의 중첩 패턴을 검증합니다.
             자식 모달이 닫혀도 부모 Dialog가 유지되어야 합니다.
         </p>
         <div class="flex flex-wrap gap-2">
@@ -508,7 +479,6 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 5 -->
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">5. 리셋 유틸리티</h3>
         <p class="text-xs text-subtext">
@@ -519,7 +489,6 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 6 -->
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">6. UpdatePopup 시뮬레이션</h3>
         <p class="text-xs text-subtext">
@@ -533,14 +502,12 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 7 -->
     <div class="mt-4 flex flex-col gap-3">
         <h3 class="text-sm font-semibold text-maintext">7. 컴포넌트 갤러리</h3>
         <p class="text-xs text-subtext">
             vega-derived h-10 spec 시각 검증용. 같은 행에 놓인 컴포넌트들이 정렬되어야 함.
         </p>
 
-        <!-- Button variants × default size -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Button variants (default size, h-10)</span>
             <div class="flex flex-wrap gap-2 items-center">
@@ -560,7 +527,6 @@ function hello(): string {
             </p>
         </div>
 
-        <!-- Button sizes -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Button sizes (xs h-7 / sm h-8 / default h-10 / lg h-11)</span>
             <div class="flex flex-wrap gap-2 items-center">
@@ -571,7 +537,6 @@ function hello(): string {
             </div>
         </div>
 
-        <!-- Toggle -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Toggle (default h-10)</span>
             <div class="flex flex-wrap gap-2 items-center">
@@ -581,7 +546,6 @@ function hello(): string {
             </div>
         </div>
 
-        <!-- Switch -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Switch (checked → bg-primary)</span>
             <div class="flex flex-wrap gap-4 items-center">
@@ -607,7 +571,6 @@ function hello(): string {
             </p>
         </div>
 
-        <!-- Badge -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Badge variants</span>
             <div class="flex flex-wrap gap-2 items-center">
@@ -623,7 +586,6 @@ function hello(): string {
             </div>
         </div>
 
-        <!-- Alert -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Alert variants (icon + body)</span>
             <div class="flex flex-col gap-2 max-w-md">
@@ -656,7 +618,6 @@ function hello(): string {
             </div>
         </div>
 
-        <!-- Alert + action (CTA banner) -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">Alert action 슬롯 (info + CTA 버튼, 우측 정렬·모바일 wrap)</span>
             <div class="flex flex-col gap-2 max-w-md">
@@ -711,7 +672,6 @@ function hello(): string {
         </div>
     </div>
 
-    <!-- Section 8 -->
     <div class="mt-4 flex flex-col gap-3">
         <h3 class="text-sm font-semibold text-maintext">8. Accordion 변형 비교</h3>
         <p class="text-xs text-subtext">

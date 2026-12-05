@@ -1,6 +1,6 @@
-import { extractThinkTags } from '../thinkingTags'
-import type { GeminiPart } from './googleGemini'
-import type { AdapterChatMessage, AdapterToolCall } from './types'
+import { extractThinkTags } from '../thinkingTags.ts'
+import type { GeminiPart } from './googleGemini.ts'
+import type { AdapterChatMessage, AdapterToolCall } from './types.ts'
 
 type ToolSignature = Pick<AdapterToolCall, 'id' | 'name' | 'signature'>
 
@@ -33,7 +33,6 @@ export function supportsThoughtSignatures(adapterKind: string): boolean {
     return adapterKind === 'google-gemini' || adapterKind === 'openai-compatible'
 }
 
-/** Collects opaque Gemini context from either a JSON response or SSE events. */
 export function createThoughtSignatureCollector(adapterKind: string) {
     const parts: GeminiPart[] = []
     const toolCalls = new Map<number, ToolSignature>()
@@ -111,7 +110,6 @@ function contextCalls(context: ThoughtSignatureContext): Array<{ id?: string; na
         part.functionCall ? [part.functionCall] : []) ?? []
 }
 
-/** Rejoins saved parallel calls before their results and attaches context by UUID. */
 export function restoreThoughtSignatures(
     messages: AdapterChatMessage[],
     records: ProviderContextRecord[],

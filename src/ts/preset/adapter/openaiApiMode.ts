@@ -1,13 +1,22 @@
 import type {
     AdapterKind,
     ModelPreset,
-} from '../types'
-import type { AdapterPreparedRequest } from './types'
-import { resolveCustomAdapterKind } from './customPreset'
+} from '../types.ts'
+import type { AdapterPreparedRequest } from './types.ts'
+import { resolveCustomAdapterKind } from './customPreset.ts'
 
 export const OPENAI_API_MODE_KEY = 'openaiApiMode'
 
 export type OpenAiApiMode = 'completions' | 'responses'
+
+export function supportsOpenAiPromptCacheControls(modelId: string): boolean {
+    const version = /(?:^|\/)gpt-(\d+)(?:\.(\d+))?(?:[-.]|$)/i.exec(modelId)
+    if (!version) return false
+
+    const major = Number(version[1])
+    const minor = Number(version[2] ?? 0)
+    return major > 5 || (major === 5 && minor >= 6)
+}
 
 export function resolveOpenAiApiMode(preset: ModelPreset): OpenAiApiMode | undefined {
     const field = preset.profileSnapshot.schema.find(
@@ -47,11 +56,7 @@ export function applyOpenAiApiModeEndpoint(
     prepared.url = `${base}/${targetPath}${suffix}`
 }
 
-/**
- * GPT profiles are generated with Chat Completions-shaped fields because that
- * is their default. Translate those few mode-dependent fields when the same
- * profile is sent through the Responses adapter.
- */
+// GPT profiles default to Chat Completions fields; translate them for Responses.
 export function normalizeOpenAiResponsesBodyForMode(
     preset: ModelPreset,
     body: Record<string, unknown>,

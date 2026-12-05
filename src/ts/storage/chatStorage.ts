@@ -19,7 +19,6 @@ import {
     type ChatCommitSnapshot,
 } from './chatWorkingCopy'
 
-/** Keep explicit metadata clears while marking a missing body for hydration. */
 export function stubToPlaceholder(stub: ChatStub): Chat {
     const placeholder: Chat = {
         message: [],
@@ -41,7 +40,6 @@ export function chatToStub(chat: Chat | ChatStub): ChatStub {
     return toChatStub(chat) as ChatStub
 }
 
-/** Keep a hydrated body while adopting the complete merged list metadata. */
 export function mergeHydratedChatWithMetadata(chat: Chat, metadata: Chat | ChatStub): Chat {
     const merged = { ...chat } as Record<string, any>
     for (const key of Object.keys(chatToStub(chat))) delete merged[key]
@@ -86,7 +84,6 @@ export type ChatHydrationFailure = 'missing' | 'error'
 
 const chatHydrationFailureStore = writable<ReadonlyMap<string, ChatHydrationFailure>>(new Map())
 
-/** Transient hydration failures, kept in this client only. */
 export const chatHydrationFailures: Readable<ReadonlyMap<string, ChatHydrationFailure>> = chatHydrationFailureStore
 
 export function chatHydrationKey(chaId: string, chatId: string): string {
@@ -106,7 +103,6 @@ function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | nu
 /** Hydration in progress, through the Svelte update after apply — suppress dirty tracking */
 const hydrationInFlight = new Set<string>()
 
-/** Track in-flight hydration promises to avoid duplicate fetches */
 const hydrationPromises = new Map<string, Promise<Chat | null>>()
 export type FetchedChatState = {
     etag?: string
@@ -114,7 +110,7 @@ export type FetchedChatState = {
 }
 
 const fetchedChats = new WeakMap<Chat, FetchedChatState>()
-const chatSaveQueues = new Map<string, Promise<void>>()
+const chatSaveQueues = new Map<string, Promise<unknown>>()
 const chatDeltaSaves = new Map<string, DeltaSave<ChatCommitSnapshot, { etag: string }>>()
 
 function chatDeltaSave(chaId: string, chatIndex: number, chatId: string) {
@@ -136,17 +132,29 @@ export function discardPendingChatSaves() {
 }
 
 
-async function queueChatSave(key: string, save: () => Promise<void>) {
+async function queueChatSave<T>(key: string, save: () => Promise<T>): Promise<T> {
     const previous = chatSaveQueues.get(key)
     const queued = (previous ? previous.catch(() => {}) : Promise.resolve()).then(save)
     chatSaveQueues.set(key, queued)
-    try { await queued }
+    try { return await queued }
     finally {
         if (chatSaveQueues.get(key) === queued) {
             chatSaveQueues.delete(key)
             if (!chatDeltaSaves.get(key)?.hasPending) chatDeltaSaves.delete(key)
         }
     }
+}
+
+export function withChatCommitQueue<T>(
+    chaId: string,
+    chatIndex: number,
+    chatId: string,
+    commit: () => Promise<T>,
+): Promise<T> {
+    return queueChatSave(chatKey(chaId, chatId), async () => {
+        await chatDeltaSave(chaId, chatIndex, chatId).flush()
+        return commit()
+    })
 }
 
 export async function fetchChatFromServer(
@@ -187,7 +195,6 @@ export async function saveChatToServer(
             if (!current || current._placeholder) return
             try {
                 await chatDeltaSave(chaId, chatIndex, chatId).flush()
-                // Re-read live edits and the accepted baseline after earlier writes settle.
                 const latest = getChat()
                 if (!latest || latest._placeholder) return
                 if (latest.id !== chatId) throw new Error('Chat save target does not match the payload id')
@@ -220,10 +227,7 @@ export async function saveChatToServer(
     })
 }
 
-/**
- * Settle a pending user edit before generation replaces the live chat with a
- * temporary reroll projection. This is a no-op for an already-clean chat.
- */
+// Flush before replacing the live chat with the temporary reroll branch.
 export async function flushDirtyChatToServer(
     chaId: string,
     chatIndex: number,
@@ -260,21 +264,12 @@ export function setChatServerEtag(chaId: string, chatId: string, etag: string): 
 }
 
 
-/**
- * Check if a specific chat is currently being hydrated (for dirty tracking suppression).
- */
 export function isHydrating(chaId: string, chatId: string): boolean {
     return hydrationInFlight.has(chatKey(chaId, chatId))
 }
 
-/** Character fields hydration needs; `chats` is re-read because callers may replace the array. */
 type ChatOwner = { chaId: string, chats: Chat[] }
 
-/**
- * Hydrate a placeholder Chat in-place on the character's chats array.
- * If the slot is already a real Chat (not placeholder), returns it as-is.
- * Returns the hydrated Chat, or null if its body is missing.
- */
 export async function ensureChatHydrated(
     character: ChatOwner,
     index: number,
@@ -288,11 +283,9 @@ export async function ensureChatHydrated(
     if (!chatId) return null
     const key = chatKey(chaId, chatId)
 
-    // Deduplicate concurrent hydration for the same chat
     const existing = hydrationPromises.get(key)
     if (existing) return existing
 
-    // Starting a new attempt returns the UI to its loading state.
     setChatHydrationFailure(key, null)
 
     const promise = (async () => {
@@ -308,7 +301,6 @@ export async function ensureChatHydrated(
                 return null
             }
 
-            // Schedule the large chat update for the next animation frame.
             await new Promise<void>(r => requestAnimationFrame(() => r()))
 
             // Resolve against the live array: deleting or moving a chat replaces it.

@@ -71,15 +71,18 @@ export function formatFetchLogValue(value: any): string {
 
 type CreateAuth = () => Promise<string | undefined>
 
+export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string }
+
 export async function getServerFetchLogs(
     createAuth: CreateAuth,
-    options: { limit?: number; beforeId?: string } = {},
+    options: FetchLogPageOptions = {},
 ): Promise<FetchLogPage> {
     const auth = await createAuth()
     if (!auth) return { content: [], total: 0, storage: null }
     const params = new URLSearchParams()
     if (options.limit) params.set('limit', String(options.limit))
     if (options.beforeId) params.set('before_id', options.beforeId)
+    if (options.search) params.set('q', options.search)
     const res = await fetch(`/api/request-logs?${params.toString()}`, {
         headers: { 'risu-auth': auth },
     })

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { language } from 'src/lang';
+    import { cn } from 'src/lib/utils';
     import { tokenizeAccurate } from 'src/ts/tokenizer';
     import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence';
     import { INPUT_COMMIT_DEBOUNCE_MS } from 'src/ts/inputCommit';
@@ -19,8 +20,7 @@
         if (currentSequence === sequence) tokens = result;
     }, INPUT_COMMIT_DEBOUNCE_MS);
 
-    // tokenizeAccurate expands CBS before encoding. Debounce editor updates and
-    // discard stale async results when the value changes while tokenizing.
+    // tokenizeAccurate expands CBS before encoding; sequence checks discard stale results.
     $effect(() => {
         const text = value ?? '';
         sequence += 1;
@@ -29,4 +29,4 @@
     });
 </script>
 
-<span class="block text-sm text-subtext {className}">{tokens} {language.tokens}</span>
+<span class={cn("block text-sm text-subtext", className)}>{tokens} {language.tokens}</span>

@@ -1,4 +1,4 @@
-import type { TriggerV2Effect } from './triggerV2Core'
+import type { TriggerV2Effect } from './triggerV2Core.ts'
 
 export type TriggerActionKind =
     | 'log'

@@ -16,10 +16,12 @@
         tabs,
         selected = $bindable(0),
         className = '',
+        control,
     }: {
         tabs: Tab[];
         selected?: number;
         className?: string;
+        control?: Snippet;
     } = $props();
 </script>
 
@@ -54,19 +56,24 @@
         </button>
 {/snippet}
 
-<div class={cn("setting-tabs flex w-full border-b border-darkborderc mb-4 overflow-x-auto", className)} role="tablist">
-    {#each tabs as tab}
-        {#if tab.contextMenu}
-            <MiniSettingsPopup onOpen={tab.onContextMenuOpen}>
-                {#snippet trigger()}
-                    {@render tabContent(tab)}
-                {/snippet}
-                {@render tab.contextMenu()}
-            </MiniSettingsPopup>
-        {:else}
-            {@render tabContent(tab)}
-        {/if}
-    {/each}
+<div class={cn("flex w-full items-center gap-2 border-b border-darkborderc mb-4", className)}>
+    <div class="setting-tabs flex min-w-0 flex-1 overflow-x-auto" role="tablist">
+        {#each tabs as tab}
+            {#if tab.contextMenu}
+                <MiniSettingsPopup onOpen={tab.onContextMenuOpen}>
+                    {#snippet trigger()}
+                        {@render tabContent(tab)}
+                    {/snippet}
+                    {@render tab.contextMenu()}
+                </MiniSettingsPopup>
+            {:else}
+                {@render tabContent(tab)}
+            {/if}
+        {/each}
+    </div>
+    {#if control}
+        <div class="flex shrink-0 items-center">{@render control()}</div>
+    {/if}
 </div>
 
 <style>

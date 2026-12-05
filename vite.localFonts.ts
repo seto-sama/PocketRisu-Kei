@@ -1,9 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { extname, relative, resolve } from 'node:path'
-import { createRequire } from 'node:module'
 import type { Plugin } from 'vite'
-
-const require = createRequire(import.meta.url)
+import * as fontkit from 'fontkit'
 
 interface FontkitAxis {
     min: number
@@ -52,7 +50,7 @@ interface LocalFontManifest {
     warnings: string[]
 }
 
-const { openSync } = require('fontkit') as FontkitModule
+const { openSync } = fontkit as FontkitModule
 
 const FONT_FORMATS = new Map([
     ['.woff2', 'woff2'],

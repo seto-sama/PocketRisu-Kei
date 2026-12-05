@@ -4,11 +4,11 @@
 
     import { language } from "src/lang";
     import { type loreBook } from "src/ts/storage/database.svelte";
-    import { DBState } from 'src/ts/stores.svelte';
+    import { DBState, selIdState } from 'src/ts/stores.svelte';
     import LoreBookData from "./LoreBookData.svelte";
-    import { selectedCharID } from "src/ts/stores.svelte";
     import Sortable from 'sortablejs/modular/sortable.core.esm.js';
     import { sortableOptions } from "src/ts/util";
+    import { getAnimationDuration } from "src/ts/gui/animation";
     import { createEntityId } from 'src/ts/id';
     import DisclosureList from "../../UI/components/DisclosureList.svelte";
     import { restoreSortableDragOrigin, type SortableDragOrigin } from "../../UI/components/SortableList.svelte";
@@ -44,7 +44,7 @@
             onMove: (event) => !(event.dragged.dataset.loreMode === 'folder' && event.to.dataset.showFolder),
             handle: '[data-disclosure-toggle]',
             swapThreshold: 0.9,
-            animation: 150,
+            animation: getAnimationDuration(150),
             chosenClass: "risu-chosen-item",
             dragClass: "risu-drag-item",
             ghostClass: "risu-ghost-item",
@@ -63,9 +63,9 @@
                 if (externalLoreBooks) {
                     currentArray = externalLoreBooks;
                 } else if (submenu === 1) {
-                    currentArray = DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore;
+                    currentArray = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore;
                 } else {
-                    currentArray = DBState.db.characters[$selectedCharID].globalLore;
+                    currentArray = DBState.db.characters[selIdState.selId].globalLore;
                 }
 
                 const newArray = reorderLoreBooks(evt.to, evt.item, currentArray);
@@ -79,9 +79,9 @@
                     // Mutate the bound array so module editors see the reorder.
                     externalLoreBooks.splice(0, externalLoreBooks.length, ...newArray);
                 } else if (submenu === 1) {
-                    DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore = newArray;
+                    DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore = newArray;
                 } else {
-                    DBState.db.characters[$selectedCharID].globalLore = newArray;
+                    DBState.db.characters[selIdState.selId].globalLore = newArray;
                 }
                 
                 // Rebind the list after Svelte renders its new rows.
@@ -167,15 +167,15 @@
                 {/each}
             {/if}
         {:else if submenu === 0}
-            {const visibleItems = $derived(DBState.db.characters[$selectedCharID].globalLore.filter(book => (!showFolder && !book.folder) || (showFolder === book.folder)))}
+            {const visibleItems = $derived(DBState.db.characters[selIdState.selId].globalLore.filter(book => (!showFolder && !book.folder) || (showFolder === book.folder)))}
             {const lastVisibleItem = $derived(visibleItems[visibleItems.length - 1])}
             {#if visibleItems.length === 0}
                 <EmptyState title={showFolder ? language.lorebookFolderEmpty : language.noLorebook} description="" layout="inline" />
             {/if}
-            {#if DBState.db.characters[$selectedCharID].globalLore.length > 0}
-                {#each DBState.db.characters[$selectedCharID].globalLore as book, i}
+            {#if DBState.db.characters[selIdState.selId].globalLore.length > 0}
+                {#each DBState.db.characters[selIdState.selId].globalLore as book, i}
                     {#if (!showFolder && !book.folder) || (showFolder === book.folder)}
-                        <LoreBookData idgroup={idgroup} bind:value={DBState.db.characters[$selectedCharID].globalLore[i]} idx={i} bind:openedRefs
+                        <LoreBookData idgroup={idgroup} bind:value={DBState.db.characters[selIdState.selId].globalLore[i]} idx={i} bind:openedRefs
                         isOpen={openedRefs.has(book)}
                         isLastInContainer={book === lastVisibleItem}
                         onRemove={() => {
@@ -186,28 +186,28 @@
                                 onClose(false, book)
                             }
                             
-                            let lore  = DBState.db.characters[$selectedCharID].globalLore
+                            let lore  = DBState.db.characters[selIdState.selId].globalLore
                             removeFromLoreBooks(lore, book)
-                            DBState.db.characters[$selectedCharID].globalLore = lore
+                            DBState.db.characters[selIdState.selId].globalLore = lore
                         }} 
                         onOpen={(isDetail = true) => onOpen(isDetail, book)}
                         onClose={(isDetail = true) => onClose(isDetail, book)}
-                        bind:externalLoreBooks={DBState.db.characters[$selectedCharID].globalLore}/>
+                        bind:externalLoreBooks={DBState.db.characters[selIdState.selId].globalLore}/>
                     {:else}
                         <div data-risu-idx={i} data-risu-idgroup={idgroup} data-risu-hidden="true" style="display: none;"></div>
                     {/if}
                 {/each}
             {/if}
         {:else if submenu === 1}
-            {const visibleItems = $derived(DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore.filter(book => (!showFolder && !book.folder) || (showFolder === book.folder)))}
+            {const visibleItems = $derived(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore.filter(book => (!showFolder && !book.folder) || (showFolder === book.folder)))}
             {const lastVisibleItem = $derived(visibleItems[visibleItems.length - 1])}
             {#if visibleItems.length === 0}
                 <EmptyState title={showFolder ? language.lorebookFolderEmpty : language.noLorebook} description="" layout="inline" />
             {/if}
-            {#if DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore.length > 0}
-                {#each DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore as book, i}
+            {#if DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore.length > 0}
+                {#each DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore as book, i}
                     {#if (!showFolder && !book.folder) || (showFolder === book.folder)}
-                        <LoreBookData idgroup={idgroup} bind:value={DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore[i]} idx={i} bind:openedRefs
+                        <LoreBookData idgroup={idgroup} bind:value={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore[i]} idx={i} bind:openedRefs
                         isOpen={openedRefs.has(book)}
                         isLastInContainer={book === lastVisibleItem}
                         onRemove={() => {
@@ -218,13 +218,13 @@
                                 onClose(false, book)
                             }
                             
-                            let lore  = DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore
+                            let lore  = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore
                             removeFromLoreBooks(lore, book)
-                            DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore = lore
+                            DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore = lore
                         }} 
                         onOpen={(isDetail = true) => onOpen(isDetail, book)}
                         onClose={(isDetail = true) => onClose(isDetail, book)}
-                        bind:externalLoreBooks={DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].localLore}/>
+                        bind:externalLoreBooks={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore}/>
                     {:else}
                         <div data-risu-idx={i} data-risu-idgroup={idgroup} data-risu-hidden="true" style="display: none;"></div>
                     {/if}

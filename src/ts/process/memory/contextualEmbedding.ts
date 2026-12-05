@@ -1,6 +1,17 @@
 import { globalFetch } from "src/ts/globalApi.svelte";
 import { getDatabase } from "src/ts/storage/database.svelte";
-import { contextHash, type VectorArray } from "./hypamemory";
+import type { VectorArray } from "./hypamemory";
+
+// Changing this hash invalidates every cached contextual embedding key.
+function contextHash(texts: string[]): string {
+    let h = 0x811c9dc5
+    const s = texts.join('\0')
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i)
+        h = Math.imul(h, 0x01000193)
+    }
+    return (h >>> 0).toString(36)
+}
 
 export interface ContextualEmbeddingProvider {
   readonly modelId: string;
@@ -29,7 +40,11 @@ const MAX_CHUNKS_PER_REQUEST = 16000;
 const MAX_INPUTS_PER_REQUEST = 1000;
 
 class VoyageContextProvider implements ContextualEmbeddingProvider {
-  constructor(readonly modelId: 'voyage-context-3' | 'voyage-context-4') {}
+  readonly modelId: 'voyage-context-3' | 'voyage-context-4';
+
+  constructor(modelId: 'voyage-context-3' | 'voyage-context-4') {
+    this.modelId = modelId;
+  }
 
   private getApiKey(): string {
     const db = getDatabase();

@@ -1,5 +1,4 @@
-// Tag names and Korean descriptions: https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr
-// Download metadata and license links are in server/imageTags.cjs.
+// Tag data source and license: server/imageTags.js.
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { language } from 'src/lang'
 import { forageStorage } from '../storage/autoStorage'
@@ -47,6 +46,13 @@ export function getImageTagRange(text: string, cursor: number) {
     let segment = text.slice(from, to)
     from += segment.length - segment.trimStart().length
     to -= segment.length - segment.trimEnd().length
+    // Character sections look like `>>C3|tags<<`; a tag such as `deluxe<<<` keeps its brackets.
+    const opener = text.slice(from, to).match(/^>>\s*/)?.[0]
+    if (opener) {
+        from += opener.length
+        if (text[to] === '|' && /^[A-I][1-9]$/i.test(text.slice(from, to))) return null
+    }
+    to -= text.slice(from, to).match(/(?<!<)\s*<<$/)?.[0].length ?? 0
     const segmentEnd = to
     segment = text.slice(from, to)
     const weight = segment.match(weightPrefix)?.[0]

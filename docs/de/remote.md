@@ -4,59 +4,53 @@
 
 # Fernzugriff-Leitfaden
 
-> 🌐 Diese Anleitung wurde maschinell übersetzt. Für die genauesten Informationen siehe die [englische](../en/remote.md) oder [koreanische](../ko/remote.md) Version.
+PocketKei auf einem PC kann auf zwei Arten von anderen Geräten (Smartphone, Tablet oder anderem PC) erreicht werden.
 
-Es gibt zwei Möglichkeiten, von einem anderen Gerät (Smartphone, Tablet, anderer PC) auf PocketRisu zuzugreifen, das auf Ihrem PC läuft.
-
-- [1. Quick Tunnel](#1-quick-tunnel) — In PocketRisu integriert. Keine zusätzliche App erforderlich. URL ändert sich beim Serverneustart.
-- [2. Tailscale](#2-tailscale) — Basiert auf privatem Netzwerk (VPN). Persistente URL.
-
+- [1. Quick Tunnel](#1-quick-tunnel) — keine zusätzliche App erforderlich. Die URL ändert sich bei jedem Start.
+- [2. Tailscale](#2-tailscale) — privates Netzwerk (VPN). Die URL bleibt gleich.
 
 ## 1. Quick Tunnel
 
-Eine in PocketRisu integrierte Funktion, die eine temporäre Fernzugriffs-URL ausgibt.
+In PocketKei integrierte Funktion, die eine temporäre Fernzugriffs-URL bereitstellt.
 
-1. Auf Ihrem PC in PocketRisu: Einstellungen > Fernzugriff > "Fernzugriff öffnen"
-2. Scannen Sie den angezeigten QR-Code mit Ihrer Smartphone-Kamera oder geben Sie die URL direkt im Browser eines anderen Geräts ein.
+1. Öffnen Sie PocketKei auf dem PC und wählen Sie Einstellungen > Remote Access > "Open Remote Access".
+2. Scannen Sie den angezeigten QR-Code mit der Smartphone-Kamera oder geben Sie die URL im Browser eines anderen Geräts ein.
 
-> Die URL ändert sich bei jedem Server-Neustart. Für eine persistente URL verwenden Sie [Tailscale](#2-tailscale).
+> Bei jedem Öffnen des Fernzugriffs wird eine neue URL erstellt. Für eine feste URL verwenden Sie [Tailscale](#2-tailscale).
 
 
 ---
 
 ## 2. Tailscale
 
-Erstellt ein privates Netzwerk (VPN), das nur von Geräten zugänglich ist, die mit demselben Konto angemeldet sind. Die URL bleibt über Server-Neustarts hinweg erhalten.
+Ein privates Netzwerk (VPN), in dem nur Geräte desselben Kontos aufeinander zugreifen können. Die URL bleibt auch nach einem Neustart des Servers gleich.
 
 ### Schritt 1: Tailscale installieren
 
 - PC: [tailscale.com](https://tailscale.com/)
-- Smartphone: Suchen Sie nach "Tailscale" im App Store / Google Play
-- Anderer PC: Ebenso über [tailscale.com](https://tailscale.com/)
+- Smartphone: Suchen Sie im App Store oder bei Google Play nach "Tailscale".
 
 ### Schritt 2: Mit demselben Konto anmelden
 
-Melden Sie sich in der Tailscale-App auf dem PC und auf jedem Gerät, von dem Sie zugreifen möchten, mit demselben Konto (Google, Microsoft usw.) an.
+Melden Sie sich in der Tailscale-App auf dem Server-PC und allen Geräten, die darauf zugreifen sollen, mit demselben Konto an.
 
-### Schritt 3: HTTPS-Sharing auf dem PC aktivieren
+### Schritt 3: HTTPS-Freigabe auf dem PC aktivieren
 
-Führen Sie im Terminal auf dem PC, auf dem PocketRisu läuft, einmal aus:
+Führen Sie diesen Befehl einmal im Terminal des PCs aus, auf dem PocketKei läuft:
 
 ```bash
 tailscale serve --bg http://localhost:6001
 ```
 
-### Schritt 4: Von einem anderen Gerät zugreifen
+### Schritt 4: Von einem anderen Gerät verbinden
 
-Öffnen Sie in einem Browser mit diesem URL-Format:
+Öffnen Sie im Browser die Adresse in diesem Format:
 
 ```
 https://ihr-pc-name.tail-irgendetwas.ts.net
 ```
 
-Finden Sie die genaue Adresse über den Eintrag Ihres PCs in der Geräteliste der Tailscale-App. Setzen Sie ein Lesezeichen im Browser, sodass Sie ab dann nur den Server auf dem PC starten müssen, um von jedem Gerät aus zuzugreifen.
+Die genaue Adresse finden Sie in der Tailscale-Geräteliste beim Namen des PCs. Speichern Sie sie als Lesezeichen, um künftig direkt darauf zuzugreifen, sobald der Server auf dem PC läuft.
 
 
----
-
-← [Zurück zur README](../../i18n/README.de.md)
+← [Zurück zur README](./README.md)

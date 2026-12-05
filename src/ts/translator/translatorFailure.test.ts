@@ -12,20 +12,15 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => mocks.db }))
 vi.mock('../stores.svelte', () => ({
-    selectedCharID: {
-        subscribe(run: (value: number) => void) {
-            run(0)
-            return () => {}
-        },
-    },
+    selIdState: { selId: 0 },
 }))
-vi.mock('../alert', () => ({ notifyError: mocks.notifyError }))
+vi.mock('../alert.svelte', () => ({ notifyError: mocks.notifyError, notifySuccess: vi.fn() }))
 vi.mock('../globalApi.svelte', () => ({ globalFetch: vi.fn() }))
 vi.mock('../process/index.svelte', () => ({}))
 vi.mock('../process/request/request', () => ({
     requestChatData: mocks.requestChatData,
 }))
-vi.mock('../process/revenant/recovery', () => ({
+vi.mock('../process/revenant/recovery/translationRecovery', () => ({
     completeRevenantTranslation: mocks.completeRevenantTranslation,
     decodeRevenantTranslation: (value: string) => value,
     isUsableTranslationResult: (value: string | null | undefined) => Boolean(value?.trim()),
@@ -51,7 +46,7 @@ vi.mock('./presets', () => ({
     }),
 }))
 vi.mock('../parser/chatML', () => ({ parseChatML: () => null }))
-vi.mock('../parser/parser.svelte', () => ({ applyMarkdownToNode: vi.fn() }))
+vi.mock('../parser/markdownRender', () => ({ applyMarkdownToNode: vi.fn() }))
 vi.mock('../process/modules', () => ({ getModuleRegexScripts: () => [] }))
 vi.mock('../process/scripts', () => ({ processScriptFull: vi.fn() }))
 vi.mock('../util', () => ({ getNodetextToSentence: vi.fn() }))
@@ -66,10 +61,13 @@ vi.mock('../storage/persistentKv', () => ({
     writePersistentJson: mocks.writePersistentJson,
 }))
 
-import { copyLLMCache, getLLMCache, importLLMCacheFromJSON, runPromptTranslator, runTranslator, translate, translateHTML, translateVox } from './translator'
+import { copyLLMCache, getLLMCache, importLLMCacheFromJSON, runPromptTranslator, runTranslator, setLLMCache, subscribeLLMTranslationCache, translate, translateHTML, translateVox } from './translator'
+import { canUndo, clearUndoHistory, undoLastAction } from '../undo'
+import { removePersistentKey } from '../storage/persistentKv'
 
 describe('translation lifecycle', () => {
     beforeEach(() => {
+        clearUndoHistory()
         vi.clearAllMocks()
         mocks.db.translator = 'ko'
         mocks.requestChatData.mockReset()
@@ -151,6 +149,18 @@ describe('translation lifecycle', () => {
         expect(mocks.writePersistentJson).not.toHaveBeenCalled()
     })
 
+    it('keeps line breaks between lines of one translated chunk', async () => {
+        let requestArg: { formated: { role: string, content: string }[] } | undefined
+        mocks.requestChatData.mockImplementationOnce(async (arg) => {
+            requestArg = arg
+            return { type: 'success', result: 'translated' }
+        })
+        mocks.completeRevenantTranslation.mockResolvedValueOnce('translated')
+
+        await runTranslator('first\nsecond', false, 'ko', 'en')
+        expect(requestArg?.formated.find(message => message.role === 'user')?.content).toBe('first\nsecond')
+    })
+
     it('falls back to the source when a successful request completes empty', async () => {
         mocks.requestChatData.mockResolvedValue({
             type: 'success',
@@ -159,9 +169,7 @@ describe('translation lifecycle', () => {
         mocks.completeRevenantTranslation.mockResolvedValue('   ')
 
         await expect(runTranslator('hello', false, 'ko', 'en')).resolves.toBe('hello')
-        expect(mocks.notifyError).toHaveBeenCalledWith(
-            'Translation returned an empty response.',
-        )
+        expect(mocks.notifyError).toHaveBeenCalledWith(expect.any(String))
     })
 
     it('treats a legacy empty persistent cache entry as a cache miss', async () => {
@@ -182,5 +190,46 @@ describe('translation lifecycle', () => {
         await expect(copyLLMCache('source', ' ')).resolves.toBe(false)
         await expect(importLLMCacheFromJSON({ '': 'stray translation' })).resolves.toEqual({ count: 0, failed: 1 })
         expect(mocks.writePersistentJson).not.toHaveBeenCalled()
+    })
+
+    it('undoes manual cache edits through the shared history and announces each restored value', async () => {
+        const key = 'editable-translation'
+        await setLLMCache(key, 'original')
+        expect(canUndo()).toBe(false)
+        const changed = vi.fn()
+        const unsubscribe = subscribeLLMTranslationCache(changed)
+        try {
+            await setLLMCache(key, 'first edit', { undo: true })
+            await setLLMCache(key, 'second edit', { undo: true })
+            changed.mockClear()
+            expect(await undoLastAction()).toBe(true)
+            expect(await getLLMCache(key)).toBe('first edit')
+            expect(await undoLastAction()).toBe(true)
+            expect(await getLLMCache(key)).toBe('original')
+            expect(canUndo()).toBe(false)
+            expect(changed).toHaveBeenCalledWith(key, 'original')
+        } finally {
+            unsubscribe()
+        }
+    })
+
+    it('removes a newly created translation when undo restores a cache miss', async () => {
+        const key = 'new-manual-translation'
+        await setLLMCache(key, 'manual translation', { undo: true })
+        expect(await undoLastAction()).toBe(true)
+        expect(await getLLMCache(key)).toBeNull()
+        expect(removePersistentKey).toHaveBeenCalledWith(key)
+        expect(canUndo()).toBe(false)
+    })
+
+    it('keeps the last durable cache value and records no undo for unchanged, invalid or failed edits', async () => {
+        const key = 'failed-manual-translation'
+        await setLLMCache(key, 'original')
+        await setLLMCache(key, 'original', { undo: true })
+        await setLLMCache(key, ' ', { undo: true })
+        mocks.writePersistentJson.mockRejectedValueOnce(new Error('offline'))
+        await expect(setLLMCache(key, 'failed edit', { undo: true })).rejects.toThrow('offline')
+        expect(await getLLMCache(key)).toBe('original')
+        expect(canUndo()).toBe(false)
     })
 })

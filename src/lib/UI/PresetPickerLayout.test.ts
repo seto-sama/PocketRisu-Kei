@@ -1,15 +1,16 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 import Harness from './PresetPickerHarness.test.svelte';
 import { language } from 'src/lang';
 
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(async () => true),
     alertConfirmMulti: vi.fn(async () => 0),
     alertInput: vi.fn(),
 }));
 vi.mock('src/ts/util', () => ({ sortableOptions: {} }));
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseMarkdownSafe: (text: string) => text }));
+vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }));
 
 const mounted: ReturnType<typeof mount>[] = [];
 afterEach(async () => {
@@ -90,7 +91,7 @@ describe('preset picker binding choice', () => {
         expect(onDuplicate).toHaveBeenCalledWith(0);
         expect(onSelect).not.toHaveBeenCalled();
         row.querySelector<HTMLButtonElement>(`button[aria-label="${language.presetDeleteAction}"]`)!.click();
-        await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(0));
+        await expect.poll(() => onDelete).toHaveBeenCalledWith(0);
         expect(onSelect).not.toHaveBeenCalled();
         row.click();
         expect(onSelect).toHaveBeenCalledWith(0);

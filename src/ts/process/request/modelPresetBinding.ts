@@ -10,25 +10,6 @@ import {
 } from 'src/ts/preset/runtime/effectiveConfig'
 import type { ModelModeExtended } from './shared'
 
-/**
- * `resolveChatModelBinding` is the single chokepoint that decides, per request
- * mode, which ModelPreset the chat dispatches through.
- *
- * Resolution rules:
- *  - retired model-mode settings are ignored; all chats use model
- *    presets. A chat without its own binding, or with sidebar model bindings
- *    hidden, uses the global default binding.
- *  - mode 'model'    → main slot.  unresolved → block (main is often expensive;
- *                      never silently fall back to a different model).
- *  - mode 'submodel' → sub slot.   unresolved → block.
- *  - aux modes (memory/translate/otherAx):
- *      separateAux on + slot resolves → that preset
- *      otherwise → fall back to sub slot ("use default sub model").
- *
- * "Unresolved" = the id is undefined OR dangling (points at a preset that no
- * longer exists). Both are treated identically; dangling ids are never
- * auto-cleared so a re-imported preset reconnects.
- */
 export type ResolvedBinding =
     | { kind: 'modelPreset'; preset: ModelPreset }
     | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
@@ -38,6 +19,8 @@ function findPreset(id: string | undefined, presets: ModelPreset[]): ModelPreset
     return presets.find((p) => p.id === id)
 }
 
+// Unresolved main or sub bindings block instead of silently choosing another
+// model, which could incur cost. Keep dangling IDs so a re-import can reconnect them.
 export function resolveChatModelBinding(
     chat: Chat | null | undefined,
     mode: ModelModeExtended,
@@ -69,8 +52,6 @@ export function resolveChatModelBinding(
             : { kind: 'block', reason: 'main-unset' }
     }
 
-    // submodel + all aux modes resolve against the sub slot, with aux slots
-    // overriding when separateAux is on.
     const sub = findPreset(set.sub, presets)
 
     if (mode !== 'submodel' && set.separateAux) {
@@ -83,41 +64,13 @@ export function resolveChatModelBinding(
         : { kind: 'block', reason: 'sub-unset' }
 }
 
-/**
- * Effective max OUTPUT-token cap declared by a ModelPreset, read from its own
- * schema/userValues/defaults — the field that maps to the provider's
- * output-token body path (`max_tokens` for most providers, `maxOutputTokens`
- * for Gemini-native).
- *
- * Token-budget math must use THIS, not the prompt preset's `db.maxResponse`: that
- * setting can carry an unrelated value (e.g. a
- * stray 65535 imported from a shared prompt preset) which would eat the entire
- * context window and make even the first message fail with a false "too much
- * token" error.
- *
- * Resolution order: user-set value → schema default → profileSnapshot.defaults
- * (the provider body default). The defaults pass matters for older preset
- * snapshots created before the schema gained a max_tokens field — e.g. Anthropic
- * profiles ship `defaults: { max_tokens: 4096 }`, and the Anthropic adapter
- * further injects 4096 on the wire — so without it such presets would wrongly
- * reserve db.maxResponse and re-trigger the false "too much token" error.
- *
- * Returns undefined when the preset declares no output-token value anywhere, so
- * the caller falls back to db.maxResponse.
- *
- * NOTE: a power user who overrides max_tokens via the preset's customBody /
- * additional-params textarea is not reflected here (the budget may then slightly
- * over/under-reserve); the actual wire request still honors that override.
- * Mirroring the full buildRequest merge was deliberately left out to keep this
- * off the request-builder path.
- */
+// Read the model preset's own cap: prompt presets can carry unrelated limits that cause false context errors.
 export function resolvePresetMaxOutputTokens(preset: ModelPreset, defaultValue?: number): number | undefined {
     return getPresetMaxOutputTokens(preset, defaultValue)
 }
 
 export const DEFAULT_MODEL_PRESET_MAX_CONTEXT = 65_000
 
-/** Effective input-token budget for the chat's bound main model preset. */
 export function resolveChatMaxContextTokens(chat: Chat | null | undefined): number {
     const db = getDatabase()
     const binding = resolveChatModelBinding(chat, 'model')
@@ -137,48 +90,24 @@ export function resolveChatMaxContextTokens(chat: Chat | null | undefined): numb
         : configuredBudget
 }
 
-/**
- * Effective output-token limit for a chat's main request: the bound
- * ModelPreset's own max-output cap, falling back to the prompt preset value
- * when the model preset declares no output field.
- */
-export function resolveChatMaxResponseTokens(chat: Chat | null | undefined): number {
+export function resolveChatMaxResponseTokens(chat: Chat | null | undefined, mode: ModelModeExtended = 'model'): number {
     const db = getDatabase()
-    if (db.modelPresetPromptPresetFirst) return db.maxResponse
-
-    const binding = resolveChatModelBinding(chat, 'model')
+    let binding = resolveChatModelBinding(chat, mode)
+    let isMain = mode === 'model'
+    if (binding.kind !== 'modelPreset' && !isMain) {
+        binding = resolveChatModelBinding(chat, 'model')
+        isMain = true
+    }
+    // prompt-preset limits only reach main requests, as in applyPromptPresetParams
+    if (isMain && db.modelPresetPromptPresetFirst) return db.maxResponse
     if (binding.kind === 'modelPreset') {
-        const presetOut = resolvePresetMaxOutputTokens(binding.preset, db.modelPresetDefaultMaxResponse)
+        const presetOut = resolvePresetMaxOutputTokens(binding.preset, isMain ? db.modelPresetDefaultMaxResponse : undefined)
         if (presetOut !== undefined) return presetOut
-        if (isPositiveNumber(db.modelPresetDefaultMaxResponse)) return db.modelPresetDefaultMaxResponse
+        if (isMain && isPositiveNumber(db.modelPresetDefaultMaxResponse)) return db.modelPresetDefaultMaxResponse
     }
     return db.maxResponse
 }
 
-/**
- * Prompt-preset parameter override. Enabled globally by
- * db.modelPresetPromptParamsFirst or per chat by chat.usePromptPresetParams.
- *
- * Sampling parameters from the active prompt preset are mirrored into
- * db.temperature / db.top_p / ... by setPreset. When the user opts in on a
- * chat, inject those values into a COPY of the model preset's userValues so
- * they override the editor's values.
- *
- * Priority: sits ABOVE userValues but BELOW customBody / additionalParamsText —
- * buildPreparedRequest applies those after userValues, so explicit power-user
- * overrides keep the final say.
- *
- * Scope guards:
- *  - main request only (mode 'model') — aux/sub requests keep their preset values.
- *  - schema-gated: only field keys the snapshot declares are injected, so a
- *    profile without e.g. top_k (or without temperature at all, like newer
- *    Anthropic profiles) is never sent an unsupported parameter. Field keys are
- *    wire-flavored per provider (top_p vs topP), hence the alias entries.
- *  - sampling only: output-token caps (max_tokens) and thinking config stay on
- *    the model preset — overriding them would desync the token-budget math in
- *    resolvePresetMaxOutputTokens.
- *  - -1000 is the prompt-preset "slider disabled" sentinel; treated as unset.
- */
 const PROMPT_PARAM_READERS: Record<string, (db: Database) => number | undefined> = {
     temperature: (db) => hundredScale(db.temperature),
     top_p: (db) => db.top_p,
@@ -194,12 +123,14 @@ const PROMPT_PARAM_READERS: Record<string, (db: Database) => number | undefined>
     top_a: (db) => db.top_a,
 }
 
-// Prompt-preset sliders store hundredths (0–200 => 0–2.0); -1000 means disabled.
+// Slider values are stored as hundredths; -1000 means disabled.
 function hundredScale(value: number | undefined): number | undefined {
     if (value === undefined || value === -1000) return undefined
     return value / 100
 }
 
+// Restrict overrides to schema fields so providers don't receive unsupported parameters.
+// Custom-body and additional-parameter overrides are merged later and keep precedence.
 export function applyPromptPresetParams(
     preset: ModelPreset,
     chat: Chat | null | undefined,
@@ -248,25 +179,11 @@ export function applyPromptPresetParams(
     }
     if (Object.keys(overrides).length === 0) return preset
 
-    // Shallow copy on purpose: the stored preset (db state) must not be mutated,
-    // and adapters only read. profileSnapshot stays shared by reference.
+    // Shallow copy: the stored preset must not be mutated; profileSnapshot stays shared.
     return { ...preset, userValues: { ...(preset.userValues ?? {}), ...overrides } }
 }
 
-/**
- * Build the adapter credential for a ModelPreset.
- *
- * The key the user types in the preset editor is a schema field whose
- * `mapsTo.target === 'auth'` (e.g. provider `apiKey`), stored in
- * `preset.userValues`. `buildPreparedRequest` deliberately SKIPS auth-target
- * fields ("auth values flow through applyAuth via credential"), so they must be
- * lifted into the credential here. For `google-service-account` the auth field
- * holds the SA JSON, which the async `resolveAdapterCredential` step later swaps
- * for an access token.
- *
- * Resolution order: apiKeyRef → db.apiKeyPool (pooled keys, future UI) →
- * inlineCredential → schema-driven auth userValue (the editor's key field).
- */
+// buildPreparedRequest skips auth-target fields, so lift them into the credential here.
 export function buildModelPresetCredential(preset: ModelPreset): AdapterCredential | undefined {
     return resolveModelPresetCredential(preset, getDatabase().apiKeyPool)
 }

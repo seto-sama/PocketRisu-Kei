@@ -8,6 +8,7 @@ import {
 import { getComfyBridgeId } from './comfyBridgeId'
 import { createEntityId } from '../../../id'
 import { createComfyUrl } from '../../../network/comfyUrl'
+import { sleep } from '../../../sleep'
 
 const HANDLE_KEY = 'risu-comfy-bridge-handles'
 const MAX_STORED_HANDLES = 32
@@ -91,7 +92,7 @@ async function nodeMutation(
     bytes?: Uint8Array,
 ) {
     const response = await fetch(
-        `/api/image-generation/jobs/${encodeURIComponent(jobId)}/comfy/${operation}`,
+        `/api/image-generation/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`,
         {
             method: 'POST',
             headers: {
@@ -157,8 +158,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
             throw new Error(typeof body.error === 'string' ? body.error : `ComfyUI prompt failed: ${response.status}`)
         }
         handle = { promptId: body.prompt_id, clientId }
-        // Persist before notifying Node. A reload in this narrow interval can
-        // recover the existing Comfy prompt instead of submitting a duplicate.
+        // Persist before notifying Node so a reload recovers the Comfy prompt instead of resubmitting.
         writeHandle(jobId, handle)
     }
     await nodeMutation(jobId, 'submitted', handle)
@@ -176,7 +176,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
             if (!response.ok) throw new Error(`ComfyUI history failed: ${response.status}`)
             const history = await response.json() as Record<string, unknown>
             item = history[handle.promptId]
-            if (!item) await new Promise(resolve => setTimeout(resolve, 1000))
+            if (!item) await sleep(1000)
         }
         const failure = [...(item?.status?.messages || [])].reverse().find((entry: unknown) =>
             Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]))

@@ -6,7 +6,7 @@
 
 > 🌐 此指南由机器翻译生成。如需获取最准确的信息,请参阅 [English](../en/install.md) 或 [한국어](../ko/install.md) 版本。
 
-PocketRisu 有两种安装方式。
+PocketKei 有两种安装方式。
 
 - [1. Docker](#1-docker) — 容器环境。
 - [2. Git Clone](#2-git-clone) — 克隆源码并自行构建。
@@ -47,6 +47,8 @@ docker compose up -d
 
 在浏览器中打开 `http://localhost:6001`。
 
+首次运行时服务器尚未设置密码。请改为打开 `docker compose logs` 中输出的一次性链接 `http://localhost:6001/#setup=…`，然后设置密码。
+
 ### 更新
 
 ```bash
@@ -55,7 +57,7 @@ docker compose pull && docker compose up -d
 
 ### 数据位置
 
-所有数据(聊天、角色等)存储在 Docker 卷 `risuai-save` 中。更新时数据保留。
+所有数据(聊天、角色等)存储在 Docker 卷 `pocketrisu-kei_save` 中。更新时数据保留。
 
 
 ---
@@ -83,6 +85,8 @@ pnpm runserver
 
 在浏览器中打开 `http://localhost:6001`。
 
+首次运行时服务器尚未设置密码。请改为打开服务器日志中输出的一次性链接 `http://localhost:6001/#setup=…`，然后设置密码。
+
 ### 更新
 
 ```bash
@@ -96,4 +100,4 @@ pnpm runserver
 
 ---
 
-← [返回 README](../../i18n/README.cn.md)
+← [返回 README](./README.md)

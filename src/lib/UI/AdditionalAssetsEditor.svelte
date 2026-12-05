@@ -2,7 +2,8 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { FileIcon, FileMusicIcon, FileVideoIcon, ImageIcon, ImageOffIcon, PlusIcon, TrashIcon } from '@lucide/svelte';
     import { language } from 'src/lang';
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert';
+    import { notifyError, notifySuccess } from 'src/ts/alert.svelte';
+    import { removeWithUndo } from 'src/ts/listUndo';
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
     import { forageStorage, getFileSrc, saveAsset } from 'src/ts/globalApi.svelte';
     import { DBState } from 'src/ts/stores.svelte';
@@ -22,7 +23,6 @@
     interface Props {
         assets: AdditionalAsset[];
         onChange: (assets: AdditionalAsset[]) => void;
-        onDelete?: (asset: AdditionalAsset, index: number) => void;
         showExclusionToggle?: boolean;
         excludedPaths?: string[];
         onExcludedPathsChange?: (paths: string[]) => void;
@@ -31,7 +31,6 @@
     let {
         assets,
         onChange,
-        onDelete,
         showExclusionToggle = false,
         excludedPaths = [],
         onExcludedPathsChange,
@@ -190,7 +189,7 @@
         }
     }
 
-    async function deleteAsset(index: number, confirm = false) {
+    async function deleteAsset(index: number) {
         if(deletingAsset){
             return;
         }
@@ -200,19 +199,20 @@
         }
         deletingAsset = true;
         try {
-            if(confirm && !(await alertConfirm(`${language.removeConfirm}${asset[0]}`))){
-                return;
-            }
-
             const currentPreviewPosition = previewIndexes.indexOf(index);
             const neighborIndex = currentPreviewPosition >= 0
                 ? previewIndexes[currentPreviewPosition + 1] ?? previewIndexes[currentPreviewPosition - 1]
                 : undefined;
 
-            onChange(assets.filter((_, assetIndex) => assetIndex !== index));
-            onDelete?.(asset, index);
-            if(excludedPaths.includes(asset[1])){
-                onExcludedPathsChange?.(excludedPaths.filter((path) => path !== asset[1]));
+            const excluded = excludedPaths.includes(asset[1]);
+            const removed = await removeWithUndo(excluded ? [assets, excludedPaths] : [assets], () => {
+                onChange(assets.filter((_, assetIndex) => assetIndex !== index));
+                if(excluded){
+                    onExcludedPathsChange?.(excludedPaths.filter((path) => path !== asset[1]));
+                }
+            }, language.assetRemoved, `${language.removeConfirm}${asset[0]}`);
+            if(!removed){
+                return;
             }
             delete assetImageDimensions[asset[1]];
 
@@ -274,7 +274,6 @@
                                 />
                             </button>
                         {:else if ['mp4', 'webm'].includes(extension)}
-                            <!-- svelte-ignore a11y_media_has_caption -->
                             <video class="w-full h-full object-cover" preload="none"><source src={assetFilePaths[asset[1]]} /></video>
                         {:else if extension === 'mp3'}
                             <FileMusicIcon size={22} />
@@ -342,13 +341,10 @@
     canGoPrev={previewPosition >= 0 && previewIndexes.length > 1}
     canGoNext={previewPosition >= 0 && previewIndexes.length > 1}
     loading={!previewPath}
-    loadingLabel={language.inlayGallery.inlayLoadingOriginal}
-    metadataLabel={language.inlayGallery.inlayInfo}
-    closeLabel={language.goback}
     onOpenChange={(open) => { if (!open) previewIndex = -1 }}
     onPrev={() => goToPreviewNeighbor(-1)}
     onNext={() => goToPreviewNeighbor(1)}
-    onDelete={() => deleteAsset(previewIndex, true)}
+    onDelete={() => deleteAsset(previewIndex)}
     onDownload={downloadPreview}
 >
     {#snippet actions()}
@@ -356,8 +352,7 @@
             <AssetViewerActions
                 onCopy={() => copyRawReference(previewAsset[0])}
                 onDownload={downloadPreview}
-                onDelete={() => deleteAsset(previewIndex, true)}
-                deleteLabel={language.remove}
+                onDelete={() => deleteAsset(previewIndex)}
             />
         {/if}
     {/snippet}

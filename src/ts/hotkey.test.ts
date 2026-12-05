@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
 
-vi.mock('./alert', async () => {
+
+vi.mock('./alert.svelte', async () => {
     return {
         alertRequestData: vi.fn(),
         alertMd: vi.fn(),
@@ -16,47 +16,42 @@ vi.mock('./storage/database.svelte', () => ({
     getCurrentChat: vi.fn(() => undefined),
     getDatabase: vi.fn(() => ({})),
 }))
-vi.mock('./stores.svelte', async () => {
-    const { writable } = await import('svelte/store')
+vi.mock('./stores.svelte', () => {
+    const selIdState = { selId: -1 }
     return {
-        AdminStatsSubmenuIndex: writable(0),
-        alertStore: writable(null),
-        botMakerMode: writable(false),
-        openHypaV3PresetList: writable(false),
-        openModelPresetList: writable(false),
-        openPersonaList: writable(false),
-        openPresetList: writable(false),
-        openThemePresetList: writable(false),
-        OpenRealmStore: writable(false),
-        personaSelectCallback: writable(null),
+        settingsMenu: { adminStats: 0 },
+        uiState: { botMakerMode: false, safeMode: false, sidebarDevTool: false, sideBarOpen: true, settingsOpen: false },
+        overlayState: { hypaV3PresetListOpen: false, modelPresetListOpen: false, personaListOpen: false, presetListOpen: false, themePresetListOpen: false, realmOpen: false, personaSelectCallback: null },
         QuickSettings: { open: false, index: 0 },
-        SafeModeStore: writable(false),
-        selectedCharID: writable(-1),
-        sidebarDevTool: writable(false),
-        sideBarStore: writable(true),
-        settingsOpen: writable(false),
+        popUpEditorStore: { open: false },
+        selIdState,
+        selectCharacter: (id: number) => { selIdState.selId = id },
     }
 })
 vi.mock('src/lang', () => ({ language: {} }))
 vi.mock('./gui/colorscheme', () => ({ updateTextThemeAndCSS: vi.fn() }))
 vi.mock('./routing', () => ({ openSettings: vi.fn(), SettingsRoute: {} }))
 vi.mock('./characters', () => ({ changeChar: vi.fn() }))
+vi.mock('./undo', () => ({ canUndo: vi.fn(() => true), undoLastAction: vi.fn() }))
 
-import { hotkeyMatches, isSupportedHotkey } from './defaulthotkeys'
+import { hotkeyMatches, isSupportedHotkey, type Hotkey } from './defaulthotkeys'
 import { findMostVisibleMessageAction, getSidebarCharacterOrder, initHotkey } from './hotkey'
 import { registerTextEntryEscapeHandler, requestEscapeAction } from './gui/escapeKey'
+import { onPopupEditorRequest } from './gui/editableField'
+import { canUndo, undoLastAction } from './undo'
+import { doingAlert } from './alert.svelte'
+import { getDatabase } from './storage/database.svelte'
 import {
-    botMakerMode,
     QuickSettings,
-    selectedCharID,
-    sidebarDevTool,
-    sideBarStore,
-    settingsOpen,
+    uiState,
+    selectCharacter,
 } from './stores.svelte'
 
 afterEach(() => {
     document.body.replaceChildren()
     vi.restoreAllMocks()
+    vi.clearAllMocks()
+    vi.mocked(getDatabase).mockReturnValue({} as ReturnType<typeof getDatabase>)
 })
 
 describe('hotkeyMatches', () => {
@@ -116,26 +111,80 @@ describe('application hotkeys', () => {
         initHotkey()
     })
 
-    function press(key: string, modifiers: KeyboardEventInit = {}) {
+    function press(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document) {
         const event = new KeyboardEvent('keydown', {
             key,
             bubbles: true,
             cancelable: true,
             ...modifiers,
         })
-        document.dispatchEvent(event)
+        target.dispatchEvent(event)
         return event
     }
 
+    function configureHotkey(hotkey: Hotkey) {
+        vi.mocked(getDatabase).mockReturnValue({ hotkeys: [hotkey] } as ReturnType<typeof getDatabase>)
+    }
+
     function resetSidebarState() {
-        selectedCharID.set(0)
-        sideBarStore.set(true)
-        settingsOpen.set(false)
-        botMakerMode.set(false)
-        sidebarDevTool.set(false)
+        selectCharacter(0)
+        uiState.sideBarOpen = true
+        uiState.settingsOpen = false
+        uiState.botMakerMode = false
+        uiState.sidebarDevTool = false
         QuickSettings.open = false
         QuickSettings.index = 1
     }
+
+    it('opens the popup editor for the focused field', () => {
+        configureHotkey({ key: 'k', ctrl: true, action: 'popupEditor' })
+        const input = document.createElement('textarea')
+        document.body.append(input)
+        input.focus()
+        const open = vi.fn()
+        onPopupEditorRequest(open)(input)
+
+        press('k', { ctrlKey: true }, input)
+        expect(open).toHaveBeenCalledOnce()
+    })
+
+    it('dispatches Undo using its configured shortcut and respects disabling it', () => {
+        const hotkey = { key: 'k', meta: true, action: 'undo', disabled: false }
+        configureHotkey(hotkey)
+        const toolbar = document.createElement('div')
+        toolbar.setAttribute('aria-modal', 'true')
+        toolbar.addEventListener('keydown', event => event.stopPropagation())
+        const button = document.createElement('button')
+        toolbar.append(button)
+        document.body.append(toolbar)
+        button.focus()
+        expect(press('z', { ctrlKey: true }, button).defaultPrevented).toBe(false)
+        expect(press(hotkey.key, { metaKey: true }, button).defaultPrevented).toBe(true)
+        expect(undoLastAction).toHaveBeenCalledOnce()
+        hotkey.disabled = true
+        expect(press(hotkey.key, { metaKey: true }, button).defaultPrevented).toBe(false)
+        expect(undoLastAction).toHaveBeenCalledOnce()
+    })
+
+    it('leaves native undo to text editors and ignores composition, repeats, and confirmations', () => {
+        const hotkey = { key: 'k', ctrl: true, action: 'undo' }
+        configureHotkey(hotkey)
+        for (const tag of ['textarea', 'input', 'div']) {
+            const field = document.createElement(tag)
+            if (tag === 'div') { field.contentEditable = 'true'; field.tabIndex = 0 }
+            document.body.append(field)
+            field.focus()
+            expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
+            field.remove()
+        }
+        expect(press(hotkey.key, { ctrlKey: true, isComposing: true }).defaultPrevented).toBe(false)
+        expect(press(hotkey.key, { ctrlKey: true, repeat: true }).defaultPrevented).toBe(false)
+        vi.mocked(doingAlert).mockReturnValueOnce(true)
+        expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
+        vi.mocked(canUndo).mockReturnValueOnce(false)
+        expect(press(hotkey.key, { ctrlKey: true }).defaultPrevented).toBe(false)
+        expect(undoLastAction).not.toHaveBeenCalled()
+    })
 
     it('routes Escape through the shared dialog close action', () => {
         const closeButton = document.createElement('button')
@@ -186,11 +235,11 @@ describe('application hotkeys', () => {
         modal.setAttribute('aria-modal', 'true')
         modal.dataset.state = 'open'
         document.body.appendChild(modal)
-        settingsOpen.set(true)
+        uiState.settingsOpen = true
 
         expect(press('Escape').defaultPrevented).toBe(true)
-        expect(get(settingsOpen)).toBe(true)
-        settingsOpen.set(false)
+        expect(uiState.settingsOpen).toBe(true)
+        uiState.settingsOpen = false
     })
 
     it('opens quick settings only from the character sidebar', () => {
@@ -200,7 +249,7 @@ describe('application hotkeys', () => {
         expect(QuickSettings.open).toBe(false)
         expect(chatEvent.defaultPrevented).toBe(true)
 
-        botMakerMode.set(true)
+        uiState.botMakerMode = true
         press('q', { ctrlKey: true })
         expect(QuickSettings.open).toBe(true)
         expect(QuickSettings.index).toBe(0)
@@ -210,22 +259,22 @@ describe('application hotkeys', () => {
         resetSidebarState()
 
         press('q', { ctrlKey: true, altKey: true })
-        expect(get(botMakerMode)).toBe(true)
+        expect(uiState.botMakerMode).toBe(true)
 
         QuickSettings.open = true
-        sidebarDevTool.set(true)
+        uiState.sidebarDevTool = true
         press('q', { ctrlKey: true, altKey: true })
-        expect(get(botMakerMode)).toBe(false)
-        expect(get(sidebarDevTool)).toBe(false)
+        expect(uiState.botMakerMode).toBe(false)
+        expect(uiState.sidebarDevTool).toBe(false)
         expect(QuickSettings.open).toBe(false)
     })
 
     it('does not toggle a sidebar view when no character sidebar is available', () => {
         resetSidebarState()
-        selectedCharID.set(-1)
+        selectCharacter(-1)
 
         const event = press('q', { ctrlKey: true, altKey: true })
-        expect(get(botMakerMode)).toBe(false)
+        expect(uiState.botMakerMode).toBe(false)
         expect(event.defaultPrevented).toBe(false)
     })
 })

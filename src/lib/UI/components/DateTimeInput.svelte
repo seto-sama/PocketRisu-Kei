@@ -101,8 +101,7 @@
     const openOptions = $derived(openPart
         ? valuesFor(openPart).map(number => ({ value: number, label: labelFor(openPart, number) }))
         : [])
-    // Two-value wheels still need one full row above/below the selected value;
-    // using only two rows clips AM/PM at the viewport edges.
+    // Two-value wheels need blank rows above and below to avoid clipping AM/PM.
     const visibleItemCount = $derived(Math.min(MAX_VISIBLE_ITEMS, Math.max(MIN_VISIBLE_ITEMS, openOptions.length)))
 
     function commit(part: DatePart, number: number) {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import developerProvider from './registry/bundled/base-providers/developer.json'
-import developerCustomProvider from './registry/bundled/base-providers/developer-custom.json'
+import developerProvider from './registry/bundled/base-providers/developer.json' with { type: 'json' }
+import developerCustomProvider from './registry/bundled/base-providers/developer-custom.json' with { type: 'json' }
 import type { BaseProviderDefinition } from './types'
 
 const { mockDb } = vi.hoisted(() => ({ mockDb: { db: {} as any } }))
@@ -48,7 +48,7 @@ describe('apiKeyPool', () => {
     })
 
     it('initialises the pool when undefined', () => {
-        mockDb.db = {} // no apiKeyPool
+        mockDb.db = {}
         const entry = addApiKey({ name: 'k', key: 'sk-1' })
         expect(mockDb.db.apiKeyPool[entry.id]).toEqual(entry)
     })
@@ -56,7 +56,7 @@ describe('apiKeyPool', () => {
     it('filters by provider and falls back to all when omitted', () => {
         addApiKey({ name: 'a', key: 'k1', provider: 'openai' })
         addApiKey({ name: 'b', key: 'k2', provider: 'anthropic' })
-        addApiKey({ name: 'c', key: 'k3' }) // untagged
+        addApiKey({ name: 'c', key: 'k3' })
         expect(listApiKeys('openai').map((e) => e.name)).toEqual(['a'])
         expect(listApiKeys().length).toBe(3)
     })

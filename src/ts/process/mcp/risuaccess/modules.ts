@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import { alertConfirm } from 'src/ts/alert'
+import { alertConfirm } from 'src/ts/alert.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 import { setGlobalModuleEnabled } from 'src/ts/process/moduleSelection'
 import { pickHashRand } from 'src/ts/util'
@@ -390,7 +390,6 @@ export class ModuleHandler extends MCPToolHandler {
 
     const obj: any = {}
     for (const field of targetFields) {
-      // TODO: Guard against field
       if (!allowedFields.has(field)) continue
 
       if (field === 'enabled') {

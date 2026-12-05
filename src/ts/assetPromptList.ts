@@ -1,7 +1,6 @@
-import type { character } from './storage/database.svelte'
-import { imageAssetExtensions } from './characterAssets'
+import type { character } from './storage/database.svelte.ts'
+import { imageAssetExtensions } from './characterAssets.ts'
 
-/** Whether an additional-asset row is an image the asset prompt can show. */
 export function isImageAsset([, path, ext]: [string, string, string]): boolean {
     const extension = (ext || path.split('.').pop() || '').toLowerCase()
     return imageAssetExtensions.includes(extension)
@@ -9,11 +8,6 @@ export function isImageAsset([, path, ext]: [string, string, string]): boolean {
 
 const separatorPattern = /[ _]/
 
-/**
- * Writes the asset prompt's insertion rules and lists the way hand-written prompts
- * do: one character list and one keyword list, combined as `<assets src="Character Keyword">`.
- * Splits happen only at real spaces or underscores in the asset names.
- */
 export function formatAssetPromptList(assetNames: string[]): string {
     const names = [...new Set(assetNames.filter(Boolean))]
     const isBaseName = (name: string) => names.some((other) =>
@@ -29,8 +23,7 @@ export function formatAssetPromptList(assetNames: string[]): string {
         groups.set(character, members)
     }
 
-    // A multi-word keyword ("crying with eyes closed") splits too late; fold it
-    // back into a shorter character that the name starts with.
+    // Longer names can split a multiword keyword; fold them into the shortest matching character prefix.
     const characters = [...groups.keys()].sort((a, b) => a.length - b.length)
     for (const character of characters) {
         const owner = characters.find((candidate) => candidate.length < character.length
@@ -58,8 +51,7 @@ export function formatAssetPromptList(assetNames: string[]): string {
 
     const insertWhen = 'When a character newly appears or their emotion or situation changes'
 
-    // With no character structure every name is a plain keyword; otherwise names
-    // that do not split into a character and a keyword are left out.
+    // Unsplit names are omitted once any character has keyword groups.
     if ([...groups.values()].every(isLone)) {
         if (names.length === 0) return ''
         return [
@@ -105,7 +97,6 @@ ${assetListToken}
 
 type AssetPromptCharacter = Pick<character, 'additionalAssets' | 'prebuiltAssetExclude'>
 
-/** The character's image assets as the asset prompt lists them, minus excluded ones. */
 export function characterAssetPromptList(char: AssetPromptCharacter): string {
     const excludes = char.prebuiltAssetExclude ?? []
     return formatAssetPromptList((char.additionalAssets ?? [])
@@ -113,7 +104,6 @@ export function characterAssetPromptList(char: AssetPromptCharacter): string {
         .map(([name]) => name))
 }
 
-/** The asset prompt as the model receives it. Its only CBS is the asset list. */
 export function renderPrebuiltAssetCommand(char: AssetPromptCharacter): string {
     return prebuiltAssetCommand.replace(assetListToken, characterAssetPromptList(char)).trim()
 }

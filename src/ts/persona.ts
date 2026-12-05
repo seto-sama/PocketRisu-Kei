@@ -1,8 +1,8 @@
 import { Buffer } from 'buffer'
-import { getDatabase, saveImage, setDatabase } from "./storage/database.svelte"
+import { getDatabase } from "./storage/database.svelte"
 import { selectSingleImageFile, selectSingleImportFile } from "./util"
-import { alertConfirm, alertError, notifySuccess, notifyError } from "./alert"
-import { AppendableBuffer, requestImmediateSave } from "./globalApi.svelte"
+import { alertConfirm, alertError, notifySuccess, notifyError } from "./alert.svelte"
+import { AppendableBuffer, requestImmediateSave, saveAsset } from "./globalApi.svelte"
 import { exportPresetFile } from "./preset/export"
 import { language } from "src/lang"
 import { reencodeImage } from "./process/files/inlays"
@@ -10,6 +10,7 @@ import { PngChunk } from "./pngChunk"
 import { readAvatarImageOrDefault } from "./avatarImage"
 import { appendPresetItem, movePresetItem, removePresetItem, reorderPresetSubset } from "./preset/collection"
 import { createEntityId } from './id'
+import { withPresetUndo } from './preset/undo'
 
 export async function selectUserImg() {
     const selected = await selectSingleImageFile()
@@ -18,7 +19,7 @@ export async function selectUserImg() {
     }
     const img = selected.data
     let db = getDatabase()
-    const imgp = await saveImage(img)
+    const imgp = await saveAsset(img)
     db.userIcon = imgp
     db.personas[db.selectedPersona] = {
         ...db.personas[db.selectedPersona],
@@ -95,17 +96,17 @@ export function moveUserPersona(fromIndex: number, toIndex: number) {
 export async function deleteUserPersona(index: number) {
     const db = getDatabase()
     const persona = db.personas[index]
-    if (!persona || db.personas.length === 1) return
-    if (!await alertConfirm(`${language.removeConfirm}${persona.name}`)) return
+    if (!persona || db.personas.length === 1) return false
+    if (!await alertConfirm(`${language.removeConfirm}${persona.name}`)) return false
 
     saveUserPersona()
-    const deletingSelected = index === db.selectedPersona
     const result = removePresetItem(db.personas, db.selectedPersona, index)
-    if (!result.changed) return
-    db.personas = result.items
-    const selectedIndex = deletingSelected ? Math.max(0, index - 1) : result.selectedIndex
-    changeUserPersona(selectedIndex, 'noSave')
-    void requestImmediateSave()
+    if (!result.changed) return false
+    withPresetUndo(['personas'], () => {
+        db.personas = result.items
+        changeUserPersona(result.selectedIndex, 'noSave')
+    })
+    return true
 }
 
 interface PersonaCard {
@@ -153,15 +154,21 @@ export async function importUserPersona() {
         }
 
         if (!decoded) {
+            alertError(language.unsupportedFileType)
+            return
+        }
+        let data: PersonaCard
+        try {
+            data = JSON.parse(Buffer.from(decoded, 'base64').toString('utf-8'))
+        } catch {
             alertError(language.errors.noData)
             return
         }
-        const data: PersonaCard = JSON.parse(Buffer.from(decoded, 'base64').toString('utf-8'))
-        if (data.name && data.personaPrompt) {
+        if (data?.name && data.personaPrompt) {
             let db = getDatabase()
             db.personas = appendPresetItem(db.personas, {
                 name: data.name,
-                icon: await saveImage(await reencodeImage(v.data)),
+                icon: await saveAsset(await reencodeImage(v.data)),
                 personaPrompt: data.personaPrompt,
                 note: data.note,
                 id: createEntityId()

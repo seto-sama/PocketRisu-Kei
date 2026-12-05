@@ -11,7 +11,7 @@
         writeSystemClipboard,
     } from 'src/ts/clipboard/keiClipboard.svelte'
     import type { KeiClipboardEntry } from 'src/ts/clipboard/keiClipboardTypes'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import Button from '../UI/components/Button.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
     import IconButton from '../UI/components/IconButton.svelte'
@@ -19,8 +19,6 @@
 
     let query = $state('')
     let activeIndex = $state(0)
-    // Pointer hover is pure CSS; the selected look marks the keyboard cursor only after
-    // an arrow key, so opening the picker leaves the search field as the one focus cue.
     let keyboardNavigating = $state(false)
     let listRef = $state<HTMLElement | null>(null)
     let chosen: KeiClipboardEntry | null = null
@@ -84,11 +82,9 @@
             event.preventDefault()
             if (!filtered.length) return
             const step = event.key === 'ArrowDown' ? 1 : -1
-            // The first arrow press only reveals the cursor (top entry, or the one under the pointer).
             if (keyboardNavigating) activeIndex = (activeIndex + step + filtered.length) % filtered.length
             keyboardNavigating = true
         } else if (event.key === 'Enter' && (cursorEntry ?? filtered[0])) {
-            // Like a launcher, Enter without a cursor takes the top match.
             event.preventDefault()
             choose(cursorEntry ?? filtered[0])
         } else if (event.key === 'Delete' && event.shiftKey && cursorEntry) {
@@ -135,7 +131,6 @@
         class="flex min-h-24 flex-col gap-1.5 overflow-y-auto"
     >
         {#each filtered as entry, index (entry.id)}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
                 id={`kei-clipboard-${entry.id}`}
                 data-index={index}
@@ -159,8 +154,6 @@
                         <span>{entry.text.length.toLocaleString()}</span>
                     </p>
                 </div>
-                <!-- The card is padded px-3 but py-2; pull the actions out to match the top gap. -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="-mr-1" onclick={(event) => event.stopPropagation()}>
                     <IconButtonGroup size="sm" className="shrink-0 opacity-70 group-hover:opacity-100">
                         <IconButton

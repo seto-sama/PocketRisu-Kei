@@ -17,8 +17,7 @@ for (const definition of cbsDefinitions) {
     for (const name of [definition.name, ...definition.alias]) {
         const normalizedName = name.toLocaleLowerCase()
         knownCBSNames.add(normalizedName)
-        // Deprecated block syntax remains valid and common in existing
-        // presets. Keep its nesting color instead of presenting it as deleted.
+        // Deprecated block syntax remains common in presets, so preserve its nesting color.
         if (definition.deprecated && !normalizedName.startsWith('#')) {
             deprecatedCBSNames.add(normalizedName)
         }

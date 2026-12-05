@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-    characterToClientWriteShape,
     characterToPersistentShape,
     isClientWritableCharacterField,
-    rootValueToClientWriteShape,
     visitClientWritableRootValues,
 } from './persistenceShape'
 
@@ -24,20 +22,7 @@ describe('character persistence shape', () => {
         expect(character.chatPage).toBe(3)
     })
 
-    it('omits server-owned metadata from browser writes', () => {
-        expect(characterToClientWriteShape({
-            chaId: 'character',
-            name: 'Name',
-            chatPage: 3,
-            lastInteraction: 123,
-        })).toEqual({
-            chaId: 'character',
-            name: 'Name',
-        })
-        expect(rootValueToClientWriteShape('statics', {
-            messages: 7,
-            imports: 2,
-        })).toEqual({ imports: 2 })
+    it('treats server-owned and legacy character fields as not client-writable', () => {
         expect(isClientWritableCharacterField('name')).toBe(true)
         expect(isClientWritableCharacterField('chatPage')).toBe(false)
         expect(isClientWritableCharacterField('lastInteraction')).toBe(false)

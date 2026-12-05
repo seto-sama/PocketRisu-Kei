@@ -15,11 +15,6 @@ import {
 
 export type { ModelModeExtended } from '../revenant'
 
-/**
- * A chat message is request-worthy when it carries model-visible text or
- * non-text payload. Metadata alone (role, name, cache flags, etc.) does not
- * make an otherwise empty message meaningful.
- */
 export function hasMessagePayload(message: OpenAIChat): boolean {
     if (message.content.trim().length > 0) return true
     if ((message.multimodals?.length ?? 0) > 0) return true
@@ -56,20 +51,14 @@ export function buildGenerationRequest(
 ): RevenantGenerationRequest | undefined {
     const mode = arg.mode
     if (!mode) return undefined
-    // Lua LLM()/simpleLLM() intentionally use the main model but do not create
-    // an assistant message. Classify any model request without a message
-    // generation id as auxiliary so it cannot enter chat materialization.
+    // Lua LLM() uses the main model without an assistant message, so classify it as auxiliary.
     const jobType: ModelModeExtended = arg.revenantOperationContext
         ? getRevenantOperationJobType(arg.revenantOperationContext)
         : mode === 'model' && !arg.chatId
             ? 'otherAx'
             : mode
 
-    // Main generations use the message generation id because they can be
-    // recovered into a chat after a client reload. Auxiliary calls only need a
-    // stable id for the lifetime of this provider attempt. Auxiliary operation
-    // metadata routes their result to a separate recovery queue, never to the
-    // assistant-message recovery path.
+    // Message ids let main jobs recover into chat; auxiliary jobs use their own recovery path.
     const chatId = ensureRequestGenerationId(arg)
 
     const activeChat = arg.currentChar?.chats?.[getChatPage(arg.currentChar)]
@@ -114,11 +103,7 @@ export function buildGenerationRequest(
     }
 }
 
-// Drain a streaming response to its final text. Every chunk on the
-// requestDataResponse boundary carries the FULL accumulated text in its first
-// key (deltas are folded upstream), so the last chunk holds the complete reply.
-// Used by callers that requested a streaming wire request but want a single
-// string result (trigger/Lua collectors, per-preset decoupled streaming).
+// Chunks hold full accumulated text, so the last first-key value is the final reply.
 export async function collectStreamingText(stream: ReadableStream<{ [key: string]: string }>): Promise<string> {
     const reader = stream.getReader()
     let lastChunk = ''

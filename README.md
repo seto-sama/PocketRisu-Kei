@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/pocketrisu-banner-1024.png" alt="PocketRisu Kei" width="900" />
+  <img src="assets/pocketrisu-banner.svg" alt="PocketRisu Kei" width="900" />
 </p>
 
 <h1 align="center">PocketRisu Kei</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> | <a href="i18n/README.ko.md">한국어</a> | <a href="i18n/README.de.md">Deutsch</a> | <a href="i18n/README.cn.md">简体中文</a> | <a href="i18n/README.es.md">Español</a> | <a href="i18n/README.vi.md">Tiếng Việt</a> | <a href="i18n/README.zh-Hant.md">繁體中文</a>
+  <strong>English</strong> | <a href="docs/ko/README.md">한국어</a> | <a href="docs/de/README.md">Deutsch</a> | <a href="docs/cn/README.md">简体中文</a> | <a href="docs/es/README.md">Español</a> | <a href="docs/vi/README.md">Tiếng Việt</a> | <a href="docs/zh-Hant/README.md">繁體中文</a>
 </p>
 
 > [!CAUTION]
@@ -19,42 +19,30 @@ PocketRisu Kei is a personal modification based on [PocketRisu](https://github.c
 
 Project links: [Repository](https://github.com/seto-sama/PocketRisu-Kei) · [Releases](https://github.com/seto-sama/PocketRisu-Kei/releases) · [Issues](https://github.com/seto-sama/PocketRisu-Kei/issues)
 
-## Changes from the original PocketRisu
-
-- Refactored the package, workspace, TypeScript, Vite, and Vitest toolchain.
-- Consolidated shared UI controls and settings wrappers.
-- Added preset folders and sortable pickers.
-- Organized prompt roles and preset behavior.
-- Extended the model preset runtime and adapters.
-- Added a `models.dev`-based model catalog.
-- Reworked model preset and credential management.
-- Consolidated the plugin and module tabs.
-- Added support for plugin-provided models in model presets.
-- Added HypaMemory management, manual summarization, and search.
-- Added translation cache management and translation cancellation.
-- Improved chat streaming and rendering stability.
-- Improved partial message editing.
-- Improved chat navigation, shortcuts, and mobile back behavior.
-- Improved themes, chat text display, and styling controls.
-- Reorganized image, TTS, and inlay settings.
-- Reworked the character list and sidebar UI.
-- Improved regex and lorebook editing.
-- Added Privacy Guard mode, which hides chosen folders, their inlays and the Server Drive private folder and asks for the password per session, plus multi-device synchronization.
-- Added snapshots, automatic backups, and asset recovery.
-- Added persistent request logs.
-- Added usage tracking and cost estimation.
-- Moved part of chat generation to the server.
-- Consolidated UI and settings structures and removed legacy code paths.
-
 ## Key features
 
-- Multiple AI providers, including OpenAI, Claude, Gemini, OpenRouter, and Ollama
-- A self-hosted server accessible from PCs, tablets, and smartphones
-- Unified SQLite storage for characters, chats, settings, and assets
-- Server backup and restore, snapshots, and automatic backups
-- Lorebooks, HypaMemoryV3, translation, regex scripts, and plugins
-- Request logs, token usage tracking, and estimated costs
-- TTS and embedded images, audio, and video in chats
+- `models.dev` listings and filters, and support for plugin models in model presets.
+- Tags for organizing presets and modules, with multiple tags per item.
+- Persona-based module activation and HypaMemory settings linked to prompt presets.
+- Server-side generation for regular model presets, continuing after disconnection.
+- Repetition detection and a stop option for streaming responses.
+- Message selection, manual summarization, and saved memory search and editing in HypaMemory.
+- Dedicated image generation dialog with NAI V5, ComfyUI, tag autocomplete, style and reference image presets, and per-character prompts and positions.
+- Preset imports for illustration modules and SD Studio, generated image registration as character assets, and emotion image conversion to assets.
+- Input translation dialog and translation cache management. Excluding `translate="no"` regions allows cache reuse.
+- Server Drive for storing, previewing and downloading files and importing characters, modules and presets across devices.
+- Privacy Guard to hide selected character and chat folders, their inlays, and the private folder in Server Drive.
+- KeiBoard internal clipboard with copy history and pinned entries.
+- CBS popup editor with nested highlighting, autocomplete and find-and-replace, plus updated regex editing and activation controls.
+- Prompt-source details in request previews and active lorebook inspection from the sidebar.
+- Reworked character lists and settings screens, with configurable sidebar visibility and ordering and settings menu ordering.
+- Bookmarks across characters and chats, message role changes, and onboarding support.
+- Partial message editing and scroll handling updates to better preserve the scroll position when switching translations or editing replies.
+- Global CSS, server-hosted custom fonts and palette editing.
+- Individual shortcut activation settings and configurable multi-finger tap and shake gestures on mobile.
+- Undo for some deletions and settings edits.
+- Save conflict choices across devices, snapshots, automatic backups and missing asset recovery.
+- Reorganized storage, server processing and shared UI code, with unused features such as legacy models and the playground removed.
 - For other features, see [PocketRisu](https://github.com/PocketRisu/PocketRisu).
 
 ## Documentation

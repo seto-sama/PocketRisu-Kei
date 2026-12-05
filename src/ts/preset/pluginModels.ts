@@ -161,11 +161,7 @@ function providerNameFromModelId(id: string): string {
         : id
 }
 
-/**
- * Build ModelPreset entries exclusively from API 3.0 registrations. addProvider
- * also exists in the legacy 2.x API, but those providers deliberately remain
- * confined to the classic Chat Bot settings for security compatibility.
- */
+// Keep API 2.x providers out of presets for security compatibility.
 export function listPluginModels(metadata: readonly LLMModel[]): PluginModelDefinition[] {
     const byProvider = new Map<string, LLMModel>()
     for (const model of metadata) {
@@ -194,9 +190,7 @@ function buildSchema(model?: LLMModel): RegistryFieldSchema[] {
     return parameterKeys(model).map((key) => ({
         key,
         ...PARAMETER_SCHEMA[key],
-        // Plugin arguments are not a provider HTTP body, but using the body
-        // mapping lets the existing prompt-parameter override feature target
-        // the same sampling keys before plugin dispatch.
+        // Reuse body mapping so prompt-parameter overrides reach plugins.
         mapsTo: { target: 'body', path: key },
     }))
 }
@@ -240,7 +234,6 @@ function buildUiFields(schema: RegistryFieldSchema[]): RegistryUiField[] {
         }
         return {
             key: field.key,
-            // Only thinking_tokens reaches here; the rest return above.
             widget: 'number-input',
             visibility: 'advanced',
             group: 'advanced',
@@ -358,7 +351,6 @@ export function pluginProviderName(modelId: string): string | undefined {
     return name || undefined
 }
 
-/** Display the original API 3.0 provider name instead of its registry key. */
 export function pluginProfileDisplayId(modelId: string): string {
     return `Plugin / ${modelId.slice(PLUGIN_MODEL_ID_PREFIX.length)}`
 }

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushSync, mount, tick, unmount } from 'svelte'
 import type { character, Chat } from 'src/ts/storage/database.svelte'
@@ -14,8 +15,8 @@ vi.mock('src/ts/parser/chatVar.svelte', () => ({
     getChatVarOf: (chat: Chat, key: string) => String(chat.scriptstate?.[`$${key}`] ?? ''),
     setChatVarOf: vi.fn(),
 }))
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseOnboardingHTML: async (html: string) => html }))
-vi.mock('src/ts/alert', () => ({ alertError: vi.fn() }))
+vi.mock('src/ts/parser/parser', () => ({ parseOnboardingHTML: async (html: string) => html }))
+vi.mock('src/ts/alert.svelte', () => ({ alertError: vi.fn() }))
 
 import OnboardingDialog from './OnboardingDialog.svelte'
 
@@ -59,10 +60,10 @@ it('requires answers before writing them to the chat it was opened for', async (
     ;(document.body.querySelector('[role="radio"]') as HTMLElement).click()
     await tick()
     button('Done').click()
-    await vi.waitFor(() => expect(mocks.applyOnboardingAnswers).toHaveBeenCalledWith(
+    await expect.poll(() => mocks.applyOnboardingAnswers).toHaveBeenCalledWith(
         { characterId: 'char', chatId: 'opened' },
         { route: 'a' },
-    ))
+    )
 })
 
 it('stores multiple-choice answers as a JSON array', async () => {
@@ -78,10 +79,10 @@ it('stores multiple-choice answers as a JSON array', async () => {
     button('A').click()
     await tick()
     button('Done').click()
-    await vi.waitFor(() => expect(mocks.applyOnboardingAnswers).toHaveBeenCalledWith(
+    await expect.poll(() => mocks.applyOnboardingAnswers).toHaveBeenCalledWith(
         { characterId: 'char', chatId: 'opened' },
         { tags: '["b","a"]' },
-    ))
+    )
 })
 
 it('updates HTML choices for the edited variable and submits the staged answers', async () => {
@@ -96,7 +97,7 @@ it('updates HTML choices for the edited variable and submits the staged answers'
     }, { $route: 'a', $name: 'Original' })
     const props = $state({ open: true, character: char, chat: opened })
     component = mount(OnboardingDialog, { target: document.body, props })
-    await vi.waitFor(() => expect(button('A').classList.contains('x-risu-selected')).toBe(true))
+    await expect.poll(() => button('A').classList.contains('x-risu-selected')).toBe(true)
 
     const input = document.body.querySelector('input')!
     expect(input.value).toBe('Original')
@@ -111,14 +112,14 @@ it('updates HTML choices for the edited variable and submits the staged answers'
     expect(opened.scriptstate).toEqual({ $route: 'a', $name: 'Original' })
 
     button('Done').click()
-    await vi.waitFor(() => expect(mocks.applyOnboardingAnswers).toHaveBeenCalledWith(
+    await expect.poll(() => mocks.applyOnboardingAnswers).toHaveBeenCalledWith(
         { characterId: 'char', chatId: 'opened' },
         { route: 'b', name: 'Updated' },
-    ))
+    )
 
     props.open = false
     await tick()
     props.open = true
-    await vi.waitFor(() => expect(button('A').classList.contains('x-risu-selected')).toBe(true))
+    await expect.poll(() => button('A').classList.contains('x-risu-selected')).toBe(true)
     expect(document.body.querySelector('input')!.value).toBe('Original')
 })

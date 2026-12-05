@@ -1,9 +1,10 @@
+import { isApplePlatform } from './platform'
+
 export interface Hotkey {
     key: string
     ctrl?: boolean
     shift?: boolean
     alt?: boolean
-    /** The Win / Super / ⌘ key. */
     meta?: boolean
     disabled?: boolean
     action: string
@@ -13,7 +14,7 @@ export const hotkeyActionGroups = {
     chatInput: ['focusInput'],
     toolbar: ['translate', 'edit', 'remove', 'reroll', 'unreroll'],
     menu: ['home', 'settings', 'quickMenu', 'previewRequest', 'toggleLog'],
-    features: ['popupEditor', 'toggleCSS', 'keiClipboard', 'systemCopy'],
+    features: ['undo', 'popupEditor', 'toggleCSS', 'keiClipboard', 'systemCopy'],
     sidebar: [
         'quickSettings',
         'toggleSidebarView',
@@ -64,14 +65,31 @@ export const defaultHotkeys: Hotkey[] = [
     { key: ' ', action: 'focusInput' },
     { key: 'g', ctrl: true, action: 'scrollToActiveChar' },
     { key: 'x', ctrl: true, action: 'popupEditor' },
+    { key: 'z', ...(isApplePlatform ? { meta: true } : { ctrl: true }), action: 'undo' },
     { key: 'v', ctrl: true, alt: true, action: 'keiClipboard' },
     { key: 'c', ctrl: true, shift: true, action: 'systemCopy' },
 ]
 
-const supportedHotkeyActions: ReadonlySet<string> = new Set(
-    defaultHotkeys.map((hotkey) => hotkey.action),
-)
+export const hotkeyActions: readonly string[] = Object.values(hotkeyActionGroups).flat()
+
+const supportedHotkeyActions: ReadonlySet<string> = new Set(hotkeyActions)
 
 export function isSupportedHotkey(hotkey: Hotkey): boolean {
     return supportedHotkeyActions.has(hotkey.action)
+}
+
+export interface MobileGestures {
+    twoFingerTap: string
+    threeFingerTap: string
+    fourFingerTap: string
+    shake: string
+    shakeConfirm: boolean
+}
+
+export const defaultMobileGestures: MobileGestures = {
+    twoFingerTap: 'keiClipboard',
+    threeFingerTap: 'quickMenu',
+    fourFingerTap: 'popupEditor',
+    shake: 'undo',
+    shakeConfirm: true,
 }

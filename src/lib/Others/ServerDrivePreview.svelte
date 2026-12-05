@@ -9,7 +9,7 @@
 
     let { entry, file, thumbnailUrl = '', busy = false, onImport, onDownload, onClose }: {
         entry: DriveEntry
-        /** Downloaded contents; null previews the entry through its server thumbnail only. */
+        // Pass null to preview the server thumbnail.
         file: File | null
         thumbnailUrl?: string
         busy?: boolean
@@ -50,7 +50,7 @@
         let cancelled = false
         void source.slice(0, maxTextBytes).arrayBuffer().then(buffer => {
             if (cancelled) return
-            // stream avoids a broken final UTF-8 character when the preview is truncated.
+            // Stream truncated previews to leave partial UTF-8 sequences undecoded.
             const decoded = new TextDecoder('utf-8', { fatal: true }).decode(buffer, { stream: source.size > maxTextBytes })
             if (/[\x00-\x08\x0e-\x1f]/.test(decoded)) throw new Error('Binary file')
             showPopupEditor({
@@ -68,7 +68,6 @@
     })
 </script>
 
-<!-- Every preview shares one dialog size and stage height so switching file types keeps the same frame. -->
 <Dialog open={kind !== 'text' || failed} onOpenChange={(open) => { if (!open) onClose() }} size="lg">
     {#snippet title()}<span class="break-all">{entry.name}</span>{/snippet}
     <div class="flex h-[min(60dvh,32rem)] items-center justify-center overflow-hidden">
@@ -79,7 +78,6 @@
         {:else if kind === 'image'}
             <img src={url} alt={entry.name} class="max-h-full max-w-full object-contain" onerror={() => { failed = true }} />
         {:else if kind === 'video'}
-            <!-- svelte-ignore a11y_media_has_caption: user-provided media has no caption source -->
             <video src={url} controls playsinline class="max-h-full max-w-full" onerror={() => { failed = true }}></video>
         {:else if kind === 'audio'}
             <audio src={url} controls class="w-full" onerror={() => { failed = true }}></audio>

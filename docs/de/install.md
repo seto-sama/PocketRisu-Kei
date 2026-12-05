@@ -6,7 +6,7 @@
 
 > 🌐 Diese Anleitung wurde maschinell übersetzt. Für die genauesten Informationen siehe die [englische](../en/install.md) oder [koreanische](../ko/install.md) Version.
 
-PocketRisu kann auf zwei Arten installiert werden.
+PocketKei kann auf zwei Arten installiert werden.
 
 - [1. Docker](#1-docker) — Container-Umgebung.
 - [2. Git Clone](#2-git-clone) — Quellcode klonen und selbst bauen.
@@ -47,6 +47,8 @@ docker compose up -d
 
 Öffnen Sie `http://localhost:6001` in Ihrem Browser.
 
+Beim ersten Start ist noch kein Passwort gesetzt. Öffnen Sie stattdessen den einmaligen Link `http://localhost:6001/#setup=…` aus `docker compose logs` und legen Sie ein Passwort fest.
+
 ### Aktualisieren
 
 ```bash
@@ -55,7 +57,7 @@ docker compose pull && docker compose up -d
 
 ### Datenstandort
 
-Alle Daten (Chats, Charaktere usw.) werden im Docker-Volume `risuai-save` gespeichert. Daten bleiben bei Updates erhalten.
+Alle Daten (Chats, Charaktere usw.) werden im Docker-Volume `pocketrisu-kei_save` gespeichert. Daten bleiben bei Updates erhalten.
 
 
 ---
@@ -83,6 +85,8 @@ pnpm runserver
 
 Öffnen Sie `http://localhost:6001` in Ihrem Browser.
 
+Beim ersten Start ist noch kein Passwort gesetzt. Öffnen Sie stattdessen den einmaligen Link `http://localhost:6001/#setup=…` aus dem Serverprotokoll und legen Sie ein Passwort fest.
+
 ### Aktualisieren
 
 ```bash
@@ -96,4 +100,4 @@ pnpm runserver
 
 ---
 
-← [Zurück zur README](../../i18n/README.de.md)
+← [Zurück zur README](./README.md)

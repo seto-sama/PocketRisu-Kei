@@ -6,7 +6,7 @@
     import ProgressDialog from '../../UI/components/ProgressDialog.svelte'
     import Switch from '../../UI/components/Switch.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { DBState } from 'src/ts/stores.svelte'
     import { purgeOrphanAssets, type OrphanAssetStats } from 'src/ts/storage/orphanAssets'
 
@@ -56,8 +56,8 @@
         {/if}
     </div>
 
-    <p class="text-subtext text-sm leading-relaxed mb-2">{language.storageOrphanWhat}</p>
-    <p class="text-subtext text-sm leading-relaxed mb-3">{language.storageOrphanWhen}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-2">{language.help.storageOrphanWhat}</p>
+    <p class="text-subtext text-sm leading-relaxed mb-3">{language.help.storageOrphanWhen}</p>
 
     {#if !orphan.available}
         <Alert variant="default">
@@ -69,7 +69,7 @@
     <div class="flex items-center justify-between gap-3 mb-3">
         <div class="min-w-0">
             <div class="text-maintext text-sm">{language.storageOrphanAutoClean}</div>
-            <div class="text-subtext text-xs leading-relaxed">{language.storageOrphanAutoCleanDesc}</div>
+            <div class="text-subtext text-xs leading-relaxed">{language.help.storageOrphanAutoCleanDesc}</div>
         </div>
         <Switch bind:checked={DBState.db.autoCleanAssets} />
     </div>

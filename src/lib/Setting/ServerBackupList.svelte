@@ -1,7 +1,9 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
+    import { onDestroy } from 'svelte';
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { getCurrentLocale, language } from "src/lang";
-    import { alertConfirm, alertConfirmMulti, alertError, alertWait, alertStore, notifySuccess, notifyError } from "src/ts/alert";
+    import { alertConfirm, alertConfirmMulti, alertError, alertWait, alertProgress, notifySuccess, notifyError } from "src/ts/alert.svelte";
     import { forageStorage } from "src/ts/globalApi.svelte";
     import { RotateCcwIcon, DownloadIcon, TrashIcon } from "@lucide/svelte";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
@@ -12,54 +14,56 @@
     import BackupNoteEditor from "src/lib/Setting/BackupNoteEditor.svelte";
     import { updateBackupNote } from "src/ts/drive/backupNotes";
     import { finishBackupRestore } from "src/ts/drive/backuplocal";
+    import type { ServerBackupEntry } from "src/ts/storage/nodeStorage";
 
     const PAGE_SIZE = 20;
 
     interface Props {
         onChange?: () => void;
-        onStatsChange?: (count: number, totalSize: number) => void;
     }
-    let { onChange, onStatsChange }: Props = $props();
+    let { onChange }: Props = $props();
 
-    interface BackupEntry {
-        filename: string;
-        size: number;
-        createdAt: number;
-        note: string;
-    }
-
-    let backups = $state<BackupEntry[]>([]);
+    let backups = $state<ServerBackupEntry[]>([]);
     let loading = $state(true);
+    let loaded = $state(false);
     let shown = $state(PAGE_SIZE);
+    let activeLoad: AbortController | null = null;
     let noteEditorOpen = $state(false);
-    let noteEditorBackup = $state<BackupEntry | null>(null);
+    let noteEditorBackup = $state<ServerBackupEntry | null>(null);
     const displayedBackups = $derived(backups.slice(0, shown));
     const remaining = $derived(Math.max(0, backups.length - shown));
 
-    function formatBytes(bytes: number): string {
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-    }
 
     export async function loadBackups() {
+        activeLoad?.abort();
+        const controller = new AbortController();
+        activeLoad = controller;
         loading = true;
+        loaded = false;
+        backups = [];
+        shown = PAGE_SIZE;
+        noteEditorOpen = false;
+        noteEditorBackup = null;
         try {
-            const result = await forageStorage.listServerBackups();
-            backups = result.backups.map(backup => ({ ...backup, note: backup.note ?? '' }));
-            shown = PAGE_SIZE;
-            onStatsChange?.(
-                backups.length,
-                backups.reduce((total, backup) => total + backup.size, 0),
-            );
+            await forageStorage.listServerBackups((backup) => {
+                backups.push(backup);
+            }, controller.signal);
+            loaded = true;
         } catch (error) {
-            notifyError(error instanceof Error ? error.message : 'Failed to load backups');
+            if (!controller.signal.aborted) {
+                notifyError(error instanceof Error ? error.message : 'Failed to load backups');
+            }
+        } finally {
+            if (activeLoad === controller) {
+                loading = false;
+                activeLoad = null;
+            }
         }
-        loading = false;
     }
 
-    async function chooseRestore(backup: BackupEntry) {
+    onDestroy(() => activeLoad?.abort());
+
+    async function chooseRestore(backup: ServerBackupEntry) {
         const selected = await alertConfirmMulti(language.serverBackupRestoreMenuTitle, [
             language.serverBackupLoadBackup,
             language.serverBackupRestoreAssets,
@@ -71,19 +75,18 @@
         }
     }
 
-    async function restoreBackup(backup: BackupEntry) {
+    async function restoreBackup(backup: ServerBackupEntry) {
         if (!(await alertConfirm(language.backupLoadConfirm))) return;
         if (!(await alertConfirm(language.backupLoadConfirm2))) return;
         alertWait(language.serverBackupRestoring, language.serverBackupLoadBackup);
         try {
             const result = await forageStorage.restoreServerBackup(backup.filename, (bytes, totalBytes) => {
                 if (totalBytes > 0) {
-                    alertStore.set({
-                        type: 'progress',
-                        title: language.serverBackupLoadBackup,
-                        msg: language.serverBackupRestoring,
-                        submsg: String(bytes / totalBytes * 100),
-                    });
+                    alertProgress(
+                        language.serverBackupRestoring,
+                        bytes / totalBytes * 100,
+                        { title: language.serverBackupLoadBackup },
+                    );
                 }
             });
             await finishBackupRestore(result);
@@ -92,19 +95,18 @@
         }
     }
 
-    async function restoreAssets(backup: BackupEntry) {
+    async function restoreAssets(backup: ServerBackupEntry) {
         alertWait(language.serverBackupAssetsRestoring, language.serverBackupRestoreAssets);
         try {
             const result = await forageStorage.restoreMissingServerBackupAssets(
                 backup.filename,
                 (bytes, totalBytes) => {
                     if (totalBytes > 0) {
-                        alertStore.set({
-                            type: 'progress',
-                            title: language.serverBackupRestoreAssets,
-                            msg: language.serverBackupAssetsRestoring,
-                            submsg: String(bytes / totalBytes * 100),
-                        });
+                        alertProgress(
+                            language.serverBackupAssetsRestoring,
+                            bytes / totalBytes * 100,
+                            { title: language.serverBackupRestoreAssets },
+                        );
                     }
                 },
             );
@@ -117,7 +119,7 @@
         }
     }
 
-    async function downloadBackup(backup: BackupEntry) {
+    async function downloadBackup(backup: ServerBackupEntry) {
         try {
             await forageStorage.downloadServerBackup(backup.filename);
             notifySuccess(language.browserDownloadStarted);
@@ -126,15 +128,11 @@
         }
     }
 
-    async function deleteBackup(backup: BackupEntry) {
+    async function deleteBackup(backup: ServerBackupEntry) {
         if (!(await alertConfirm(language.serverBackupDeleteConfirm(backup.filename)))) return;
         try {
             await forageStorage.deleteServerBackup(backup.filename);
             backups = backups.filter(b => b.filename !== backup.filename);
-            onStatsChange?.(
-                backups.length,
-                backups.reduce((total, item) => total + item.size, 0),
-            );
             notifySuccess(language.serverBackupDeleteSuccess);
             onChange?.();
         } catch (error) {
@@ -142,7 +140,7 @@
         }
     }
 
-    function openNoteEditor(backup: BackupEntry) {
+    function openNoteEditor(backup: ServerBackupEntry) {
         noteEditorBackup = backup;
         noteEditorOpen = true;
     }
@@ -156,11 +154,20 @@
     loadBackups();
 </script>
 
-{#if loading}
-    <p class="text-subtext text-sm">{language.serverBackupLoading}</p>
-{:else if backups.length === 0}
+<div role="status" aria-busy={loading} class="flex items-center mb-3 p-2 border border-darkborderc/50 rounded-md bg-lightbg/50">
+    <span class="text-subtext text-xs leading-relaxed">
+        {#if loading}
+            {language.serverBackupLoading}
+        {:else if loaded}
+            {language.backupServerSummary(backups.length, backups.reduce((total, backup) => total + backup.size, 0))}
+        {:else}
+            —
+        {/if}
+    </span>
+</div>
+{#if loaded && !loading && backups.length === 0}
     <EmptyState title={language.serverBackupEmpty} description="" layout="section" density="compact" />
-{:else}
+{:else if backups.length > 0}
     <SettingLayout variant="list">
         {#each displayedBackups as backup (backup.filename)}
             <SettingLayout variant="item" inlineRenameRow className="text-maintext">
@@ -174,7 +181,9 @@
                 </div>
                 {#snippet control()}
                     <IconButtonGroup>
-                        <InlineRenameAction title={language.backupNoteEdit} onclick={() => openNoteEditor(backup)} />
+                        {#if !loading}
+                            <InlineRenameAction title={language.backupNoteEdit} onclick={() => openNoteEditor(backup)} />
+                        {/if}
                         <IconButton title={language.serverBackupRestore} aria-label={language.serverBackupRestore}
                             onclick={() => chooseRestore(backup)}>
                             <RotateCcwIcon />
@@ -183,7 +192,7 @@
                             onclick={() => downloadBackup(backup)}>
                             <DownloadIcon />
                         </IconButton>
-                        <IconButton tone="destructive" title={language.serverBackupDelete} aria-label={language.serverBackupDelete}
+                        <IconButton tone="destructive" title={language.serverBackupDelete} aria-label={language.serverBackupDelete} disabled={loading}
                             onclick={() => deleteBackup(backup)}>
                             <TrashIcon />
                         </IconButton>

@@ -72,12 +72,12 @@
         <KeyRoundIcon />
     </Button>
 
-    <div class="w-48">
+    <div class="w-(--risu-control-width)">
         {#if mode === 'pool'}
             {#if entries.length === 0 && !danglingRef}
                 <div class="flex h-8 items-center text-xs text-subtext">{language.apiKeyPoolEmpty}</div>
             {:else}
-                <Select className="w-48" size="sm" value={selectedId} onchange={(event) => onSelect(String(event.currentTarget.value))}>
+                <Select className="w-(--risu-control-width)" size="sm" value={selectedId} onchange={(event) => onSelect(String(event.currentTarget.value))}>
                     <SelectOption value="">{language.apiKeySelectNone}</SelectOption>
                     {#if danglingRef}
                         <SelectOption value={selectedId}>{language.apiKeyDeletedOption}</SelectOption>

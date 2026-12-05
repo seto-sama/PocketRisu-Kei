@@ -15,8 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Check release files for private data
+        run: node scripts/privacy-guard.mjs --tree HEAD
+
       - name: Verify release version
-        run: node scripts/check-release-version.cjs
+        run: node scripts/check-release-version.js
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

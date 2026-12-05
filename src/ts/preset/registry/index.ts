@@ -1,8 +1,6 @@
 export {
     loadSpecialRegistry,
     getOfficialRegistryId,
-    loadBundledRegistry,
-    getBundledRegistryId,
 } from './loader'
 export {
     resolveSnapshot,

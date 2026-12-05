@@ -23,26 +23,9 @@ function legacyImageState() {
             steps: 28,
             scale: 5,
             cfg_rescale: 0,
-            noise: 0.2,
-            strength: 0.65,
-            image: 'assets/i2i.png',
-            base64image: 'i2i-base64',
-            InfoExtracted: 1,
-            autoSmea: false,
-            use_coords: false,
             legacy_uc: false,
-            v4_prompt: { caption: { base_caption: '', char_captions: [] }, use_coords: false, use_order: true },
-            v4_negative_prompt: { caption: { base_caption: '', char_captions: [] }, legacy_uc: false },
             variety_plus: false,
-            reference_mode: '',
-            character_image: '',
-            character_base64image: '',
-            style_aware: false,
-            reference_type: 'character',
-            reference_strength: 1,
-            reference_fidelity: 1,
         },
-        NAII2I: true,
         comfyUiUrl: 'http://localhost:8188',
         comfyConfig: {
             workflow: '',
@@ -55,22 +38,15 @@ function legacyImageState() {
 }
 
 describe('image generation presets', () => {
-    it('migrates legacy globals while keeping only asset IDs for reference images', () => {
+    it('initializes the first preset from legacy global settings', () => {
         const state = legacyImageState()
 
         normalizeImageGenerationPresetState(state as never)
 
         const preset = state.imageGenerationPresets![0]
-        expect(preset.settings.NAII2I).toBe(true)
-        expect(preset.settings.NAIImgConfig).toMatchObject({
-            image: 'assets/i2i.png',
-            strength: 0.65,
-            noise: 0.2,
-        })
-        expect(preset.settings.NAIImgConfig.base64image).toBeUndefined()
-        expect(state.NAIImgConfig.base64image).toBeUndefined()
         expect(preset.settings.NAIImgSizePreset).toBe('custom')
-        expect(preset.settings.NAIImgConfig).toMatchObject({ width: 1024, height: 1024 })
+        expect(preset.settings.NAIImgConfig).toEqual(state.NAIImgConfig)
+        expect(preset.settings.sdProvider).toBe('novelai')
     })
 
     it('uses the selected preset as the source without copying it back to globals', () => {
@@ -99,20 +75,26 @@ describe('image generation presets', () => {
         expect(getNAIImageDimensions('large', 'square')).toEqual([1472, 1472])
     })
 
-    it('duplicates domain settings and tags with a fresh stable id', () => {
+    it('duplicates reactive settings and tags without sharing edits with the original', () => {
         const state = legacyImageState()
         normalizeImageGenerationPresetState(state as never)
         const first = state.imageGenerationPresets![0]
         first.tagIds = ['tag-a']
+        first.settings = new Proxy(first.settings, {})
 
         const duplicate = duplicateImageGenerationPreset(state as never, 0, 'Copy')
 
         expect(state.imageGenerationPresetId).toBe(1)
         expect(duplicate?.name).toBe(`${first.name} Copy`)
         expect(duplicate?.id).not.toBe(first.id)
-        expect(duplicate?.settings).not.toBe(first.settings)
+        expect(duplicate?.settings.NAIImgConfig).toEqual(first.settings.NAIImgConfig)
         expect(duplicate?.tagIds).toEqual(['tag-a'])
-        expect(duplicate?.tagIds).not.toBe(first.tagIds)
+
+        duplicate!.settings.NAIImgConfig.width = 768
+        duplicate!.tagIds!.push('tag-b')
+
+        expect(first.settings.NAIImgConfig.width).toBe(1024)
+        expect(first.tagIds).toEqual(['tag-a'])
     })
 
     it('loads a saved preset without the compatibility field as disabled', () => {

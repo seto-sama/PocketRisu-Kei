@@ -1,6 +1,5 @@
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 
-// Timeout for fetch requests (10 seconds)
 const FETCH_TIMEOUT_MS = 10000;
 
 export interface StackTraceTranslationResult {
@@ -18,10 +17,8 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
 
     const stackLines = stackTrace.split('\n');
 
-    // Cache parsed maps to avoid fetching/parsing the same file multiple times.
     const consumerCache = new Map<string, TraceMap>();
 
-    // Step 1: Collect all unique mapUrls from stack trace
     const urlsToFetch = new Set<string>();
     const linePattern = /(http[s]?:\/\/[^\s)]+\.js):(\d+):(\d+)/;
     
@@ -40,7 +37,6 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
         };
     }
 
-    // Step 2: Fetch all sourcemaps in parallel
     await Promise.all(
         Array.from(urlsToFetch).map(async (mapUrl) => {
             try {
@@ -86,7 +82,6 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
         })
     );
 
-    // Step 3: Translate stack frames while maintaining order.
     let translatedFrameCount = 0;
     const processedLines = stackLines.map((line) => {
         const match = line.match(linePattern);
@@ -125,7 +120,6 @@ export async function translateStackTrace(stackTrace: string): Promise<StackTrac
     };
 }
 
-// Helper function to extract filename from URL for cleaner error messages
 function getFileName(url: string): string {
     try {
         const urlObj = new URL(url);

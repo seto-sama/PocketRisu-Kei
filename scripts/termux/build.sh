@@ -3,7 +3,7 @@
 # Usage (from PocketRisu repo root): bash scripts/termux/build.sh
 set -euo pipefail
 
-if [ ! -f package.json ] || [ ! -f server/server.cjs ]; then
+if [ ! -f package.json ] || [ ! -f server/server.js ]; then
     echo "Run from the PocketRisu repo root."
     exit 1
 fi
@@ -13,7 +13,7 @@ pkg install -y nodejs-lts python make clang pkg-config tar curl
 
 echo "[2/5] Enabling pnpm via corepack..."
 corepack enable
-corepack install --global pnpm@12.4.0
+corepack install
 
 echo "[3/5] Termux wake lock (best effort)..."
 termux-wake-lock 2>/dev/null || true
@@ -33,7 +33,7 @@ NODE_OPTIONS="--max-old-space-size=2048" pnpm build
 cat <<'EOF'
 
 Build OK. Start the server with:
-  node server/server.cjs
+  node server/server.js
 
 Then open this address in the phone's own browser:
   http://localhost:6001

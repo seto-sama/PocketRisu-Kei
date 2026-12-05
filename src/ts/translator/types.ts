@@ -1,5 +1,5 @@
 export const TRANSLATOR_ENGINE_OPTIONS = [
-    { value: 'llm', label: 'Ax. Model' },
+    { value: 'llm', labelKey: 'submodel' },
     { value: 'google', label: 'Google' },
     { value: 'bergamot', label: 'Firefox' },
 ] as const

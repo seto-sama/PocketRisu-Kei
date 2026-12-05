@@ -2,6 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
+import { requestPluginMemoryDecision } from 'src/ts/plugins/pluginMemorySafety.svelte'
+import PluginMemoryPrompt from './PluginMemoryPrompt.svelte'
 
 vi.mock('src/lang', () => ({
     language: {
@@ -20,13 +22,9 @@ vi.mock('src/lang', () => ({
     },
 }))
 
-const { pluginMemoryPromptStore } = await import('src/ts/plugins/pluginMemorySafety')
-const { default: PluginMemoryPrompt } = await import('./PluginMemoryPrompt.svelte')
-
 let component: ReturnType<typeof mount> | null = null
 
 afterEach(async () => {
-    pluginMemoryPromptStore.set(null)
     if (component) await unmount(component)
     component = null
     document.body.replaceChildren()
@@ -34,19 +32,14 @@ afterEach(async () => {
 
 describe('PluginMemoryPrompt', () => {
     it('binds each shared switch to the selection used by Proceed', async () => {
-        const resolve = vi.fn()
-        pluginMemoryPromptStore.set({
-            stats: {
-                totalBytes: 70,
-                unclassifiedBytes: 0,
-                plugins: [
-                    { name: 'large', displayName: 'Large', bytes: 60 },
-                    { name: 'small', displayName: 'Small', bytes: 10 },
-                ],
-            },
-            thresholdBytes: 50,
-            resolve,
-        })
+        const decision = requestPluginMemoryDecision({
+            totalBytes: 70,
+            unclassifiedBytes: 0,
+            plugins: [
+                { name: 'large', displayName: 'Large', bytes: 60 },
+                { name: 'small', displayName: 'Small', bytes: 10 },
+            ],
+        }, 50)
         const target = document.createElement('div')
         document.body.appendChild(target)
         component = mount(PluginMemoryPrompt, { target })
@@ -64,7 +57,7 @@ describe('PluginMemoryPrompt', () => {
         dialogButtons[dialogButtons.length - 1].click()
         await tick()
 
-        expect(resolve).toHaveBeenCalledWith({
+        await expect(decision).resolves.toEqual({
             excludedPluginNames: ['large'],
             excludeUnclassified: false,
             excludeAll: false,

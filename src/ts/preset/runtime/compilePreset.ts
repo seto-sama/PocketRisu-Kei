@@ -2,22 +2,21 @@ import {
     getModelPresetAdapterDefinition,
     type HttpAdapterKind,
     type ModelPresetAdapterDefinition,
-} from '../adapter/registry'
+} from '../adapter/registry.ts'
 import {
     hasCustomFlag,
     hasPresetFlag,
     hasPresetImageOutput,
     isCustomPreset,
     resolveCustomRuntimePreset,
-} from '../adapter/customPreset'
-import { resolveModelPresetAdapterKind } from '../adapter/openaiApiMode'
-import type { AdapterKind, ModelPreset } from '../types'
-import { getPresetMaxOutputTokens, getPresetModelIdValue } from './effectiveConfig'
+} from '../adapter/customPreset.ts'
+import { resolveModelPresetAdapterKind } from '../adapter/openaiApiMode.ts'
+import type { AdapterKind, ModelPreset } from '../types.ts'
+import { getPresetMaxOutputTokens, getPresetModelIdValue } from './effectiveConfig.ts'
 
 export type ModelPresetBackend = 'http' | 'plugin' | 'echo'
 
 export interface CompiledPresetFeatures {
-    /** The concrete wire has an implementation and the profile permits it. */
     readonly streaming: boolean
     readonly tools: boolean
     readonly vision: boolean
@@ -25,7 +24,6 @@ export interface CompiledPresetFeatures {
     readonly videoInput: boolean
     readonly mediaOutput: boolean
     readonly cache: boolean
-    /** JSON Schema is supported, declared by the profile, and requested now. */
     readonly jsonSchema: boolean
 }
 
@@ -34,7 +32,6 @@ export interface CompiledPresetAvailability {
     readonly tools: boolean
     readonly vision: boolean
     readonly cache: boolean
-    /** JSON Schema is supported by both the wire and the snapshotted profile. */
     readonly jsonSchema: boolean
 }
 
@@ -51,7 +48,6 @@ export interface CompiledPresetBehavior {
 interface CompiledModelPresetBase {
     /** The persisted object. It is never mutated by compilation. */
     readonly sourcePreset: ModelPreset
-    /** Request-scoped normalized view, primarily for the Developer/Custom profile. */
     readonly preset: ModelPreset
     readonly backend: ModelPresetBackend
     readonly adapterKind: AdapterKind
@@ -86,18 +82,10 @@ export type CompiledModelPreset =
     | CompiledEchoModelPreset
 
 export interface CompileModelPresetOptions {
-    /** Request-scoped opt-in from the prompt/global JSON Schema setting. */
     jsonSchemaRequested?: boolean
 }
 
-/**
- * Compile a persisted, self-contained preset snapshot into the one runtime
- * representation consumed by request orchestration and editor policy.
- *
- * Catalog lookup intentionally does not happen here. Existing presets stay
- * pinned to their snapshot; old pre-release shapes are normalized at the DB
- * load boundary before reaching this compiler.
- */
+// Presets stay pinned to snapshots; legacy shapes are normalized at DB load.
 export function compileModelPreset(
     sourcePreset: ModelPreset,
     options: CompileModelPresetOptions = {},
@@ -189,9 +177,7 @@ export function compileModelPreset(
         return { ...common, backend: 'echo', adapterKind }
     }
     if (!adapter) {
-        // `custom` should always resolve to a concrete protocol. Retaining a
-        // hard error here makes malformed imported snapshots fail at the single
-        // compile boundary rather than much later in a transport switch.
+        // Fail malformed imported snapshots here before they reach a transport.
         throw new Error(
             `Model preset adapter "${adapterKind}" does not have an HTTP implementation.`,
         )

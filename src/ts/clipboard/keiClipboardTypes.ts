@@ -1,3 +1,5 @@
+import type { Hotkey } from '../defaulthotkeys'
+
 export interface KeiClipboardEntry {
     id: string
     text: string
@@ -7,4 +9,10 @@ export interface KeiClipboardEntry {
 
 export interface KeiClipboardCatalog {
     entries: KeiClipboardEntry[]
+}
+
+export interface PluginClipboardState {
+    enabled: boolean
+    hasText: boolean
+    hotkey?: Hotkey
 }

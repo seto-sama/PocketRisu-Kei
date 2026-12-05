@@ -1,6 +1,6 @@
 <script lang="ts">
     
-    import { DBState } from 'src/ts/stores.svelte';
+    import { DBState, selIdState } from 'src/ts/stores.svelte';
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
     import { language } from "../../../lang";
@@ -11,7 +11,6 @@
     import Switch from "../../UI/components/Switch.svelte";
     import LoreBookList from "./LoreBookList.svelte";
     import Help from "src/lib/Others/Help.svelte";
-    import { selectedCharID } from "src/ts/stores.svelte";
     import IconButton from "../../UI/components/IconButton.svelte";
     import ActionBar from "../../UI/components/ActionBar.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
@@ -21,7 +20,7 @@
     let loreSubmenu = $derived(submenu === 'character' ? 0 : 1)
 
     const currentLoreEntries = $derived.by(() => {
-        const character = DBState.db.characters[$selectedCharID];
+        const character = DBState.db.characters[selIdState.selId];
         const lore = submenu === 'character'
             ? character?.globalLore
             : submenu === 'chat' ? character?.chats[getChatPage(character)]?.localLore : [];
@@ -40,11 +39,11 @@
 
     function setUseGlobalSettings(useGlobal: boolean) {
         if(useGlobal){
-            DBState.db.characters[$selectedCharID].loreSettings = undefined
+            DBState.db.characters[selIdState.selId].loreSettings = undefined
             return
         }
 
-        DBState.db.characters[$selectedCharID].loreSettings = {
+        DBState.db.characters[selIdState.selId].loreSettings = {
             tokenBudget: DBState.db.loreBookToken,
             scanDepth: DBState.db.loreBookDepth,
             recursiveScanning: false,
@@ -84,26 +83,26 @@
         <SettingsList variant="row">
             <span class="min-w-0 text-maintext">{language.useGlobalSettings}</span>
             <Switch
-                checked={!DBState.db.characters[$selectedCharID].loreSettings}
+                checked={!DBState.db.characters[selIdState.selId].loreSettings}
                 onCheckedChange={setUseGlobalSettings}
             />
         </SettingsList>
-        {#if DBState.db.characters[$selectedCharID].loreSettings}
+        {#if DBState.db.characters[selIdState.selId].loreSettings}
             <SettingsList variant="row">
                 <span class="min-w-0 text-maintext">{language.recursiveScanning}</span>
-                <Switch bind:checked={DBState.db.characters[$selectedCharID].loreSettings.recursiveScanning}/>
+                <Switch bind:checked={DBState.db.characters[selIdState.selId].loreSettings.recursiveScanning}/>
             </SettingsList>
             <SettingsList variant="row">
                 <span class="min-w-0 text-maintext">{language.fullWordMatching}</span>
-                <Switch bind:checked={DBState.db.characters[$selectedCharID].loreSettings.fullWordMatching}/>
+                <Switch bind:checked={DBState.db.characters[selIdState.selId].loreSettings.fullWordMatching}/>
             </SettingsList>
             <SettingsList variant="row">
                 <span class="min-w-0 text-maintext">{language.loreBookDepth}</span>
-                <NumberInput size="sm" className="w-24" min={0} max={20} bind:value={DBState.db.characters[$selectedCharID].loreSettings.scanDepth} />
+                <NumberInput size="sm" className="w-24" min={0} max={20} bind:value={DBState.db.characters[selIdState.selId].loreSettings.scanDepth} />
             </SettingsList>
             <SettingsList variant="row">
                 <span class="min-w-0 text-maintext">{language.loreBookToken}</span>
-                <NumberInput size="sm" className="w-24" min={0} max={4096} bind:value={DBState.db.characters[$selectedCharID].loreSettings.tokenBudget} />
+                <NumberInput size="sm" className="w-24" min={0} max={4096} bind:value={DBState.db.characters[selIdState.selId].loreSettings.tokenBudget} />
             </SettingsList>
         {/if}
     </SettingsList>

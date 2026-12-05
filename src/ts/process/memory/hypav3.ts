@@ -21,7 +21,7 @@ import {
     resolveChatModelBinding,
 } from "../request/modelPresetBinding";
 import { compileModelPreset } from "src/ts/preset/runtime/compilePreset";
-import { hypaV3ProgressStore } from "src/ts/stores.svelte";
+import { overlayState } from "src/ts/stores.svelte";
 import { type ChatTokenizer } from "src/ts/tokenizer";
 import { inlayTokenRegex } from "src/ts/util/inlayTokens";
 import {
@@ -164,11 +164,7 @@ function getHypaSelectionSettings(settings: HypaV3Settings) {
     };
 }
 
-/**
- * Returns the memory preset the server can dispatch summaries through. Plugin
- * providers only exist in the browser, and Claude batch requests are not
- * server-dispatchable, so those keep the whole Hypa turn on the client.
- */
+// Plugin providers and Claude batch requests stay on the client.
 function getServerHypaSummaryProvider(options: HypaV3ExecutionOptions | undefined, room: Chat): ModelPreset | undefined {
     if (!options?.planServerExecution || !options.deferredMemoryPrompt) return undefined;
     const binding = resolveChatModelBinding(room, 'memory');
@@ -238,9 +234,7 @@ async function executeDurableHypaBatch<T>(
     results: Array<{ success: boolean; data?: T; error?: Error }>;
 }> {
     const running: Promise<{ success: boolean; data?: T; error?: Error }>[] = [];
-    // Compile and register each provider envelope in order, but do not wait for
-    // its provider response. Once registered, the durable server dispatcher
-    // owns concurrency limiting and the next envelope can be submitted.
+    // Wait for each job registration before submitting the next; the server limits execution.
     for (const task of tasks) {
         let registrationReleased = false;
         let releaseRegistration!: () => void;
@@ -282,12 +276,12 @@ async function executeHypaSummaryBatches(
         maxConcurrentTasks: settings.summarizationMaxConcurrent,
     });
     concurrencyLimiter.taskQueueChangeCallback = () => {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: true,
             miniMsg: `${concurrencyLimiter.queuedTaskCount}`,
             msg: `${logPrefix} Summarizing...`,
             subMsg: `${concurrencyLimiter.queuedTaskCount} queued`,
-        });
+        };
     };
 
     const batchId = createEntityId();
@@ -330,12 +324,12 @@ async function executeHypaSummaryBatches(
             return result.data;
         });
     } finally {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: false,
             miniMsg: "",
             msg: "",
             subMsg: "",
-        });
+        };
     }
 }
 
@@ -405,8 +399,7 @@ export async function recoverHypaV3SummaryJobs(
                         recovered += 1;
                     }
                 }
-                // Persist even when already applied: a previous attempt may
-                // have saved the chat but crashed before consuming the job.
+                // Persist even if already applied so retries can consume the completed job.
                 shouldPersist = true;
             }
             else if (options.rejectFailed) {
@@ -509,9 +502,7 @@ async function hypaMemoryV3Main(
     settings: HypaV3Settings,
     options?: HypaV3ExecutionOptions,
 ): Promise<HypaV3Result> {
-    // The experimental implementation reserves memory only once it is needed,
-    // fills each batch with summarizable chats, omits the empty memory prompt
-    // and splits similarity queries by paragraph.
+    // Experimental mode reserves memory only when needed and queries by paragraph.
     const experimental = settings.useExperimentalImpl;
 
     if (settings.recentMemoryRatio + settings.similarMemoryRatio > 1) {
@@ -543,7 +534,6 @@ async function hypaMemoryV3Main(
         if (lastChatIndex !== -1) {
             startIdx = lastChatIndex + 1;
 
-            // Exclude tokens from summarized chats
             const summarizedChats = chats.slice(0, lastChatIndex + 1);
             for (const chat of summarizedChats) {
                 currentTokens -= await tokenizer.tokenizeChat(chat);
@@ -627,7 +617,6 @@ async function hypaMemoryV3Main(
             }
         }
 
-        // Stop summarization if further reduction would go below target tokens (unless we're over max tokens)
         if (
             currentTokens <= maxContextTokens &&
             currentTokens - toSummarizeTokens < targetTokens
@@ -721,12 +710,12 @@ async function hypaMemoryV3Main(
         maxConcurrentTasks: settings.embeddingMaxConcurrent,
     });
     embeddingLimiter.taskQueueChangeCallback = (queuedCount) => {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: true,
             miniMsg: `${queuedCount}`,
             msg: `${logPrefix} Similarity searching...`,
             subMsg: `${queuedCount} queued`,
-        });
+        };
     };
 
     let selection: Awaited<ReturnType<typeof selectHypaSummaries>>;
@@ -758,12 +747,12 @@ async function hypaMemoryV3Main(
             memory: toSerializableHypaV3Data(data),
         };
     } finally {
-        hypaV3ProgressStore.set({
+        overlayState.hypaV3Progress = {
             open: false,
             miniMsg: "",
             msg: "",
             subMsg: "",
-        });
+        };
     }
 
     data.metrics = selection.metrics;
@@ -787,7 +776,7 @@ function toHypaV3Data(serialData: SerializableHypaV3Data): HypaV3Data {
         ...serialData,
         summaries: serialData.summaries.map((summary) => ({
             ...summary,
-            // Convert null back to undefined (JSON serialization converts undefined to null)
+            // JSON turns undefined memo IDs into null.
             chatMemos: new Set(
                 summary.chatMemos.map((memo) => (memo === null ? undefined : memo))
             ),
@@ -939,47 +928,4 @@ export function getCurrentHypaV3Preset(): HypaV3Preset {
     }
 
     return preset;
-}
-
-export function createHypaV3Preset(
-    name = "New Preset",
-    existingSettings = {}
-): HypaV3Preset {
-    const settings: HypaV3Settings = {
-        summarizationPrompt: "",
-        reSummarizationPrompt: "",
-        memoryTokensRatio: 0.2,
-        extraSummarizationRatio: 0,
-        maxChatsPerSummary: 6,
-        recentMemoryRatio: 0.4,
-        similarMemoryRatio: 0.4,
-        enableSimilarityCorrection: false,
-        preserveOrphanedMemory: false,
-        processRegexScript: false,
-        doNotSummarizeUserMessage: false,
-        summaryChunkSeparator: "\\n\\n",
-        useExperimentalImpl: false,
-        summarizationMaxConcurrent: 1,
-        embeddingMaxConcurrent: 1,
-        alwaysToggleOn: false,
-        queryChatCount: 3,
-    };
-
-    if (
-        existingSettings &&
-        typeof existingSettings === "object" &&
-        !Array.isArray(existingSettings)
-    ) {
-        for (const [key, value] of Object.entries(existingSettings)) {
-            if (key in settings && typeof value === typeof settings[key]) {
-                settings[key] = value;
-            }
-        }
-    }
-
-    return {
-        id: createEntityId(),
-        name,
-        settings,
-    };
 }

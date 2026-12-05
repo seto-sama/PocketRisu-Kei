@@ -1,4 +1,4 @@
-import type { character } from './storage/database.svelte'
+import type { character } from './storage/database.svelte.ts'
 
 const ARCHIVED_ICON_NAME = 'iconx'
 const DEFAULT_IMAGE_EXTENSION = 'png'
@@ -18,7 +18,6 @@ export function archiveCurrentCharacterIcon(currentCharacter: character): void {
     currentCharacter.image = ''
 }
 
-/** Converts a legacy emotion image row into an additional-asset row. */
 export function emotionImageToAsset([name, path]: [string, string]): [string, string, string] {
     const fileName = path.split('/').pop() ?? ''
     const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : DEFAULT_IMAGE_EXTENSION

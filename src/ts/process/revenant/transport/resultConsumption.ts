@@ -5,12 +5,7 @@ export type RevenantAuxiliaryResultPolicy =
     | 'caller'
     | 'retain-success'
 
-/**
- * Select the durable jobs which the shared request boundary may acknowledge.
- * `retain-success` leaves only the final successful attempt for a domain to
- * commit (for example, writing a translation cache) while cleaning failures
- * and superseded attempts through the same common pipeline.
- */
+// `retain-success` leaves the final success for its domain to commit; failures and superseded attempts are cleaned.
 export function auxiliaryResultJobIdsToConsume(
     policy: RevenantAuxiliaryResultPolicy,
     responseType: 'success' | 'fail' | 'streaming' | 'multiline',
@@ -30,11 +25,7 @@ export async function consumeRevenantAuxiliaryResults(jobIds: Iterable<string>):
     )
 }
 
-/**
- * A streaming result is consumed only after its caller has read it to EOF.
- * Cancellation and decode errors deliberately leave the job to cancellation or
- * recovery instead of acknowledging output the application did not consume.
- */
+// Consume only after EOF; cancellation and decode errors are left to cancellation or recovery.
 export function consumeOnStreamCompletion<T>(
     source: ReadableStream<T>,
     consume: (last?: T) => Promise<void>,

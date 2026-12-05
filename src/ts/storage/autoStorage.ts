@@ -1,16 +1,17 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { Buffer } from 'buffer'
 import {
     NodeStorage,
     type DatabaseProjection,
     type ExportBackupOptions,
     type BackupProgress,
+    type ServerBackupEntry,
     type PatchItemResult,
     type DeltaPatch,
     type FileFormat,
     type PluginStorageNamespace,
     type PluginStorageRequest,
     type PluginStorageResponse,
+    type KeyPageOptions,
 } from "./nodeStorage"
 
 export class AutoStorage{
@@ -20,14 +21,14 @@ export class AutoStorage{
         await this.realStorage.setItem(key, value, etag)
         return null
     }
-    async getItem(key:string):Promise<Buffer> {
+    async getItem(key:string):Promise<Uint8Array> {
         return await this.realStorage.getItem(key)
     }
-    async keys(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
         await this.Init()
         return await this.realStorage.keys(prefix, options)
     }
-    async keyPage(prefix: string = '', options?: { order?: 'updated-desc'; limit?: number; offset?: number }) {
+    async keyPage(prefix: string = '', options?: KeyPageOptions) {
         await this.Init()
         return await this.realStorage.keyPage(prefix, options)
     }
@@ -129,7 +130,10 @@ export class AutoStorage{
         await this.Init()
         return this.realStorage.saveServerBackup(note, onProgress)
     }
-    async listServerBackups() { await this.Init(); return this.realStorage.listServerBackups() }
+    async listServerBackups(onEntry: (entry: ServerBackupEntry) => void, signal?: AbortSignal) {
+        await this.Init()
+        return this.realStorage.listServerBackups(onEntry, signal)
+    }
     async restoreServerBackup(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) { await this.Init(); return this.realStorage.restoreServerBackup(filename, onProgress) }
     async restoreMissingServerBackupAssets(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) { await this.Init(); return this.realStorage.restoreMissingServerBackupAssets(filename, onProgress) }
     async deleteServerBackup(filename: string) { await this.Init(); return this.realStorage.deleteServerBackup(filename) }
@@ -137,5 +141,4 @@ export class AutoStorage{
 
 }
 
-/** Process-wide storage facade shared by persistence and network services. */
 export const forageStorage = new AutoStorage()

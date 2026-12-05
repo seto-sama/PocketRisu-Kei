@@ -1,10 +1,8 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import clipboardStorePkg from './clipboardStore.cjs'
-
-const { createClipboardStore, CLIPBOARD_HISTORY_LIMIT } = clipboardStorePkg as any
+import { createClipboardStore, CLIPBOARD_HISTORY_LIMIT } from './clipboardStore.js'
 
 const databases: DatabaseSync[] = []
 

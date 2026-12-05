@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
@@ -9,7 +10,7 @@
         RefreshCwIcon,
         Trash2Icon,
     } from '@lucide/svelte'
-    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert'
+    import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { getDatabase } from 'src/ts/storage/database.svelte'
     import { ensurePluginStorageMigration, SafeLocalStorage, SafeLocalPluginStorage } from 'src/ts/plugins/pluginSafeClass'
     import { getOwners, removeOwner, type PluginStorageBackend } from 'src/ts/plugins/pluginStorageMeta'
@@ -27,9 +28,9 @@
     }
 
     const BACKENDS: { id: PluginStorageBackend; label: () => string; desc: () => string }[] = [
-        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.pluginStorageBackendSaveDesc },
-        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.pluginStorageBackendLocalDesc },
-        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.pluginStorageBackendIdbDesc },
+        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.help.pluginStorageBackendSaveDesc },
+        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.help.pluginStorageBackendLocalDesc },
+        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.help.pluginStorageBackendIdbDesc },
     ]
 
     const safeLocal = new SafeLocalStorage()
@@ -42,10 +43,9 @@
     let loadError = $state<string | null>(null)
     let loadProgress = $state(0)
     let loadTotal = $state(0)
-    // Ignore stale loads when the selected backend changes mid-load.
     let loadToken = 0
     let searchQuery = $state('')
-    let ownerFilter = $state('')   // '' = all; UNKNOWN = no recorded origin; else plugin name
+    let ownerFilter = $state('')
     let filtersOpen = $state(false)
 
     const filtered = $derived.by(() => {
@@ -74,11 +74,6 @@
     })
     const hasUnknown = $derived(entries.some((e) => !e.owner))
 
-    function formatSize(bytes: number): string {
-        if (bytes < 1024) return bytes + ' B'
-        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-        return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-    }
 
     function deletePreview(value: string): string {
         const singleLine = value
@@ -156,7 +151,6 @@
                 const display = describePluginStorageValue(raw)
                 list.push({ key, ...display, owner: owners[key] })
                 loadProgress = i + 1
-                // Yield periodically so progress updates can render.
                 if ((i & 63) === 63) {
                     await new Promise((r) => setTimeout(r))
                     if (token !== loadToken) return
@@ -186,7 +180,7 @@
             commitMode: 'submit',
             metadata: [
                 { label: language.pluginStorageMetaType, value: entry.type },
-                { label: entry.binarySize ? language.pluginStorageMetaBinarySize : language.pluginStorageMetaSize, value: formatSize(entry.size) },
+                { label: entry.binarySize ? language.pluginStorageMetaBinarySize : language.pluginStorageMetaSize, value: formatBytes(entry.size) },
                 ...(entry.mimeType ? [{ label: language.pluginStorageMetaMime, value: entry.mimeType }] : []),
                 ...(!entry.binarySize ? [{ label: language.pluginStorageMetaChars, value: entry.str.length.toLocaleString() }] : []),
                 ...(!entry.jsonEditable ? [{ label: language.pluginStorageMetaAccess, value: language.pluginStorageReadOnly }] : []),
@@ -260,7 +254,6 @@
         }
     }
 
-    // Load on mount and whenever the backend selection changes; reset search each time.
     let loadedBackend: PluginStorageBackend | null = null
     $effect(() => {
         const currentBackend = backend
@@ -271,8 +264,6 @@
         load()
     })
 </script>
-
-<p class="text-subtext text-sm mb-4">{language.pluginStorageDesc}</p>
 
 <div class="flex flex-col gap-3 mb-4">
     <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen} activeCount={activeFilterCount}>
@@ -315,7 +306,6 @@
 
 <SettingLayout variant="status" shownCount={displayed.length} totalCount={filtered.length} />
 
-<!-- List -->
 <SettingLayout variant="list">
     {#if loading}
         <div class="flex flex-col items-center gap-3 text-subtext text-sm py-12">
@@ -351,7 +341,7 @@
                         <span aria-hidden="true">·</span>
                         <span class="uppercase tracking-wide shrink-0">{entry.type}</span>
                         <span aria-hidden="true">·</span>
-                        <span class="shrink-0 tabular-nums">{formatSize(entry.size)}</span>
+                        <span class="shrink-0 tabular-nums">{formatBytes(entry.size)}</span>
                         {#if entry.mimeType}
                             <span aria-hidden="true">·</span>
                             <span class="truncate max-w-40" title={entry.mimeType}>{entry.mimeType}</span>

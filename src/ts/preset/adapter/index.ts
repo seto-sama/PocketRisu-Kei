@@ -38,7 +38,6 @@ export {
     type ParsedBedrockCredential,
 } from './amazonBedrock'
 export {
-    BEDROCK_CREDENTIAL_KEY,
     BEDROCK_CUSTOM_PATH_REGION,
     BEDROCK_REGION_KEY,
     buildBedrockConverseEndpointUrl,
@@ -75,7 +74,6 @@ export { sendGoogleChatRequest, streamGoogleChatRequest, previewGoogleChatReques
 export {
     MODEL_PRESET_ADAPTER_REGISTRY,
     getModelPresetAdapterDefinition,
-    isHttpAdapterKind,
     type HttpAdapterKind,
     type ModelPresetAdapterDefinition,
     type ModelPresetAdapterSupport,

@@ -1,34 +1,24 @@
-import { get } from "svelte/store"
-import { alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from "./alert"
+import { alertConfirm, alertRequestData, alertSelect, doingAlert, requestDiagnosticsTabs } from "./alert.svelte"
 import { getCurrentChat, getDatabase  } from "./storage/database.svelte"
 import { changeChar } from './characters'
 import {
-    botMakerMode,
-    openHypaV3PresetList,
-    openModelPresetList,
-    openPersonaList,
-    openPresetList,
-    openThemePresetList,
-    OpenRealmStore,
-    personaSelectCallback,
-    presetSelectCallback,
     QuickSettings,
-    requestPreviewOpen,
-    SafeModeStore,
-    selectedCharID,
-    sidebarDevTool,
-    sideBarStore,
-    settingsOpen,
+    uiState,
+    overlayState,
+    selectCharacter,
+    selIdState,
 } from "./stores.svelte"
 import { language } from "src/lang"
 import { updateTextThemeAndCSS } from "./gui/colorscheme"
-import { defaultHotkeys, hotkeyMatches, isSupportedHotkey } from "./defaulthotkeys"
+import { defaultHotkeys, defaultMobileGestures, hotkeyMatches, isSupportedHotkey } from "./defaulthotkeys"
 import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from "./chatBindings"
 import { resolveRequestDiagnosticContext } from "./requestDiagnostics"
 import { copySelectionToSystemClipboard, openKeiClipboardPicker } from './clipboard/keiClipboard.svelte'
 import { editableFieldFor, requestPopupEditor } from './gui/editableField'
 import { installMultiFingerTap } from './gui/multiFingerTap'
+import { installShakeGesture } from './gui/shakeGesture'
 import { handleTextEntryEscape, isTextEntryElement, requestDialogCloseAction } from './gui/escapeKey'
+import { canUndo, undoLastAction } from './undo'
 
 let hotkeyInitialized = false
 
@@ -36,8 +26,18 @@ export function initHotkey() {
     if (hotkeyInitialized) return
     hotkeyInitialized = true
 
-    // Handle field overlays before blur or parent dismissal during capture.
+    // Capture app Undo even when a toolbar stops bubbling; text fields retain native Undo.
     window.addEventListener('keydown', (event) => {
+        const hotkeys = getDatabase()?.hotkeys ?? defaultHotkeys
+        const undoHotkey = hotkeys.find(hotkey => hotkey.action === 'undo')
+        if (hotkeyMatches(undoHotkey, event)) {
+            if (!event.defaultPrevented && !isTextEntryElement(document.activeElement)
+                && !event.isComposing && !event.repeat && runHotkeyAction('undo', event.target)) {
+                event.preventDefault()
+                event.stopPropagation()
+            }
+            return
+        }
         if (event.key !== 'Escape' || event.isComposing) return
         const activeElement = document.activeElement as HTMLElement | null
         if (!isTextEntryElement(activeElement)) return
@@ -68,116 +68,9 @@ export function initHotkey() {
         let handled = false
 
         for (const hotkey of hotkeys) {
-            if (!isSupportedHotkey(hotkey)) continue
+            if (!isSupportedHotkey(hotkey) || hotkey.action === 'undo') continue
             if (!hotkeyMatches(hotkey, event)) continue
-
-                switch (hotkey.action) {
-                case 'reroll':
-                    handled = clickVisibleMessageAction('.button-icon-reroll')
-                    break
-                case 'unreroll':
-                    handled = clickVisibleMessageAction('.button-icon-unreroll')
-                    break
-                case 'translate':
-                    handled = clickVisibleMessageAction('.button-icon-translate')
-                    break
-                case 'remove':
-                    handled = clickVisibleMessageAction('.button-icon-remove')
-                    break
-                case 'edit':
-                    handled = clickVisibleMessageAction('.button-icon-edit')
-                    if (handled) {
-                        setTimeout(() => focusQuery('.message-edit-area'), 100)
-                    }
-                    break
-                case 'focusInput':
-                    handled = focusQuery('.text-input-area')
-                    break
-                case 'settings':
-                    settingsOpen.set(!get(settingsOpen))
-                    handled = true
-                    break
-                case 'home':
-                    selectedCharID.set(-1)
-                    handled = true
-                    break
-                case 'presets':
-                    if (!getCurrentChat()) break
-                    presetSelectCallback.set(bindPromptPresetToCurrentChat)
-                    openPresetList.set(!get(openPresetList))
-                    handled = true
-                    break
-                case 'persona':
-                    if (!getCurrentChat()) break
-                    personaSelectCallback.set(bindPersonaToCurrentChat)
-                    openPersonaList.set(!get(openPersonaList))
-                    handled = true
-                    break
-                case 'modelSelect':
-                    if (!getCurrentChat()) break
-                    openModelPresetList.set(!get(openModelPresetList))
-                    handled = true
-                    break
-                case 'toggleCSS':
-                    SafeModeStore.set(!get(SafeModeStore))
-                    updateTextThemeAndCSS()
-                    handled = true
-                    break
-                case 'prevChar':
-                    handled = selectAdjacentCharacter(-1)
-                    break
-                case 'nextChar':
-                    handled = selectAdjacentCharacter(1)
-                    break
-                case 'quickMenu':
-                    void quickMenu()
-                    handled = true
-                    break
-                case 'previewRequest':
-                    requestPreviewOpen.set(true)
-                    handled = true
-                    break
-                case 'toggleLog':
-                    handled = openVisibleMessageRequestLog()
-                    break
-                case 'quickSettings':
-                    if (!isSelectedCharacterSidebarAvailable()) break
-                    if (get(botMakerMode)) {
-                        QuickSettings.open = !QuickSettings.open
-                        QuickSettings.index = 0
-                    }
-                    // Keep the application shortcut from falling through to a
-                    // browser/desktop-host Ctrl+Q action while the chat tab is active.
-                    handled = true
-                    break
-                case 'toggleSidebarView':
-                    if (!isSelectedCharacterSidebarAvailable()) break
-
-                    if (get(botMakerMode)) {
-                        botMakerMode.set(false)
-                        QuickSettings.open = false
-                    } else {
-                        botMakerMode.set(true)
-                    }
-                    sidebarDevTool.set(false)
-                    handled = true
-                    break
-                case 'scrollToActiveChar':
-                    window.dispatchEvent(new CustomEvent('scrollToActiveCharacter'))
-                    handled = true
-                    break
-                case 'keiClipboard':
-                    handled = openKeiClipboardPicker()
-                    break
-                case 'systemCopy':
-                    handled = copySelectionToSystemClipboard()
-                    break
-                case 'popupEditor':
-                    // The shared textarea owns this action so it can bind the edited
-                    // value back to the field that opened the popup.
-                    break
-            }
-
+            handled = runHotkeyAction(hotkey.action, event.target)
             if (handled) break
         }
 
@@ -198,26 +91,111 @@ export function initHotkey() {
         }
     })
 
-    // Touch gestures are the mobile entry points, so they stay on even when the
-    // matching keyboard hotkey is disabled.
+    // Touch gestures stay available even when the matching keyboard hotkey is disabled.
     installMultiFingerTap((fingers, target) => {
-        switch (fingers) {
-            case 2:
-                return openKeiClipboardPicker(editableFieldFor(target))
-            case 3:
-                if (!doingAlert()) void quickMenu()
-                return true
-            case 4:
-                return requestPopupEditor(editableFieldFor(target))
-            default:
-                return false
-        }
+        const gestures = getDatabase()?.mobileGestures ?? defaultMobileGestures
+        const action = { 2: gestures.twoFingerTap, 3: gestures.threeFingerTap, 4: gestures.fourFingerTap }[fingers]
+        return !!action && runHotkeyAction(action, target)
     })
+    installShakeGesture(() => void runShakeGesture())
+}
 
+async function runShakeGesture() {
+    const { shake, shakeConfirm } = getDatabase()?.mobileGestures ?? defaultMobileGestures
+    if (!shake || doingAlert() || (shake === 'undo' && !canUndo())) return
+    // The confirmation steals focus, so resolve the field the action targets first.
+    const target = document.activeElement
+    if (shakeConfirm && !await alertConfirm(language.shakeGestureConfirm(language.hotkeyDesc[shake] ?? shake))) return
+    runHotkeyAction(shake, target)
+}
+
+export function runHotkeyAction(action: string, target: EventTarget | null): boolean {
+    switch (action) {
+        case 'reroll':
+        case 'unreroll':
+        case 'translate':
+        case 'remove':
+            return clickVisibleMessageAction(`.button-icon-${action}`)
+        case 'edit':
+            if (!clickVisibleMessageAction(`.button-icon-${action}`)) return false
+            setTimeout(() => focusQuery('.message-edit-area'), 100)
+            return true
+        case 'focusInput':
+            return focusQuery('.text-input-area')
+        case 'settings':
+            uiState.settingsOpen = !uiState.settingsOpen
+            return true
+        case 'home':
+            selectCharacter(-1)
+            return true
+        case 'presets':
+            if (!getCurrentChat()) return false
+            overlayState.presetSelectCallback = bindPromptPresetToCurrentChat
+            overlayState.presetListOpen = !overlayState.presetListOpen
+            return true
+        case 'persona':
+            if (!getCurrentChat()) return false
+            overlayState.personaSelectCallback = bindPersonaToCurrentChat
+            overlayState.personaListOpen = !overlayState.personaListOpen
+            return true
+        case 'modelSelect':
+            if (!getCurrentChat()) return false
+            overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
+            return true
+        case 'toggleCSS':
+            uiState.safeMode = !uiState.safeMode
+            updateTextThemeAndCSS()
+            return true
+        case 'prevChar':
+            return selectAdjacentCharacter(-1)
+        case 'nextChar':
+            return selectAdjacentCharacter(1)
+        case 'quickMenu':
+            if (!doingAlert()) void quickMenu()
+            return true
+        case 'previewRequest':
+            overlayState.requestPreviewOpen = true
+            return true
+        case 'toggleLog':
+            return openVisibleMessageRequestLog()
+        case 'quickSettings':
+            if (!isSelectedCharacterSidebarAvailable()) return false
+            if (uiState.botMakerMode) {
+                QuickSettings.open = !QuickSettings.open
+                QuickSettings.index = 0
+            }
+            // Prevent Ctrl+Q from falling through to the browser or desktop host while chat is active.
+            return true
+        case 'toggleSidebarView':
+            if (!isSelectedCharacterSidebarAvailable()) return false
+            if (uiState.botMakerMode) {
+                uiState.botMakerMode = false
+                QuickSettings.open = false
+            } else {
+                uiState.botMakerMode = true
+            }
+            uiState.sidebarDevTool = false
+            return true
+        case 'scrollToActiveChar':
+            window.dispatchEvent(new CustomEvent('scrollToActiveCharacter'))
+            return true
+        case 'keiClipboard':
+            return openKeiClipboardPicker(editableFieldFor(target))
+        case 'systemCopy':
+            return copySelectionToSystemClipboard()
+        case 'popupEditor':
+            return requestPopupEditor(editableFieldFor(target))
+        case 'undo':
+            if (doingAlert() || !canUndo()) return false
+            void undoLastAction()
+            return true
+        default:
+            return false
+    }
 }
 
 function isSelectedCharacterSidebarAvailable(): boolean {
-    return get(sideBarStore) && get(selectedCharID) >= 0 && !get(settingsOpen)
+    return uiState.sideBarOpen && selIdState.selId >= 0 && !uiState.settingsOpen
 }
 
 export function findMostVisibleMessageAction(root: HTMLElement, selector: string): HTMLElement | null {
@@ -319,12 +297,12 @@ export function getSidebarCharacterOrder(database: {
 function selectAdjacentCharacter(direction: -1 | 1): boolean {
     const database = getDatabase()
     const sidebarOrder = getSidebarCharacterOrder(database)
-    const currentCharacterId = database.characters[get(selectedCharID)]?.chaId
+    const currentCharacterId = database.characters[selIdState.selId]?.chaId
     const currentIndex = sidebarOrder.indexOf(currentCharacterId)
     const nextIndex = currentIndex + direction
     if (currentIndex < 0 || nextIndex < 0 || nextIndex >= sidebarOrder.length) return false
     if (!changeChar(sidebarOrder[nextIndex])) return false
-    OpenRealmStore.set(false)
+    overlayState.realmOpen = false
     return true
 }
 
@@ -344,19 +322,19 @@ export async function quickMenu(){
     const sel = parseInt(await alertSelect(options))
     let idx = 0
     if(sel === idx++){
-        openModelPresetList.set(!get(openModelPresetList))
+        overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
     }
     else if(sel === idx++){
-        openPresetList.set(!get(openPresetList))
+        overlayState.presetListOpen = !overlayState.presetListOpen
     }
     else if(sel === idx++){
-        openPersonaList.set(!get(openPersonaList))
-        personaSelectCallback.set(null)
+        overlayState.personaListOpen = !overlayState.personaListOpen
+        overlayState.personaSelectCallback = null
     }
     else if(sel === idx++){
-        openThemePresetList.set(!get(openThemePresetList))
+        overlayState.themePresetListOpen = !overlayState.themePresetListOpen
     }
     else if(showHypaV3 && sel === idx++){
-        openHypaV3PresetList.set(true)
+        overlayState.hypaV3PresetListOpen = true
     }
 }

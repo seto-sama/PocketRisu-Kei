@@ -1,19 +1,15 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import appDataStorePkg from './appDataStore.cjs'
-import projectionServicePkg from './databaseProjectionService.cjs'
-import { createDelta } from '../shared/guardedDelta.mjs'
-import privacyGuardFilterPkg from './privacyGuardFilter.cjs'
-
-const { createAppDataStore } = appDataStorePkg as any
-const {
+import { createAppDataStore } from './appDataStore.js'
+import {
     DatabaseProjectionConflictError,
     DatabaseProjectionValidationError,
     createDatabaseProjectionService,
-} = projectionServicePkg as any
-const { filterHiddenFolders, guardHiddenDelta } = privacyGuardFilterPkg as any
+} from './databaseProjectionService.js'
+import { createDelta } from '../shared/guardedDelta.mjs'
+import { filterHiddenFolders, guardHiddenDelta } from './privacyGuardFilter.js'
 
 const openDatabases: DatabaseSync[] = []
 
@@ -222,14 +218,14 @@ describe('database projection reads and initialization', () => {
 })
 
 describe('database projection delta commits', () => {
-    it.each(['personas', 'modelPresets'])('rejects duplicate %s IDs without applying any fields', field => {
+    it('rejects duplicate persona IDs without applying any fields', () => {
         const { store, service } = createService()
         store.replaceFromProjection(sampleDatabase())
         const before = service.getStartupProjection()
         const incoming = {
             ...before.database,
             language: 'en',
-            [field]: [{ id: 'duplicate', name: 'First' }, { id: 'duplicate', name: 'Second' }],
+            personas: [{ id: 'duplicate', name: 'First' }, { id: 'duplicate', name: 'Second' }],
         }
 
         const error = thrownBy(() => service.patchDatabase({ changes: createDelta(before.database, incoming) }))

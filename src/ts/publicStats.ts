@@ -17,7 +17,6 @@ async function fetchPublicStats(revision: number): Promise<void> {
         const data: PublicStats = await res.json()
         if (revision === visibilityRevision) publicStatsStore.set(data)
     } catch {
-        // silently ignore
     }
 }
 

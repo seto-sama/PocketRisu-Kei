@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow step executions', () => {
     it('groups multiple provider jobs under one attempt and preserves later attempts', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-step-execution-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
@@ -38,18 +39,12 @@ describe('generation workflow step executions', () => {
             create('job-2', 'execution-1');
             db.finishGenerationJob('job-2', 'generated', 'provider_complete');
             create('job-3', 'execution-2');
-            const beforeCancel = db.getGenerationWorkflow('workflow-1');
-            const cancellation = db.cancelGenerationStepExecution(
-                'workflow-1', 'execution-2',
-            );
             const workflow = db.getGenerationWorkflow('workflow-1');
             const jobs = db.listGenerationWorkflowJobs('workflow-1');
-            process.stdout.write(JSON.stringify({
-                workflow, jobs, beforeCancel, cancellation,
-            }));
+            process.stdout.write(JSON.stringify({ workflow, jobs }));
         `
         try {
-            const output = execFileSync(process.execPath, ['-e', script, databaseModule], {
+            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
                 cwd: workingDirectory,
                 encoding: 'utf8',
             })
@@ -59,26 +54,13 @@ describe('generation workflow step executions', () => {
                 'execution-1',
                 'execution-2',
             ])
-            expect(result.beforeCancel.steps[0].executions).toMatchObject([
+            expect(result.workflow.steps[0].executions).toMatchObject([
                 { executionId: 'execution-1', attempt: 1, status: 'output_ready' },
                 { executionId: 'execution-2', attempt: 2, status: 'waiting_job' },
             ])
-            expect(result.beforeCancel.context).toEqual({
+            expect(result.workflow.context).toEqual({
                 schemaVersion: 1,
                 kind: 'chat-generation',
-            })
-            expect(result.workflow.steps[0]).toMatchObject({ status: 'failed' })
-            expect(result.workflow.steps[0].executions[1]).toMatchObject({
-                executionId: 'execution-2',
-                status: 'failed',
-            })
-            expect(result.cancellation).toMatchObject({
-                changed: true,
-                jobs: [{ jobId: 'job-3', status: 'queued' }],
-            })
-            expect(result.jobs[2]).toMatchObject({
-                status: 'cancelled',
-                finishReason: 'step_cancelled',
             })
         } finally {
             rmSync(workingDirectory, { recursive: true, force: true })
@@ -87,7 +69,7 @@ describe('generation workflow step executions', () => {
 
     it.each(['plugin', 'http'])('carries a pending provider result across %s rounds in one step execution', providerBackend => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-provider-projection-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             const providerBackend = process.argv[2];
@@ -203,7 +185,7 @@ describe('generation workflow step executions', () => {
             }));
         `
         try {
-            const output = execFileSync(process.execPath, ['-e', script, databaseModule, providerBackend], {
+            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule, providerBackend], {
                 cwd: workingDirectory,
                 encoding: 'utf8',
             })

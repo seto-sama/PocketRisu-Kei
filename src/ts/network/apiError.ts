@@ -1,5 +1,5 @@
 import { language } from 'src/lang'
-import apiErrorCodes from '../../../shared/apiErrorCodes.json'
+import apiErrorCodes from '../../../shared/apiErrorCodes.json' with { type: 'json' }
 
 export { apiErrorCodes }
 
@@ -12,16 +12,25 @@ export interface ApiErrorPayload {
 }
 
 export class ApiRequestError extends Error {
+    readonly status: number
+    readonly serverMessage: string
+    readonly code?: string
+    readonly details?: Record<string, unknown>
+
     constructor(
-        readonly status: number,
-        readonly serverMessage: string,
-        readonly code?: string,
-        readonly details?: Record<string, unknown>,
+        status: number,
+        serverMessage: string,
+        code?: string,
+        details?: Record<string, unknown>,
         fallback = '',
         prefix = `HTTP ${status}`,
     ) {
         const detail = localizedApiErrorMessage({ code, message: serverMessage, status, fallback })
         super(`${prefix}${prefix && detail ? ': ' : ''}${detail}`)
+        this.status = status
+        this.serverMessage = serverMessage
+        this.code = code
+        this.details = details
         this.name = 'ApiRequestError'
     }
 }
@@ -64,7 +73,6 @@ export async function apiRequestError(response: Response, fallback = ''): Promis
     )
 }
 
-/** Resolve stable API codes to user text. Raw messages remain diagnostic fallbacks. */
 export function localizedApiErrorMessage(payload: {
     code?: string
     message?: string
@@ -91,13 +99,14 @@ export function localizedApiErrorMessage(payload: {
         case apiErrorCodes.AUTH_PASSWORD_NOT_SET: return language.errors.authPasswordNotSet
         case apiErrorCodes.AUTH_CRYPTO_FAILED: return language.errors.authCryptoFailed
         case apiErrorCodes.AUTH_PASSWORD_ALREADY_SET: return language.errors.authPasswordAlreadySet
+        case apiErrorCodes.AUTH_SETUP_TOKEN_INVALID: return language.errors.authSetupTokenInvalid
+        case apiErrorCodes.AUTH_PASSWORD_SAVE_FAILED: return language.errors.authPasswordSaveFailed
         case apiErrorCodes.AUTH_REQUIRED: return language.errors.authRequired
         case apiErrorCodes.AUTH_TOKEN_EXPIRED: return language.errors.authTokenExpired
         case apiErrorCodes.AUTH_INVALID_TOKEN: return language.errors.authInvalidToken
         case apiErrorCodes.SYNC_CLIENT_ID_REQUIRED: return language.errors.syncClientIdRequired
         case apiErrorCodes.INVALID_FILE_PATH: return language.errors.invalidFilePath
         case apiErrorCodes.CHAT_NOT_FOUND: return language.errors.chatNotFound
-        case apiErrorCodes.CHAT_RESTORE_FAILED: return language.errors.chatRestoreFailed
         case apiErrorCodes.BOOKMARK_NOT_FOUND: return language.errors.bookmarkNotFound
         case apiErrorCodes.SNAPSHOT_NOT_FOUND: return language.errors.snapshotNotFound
         case apiErrorCodes.INVALID_BACKUP_FILENAME: return language.errors.invalidBackupFilename

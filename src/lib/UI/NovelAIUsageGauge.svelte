@@ -13,6 +13,7 @@
 
     let percent = $state<number | null>(null)
     let fullAt = $state<number | null>(null)
+    let anlas = $state<{ subscription: number, paid: number } | null>(null)
     let now = $state(Date.now())
     const remainingTime = $derived.by(() => {
         if (fullAt === null) return language.imageGenerationQuotaTimeUnavailable
@@ -35,6 +36,7 @@
         const provider = settings.sdProvider
         percent = null
         fullAt = null
+        anlas = null
         if (!open || generating || provider !== 'novelai' || !key) return
         const controller = new AbortController()
         let active = true
@@ -51,12 +53,15 @@
                     requestTimeoutMs: 15_000,
                 })
                 if (!active) return
+                const steps = result.data?.trainingStepsLeft
+                anlas = result.ok && Number.isFinite(steps?.fixedTrainingStepsLeft) && Number.isFinite(steps?.purchasedTrainingSteps)
+                    ? { subscription: steps.fixedTrainingStepsLeft, paid: steps.purchasedTrainingSteps }
+                    : null
                 const usage = result.data?.usage
                 if (result.ok && typeof usage?.percent === 'number' && Number.isFinite(usage.percent)) {
                     now = Date.now()
                     percent = usage.isNegative ? 0 : Math.max(0, usage.percent)
-                    // NovelAI's frontend defines timeUntilNextPercent as seconds per 1%.
-                    // A negative balance has no exposed magnitude, so its ETA is unknown.
+                    // NovelAI uses seconds per 1%; negative balances hide the magnitude needed for ETA.
                     const secondsPerPercent = usage.timeUntilNextPercent
                     fullAt = !usage.isNegative && percent < 100
                         && typeof secondsPerPercent === 'number' && Number.isFinite(secondsPerPercent) && secondsPerPercent > 0
@@ -71,6 +76,7 @@
                 if (active) {
                     percent = null
                     fullAt = null
+                    anlas = null
                 }
             } finally {
                 pending = false
@@ -107,5 +113,9 @@
     {#if percent !== null && percent < 100}
         <br />
         {language.imageGenerationQuotaRemainingTime}: {remainingTime}
+    {/if}
+    {#if anlas}
+        <br />
+        {language.imageGenerationRemainingAnlas(anlas.subscription.toLocaleString(getCurrentLocale()), anlas.paid.toLocaleString(getCurrentLocale()))}
     {/if}
 </Tooltip>

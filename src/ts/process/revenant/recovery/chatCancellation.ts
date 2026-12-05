@@ -14,11 +14,7 @@ function clearRecoveryDisplay(message: Message): void {
     delete message.recoveryDisplayData
 }
 
-/**
- * Promotes the response displayed by detached recovery into the compatible
- * chat when the user cancels. Cancellation stops future generation; bytes
- * already received remain visible just like a locally cancelled stream.
- */
+/** Preserve received bytes on cancellation, matching a locally cancelled stream. */
 export function applyCancelledGenerationProjection(
     chat: Chat,
     projection: CancelledGenerationProjection,

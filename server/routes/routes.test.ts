@@ -1,23 +1,21 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { request as httpRequest } from 'node:http'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
-import { createRequire } from 'node:module'
 import { encode, decode } from 'msgpackr'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
-import { decodeBackup } from '../../test/compat/helpers/decode'
-import { openDatabase } from '../sqlite.cjs'
-import appDataStorePkg from '../appDataStore.cjs'
-
-const { decodeRisuSave } = createRequire(import.meta.url)('../utils/risuSave.cjs') as {
-    decodeRisuSave(data: Uint8Array): Promise<any>
-}
+import { decodeBackup } from '../testSupport/compat/decode'
+import { openDatabase } from '../sqlite.js'
+import { createAppDataStore } from '../appDataStore.js'
+import { decodeRisuSave } from '../utils/risuSave.js'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('server route composition', () => {
     const characterId = 'route-character'
@@ -35,8 +33,8 @@ describe('server route composition', () => {
         mkdirSync(join(directory, 'dist'))
         writeFileSync(join(directory, 'package.json'), JSON.stringify({ version: pocketKeiVer }))
         writeFileSync(join(directory, 'dist', 'index.html'), '<html><head></head><body>route test</body></html>')
-        const entry = resolve('server/server.cjs')
-        child = spawn(process.execPath, ['-e', `
+        const entry = resolve('server/server.js')
+        child = spawn(process.execPath, [...workingSaveDirArgs, '-e', `
             const http = require('node:http');
             const nativeFetch = globalThis.fetch;
             globalThis.fetch = (input, init) => {
@@ -58,7 +56,7 @@ describe('server route composition', () => {
             require(${JSON.stringify(entry)});
         `], {
             cwd: directory,
-            env: { ...process.env, PORT: '0', RISU_TUNNEL_DISABLED: 'true', SQLITE_TMPDIR: join(directory, 'save') },
+            env: { ...process.env, PORT: '0', RISU_TUNNEL_DISABLED: 'true', SQLITE_TMPDIR: join(directory, 'save'), RISU_BACKUP_UPLOAD_STALL_MS: '1500' },
             stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         })
         child.stdout!.on('data', data => { output += data })
@@ -69,9 +67,21 @@ describe('server route composition', () => {
             child.once('exit', code => reject(new Error(`Server exited (${code}): ${output}`)))
         })
         base = `http://127.0.0.1:${port}`
+        const setupToken = await new Promise<string>((resolveToken, reject) => {
+            const timer = setTimeout(() => reject(new Error(`Setup link was not logged: ${output}`)), 10_000)
+            const find = () => {
+                const match = /#setup=([0-9a-f]{64})/.exec(output)
+                if (!match) return
+                clearTimeout(timer)
+                child.stdout!.off('data', find)
+                resolveToken(match[1])
+            }
+            child.stdout!.on('data', find)
+            find()
+        })
         const setup = await fetch(base + '/api/set_password', {
             method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ password: 'route-test-password' }),
+            body: JSON.stringify({ password: 'route-test-password', setupToken }),
         })
         expect(setup.status).toBe(200)
         const login = await fetch(base + '/api/login', {
@@ -148,6 +158,9 @@ describe('server route composition', () => {
         const unauthorized = await fetch(base + '/api/read', { headers: { 'file-path': Buffer.from('assets/test').toString('hex') } })
         expect(unauthorized.status).toBe(401)
         expect(await unauthorized.json()).toMatchObject({ code: 'AUTH_REQUIRED' })
+        const invalidAssetPath = await fetch(base + '/api/read', { headers: { ...headers, 'file-path': '__password' } })
+        expect(invalidAssetPath.status).toBe(400)
+        expect(await invalidAssetPath.json()).toMatchObject({ code: 'INVALID_FILE_PATH' })
         const session = await fetch(base + '/api/session', { method: 'POST', headers })
         expect(session.status).toBe(200)
         const restored = await fetch(base + '/api/test_auth', { headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] } })
@@ -237,7 +250,7 @@ describe('server route composition', () => {
     })
 
     it('clears request payloads separately from metadata', async () => {
-        execFileSync(process.execPath, ['-e', `
+        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
             const logs = require(process.argv[1]);
             logs.addRequestLog({
                 id: 'scoped-clear', timestamp: 100, date: 'test',
@@ -245,7 +258,7 @@ describe('server route composition', () => {
                 body: JSON.stringify({ model: 'gemini-test' }), header: '{}', response: 'answer',
                 success: true, chatId: 'response-id',
             });
-        `, resolve('server/logs/requestLogs.cjs')], { cwd: directory })
+        `, resolve('server/logs/requestLogs.js')], { cwd: directory })
 
         const initial = await fetch(base + '/api/request-logs/scoped-clear', { headers })
         expect(initial.status).toBe(200)
@@ -351,6 +364,37 @@ describe('server route composition', () => {
         expect(read.status).toBe(200)
         expect(decodeInlayAsset(new Uint8Array(await read.arrayBuffer())).bytes).toEqual(inlayBytes)
     })
+
+    it('cuts off a stalled backup upload and accepts the next import', async () => {
+        const exported = await fetch(base + '/api/backup/export', { headers })
+        expect(exported.status).toBe(200)
+        const bytes = Buffer.from(await exported.arrayBuffer())
+        const target = new URL(base + '/api/backup/import')
+        const stalled = httpRequest({
+            host: target.hostname, port: target.port, path: target.pathname, method: 'POST',
+            headers: { ...headers, 'content-type': 'application/octet-stream', 'content-length': String(bytes.length) },
+        })
+        const ended = new Promise<string>(resolve => {
+            stalled.once('response', response => {
+                response.resume()
+                response.once('end', () => resolve(`response ${response.statusCode}`))
+                response.once('error', () => resolve('closed'))
+                response.once('aborted', () => resolve('closed'))
+            })
+            stalled.once('error', () => resolve('closed'))
+        })
+        // Half the body, then silence: a client that vanished without closing.
+        stalled.write(bytes.subarray(0, Math.floor(bytes.length / 2)))
+
+        expect(await ended).toBe('closed')
+        // The server finishes its staging cleanup after the socket closes.
+        await vi.waitFor(async () => {
+            const restored = await fetch(base + '/api/backup/import', {
+                method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: bytes,
+            })
+            expect(restored.status, await restored.text()).toBe(200)
+        }, { timeout: 10_000, interval: 200 })
+    }, 20_000)
 
     it('exports the numeric preset index and restores it as the canonical preset ID', async () => {
         const initial = (await (await fetch(base + '/api/database', { headers })).json()).database
@@ -462,9 +506,9 @@ describe('server route composition', () => {
     })
 
     it.each([
-        { name: 'JSON generation request', path: '/api/generation/jobs', type: 'application/json', body: JSON.stringify({ url: 'https://provider.test' }), status: 415 },
-        { name: 'truncated generation envelope', path: '/api/generation/jobs', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
-        { name: 'oversized generation data', path: '/api/generation/jobs', type: 'application/octet-stream', body: encodeBinaryMessage({}, new Uint8Array(MAX_GENERATION_BODY_BYTES + 1)), status: 413 },
+        { name: 'JSON generation request', path: '/api/generation/kometes', type: 'application/json', body: JSON.stringify({ url: 'https://provider.test' }), status: 415 },
+        { name: 'truncated generation envelope', path: '/api/generation/kometes', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
+        { name: 'oversized generation data', path: '/api/generation/kometes', type: 'application/octet-stream', body: encodeBinaryMessage({}, new Uint8Array(MAX_GENERATION_BODY_BYTES + 1)), status: 413 },
         { name: 'malformed inlay envelope', path: '/api/write', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
     ])('keeps route-specific parsing: $name', async ({ path, type, body, status }) => {
         const response = await fetch(base + path, {
@@ -515,7 +559,7 @@ describe('server route composition', () => {
         copyFileSync(join(directory, 'save/risuai.db'), copyPath)
         const checkpointed = openDatabase(copyPath)
         try {
-            const store = appDataStorePkg.createAppDataStore(checkpointed)
+            const store = createAppDataStore(checkpointed)
             expect(store.exportProjection({ includeMessages: false }).globalNote).toBe(globalNote)
         } finally {
             checkpointed.close()

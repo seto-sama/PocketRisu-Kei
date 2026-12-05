@@ -58,7 +58,6 @@ class NodeInlayMetaStorage {
                 }
             }
         } catch {
-            // best-effort batch read
         }
         return result
     }
@@ -67,7 +66,6 @@ class NodeInlayMetaStorage {
         try {
             await this.nodeStorage.removeItem(this.serverKey(id))
         } catch {
-            // ignore
         }
     }
 

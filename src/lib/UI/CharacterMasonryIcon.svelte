@@ -8,7 +8,6 @@
         name: string;
         subtitle?: string;
         selected?: boolean;
-        /** The character has an image that is hidden. A src is then only loaded for its ratio. */
         hideImage?: boolean;
         onclick?: () => void;
     }
@@ -39,8 +38,7 @@
         let active = true;
         let image: HTMLImageElement | null = null;
 
-        // Hidden images still load off screen, so their placeholder keeps the
-        // image's ratio and the masonry layout does not change shape.
+        // Preserve hidden image ratios to prevent masonry layout shifts.
         Promise.resolve(source).then((resolvedSrc) => {
             if (!active) return;
             if (!resolvedSrc) {

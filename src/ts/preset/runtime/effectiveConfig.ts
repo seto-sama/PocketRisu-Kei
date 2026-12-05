@@ -3,13 +3,9 @@ import type {
     RegistryFieldSchema,
     RegistryFieldSemantic,
     RegistryMappingTarget,
-} from '../types'
+} from '../types.ts'
 
-/**
- * Uses the snapshot default for undefined values and choices removed from
- * option pickers. Other explicit values, including false, 0, null and '',
- * are preserved so request building and preset compilation agree.
- */
+// Preserve explicit falsy values so compilation and request building agree.
 export function getEffectivePresetValue(
     preset: Pick<ModelPreset, 'profileSnapshot' | 'userValues'>,
     key: string,
@@ -22,9 +18,8 @@ export function getEffectivePresetValue(
     return field?.default
 }
 
-// Only option pickers restrict input to the enum; other widgets (combobox,
-// text) treat it as suggestions. Pickers store String(option.value), or ''
-// for Disabled.
+// Only pickers restrict enums; combobox/text enums are suggestions.
+// Picker values are strings; '' means Disabled.
 function isOfferedChoice(
     preset: Pick<ModelPreset, 'profileSnapshot'>,
     field: RegistryFieldSchema | undefined,
@@ -50,11 +45,7 @@ export function getEffectiveMappedValue(
     return field ? getEffectivePresetValue(preset, field.key) : undefined
 }
 
-/**
- * Resolve a field by its provider-independent meaning. The key fallback is
- * intentionally limited to fields without semantic metadata: once a profile
- * declares a semantic, that declaration is authoritative.
- */
+// Explicit semantics override legacy key matching.
 function findPresetFieldBySemantic(
     preset: Pick<ModelPreset, 'profileSnapshot'>,
     semantic: RegistryFieldSemantic,
@@ -96,14 +87,7 @@ export function isOutputTokenField(
     )
 }
 
-/**
- * Resolve the semantic output-token cap from the current snapshot shape.
- *
- * The snapshot is deliberately self-contained, so this function never consults
- * the live profile registry. New profiles declare the field's semantic
- * explicitly; wire-shaped legacy/custom snapshots continue to use the key/path
- * fallback.
- */
+// Snapshots are self-contained; key/path fallback supports legacy/custom profiles.
 export function getPresetMaxOutputTokens(
     preset: Pick<ModelPreset, 'profileSnapshot' | 'userValues'>,
     defaultValue?: number,

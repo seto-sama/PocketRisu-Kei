@@ -1,6 +1,6 @@
 <script lang="ts">
     import { language } from 'src/lang';
-    import { alertConfirm, alertError, alertPassword } from 'src/ts/alert';
+    import { alertConfirm, alertError, alertPassword } from 'src/ts/alert.svelte';
     import { requestImmediateSave } from 'src/ts/globalApi.svelte';
     import { isPrivacyGuardActive } from 'src/ts/platform';
     import { enableKeiClipboardForPrivacyGuard, restoreKeiClipboardAfterPrivacyGuard } from 'src/ts/clipboard/keiClipboard.svelte';
@@ -11,7 +11,6 @@
     let checked = $state(isPrivacyGuardActive);
     let busy = $state(false);
 
-    // The switch stays disabled while busy, so each change is the opposite of the current mode.
     async function onToggle(enable: boolean) {
         busy = true;
         let switched = false;
@@ -37,7 +36,7 @@
     }
 </script>
 
-<SettingRow title={language.privacyGuardMode} description={language.privacyGuard.description}>
+<SettingRow title={language.privacyGuardMode} description={language.help.privacyGuardMode}>
     {#snippet control()}
         <Switch bind:checked disabled={busy} onCheckedChange={onToggle} ariaLabel={language.privacyGuardMode} />
     {/snippet}

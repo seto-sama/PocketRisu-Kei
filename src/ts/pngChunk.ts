@@ -4,8 +4,12 @@ import { AppendableBuffer, VirtualWriter, type LocalWriter } from './globalApi.s
 import { blobToUint8Array } from './util';
 
 class StreamChunkWriter{
-    constructor(private data:Uint8Array, private writer:LocalWriter|WritableStreamDefaultWriter<Uint8Array>|VirtualWriter){
+    private data:Uint8Array
+    private writer:LocalWriter|WritableStreamDefaultWriter<Uint8Array>|VirtualWriter
 
+    constructor(data:Uint8Array, writer:LocalWriter|WritableStreamDefaultWriter<Uint8Array>|VirtualWriter){
+        this.data = data
+        this.writer = writer
     }
     async pushData(data:Uint8Array){
         await this.writer.write(data)
@@ -27,7 +31,6 @@ class StreamChunkWriter{
             }
             if(typeString === 'tEXt'){
                 const endPos = 12 + len + pos
-                //get key
                 let key=''
                 while(data[pos+8] !== 0){
                     key += String.fromCharCode(data[pos+8])
@@ -298,7 +301,6 @@ export const PngChunk = {
                 crc % 0x100
             ]))
         }
-        //create IEND chunk
         {
             const length = new Uint8Array((new Uint32Array([0])).buffer)
             const type = new TextEncoder().encode('IEND')

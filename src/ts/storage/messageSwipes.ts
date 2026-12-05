@@ -1,4 +1,4 @@
-import type { Message } from './database.svelte'
+import type { Message } from './database.svelte.ts'
 
 export function removeActiveSwipe(message: Partial<Message>): boolean {
     const swipes = message.swipes

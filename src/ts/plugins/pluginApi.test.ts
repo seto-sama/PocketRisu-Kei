@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({ db: {} as Record<string, any> }))
 vi.mock('src/lang', () => ({
     language: {
         confirmInstallPluginViaPlugin: 'Install {plugin}?',
+        confirmReplacePluginViaPlugin: 'Replace {plugin}?',
         pluginApiUnsupported: 'API 3.0 required',
         errors: { noData: 'No data' },
     },
@@ -20,7 +21,6 @@ vi.mock('src/ts/stores.svelte', () => ({
         get db() { return state.db },
         set db(db: Record<string, any>) { state.db = db },
     },
-    selectedCharID: { subscribe: vi.fn() },
 }))
 vi.mock('src/ts/storage/chatSelection.svelte', () => ({
     initializeChatSelection: vi.fn(),
@@ -33,17 +33,17 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     saveAsset: vi.fn(),
     requestImmediateSave: vi.fn(async () => {}),
 }))
-vi.mock('../alert', () => ({
+vi.mock('../alert.svelte', () => ({
     alertConfirm: vi.fn(async (message: string) => !message.includes('denied')),
     alertError: vi.fn(),
 }))
 vi.mock('../util', () => ({ selectSingleImportFile: vi.fn() }))
 vi.mock('./apiV3/v3.svelte', () => ({ loadV3Plugins: vi.fn(), reloadV3Plugin: vi.fn() }))
 vi.mock('./apiV3/transpiler', () => ({ pluginCodeTranspiler: vi.fn(async (code: string) => code) }))
-vi.mock('./pluginMemorySafety', () => ({ pluginDisabledForMemorySession: vi.fn(() => false) }))
+vi.mock('./pluginMemorySafety.svelte', () => ({ pluginDisabledForMemorySession: vi.fn(() => false) }))
 vi.mock('./pluginSafeClass', () => ({ SafeLocalStorage: class {} }))
 
-import { alertConfirm } from '../alert'
+import { alertConfirm } from '../alert.svelte'
 import { createPluginApis } from './pluginApi.svelte'
 
 const createApi = () => createPluginApis('installer-test')
@@ -115,6 +115,7 @@ describe('plugin API database writes', () => {
         await createApi().setDatabase({ plugins: [update] })
 
         expect(state.db.plugins).toEqual([update, installed[1], installed[2]])
+        expect(alertConfirm).toHaveBeenCalledWith('Replace first?')
     })
 
     it('preserves the stored entry when the script is unchanged and only plugin settings differ', async () => {
@@ -142,6 +143,6 @@ describe('plugin API database writes', () => {
         await createApi().setDatabase({ plugins: [incoming] })
 
         expect(state.db.plugins).toEqual([incoming])
-        expect(alertConfirm).toHaveBeenCalledOnce()
+        expect(alertConfirm).toHaveBeenCalledWith('Install first plugin?')
     })
 })

@@ -6,24 +6,19 @@
 
     interface Props {
         items: SettingItem[];
-        /** Optional object used as the root for bindKey/bindPath. */
         target?: object;
-        /** 'row' renders row-capable wrappers (select/text/slider) with the label
-         * + inline help on the left and the control right-aligned. 'block' renders
-         * the ModelPreset-editor field grammar (label row + full-width control).
-         * Default 'stacked'. */
         layout?: 'stacked' | 'row' | 'block';
-        /** Whether a row/block group starts without a divider. */
         hideFirstDivider?: boolean;
+        compact?: boolean;
     }
 
-    let { items, target, layout = 'stacked', hideFirstDivider = true }: Props = $props();
+    let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props();
 
-    // Build context for condition checks
     let ctx: SettingContext = $derived({
         db: DBState.db,
         target,
         layout,
+        compact,
     });
 </script>
 
@@ -41,15 +36,11 @@
 {/snippet}
 
 {#if layout === 'row'}
-    <!-- Row wrappers carry their own top border; custom items (warnings,
-         editors) don't, so they attach to the option above with no divider.
-         Drop the very first row's leading border. -->
+    <!-- Custom items lack borders, so row dividers come from the following setting. -->
     <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
         {@render itemList()}
     </div>
 {:else if layout === 'block'}
-    <!-- Block fields share the row layout's divider rhythm (border-t per field,
-         first divider dropped) — see AccessibilitySettings for the reference. -->
     <div class={hideFirstDivider ? '[&>*:first-child]:border-t-0' : ''}>
         {@render itemList()}
     </div>

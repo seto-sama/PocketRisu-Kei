@@ -7,8 +7,8 @@
     import Button from "../UI/components/Button.svelte";
     import SettingLayout from "./Wrappers/SettingLayout.svelte";
     import { language } from "src/lang";
-    import { DBState, modelProfileReplaceTarget, openModelPresetEditId } from "src/ts/stores.svelte";
-    import { alertConfirm, alertError, notifySuccess } from "src/ts/alert";
+    import { DBState, overlayState } from "src/ts/stores.svelte";
+    import { alertConfirm, alertError, notifySuccess } from "src/ts/alert.svelte";
     import {
         getOfficialRegistryId,
         getOfficialRegistry,
@@ -28,7 +28,7 @@
     import { appendPresetItem } from "src/ts/preset/collection";
     import { createEntityId } from "src/ts/id";
     import type { BaseProviderDefinition, ModelProfile, RegistryCache, RegistryProfileStatus } from "src/ts/preset/types";
-    import { customV3ProviderMetaStore } from "src/ts/plugins/apiV3/v3.svelte";
+    import { v3ProviderModels } from "src/ts/plugins/apiV3/providerModels.svelte";
     import {
         buildPluginRegistry,
         listPluginModels,
@@ -38,7 +38,7 @@
     } from "src/ts/preset/pluginModels";
     import Input from "../UI/components/Input.svelte";
     import Badge from "../UI/components/Badge.svelte";
-    import { onMount } from "svelte";
+    import { onDestroy, onMount } from "svelte";
 
     let { open = $bindable(true) }: { open?: boolean } = $props();
 
@@ -46,8 +46,9 @@
         open = false
     }
 
-    // Developer profiles exist synchronously; the models.dev catalog is
-    // hydrated from its separate cache/network at runtime. Plugins merge below.
+    onDestroy(() => { overlayState.modelPresetCreateCallback = null; });
+
+    // Developer profiles load synchronously; models.dev hydrates from cache/network.
     const officialRegistry = $derived(getOfficialRegistry());
 
     onMount(() => {
@@ -82,14 +83,12 @@
         return out;
     }
 
-    // API 3.0 registrations become self-contained preset snapshots.
     const pluginRegistry = $derived(buildPluginRegistry(
-        listPluginModels(customV3ProviderMetaStore),
+        listPluginModels(v3ProviderModels),
         language.pluginModelProfileDescription,
     ));
 
-    // Provider filters apply to the catalog; built-in special profiles and
-    // plugin models retain their existing visibility rules.
+    // Provider filters affect catalog profiles; special and plugin profiles keep their visibility rules.
     const entries = $derived.by(() => {
         const registryId = getOfficialRegistryId();
         const all = buildEntries(officialRegistry, registryId);
@@ -125,8 +124,7 @@
         });
     });
 
-    // Related official APIs can share one vendor group while each model row
-    // still identifies its concrete provider/wire API.
+    // Vendor groups can combine APIs while each row keeps its concrete provider/wire API.
     const groupedByProvider = $derived.by(() => {
         const buckets = new Map<string, { id: string; label: string; entries: Entry[] }>();
         for (const entry of filtered) {
@@ -147,8 +145,6 @@
         return [...buckets.values()].sort((a, b) => a.label.localeCompare(b.label));
     });
 
-    // Providers default collapsed; an active search force-expands everything so
-    // matches are always visible.
     const expandedProviders = new SvelteSet<string>();
     const searching = $derived(query.trim() !== '');
     function isProviderExpanded(id: string): boolean {
@@ -169,7 +165,7 @@
             id: createEntityId(),
             apiKeyRef: getDefaultApiKeyRef(profile.providerBaseId),
             abilityDefaults: entry.transientPlugin
-                ? pluginPresetAbilityDefaults(profile.modelId, customV3ProviderMetaStore)
+                ? pluginPresetAbilityDefaults(profile.modelId, v3ProviderModels)
                 : undefined,
         });
         if (!preset) {
@@ -178,7 +174,8 @@
         }
         DBState.db.modelPresets = appendPresetItem(DBState.db.modelPresets, preset).items;
         notifySuccess(language.modelPresetCreated);
-        openModelPresetEditId.set(preset.id);
+        overlayState.modelPresetEditId = preset.id;
+        overlayState.modelPresetCreateCallback?.(preset.id);
         close();
     }
 
@@ -194,15 +191,14 @@
             transient: entry.transientPlugin,
         }, {
             abilityDefaults: entry.transientPlugin
-                ? pluginPresetAbilityDefaults(profile.modelId, customV3ProviderMetaStore)
+                ? pluginPresetAbilityDefaults(profile.modelId, v3ProviderModels)
                 : undefined,
         });
         if (!result) {
             alertError(language.profileDataIncomplete);
             return false;
         }
-        // Replacing the profile can move incompatible settings out of the active
-        // form — always confirm, with a stronger warning when that will happen.
+        // Profile replacement can hide incompatible settings.
         const warn = result.droppedKeys.length > 0 ? language.profileReplaceWarn : language.profileUpdateLossWarn;
         if (!(await alertConfirm(warn))) {
             return false;
@@ -215,10 +211,10 @@
     }
 
     async function selectProfile(entry: Entry) {
-        const target = $modelProfileReplaceTarget;
+        const target = overlayState.modelProfileReplaceTarget;
         if (target) {
             if (await replacePresetProfile(target, entry)) {
-                modelProfileReplaceTarget.set(null);
+                overlayState.modelProfileReplaceTarget = null;
                 close();
             }
         } else {

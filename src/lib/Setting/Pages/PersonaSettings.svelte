@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ImageIcon, PlusIcon, TagsIcon } from "@lucide/svelte";
+    import { PlusIcon, TagsIcon } from "@lucide/svelte";
     import { onDestroy, tick } from "svelte";
     import { language } from "src/lang";
     import SettingRenderer from "src/lib/Setting/SettingRenderer.svelte";
@@ -9,7 +9,7 @@
     import { getCharImage } from "src/ts/characters";
     import { changeUserPersona, createUserPersona, deleteUserPersona, exportUserPersona, reorderUserPersonas, saveUserPersona, selectUserImg } from "src/ts/persona";
     import type { SettingItem } from "src/ts/setting/types";
-    import { DBState, openPersonaList } from "src/ts/stores.svelte";
+    import { DBState, overlayState } from "src/ts/stores.svelte";
     import AvatarFallback from "src/lib/UI/AvatarFallback.svelte";
     import SidebarAvatar from "src/lib/SideBars/SidebarAvatar.svelte";
     import HorizontalWheelScroller from "src/lib/UI/components/HorizontalWheelScroller.svelte";
@@ -59,7 +59,7 @@
 
     function openPersonaManager() {
         saveUserPersona();
-        openPersonaList.set(true);
+        overlayState.personaListOpen = true;
     }
 
     function selectPersona(index: number) {
@@ -111,7 +111,6 @@
                     options={{
                         direction: 'horizontal',
                         forceFallback: true,
-                        fallbackOnBody: true,
                         fallbackTolerance: 3,
                         fallbackClass: 'persona-sortable-fallback',
                     }}
@@ -152,11 +151,12 @@
     </div>
 
     <SettingLayout variant="section" title={language.basicInfo} first>
-        <div class="flex items-start gap-5 py-4 max-sm:flex-col">
-            <div class="flex h-[16.5rem] w-44 shrink-0 flex-col gap-2 max-sm:h-auto max-sm:w-full max-sm:items-center">
+        <!-- md:w-48 matches the fields' height with two-line name and note help. -->
+        <div class="flex items-start gap-3 py-4 md:gap-5">
+            <div class="min-w-0 max-w-56 grow-[100] basis-0 md:w-48 md:max-w-none md:flex-none">
                 <button
                     type="button"
-                    class="relative w-44 overflow-hidden rounded-md border border-darkborderc bg-button shadow-lg transition-[height,aspect-ratio,border-color] duration-200 hover:border-lightborderc max-sm:h-auto max-sm:w-full {activePersona?.largePortrait ? 'h-56 max-sm:aspect-[11/14]' : 'h-44 max-sm:aspect-square'}"
+                    class="relative block w-full overflow-hidden rounded-md border border-darkborderc bg-button shadow-lg transition-[aspect-ratio,border-color] duration-200 hover:border-lightborderc {activePersona?.largePortrait ? 'aspect-[11/14]' : 'aspect-square'}"
                     aria-label={language.select}
                     onclick={selectUserImg} data-file-picker
                 >
@@ -170,14 +170,10 @@
                         <AvatarFallback className="h-full w-full" iconSize={56} />
                     {/if}
                 </button>
-                <Button variant="outline" size="sm" className="w-full" onclick={selectUserImg} data-file-picker>
-                    <ImageIcon/>
-                    {language.select}
-                </Button>
             </div>
 
-            <div class="min-w-0 grow">
-                <SettingRenderer items={basicInfoItems} layout="row" />
+            <div class="w-(--risu-control-width) shrink-0 grow md:w-auto md:min-w-0 md:shrink [&>div>*:first-child]:pt-0 [&>div>*:last-child]:pb-0">
+                <SettingRenderer items={basicInfoItems} layout="row" compact />
             </div>
         </div>
     </SettingLayout>
@@ -202,7 +198,7 @@
                 actionLabel={language.remove}
                 actionVariant="destructive"
                 actionDisabled={DBState.db.personas.length <= 1}
-                onAction={() => deleteUserPersona(DBState.db.selectedPersona)}
+                onAction={async () => { await deleteUserPersona(DBState.db.selectedPersona); }}
             />
         </div>
     </SettingLayout>

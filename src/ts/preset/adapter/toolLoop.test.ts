@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { runToolLoop, type ToolLoopDeps } from './toolLoop'
 import type { AdapterChatMessage, AdapterChatResponse, AdapterToolCall } from './types'
 
-const NL2 = String.fromCharCode(10, 10) // blank-line separator the loop joins with
+const NL2 = String.fromCharCode(10, 10)
 
 function res(text: string, toolCalls?: AdapterToolCall[]): AdapterChatResponse {
     return { text, toolCalls }
@@ -12,8 +12,6 @@ function call(id: string, name: string, args = '{}'): AdapterToolCall {
     return { id, name, arguments: args }
 }
 
-// A send() that returns the queued responses in order, recording the
-// conversation it was handed at each step.
 function scriptedSend(responses: AdapterChatResponse[]) {
     const seen: AdapterChatMessage[][] = []
     const send = vi.fn(async (messages: AdapterChatMessage[]) => {
@@ -49,10 +47,8 @@ describe('runToolLoop', () => {
         }))
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
 
-        // Segments are joined with a blank line (not bare concatenation).
         expect(out).toBe(['let me check', 'here is the answer'].join(NL2))
         expect(executeTool).toHaveBeenCalledTimes(1)
-        // Second send must carry: original + assistant{toolCalls} + tool{result}.
         expect(send).toHaveBeenCalledTimes(2)
         const secondConvo = seen[1]
         expect(secondConvo).toHaveLength(3)
@@ -71,7 +67,6 @@ describe('runToolLoop', () => {
         expect(out).toBe('done')
         expect(executeTool).toHaveBeenCalledTimes(2)
         const convo = seen[1]
-        // assistant turn carries both calls, followed by both tool results in order.
         expect(convo[1]).toMatchObject({
             role: 'assistant',
             content: '',
@@ -96,7 +91,6 @@ describe('runToolLoop', () => {
     })
 
     test('stops with a marker when the step cap is reached', async () => {
-        // Model keeps asking for tools forever; cap at 2 means 2 executions then stop.
         const responses: AdapterChatResponse[] = Array.from({ length: 10 }, () =>
             res('again', [call('c', 'loop')]),
         )
@@ -104,7 +98,6 @@ describe('runToolLoop', () => {
         const executeTool: ToolLoopDeps['executeTool'] = vi.fn(async () => ({ text: 'x' }))
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 2 })
 
-        // steps 0 and 1 execute; step 2 sees calls but hits the cap and stops.
         expect(executeTool).toHaveBeenCalledTimes(2)
         expect(send).toHaveBeenCalledTimes(3)
         expect(out).toContain('[ModelPreset: maximum tool steps (2) reached]')
@@ -124,8 +117,7 @@ describe('runToolLoop', () => {
     })
 
     test('returns partial result on follow-up failure after tools ran (no outer re-run)', async () => {
-        // After a tool executes, a failed follow-up must NOT throw — throwing
-        // would let the outer retry loop replay the prompt and re-run the tool.
+        // Throwing would let the outer retry loop replay an already executed tool.
         const executeTool = vi.fn(async () => ({ text: 'r' }))
         const send = vi.fn()
             .mockResolvedValueOnce(res('first', [call('c1', 'x')]))
@@ -133,12 +125,11 @@ describe('runToolLoop', () => {
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
         expect(out).toContain('first')
         expect(out).toContain('follow-up request failed')
-        expect(executeTool).toHaveBeenCalledTimes(1) // ran once, not re-run
+        expect(executeTool).toHaveBeenCalledTimes(1)
     })
 
     test('returns partial (no throw) when executeTool fails after a side effect', async () => {
-        // The tool already ran inside executeTool; a later failure (e.g. its
-        // persistence write) must not bubble to the outer retry loop.
+        // A later failure must not make the outer retry replay this executed tool.
         const { send } = scriptedSend([
             res('before', [call('c1', 'writer')]),
             res('after'),
@@ -148,7 +139,7 @@ describe('runToolLoop', () => {
         expect(out).toContain('before')
         expect(out).toContain('tool execution failed')
         expect(executeTool).toHaveBeenCalledTimes(1)
-        expect(send).toHaveBeenCalledTimes(1) // did NOT re-request after the failure
+        expect(send).toHaveBeenCalledTimes(1)
     })
 
     test('rethrows a first-send failure (nothing executed yet, safe to retry)', async () => {
@@ -161,8 +152,6 @@ describe('runToolLoop', () => {
     })
 
     test('stops launching tools mid-batch once aborted (no further side effects)', async () => {
-        // Parallel batch of two write-side tools; the user cancels while the first
-        // runs. The second must NOT fire, and the loop returns partial (no re-run).
         const controller = new AbortController()
         const { send } = scriptedSend([
             res('', [call('a', 'writerA'), call('b', 'writerB')]),
@@ -171,10 +160,10 @@ describe('runToolLoop', () => {
         let ran = 0
         const executeTool = vi.fn(async () => { ran++; controller.abort(); return { text: 'ok' } })
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8, abortSignal: controller.signal })
-        expect(ran).toBe(1)                       // only the first tool ran
+        expect(ran).toBe(1)
         expect(executeTool).toHaveBeenCalledTimes(1)
         expect(out).toContain('aborted before completing tool calls')
-        expect(send).toHaveBeenCalledTimes(1)     // did NOT re-request after abort
+        expect(send).toHaveBeenCalledTimes(1)
     })
 
     test('launches no tools when already aborted before the batch', async () => {

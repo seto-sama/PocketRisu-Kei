@@ -1,10 +1,8 @@
 // @vitest-environment node
-import { openDatabase, withTransaction } from './sqlite.cjs'
+import { openDatabase, withTransaction } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import bookmarkStorePkg from './bookmarkStore.cjs'
-
-const { createBookmarkStore } = bookmarkStorePkg as any
+import { createBookmarkStore } from './bookmarkStore.js'
 
 const databases: DatabaseSync[] = []
 

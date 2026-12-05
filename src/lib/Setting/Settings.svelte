@@ -9,7 +9,7 @@
     import AdvancedSettings from "./Pages/AdvancedSettings.svelte";
     import StorageManagementSettings from "./Pages/StorageManagementSettings.svelte";
     import AdminStatsSettings from "./Pages/AdminStatsSettings.svelte";
-    import { additionalSettingsMenu, AdminStatsSubmenuIndex, SettingsMenuIndex, settingsOpen, SystemSubmenuIndex } from "src/ts/stores.svelte";
+    import { additionalSettingsMenu, settingsMenu, uiState } from "src/ts/stores.svelte";
     import { DBState } from "src/ts/stores.svelte";
     import LanguageSettings from "./Pages/LanguageSettings.svelte";
     import AccessibilitySettings from "./Pages/AccessibilitySettings.svelte";
@@ -27,9 +27,7 @@
     import { SettingsRoute } from "src/ts/routing";
     import { mdViewport } from "src/ts/gui/breakpoints";
 
-    // Dev panel is opt-in via localStorage['risu-dev-panel']='1' in devtools.
-    // Read once on mount — flag changes require reload. Gates both the menu
-    // button below and the route render branch (SettingsMenuIndex === 99).
+    // The localStorage flag gates both dev panel entry points; changes require a reload.
     const devPanelEnabled = typeof localStorage !== 'undefined'
         && localStorage.getItem('risu-dev-panel') === '1';
     let searchOpen = $state(false);
@@ -59,9 +57,9 @@
         .filter((item) => item !== undefined));
 
     function selectMenu(index: number) {
-        $SettingsMenuIndex = index;
-        if (index === SettingsRoute.System) $SystemSubmenuIndex = 0;
-        if (index === SettingsRoute.AdminAndStats) $AdminStatsSubmenuIndex = 0;
+        settingsMenu.index = index;
+        if (index === SettingsRoute.System) settingsMenu.system = 0;
+        if (index === SettingsRoute.AdminAndStats) settingsMenu.adminStats = 0;
     }
     function reorderSettingsMenu(orderedKeys: string[]) {
         DBState.db.settingsMenuOrder = normalizeSettingsMenuOrder(orderedKeys);
@@ -71,14 +69,14 @@
             suppressMenuClick = false;
         }, 0);
     }
-    if(mdViewport.current && $SettingsMenuIndex === -1){
-        $SettingsMenuIndex = 16
+    if(mdViewport.current && settingsMenu.index === -1){
+        settingsMenu.index = 16
     }
 
 </script>
 <div class="setting-bg h-full w-full flex justify-center rs-setting-cont">
     <div class="h-full max-w-4xl w-full flex relative rs-setting-cont-2">
-        {#if mdViewport.current || $SettingsMenuIndex === -1}
+        {#if mdViewport.current || settingsMenu.index === -1}
             <div class="flex h-full flex-col bg-darkbg p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0"
                 class:w-full={!mdViewport.current}
             >
@@ -97,8 +95,8 @@
                         <button
                             data-sortable-key={item.key}
                             class="flex items-center risu-interactive-foreground"
-                            class:text-maintext={$SettingsMenuIndex === item.index}
-                            class:text-subtext={$SettingsMenuIndex !== item.index}
+                            class:text-maintext={settingsMenu.index === item.index}
+                            class:text-subtext={settingsMenu.index !== item.index}
                             onclick={() => {
                                 if (suppressMenuClick) return;
                                 if (item.index === null) searchOpen = true;
@@ -112,10 +110,10 @@
                 </SortableList>
                 {#if devPanelEnabled}
                     <button class="flex items-center risu-interactive-foreground"
-                        class:text-maintext={$SettingsMenuIndex === 99}
-                        class:text-subtext={$SettingsMenuIndex !== 99}
+                        class:text-maintext={settingsMenu.index === 99}
+                        class:text-subtext={settingsMenu.index !== 99}
                         onclick={() => {
-                        $SettingsMenuIndex = 99
+                        settingsMenu.index = 99
                     }}>
                         <FlaskConicalIcon />
                         <span>Dev Panel</span>
@@ -138,46 +136,46 @@
                 </IconButtonGroup>
                 {#if !mdViewport.current}
                     <button data-risu-dialog-close class="absolute top-2 right-2 risu-interactive-accent text-maintext" onclick={() => {
-                        settingsOpen.set(false)
+                        uiState.settingsOpen = false
                     }}> <CircleXIcon size={DBState.db.settingsCloseButtonSize} /> </button>
                 {/if}
             </div>
         {/if}
-        {#if mdViewport.current || $SettingsMenuIndex !== -1}
-            {#key $SettingsMenuIndex}
+        {#if mdViewport.current || settingsMenu.index !== -1}
+            {#key settingsMenu.index}
                 <div class="grow py-6 px-4 flex flex-col text-maintext overflow-y-auto relative rs-setting-cont-4 risu-list-action-scroll-root risu-surface-light min-w-0">
                     <div class="w-full max-w-2xl mx-auto flex flex-col">
-                        {#if $SettingsMenuIndex === 2}
+                        {#if settingsMenu.index === 2}
                             <OtherBotSettings />
-                        {:else if $SettingsMenuIndex === 3}
+                        {:else if settingsMenu.index === 3}
                             <DisplaySettings />
-                        {:else if $SettingsMenuIndex === 4}
+                        {:else if settingsMenu.index === 4}
                             <AddonSettings />
-                        {:else if $SettingsMenuIndex === 5}
+                        {:else if settingsMenu.index === 5}
                             <FilesSettings />
-                        {:else if $SettingsMenuIndex === 6}
+                        {:else if settingsMenu.index === 6}
                             <AdvancedSettings />
-                        {:else if $SettingsMenuIndex === 10}
+                        {:else if settingsMenu.index === 10}
                             <LanguageSettings/>
-                        {:else if $SettingsMenuIndex === 11}
+                        {:else if settingsMenu.index === 11}
                             <AccessibilitySettings/>
-                        {:else if $SettingsMenuIndex === 25}
+                        {:else if settingsMenu.index === 25}
                             <HotkeySettings/>
-                        {:else if $SettingsMenuIndex === 12}
+                        {:else if settingsMenu.index === 12}
                             <PersonaSettings/>
-                        {:else if $SettingsMenuIndex === 16}
+                        {:else if settingsMenu.index === 16}
                             <ModelPresetSettings/>
-                        {:else if $SettingsMenuIndex === 17}
+                        {:else if settingsMenu.index === 17}
                             <PromptPresetSettings/>
-                        {:else if $SettingsMenuIndex === 23}
+                        {:else if settingsMenu.index === 23}
                             <InlayImageGallery/>
-                        {:else if $SettingsMenuIndex === 21}
+                        {:else if settingsMenu.index === 21}
                             <RemoteAccessSettings/>
-                        {:else if $SettingsMenuIndex === 22}
+                        {:else if settingsMenu.index === 22}
                             <StorageManagementSettings/>
-                        {:else if $SettingsMenuIndex === 24}
+                        {:else if settingsMenu.index === 24}
                             <AdminStatsSettings/>
-                        {:else if $SettingsMenuIndex === 99 && devPanelEnabled}
+                        {:else if settingsMenu.index === 99 && devPanelEnabled}
                             <DevPanel/>
                         {/if}
                     </div>
@@ -185,10 +183,10 @@
             {/key}
             <button data-risu-dialog-close class="absolute top-2 right-2 risu-interactive-accent text-maintext" onclick={() => {
                 if(mdViewport.current){
-                    settingsOpen.set(false)
+                    uiState.settingsOpen = false
                 }
                 else{
-                    $SettingsMenuIndex = -1
+                    settingsMenu.index = -1
                 }
             }}>
                 <CircleXIcon size={DBState.db.settingsCloseButtonSize} />

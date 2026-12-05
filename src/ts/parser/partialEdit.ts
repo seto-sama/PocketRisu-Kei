@@ -1,7 +1,6 @@
-/**
- * Epsilon threshold for confidence comparison
- * Ignores differences smaller than this value to handle floating-point errors
- */
+import { editDistance } from '../util/editDistance';
+
+// Ignore floating-point noise when comparing confidences.
 const CONFIDENCE_EPSILON = 0.001;
 
 export interface RangeResult {
@@ -49,7 +48,6 @@ function htmlToPlain(htmlOrFragment: string | HTMLElement): string {
     const div = document.createElement('div');
     div.innerHTML = html;
 
-    // Convert ruby tags: <ruby>base<rt>ruby</rt></ruby> → "base(ruby)"
     div.querySelectorAll('ruby').forEach((rb) => {
         const base = rb.cloneNode(true) as HTMLElement;
         base.querySelectorAll('rt, rp').forEach((n) => n.remove());
@@ -61,15 +59,6 @@ function htmlToPlain(htmlOrFragment: string | HTMLElement): string {
     return div.textContent || '';
 }
 
-/**
- * Stage 1: Transform CBS patterns {{ruby::A::B}} → A(B) with position map
- * Maps each character back to its original position in input string
- */
-/**
- * @example
- * Input:  "Hello {{ruby::漢字::かんじ}} world"
- * Output: { processed: "Hello 漢字(かんじ) world", positionMap: [0,1,2,3,4,5,6,6,7,8,9,10,...] }
- */
 function transformCBSPatterns(s: string): { processed: string; positionMap: number[] } {
     let processed = '';
     const positionMap: number[] = [];
@@ -117,10 +106,6 @@ function transformCBSPatterns(s: string): { processed: string; positionMap: numb
     return { processed, positionMap };
 }
 
-/**
- * Stage 2: Normalize text (CRLF, typographic chars, zero-width chars, whitespace)
- * Maps final result back to original string positions via sourceMap
- */
 function normalizeText(text: string, sourceMap: number[]): { norm: string; map: number[] } {
     const out: string[] = [];
     const map: number[] = [];
@@ -128,12 +113,12 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
     const len = text.length;
 
     const typomap: Record<string, string> = {
-        '\u2018': "'", // '
-        '\u2019': "'", // '
-        '\u201C': '"', // "
-        '\u201D': '"', // "
-        '\u2013': '-', // –
-        '\u2014': '-', // —
+        '\u2018': "'",
+        '\u2019': "'",
+        '\u201C': '"',
+        '\u201D': '"',
+        '\u2013': '-',
+        '\u2014': '-',
         '\u3000': ' ',
     };
 
@@ -204,39 +189,9 @@ function normalizeText(text: string, sourceMap: number[]): { norm: string; map: 
     return { norm: out.join(''), map };
 }
 
-/**
- * Two-stage normalization pipeline:
- * 1. Stage 1: Transform CBS patterns + create positionMap
- * 2. Stage 2: Normalize text + create final map to original positions
- */
 function normalizeWithMap(s: string): { norm: string; map: number[] } {
     const stage1 = transformCBSPatterns(s);
     return normalizeText(stage1.processed, stage1.positionMap);
-}
-
-// Fast edit distance with pruning
-function fastEditDistance(a: string, b: string, cutoff: number = 30): number {
-    const n = a.length;
-    const m = b.length;
-    if (Math.abs(n - m) > cutoff) return cutoff + 1;
-
-    const dp = new Array(m + 1);
-    for (let j = 0; j <= m; j++) dp[j] = j;
-
-    for (let i = 1; i <= n; i++) {
-        let prev = dp[0];
-        dp[0] = i;
-        let rowMin = dp[0];
-        for (let j = 1; j <= m; j++) {
-            const tmp = dp[j];
-            const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
-            dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
-            prev = tmp;
-            if (dp[j] < rowMin) rowMin = dp[j];
-        }
-        if (rowMin > cutoff) return cutoff + 1;
-    }
-    return dp[m];
 }
 
 interface BigramProfile {
@@ -256,7 +211,6 @@ function buildBigramProfile(s: string): BigramProfile {
     return { counts, total: Math.max(0, len - 1) };
 }
 
-// Bigram similarity using Dice coefficient
 function diceFromProfiles(a: BigramProfile, b: BigramProfile): number {
     if (a.total === 0 || b.total === 0) return 0;
 
@@ -275,7 +229,6 @@ function diceFromProfiles(a: BigramProfile, b: BigramProfile): number {
     return (2 * inter) / (a.total + b.total);
 }
 
-// Prefix/Suffix matching score
 function prefixSuffixScore(a: string, b: string): number {
     const la = a.length;
     const lb = b.length;
@@ -299,7 +252,6 @@ function prefixSuffixScore(a: string, b: string): number {
     return boosted;
 }
 
-// Blended similarity: Prefix/Suffix + Bigram Dice coefficient
 const PS_WEIGHT = 0.4;
 const DICE_WEIGHT = 0.6;
 
@@ -315,14 +267,6 @@ function bigramSimilarity(a: string, b: string): number {
     return PS_WEIGHT * ps + DICE_WEIGHT * dice;
 }
 
-
-
-
-
-/**
- * Find all matching ranges in original markdown for given plain text
- * Tries multiple strategies: exact, anchor, fuzzy, and bigram matching
- */
 export function findAllOriginalRangesFromText(
     originalMd: string,
     plainText: string,
@@ -366,7 +310,6 @@ export function findAllOriginalRangesFromText(
     }
 
     function deduplicateByLine(matches: RangeResultWithContext[]): RangeResultWithContext[] {
-        // Keep only highest confidence match per line
         const byLine = new Map<number, RangeResultWithContext>();
         for (const match of matches) {
             const existing = byLine.get(match.lineNumber);
@@ -379,7 +322,6 @@ export function findAllOriginalRangesFromText(
 
     const results: RangeResultWithContext[] = [];
 
-    // Stage 1: Exact match
     let searchPos = 0;
     while (results.length < MAX_RESULTS && searchPos <= mdN.length - plN.length) {
         const idx = mdN.indexOf(plN, searchPos);
@@ -390,7 +332,6 @@ export function findAllOriginalRangesFromText(
     }
 
     if (results.length > 0) {
-        // Sort by confidence descending, then position ascending
         results.sort((a, b) => {
             if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
                 return b.confidence - a.confidence;
@@ -401,7 +342,6 @@ export function findAllOriginalRangesFromText(
         return deduplicated.slice(0, MAX_RESULTS);
     }
 
-    // Stage 2: Anchor (head/tail) matching
     const N = Math.max(8, Math.min(ANCH, Math.floor(plN.length / 3)));
     if (plN.length >= N * 2) {
         const head = plN.slice(0, N);
@@ -436,7 +376,6 @@ export function findAllOriginalRangesFromText(
         return deduplicated.slice(0, MAX_RESULTS);
     }
 
-    // Stage 3: Fuzzy matching
     if (plN.length <= FUZZY_MAX) {
         const step = Math.max(1, Math.min(8, Math.floor(plN.length / 20)));
         const threshold = Math.max(5, Math.floor(plN.length * 0.15));
@@ -444,7 +383,7 @@ export function findAllOriginalRangesFromText(
         
         for (let i = 0; i + plN.length <= mdN.length; i += step) {
             const seg = mdN.slice(i, i + plN.length);
-            const d = fastEditDistance(plN, seg, CUTOFF);
+            const d = editDistance(plN, seg, CUTOFF);
             if (d <= threshold) {
                 uniqueCandidates.set(i, d);
                 
@@ -465,7 +404,7 @@ export function findAllOriginalRangesFromText(
                 refinedPositions.add(i);
                 
                 const seg = mdN.slice(i, i + plN.length);
-                const d = fastEditDistance(plN, seg, CUTOFF);
+                const d = editDistance(plN, seg, CUTOFF);
                 if (d <= threshold) {
                     const existing = uniqueCandidates.get(i);
                     if (!existing || d < existing) {
@@ -531,7 +470,6 @@ export function findAllOriginalRangesFromText(
         return deduplicated.slice(0, MAX_RESULTS);
     }
 
-    // Stage 4: Bigram similarity matching
     if (plN.length > FUZZY_MAX || plN.length <= BIGRAM_MAX) {
         const step = Math.max(1, Math.floor(plN.length / 10));
         const uniqueCandidates = new Map<number, number>();
@@ -618,10 +556,6 @@ export function findAllOriginalRangesFromText(
     return deduplicated.slice(0, MAX_RESULTS);
 }
 
-/**
- * Find all matching ranges for rendered HTML block
- * Converts HTML to plain text, then delegates to findAllOriginalRangesFromText
- */
 export function findAllOriginalRangesFromHtml(
     originalMd: string,
     replacedHtml: string | HTMLElement,
@@ -644,10 +578,6 @@ function calculateLineNumber(text: string, position: number): number {
     return line;
 }
 
-/**
- * Extract context before/after match position
- * Empty lines are skipped; only lines with content are counted
- */
 function extractContext(
     text: string,
     start: number,

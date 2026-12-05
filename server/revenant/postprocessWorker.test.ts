@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import workerPkg from './postprocessWorker.cjs'
-import materializerPkg from './materializer.cjs'
-import chatStorePkg from '../chatStore.cjs'
-
-const { createRevenantMaterializer } = materializerPkg as any
-const { createCanonicalChatService, computeChatEtag } = chatStorePkg as any
-
-const { createRevenantPostprocessWorker } = workerPkg as {
-    createRevenantPostprocessWorker: (options: any) => { pump: () => Promise<void> }
-}
+import { createRevenantPostprocessWorker } from './postprocessWorker.js'
+import { createRevenantMaterializer } from './materializer.js'
+import { createCanonicalChatService, computeChatEtag } from '../chatStore.js'
 
 const workflowInputChat = { id: 'room-1', message: [] }
 
@@ -154,9 +147,9 @@ describe('revenant postprocess worker', () => {
             action,
         }))
         expect(steps['output.transform'].status).not.toBe('waiting_client')
-        await vi.waitFor(() => expect(steps['output.transform'].metadata?.responses).toEqual({
+        await expect.poll(() => steps['output.transform'].metadata?.responses).toEqual({
             'script.image': '{{inlayed::server-image}}',
-        }))
+        })
     })
 
     it('claims and transforms terminal model output once', async () => {

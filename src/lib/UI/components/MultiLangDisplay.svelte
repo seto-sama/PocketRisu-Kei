@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ParseMarkdown } from "src/ts/parser/parser.svelte";
+    import { ParseMarkdown } from "src/ts/parser/parser";
     import { parseMultilangString, toLangName } from "src/ts/util";
     import { DBState } from "src/ts/stores.svelte";
     import Button from "./Button.svelte";

@@ -1,12 +1,15 @@
 import { describe, test, expect, vi } from 'vitest'
-import { preparePatchConflictRebase } from './patchRebase'
+import { normalizeJSON, RisuSavePatcher, decodeRisuSave } from './risuSave'
+import { Packr } from 'msgpackr/index-no-eval'
+import { applyPatch } from 'fast-json-patch'
 
 // Isolate patch generation from database startup and storage side effects.
 vi.mock('./database.svelte', () => ({}))
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
 
-const { normalizeJSON, RisuSavePatcher, decodeRisuSave, encodeRisuSaveLegacy } = await import('./risuSave')
-const { applyPatch } = await import('fast-json-patch')
+const legacySaveHeader = [0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7]
+const encodeRisuSaveLegacy = (data: unknown) =>
+    Uint8Array.from([...legacySaveHeader, ...new Packr({ useRecords: false }).encode(data)])
 
 test('imports a backup selection by ID and keeps the internal save ID-based after reorder', async () => {
     const imported = await decodeRisuSave(encodeRisuSaveLegacy({
@@ -22,27 +25,6 @@ test('imports a backup selection by ID and keeps the internal save ID-based afte
     expect(restored.activePromptPresetId).toBe('second')
     expect(restored.botPresets.map(preset => preset.id)).toEqual(['second', 'first'])
     expect(restored).not.toHaveProperty('botPresetsId')
-})
-
-test('retries an acknowledged chat insertion from the exact saved baseline without duplicates', async () => {
-    const old = { id: 'old', name: 'Old', _stub: true }
-    const added = { id: 'new', name: 'New', _stub: true }
-    const base = { characters: [{ chaId: 'character', chats: [old] }], modules: [], botPresets: [] }
-    const local = { ...base, characters: [{ chaId: 'character', chats: [added, old] }] }
-    const server = { ...base, characters: [{ chaId: 'character', chats: [old, added] }] }
-    const patcher = new RisuSavePatcher()
-    await patcher.init(base)
-    const accepted = patcher.getBaselineSnapshot()
-    const rejected = await patcher.set(local, { ...emptyToSave(), character: ['character'] })
-    expect(accepted.characters[0].chats).toEqual([old])
-
-    const { mergedValue, serverBaseline } = preparePatchConflictRebase(server, {
-        patch: rejected.patch, baseline: accepted,
-    })
-    expect(mergedValue).toEqual(local)
-    await patcher.init(serverBaseline)
-    const retry = await patcher.set(mergedValue, { ...emptyToSave(), character: ['character'] })
-    expect(applyPatch(structuredClone(server), retry.patch, true).newDocument).toEqual(local)
 })
 
 const emptyToSave = () => ({
@@ -290,7 +272,6 @@ describe('fast-path — no-op detection after each transition', () => {
         await p.init(db)
 
         const changed = clone(db); changed.characters[1].desc = 'edited B'
-        // Save-tracker hints can be absent; real edits must still be detected.
         const r1 = await p.set(clone(changed), emptyToSave())
         expect(r1.patch.some((o: any) => o.path === '/characters/1/desc')).toBe(true)
 
@@ -483,7 +464,6 @@ describe('fast-path — per-root-key granularity', () => {
     })
 
     test('a top-level bigint root value drops cleanly — no undefined baseline / hash stays consistent', async () => {
-        // Unsupported values must be omitted consistently from the baseline and hash.
         const db: any = dbWith([chr('a')])
         db.bsig = 123n
         const p = new RisuSavePatcher()

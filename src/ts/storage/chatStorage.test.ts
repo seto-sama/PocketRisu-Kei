@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, test, expect, vi } from 'vitest'
 import { get } from 'svelte/store'
-
-const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn() }))
-
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
-
-const {
+import {
     chatToStub,
     stubToPlaceholder,
     convertStubsToPlaceholders,
@@ -13,15 +8,17 @@ const {
     ensureChatHydrated,
     chatHydrationFailures,
     chatHydrationKey,
-} = await import('./chatStorage')
+} from './chatStorage'
+
+const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn() }))
+
+vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
+
 type Chat = any
 type ChatStub = any
 
-// Round-trip tests for stub ↔ placeholder conversions. The server merge layer
-// relies on key presence ('in' semantics) to distinguish "user cleared this
-// field" from "field is absent". Both client converters must preserve key
-// presence end-to-end, otherwise null clears get dropped on the way out and
-// stale fullChat metadata resurfaces on the next persist.
+// The server uses key presence to distinguish cleared fields from absent ones.
+// Both converters must preserve that distinction through a round trip.
 
 const blankChat = (overrides: Partial<Chat> = {}): Chat => ({
     message: [],
@@ -127,7 +124,7 @@ describe('chat body hydration failures', () => {
         const retry = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
 
         expect(failureFor()).toBeUndefined()
-        await vi.waitFor(() => expect(resolveFetch).toBeDefined())
+        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(hydrated)
         await expect(retry).resolves.toBe(hydrated)
         expect(chats[0]).toBe(hydrated)
@@ -144,7 +141,7 @@ describe('chat body hydration failures', () => {
 
         const first = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
         const second = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
-        await vi.waitFor(() => expect(storageMocks.fetchChatState).toHaveBeenCalledTimes(1))
+        await expect.poll(() => storageMocks.fetchChatState).toHaveBeenCalledTimes(1)
         resolveFetch(hydrated)
         await expect(Promise.all([first, second])).resolves.toEqual([hydrated, hydrated])
     })
@@ -162,7 +159,7 @@ describe('chat body hydration failures', () => {
 
         const pending = ensureChatHydrated(owner, 0)
         owner.chats = owner.chats.filter(chat => chat.id !== 'c2')
-        await vi.waitFor(() => expect(resolveFetch).toBeDefined())
+        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(hydrated)
 
         await expect(pending).resolves.toBe(hydrated)
@@ -170,8 +167,6 @@ describe('chat body hydration failures', () => {
     })
 })
 
-// Explicit null metadata must survive placeholder and stub conversion so the
-// server receives a value change rather than a field removal.
 describe('chat → stub → placeholder → stub round-trip', () => {
     test('null folderId survives the full round-trip', () => {
         const original = blankChat({ folderId: null as any })
@@ -208,8 +203,7 @@ describe('chat → stub → placeholder → stub round-trip', () => {
     })
 })
 
-// Hybrid corruption (v1.4.x): `_stub: true` with a real message array. The
-// body must survive conversion and the corrupt flag must not come back.
+// A v1.4.x stub flag may coexist with a real body; preserve the body.
 describe('hybrid corruption (chat with _stub:true + message)', () => {
     const hybridChat = (overrides: any = {}): any => ({
         message: [{ role: 'user', data: 'hello' }],
@@ -238,7 +232,6 @@ describe('hybrid corruption (chat with _stub:true + message)', () => {
         expect(recovered.message.map((m: any) => m.data)).toEqual(['hello'])
         expect(recovered.note).toBe('old note')
         expect(recovered.localLore.length).toBe(1)
-        // The next save sends metadata only.
         expect(chatToStub(recovered)).toEqual({ id: 'c-hybrid', name: 'h', _stub: true })
     })
 })

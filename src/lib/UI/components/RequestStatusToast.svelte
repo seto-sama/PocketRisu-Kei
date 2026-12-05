@@ -77,7 +77,7 @@
     function openResponse(event: MouseEvent) {
         event.stopPropagation()
         if (activateRequestStatus(id)) return
-        if (entry?.chatId) navigateToRequestStatusChat(entry.chatId)
+        if (entry?.chatId) navigateToRequestStatusChat(entry.chatId, entry.characterId)
     }
 </script>
 

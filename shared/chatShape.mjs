@@ -6,7 +6,7 @@ export const runtimeOnlyChatFields = persistenceShape.runtimeOnlyChatFields
 export const optionalChatMetadataFields = chatMetadataFields.filter(field => field !== 'id' && field !== 'name')
 
 export function assertChatIdentity(chat, chatId) {
-    if (!chat || chat.id !== chatId || !Array.isArray(chat.message)) {
+    if (!chat || typeof chatId !== 'string' || !chatId || chat.id !== chatId || !Array.isArray(chat.message)) {
         throw new EntityIdValidationError('Chat must preserve its id and message list')
     }
     assertUniqueEntityIds(chat.message, 'chatId')
@@ -14,11 +14,7 @@ export function assertChatIdentity(chat, chatId) {
 
 const CHAT_FIELD_PATH_RE = /^\/characters\/\d+\/chats\/\d+\/([^/]+)/
 
-/**
- * A database patch may touch only list metadata on a `chats[i]` field; chat
- * bodies are written through the chat endpoint. Whole-slot ops carry no field
- * and pass. `from` is checked too, so move/copy cannot alias a body field.
- */
+// Chat bodies use the chat endpoint; check `from` too to prevent move/copy aliases.
 export function findChatInternalFieldOps(patch) {
     if (!Array.isArray(patch)) return []
     const violations = []

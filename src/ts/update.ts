@@ -7,10 +7,9 @@ export interface UpdateInfo {
     releaseNotes: string
 }
 
-/** Reactive store for update info — used by home screen and popup */
 export const updateInfoStore = writable<UpdateInfo | null>(null)
 
-/** Independent store for the update popup — does not collide with alertStore */
+/** Separate from the shared alert state so the two don't collide. */
 export const updatePopupStore = writable<UpdateInfo | null>(null)
 
 export async function checkRisuUpdate(): Promise<void> {

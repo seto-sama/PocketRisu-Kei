@@ -98,8 +98,7 @@ function mergeSchemas(
     base: RegistryFieldSchema[],
     extension: RegistryFieldSchema[],
 ): RegistryFieldSchema[] {
-    // Tolerate null/undefined array elements from malformed registry data so a
-    // single bad entry can't crash resolution (reading `.key` of null).
+    // Malformed registries may contain null entries that would crash key access.
     const safeBase = (base ?? []).filter(Boolean)
     const safeExt = (extension ?? []).filter(Boolean)
     if (safeExt.length === 0) return safeBase.slice()
@@ -113,8 +112,7 @@ function mergeSchemas(
 }
 
 function mergeUiSchemas(base: RegistryUiSchema, extension: RegistryUiSchema): RegistryUiSchema {
-    // Tolerate null/undefined elements (malformed registry data) so a bad entry
-    // can't crash resolution (reading `.key`/`.id` of null).
+    // Malformed registries may contain null entries that would crash key/ID access.
     const baseGroups = (base?.groups ?? []).filter(Boolean)
     const baseFields = (base?.fields ?? []).filter(Boolean)
     const extGroups = (extension?.groups ?? []).filter(Boolean)

@@ -1,21 +1,7 @@
-import type { Writable } from 'svelte/store';
 import { language } from 'src/lang';
 import { languageEnglish } from 'src/lang/en';
 import { SettingsRoute, openSettings, type SettingsRouteValue } from '../routing';
-import {
-    AccessibilitySubmenuIndex,
-    AddonSubmenuIndex,
-    AdminStatsSubmenuIndex,
-    AdvancedSubmenuIndex,
-    DisplaySubmenuIndex,
-    InlayGallerySubmenuIndex,
-    HotkeySubmenuIndex,
-    LanguageSubmenuIndex,
-    ModelPresetListTabIndex,
-    OtherBotsSubmenuIndex,
-    PromptPresetSubmenuIndex,
-    SystemSubmenuIndex,
-} from '../stores.svelte';
+import { settingsMenu, type SettingsSubmenuKey } from '../stores.svelte';
 import type { SettingContext, SettingItem } from './types';
 import { checkCondition, getLabel } from './utils';
 import {
@@ -25,6 +11,7 @@ import {
     displaySizeSettingsItems,
     displayThemeGeneralSettingsItems,
     displayThemePaletteSettingsItems,
+    displayThemeTextPaletteSettingsItems,
 } from './displaySettingsData.svelte';
 import {
     accessibilityChatPanelItems,
@@ -59,6 +46,7 @@ const advancedRequestIds = new Set([
 const declarativeSources: DeclarativeSource[] = [
     { items: displayThemeGeneralSettingsItems, route: SettingsRoute.Display, subTab: 0, tabLabel: () => language.theme },
     { items: displayThemePaletteSettingsItems, route: SettingsRoute.Display, subTab: 0, tabLabel: () => language.theme, sectionLabel: () => language.colorScheme },
+    { items: displayThemeTextPaletteSettingsItems, route: SettingsRoute.Display, subTab: 0, tabLabel: () => language.theme, sectionLabel: () => language.textColorPalette },
     { items: displaySizeSettingsItems, route: SettingsRoute.Display, subTab: 1, tabLabel: () => language.sizeAndSpeed },
     { items: displayOtherHomeItems, route: SettingsRoute.Display, subTab: 2, tabLabel: () => language.others, sectionLabel: () => language.sectionHomeList },
     { items: displayOtherChatItems, route: SettingsRoute.Display, subTab: 2, tabLabel: () => language.others, sectionLabel: () => language.sectionChatView },
@@ -172,26 +160,25 @@ export function searchSettings(rawQuery: string, ctx: SettingContext): SettingSe
     return results.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label)).slice(0, 30);
 }
 
-const submenuStores: Partial<Record<SettingsRouteValue, Writable<number>>> = {
-    [SettingsRoute.Display]: DisplaySubmenuIndex,
-    [SettingsRoute.Addons]: AddonSubmenuIndex,
-    [SettingsRoute.Advanced]: AdvancedSubmenuIndex,
-    [SettingsRoute.Language]: LanguageSubmenuIndex,
-    [SettingsRoute.Accessibility]: AccessibilitySubmenuIndex,
-    [SettingsRoute.Hotkeys]: HotkeySubmenuIndex,
-    [SettingsRoute.OtherBots]: OtherBotsSubmenuIndex,
-    [SettingsRoute.PromptPreset]: PromptPresetSubmenuIndex,
-    [SettingsRoute.InlayImageGallery]: InlayGallerySubmenuIndex,
-    [SettingsRoute.ModelPreset]: ModelPresetListTabIndex,
-    [SettingsRoute.System]: SystemSubmenuIndex,
-    [SettingsRoute.AdminAndStats]: AdminStatsSubmenuIndex,
+const submenuKeys: Partial<Record<SettingsRouteValue, SettingsSubmenuKey>> = {
+    [SettingsRoute.Display]: 'display',
+    [SettingsRoute.Addons]: 'addon',
+    [SettingsRoute.Advanced]: 'advanced',
+    [SettingsRoute.Language]: 'language',
+    [SettingsRoute.Accessibility]: 'accessibility',
+    [SettingsRoute.Hotkeys]: 'hotkey',
+    [SettingsRoute.OtherBots]: 'otherBots',
+    [SettingsRoute.PromptPreset]: 'promptPreset',
+    [SettingsRoute.InlayImageGallery]: 'inlayGallery',
+    [SettingsRoute.ModelPreset]: 'modelPresetTab',
+    [SettingsRoute.System]: 'system',
+    [SettingsRoute.AdminAndStats]: 'adminStats',
 };
 
 export function navigateToSearchResult(result: SettingSearchResult): void {
     navigateToSetting(result.route, result.subTab, result.itemId);
 }
 
-/** Opens settings on the page and tab that hold a declarative item, then highlights it. */
 export function openSettingItem(itemId: string): void {
     const source = declarativeSources.find((source) => source.items.some((item) => item.id === itemId));
     if (source) navigateToSetting(source.route, source.subTab, itemId);
@@ -199,7 +186,8 @@ export function openSettingItem(itemId: string): void {
 
 function navigateToSetting(route: SettingsRouteValue, subTab?: number, itemId?: string): void {
     openSettings(route);
-    if (subTab !== undefined) submenuStores[route]?.set(subTab);
+    const submenuKey = submenuKeys[route];
+    if (subTab !== undefined && submenuKey) settingsMenu[submenuKey] = subTab;
     if (itemId) scrollToSettingAnchor(itemId);
 }
 

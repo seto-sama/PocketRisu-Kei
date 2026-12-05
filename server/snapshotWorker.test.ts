@@ -1,20 +1,17 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.cjs'
+import { openDatabase } from './sqlite.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { once } from 'node:events'
+import { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it } from 'vitest'
-import appDataStorePkg from './appDataStore.cjs'
-import bookmarkStorePkg from './bookmarkStore.cjs'
-import chunkStorePkg from './chunkStore.cjs'
-import snapshotWorkerPkg from './snapshotWorker.cjs'
-import risuSavePkg from './utils/risuSave.cjs'
+import { createAppDataStore } from './appDataStore.js'
+import { createBookmarkStore } from './bookmarkStore.js'
+import { createChunkStore } from './chunkStore.js'
+import { createRelationalSnapshot, trimSnapshots } from './snapshotWorker.js'
+import { decodeRisuSave } from './utils/risuSave.js'
 
-const { createAppDataStore } = appDataStorePkg as any
-const { createChunkStore } = chunkStorePkg as any
-const { createBookmarkStore } = bookmarkStorePkg as any
-const { createRelationalSnapshot, trimSnapshots } = snapshotWorkerPkg as any
-const { decodeRisuSave } = risuSavePkg as any
 const directories: string[] = []
 
 async function createFixture() {
@@ -94,12 +91,29 @@ describe('relational snapshot worker', () => {
         // Uniform bytes produce repeated chunks, so physical cost is below logical size.
         const values = [Buffer.alloc(256 * 1024, 7), Buffer.alloc(5000, 3)]
         keys.forEach((key, index) => chunkStore.putValue(key, values[index]))
-        const budget = chunkStore.keySetPhysicalCost(keys)
+        const markerAndRawBytes = db.prepare(
+            `SELECT SUM(LENGTH(value)) AS n FROM kv WHERE key IN (${keys.map(() => '?').join(', ')})`,
+        ).get(...keys).n
+        const uniqueChunkBytes = db.prepare(`
+            SELECT SUM(LENGTH(data)) AS n FROM bones
+            WHERE hash IN (SELECT hash FROM skeletons WHERE manifest_key IN (${keys.map(() => '?').join(', ')}))
+        `).get(...keys).n
+        const budget = markerAndRawBytes + uniqueChunkBytes
         expect(budget).toBeLessThan(values[0].length)
 
         trimSnapshots(db, chunkStore, 'database/dbbackup-', 10, budget)
 
         keys.forEach((key, index) => expect(chunkStore.getValue(key)).toEqual(values[index]))
         db.close()
+    })
+
+    it('runs in its own thread', async () => {
+        const dbPath = await createFixture()
+        const worker = new Worker(new URL('./snapshotWorker.js', import.meta.url), {
+            workerData: { dbPath, prefix: 'database/dbbackup-', maxCount: 1, maxBytes: 1024 * 1024 },
+        })
+        const [message] = await once(worker, 'message')
+        await once(worker, 'exit')
+        expect(message).toMatchObject({ ok: true })
     })
 })

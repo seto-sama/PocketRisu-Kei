@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { encodeJournalChunk } from './protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openRevenantJournalSocket } from './journalSocket'
@@ -51,7 +52,7 @@ describe('openRevenantJournalSocket', () => {
         })
         const reader = stream.getReader()
         const first = FakeWebSocket.instances[0]
-        expect(first.url).toContain('/api/generation/jobs/job-1/journal/ws')
+        expect(first.url).toContain('/api/generation/kometes/job-1/journal/ws')
         expect(first.binaryType).toBe('arraybuffer')
         first.emitChunk(0, 'abc')
         expect(new TextDecoder().decode((await reader.read()).value)).toBe('abc')

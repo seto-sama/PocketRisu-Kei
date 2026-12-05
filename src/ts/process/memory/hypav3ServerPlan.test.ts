@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createHypaV3Preset, hypaMemoryV3 } from './hypav3'
+import { hypaMemoryV3 } from './hypav3'
+import { createHypaV3Preset } from './hypav3Preset'
 import { requestChatData } from '../request/request'
 import { reissueMessageIds } from '../../chatClone'
 import { getMessagePromptIdentity } from '../../storage/messageIdentity'
@@ -14,8 +16,8 @@ vi.mock('../request/modelPresetBinding', () => ({
     } }),
 }))
 vi.mock('src/ts/parser/chatML', () => ({ parseChatML: () => null }))
-vi.mock('src/ts/parser/parser.svelte', () => ({ risuChatParser: (text: string) => text }))
-vi.mock('src/ts/stores.svelte', () => ({ hypaV3ProgressStore: { set: vi.fn() } }))
+vi.mock('src/ts/parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
+vi.mock('src/ts/stores.svelte', () => ({ overlayState: { hypaV3Progress: {} } }))
 vi.mock('src/ts/storage/chatStorage', () => ({ saveChatToServer: vi.fn() }))
 vi.mock('../revenant/auxiliary', () => ({ resolveRecoverableAuxiliaryGenerations: async () => [], consumeRecoverableAuxiliaryGeneration: vi.fn() }))
 vi.mock('../revenant', () => ({ createRevenantOperation: (value: unknown) => value, isRevenantHypaV3SummaryOperation: () => true }))

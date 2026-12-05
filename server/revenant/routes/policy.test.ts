@@ -1,36 +1,12 @@
-import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-
-const require = createRequire(import.meta.url)
-const {
+import {
     UNREGISTERED_WORKFLOW_TIMEOUT_MS,
     findReusableActiveMainJob,
     getUnregisteredWorkflowRetryAfterMs,
     hasRegisteredMainJob,
     isUnregisteredWorkflowExpired,
     shouldSupersedeFailedActiveWorkflow,
-} = require('./policy.cjs') as {
-    UNREGISTERED_WORKFLOW_TIMEOUT_MS: number
-    findReusableActiveMainJob: (
-        jobs: Array<Record<string, unknown>>,
-        request: Record<string, unknown>,
-    ) => Record<string, unknown> | undefined
-    getUnregisteredWorkflowRetryAfterMs: (
-        workflow: { createdAt: number },
-        jobs: Array<Record<string, unknown>>,
-        now?: number,
-    ) => number | undefined
-    hasRegisteredMainJob: (jobs: Array<Record<string, unknown>>) => boolean
-    isUnregisteredWorkflowExpired: (
-        workflow: { createdAt: number },
-        jobs: Array<Record<string, unknown>>,
-        now?: number,
-    ) => boolean
-    shouldSupersedeFailedActiveWorkflow: (
-        workflow: { steps: Array<Record<string, unknown>> },
-        jobs: Array<Record<string, unknown>>,
-    ) => boolean
-}
+} from './policy.js'
 
 describe('generation route main-job race recovery', () => {
     const request = {
@@ -56,6 +32,13 @@ describe('generation route main-job race recovery', () => {
             { jobId: 'other', ...request, workflowId: 'workflow-2', status: 'generating' },
             { jobId: 'done', ...request, status: 'generated' },
         ], request)).toBeUndefined()
+    })
+
+    it('never expires an image workflow, which runs without a main job', () => {
+        const workflow = { createdAt: 10_000, context: { kind: 'image-generation' } }
+        const later = workflow.createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS
+        expect(isUnregisteredWorkflowExpired(workflow, [], later)).toBe(false)
+        expect(getUnregisteredWorkflowRetryAfterMs(workflow, [], later)).toBeUndefined()
     })
 
     it('keeps a workflow private until its main job is registered', () => {

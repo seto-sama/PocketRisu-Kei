@@ -1,15 +1,16 @@
 import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id';
-import { alertConfirm, alertError, alertStore, alertWait, notifySuccess } from './alert'
+import { alertConfirm, alertError, alertProgress, alertWait, notifySuccess } from './alert.svelte'
 import { exportCharacterCard, importCharacterProcess } from './characterCards'
 import { AppendableBuffer, checkCharOrder, LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from './globalApi.svelte'
 import { language } from 'src/lang'
-import { type character, getDatabase, setDatabase, saveImage, normalizeChat } from './storage/database.svelte'
+import { type character, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
 import type { Chat, ChatFolder } from './storage/database.svelte'
 import { fetchChatFromServer } from './storage/chatStorage'
 import { selectSingleImportFile } from './util'
-import { createBlankChar } from './characters'
+import { sanitizeFileName } from './download'
+import { createBlankChar } from './blankCharacter'
 import { CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch } from './process/files/inlays'
@@ -24,11 +25,10 @@ import {
     finalizeImportedBookmarks,
     mergeBookmarkTagsForImport,
     prepareBookmarkCompatibleChats,
-} from './bookmarks/bookmarkService'
+} from './bookmarks/bookmarkService.svelte'
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
-
-// ── Types ──
+import { reissueChatIds } from './chatClone'
 
 interface PackageManifest {
     type: 'risuCharacterPackage'
@@ -71,11 +71,9 @@ interface InlayMetaEntry {
     imageGeneration?: InlayAssetMeta['imageGeneration']
 }
 
-// ── Helpers ──
-
 const INLAY_REF_REGEX = /\{\{(?:inlay|inlayed|inlayeddata)::(.+?)\}\}/g
 
-export function scanCharacterInlayIds(char: character): Set<string> {
+function scanCharacterInlayIds(char: character): Set<string> {
     const ids = new Set<string>()
     if (!Array.isArray(char?.chats)) return ids
     for (const chat of char.chats) {
@@ -92,7 +90,7 @@ export function scanCharacterInlayIds(char: character): Set<string> {
     return ids
 }
 
-export function getCharacterBoundPersonas(char: character): { persona: typeof db.personas[0], id: string }[] {
+function getCharacterBoundPersonas(char: character): { persona: typeof db.personas[0], id: string }[] {
     const db = getDatabase()
     const seenIds = new Set<string>()
     const result: { persona: typeof db.personas[0], id: string }[] = []
@@ -107,10 +105,6 @@ export function getCharacterBoundPersonas(char: character): { persona: typeof db
         }
     }
     return result
-}
-
-function sanitizeFilename(name: string): string {
-    return name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').replace(/[. ]+$/, '') || 'unnamed'
 }
 
 async function buildPersonaPng(persona: { name: string, personaPrompt: string, icon: string, note?: string }): Promise<Uint8Array> {
@@ -128,8 +122,6 @@ async function buildPersonaPng(persona: { name: string, personaPrompt: string, i
 
     return img
 }
-
-// ── Shared import logic ──
 
 async function parseAndValidatePackage(file: { name: string, data: Uint8Array }): Promise<{ unzipped: Record<string, Uint8Array>, manifest: PackageManifest } | null> {
     alertWait(language.characterPackageProgressReading)
@@ -236,7 +228,7 @@ async function importPersonas(
         })
     }
 
-    // Reuse exact matches to avoid duplicating personas on reimport.
+    // Reuse only identical personas; an imported ID may match a locally edited persona.
     for (const { entry, pngBytes, card } of parsed) {
         const existing = db.personas.find(p =>
             p.id === entry.originalId
@@ -255,7 +247,7 @@ async function importPersonas(
         const newId = createEntityId()
         db.personas = appendPresetItem(db.personas, {
             name: card.name,
-            icon: await saveImage(await reencodeImage(pngBytes)),
+            icon: await saveAsset(await reencodeImage(pngBytes)),
             personaPrompt: card.personaPrompt,
             note: card.note,
             id: newId,
@@ -291,11 +283,10 @@ async function importChatsToCharacter(
             chat.bindedPersona = personaIdMap[chat.bindedPersona]
         }
         remapBookmarkTags(chat, bookmarkTagIdMap)
-        chat.id = createEntityId()
+        reissueChatIds(normalizeChat(chat))
     }
 
     if (mode === 'append') {
-        // Remap folders before chats so imported folder references stay valid.
         if (chatsJson.folders && Array.isArray(chatsJson.folders)) {
             const importedFolders = chatsJson.folders as ChatFolder[]
             const existingFolders = targetChar.chatFolders ?? []
@@ -316,9 +307,9 @@ async function importChatsToCharacter(
             }
             targetChar.chatFolders = [...importedFolders, ...existingFolders]
         }
-        targetChar.chats.unshift(...importedChats.map(chat => normalizeChat(chat)))
+        targetChar.chats.unshift(...importedChats)
     } else {
-        targetChar.chats = importedChats.map(chat => normalizeChat(chat))
+        targetChar.chats = importedChats
         if (chatsJson.folders && Array.isArray(chatsJson.folders)) {
             targetChar.chatFolders = chatsJson.folders
         }
@@ -372,11 +363,10 @@ async function importInlays(
             continue
         }
 
-        alertStore.set({
-            type: 'progress',
-            msg: `${progressLabel} (${importCurrentStep + 1}/${importTotalSteps})\n${language.characterPackageProgressImportInlays} (${processed - skipped}/${manifest.inlays.files.length - skipped})`,
-            submsg: String(((importCurrentStep + (processed - skipped) / (manifest.inlays.files.length - skipped || 1)) / importTotalSteps * 100).toFixed(0))
-        })
+        alertProgress(
+            `${progressLabel} (${importCurrentStep + 1}/${importTotalSteps})\n${language.characterPackageProgressImportInlays} (${processed - skipped}/${manifest.inlays.files.length - skipped})`,
+            (importCurrentStep + (processed - skipped) / (manifest.inlays.files.length - skipped || 1)) / importTotalSteps * 100,
+        )
 
         const blob = new Blob([new Uint8Array(fileBytes)], { type: `image/${ext}` })
 
@@ -401,8 +391,6 @@ async function importInlays(
     }
 }
 
-// ── Export ──
-
 export async function exportCharacterPackage(
     charIndex: number,
     options: {
@@ -420,9 +408,8 @@ export async function exportCharacterPackage(
             return
         }
 
-        const charName = sanitizeFilename(char.name || 'character')
+        const charName = sanitizeFileName(char.name, 'character')
 
-        // Hydrate placeholders before export to avoid omitting unloaded chat data.
         for (let i = 0; i < char.chats.length; i++) {
             const chat = char.chats[i]
             if (chat._placeholder && chat.id) {
@@ -462,15 +449,14 @@ export async function exportCharacterPackage(
             + (options.includeChats && char.chats.length > 0 ? 1 : 0)
             + (options.includePersona && boundPersonas.length > 0 ? 1 : 0)
             + (options.includeInlays && inlayIds.size > 0 ? 1 : 0)
-            + 1 /* finalize */
+            + 1
         let currentStep = 0
         const progress = (msg: string) => {
             currentStep++
-            alertStore.set({
-                type: 'progress',
-                msg: `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
-                submsg: String(((currentStep - 1) / totalSteps * 100).toFixed(0))
-            })
+            alertProgress(
+                `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
+                (currentStep - 1) / totalSteps * 100,
+            )
         }
 
         const localWriter = new LocalWriter()
@@ -484,7 +470,6 @@ export async function exportCharacterPackage(
             character: { name: char.name, file: '', isEmpty: !options.includeCharacter },
         }
 
-        // Write the character when requested.
         if (options.includeCharacter) {
             progress(language.characterPackageProgressCharacter)
             const virtualWriter = new VirtualWriter()
@@ -497,11 +482,10 @@ export async function exportCharacterPackage(
                 writer: virtualWriter,
                 spec: 'v3',
                 onProgress: (msg, pct) => {
-                    alertStore.set({
-                        type: 'progress',
-                        msg: `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
-                        submsg: String(((currentStep - 1 + pct / 100) / totalSteps * 100).toFixed(0))
-                    })
+                    alertProgress(
+                        `${language.characterPackageExport} (${currentStep}/${totalSteps})\n${msg}`,
+                        (currentStep - 1 + pct / 100) / totalSteps * 100,
+                    )
                 }
             })
             const charxPath = `character/${charName}.charx`
@@ -509,7 +493,6 @@ export async function exportCharacterPackage(
             manifest.character.file = charxPath
         }
 
-        // Write chats.
         if (options.includeChats && char.chats.length > 0) {
             progress(language.characterPackageProgressChats)
             const bookmarkExport = await prepareBookmarkCompatibleChats(char.chaId, char.chats)
@@ -525,13 +508,12 @@ export async function exportCharacterPackage(
             manifest.chats = { count: char.chats.length, file: chatsPath }
         }
 
-        // Write bound personas.
         if (options.includePersona && boundPersonas.length > 0) {
             progress(language.characterPackageProgressPersona)
             manifest.personas = []
             const usedNames = new Set<string>()
             for (const { persona, id } of boundPersonas) {
-                let safeName = sanitizeFilename(persona.name || 'persona')
+                const safeName = sanitizeFileName(persona.name, 'persona')
                 let uniqueName = safeName
                 let counter = 1
                 while (usedNames.has(uniqueName)) {
@@ -553,7 +535,6 @@ export async function exportCharacterPackage(
             }
         }
 
-        // Write referenced inlays.
         if (options.includeInlays && inlayIds.size > 0) {
             const ids = [...inlayIds]
             const metaMap: Record<string, InlayMetaEntry> = {}
@@ -569,11 +550,10 @@ export async function exportCharacterPackage(
 
             for (const id of ids) {
                 processed++
-                alertStore.set({
-                    type: 'progress',
-                    msg: `${language.characterPackageExport} (${currentStep + 1}/${totalSteps})\n${language.characterPackageProgressInlays} (${processed}/${ids.length})`,
-                    submsg: String(((currentStep + processed / ids.length) / totalSteps * 100).toFixed(0))
-                })
+                alertProgress(
+                    `${language.characterPackageExport} (${currentStep + 1}/${totalSteps})\n${language.characterPackageProgressInlays} (${processed}/${ids.length})`,
+                    (currentStep + processed / ids.length) / totalSteps * 100,
+                )
 
                 const asset = await getInlayAssetBlob(id)
                 if (!asset) {
@@ -611,7 +591,6 @@ export async function exportCharacterPackage(
             }
         }
 
-        // Write the manifest last so it describes completed package entries.
         progress(language.characterPackageProgressFinalizing)
         await zipWriter.write('manifest.json', JSON.stringify(manifest, null, 2), 6)
         await zipWriter.end()
@@ -621,8 +600,6 @@ export async function exportCharacterPackage(
         alertError(error)
     }
 }
-
-// ── Import (new character) ──
 
 export async function importCharacterPackage(selectedFile?: { name: string, data: Uint8Array }): Promise<void> {
     try {
@@ -643,18 +620,17 @@ export async function importCharacterPackage(selectedFile?: { name: string, data
 
         const progressLabel = language.importCharacterAndPackage
         const importTotalSteps =
-            1 /* character */
+            1 // Data-only packages still create a character.
             + (manifest.personas && manifest.personas.length > 0 ? 1 : 0)
             + (manifest.chats ? 1 : 0)
             + (manifest.inlays && manifest.inlays.files.length > 0 ? 1 : 0)
         let importCurrentStep = 0
         const importProgress: ProgressFn = (msg) => {
             importCurrentStep++
-            alertStore.set({
-                type: 'progress',
-                msg: `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
-                submsg: String(((importCurrentStep - 1) / importTotalSteps * 100).toFixed(0))
-            })
+            alertProgress(
+                `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
+                (importCurrentStep - 1) / importTotalSteps * 100,
+            )
         }
 
         let newCharIndex: number
@@ -677,7 +653,8 @@ export async function importCharacterPackage(selectedFile?: { name: string, data
                 name: manifest.character.file.split('/').pop() || 'package.charx',
                 data: charxBytes
             })
-            if (result === undefined || result === null) {
+            if (result === null) return
+            if (result === undefined) {
                 alertError('Failed to import character from package')
                 return
             }
@@ -718,8 +695,6 @@ export async function importCharacterPackage(selectedFile?: { name: string, data
     }
 }
 
-// ── Import to existing character ──
-
 export async function importPackageToCharacter(charIndex: number): Promise<void> {
     try {
         const file = await selectSingleImportFile()
@@ -757,11 +732,10 @@ export async function importPackageToCharacter(charIndex: number): Promise<void>
         let importCurrentStep = 0
         const importProgress: ProgressFn = (msg) => {
             importCurrentStep++
-            alertStore.set({
-                type: 'progress',
-                msg: `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
-                submsg: String(((importCurrentStep - 1) / importTotalSteps * 100).toFixed(0))
-            })
+            alertProgress(
+                `${progressLabel} (${importCurrentStep}/${importTotalSteps})\n${msg}`,
+                (importCurrentStep - 1) / importTotalSteps * 100,
+            )
         }
 
         const personaIdMap = await importPersonas(manifest, unzipped, importProgress)

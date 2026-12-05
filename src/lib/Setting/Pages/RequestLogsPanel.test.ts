@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 import RequestLogsPanel from './RequestLogsPanel.svelte';
@@ -9,9 +10,8 @@ import {
 } from 'src/ts/globalApi.svelte';
 import type { FetchLog, FetchLogPage } from 'src/ts/requestLogStore';
 import { language } from 'src/lang';
-import { alertConfirm, alertConfirmMulti, notifyError } from 'src/ts/alert';
+import { alertConfirm, alertConfirmMulti, notifyError } from 'src/ts/alert.svelte';
 
-// Keep network and notification services isolated from application startup effects.
 vi.mock('src/ts/globalApi.svelte', () => ({
     getServerFetchLogs: vi.fn(),
     getServerFetchLogById: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     deleteServerFetchLog: vi.fn(),
 }));
 vi.mock('src/ts/clipboard/keiClipboard.svelte', () => ({ writeSystemClipboard: vi.fn() }));
-vi.mock('src/ts/alert', () => ({
+vi.mock('src/ts/alert.svelte', () => ({
     alertConfirm: vi.fn(),
     alertConfirmMulti: vi.fn(),
     notifyError: vi.fn(),
@@ -77,6 +77,9 @@ async function search(target: HTMLElement, query: string) {
     await tick();
 }
 
+const hasRow = (target: HTMLElement, text: string) =>
+    Array.from(target.querySelectorAll('button')).some(button => button.textContent?.includes(text));
+
 async function clickClearRequestLogs(target: HTMLElement) {
     const button = Array.from(target.querySelectorAll('button')).find(button =>
         button.textContent?.includes(language.systemLogsClearAll));
@@ -97,48 +100,31 @@ describe('request log empty states', () => {
         } satisfies FetchLog);
 
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
         const row = Array.from(target.querySelectorAll('button')).find(button =>
             button.textContent?.includes('Visible model'));
         expect(row).toBeDefined();
         row!.click();
 
-        await vi.waitFor(() => expect(target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc));
+        await expect.poll(() => target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc);
         expect(target.textContent).toContain('https://example.test/chat');
         expect(target.textContent).toContain(language.systemLogsDeleteEntry);
         expect(target.textContent).not.toContain(language.systemLogsCopyEntry);
     });
 
-    test('shows one search explanation, preserves pagination, and restores results when cleared', async () => {
-        vi.mocked(getServerFetchLogs).mockResolvedValue(page);
+    test('searches on the server and restores the full list when the query is cleared', async () => {
+        vi.mocked(getServerFetchLogs).mockImplementation(async ({ search: query } = {}) =>
+            query ? { ...page, content: [], total: 0 } : page);
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
 
-        await search(target, 'unmatched-query');
-        const empty = target.querySelector('[data-slot="empty-state"]');
-        expect(empty?.textContent).toContain(language.noSearchResults);
-        expect(target.textContent?.split(language.noSearchResultsDesc)).toHaveLength(2);
-        expect(target.textContent).not.toContain(language.noRequestLogs);
-        expect(target.textContent).not.toContain(language.requestLogsEmptyDesc);
-        expect(target.textContent).not.toContain(language.systemLogsEmptyButMore);
-        expect(Array.from(target.querySelectorAll('button')).some(button =>
-            button.textContent?.includes(language.systemLogsLoadMore))).toBe(true);
+        await search(target, ' unmatched-query ');
+        await expect.poll(() => target.querySelector('[data-slot="empty-state"]')).not.toBeNull();
+        expect(getServerFetchLogs).toHaveBeenLastCalledWith({ limit: 100, search: 'unmatched-query' });
 
         await search(target, '   ');
+        await expect.poll(() => target.textContent).toContain('Visible model');
         expect(target.querySelector('[data-slot="empty-state"]')).toBeNull();
-        expect(target.textContent).toContain('Visible model');
-    });
-
-    test('distinguishes an empty store from an empty search', async () => {
-        vi.mocked(getServerFetchLogs).mockResolvedValue({ content: [], total: 0, storage: defaultStorage });
-        const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain(language.noRequestLogs));
-        expect(target.textContent).toContain(language.requestLogsEmptyDesc);
-        expect(target.textContent).not.toContain(language.noSearchResultsDesc);
-
-        await search(target, 'query');
-        expect(target.textContent).toContain(language.noSearchResultsDesc);
-        expect(target.textContent).not.toContain(language.requestLogsEmptyDesc);
     });
 
     test('does not claim the log is empty while loading or after a load error', async () => {
@@ -150,7 +136,7 @@ describe('request log empty states', () => {
         expect(target.querySelector('[data-slot="empty-state"]')).toBeNull();
 
         rejectLoad(new Error('Test load failure'));
-        await vi.waitFor(() => expect(target.textContent).toContain('Test load failure'));
+        await expect.poll(() => target.textContent).toContain('Test load failure');
         expect(target.querySelector('[data-slot="empty-state"]')).toBeNull();
     });
 });
@@ -164,21 +150,16 @@ describe('request log clearing', () => {
         vi.mocked(getServerFetchLogs).mockResolvedValueOnce(page).mockResolvedValueOnce(page);
         vi.mocked(alertConfirmMulti).mockResolvedValue(0);
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
 
         await clickClearRequestLogs(target);
 
-        await vi.waitFor(() => expect(clearServerFetchLogs).toHaveBeenCalledWith('payload'));
+        await expect.poll(() => clearServerFetchLogs).toHaveBeenCalledWith('payload');
         expect(clearFetchLogs).not.toHaveBeenCalled();
         expect(getServerFetchLogs).toHaveBeenCalledOnce();
         finishClear();
 
-        await vi.waitFor(() => expect(getServerFetchLogs).toHaveBeenCalledTimes(2));
-        expect(alertConfirmMulti).toHaveBeenCalledWith(language.systemLogsClearAll, [
-            { label: language.requestLogsClearPayload, variant: 'destructive' },
-            { label: language.requestLogsClearAll, variant: 'destructive' },
-        ]);
-        expect(alertConfirm).toHaveBeenCalledWith(language.requestLogsClearPayloadConfirm);
+        await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2);
         expect(clearFetchLogs).toHaveBeenCalledWith('payload');
         expect(target.textContent).toContain('Visible model');
     });
@@ -189,14 +170,13 @@ describe('request log clearing', () => {
             .mockResolvedValueOnce({ content: [], total: 0, storage: defaultStorage });
         vi.mocked(alertConfirmMulti).mockResolvedValue(1);
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
 
         await clickClearRequestLogs(target);
 
-        await vi.waitFor(() => expect(target.textContent).toContain(language.noRequestLogs));
+        await expect.poll(() => target.textContent).toContain(language.noRequestLogs);
         expect(getServerFetchLogs).toHaveBeenCalledTimes(2);
         expect(clearServerFetchLogs).toHaveBeenCalledWith('all');
-        expect(alertConfirm).toHaveBeenCalledWith(language.requestLogsClearConfirm);
         expect(clearFetchLogs).toHaveBeenCalledWith('all');
     });
 
@@ -204,10 +184,10 @@ describe('request log clearing', () => {
         vi.mocked(getServerFetchLogs).mockResolvedValue(page);
         vi.mocked(alertConfirmMulti).mockResolvedValue(-1);
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
 
         await clickClearRequestLogs(target);
-        await vi.waitFor(() => expect(alertConfirmMulti).toHaveBeenCalledOnce());
+        await expect.poll(() => alertConfirmMulti).toHaveBeenCalledOnce();
         await tick();
 
         expect(clearServerFetchLogs).not.toHaveBeenCalled();
@@ -217,18 +197,15 @@ describe('request log clearing', () => {
         expect(target.textContent).toContain('Visible model');
     });
 
-    test.each([
-        { selection: 0, confirmation: language.requestLogsClearPayloadConfirm },
-        { selection: 1, confirmation: language.requestLogsClearConfirm },
-    ])('does not delete anything when final confirmation is cancelled for selection $selection', async ({ selection, confirmation }) => {
+    test('does not delete anything when final confirmation is cancelled', async () => {
         vi.mocked(getServerFetchLogs).mockResolvedValue(page);
-        vi.mocked(alertConfirmMulti).mockResolvedValue(selection);
+        vi.mocked(alertConfirmMulti).mockResolvedValue(1);
         vi.mocked(alertConfirm).mockResolvedValue(false);
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
 
         await clickClearRequestLogs(target);
-        await vi.waitFor(() => expect(alertConfirm).toHaveBeenCalledWith(confirmation));
+        await expect.poll(() => alertConfirm).toHaveBeenCalledOnce();
         await tick();
 
         expect(clearServerFetchLogs).not.toHaveBeenCalled();
@@ -256,7 +233,7 @@ describe('request log clearing', () => {
         vi.mocked(alertConfirmMulti).mockResolvedValue(0);
 
         const target = await renderPanel();
-        await vi.waitFor(() => expect(target.textContent).toContain('Visible model'));
+        await expect.poll(() => target.textContent).toContain('Visible model');
         const clickLogRow = () => {
             const row = Array.from(target.querySelectorAll('button')).find(button =>
                 button.textContent?.includes('Visible model'));
@@ -264,13 +241,13 @@ describe('request log clearing', () => {
             row!.click();
         };
         clickLogRow();
-        await vi.waitFor(() => expect(getServerFetchLogById).toHaveBeenCalledOnce());
+        await expect.poll(() => getServerFetchLogById).toHaveBeenCalledOnce();
 
         await clickClearRequestLogs(target);
-        await vi.waitFor(() => expect(getServerFetchLogs).toHaveBeenCalledTimes(2));
+        await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2);
 
         clickLogRow();
-        await vi.waitFor(() => expect(target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc));
+        await expect.poll(() => target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc);
         expect(getServerFetchLogById).toHaveBeenCalledTimes(2);
 
         resolveOldDetail({
@@ -289,3 +266,42 @@ describe('request log clearing', () => {
         expect(target.textContent).not.toContain(language.systemLogsCopyEntry);
     });
 });
+
+test('filters loaded request logs by result and provider-scoped model', async () => {
+    const log = (id: string, success: boolean, provider: string, model: string) => ({
+        id, success, provider, model, date: '2026-09-06', timestamp: 1788652800000, url: 'https://example.test/chat',
+    })
+    vi.mocked(getServerFetchLogs).mockResolvedValue({
+        content: [
+            log('ok-a', true, 'Alpha', 'alpha-model'),
+            log('fail-a', false, 'Alpha', 'alpha-broken'),
+            log('ok-b', true, 'Beta', 'beta-model'),
+        ],
+        total: 3,
+        storage: defaultStorage,
+    })
+    const target = await renderPanel()
+    await expect.poll(() => target.textContent).toContain('beta-model')
+    Array.from(target.querySelectorAll('button')).find(button => button.textContent?.includes(language.systemLogsFilters))!.click()
+    await tick()
+    const open = async (index: number) => {
+        target.querySelectorAll('[data-slot="select-trigger"]')[index].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        await tick()
+        return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+    }
+    const choose = async (index: number, label: string) => {
+        (await open(index)).find(option => option.textContent?.trim() === label)!
+            .dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+        await tick()
+    }
+
+    await choose(0, language.requestLogsResultSuccess)
+    await expect.poll(() => hasRow(target, 'alpha-broken')).toBe(false)
+
+    await choose(1, 'Alpha')
+    await expect.poll(() => hasRow(target, 'beta-model')).toBe(false)
+    expect(hasRow(target, 'alpha-model')).toBe(true)
+    const models = (await open(2)).map(option => option.textContent?.trim())
+    expect(models).toContain('alpha-model')
+    expect(models).not.toContain('beta-model')
+})

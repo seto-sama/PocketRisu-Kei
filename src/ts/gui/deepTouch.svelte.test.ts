@@ -1,23 +1,16 @@
+// @vitest-environment happy-dom
 import { describe, test, expect } from 'vitest'
 import { flushSync } from 'svelte'
 import { deepTouch } from './deepTouch.svelte'
 
-// Non-plain object whose toJSON() reads reactive state through a closure (not an
-// own enumerable field), used by the P2 #1 regression below. Declared at module
-// scope to avoid Svelte's nested-class perf warning.
+// toJSON() reads reactive state through a closure; module scope avoids Svelte's nested-class warning.
 class Mirror {
-    constructor(private read: () => unknown) {}
+    read: () => unknown
+    constructor(read: () => unknown) { this.read = read }
     toJSON() { return { mirrored: this.read() } }
 }
 
-// Verify deepTouch establishes the SAME reactive subscription as $state.snapshot
-// across every mutation kind. The dangerous direction is deepTouch firing FEWER
-// times than snapshot (a missed dependency → a save that never triggers → data
-// loss). We run both subscribers over a shared $state and assert their re-run
-// counts stay equal step by step.
-//
-// snapshotEvery() forces $state.snapshot to actually read everything (it returns
-// a discarded clone, same as production usage).
+// deepTouch must never fire fewer times than $state.snapshot, or a save never triggers.
 
 function run(mutations: Array<(s: any) => void>) {
     const state = $state({
@@ -51,7 +44,7 @@ describe('deepTouch subscribes identically to $state.snapshot', () => {
     test('deep value change fires both', () => {
         const s = run([(x) => { x.nested.a.b = 99 }])
         expect(s[0].touch).toBe(s[0].snap)
-        expect(s[0].touch).toBe(2) // re-ran once
+        expect(s[0].touch).toBe(2)
     })
 
     test('array push (length grow) fires both', () => {
@@ -108,10 +101,7 @@ describe('deepTouch subscribes identically to $state.snapshot', () => {
 })
 
 describe('deepTouch — non-plain / inherited edge cases (P2 regressions)', () => {
-    // #1: a non-plain object whose toJSON() reads reactive state not reachable
-    // by an own-enumerable walk. $state.snapshot calls toJSON (subscribing); the
-    // old for..in deepTouch missed it (fired fewer times → missed save). The fix
-    // defers non-plain values to $state.snapshot, so they must stay in lockstep.
+    // toJSON() reads state an own-enumerable walk can't reach; non-plain values defer to $state.snapshot.
     test('non-plain toJSON() reading reactive state fires deepTouch and snapshot equally', () => {
         const side = $state({ v: 1 })
         const state = $state({ box: new Mirror(() => side.v) })
@@ -128,15 +118,11 @@ describe('deepTouch — non-plain / inherited edge cases (P2 regressions)', () =
         side.v = 2 // change a value only toJSON() reaches
         flushSync()
 
-        // Both must have re-run the same number of times (the invariant: deepTouch
-        // never fires FEWER than snapshot).
         expect(touchRuns - before.t).toBe(snapRuns - before.s)
         stop()
     })
 
-    // #2: an inherited enumerable getter that throws. for..in would read it and
-    // throw (breaking the un-guarded plugins/pluginCustomStorage effects);
-    // Object.keys (own only) — like snapshot — never reads it.
+    // for..in would read an inherited throwing getter; Object.keys, like snapshot, never does.
     test('inherited throwing getter does not make deepTouch throw', () => {
         const proto: any = {}
         Object.defineProperty(proto, 'boom', {

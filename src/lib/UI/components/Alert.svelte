@@ -1,21 +1,4 @@
 <script lang="ts" module>
-    // Alert — vega-derived spec for inline informational/warning blocks.
-    // See _reference/shadcn-components/alert/alert.svelte for source.
-    //
-    // Variants:
-    //  - default: 중성 정보 박스
-    //  - destructive: 위험/보안 경고 (danger 톤)
-    //  - warning: 주의 환기 (노랑)
-    //  - info: 정보 안내 (파랑)
-    //  - success: 성공/완료 (초록)
-    //
-    // Layout follows vega: 2-column grid when an icon snippet is provided,
-    // single-column otherwise. Title/description rows align next to the
-    // icon automatically.
-    //
-    // `action` snippet — for actionable banners (info + CTA button). When
-    // provided, the alert switches to a flex row: icon+text on the left, the
-    // action (e.g. a Button) right-aligned, wrapping on narrow viewports.
     export type AlertVariant = 'default' | 'destructive' | 'warning' | 'info' | 'success';
 </script>
 
@@ -51,7 +34,6 @@
         success:     'risu-status-success [&_[data-slot=alert-icon]_svg]:text-success',
     };
 
-    // action present → flex row (icon+text ←→ button); otherwise the vega grid.
     const layoutClasses = $derived(
         action
             ? 'flex items-center justify-between gap-3 flex-wrap'

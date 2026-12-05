@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// Mock the reactive stores module so its top-level $effect (moduleUpdate -> DB access)
-// doesn't run during import — same pattern as modules.test.ts. The converters under
-// test don't read DBState; createBlankChar only builds a plain object.
+// Mock stores to prevent the top-level moduleUpdate effect from accessing the DB during import.
 vi.mock(import('src/ts/stores.svelte'), () => ({
     DBState: { db: { characters: [], enabledModules: [], modules: [] } },
     selIdState: { selId: 0 },
@@ -12,7 +10,7 @@ import {
     convertCharacterToModule,
     convertModuleToCharacter,
 } from './interchangeability'
-import { createBlankChar } from './characters'
+import { createBlankChar } from './blankCharacter'
 
 function makeChar() {
     const c = createBlankChar()
@@ -47,12 +45,10 @@ describe('interchangeability: character <-> module round-trip', () => {
         expect(m.namespace).toBe(c.moduleNamespace)
         expect(m.imageTagBundleLorebookId).toBe(c.loreExt.risu_imageTagBundleLorebookId)
         expect(m.hideIcon).toBe(true)
-        // Description, first message and global note are encoded as indicator entries.
         const contents = (m.lorebook ?? []).map((l) => l.content)
         expect(contents.some((x) => x.startsWith('@@indicator character_desc'))).toBe(true)
         expect(contents.some((x) => x.startsWith('@@indicator character_first_message'))).toBe(true)
         expect(contents.some((x) => x.startsWith('@@indicator replace_global_note'))).toBe(true)
-        // the real (non-indicator) lore entry is preserved
         expect(contents.some((x) => x === 'lore body')).toBe(true)
     })
 
@@ -70,8 +66,7 @@ describe('interchangeability: character <-> module round-trip', () => {
         expect(back.hideChatIcon).toBe(c.hideChatIcon)
         expect(back.customscript).toEqual(c.customscript)
         expect(back.lowLevelAccess).toBe(c.lowLevelAccess)
-        expect(back.image).toBe(c.image) // module icon preserves character image (#21381972)
-        // the real lore entry survives; indicator entries are consumed back into fields
+        expect(back.image).toBe(c.image)
         expect(back.globalLore.some((l) => l.content === 'lore body')).toBe(true)
         expect(back.globalLore.some((l) => l.content.startsWith('@@indicator'))).toBe(false)
     })
@@ -80,7 +75,6 @@ describe('interchangeability: character <-> module round-trip', () => {
         const c = makeChar()
         const loreLenBefore = c.globalLore.length
         convertCharacterToModule(c)
-        // converter must clone; source lore length unchanged
         expect(c.globalLore.length).toBe(loreLenBefore)
     })
 
@@ -89,7 +83,6 @@ describe('interchangeability: character <-> module round-trip', () => {
         const loreLenBefore = m.lorebook.length
         const indicatorsBefore = m.lorebook.filter((l) => l.content.startsWith('@@indicator')).length
         convertModuleToCharacter(m)
-        // the @@indicator consumption splices a clone, not the module's own lorebook
         expect(m.lorebook.length).toBe(loreLenBefore)
         expect(m.lorebook.filter((l) => l.content.startsWith('@@indicator')).length).toBe(indicatorsBefore)
     })

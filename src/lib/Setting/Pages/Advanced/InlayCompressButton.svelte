@@ -1,23 +1,18 @@
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import { language } from "src/lang";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
-    import { alertConfirm, alertNormal } from "src/ts/alert";
+    import { alertConfirm, alertNormal } from "src/ts/alert.svelte";
     import { getSyncClientId } from "src/ts/storage/nodeStorage";
     import { DBState } from "src/ts/stores.svelte";
 
     let compressing = $state(false);
     let progress = $state('');
 
-    function formatBytes(bytes: number): string {
-        const absolute = Math.abs(bytes);
-        if (absolute < 1024) return `${absolute} B`;
-        if (absolute < 1024 * 1024) return `${(absolute / 1024).toFixed(1)} KB`;
-        return `${(absolute / 1024 / 1024).toFixed(1)} MB`;
-    }
 
     function formatSizeChange(savedBytes: number): string {
         if (savedBytes === 0) return '0 B';
-        return `${savedBytes > 0 ? '-' : '+'}${formatBytes(savedBytes)}`;
+        return `${savedBytes > 0 ? '-' : '+'}${formatBytes(Math.abs(savedBytes))}`;
     }
 
     async function compressAll() {

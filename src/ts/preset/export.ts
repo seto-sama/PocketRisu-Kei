@@ -1,18 +1,16 @@
 import { language } from 'src/lang'
-import { alertStore, notifySuccess } from '../alert'
+import { alertProgress, notifySuccess } from '../alert.svelte'
 import { downloadFile } from '../download'
 
 type PresetExportData = Parameters<typeof downloadFile>[1]
 
 export function showExportAssetProgress(completed: number, total: number): void {
     if (total === 0) return
-    alertStore.set({
-        type: 'progress',
-        title: language.export,
-        msg: language.exportAssetsPreparing,
-        submsg: String(completed / total * 100),
-        progressDetail: `${completed.toLocaleString()} / ${total.toLocaleString()}`,
-    })
+    alertProgress(
+        language.exportAssetsPreparing,
+        completed / total * 100,
+        { title: language.export, detail: `${completed.toLocaleString()} / ${total.toLocaleString()}` },
+    )
 }
 
 export async function exportPresetFile(

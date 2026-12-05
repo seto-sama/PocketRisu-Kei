@@ -1,6 +1,6 @@
-import type { ModelPreset } from '../types'
-import echoProfile from '../registry/bundled/profiles/developer/echo.json'
-import { getEffectivePresetValue } from './effectiveConfig'
+import type { ModelPreset } from '../types.ts'
+import echoProfile from '../registry/bundled/profiles/developer/echo.json' with { type: 'json' }
+import { getEffectivePresetValue } from './effectiveConfig.ts'
 
 export function buildEchoRequest(
     preset: ModelPreset,

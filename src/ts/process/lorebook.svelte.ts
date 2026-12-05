@@ -1,13 +1,12 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { get } from "svelte/store";
 import { getChatVarOf, setChatVarOf } from '../parser/chatVar.svelte';
-import {selectedCharID} from '../stores.svelte'
+import { selIdState } from '../stores.svelte'
 import type { Chat, character, Message, loreBook } from "../storage/database.svelte";
 import { DBState } from '../stores.svelte';
-import { findCharacterbyId, pickHashRand, selectSingleImportFile } from "../util";
-import { alertError, notifySuccess } from "../alert";
+import { pickHashRand, selectSingleImportFile } from "../util";
+import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "../../lang";
 import { downloadFile, requestImmediateSave } from "../globalApi.svelte";
 import { ensureChatHydrated, getChatServerEtag } from '../storage/chatStorage';
@@ -15,21 +14,29 @@ import { markChatWorkingCopyDirty } from '../storage/chatWorkingCopy';
 import { getModuleLorebooks } from "./modules";
 import { CCardLib } from "@risuai/ccardlib";
 import { createEntityId } from 'src/ts/id';
-import { selectLorebookPromptsWithinBudget } from "./lorebookPrompt";
+import { countLorebookPromptTokens, selectLorebookPromptsWithinBudget } from "./lorebookPrompt";
 
 type LorebookSearchText = {
-    prompt: string
     data: string
     normalized?: {
-        prompt: string
         data: string
         words?: Set<string>
         compact?: string
     }
 }
 
+export type LorebookMatch = {
+    keyword: string
+    source: string
+}
+
+type LorebookSearchEntry = {
+    source: string
+    text: LorebookSearchText
+}
+
 export function addLorebook(type:number) {
-    const selectedID = get(selectedCharID)
+    const selectedID = selIdState.selId
     if(type === 0){
         DBState.db.characters[selectedID].globalLore.push({
             key: '',
@@ -58,7 +65,7 @@ export function addLorebook(type:number) {
 }
 
 export function addLorebookFolder(type:number) {
-    const selectedID = get(selectedCharID)
+    const selectedID = selIdState.selId
     const id = createEntityId()
     if(type === 0){
         DBState.db.characters[selectedID].globalLore.push({
@@ -93,32 +100,24 @@ export async function loadLoreBookV3Prompt(options: {
     character?: character
     chat?: Chat
 } = {}){
-    const char = options.character ?? DBState.db.characters[get(selectedCharID)]
+    const char = options.character ?? DBState.db.characters[selIdState.selId]
     const chat = options.chat ?? char.chats[getChatPage(char)]
     const getVar = (key: string) => getChatVarOf(chat, key, char.defaultVariables)
     const characterLore = char.globalLore ?? []
     const chatLore = chat.localLore ?? []
     const moduleLorebook = options.includeModuleLorebooks === false ? [] : getModuleLorebooks(char, chat)
     const fullLore = characterLore.concat(chatLore, moduleLorebook).map(entry => ({ ...entry }))
+    const messageIndexes = new WeakMap(chat.message.map((message, index) => [message, index]))
     const currentChat = chat.message.filter(message => message.kind !== 'imageGeneration')
     const loreDepth = char.loreSettings?.scanDepth ?? DBState.db.loreBookDepth
     const loreToken = char.loreSettings?.tokenBudget ?? DBState.db.loreBookToken
     const fullWordMatchingSetting = char.loreSettings?.fullWordMatching ?? false
-    const chatLength = currentChat.length + 1 //includes first message
+    const chatLength = currentChat.length + 1 // Include the greeting.
     const recursiveScanning = char.loreSettings?.recursiveScanning ?? !DBState.db.disableGlobalLorebookRecursiveScanning
-    const recursivePrompt:{
-        source: string,
-        text: LorebookSearchText
-    }[] = []
-    const messageTexts = new WeakMap<Message, LorebookSearchText>()
+    const recursivePrompt: LorebookSearchEntry[] = []
+    const messageEntries = new WeakMap<Message, LorebookSearchEntry>()
     const normalizeText = (text: string) => text.toLocaleLowerCase()
         .replace(/\{\{\/\/(.+?)\}\}/g, '').replace(/\{\{comment:(.+?)\}\}/g, '')
-    const matchLog:{
-        prompt: string,
-        source: string
-        activated: string
-    }[] = []
-
     const searchMatch = (messages:Message[],arg:{
         keys:string[],
         searchDepth:number,
@@ -126,6 +125,7 @@ export async function loadLoreBookV3Prompt(options: {
         fullWordMatching:boolean
         all?:boolean
         dontSearchWhenRecursive: boolean
+        matches?: LorebookMatch[]
     }) => {
         const sliced = messages.slice(messages.length - arg.searchDepth,messages.length)
         const keys: string[] = []
@@ -135,18 +135,16 @@ export async function loadLoreBookV3Prompt(options: {
                 keys.push(trimmed)
             }
         }
-        const mList = sliced.map((msg, i) => {
-            let text = messageTexts.get(msg)
-            if(!text){
-                const name = msg.role === 'user' ? DBState.db.username
-                    : msg.name ?? (msg.saying ? findCharacterbyId(msg.saying)?.name : null) ?? char.name
-                text = {
-                    prompt: `\x01{{${name}}}:` + msg.data + '\x01',
-                    data: msg.data,
+        const mList = sliced.map((msg) => {
+            let entry = messageEntries.get(msg)
+            if(!entry){
+                entry = {
+                    source: language.devToolPreview.messageSource.replace('{index}', String(messageIndexes.get(msg))),
+                    text: { data: msg.data },
                 }
-                messageTexts.set(msg, text)
+                messageEntries.set(msg, entry)
             }
-            return { source: `message ${i} by ${msg.role === 'user' ? 'user' : 'char'}`, text }
+            return entry
         })
         if(!arg.dontSearchWhenRecursive){
             for(const prompt of recursivePrompt) mList.push(prompt)
@@ -169,11 +167,7 @@ export async function loadLoreBookV3Prompt(options: {
             for(const { text, source: messageSource } of mList){
                 for(const { regex, source } of regexes){
                     if(regex.test(text.data)){
-                        matchLog.push({
-                            prompt: text.prompt,
-                            source: messageSource,
-                            activated: source
-                        })
+                        arg.matches?.push({ keyword: source, source: messageSource })
                         return true
                     }
                 }
@@ -189,15 +183,12 @@ export async function loadLoreBookV3Prompt(options: {
         let allModeMatched = true
 
         for(const { text, source } of mList){
-            const normalized = text.normalized ??= {
-                prompt: normalizeText(text.prompt),
-                data: normalizeText(text.data),
-            }
+            const normalized = text.normalized ??= { data: normalizeText(text.data) }
             const words = arg.fullWordMatching ? normalized.words ??= new Set(normalized.data.split(' ')) : null
             const compact = arg.fullWordMatching ? '' : normalized.compact ??= normalized.data.replace(/ /g, '')
             for(const key of matchingKeys){
                 if(words ? words.has(key.value) : compact.includes(key.value)){
-                    matchLog.push({ prompt: normalized.prompt, source, activated: key.source })
+                    arg.matches?.push({ keyword: key.source, source })
                     if(!allMode){
                         return true
                     }
@@ -224,6 +215,7 @@ export async function loadLoreBookV3Prompt(options: {
         order:number
         priority:number
         source:string
+        matches:LorebookMatch[]
         inject:{
             operation:'append'|'prepend'|'replace',
             location:string,
@@ -238,7 +230,8 @@ export async function loadLoreBookV3Prompt(options: {
             if(activatedIndexes.has(i)){
                 continue
             }
-            if(!fullLore[i].alwaysActive && !fullLore[i].key){
+            // A folder's alwaysActive mirrors its children; the folder has no prompt.
+            if(fullLore[i].mode === 'folder' || (!fullLore[i].alwaysActive && !fullLore[i].key)){
                 continue
             }
             let activated = true
@@ -263,6 +256,7 @@ export async function loadLoreBookV3Prompt(options: {
             }[] = []
             let fullWordMatching = fullWordMatchingSetting
             let dontSearchWhenRecursive = false
+            const matches: LorebookMatch[] = []
             let keepActivateAfterMatch = false
             let dontActivateAfterMatch = false
             
@@ -312,6 +306,8 @@ export async function loadLoreBookV3Prompt(options: {
                         const vara = getVar('__internal_ka_' + (fullLore[i].id ?? pickHashRand(5555,fullLore[i].content).toString()))
                         if(vara === 'true'){
                             forceState = 'activate'
+                            // Skips keyword search, but it is still a keyword activation for previews.
+                            matches.push({ keyword: '', source: language.devToolPreview.keptActiveSource })
                         }
                         else{
                             keepActivateAfterMatch = true
@@ -337,12 +333,6 @@ export async function loadLoreBookV3Prompt(options: {
                         depth = int
                         pos = name === 'depth' ? 'depth' : 'reverse_depth'
                         return
-                    }
-                    case 'instruct_depth':
-                    case 'reverse_instruct_depth':
-                    case 'instruct_scan_depth':{
-                        // Risu has no instruct mode.
-                        return false
                     }
                     case 'role':{
                         if(arg[0] === 'user' || arg[0] === 'assistant' || arg[0] === 'system'){
@@ -451,10 +441,6 @@ export async function loadLoreBookV3Prompt(options: {
                         fullWordMatching = false
                         return
                     }
-                    case 'is_user_icon':{
-                        // TODO: Implement the is_user_icon directive.
-                        return false
-                    }
                     case 'activate':{
                         forceState = 'activate'
                         return
@@ -518,7 +504,8 @@ export async function loadLoreBookV3Prompt(options: {
                         regex: fullLore[i].useRegex,
                         fullWordMatching: fullWordMatching,
                         all: query.all,
-                        dontSearchWhenRecursive: dontSearchWhenRecursive
+                        dontSearchWhenRecursive: dontSearchWhenRecursive,
+                        matches: query.negative ? undefined : matches,
                     })
                     if(query.negative){
                         if(result){
@@ -552,6 +539,7 @@ export async function loadLoreBookV3Prompt(options: {
                     order: order,
                     priority: priority,
                     source: fullLore[i].comment || `lorebook ${i}`,
+                    matches,
                     inject: inject ?? null
                 })
                 activatedIndexes.add(i)
@@ -572,8 +560,10 @@ export async function loadLoreBookV3Prompt(options: {
                 if(recursive){
                     matching = true
                     recursivePrompt.push({
-                        text: { prompt: content, data: content },
-                        source: 'lorebook ' + (fullLore[i].comment || `lorebook ${i}`),
+                        text: { data: content },
+                        source: language.devToolPreview.recursiveLorebookSource.replace(
+                            '{name}', () => fullLore[i].comment || `${language.loreBook} ${i + 1}`,
+                        ),
                     })
                 }
             }
@@ -591,7 +581,8 @@ export async function loadLoreBookV3Prompt(options: {
         return !act?.inject?.lore
     })
 
-    // Apply lore injection after budgeting to avoid another token-count pass.
+    // Budget before injection, then recount only changed targets for accurate previews.
+    const injectedTargets = new Set<typeof activesResorted[number]>()
 
     if (isDebugEnabled()) {
         console.debug('loreinjectionLores', loreinjectionLores)
@@ -602,6 +593,7 @@ export async function loadLoreBookV3Prompt(options: {
         })
         if(foundLoreIndex !== -1){
             const foundLore = activesResorted[foundLoreIndex]
+            const previousPrompt = foundLore.prompt
             switch(lore.inject.operation){
                 case 'append':{
                     foundLore.prompt += ' ' + lore.prompt
@@ -616,18 +608,22 @@ export async function loadLoreBookV3Prompt(options: {
                     break
                 }
             }
+            if(foundLore.prompt !== previousPrompt) injectedTargets.add(foundLore)
         }
+    }
+
+    for(const lore of injectedTargets){
+        lore.tokens = await countLorebookPromptTokens(lore.prompt, char)
     }
 
     return {
         actives: activesResorted.reverse(),
-        matchLog: matchLog,
     }
 
 }
 
 export async function importLoreBook(mode:'global'|'local'){
-    const initialCharacter = DBState.db.characters[get(selectedCharID)]
+    const initialCharacter = DBState.db.characters[selIdState.selId]
     if (!initialCharacter || initialCharacter.trashTime) return
     const characterId = initialCharacter.chaId
     const chatId = mode === 'local' ? initialCharacter.chats[getChatPage(initialCharacter)]?.id : undefined
@@ -638,12 +634,21 @@ export async function importLoreBook(mode:'global'|'local'){
     if(!lorebook){
         return
     }
+    let importedlore: any
     try {
-        const importedlore = JSON.parse(Buffer.from(lorebook).toString('utf-8'))
-        const entries: loreBook[] = importedlore.type === 'risu' && Array.isArray(importedlore.data)
+        importedlore = JSON.parse(Buffer.from(lorebook).toString('utf-8'))
+    } catch {
+        alertError(language.errors.noData)
+        return
+    }
+    try {
+        const entries: loreBook[] = importedlore?.type === 'risu' && Array.isArray(importedlore.data)
             ? importedlore.data
-            : importedlore.entries ? convertExternalLorebook(importedlore.entries) : []
-        if (entries.length === 0) return
+            : importedlore?.entries ? convertExternalLorebook(importedlore.entries) : []
+        if (entries.length === 0) {
+            alertError(language.unsupportedFileType)
+            return
+        }
         const character = getTargetCharacter()
         if (!character) return
         if(mode === 'global'){
@@ -715,7 +720,7 @@ export function convertExternalLorebook(entries:{[key:string]:CCLorebook}){
 
 export async function exportLoreBook(mode:'global'|'local'){
     try {
-        const selectedID = get(selectedCharID)
+        const selectedID = selIdState.selId
         const page = getChatPage(DBState.db.characters[selectedID])
         const lore = 
             mode === 'global' ? DBState.db.characters[selectedID].globalLore : 

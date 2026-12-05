@@ -1,7 +1,9 @@
-import { calculateExpression } from './calculate'
-import { setMessageContent } from '../storage/messageContent'
-import type { Message } from '../storage/database.svelte'
-import { applyScriptMessageDeletion } from './scriptMessageDeletion'
+import { calculateExpression } from './calculate.ts'
+import { setMessageContent } from '../storage/messageContent.ts'
+import { ensureMessageId } from '../storage/messageIdentity.ts'
+import { selectedFirstMessage } from './selectedFirstMessage.ts'
+import type { Message } from '../storage/database.svelte.ts'
+import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type TriggerV2Effect = Record<string, unknown> & { type?: string, indent?: number }
 
@@ -113,14 +115,7 @@ function defaultRandomInteger(minimum: number, maximum: number): number {
     return Math.floor(Math.random() * (high - low + 1)) + low
 }
 
-/**
- * Environment-independent Trigger v2 interpreter.
- *
- * It owns branching, looping, local-variable lifetime, and deterministic data
- * operations. Effects that need an LLM, UI, tokenizer, image generator, or
- * persistent application state are deliberately returned as `handled: false`
- * so the browser and Revenant server can supply their own adapters.
- */
+// Environment-specific effects return handled: false so browser and server adapters can supply them.
 export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
     const loopCounts: Record<number, number> = {}
     const visits: Record<number, number> = {}
@@ -264,7 +259,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
             }
             case 'v2Impersonate':
                 if (!adapter.chat) return { handled: false, nextIndex: index, visit }
-                adapter.chat.message.push({ role: effect.role === 'user' ? 'user' : 'char', data: read(effect) })
+                adapter.chat.message.push(ensureMessageId({ role: effect.role === 'user' ? 'user' : 'char', data: read(effect) }))
                 adapter.onChatMutation?.('message')
                 break
             case 'v2ExtractRegex': {
@@ -286,7 +281,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
                         read(effect, 'flags', 'flagsType'),
                     ).test(read(effect))
                 }
-                catch { /* Invalid patterns are false. */ }
+                catch {}
                 setOutput(effect, matched ? '1' : '0')
                 break
             }
@@ -349,11 +344,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
                 break
             case 'v2GetFirstMessage':
                 if (!adapter.chat || !adapter.character) return { handled: false, nextIndex: index, visit }
-                setOutput(effect, (adapter.chat.fmIndex ?? -1) < 0
-                    ? adapter.character.firstMessage ?? ''
-                    : adapter.character.alternateGreetings?.[adapter.chat.fmIndex!]
-                        ?? adapter.character.firstMessage
-                        ?? '')
+                setOutput(effect, selectedFirstMessage(adapter.character, adapter.chat.fmIndex))
                 break
             case 'v2GetCharAt':
                 setOutput(effect, read(effect, 'source', 'sourceType')[Number(read(effect, 'index', 'indexType'))] ?? 'null')

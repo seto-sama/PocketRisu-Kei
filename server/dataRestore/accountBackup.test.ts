@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-const { decryptAccountBackup } = require('./accountBackup.cjs')
+import { decryptAccountBackup } from './accountBackup.js'
 const marker = Buffer.from(JSON.stringify({ type: 'account', time: 1788710000000 }))
 
 describe('account backup key retrieval', () => {

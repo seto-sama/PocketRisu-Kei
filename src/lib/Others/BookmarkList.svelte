@@ -1,25 +1,24 @@
 <script lang="ts">
     import { BookmarkIcon, LoaderCircleIcon } from '@lucide/svelte'
     import { onMount } from 'svelte'
-    import { alertConfirm, alertError } from 'src/ts/alert'
+    import { alertConfirm, alertError } from 'src/ts/alert.svelte'
     import {
         collectGlobalBookmarks,
     } from 'src/ts/bookmarks/bookmarkData'
     import {
         assignBookmarkTags,
-        bookmarkCatalog,
-        bookmarkCatalogLoading,
         bookmarkKey,
+        bookmarkState,
         deleteBookmark,
         ensureBookmarkCatalog,
-        navigateToBookmark,
         renameBookmark,
         replaceBookmarkTags,
-    } from 'src/ts/bookmarks/bookmarkService'
+    } from 'src/ts/bookmarks/bookmarkService.svelte'
+    import { navigateToBookmark } from 'src/ts/bookmarks/bookmarkNavigation'
     import type { GlobalBookmarkEntry } from 'src/ts/bookmarks/bookmarkTypes'
     import { language } from 'src/lang'
     import { togglePresetTag } from 'src/ts/preset/tags'
-    import { bookmarkListOpen, DBState } from 'src/ts/stores.svelte'
+    import { DBState, overlayState } from 'src/ts/stores.svelte'
     import InlineEditableName from '../UI/components/InlineEditableName.svelte'
     import PresetPickerLayout from '../UI/PresetPickerLayout.svelte'
 
@@ -27,8 +26,8 @@
     let searchQuery = $state('')
     let busyKey = $state('')
 
-    const tags = $derived($bookmarkCatalog.tags)
-    const bookmarks = $derived(collectGlobalBookmarks(DBState.db, $bookmarkCatalog))
+    const tags = $derived(bookmarkState.catalog.tags)
+    const bookmarks = $derived(collectGlobalBookmarks(DBState.db, bookmarkState.catalog))
 
     async function runBookmarkMutation(
         bookmark: GlobalBookmarkEntry,
@@ -114,7 +113,7 @@
     folderDeleteConfirm={language.bookmarkTagDeleteConfirm}
     folderEmptyMessage={language.noBookmarks}
     allowFolderAssignmentDrag
-    bind:open={$bookmarkListOpen}
+    bind:open={overlayState.bookmarkListOpen}
     onFoldersChange={(next) => {
         void replaceBookmarkTags(next).catch(error => {
             console.error('[bookmarks] Tag update failed', error)
@@ -156,7 +155,7 @@
         {/if}
     {/snippet}
     {#snippet listFooter()}
-        {#if $bookmarkCatalogLoading}
+        {#if bookmarkState.loading}
             <div class="flex items-center justify-center gap-2 py-3 text-sm text-subtext">
                 <LoaderCircleIcon class="animate-spin" size={16} />
                 <span>{language.loading}</span>

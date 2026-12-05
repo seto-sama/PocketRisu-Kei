@@ -6,12 +6,13 @@
 </script>
 
 <script lang="ts">
+    import { formatBytes } from 'src/ts/util/bytes'
     import { onDestroy, onMount } from 'svelte'
     import type { HTMLAttributes } from 'svelte/elements'
     import { ArchiveRestoreIcon, BriefcaseIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ClipboardPasteIcon, CopyIcon, DownloadIcon, EyeIcon, FileCheckIcon, FolderIcon, FolderPlusIcon, HardDriveIcon, ImportIcon, InfoIcon, PencilIcon, RefreshCwIcon, ScissorsIcon, StarIcon, Trash2Icon, UploadIcon, XIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
     import { forageStorage } from 'src/ts/storage/autoStorage'
-    import { notifyError, notifySuccess } from 'src/ts/alert'
+    import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { apiErrorCodes } from 'src/ts/network/apiError'
     import { DBState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'
@@ -156,11 +157,7 @@
             : [...shortcuts, path]
     }
 
-    function formatSize(size: number | null) {
-        if (size === null) return '—'
-        const unit = size > 0 ? Math.min(Math.floor(Math.log(size) / Math.log(1024)), 4) : 0
-        return `${(size / 1024 ** unit).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit]}`
-    }
+    const formatSize = (size: number | null) => size === null ? '—' : formatBytes(size)
 
     async function refresh(path = currentPath, targetHistoryIndex?: number) {
         if (disposed) return
@@ -539,7 +536,7 @@
             signal.throwIfAborted()
             const { importFile } = await import('src/ts/characterCards')
             signal.throwIfAborted()
-            if (!await importFile(entry.name, data)) { notifyError(language.errors.noData); return }
+            if (!await importFile(entry.name, data)) return
             signal.throwIfAborted()
             preview = null
             open = false

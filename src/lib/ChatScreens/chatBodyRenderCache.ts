@@ -6,8 +6,7 @@ type ChatBodyRenderCacheEntry = {
     translationCacheRevision: number
 }
 
-// Keep several ordinary 30-message rooms hot. The character budget remains
-// the primary memory bound for unusually large histories.
+// Keep several 30-message rooms hot; the character budget bounds large histories.
 const MAX_ENTRIES = 256
 const MAX_HTML_CHARACTERS = 12_000_000
 const MAX_COMMIT_CHARACTERS_PER_FRAME = 50_000

@@ -9,11 +9,13 @@ export interface RequestStatusChatTarget {
 export function findRequestStatusChatTarget(
     db: Database,
     requestChatId: string,
+    scopeCharacterId?: string,
 ): RequestStatusChatTarget | null {
     let roomFallback: RequestStatusChatTarget | null = null
 
     for (const character of db.characters) {
         if (!character?.chaId || character.trashTime) continue
+        if (scopeCharacterId && character.chaId !== scopeCharacterId) continue
         const characterId = character.chaId
         for (let chatIndex = 0; chatIndex < character.chats.length; chatIndex++) {
             const chat = character.chats[chatIndex]

@@ -1,15 +1,15 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { parseChatML } from "../parser/chatML";
-import { risuChatParser } from "../parser/parser.svelte";
+import { risuChatParser } from "../parser/cbsParser";
 import { getDatabase, type Chat, type character } from "../storage/database.svelte";
 import { tokenize } from "../tokenizer";
 import { getModuleTriggers } from "./modules";
 import { get } from "svelte/store";
-import { CurrentTriggerIdStore, invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
+import { invalidateChatMessageRender, invalidateDisplay, triggerRuntime } from "../stores.svelte";
 import { resolveTriggerOrigin } from './triggerOrigin';
 import { processMultiCommand } from "./command";
 import { parseKeyValue, sleep } from "../util";
-import { alertInput, alertNormal, alertSelect, notifyError } from "../alert";
+import { alertInput, alertNormal, alertSelect, notifyError } from "../alert.svelte";
 import type { OpenAIChat } from "./index.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { requestChatData } from "./request/request";
@@ -63,7 +63,7 @@ export type triggerConditionsVar = {
 }
 
 export type triggerCode = {
-    type: 'triggercode'|'triggerlua',
+    type: 'triggerlua',
     code: string
 }
 
@@ -1079,15 +1079,15 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
     const defaultVariables = parseKeyValue(char.defaultVariables).concat(parseKeyValue(db.templateDefaultVariables))
     let chat = arg.displayMode ? arg.chat : structuredClone(arg.chat)
     
-    const previousTriggerId = get(CurrentTriggerIdStore)
+    const previousTriggerId = triggerRuntime.currentTriggerId
     const shouldSetTriggerId = !arg.displayMode && mode !== 'display'
     if (shouldSetTriggerId) {
-        CurrentTriggerIdStore.set(arg.triggerId || null)
+        triggerRuntime.currentTriggerId = arg.triggerId || null
     }
     
     if((!triggers) || (triggers.length === 0)){
         if (shouldSetTriggerId) {
-            CurrentTriggerIdStore.set(previousTriggerId)
+            triggerRuntime.currentTriggerId = previousTriggerId
         }
         return null
     }
@@ -1211,7 +1211,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
     
     
     for(const trigger of triggers){
-        if(trigger.effect[0]?.type === 'triggercode' || trigger.effect[0]?.type === 'triggerlua'){
+        if(trigger.effect[0]?.type === 'triggerlua'){
             // Code triggers can run in any mode.
         }
         else if(arg.manualName){
@@ -1241,8 +1241,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
             get message() { return chat.message },
             set message(value) { chat.message = value as Chat['message'] },
         }
-        // Display effects are read-only, so they can use the live database;
-        // clone only for trigger runs that may mutate persistent state.
+        // Read-only display effects can safely use the live database.
         const databaseDraft = arg.displayMode ? db : {
             ...db,
             personas: db.personas?.map(persona => ({ ...persona })),
@@ -1475,7 +1474,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
     }
 
     if (shouldSetTriggerId && mode !== 'manual') {
-        CurrentTriggerIdStore.set(previousTriggerId)
+        triggerRuntime.currentTriggerId = previousTriggerId
     }
     
     return {additonalSysPrompt, chat, tokens:caculatedTokens, stopSending, sendAIprompt, displayData: arg.displayData, tempVars: arg.tempVars}

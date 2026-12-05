@@ -61,11 +61,6 @@ function dispatchEntries(
     if (record.callbacks.size === 0) destroyObserverRecord(root, record)
 }
 
-/**
- * Observe elements relative to the shared chat scroller. One-shot consumers
- * (such as inlay preloading) and persistent consumers (such as custom-theme
- * visibility) share the same observer and resize lifecycle.
- */
 export function observeWithinChatViewport(
     targets: readonly Element[],
     callback: ViewportCallback,

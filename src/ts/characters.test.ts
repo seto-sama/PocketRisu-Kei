@@ -1,4 +1,4 @@
-import { get, writable } from 'svelte/store'
+// @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { character } from './storage/database.svelte'
 
@@ -17,12 +17,16 @@ vi.mock('./storage/database.svelte', () => ({
     getCurrentChat: () => null,
     newChatModelDefaults: () => ({}),
 }))
-vi.mock('./stores.svelte', () => ({
-    selectedCharID: writable(-1),
-    chatDeselected: writable(false),
-    dismissClaimedLoadingOverlay: vi.fn(),
-}))
-vi.mock('./alert', () => ({ alertAddCharacter: mocks.alertAddCharacter }))
+vi.mock('./stores.svelte', () => {
+    const selIdState = { selId: -1 }
+    return {
+        selIdState,
+        selectCharacter: (id: number) => { selIdState.selId = id },
+        uiState: { chatDeselected: false },
+        dismissClaimedLoadingOverlay: vi.fn(),
+    }
+})
+vi.mock('./alert.svelte', () => ({ alertAddCharacter: mocks.alertAddCharacter }))
 vi.mock('./util', () => ({
     selectFileByDom: mocks.selectFileByDom,
     checkNullish: (value: unknown) => value === null || value === undefined,
@@ -30,28 +34,29 @@ vi.mock('./util', () => ({
 vi.mock('./globalApi.svelte', () => ({ checkCharOrder: vi.fn() }))
 vi.mock('./characterCards', () => ({ importCharacterProcess: mocks.importCharacterProcess }))
 vi.mock('./characterPackage', () => ({ importCharacterPackage: mocks.importCharacterPackage }))
-vi.mock('./parser/parser.svelte', () => ({}))
 vi.mock('./translator/translator', () => ({}))
-vi.mock('./bookmarks/bookmarkService', () => ({}))
+vi.mock('./bookmarks/bookmarkService.svelte', () => ({}))
 vi.mock('./chatImport', () => ({}))
 
-import { addCharacter, changeChar, createBlankChar, migrateEmotionImagesToAssets } from './characters'
-import { selectedCharID } from './stores.svelte'
+import { changeChar, migrateEmotionImagesToAssets } from './characters'
+import { addCharacter } from './characterCreation'
+import { createBlankChar } from './blankCharacter'
+import { selectCharacter, selIdState } from './stores.svelte'
 
 beforeEach(() => {
     vi.resetAllMocks()
     mocks.db.characters = [createBlankChar(), { ...createBlankChar(), trashTime: 1 }]
     mocks.alertAddCharacter.mockResolvedValue('importCharacter')
     mocks.selectFileByDom.mockResolvedValue([])
-    selectedCharID.set(-1)
+    selectCharacter(-1)
 })
 
 it.each([-1, 0])('preserves selection %i when file selection is cancelled and the last character is trashed', async selected => {
-    selectedCharID.set(selected)
+    selectCharacter(selected)
 
     await addCharacter()
 
-    expect(get(selectedCharID)).toBe(selected)
+    expect(selIdState.selId).toBe(selected)
 })
 
 it.each(['invalid.json', 'cancelled.zip'])('keeps the current screen when importing %s adds no character', async name => {
@@ -59,7 +64,7 @@ it.each(['invalid.json', 'cancelled.zip'])('keeps the current screen when import
 
     await addCharacter()
 
-    expect(get(selectedCharID)).toBe(-1)
+    expect(selIdState.selId).toBe(-1)
 })
 
 it('selects the last new character after importing character and package files', async () => {
@@ -70,7 +75,7 @@ it('selects the last new character after importing character and package files',
     await addCharacter()
 
     expect(mocks.db.characters).toHaveLength(4)
-    expect(get(selectedCharID)).toBe(3)
+    expect(selIdState.selId).toBe(3)
 })
 
 it('selects a character created from scratch', async () => {
@@ -79,7 +84,7 @@ it('selects a character created from scratch', async () => {
     await addCharacter()
 
     expect(mocks.db.characters).toHaveLength(3)
-    expect(get(selectedCharID)).toBe(2)
+    expect(selIdState.selId).toBe(2)
 })
 
 it('resolves a character UUID against the current array order', () => {
@@ -87,16 +92,16 @@ it('resolves a character UUID against the current array order', () => {
     mocks.db.characters.reverse()
 
     expect(changeChar(target.chaId)).toBe(true)
-    expect(mocks.db.characters[get(selectedCharID)].chaId).toBe(target.chaId)
+    expect(mocks.db.characters[selIdState.selId].chaId).toBe(target.chaId)
 })
 
 it.each(['missing', 'trashed'])('rejects a %s character without resetting the current screen', kind => {
-    selectedCharID.set(0)
+    selectCharacter(0)
     const reseter = vi.fn()
     const characterId = kind === 'missing' ? 'missing' : mocks.db.characters[1].chaId
 
     expect(changeChar(characterId, { reseter })).toBe(false)
-    expect(get(selectedCharID)).toBe(0)
+    expect(selIdState.selId).toBe(0)
     expect(reseter).not.toHaveBeenCalled()
 })
 

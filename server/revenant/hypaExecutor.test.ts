@@ -1,23 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import executorPkg from './hypaExecutor.cjs'
-
-const { createRemoteEmbedder, createSummaryTokenCounter, selectHypaMemory } = executorPkg as {
-    createRemoteEmbedder: (
-        config: Record<string, unknown>,
-        deps: Record<string, unknown>,
-    ) => {
-        documents: (items: Array<{ content: string, summaryIndex: number }>) => Promise<number[][]>
-        queries: (items: string[]) => Promise<number[][]>
-    }
-    createSummaryTokenCounter: (
-        spec: { tokenizer: string, chatAdditionalTokens: number },
-    ) => Promise<(content: string) => Promise<number>>
-    selectHypaMemory: (
-        recipe: Record<string, any>,
-        summaries: Array<Record<string, any>>,
-        deps: Record<string, unknown>,
-    ) => Promise<Record<string, any>>
-}
+import {
+    createRemoteEmbedder,
+    createSummaryTokenCounter,
+    selectHypaMemory,
+} from './hypaExecutor.js'
 
 function recipe() {
     return {
@@ -49,8 +35,9 @@ describe('server HypaV3 selection executor', () => {
         ['claude', 'Hello world', 5],
         ['tik', '안녕하세요, 세계! Hello world.', 11],
         ['llama', '안녕하세요, 세계! Hello world.', 11],
+        ['gemma', '안녕하세요, 세계! Hello world.', 10],
     ] as const)('counts %s prompts with the configured overhead', async (tokenizer, text, expected) => {
-        const countTokens = await createSummaryTokenCounter({
+        const countTokens = createSummaryTokenCounter({
             tokenizer,
             chatAdditionalTokens: 3,
         })

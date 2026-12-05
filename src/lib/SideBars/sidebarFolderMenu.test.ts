@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
 import type { Chat, ChatFolder, folder, Database, character } from 'src/ts/storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +10,7 @@ vi.mock(import('src/ts/util'), () => ({ selectSingleImageFile: mocks.file }))
 vi.mock(import('src/ts/globalApi.svelte'), () => ({ saveAsset: mocks.save }))
 
 import {
-    chatFolderSettingsTarget,
+    closeFolderSettings,
     deleteChatFolder,
     folderSettingsTarget,
     openChatFolderMenu,
@@ -19,7 +18,7 @@ import {
     updateChatFolder,
     updateSidebarFolder,
     pickSidebarFolderImage,
-} from './sidebarFolderMenu'
+} from './sidebarFolderMenu.svelte'
 import { folderDisplayMode } from './folderDisplay'
 const makeFolder = (id: string): folder => ({ id, name: id, color: 'default', data: [] })
 const makeChatFolder = (id: string): ChatFolder => ({ id, name: id, folded: false })
@@ -29,16 +28,15 @@ const makeCharacter = (id: string, chatFolders: ChatFolder[], chats: Chat[]): ch
 describe('sidebar folder settings', () => {
     beforeEach(() => {
         vi.resetAllMocks()
-        folderSettingsTarget.set(null)
-        chatFolderSettingsTarget.set(null)
+        closeFolderSettings()
         mocks.DBState.db = { characterOrder: [makeFolder('a'), makeFolder('b')], characters: [] }
     })
 
     it('opens an existing folder and patches it by ID after a reorder', () => {
         openSidebarFolderMenu('missing')
-        expect(get(folderSettingsTarget)).toBeNull()
+        expect(folderSettingsTarget.sidebar).toBeNull()
         openSidebarFolderMenu('a')
-        expect(get(folderSettingsTarget)).toBe('a')
+        expect(folderSettingsTarget.sidebar).toBe('a')
         mocks.DBState.db.characterOrder.reverse()
         updateSidebarFolder('a', { name: 'renamed', displayMode: 'name' })
         expect(mocks.DBState.db.characterOrder).toEqual([
@@ -99,7 +97,7 @@ describe('sidebar folder settings', () => {
         mocks.DBState.db.characters = [character]
 
         openChatFolderMenu('char-a', 'f1')
-        expect(get(chatFolderSettingsTarget)).toEqual({ characterId: 'char-a', folderId: 'f1' })
+        expect(folderSettingsTarget.chat).toEqual({ characterId: 'char-a', folderId: 'f1' })
         updateChatFolder('char-a', 'f1', { name: 'renamed', icon: 'star' })
         expect(character.chatFolders[0]).toEqual({ ...makeChatFolder('f1'), name: 'renamed', icon: 'star' })
 

@@ -3,7 +3,8 @@
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../../lang";
     import { getCurrentCharacter, getCurrentChat, type loreBook } from "../../../ts/storage/database.svelte";
-    import { alertConfirm, alertMd } from "../../../ts/alert";
+    import { alertMd } from "../../../ts/alert.svelte";
+    import { removeWithUndo } from "src/ts/listUndo";
     import Switch from "../../UI/components/Switch.svelte";
     import Help from "../../Others/Help.svelte";
     import Input from "../../UI/components/Input.svelte";
@@ -117,33 +118,23 @@
         }
     }
 
-    async function removeEntry(){
-        if(value.mode === 'child'){
-            const confirmed = await alertConfirm(language.removeConfirm + getParentLoreName(value))
-            if(confirmed){
-                if(!open){
-                    onClose()
-                }
-                onRemove()
-            }
-            return
-        }
-
-        if(value.mode === 'folder' && externalLoreBooks.some(e => e.folder === value.key)){
-            const confirmed = await alertConfirm(language.folderRemoveConfirm)
-            if(!confirmed){
-                return
-            }
-        }
-
-        const confirmed = await alertConfirm(language.removeConfirm + (value.comment || 'Unnamed Folder'))
-        if(confirmed){
+    function removeEntry(){
+        const isChild = value.mode === 'child'
+        const localLore = getCurrentChat()?.localLore
+        const deactivates = !isChild && !!value.id && !!localLore?.some(e => e.id === value.id)
+        const hasChildren = value.mode === 'folder' && externalLoreBooks.some(e => e.folder === value.key)
+        const confirmMessage = hasChildren
+            ? language.folderRemoveConfirm
+            : language.removeConfirm + (isChild ? getParentLoreName(value) : (value.comment || 'Unnamed Folder'))
+        void removeWithUndo(deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks], () => {
             if(!open){
                 onClose()
             }
-            deactivateLocally(value)
+            if(!isChild){
+                deactivateLocally(value)
+            }
             onRemove()
-        }
+        }, language.lorebookRemoved, confirmMessage)
     }
 
     function addLorebookToFolder() {

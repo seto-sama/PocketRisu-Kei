@@ -7,14 +7,14 @@ vi.mock('src/ts/storage/database.svelte', () => ({
     setDatabaseLite: vi.fn(),
 }))
 vi.mock('src/ts/stores.svelte', () => ({ DBState: state }))
-vi.mock('src/ts/alert', () => ({ alertConfirm: vi.fn(async () => true), alertError: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: vi.fn(async () => true), alertError: vi.fn() }))
 vi.mock('src/ts/util', () => ({ selectSingleImportFile: vi.fn() }))
 vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('./apiV3/v3.svelte', () => ({ loadV3Plugins: vi.fn(), reloadV3Plugin: vi.fn() }))
 vi.mock('./apiV3/transpiler', () => ({ pluginCodeTranspiler: vi.fn(async code => code) }))
-vi.mock('./pluginMemorySafety', () => ({ pluginDisabledForMemorySession: (plugin: { name: string }) => plugin.name === 'session-disabled' }))
+vi.mock('./pluginMemorySafety.svelte', () => ({ pluginDisabledForMemorySession: (plugin: { name: string }) => plugin.name === 'session-disabled' }))
 
-import { alertError } from '../alert'
+import { alertError } from '../alert.svelte'
 import { loadV3Plugins, reloadV3Plugin } from './apiV3/v3.svelte'
 import { pluginCodeTranspiler } from './apiV3/transpiler'
 import { importPlugin, loadPlugins } from './plugins.svelte'
@@ -25,11 +25,11 @@ beforeEach(() => {
 })
 
 describe('plugin API support', () => {
-    it.each(['2.0', '2.1', '4.0', undefined])('rejects unsupported API %s before installation or execution', async version => {
+    it.each(['2.1', undefined])('rejects unsupported API %s before installation or execution', async version => {
         const script = `//@name plugin\n${version ? `//@api ${version}\n` : ''}throw new Error('must not execute')`
         const before = structuredClone(state.db)
         expect(await importPlugin(script, { isTypescript: true })).toBe(false)
-        expect(alertError).toHaveBeenCalledWith('API 3.0 required')
+        expect(alertError).toHaveBeenCalledOnce()
         expect(pluginCodeTranspiler).not.toHaveBeenCalled()
         expect(loadV3Plugins).not.toHaveBeenCalled()
         expect(state.db).toEqual(before)

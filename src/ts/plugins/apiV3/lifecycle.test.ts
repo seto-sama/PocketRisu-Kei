@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const bridge = vi.hoisted(() => ({
@@ -25,8 +26,8 @@ vi.mock('../pluginApi.svelte', async importOriginal => {
         }),
     }
 })
-vi.mock('src/ts/alert', async importOriginal => {
-    const actual = await importOriginal<typeof import('src/ts/alert')>()
+vi.mock('src/ts/alert.svelte', async importOriginal => {
+    const actual = await importOriginal<typeof import('src/ts/alert.svelte')>()
     return { ...actual, alertConfirm: vi.fn(async () => true), alertNormalWait: vi.fn(async () => {}) }
 })
 vi.mock('src/ts/storage/persistentKv', async importOriginal => {
@@ -42,9 +43,10 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
 import { DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type ReplacerFunction } from '../pluginRuntime'
-import { customV3ProviderMetaStore, loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
+import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
+import { v3ProviderModels } from './providerModels.svelte'
 import { forageStorage } from '../../storage/autoStorage'
-import { alertConfirm, alertNormalWait } from 'src/ts/alert'
+import { alertConfirm, alertNormalWait } from 'src/ts/alert.svelte'
 
 beforeEach(() => {
     bridge.apis.length = 0
@@ -182,11 +184,7 @@ it('supports manager updates, discovery and token exchange without an active pro
     } as any
     await loadPlugins()
     const api = bridge.apis[0]
-    for (const url of [
-        'https://update.rsyumi.workers.dev/provider-manager/version.json',
-        'https://update.rsyumi.workers.dev/provider-manager/providers.json',
-        'https://api.example/v1/models',
-    ]) {
+    for (const url of ['https://updates.example/manager/providers.json', 'https://api.example/v1/models']) {
         await api.nativeFetch(url, { method: 'GET' })
         expect(bridge.nativeFetch.mock.lastCall).toEqual([url, expect.objectContaining({
             llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
@@ -245,7 +243,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
     api.addRisuScriptHandler('input', scriptHandler)
     await api.addRisuChatListener('output', chatListener)
     expect(pluginRuntime.providers.has('provider')).toBe(true)
-    expect(customV3ProviderMetaStore.map(model => model.name)).toEqual(['Provider model'])
+    expect(v3ProviderModels.map(model => model.name)).toEqual(['Provider model'])
     expect([...pluginRuntime.editinput][0]('text')).toBe('text!')
     expect(pluginRuntime.chatOutput.has(chatListener)).toBe(true)
 
@@ -282,7 +280,7 @@ it('connects V3 providers, hooks, and storage through the sandbox and cleans the
     expect(pluginRuntime.providers.size).toBe(0)
     expect(pluginRuntime.editinput.size).toBe(0)
     expect(pluginRuntime.chatOutput.size).toBe(0)
-    expect(customV3ProviderMetaStore).toHaveLength(0)
+    expect(v3ProviderModels).toHaveLength(0)
     expect(bridge.terminate).toHaveBeenCalledOnce()
     expect(DBState.db.plugins[0]).toMatchObject({ version: 2, enabled: true, script: 'old source' })
 })
@@ -295,11 +293,12 @@ it('removes every provider registration owned by a plugin when it reloads', asyn
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     api.addProvider('provider', provider, { model: { name: 'First registration' } })
     api.addProvider('provider', provider, { model: { name: 'Replacement' } })
+    expect(v3ProviderModels.map(model => model.name)).toEqual(['Replacement'])
 
     await reloadV3Plugin(DBState.db.plugins[0])
 
     expect(pluginRuntime.providers.size).toBe(0)
-    expect(customV3ProviderMetaStore).toHaveLength(0)
+    expect(v3ProviderModels).toHaveLength(0)
     expect(bridge.terminate).toHaveBeenCalledOnce()
 })
 
@@ -354,7 +353,7 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
     } as any
     await loadPlugins()
 
-    bridge.apis[0].setDatabaseLite({
+    await bridge.apis[0].setDatabaseLite({
         plugins: [],
         temperature: 1.1,
     })
@@ -362,6 +361,41 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
     expect(DBState.db.plugins).toEqual(installed)
     expect(DBState.db.temperature).toBe(1.1)
 
+})
+
+it('asks for dbWrite separately from db reads and skips every write API when denied', async () => {
+    DBState.db = {
+        plugins: [{ name: 'writer', version: '3.0', script: 'writer source', enabled: true }],
+        characters: [{ chaId: 'char-a', name: 'Original', chats: [{ id: 'chat-a', message: [] }], chatPage: 0 }],
+        modules: [],
+        personas: [],
+        pluginCustomStorage: {},
+        temperature: 0.7,
+    } as any
+    await loadPlugins()
+    const api = bridge.apis[0]
+
+    expect(await api.requestPluginPermission('db')).toBe(true)
+    expect(alertConfirm).toHaveBeenCalledOnce()
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+    await api.setDatabaseLite({ temperature: 1.1 })
+    expect(alertConfirm).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(alertConfirm).mock.calls[1][0]).toContain('modify your database')
+
+    await api.setDatabase({ temperature: 1.2 })
+    await api.setCharacter({ chaId: 'char-a', name: 'Changed', chats: [] })
+    await api.setChar({ chaId: 'char-a', name: 'Changed', chats: [] })
+    await api.setCharacterToIndex(0, { chaId: 'char-a', name: 'Changed', chats: [] })
+    await api.setChatToIndex(0, 0, { id: 'chat-a', message: [{ role: 'user', data: 'injected' }] })
+    expect(alertConfirm).toHaveBeenCalledTimes(2)
+    expect(DBState.db.temperature).toBe(0.7)
+    expect(DBState.db.characters[0].name).toBe('Original')
+    expect(DBState.db.characters[0].chats[0].message).toEqual([])
+
+    await resetPluginPermission('writer')
+    await api.setDatabaseLite({ temperature: 1.1 })
+    expect(alertConfirm).toHaveBeenCalledTimes(3)
+    expect(DBState.db.temperature).toBe(1.1)
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {

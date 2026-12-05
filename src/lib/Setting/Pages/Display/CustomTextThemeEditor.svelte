@@ -1,29 +1,41 @@
 <script lang="ts">
     import { DBState } from 'src/ts/stores.svelte';
     import { updateTextThemeAndCSS } from 'src/ts/gui/colorscheme';
+    import { effectiveTextThemeColors, textThemeColorKeys } from 'src/ts/gui/textTheme';
+    import { beginPaletteEdit, commitPaletteEdit } from 'src/ts/gui/paletteUndo';
     import ColorInput from '../../../UI/components/ColorInput.svelte';
+    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte';
+    import { language } from 'src/lang';
 
-    const colors = [
-        ['FontColorStandard', 'Normal Text', false],
-        ['FontColorItalic', 'Italic Text', false],
-        ['FontColorBold', 'Bold Text', false],
-        ['FontColorItalicBold', 'Italic Bold Text', false],
-        ['FontColorQuote1', 'Single Quote Text', true],
-        ['FontColorQuote2', 'Double Quote Text', true],
-    ] as const;
+    const labels = {
+        FontColorStandard: 'normalText',
+        FontColorItalic: 'italicText',
+        FontColorBold: 'boldText',
+        FontColorItalicBold: 'italicBoldText',
+        FontColorQuote1: 'singleQuoteText',
+        FontColorQuote2: 'doubleQuoteText',
+    } as const;
+
+    const colors = $derived(effectiveTextThemeColors(DBState.db.textTheme, DBState.db.colorScheme.type, DBState.db.customTextTheme));
+
+    // Editing a built-in text theme forks it into custom, starting from the colors shown.
+    function setColor(key: typeof textThemeColorKeys[number], value: string) {
+        beginPaletteEdit();
+        if (DBState.db.textTheme !== 'custom') {
+            DBState.db.customTextTheme = { ...colors };
+            DBState.db.textTheme = 'custom';
+        }
+        DBState.db.customTextTheme[key] = value;
+        updateTextThemeAndCSS();
+    }
 </script>
 
-{#if DBState.db.textTheme === 'custom'}
-    {#each colors as color}
-        <div class="flex items-center justify-between gap-3 py-2">
-            <span class="text-sm text-maintext min-w-0 truncate">{color[1]}</span>
+{#each textThemeColorKeys as key}
+    <SettingLayout variant="row" title={language[labels[key]]}>
+        {#snippet control()}
             <div class="shrink-0">
-                <ColorInput
-                    nullable={color[2]}
-                    bind:value={DBState.db.customTextTheme[color[0]]}
-                    oninput={updateTextThemeAndCSS}
-                />
+                <ColorInput bind:value={() => colors[key], (value) => setColor(key, value)} onchange={commitPaletteEdit} />
             </div>
-        </div>
-    {/each}
-{/if}
+        {/snippet}
+    </SettingLayout>
+{/each}

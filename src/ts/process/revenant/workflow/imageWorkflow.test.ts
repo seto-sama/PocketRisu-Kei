@@ -67,7 +67,10 @@ function imageWorkflow(status: 'active' | 'completed' = 'active', label = 'Novel
 
 describe('server-owned image workflow observer', () => {
     beforeEach(() => vi.clearAllMocks())
-    afterEach(() => vi.unstubAllGlobals())
+    afterEach(() => {
+        vi.unstubAllGlobals()
+        vi.useRealTimers()
+    })
 
     it('observes server progress and preserves the workflow label in status', async () => {
         workflowMocks.getRevenantWorkflow.mockResolvedValue(imageWorkflow('completed'))
@@ -89,7 +92,7 @@ describe('server-owned image workflow observer', () => {
 
         expect(statusMocks.startStatus).toHaveBeenCalledWith('operation-1', expect.objectContaining({ label }))
         expect(fetchMock).toHaveBeenCalledWith(
-            '/api/image-generation/jobs/workflow-image%3Aimage-generation%3Aoperation-1',
+            '/api/image-generation/kometes/workflow-image%3Aimage-generation%3Aoperation-1',
             { headers: { 'risu-auth': 'auth' } },
         )
         expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('/client-action/claim'))).toBe(true)
@@ -113,6 +116,7 @@ describe('server-owned image workflow observer', () => {
             characterId: 'character-1',
             roomId: 'room-1',
             prompt,
+            name: 'Scene sketch',
             orientation: 'landscape',
         })).resolves.toBe('{{inlayed::asset-id}}')
 
@@ -120,6 +124,7 @@ describe('server-owned image workflow observer', () => {
             characterId: 'character-1',
             roomId: 'room-1',
             prompt,
+            name: 'Scene sketch',
             orientation: 'landscape',
             negativePrompt: '',
             label: 'NovelAI',
@@ -151,11 +156,11 @@ describe('server-owned image workflow observer', () => {
             onStart: queued,
             shouldStop: () => cancelRequested,
         })
-        await vi.waitFor(() => expect(completeCurrent).toBeDefined())
+        await expect.poll(() => completeCurrent).toBeDefined()
         expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledTimes(1)
         completeCurrent!(new Response(JSON.stringify({ status: 'completed' })))
         completeCurrent = undefined
-        await vi.waitFor(() => expect(completeCurrent).toBeDefined())
+        await expect.poll(() => completeCurrent).toBeDefined()
         cancelRequested = true
         expect(statusMocks.endStatus).toHaveBeenCalledTimes(1)
         completeCurrent!(new Response(JSON.stringify({ status: 'completed' })))
@@ -165,6 +170,24 @@ describe('server-owned image workflow observer', () => {
         workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(imageWorkflow('completed'))
         await generateImageWorkflowSequence([requests[0]], { onStart: queued })
         expect(queued.mock.calls).toEqual([[2], [1], [0]])
+    })
+
+    it.each([false, true])('waits between sequence requests and respects cancellation during the wait (cancel: %s)', async cancel => {
+        vi.useFakeTimers()
+        workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(imageWorkflow('completed'))
+        const request = { characterId: 'character-1', roomId: 'room-1', prompt: 'smile', negativePrompt: '', label: 'NovelAI' }
+        let cancelRequested = false
+        const sequence = generateImageWorkflowSequence([request, { ...request, prompt: 'angry' }], {
+            delayMs: () => 1000,
+            shouldStop: () => cancelRequested,
+        })
+        await vi.advanceTimersByTimeAsync(999)
+        expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledOnce()
+        cancelRequested = cancel
+        await vi.advanceTimersByTimeAsync(1)
+        await sequence
+        expect(workflowMocks.beginImageGenerationWorkflow.mock.calls.map(([request]) => request.prompt))
+            .toEqual(cancel ? ['smile'] : ['smile', 'angry'])
     })
 
     it('stops the sequence when an image fails', async () => {

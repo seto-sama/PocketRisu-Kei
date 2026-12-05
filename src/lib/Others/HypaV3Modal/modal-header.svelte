@@ -12,8 +12,8 @@
   } from "@lucide/svelte";
   import { language } from "src/lang";
   import {
-    hypaV3ModalOpen,
-  } from "src/ts/stores.svelte";
+    overlayState,
+} from "src/ts/stores.svelte";
   import { openSettings, SettingsRoute } from "src/ts/routing";
   import type { SearchState } from "./types";
   import IconButton from "../../UI/components/IconButton.svelte";
@@ -65,7 +65,7 @@
   }
 
   function openGlobalSettings() {
-    $hypaV3ModalOpen = false;
+    overlayState.hypaV3ModalOpen = false;
     openSettings(SettingsRoute.OtherBots);
   }
 
@@ -74,20 +74,17 @@
   }
 
   function closeModal() {
-    $hypaV3ModalOpen = false;
+    overlayState.hypaV3ModalOpen = false;
   }
 
 </script>
 
 <div class="flex min-w-0 items-center justify-between gap-1 mb-2 sm:mb-4">
-  <!-- Modal Title -->
   <h1 class="min-w-0 truncate text-lg font-semibold text-maintext sm:text-2xl">
     {language.hypaV3Modal.titleLabel}
   </h1>
 
-  <!-- Buttons Container -->
   <IconButtonGroup size="lg" className="shrink-0 gap-0 sm:gap-2">
-    <!-- Open Search Button -->
     <IconButton
       tabindex={-1}
       onclick={toggleSearch}
@@ -95,7 +92,6 @@
       <SearchIcon />
     </IconButton>
 
-    <!-- Category Manager / Category Filter Button -->
     <IconButton
       className="hidden md:inline-flex"
       tabindex={-1}
@@ -104,7 +100,6 @@
       <TagIcon />
     </IconButton>
 
-    <!-- Filter Important Summary Button -->
     <IconButton
       active={showImportantOnly}
       tabindex={-1}
@@ -135,7 +130,6 @@
       </IconButton>
     </span>
 
-    <!-- Open Global Settings Button -->
     <IconButton
       className="hidden md:inline-flex"
       tabindex={-1}
@@ -144,7 +138,6 @@
       <SettingsIcon />
     </IconButton>
 
-    <!-- Open Dropdown Button -->
     <div class="flex h-[var(--icon-cell-size)] items-center leading-none">
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
@@ -175,7 +168,6 @@
       </DropdownMenu.Root>
     </div>
 
-    <!-- Close Modal Button -->
     <IconButton
       tabindex={-1}
       onclick={closeModal}

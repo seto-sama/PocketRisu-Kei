@@ -1,16 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import timingPkg from './generationTiming.cjs'
-
-const {
-    applyRevenantStageTimingToMessage,
-} = timingPkg as {
-    applyRevenantStageTimingToMessage: (
-        message: any,
-        workflow: any,
-        modelCompletedAt?: number,
-    ) => void
-}
+import { applyRevenantStageTimingToMessage } from './generationTiming.js'
 
 function step(key: string, startedAt?: number, completedAt?: number) {
     return { key, startedAt, completedAt }

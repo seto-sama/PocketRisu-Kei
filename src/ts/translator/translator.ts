@@ -8,33 +8,43 @@ import {
     type TranslatorPreset,
 } from "./presets";
 import { globalFetch } from "../globalApi.svelte"
-import { notifyError } from "../alert"
+import { notifyError } from "../alert.svelte"
 import { requestChatData } from "../process/request/request"
 import { type OpenAIChat } from "../process/index.svelte"
-import { applyMarkdownToNode, type simpleCharacterArgument } from "../parser/parser.svelte"
-import { selectedCharID } from "../stores.svelte"
-import { clearPersistentPrefix, listPersistentKeys, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch, removePersistentKey, writePersistentJson } from "../storage/persistentKv"
+import { applyMarkdownToNode } from "../parser/markdownRender"
+import type { simpleCharacterArgument } from "../parser/types"
+import { selIdState } from "../stores.svelte"
+import { clearPersistentPrefix, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch, readPersistentJsonBatches, removePersistentKey, writePersistentJson } from "../storage/persistentKv"
 import { getModuleRegexScripts } from "../process/modules"
 import { getNodetextToSentence } from "../util"
 import { processScriptFull } from "../process/scripts"
 import { playNotificationSound } from '../notificationSound'
 import { language } from '../../lang'
+import { recordPatchUndo } from '../undo'
 import {
     completeRevenantTranslation,
     decodeRevenantTranslation,
     isUsableTranslationResult,
     prepareRevenantTranslationRequest,
     recoverRevenantTranslationJobs,
-} from '../process/revenant/recovery'
+} from '../process/revenant/recovery/translationRecovery'
 import type {
     RecoverableAuxiliaryJob,
     RevenantChatMessageTranslationTarget,
 } from '../process/revenant'
 
-let cache={
-    origin: [''],
-    trans: ['']
+const translationCache = new Map<string, string>()
+const translationCacheKey = (from: string, to: string, text: string) =>
+    `${getDatabase().translatorType}\u0000${from}\u0000${to}\u0000${text}`
+
+function rememberTranslation(from: string, to: string, source: string, result: string) {
+    translationCache.set(translationCacheKey(from, to, source), result)
+    translationCache.set(translationCacheKey(to, from, result), source)
+    while (translationCache.size > 2000) translationCache.delete(translationCache.keys().next().value!)
 }
+
+const translationDirection = (reverse: boolean, from: string, target: string) =>
+    ({ from: reverse ? from : target, to: reverse ? target : from })
 
 function configuredTranslationLanguages(db = getDatabase()) {
     return {
@@ -60,12 +70,12 @@ export const llmTranslateCachePrefix = 'cache/llm-translate/'
 let llmTranslationCacheRevision = 0
 // Keep cache invalidation outside Svelte's global reactive graph: a single
 // translation must not reparse every visible chat message.
-const llmTranslationCacheListeners = new Set<(key: string | null) => void>()
+const llmTranslationCacheListeners = new Set<(key: string | null, value: string | null) => void>()
 
-function notifyLLMTranslationCacheChanged(key: string | null) {
+function notifyLLMTranslationCacheChanged(key: string | null, value: string | null) {
     llmTranslationCacheRevision += 1
     for (const listener of llmTranslationCacheListeners) {
-        listener(key)
+        listener(key, value)
     }
 }
 
@@ -73,7 +83,7 @@ export function getLLMTranslationCacheRevision(): number {
     return llmTranslationCacheRevision
 }
 
-export function subscribeLLMTranslationCache(listener: (key: string | null) => void) {
+export function subscribeLLMTranslationCache(listener: (key: string | null, value: string | null) => void) {
     llmTranslationCacheListeners.add(listener)
     return () => {
         llmTranslationCacheListeners.delete(listener)
@@ -116,8 +126,7 @@ async function flushPendingLLMCacheReads() {
         }
     }
     catch (batchError) {
-        // Keep compatibility with storage implementations that do not provide
-        // bulk reads. A failed batch falls back to the established per-key path.
+        // Some storages lack bulk reads; a failed batch falls back to the per-key path.
         await Promise.all(requests.map(async request => {
             try {
                 const storageKey = await makeHashedStorageKey(llmTranslateCachePrefix, request.text)
@@ -176,13 +185,12 @@ async function storeLLMTranslation(
     value: string,
     notify = true,
 ): Promise<boolean> {
-    // Preserve an older successful retranslation when a provider completes
-    // without usable content. A blank source has nothing to translate, and an
-    // entry under it would attach to every empty message.
+    // Keep an older successful retranslation when the provider returns nothing usable;
+    // a blank-source entry would attach to every empty message.
     if (!key.trim() || !isUsableTranslationResult(value)) return false
-    llmTranslateCache.set(key, value)
     await setPersistentLLMCache(key, value)
-    if (notify) notifyLLMTranslationCacheChanged(key)
+    llmTranslateCache.set(key, value)
+    if (notify) notifyLLMTranslationCacheChanged(key, value)
     return true
 }
 
@@ -215,7 +223,6 @@ export interface PromptTranslatorOptions {
     onRequestStatusActivate?: () => void
 }
 
-/** Translate with prompt/model choices that apply only to this request. */
 export async function runPromptTranslator(
     text: string,
     options: PromptTranslatorOptions,
@@ -241,18 +248,9 @@ export async function translate(text:string, reverse:boolean, signal?:AbortSigna
     signal?.throwIfAborted()
     const db = getDatabase()
     if (!db.translator) return text
-    if(!reverse){
-        const ind = cache.origin.indexOf(text)
-        if(ind !== -1){
-            return cache.trans[ind]
-        }
-    }
-    else{
-        const ind = cache.trans.indexOf(text)
-        if(ind !== -1){
-            return cache.origin[ind]
-        }
-    }
+    const direction = translationDirection(reverse, db.translator, 'en')
+    const cached = translationCache.get(translationCacheKey(direction.from, direction.to, text))
+    if (cached !== undefined) return cached
 
     return runTranslator(text, reverse, db.translator, 'en', undefined, signal)
 }
@@ -260,11 +258,7 @@ export async function translate(text:string, reverse:boolean, signal?:AbortSigna
 export async function runTranslator(text:string, reverse:boolean, from:string,target:string, exarg?:{translatorNote?:string}, signal?:AbortSignal) {
     signal?.throwIfAborted()
     const arg = {
-
-        from: reverse ? from : target,
-
-        to: reverse ? target : from,
-
+        ...translationDirection(reverse, from, target),
         host: 'translate.googleapis.com',
 
         translatorNote: exarg?.translatorNote
@@ -283,7 +277,8 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
             chunks.push(["", true])
         }
         else{
-            chunks[chunks.length-1][0] += texts[i]
+            const chunk = chunks[chunks.length-1]
+            chunk[0] = chunk[0] ? chunk[0] + '\n' + texts[i] : texts[i]
         }
     }
 
@@ -314,11 +309,7 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
     }
 
     const result = fullResult.join("\n").trim()
-
-    cache.origin.push(reverse ? result : text)
-        
-    cache.trans.push(reverse ? text : result)
-
+    rememberTranslation(arg.from, arg.to, text, result)
 
     return result
 
@@ -408,7 +399,7 @@ async function jaTrans(text:string) {
 function getChatMessageTranslationTarget(chatID: number): RevenantChatMessageTranslationTarget | null {
     if (chatID < 0) return null
     const db = getDatabase()
-    const character = db.characters[get(selectedCharID)]
+    const character = db.characters[selIdState.selId]
     const message = character?.chats?.[getChatPage(character)]?.message?.[chatID]
     if (!message) return null
     return {
@@ -427,7 +418,7 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
     if(charArg !== ''){
         if(typeof(charArg) === 'string'){
             const db = getDatabase()
-            const charId = get(selectedCharID)
+            const charId = selIdState.selId
             alwaysExistChar = db.characters[charId]
         }
         else{
@@ -502,7 +493,7 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
                 return;
             }
 
-            const newNode = document.createElement(
+            const newNode = dom.createElement(
                 node.nodeType === Node.TEXT_NODE ? "span" : node.nodeName
             );
             newNode.innerHTML = processedTranslated;
@@ -538,21 +529,20 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
                 const hasBlacklistChild = children.some((child) =>
                     blacklist.includes(child.nodeName.toLowerCase())
                 );
-                if (!hasBlacklistChild && (node as Element)?.getAttribute('translate') !== 'no'){
+                if (!hasBlacklistChild && node.getAttribute('translate') !== 'no' && !node.querySelector('[translate="no"]')){
                     const text = getNodetextToSentence(node);
                     const sentences = text.split("\n");
                     if (sentences.length > 1) {
-                        // Restore the line breaks as separate spans before translating.
                         node.innerHTML = "";
                         for (const sentence of sentences) {
-                            const newNode = document.createElement("span");
+                            const newNode = node.ownerDocument.createElement("span");
                             newNode.textContent = sentence;
                             node.appendChild(newNode);
                             await translateNodeText(newNode, true);
-                            node.appendChild(document.createElement("br"));
+                            node.appendChild(node.ownerDocument.createElement("br"));
                         }
                     } else {
-                        node.innerHTML = sentences[0];
+                        node.textContent = sentences[0];
                         await translateNodeText(node, true);
                     }
                     return;
@@ -582,6 +572,8 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
 }
 
 async function translateLLM(text:string, arg:{to:string, from:string, regenerate?:boolean,cache?:boolean,translatorNote?:string, signal?:AbortSignal, target?:RevenantChatMessageTranslationTarget|null, onCacheState?:(cached:boolean) => void, preset?:TranslatorPreset, modelPresetId?:string, cacheKey?:string, onRequestStatusActivate?:() => void}):Promise<string>{
+    // Capture the owner before cache awaits; the user may switch characters meanwhile.
+    const currentChar = getDatabase().characters[selIdState.selId]
     const cacheKey = arg.cacheKey ?? text
     const shouldCache = arg.cache !== false
     arg.signal?.throwIfAborted()
@@ -592,9 +584,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
             return cacheMatch
         }
     }
-    // A cache miss may belong to a detached revenant job discovered just after
-    // the throttled background poll. Force one authoritative recovery pass
-    // before creating another model request.
+    // A miss may belong to a detached revenant job the throttled poll hasn't seen; recover once first.
     if(shouldCache){
         await recoverRevenantTranslationJobs(revenantTranslationCache, {
             force: true,
@@ -618,9 +608,6 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
     text = revenantRequest.requestText
     const revenantJob = { id: null as string | null }
 
-    const db = getDatabase()
-    const charIndex = get(selectedCharID)
-    const currentChar = db.characters[charIndex]
     let translatorNote = ""
     if(arg.translatorNote){
         translatorNote = arg.translatorNote
@@ -665,9 +652,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
         modelPresetOverrideId: arg.modelPresetId,
         onRequestStatusActivate: arg.onRequestStatusActivate,
         revenantOperationContext: shouldCache ? revenantRequest.operationContext : undefined,
-        // Cached translations retain the final success until the cache write.
-        // Ephemeral translations omit the operation context and use the shared
-        // request pipeline's automatic acknowledgement instead.
+        // Cached translations keep the final success until the cache write; ephemeral ones are acked automatically.
         revenantAuxiliaryResultPolicy: shouldCache ? 'retain-success' : undefined,
         onRevenantJobCreated: shouldCache ? jobId => {
             revenantJob.id = jobId
@@ -703,7 +688,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
 export async function clearLLMCache(): Promise<void> {
     llmTranslateCache.clear()
     await clearPersistentPrefix(llmTranslateCachePrefix)
-    notifyLLMTranslationCacheChanged(null)
+    notifyLLMTranslationCacheChanged(null, null)
 }
 
 export async function getLLMCache(text:string):Promise<string | null>{
@@ -720,72 +705,67 @@ export async function copyLLMCache(sourceKey: string, targetKey: string): Promis
     return sourceKey === targetKey || await storeLLMTranslation(targetKey, cached)
 }
 
-export async function searchLLMCache(partialKey:string):Promise<{key: string, value: string}[]>{
-    const results:{key: string, value: string}[] = []
-    for(const [key, value] of llmTranslateCache){
-        if(key.includes(partialKey) && isUsableTranslationResult(value)){
-            results.push({key, value})
+async function* allLLMCacheEntries(): AsyncGenerator<LLMCacheEntry> {
+    const seen = new Set<string>()
+    for (const [key, value] of llmTranslateCache) {
+        if (!isUsableTranslationResult(value)) continue
+        seen.add(key)
+        yield { key, value }
+    }
+    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix)) {
+        for (const payload of values.values()) {
+            if (!payload || seen.has(payload.key) || !isUsableTranslationResult(payload.value)) continue
+            seen.add(payload.key)
+            llmTranslateCache.set(payload.key, payload.value)
+            yield payload
         }
     }
-    const storageKeys = await listPersistentKeys(llmTranslateCachePrefix)
-    for (const storageKey of storageKeys) {
-        const payload = await readPersistentJson<{ key: string, value: string }>(storageKey)
-        if (
-            !payload
-            || !payload.key.includes(partialKey)
-            || !isUsableTranslationResult(payload.value)
-        ) {
-            continue
+}
+
+export async function searchLLMCache(partialKey:string):Promise<LLMCacheEntry[]>{
+    const results: LLMCacheEntry[] = []
+    const search = { query: partialKey, field: 'key', caseSensitive: true }
+    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix, { search })) {
+        for (const payload of values.values()) {
+            if (payload?.key.includes(partialKey) && isUsableTranslationResult(payload.value)) results.push(payload)
         }
-        if (results.some((entry) => entry.key === payload.key)) {
-            continue
-        }
-        llmTranslateCache.set(payload.key, payload.value)
-        results.push(payload)
     }
     return results
 }
 
-export async function setLLMCache(key:string, value:string):Promise<void>{
-    await storeLLMTranslation(key, value)
+export async function setLLMCache(key: string, value: string, options?: { undo?: boolean }): Promise<void> {
+    const before = options?.undo ? await getLLMCache(key) : null
+    if (options?.undo && before === value) return
+    if (!await storeLLMTranslation(key, value)) return
+    if (options?.undo) {
+        recordPatchUndo({
+            before,
+            after: value,
+            read: () => getLLMCache(key),
+            write: restored => restored === null ? deleteLLMCache(key) : setLLMCache(key, restored),
+            message: language.translationCacheEntrySaved,
+        })
+    }
 }
 
 export async function deleteLLMCache(key:string):Promise<void>{
-    llmTranslateCache.delete(key)
     await removePersistentKey(await makeHashedStorageKey(llmTranslateCachePrefix, key))
-    notifyLLMTranslationCacheChanged(key)
+    llmTranslateCache.delete(key)
+    notifyLLMTranslationCacheChanged(key, null)
 }
 
 export type LLMCacheEntry = {key: string, value: string}
 
-export function loadedLLMCacheEntries(): LLMCacheEntry[] {
-    return Array.from(llmTranslateCache, ([key, value]) => ({ key, value }))
-        .filter(entry => isUsableTranslationResult(entry.value))
-}
-
 export function cacheLoadedLLMEntry(key:string, value:string): void {
     if (!isUsableTranslationResult(value)) return
     llmTranslateCache.set(key, value)
-    notifyLLMTranslationCacheChanged(key)
+    notifyLLMTranslationCacheChanged(key, value)
 }
 
 export async function exportLLMCacheAsJSON():Promise<Record<string, string>>{
-    const result:Record<string, string> = {}
-    for(const [key, value] of llmTranslateCache){
-        if (isUsableTranslationResult(value)) result[key] = value
-    }
-    const storageKeys = await listPersistentKeys(llmTranslateCachePrefix)
-    for (const storageKey of storageKeys) {
-        const payload = await readPersistentJson<{ key: string, value: string }>(storageKey)
-        if (
-            payload
-            && isUsableTranslationResult(payload.value)
-            && !(payload.key in result)
-        ) {
-            result[payload.key] = payload.value
-        }
-    }
-    return result
+    const entries = new Map<string, string>()
+    for await (const { key, value } of allLLMCacheEntries()) entries.set(key, value)
+    return Object.fromEntries(entries)
 }
 
 export async function importLLMCacheFromJSON(data:Record<string, string>):Promise<{count: number, failed: number}>{
@@ -800,7 +780,7 @@ export async function importLLMCacheFromJSON(data:Record<string, string>):Promis
         }
     }
     if (count > 0) {
-        notifyLLMTranslationCacheChanged(null)
+        notifyLLMTranslationCacheChanged(null, null)
     }
     return {count, failed}
 }

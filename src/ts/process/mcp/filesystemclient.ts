@@ -27,7 +27,7 @@ export class FileSystemClient extends MCPClientLike {
         }
 
         try {
-            this.directoryHandle = await (window as any).showDirectoryPicker();
+            this.directoryHandle = await window.showDirectoryPicker();
             if (!this.directoryHandle) {
                 throw new Error("Directory selection was cancelled or failed.");
             }
@@ -309,8 +309,8 @@ export class FileSystemClient extends MCPClientLike {
             }];
         }
 
-        const maxTextLimit = 100000; // 100KB for text/code files
-        const maxImageLimit = 5 * 1024 * 1024; // 5MB for images
+        const maxTextLimit = 100000;
+        const maxImageLimit = 5 * 1024 * 1024;
 
         const encoding = this.detectFileEncoding(file);
 
@@ -332,7 +332,6 @@ export class FileSystemClient extends MCPClientLike {
         const mimeType = file.type.toLowerCase();
         const fileName = file.name.toLowerCase();
         
-        // Image types we support
         const imageTypes = ['image/'];
         const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.ico'];
 
@@ -341,7 +340,6 @@ export class FileSystemClient extends MCPClientLike {
             return 'base64';
         }
 
-        // Everything else is treated as text (includes code files like .js, .json, .html, .css, .md, etc.)
         return 'text';
     }
 
@@ -577,7 +575,7 @@ export class FileSystemClient extends MCPClientLike {
                         const searchContent = caseSensitive ? content : content.toLowerCase();
                         matches = searchText.includes(searchContent);
                     } catch (error) {
-                        // Skip files that can't be read
+                        // Unreadable files don't abort the search.
                     }
                 }
 
@@ -717,7 +715,6 @@ export class FileSystemClient extends MCPClientLike {
         await this.collectFiles(searchDir, "", files);
 
         if (byContent) {
-            // Group by content hash
             const hashMap = new Map<string, string[]>();
             
             for (const file of files) {
@@ -732,7 +729,7 @@ export class FileSystemClient extends MCPClientLike {
                     }
                     hashMap.get(hash)!.push(file.path);
                 } catch (error) {
-                    // Skip files that can't be read
+                    // Unreadable files don't abort the duplicate scan.
                 }
             }
 
@@ -750,7 +747,6 @@ export class FileSystemClient extends MCPClientLike {
                 text: duplicates.length > 0 ? duplicates.join('\n') : 'No duplicate files found by content'
             }];
         } else {
-            // Group by name
             const nameMap = new Map<string, string[]>();
             
             for (const file of files) {

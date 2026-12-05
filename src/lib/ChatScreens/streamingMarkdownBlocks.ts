@@ -50,8 +50,7 @@ function findCompleteHtmlBlockEnd(source: string, start: number): number | null 
     const openingEnd = start + opening[0].length
     if (opening[0].endsWith('/>')) return includeTrailingWhitespace(source, openingEnd)
 
-    // Style/script contents are raw text; tag-like strings inside CSS or JS
-    // must not participate in the nesting counter.
+    // Style/script contents are raw text, so tag-like strings must not affect nesting.
     if (tag === 'style' || tag === 'script') {
         const closingPattern = getReusablePattern(
             rawClosingPatterns,
@@ -109,11 +108,7 @@ function shouldDeferStructuredTail(source: string) {
     return tag ? stableHtmlBlockTags.has(tag) : false
 }
 
-/**
- * Only freeze self-contained prose blocks. Complex Markdown remains in the
- * mutable tail because later input may extend a list/fence/HTML block or
- * define a reference used by earlier text.
- */
+// Later input can extend complex Markdown or define references, so keep it in the mutable tail.
 export function splitStableMarkdownBlocks(source: string): StableMarkdownSplit {
     const stableBlocks: string[] = []
     let blockStart = 0
@@ -148,8 +143,7 @@ function isStableMarkdownBlock(source: string) {
     if (/[<>`|{}]/.test(content) || content.includes('$$') || content.includes('{{')) {
         return false
     }
-    // Inline and shortcut reference links can be reinterpreted by a definition
-    // appended later, so retain every bracketed block in the mutable tail.
+    // Later reference definitions can reinterpret bracketed text, so keep it mutable.
     if (content.includes('[') || content.includes(']')) return false
     return !content.split(/\r?\n/).some(line => unsafeBlockLine.test(line))
 }

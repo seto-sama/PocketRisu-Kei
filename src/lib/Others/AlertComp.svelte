@@ -1,10 +1,7 @@
 <script lang="ts">
-    import { Buffer } from 'buffer'
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-    import { alertGenerationInfoStore } from "../../ts/alert";
     
-    import { DBState } from 'src/ts/stores.svelte';
-    import { ParseMarkdown } from '../../ts/parser/parser.svelte';
+    import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte';
+    import { ParseMarkdown } from '../../ts/parser/parser';
     import { ChevronRightIcon } from '@lucide/svelte';
     import { isCharacterHasAssets } from 'src/ts/characterCards';
     import Input from '../UI/components/Input.svelte';
@@ -12,39 +9,29 @@
     import Dialog from '../UI/components/Dialog.svelte';
     import ConfirmationDialogs from './ConfirmationDialogs.svelte';
     import ProgressDialog from '../UI/components/ProgressDialog.svelte';
-    import { XIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, CheckIcon, TrashIcon, EllipsisVerticalIcon, RefreshCwIcon, PlusIcon, DownloadIcon, UploadIcon } from "@lucide/svelte";
+    import { XIcon, CopyIcon, CheckIcon } from "@lucide/svelte";
     import Select from "../UI/components/Select.svelte";
     import SelectOption from "../UI/components/SelectOption.svelte";
     import { language } from 'src/lang';
-    import { alertStore, selectedCharID, togglePresetsOpenStore } from "src/ts/stores.svelte";
     import Switch from "../UI/components/Switch.svelte";
-    import * as DropdownMenu from '../UI/components/dropdown-menu';
-    import { pocketKeiVer } from "src/ts/storage/database.svelte";
-    import { exportPresetFile } from "src/ts/preset/export";
+    import { getActiveBotPreset, pocketKeiVer } from "src/ts/storage/database.svelte";
     import Textarea from "../UI/components/Textarea.svelte";
-    import ModuleChatMenu from "../Setting/Pages/Module/ModuleChatMenu.svelte";
     import IconButton from "../UI/components/IconButton.svelte";
-    import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
-    import Help from "./Help.svelte";
-    import { getActiveBotPreset, getCurrentCharacter, type TogglePreset, applyToggleValues, snapshotCurrentToggleValues } from "src/ts/storage/database.svelte";
-    import { alertInput, alertConfirm, alertError, notifyError, notifySuccess } from "src/ts/alert";
+    import TogglePresetList from "../UI/TogglePresetList.svelte";
+    import { alertClear, alertState, notifyError, setAlert } from "src/ts/alert.svelte";
     import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { selectSingleImportFile } from "src/ts/util";
     import { translateStackTrace } from "../../ts/sourcemap";
     import { getDetailedOSLabel, getFallbackOSLabel, getRisuEnvironmentLabel } from "src/ts/platform";
     import { PRODUCT_NAME } from "src/ts/branding";
     import RequestDiagnosticsModal from "./RequestDiagnosticsModal.svelte";
     import { overlayLayer } from 'src/ts/gui/overlayStack';
-    import InlineEditableName from "../UI/components/InlineEditableName.svelte";
-    import InlineRenameAction from "../UI/components/InlineRenameAction.svelte";
-    import { InlineEditableNameController } from "../UI/components/InlineEditableNameController.svelte";
 
     let showDetails = $state(false);
     let translatedStackTrace = $state('');
     let stackTraceTranslationFailed = $state(false);
     let isTranslating = $state(false);
     let osLabel = $state(getFallbackOSLabel());
-    const displayedStackTrace = $derived(translatedStackTrace || $alertStore.stackTrace || '');
+    const displayedStackTrace = $derived(translatedStackTrace || alertState.current.stackTrace || '');
     const risuEnvironment = getRisuEnvironmentLabel();
     const userAgent = typeof navigator === "undefined" ? "Unknown" : navigator.userAgent || "Unknown";
     const stackTraceCodeBlock = $derived.by(() => {
@@ -72,42 +59,15 @@
     let cardExportType = $state('realm')
     let cardExportType2 = $state('')
     let copiedKey: string | null = $state(null)
-    let togglePresetShowAll = $state(false)
     let suppressInputFocusRestore = false
-
-    function closeTogglePresets() {
-        togglePresetsOpenStore.set(false)
-    }
-
-    async function applyTogglePreset(preset: TogglePreset) {
-        const name = preset.name
-        const currentPromptPresetName = getActiveBotPreset()?.name
-        const isMismatch = preset.promptPresetName !== currentPromptPresetName
-        const msg = isMismatch ? language.togglePresetMismatchConfirm : language.togglePresetApplyConfirm
-        const confirmed = await alertConfirm(msg)
-        if (!confirmed) return
-        applyToggleValues(preset.values)
-        notifySuccess((language.togglePresetApplied as any)(name))
-        closeTogglePresets()
-    }
-
-    function renameTogglePreset(index: number, value: string) {
-        const name = value.trim()
-        const preset = DBState.db.togglePresets?.[index]
-        if (!name || !preset || name === preset.name) return
-        const oldName = preset.name
-        preset.name = name
-        DBState.db.togglePresets = [...DBState.db.togglePresets!]
-        notifySuccess((language.togglePresetRenamed as any)(oldName, name))
-    }
 
     function submitAlertInput(restoreFocus = true) {
         suppressInputFocusRestore = !restoreFocus
-        alertStore.set({ type: 'none', msg: input })
+        setAlert({ type: 'none', msg: input })
     }
 
     function cancelCardExport() {
-        alertStore.set({
+        setAlert({
             type: 'none',
             msg: JSON.stringify({
                 type: 'cancel',
@@ -117,7 +77,6 @@
     }
 
     async function copyToClipboard(text: string, key: string) {
-        // Stack traces are copied for bug reports outside the app.
         try {
             await writeSystemClipboard(text)
         } catch (error) {
@@ -134,19 +93,19 @@
         translatedStackTrace = '';
         stackTraceTranslationFailed = false;
         isTranslating = false;
-        if($alertStore.type !== 'input'){
+        if(alertState.current.type !== 'input'){
             input = ''
         } else {
-            input = $alertStore.defaultValue ?? ''
+            input = alertState.current.defaultValue ?? ''
         }
-        if($alertStore.type !== 'cardexport'){
+        if(alertState.current.type !== 'cardexport'){
             cardExportType = ''
             cardExportType2 = ''
         }
     });
 
     $effect(() => {
-        if ($alertStore.type === 'error' && $alertStore.stackTrace && !translatedStackTrace && !stackTraceTranslationFailed && !isTranslating) {
+        if (alertState.current.type === 'error' && alertState.current.stackTrace && !translatedStackTrace && !stackTraceTranslationFailed && !isTranslating) {
             void loadTranslatedTrace();
         }
     });
@@ -164,10 +123,10 @@
     }
 
     async function loadTranslatedTrace() {
-        if (isTranslating || translatedStackTrace || stackTraceTranslationFailed || !$alertStore.stackTrace) return;
+        if (isTranslating || translatedStackTrace || stackTraceTranslationFailed || !alertState.current.stackTrace) return;
         isTranslating = true;
         try {
-            const result = await translateStackTrace($alertStore.stackTrace);
+            const result = await translateStackTrace(alertState.current.stackTrace);
             if (result.didTranslate) {
                 translatedStackTrace = result.stackTrace;
             } else {
@@ -184,17 +143,16 @@
 </script>
 
 <RequestDiagnosticsModal
-    open={$alertStore.type === 'requestdata'}
-    info={$alertGenerationInfoStore}
+    open={alertState.current.type === 'requestdata'}
+    info={alertState.generationInfo}
     onOpenChange={(open) => {
-        if (!open && $alertStore.type === 'requestdata') {
-            alertStore.set({ type: 'none', msg: '' })
+        if (!open && alertState.current.type === 'requestdata') {
+            alertClear()
         }
     }}
 />
 
-{#if $alertStore.type === 'cardexport'}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
+{#if alertState.current.type === 'cardexport'}
     <div {@attach overlayLayer} class="risu-modal-backdrop risu-layer-overlay flex flex-col items-center justify-center" role="button" tabindex="0" onclick={cancelCardExport}>
         <div class="bg-darkbg rounded-md p-4 max-w-full flex flex-col w-2xl" role="button" tabindex="0" onclick={(e) => {
             e.stopPropagation()
@@ -209,14 +167,14 @@
             </h1>
             <span class="text-maintext mt-4">{language.type}</span>
             {#if cardExportType === ''}
-                {#if $alertStore.submsg === 'preset'}
+                {#if alertState.current.submsg === 'preset'}
                     {const activePromptPreset = $derived(getActiveBotPreset())}
                     {#if cardExportType2 === 'preset' && (activePromptPreset?.image || (activePromptPreset?.regex?.length ?? 0) > 0)}
                         <span class="text-danger text-sm">Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.</span>
                     {/if}
-                {:else if $alertStore.submsg !== 'module'}
+                {:else if alertState.current.submsg !== 'module'}
                     <span class="text-subtext text-sm">{language.ccv3Desc}</span>
-                    {#if cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[$selectedCharID])}
+                    {#if cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
                         <span class="text-danger text-sm">{language.notCharxWarn}</span>
                     {/if}
                 {/if}
@@ -227,9 +185,9 @@
                 <span class="text-danger text-sm">{language.v2Warning}</span>
             {/if}
             <div class="flex items-center flex-wrap mt-2">
-                {#if $alertStore.submsg === 'preset'}
+                {#if alertState.current.submsg === 'preset'}
                     <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {cardExportType = ''}}>Risupreset</Button>
-                {:else if $alertStore.submsg === 'module'}
+                {:else if alertState.current.submsg === 'module'}
                     <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {cardExportType = ''}}>RisuM</Button>
                 {:else}
                     <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {
@@ -239,7 +197,7 @@
                     <Button variant={cardExportType === 'ccv2' ? 'primary' : 'outline'} className="ml-2 h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === 'ccv2' ? '' : 'text-subtext'}" aria-pressed={cardExportType === 'ccv2'} onclick={() => {cardExportType = 'ccv2'}}>Character Card V2</Button>
                 {/if}
             </div>
-            {#if $alertStore.submsg === '' && cardExportType === ''}
+            {#if alertState.current.submsg === '' && cardExportType === ''}
                 <span class="text-maintext mt-4">{language.format}</span>
                 <Select bind:value={cardExportType2} className="mt-2">
                     <SelectOption value="charx">CHARX</SelectOption>
@@ -256,7 +214,7 @@
                 </div>
             {/if}
             <Button className="mt-4" onclick={() => {
-                alertStore.set({
+                setAlert({
                     type: 'none',
                     msg: JSON.stringify({
                         type: cardExportType,
@@ -267,21 +225,14 @@
         </div>
     </div>
 
-{:else if $alertStore.type === 'selectModule'}
-    <ModuleChatMenu alertMode onSelect={(d) => {
-        alertStore.set({
-            type: 'none',
-            msg: d
-        })
-    }} />
 {/if}
 
 <Dialog
-    open={$alertStore.type === 'addchar'}
+    open={alertState.current.type === 'addchar'}
     size="lg"
     onOpenChange={(v) => {
-        if (!v && $alertStore.type === 'addchar') {
-            alertStore.set({ type: 'none', msg: 'cancel' })
+        if (!v && alertState.current.type === 'addchar') {
+            setAlert({ type: 'none', msg: 'cancel' })
         }
     }}
 >
@@ -292,7 +243,7 @@
     <div class="flex flex-col gap-2">
         <button
             class="add-character-option add-character-option-featured"
-            onclick={() => alertStore.set({ type: 'none', msg: 'importFromRealm' })}
+            onclick={() => setAlert({ type: 'none', msg: 'importFromRealm' })}
         >
             <span class="flex min-w-0 flex-col items-start text-left">
                 <span class="text-xl font-bold">{language.importFromRealm}</span>
@@ -304,7 +255,7 @@
         <button
             class="add-character-option"
             data-file-picker
-            onclick={() => alertStore.set({ type: 'none', msg: 'importCharacter' })}
+            onclick={() => setAlert({ type: 'none', msg: 'importCharacter' })}
         >
             <span>{language.importCharacterAndPackage}</span>
             <ChevronRightIcon size={18} />
@@ -312,7 +263,7 @@
 
         <button
             class="add-character-option"
-            onclick={() => alertStore.set({ type: 'none', msg: 'createfromScratch' })}
+            onclick={() => setAlert({ type: 'none', msg: 'createfromScratch' })}
         >
             <span>{language.createfromScratch}</span>
             <ChevronRightIcon size={18} />
@@ -322,12 +273,12 @@
 </Dialog>
 
 <Dialog
-    open={$alertStore.type === 'error'}
-    onConfirm={() => alertStore.set({ type: 'none', msg: '' })}
+    open={alertState.current.type === 'error'}
+    onConfirm={alertClear}
     size="lg"
     onOpenChange={(v) => {
-        if (!v && $alertStore.type === 'error') {
-            alertStore.set({ type: 'none', msg: '' })
+        if (!v && alertState.current.type === 'error') {
+            alertClear()
         }
     }}
 >
@@ -336,12 +287,12 @@
     {/snippet}
 
     <div class="flex flex-col gap-2">
-        <span class="text-maintext wrap-break-word">{$alertStore.msg}</span>
-        {#if $alertStore.submsg}
-            <span class="text-subtext text-sm">{$alertStore.submsg}</span>
+        <span class="text-maintext wrap-break-word">{alertState.current.msg}</span>
+        {#if alertState.current.submsg}
+            <span class="text-subtext text-sm">{alertState.current.submsg}</span>
         {/if}
 
-        {#if $alertStore.stackTrace}
+        {#if alertState.current.stackTrace}
             <div class="mt-2">
                 <Button variant="outline" size="sm" onclick={() => showDetails = !showDetails}>
                     {showDetails ? language.hideErrorDetails : language.showErrorDetails}
@@ -373,68 +324,65 @@
     </div>
 
     {#snippet footer()}
-        <Button onclick={() => alertStore.set({ type: 'none', msg: '' })}>{language.confirm}</Button>
+        <Button onclick={alertClear}>{language.confirm}</Button>
     {/snippet}
 </Dialog>
 
 <Dialog
-    open={$alertStore.type === 'normal'}
-    onConfirm={() => alertStore.set({ type: 'none', msg: '' })}
+    open={alertState.current.type === 'normal'}
+    onConfirm={alertClear}
     onOpenChange={(v) => {
-        if (!v && $alertStore.type === 'normal') {
-            alertStore.set({ type: 'none', msg: '' })
+        if (!v && alertState.current.type === 'normal') {
+            alertClear()
         }
     }}
 >
     <div class="flex flex-col gap-2">
-        <span>{$alertStore.msg}</span>
-        {#if $alertStore.submsg}
-            <span class="text-subtext text-sm">{$alertStore.submsg}</span>
-        {/if}
+        <span>{alertState.current.msg}</span>
     </div>
 
     {#snippet footer()}
-        <Button onclick={() => alertStore.set({ type: 'none', msg: '' })}>{language.confirm}</Button>
+        <Button onclick={alertClear}>{language.confirm}</Button>
     {/snippet}
 </Dialog>
 
 {#snippet markdownFooter()}
-    <Button onclick={() => alertStore.set({ type: 'none', msg: '' })}>{language.confirm}</Button>
+    <Button onclick={alertClear}>{language.confirm}</Button>
 {/snippet}
 
 <Dialog
-    open={$alertStore.type === 'markdown'}
+    open={alertState.current.type === 'markdown'}
     size="lg"
-    footer={$alertStore.hideConfirm ? undefined : markdownFooter}
+    footer={alertState.current.hideConfirm ? undefined : markdownFooter}
     onOpenChange={(v) => {
-        if (!v && $alertStore.type === 'markdown') {
-            alertStore.set({ type: 'none', msg: '' })
+        if (!v && alertState.current.type === 'markdown') {
+            alertClear()
         }
     }}
 >
     <div class="overflow-y-auto">
-        <span class="chattext prose chattext2">
-            {#await ParseMarkdown($alertStore.msg) then msg}
+        <div class="chattext prose chattext2 risu-rich-text">
+            {#await ParseMarkdown(alertState.current.msg) then msg}
                 {@html msg}
             {/await}
-        </span>
+        </div>
     </div>
 
 </Dialog>
 
 <Dialog
-    open={$alertStore.type === 'select'}
+    open={alertState.current.type === 'select'}
     closable={false}
-    dismissible={$alertStore.closeOnOutsideClick ?? true}
+    dismissible={alertState.current.closeOnOutsideClick ?? true}
     onOpenChange={(v) => {
-        if (!v && $alertStore.type === 'select') {
-            alertStore.set({ type: 'none', msg: '-1' })
+        if (!v && alertState.current.type === 'select') {
+            setAlert({ type: 'none', msg: '-1' })
         }
     }}
 >
-    {#if $alertStore.type === 'select'}
-        {const hasDisplay = $derived($alertStore.msg.startsWith('__DISPLAY__'))}
-        {const raw = $derived(hasDisplay ? $alertStore.msg.substring(11) : $alertStore.msg)}
+    {#if alertState.current.type === 'select'}
+        {const hasDisplay = $derived(alertState.current.msg.startsWith('__DISPLAY__'))}
+        {const raw = $derived(hasDisplay ? alertState.current.msg.substring(11) : alertState.current.msg)}
         {const parts = $derived(raw.split('||'))}
         {const prompt = $derived(hasDisplay ? parts[0] : '')}
         {const options = $derived(hasDisplay ? parts.slice(1) : parts)}
@@ -447,7 +395,7 @@
                     <Button
                         variant="outline"
                         className="w-full justify-start"
-                        onclick={() => alertStore.set({ type: 'none', msg: i.toString() })}
+                        onclick={() => setAlert({ type: 'none', msg: i.toString() })}
                     >
                         {label}
                     </Button>
@@ -458,7 +406,7 @@
 </Dialog>
 
 <Dialog
-    open={$alertStore.type === 'input'}
+    open={alertState.current.type === 'input'}
     closable={false}
     dismissible={false}
     onCloseAutoFocus={(event) => {
@@ -467,13 +415,13 @@
     }}
 >
     <div class="flex flex-col gap-3">
-        {#if $alertStore.msg}
-            <p class="text-maintext">{$alertStore.msg}</p>
+        {#if alertState.current.msg}
+            <p class="text-maintext">{alertState.current.msg}</p>
         {/if}
         <Input
             bind:value={input}
             id="alert-input"
-            hideText={$alertStore.hideText}
+            hideText={alertState.current.hideText}
             autocomplete="off"
             list="alert-input-list"
             fullwidth
@@ -492,9 +440,9 @@
                 submitAlertInput(false)
             }}
         />
-        {#if $alertStore.datalist}
+        {#if alertState.current.datalist}
             <datalist id="alert-input-list">
-                {#each $alertStore.datalist as item}
+                {#each alertState.current.datalist as item}
                     <option
                         value={item[0]}
                         label={item[1] ? item[1] : item[0]}
@@ -504,7 +452,7 @@
         {/if}
     </div>
     {#snippet footer()}
-        <Button variant="outline" onclick={() => alertStore.set({ type: 'none', msg: '' })}>{language.cancel}</Button>
+        <Button variant="outline" onclick={alertClear}>{language.cancel}</Button>
         <Button onclick={() => submitAlertInput()}>{language.confirm}</Button>
     {/snippet}
 </Dialog>
@@ -512,216 +460,16 @@
 <ConfirmationDialogs />
 
 <ProgressDialog
-    open={$alertStore.type === 'wait' || $alertStore.type === 'progress'}
-    title={$alertStore.title}
-    message={$alertStore.msg}
-    submessage={$alertStore.type !== 'progress' ? ($alertStore.submsg ?? '') : ''}
-    progress={$alertStore.type === 'progress' ? parseFloat($alertStore.submsg ?? '0') : null}
-    progressDetail={$alertStore.progressDetail}
+    open={alertState.current.type === 'wait' || alertState.current.type === 'progress'}
+    title={alertState.current.title}
+    message={alertState.current.msg}
+    progress={alertState.current.type === 'progress' ? (alertState.current.progress ?? 0) : null}
+    progressDetail={alertState.current.progressDetail}
 />
 
-<Dialog
-    open={$togglePresetsOpenStore}
-    onOpenChange={(v) => { if (!v) closeTogglePresets() }}
->
-    {#snippet title()}{language.togglePresetSelectTitle}{/snippet}
-
-    {#if $togglePresetsOpenStore}
-        {const currentPromptPresetName = $derived(getActiveBotPreset()?.name)}
-        <div class="flex flex-col gap-3">
-            <label class="flex items-center gap-2 text-sm text-subtext self-start cursor-pointer select-none">
-                <Switch bind:checked={togglePresetShowAll} />
-                {language.togglePresetFilterShowAll}
-            </label>
-
-            {#if !DBState.db.togglePresets?.length}
-                <EmptyState title={language.togglePresetEmpty} description="" layout="section" />
-            {:else}
-                {const filteredPresets = $derived(togglePresetShowAll
-                    ? DBState.db.togglePresets.map((p, i) => ({preset: p, index: i}))
-                    : DBState.db.togglePresets.map((p, i) => ({preset: p, index: i})).filter(({preset}) => preset.promptPresetName === currentPromptPresetName))}
-                {#if filteredPresets.length === 0}
-                    <EmptyState layout="section" />
-                {:else}
-                    <div class="flex flex-col gap-1">
-                        {#each filteredPresets as {preset, index: i}}
-                            {const renameController = $derived(new InlineEditableNameController())}
-                            <div data-inline-rename-row class="flex items-center border border-darkborderc rounded-md hover:ring-1 hover:ring-lightborderc/50 transition-shadow">
-                                <div
-                                    role="button"
-                                    tabindex="0"
-                                    class="flex-1 min-w-0 p-2 text-left cursor-pointer text-maintext risu-interactive-surface rounded-l-md transition-colors"
-                                    onclick={() => { void applyTogglePreset(preset) }}
-                                    onkeydown={(event) => {
-                                        if (event.key === 'Enter' || event.key === ' ') void applyTogglePreset(preset)
-                                    }}
-                                >
-                                    <div class="text-xs text-subtext leading-tight">{preset.promptPresetName ?? language.togglePresetNoPromptPreset}</div>
-                                    <InlineEditableName
-                                        controller={renameController}
-                                        value={preset.name}
-                                        label={preset.name}
-                                        onActivate={() => { void applyTogglePreset(preset) }}
-                                        onCommit={(value) => renameTogglePreset(i, value)}
-                                    />
-                                </div>
-                                <IconButtonGroup className="shrink-0 pr-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
-                                    <InlineRenameAction controller={renameController} />
-                                    {#if togglePresetShowAll}
-                                        <IconButton onclick={() => {
-                                            if (i > 0) {
-                                                const presets = DBState.db.togglePresets!;
-                                                [presets[i - 1], presets[i]] = [presets[i], presets[i - 1]];
-                                                DBState.db.togglePresets = [...presets];
-                                            }
-                                        }}>
-                                            <ChevronUpIcon />
-                                        </IconButton>
-                                        <IconButton onclick={() => {
-                                            const presets = DBState.db.togglePresets!;
-                                            if (i < presets.length - 1) {
-                                                [presets[i], presets[i + 1]] = [presets[i + 1], presets[i]];
-                                                DBState.db.togglePresets = [...presets];
-                                            }
-                                        }}>
-                                            <ChevronDownIcon />
-                                        </IconButton>
-                                    {/if}
-                                    <DropdownMenu.Root>
-                                        <DropdownMenu.Trigger>
-                                            {#snippet child({ props })}
-                                                <IconButton {...props}>
-                                                    <EllipsisVerticalIcon />
-                                                </IconButton>
-                                            {/snippet}
-                                        </DropdownMenu.Trigger>
-                                        <DropdownMenu.Content class="min-w-40" align="end">
-                                            <DropdownMenu.Item onSelect={async () => {
-                                                const idx = i
-                                                const presetName = DBState.db.togglePresets![idx].name
-                                                const confirmed = await alertConfirm((language.togglePresetOverwriteConfirm as any)(presetName))
-                                                if (confirmed) {
-                                                    const promptPreset = getActiveBotPreset()
-                                                    DBState.db.togglePresets![idx].values = snapshotCurrentToggleValues()
-                                                    DBState.db.togglePresets![idx].promptPresetName = promptPreset?.name
-                                                    DBState.db.togglePresets = [...DBState.db.togglePresets!]
-                                                    notifySuccess((language.togglePresetOverwritten as any)(presetName))
-                                                }
-                                            }}>
-                                                <RefreshCwIcon size={12} />
-                                                {language.togglePresetMenuOverwrite}
-                                            </DropdownMenu.Item>
-                                            <DropdownMenu.Item onSelect={() => {
-                                                const copy = $state.snapshot(preset);
-                                                copy.name = preset.name + ' (Copy)';
-                                                DBState.db.togglePresets!.splice(i + 1, 0, copy);
-                                                DBState.db.togglePresets = [...DBState.db.togglePresets!];
-                                                notifySuccess((language.togglePresetDuplicated as any)(copy.name))
-                                            }}>
-                                                <CopyIcon size={12} />
-                                                {language.togglePresetMenuDuplicate}
-                                            </DropdownMenu.Item>
-                                            <DropdownMenu.Item onSelect={async () => {
-                                                const exportData = { name: preset.name, values: preset.values, promptPresetName: preset.promptPresetName }
-                                                await exportPresetFile(
-                                                    `${preset.name}_toggle.json`,
-                                                    JSON.stringify(exportData, null, 2),
-                                                    (language.togglePresetExported as any)(preset.name),
-                                                )
-                                            }}>
-                                                <DownloadIcon size={12} />
-                                                {language.togglePresetMenuExport}
-                                            </DropdownMenu.Item>
-                                            <DropdownMenu.Separator />
-                                            <DropdownMenu.Item variant="destructive" onSelect={async () => {
-                                                const idx = i
-                                                const presetName = DBState.db.togglePresets![idx].name
-                                                const confirmed = await alertConfirm((language.togglePresetDeleteConfirm as any)(presetName))
-                                                if (confirmed) {
-                                                    DBState.db.togglePresets!.splice(idx, 1)
-                                                    DBState.db.togglePresets = [...DBState.db.togglePresets!]
-                                                    notifySuccess((language.togglePresetDeleted as any)(presetName))
-                                                }
-                                            }}>
-                                                <TrashIcon size={12} />
-                                                {language.togglePresetMenuDelete}
-                                            </DropdownMenu.Item>
-                                        </DropdownMenu.Content>
-                                    </DropdownMenu.Root>
-                                </IconButtonGroup>
-                            </div>
-                        {/each}
-                    </div>
-                {/if}
-            {/if}
-
-            <!-- Add new / import: live alongside the list rather than as a
-                 dialog footer, since they create new entries instead of
-                 closing the dialog. Mobile stacks vertically so the long
-                 Korean labels don't wrap inside narrow flex-1 cells. -->
-            <div class="flex flex-col sm:flex-row gap-2 mt-1">
-                <Button
-                    variant="outline"
-                    className="w-full sm:flex-1 sm:w-auto"
-                    onclick={async () => {
-                        const name = await alertInput(language.togglePresetNamePrompt)
-                        if (!name) return
-                        DBState.db.togglePresets ??= []
-                        const promptPreset = getActiveBotPreset()
-                        DBState.db.togglePresets.push({
-                            name,
-                            values: snapshotCurrentToggleValues(),
-                            promptPresetName: promptPreset?.name
-                        })
-                        DBState.db.togglePresets = [...DBState.db.togglePresets]
-                        notifySuccess((language.togglePresetSaved as any)(name))
-                    }}
-                >
-                    <PlusIcon />
-                    {language.togglePresetSaveNew}
-                </Button>
-                <Button
-                    variant="outline"
-                    className="w-full sm:flex-1 sm:w-auto"
-                    data-file-picker
-                    onclick={async () => {
-                        let f: {name: string, data: Uint8Array} | undefined
-                        try {
-                            f = await selectSingleImportFile()
-                        } catch { return }
-                        if (!f) return
-                        try {
-                            const data = JSON.parse(Buffer.from(f.data).toString('utf-8'))
-                            if (typeof data.name !== 'string' || !data.values || typeof data.values !== 'object' || Array.isArray(data.values)) {
-                                alertError(language.togglePresetImportError)
-                                return
-                            }
-                            const sanitizedValues: Record<string, string> = {}
-                            for (const [k, v] of Object.entries(data.values)) {
-                                if (typeof k === 'string' && typeof v === 'string') {
-                                    sanitizedValues[k] = v
-                                }
-                            }
-                            DBState.db.togglePresets ??= []
-                            DBState.db.togglePresets.push({
-                                name: data.name,
-                                values: sanitizedValues,
-                                promptPresetName: typeof data.promptPresetName === 'string' ? data.promptPresetName : undefined
-                            })
-                            DBState.db.togglePresets = [...DBState.db.togglePresets]
-                            notifySuccess((language.togglePresetImported as any)(data.name))
-                        } catch {
-                            alertError(language.togglePresetImportError)
-                        }
-                    }}
-                >
-                    <UploadIcon />
-                    {language.togglePresetImport}
-                </Button>
-            </div>
-        </div>
-    {/if}
-</Dialog>
+{#if overlayState.togglePresetsOpen}
+    <TogglePresetList />
+{/if}
 
 <style>
     .add-character-option {
@@ -736,9 +484,9 @@
         border-radius: 0.5rem;
         background-color: transparent;
         color: var(--risu-theme-maintext);
-        transition:
-            background-color 150ms ease,
-            color 150ms ease;
+        transition-property: background-color, color;
+        transition-duration: var(--risu-duration-fast);
+        transition-timing-function: ease;
     }
 
     .add-character-option:is(:hover, :focus-visible) {
@@ -748,7 +496,7 @@
     .add-character-option :global(svg) {
         flex: none;
         color: var(--risu-theme-subtext);
-        transition: color 150ms ease;
+        transition: color var(--risu-duration-fast) ease;
     }
 
     .add-character-option-featured {
@@ -789,7 +537,9 @@
         border-radius: 0.375rem;
         background-color: var(--risu-theme-darkbg);
         color: var(--risu-theme-subtext);
-        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        transition-property: background-color, color, border-color;
+        transition-duration: calc(200ms * var(--risu-animation-duration-multiplier));
+        transition-timing-function: ease;
     }
 
     .stack-trace-copy:is(:hover, :focus-visible) {

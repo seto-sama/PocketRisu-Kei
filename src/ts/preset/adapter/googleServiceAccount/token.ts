@@ -3,8 +3,8 @@ import {
     ModelPresetAdapterError,
     normalizeHttpStatus,
     parseRetryAfterMs,
-} from '../error'
-import { type ParsedServiceAccount } from './serviceAccount'
+} from '../error.ts'
+import { type ParsedServiceAccount } from './serviceAccount.ts'
 
 export interface ExchangeServiceAccountInput {
     serviceAccount: ParsedServiceAccount

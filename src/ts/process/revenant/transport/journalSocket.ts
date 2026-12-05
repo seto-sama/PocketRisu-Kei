@@ -26,16 +26,12 @@ export interface RevenantJournalSocketOptions {
     maxReconnectAttempts?: number
 }
 
-/**
- * Opens one logical journal byte stream over any number of WebSocket
- * connections. Every reconnect requests the journal at the next byte offset;
- * replay overlap is trimmed before consumers see it.
- */
+// Reconnects resume at the next byte offset and trim replay overlap.
 export function openRevenantJournalSocket(
     options: RevenantJournalSocketOptions,
 ): ReadableStream<Uint8Array> {
     const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsBaseUrl = `${wsProtocol}//${location.host}/api/generation/jobs/${encodeURIComponent(options.jobId)}/journal/ws?risu-auth=${encodeURIComponent(options.auth)}`
+    const wsBaseUrl = `${wsProtocol}//${location.host}/api/generation/kometes/${encodeURIComponent(options.jobId)}/journal/ws?risu-auth=${encodeURIComponent(options.auth)}`
     const maxReconnectAttempts = options.maxReconnectAttempts ?? 5
     const reconnectBaseMs = options.reconnectBaseMs ?? 1000
     let detachLocal = () => options.onDetached?.()
@@ -116,8 +112,7 @@ export function openRevenantJournalSocket(
                             reconnectAttempts = 0
                             controller.enqueue(chunk)
                             if ((controller.desiredSize ?? 0) <= 0) {
-                                // WS cannot pause incoming bytes. Detach at the accepted
-                                // offset and replay the tail when the decoder needs more.
+                                // WS cannot pause incoming bytes; detach at the accepted offset and replay the tail later.
                                 paused = true
                                 ws = undefined
                                 socket.close()

@@ -1,18 +1,12 @@
 import { importPromptPresetSelection } from '../../../shared/promptPresetSelection.mjs'
-import { Packr, Unpackr } from "msgpackr/index-no-eval";
+import { Unpackr } from "msgpackr/index-no-eval";
 import type { Database } from "./database.svelte";
 import { chatToStub } from '../../../shared/chatShape.mjs'
 import {
-    characterToClientWriteShape,
     characterToPersistentShape,
     characterWithServerBaseline,
-    rootValueToClientWriteShape,
     rootValueWithServerBaseline,
 } from './persistenceShape';
-
-const packr = new Packr({
-    useRecords:false
-});
 
 const unpackr = new Unpackr({
     int64AsType: 'number',
@@ -24,15 +18,6 @@ const magicCompressedHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69,
 const magicStreamCompressedHeader = new Uint8Array([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9]);
 const magicRisuSaveHeader = new TextEncoder().encode("RISUSAVE\0");
 
-
-export function encodeRisuSaveLegacy(data:any){
-    const encoded:Uint8Array = packr.encode(data)
-    const result = new Uint8Array(encoded.length + magicHeader.length);
-    result.set(magicHeader, 0)
-    result.set(encoded, magicHeader.length)
-    return result
-}
-
 export type toSaveType = {
     character: string[];
     chat: [string, string][];
@@ -41,215 +26,6 @@ export type toSaveType = {
     modules: boolean;
     plugins: boolean;
     pluginCustomStorage: boolean;
-}
-
-enum RisuSaveType {
-    CONFIG = 0,
-    ROOT = 1,
-    CHARACTER_WITH_CHAT = 2,
-    CHAT = 3,
-    BOTPRESET = 4,
-    MODULES = 5,
-    UNSUPPORTED_REMOTE = 6,
-    CHARACTER_WITHOUT_CHAT = 7,
-    ROOT_COMPONENT = 8,
-    PLUGINS = 9,
-    LOADOUTS = 10,
-    PLUGIN_STORAGE = 11,
-    /** Reserved: upstream SaveKV namespace block, skipped by the server decoder */
-    UNSUPPORTED_KV = 12,
-}
-
-type EncodeBlockArg = {
-    data:string
-    type:RisuSaveType
-    name:string
-}
-
-function serializeRootValues(data: Database): Record<string, unknown> {
-    const root: Record<string, unknown> = {}
-    for (const key of Object.keys(data)) {
-        if (
-            key !== 'characters' && key !== 'botPresets' && key !== 'modules' &&
-            key !== 'plugins' && key !== 'pluginCustomStorage'
-        ) {
-            root[key] = rootValueToClientWriteShape(key, data[key])
-        }
-    }
-    return root
-}
-
-function serializeCharacterBlock(character: Database['characters'][number]): string {
-    const charForEncode = {
-        ...characterToClientWriteShape(character),
-        chats: character.chats.map(chat => chatToStub(chat)),
-    }
-    // Keep serialization strict so circular data fails the save.
-    return JSON.stringify(charForEncode)
-}
-
-export class RisuSaveEncoder {
-
-    private blocks: { [key: string]: Uint8Array } = {};
-    // Retain each character's JSON to avoid encoding unchanged blocks again.
-    private characterJsons: { [key: string]: string } = {};
-
-    async init(data:Database){
-        const obj = serializeRootValues(data)
-        this.blocks['root'] = this.encodeBlock({
-            data: JSON.stringify(obj),
-            type: RisuSaveType.ROOT,
-            name: 'root'
-        });
-        this.blocks['preset'] = this.encodeBlock({
-            data: JSON.stringify(data.botPresets),
-            type: RisuSaveType.BOTPRESET,
-            name: 'preset'
-        });
-        this.blocks['modules'] = this.encodeBlock({
-            data: JSON.stringify(data.modules),
-            type: RisuSaveType.MODULES,
-            name: 'modules'
-        });
-        this.blocks['plugins'] = this.encodeBlock({
-            data: JSON.stringify(data.plugins),
-            type: RisuSaveType.PLUGINS,
-            name: 'plugins'
-        });
-        this.blocks['pluginStorage'] = this.encodeBlock({
-            data: JSON.stringify(data.pluginCustomStorage),
-            type: RisuSaveType.PLUGIN_STORAGE,
-            name: 'pluginStorage'
-        });
-        this.characterJsons = {}
-        for( const character of data.characters) {
-            const charJson = serializeCharacterBlock(character)
-            this.blocks[character.chaId] = this.encodeBlock({
-                data: charJson,
-                type: RisuSaveType.CHARACTER_WITH_CHAT,
-                name: character.chaId
-            });
-            this.characterJsons[character.chaId] = charJson
-        }
-        this.blocks['config'] = this.encodeBlock({
-            data: JSON.stringify({
-                version: 1
-            }),
-            type: RisuSaveType.CONFIG,
-            name: "config"
-        })
-    }
-
-    async set(data:Database, toSave:toSaveType){
-        const obj = serializeRootValues(data)
-
-        for(const character of data.characters) {
-            if (!character?.chaId) {
-                continue
-            }
-            const chaId = character.chaId
-            const charJson = serializeCharacterBlock(character)
-            const hasChanged = this.characterJsons[chaId] !== charJson
-
-            if (hasChanged || !this.blocks[chaId]) {
-                this.blocks[chaId] = this.encodeBlock({
-                    data: charJson,
-                    type: RisuSaveType.CHARACTER_WITH_CHAT,
-                    name: character.chaId
-                });
-                this.characterJsons[chaId] = charJson
-            }
-        }
-
-        // Ensure stale character blocks are always removed even when deletion wasn't tracked in toSave.
-        // This prevents deleted characters from being resurrected after full-write fallback.
-        const currentCharacterIds = new Set<string>((data.characters ?? []).map((character) => character?.chaId).filter(Boolean));
-        for (const key of Object.keys(this.blocks)) {
-            if (key === 'root' || key === 'preset' || key === 'modules' || key === 'config'
-                || key === 'plugins' || key === 'pluginStorage') {
-                continue;
-            }
-            if (!currentCharacterIds.has(key)) {
-                delete this.blocks[key];
-                delete this.characterJsons[key];
-            }
-        }
-
-        if(toSave.botPreset){
-            this.blocks['preset'] = this.encodeBlock({
-                data: JSON.stringify(data.botPresets),
-                type: RisuSaveType.BOTPRESET,
-                name: 'preset'
-            });
-        }
-        if(toSave.modules){
-            this.blocks['modules'] = this.encodeBlock({
-                data: JSON.stringify(data.modules),
-                type: RisuSaveType.MODULES,
-                name: 'modules'
-            });
-        }
-
-        if(toSave.pluginCustomStorage){
-            this.blocks['pluginStorage'] = this.encodeBlock({
-                data: JSON.stringify(data.pluginCustomStorage),
-                type: RisuSaveType.PLUGIN_STORAGE,
-                name: 'pluginStorage'
-            });
-        }
-
-        if(toSave.plugins){
-            this.blocks['plugins'] = this.encodeBlock({
-                data: JSON.stringify(data.plugins),
-                type: RisuSaveType.PLUGINS,
-                name: 'plugins'
-            });
-        }
-
-        obj["__directory"] = Object.keys(this.blocks).filter(key => key !== 'root');
-        this.blocks['root'] = this.encodeBlock({
-            data: JSON.stringify(obj),
-            type: RisuSaveType.ROOT,
-            name: 'root'
-        });
-    }
-
-    encode(){
-        if(!this.blocks['config']){
-            return null
-        }
-        let totalLength = 0
-        for(const key in this.blocks){
-            totalLength += this.blocks[key].length;
-        }
-        totalLength += magicRisuSaveHeader.length;
-        const arrayBuf = new ArrayBuffer(totalLength);
-        const view = new Uint8Array(arrayBuf);
-        let offset = 0;
-        view.set(magicRisuSaveHeader, offset);
-        offset += magicRisuSaveHeader.length;
-        for(const key in this.blocks){
-            view.set(this.blocks[key], offset);
-            offset += this.blocks[key].length;
-        }
-        return arrayBuf;
-    }
-
-    encodeBlock(arg:EncodeBlockArg): Uint8Array {
-        const databuf = new TextEncoder().encode(arg.data);
-        const nameBuf = new TextEncoder().encode(arg.name);
-        const lengthBuf = new ArrayBuffer(4);
-        new Uint32Array(lengthBuf)[0] = databuf.length;
-        const arrayBuf = new ArrayBuffer(2 + 1 + nameBuf.length + 4 + databuf.length);
-        const buf = new Uint8Array(arrayBuf);
-        buf.set(new Uint8Array([arg.type, 0]), 0);
-        buf.set(new Uint8Array([nameBuf.length]), 2);
-        buf.set(nameBuf, 3);
-        buf.set(new Uint8Array(lengthBuf), 3 + nameBuf.length);
-        buf.set(databuf, 7 + nameBuf.length);
-        return buf;
-    }
-
 }
 
 export async function decodeRisuSave(data:Uint8Array){
@@ -438,7 +214,6 @@ export function normalizeJSON(value: any, seen?: WeakSet<object>): any {
 }
 
 // Index shifts in deeply nested arrays can generate enormous elementwise diffs.
-// Replace structural changes or invalid IDs as a unit; append returned ops without spreading.
 function diffArrayWithIdGuard(
     compare: (a: any, b: any) => any[],
     path: string,
@@ -479,12 +254,8 @@ export class RisuSavePatcher {
         return structuredClone(this.lastSyncedDb)
     }
     private hashBlocks: { [key: string]: number } = {};
-    // An entry whose raw JSON equals its baseline skips normalize, hash and diff; a string
-    // compare is far cheaper. Typing changes one root key or module lorebook on every save,
-    // so baselines are kept per root key, character and module.
-    // Maps, because ids come from importable data: "__proto__" on a plain object would hit
-    // the prototype setter and corrupt the skip checks and the modules hash fold, and
-    // Map keys keep 1 and "1" apart.
+    // Per-entry JSON baselines avoid normalizing and diffing unchanged data on every keystroke.
+    // Maps keep imported "__proto__" IDs safe and distinguish 1 from "1".
     private lastRootKeyJsons = new Map<string, string>();
     private lastCharJsons = new Map<string, string>();
     private lastModuleJsons = new Map<string, string>();
@@ -530,11 +301,7 @@ export class RisuSavePatcher {
             this.lastSyncedDb.characters[i] = withStubs;
         }
 
-        // Baselines hold the normalized form, which is what gets diffed and saved. A raw
-        // baseline could equal a later raw value whose normalized form differs (a shared
-        // reference normalized to null, then un-shared), and the fast path would skip a real
-        // change; with a normalized baseline any such value (shared ref, Date, non-finite)
-        // takes the full path.
+        // Normalized baselines prevent raw-value matches from hiding changes after normalization.
         const { characters: _c, botPresets: _b, modules: _m, ...normRootOnly } = this.lastSyncedDb
         this.lastRootKeyJsons = new Map();
         for (const key of Object.keys(normRootOnly)) {
@@ -576,17 +343,13 @@ export class RisuSavePatcher {
             curRoot[key] = rootValueWithServerBaseline(key, curRoot[key], lastRoot[key])
         }
 
-        // Checked per root key: typing into one field (personaPrompt) changes the root on every
-        // save, and a whole-root check would re-normalize and re-diff every key each time.
-        // Per-key ops equal compare(lastRoot, normRoot), since an object diff recurses per key.
+        // Per-key checks avoid normalizing and diffing every root field on each keystroke.
         const nextRoot: any = {}
         const removedRootKeys = new Set(Object.keys(lastRoot))
         for (const key of Object.keys(curRoot)) {
-            // The delta rejects prototype paths, so an own '__proto__' key would fail every save;
-            // normalizeJSON drops it too, since its assignment hits the prototype setter.
+            // The delta rejects '__proto__' paths, and normalizeJSON drops the key too.
             if (key === '__proto__') continue
-            // hasOwn, not `in`: membership must match the baseline's OWN keys
-            // (`in` would treat inherited names like 'toString' as present).
+            // `in` would mistake inherited names like 'toString' for baseline keys.
             const hadKey = Object.hasOwn(lastRoot, key)
             let curKeyJson: string | undefined
             try { curKeyJson = JSON.stringify(curRoot[key]) } catch { curKeyJson = undefined }
@@ -595,9 +358,7 @@ export class RisuSavePatcher {
                 nextRoot[key] = lastRoot[key]
                 continue
             }
-            // Presence follows normalizeJSON, not JSON.stringify: normalizeJSON ignores toJSON,
-            // so {x:1, toJSON:()=>undefined} is present as {x:1}, while bigint, function and
-            // symbol values normalize to undefined and their parent drops the key.
+            // normalizeJSON ignores toJSON and drops bigint, function and symbol values.
             const normVal = normalizeJSON(curRoot[key])
             if (normVal === undefined) continue
             removedRootKeys.delete(key)
@@ -622,17 +383,14 @@ export class RisuSavePatcher {
         }
 
         if (toSave.modules) {
-            // Checked per module, mirroring diffArrayWithIdGuard: editing one module's lorebook
-            // changes the modules block on every save, and only that module should be re-diffed.
+            // Per-module checks avoid diffing untouched modules on each lorebook edit.
             const lastModulesArr: any[] = Array.isArray(lastModules) ? lastModules : []
             const curModulesArr: any[] = Array.isArray(curModules) ? curModules : []
             let structural = lastModulesArr.length !== curModulesArr.length
             if (!structural) {
                 const lastModIds = lastModulesArr.map((m: any) => m?.id)
                 const curModIds = curModulesArr.map((m: any) => m?.id)
-                // Non-string ids (numbers, objects) go structural too: ids come
-                // from importable data, and only strings are safe/strict as
-                // cache keys (1 vs "1" must not collide).
+                // Imported IDs must be strings to keep cache keys unambiguous.
                 const hasInvalidIds = curModIds.some(id => !id || typeof id !== 'string') || lastModIds.some(id => !id || typeof id !== 'string')
                 const hasDuplicates = new Set(curModIds).size !== curModIds.length
                 structural = hasInvalidIds || hasDuplicates || lastModIds.some((id, i) => id !== curModIds[i])
@@ -667,8 +425,7 @@ export class RisuSavePatcher {
                     this.lastModuleJsons.set(id, JSON.stringify(normModule))
                     this.lastSyncedDb.modules[i] = normModule
                 }
-                // Folded from the cached item hashes the way calculateHash folds an array, so it
-                // stays identical to calculateHash(normalizeJSON(modules)).
+                // Match calculateHash(normalizeJSON(modules)) when folding cached hashes.
                 let modulesHash = SEED_ARRAY
                 for (const m of (Array.isArray(this.lastSyncedDb.modules) ? this.lastSyncedDb.modules : [])) {
                     const cached = (typeof m?.id === 'string') ? this.moduleItemHashes.get(m.id) : undefined
@@ -708,7 +465,6 @@ export class RisuSavePatcher {
                 }
             }
             this.lastSyncedDb.characters = normChars;
-            // Normalized baselines, for the reason in init().
             this.lastCharJsons = new Map();
             for (const char of normChars) {
                 if (char?.chaId) this.lastCharJsons.set(char.chaId, JSON.stringify(char))

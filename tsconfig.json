@@ -2,7 +2,7 @@
   "compilerOptions": {
     /* Language & Environment */
     "target": "es2023",
-    "module": "es2022",
+    "module": "esnext",
     "useDefineForClassFields": true,
 
     /* Bundler Mode - Vite handles the actual build */
@@ -10,6 +10,9 @@
     "moduleResolution": "bundler",
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    // The server runs shared src/ts modules with Node's built-in type stripping.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
 
     /* Module Resolution */
     "paths": {
@@ -31,7 +34,7 @@
     /* Debugging */
     "sourceMap": true
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "public/sw.js"],
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
   "exclude": ["src/**/web/*.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

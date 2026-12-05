@@ -34,7 +34,6 @@ export const defaultColorScheme = {
 }
 
 /**
- * Converts persisted/imported legacy schemes to the canonical token names.
  * @param {unknown} input
  * @returns {ColorScheme | null}
  */
@@ -91,7 +90,7 @@ export function normalizeColorScheme(input) {
 }
 
 /**
- * Adds read-compatible aliases at external API boundaries without polluting internal state.
+ * Adds aliases only at API boundaries.
  * @param {ColorScheme} colorScheme
  * @returns {ColorScheme & LegacyColorSchemeAliases}
  */
@@ -102,11 +101,9 @@ export function withLegacyColorSchemeAliases(colorScheme) {
     }
 }
 
-/** Normalize only an export copy, retaining extension tokens and repairing partial saves. */
-export function exportColorSchemeWithAliases(input) {
+function exportColorSchemeWithAliases(input) {
     const source = input && typeof input === 'object' ? input : {};
-    // Legacy-only values must take precedence over defaults, but canonical values win
-    // over stale aliases.
+    // Legacy values fill gaps; canonical values override aliases.
     const repaired = { ...source };
     for (const [key, value] of Object.entries(defaultColorScheme)) {
         if (typeof repaired[key] !== 'string') {
@@ -119,7 +116,6 @@ export function exportColorSchemeWithAliases(input) {
     return withLegacyColorSchemeAliases({ ...source, ...normalized });
 }
 
-/** Copy the database/preset color boundaries only; never mutate stored objects. */
 export function withExportColorSchemes(data) {
     const copy = { ...data, colorScheme: exportColorSchemeWithAliases(data.colorScheme) };
     if (Array.isArray(data.themePresets)) {

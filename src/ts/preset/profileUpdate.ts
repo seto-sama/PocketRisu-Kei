@@ -67,10 +67,7 @@ interface ResolvedProfileTarget {
     snapshot: ResolvedModelProfileSnapshot
 }
 
-/**
- * A persisted preset must be self-contained enough to render its form and
- * dispatch a request without consulting the source registry again.
- */
+// Presets must render and dispatch without consulting the source registry.
 export function isUsableModelProfileSnapshot(
     snapshot: ResolvedModelProfileSnapshot | null | undefined,
 ): boolean {
@@ -82,11 +79,7 @@ export function isUsableModelProfileSnapshot(
         && Array.isArray(snapshot.uiSchema?.fields)
 }
 
-/**
- * Create a self-contained preset from a registry profile. Registry metadata is
- * retained only as an optional update pointer; transient plugin profiles stay
- * snapshot-only.
- */
+// Transient plugin profiles remain snapshot-only.
 export function createModelPresetFromProfile(
     target: ModelPresetProfileTarget,
     options: CreateModelPresetFromProfileOptions,
@@ -110,11 +103,6 @@ export function createModelPresetFromProfile(
     }
 }
 
-/**
- * Replace or refresh a preset profile through the same migration path. The
- * caller decides whether to ask for confirmation before committing the pure
- * result.
- */
 export function replaceModelPresetProfile(
     preset: ModelPreset,
     target: ModelPresetProfileTarget,
@@ -200,8 +188,6 @@ export function applyProfileSnapshotUpdate(
         latestSnapshot.schema,
         {
             currentSchema,
-            // Snapshot updates preserve the historical behaviour of exposing
-            // new fields without materialising their defaults into userValues.
             seedDefaults: false,
         },
     )
@@ -252,11 +238,7 @@ export function applyProfileSnapshotUpdate(
     }
 }
 
-/**
- * Re-resolve a preset from its current registry profile without comparing
- * profile/base versions first. This is deliberately a force-refresh path:
- * presentation-only schema changes may ship without a version bump.
- */
+// Force refresh catches presentation changes that may not bump profile versions.
 export function refreshModelPresetProfile(
     preset: ModelPreset,
     target: ModelPresetProfileRefreshTarget,

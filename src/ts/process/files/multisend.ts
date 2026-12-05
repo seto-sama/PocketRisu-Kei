@@ -1,9 +1,9 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { getDatabase, setDatabase } from 'src/ts/storage/database.svelte';
-import { selectedCharID } from 'src/ts/stores.svelte';
-import { get } from 'svelte/store';
+import { getDatabase } from 'src/ts/storage/database.svelte';
+import { ensureMessageId } from 'src/ts/storage/messageIdentity';
+import { selIdState } from 'src/ts/stores.svelte';
 import { doingChat, sendChat } from '../index.svelte';
 import { downloadFile } from 'src/ts/globalApi.svelte';
 import { HypaProcesser } from '../memory/hypamemory';
@@ -25,7 +25,7 @@ async function sendPofile(arg:sendFileArg){
     let speaker = ''
     let parseMode = 0
     const db = getDatabase()
-    let currentChar = db.characters[get(selectedCharID)]
+    let currentChar = db.characters[selIdState.selId]
     let currentChat = currentChar.chats[getChatPage(currentChar)]
     const lines = arg.file.split('\n')
     for(let i=0;i<lines.length;i++){
@@ -45,15 +45,15 @@ async function sendPofile(arg:sendFileArg){
             if(note !== ''){
                 text = `Note: ${note}\n${text}`
             }
-            currentChat.message.push({
+            currentChat.message.push(ensureMessageId({
                 role: 'user',
                 data: text
-            })
+            }))
             currentChar.chats[getChatPage(currentChar)] = currentChat
-            db.characters[get(selectedCharID)] = currentChar
+            db.characters[selIdState.selId] = currentChar
             doingChat.set(false)
             await sendChat(-1);
-            currentChar = db.characters[get(selectedCharID)]
+            currentChar = db.characters[selIdState.selId]
             currentChat = currentChar.chats[getChatPage(currentChar)]
             const res = currentChat.message[currentChat.message.length-1]
             const msgStr = res.data.split('\n').filter((a) => {
@@ -156,7 +156,6 @@ export async function postChatFile(query:string|{
     data:Uint8Array
 }):Promise<postFileResult[]>{
     const files = typeof(query) === 'string' ? (await selectMultipleFile([
-        //image format
         'jpg',
         'jpeg',
         'png',
@@ -164,19 +163,16 @@ export async function postChatFile(query:string|{
         'gif',
         'avif',
 
-        //audio format
         'wav',
         'mp3',
         'ogg',
         'flac',
 
-        //video format
         'mp4',
         'webm',
         'mpeg',
         'avi',
 
-        //other format
         'po',
         'txt'
     ])) : [query]
@@ -217,7 +213,6 @@ export async function postChatFile(query:string|{
                 break
             }
 
-            //image format
             case 'jpg':
             case 'jpeg':
             case 'png':
@@ -225,13 +220,11 @@ export async function postChatFile(query:string|{
             case 'gif':
             case 'avif':
 
-            //audio format
             case 'wav':
             case 'mp3':
             case 'ogg':
             case 'flac':
 
-            //video format
             case 'mp4':
             case 'webm':
             case 'mpeg':

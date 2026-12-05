@@ -1,4 +1,4 @@
-import type { ModelModeExtended } from './revenant/types'
+import type { ModelModeExtended } from './revenant/types.ts'
 
 export const LUA_AX_LLM_MODES = ['memory', 'otherAx', 'submodel', 'translate'] as const satisfies readonly ModelModeExtended[]
 export type LuaAxLlmMode = typeof LUA_AX_LLM_MODES[number]
@@ -47,9 +47,7 @@ function stableJson(value: unknown): string {
     )
 }
 
-// Lua's json.encode emits object fields in `pairs` order, which follows the
-// engine's time-seeded string hashes, so the same request can serialize
-// differently after a restart. Identities are built from the parsed values.
+// Lua field order uses time-seeded hashes; derive identities from parsed values.
 export function luaLlmRequestIdentity(
     prompt: readonly object[],
     useMultimodal: boolean,

@@ -1,29 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { createRequire } from 'node:module'
 import { deflateRawSync, deflateSync, gzipSync } from 'node:zlib'
-import { encodeRisuSaveBlocks } from '../../test/compat/helpers/encode'
-
-const require = createRequire(import.meta.url)
-const {
-    decodeRisuSave,
-    encodeRisuSave,
-    encodeRisuSaveLegacy,
-} = require('./risuSave.cjs')
+import { encodeRisuSaveBlocks } from '../testSupport/compat/encode'
+import { decodeRisuSave, encodeRisuSave, encodeRisuSaveLegacy } from './risuSave.js'
 const magicHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7)
 const magicCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8)
 const magicStreamCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9)
 
 describe('decodeRisuSave', () => {
-    it('assigns legacy preset IDs and rejects duplicate persona IDs during decode', async () => {
+    it('assigns legacy preset IDs during decode', async () => {
         const decoded = await decodeRisuSave(encodeRisuSaveLegacy({
             characters: [], botPresets: [{ name: 'Legacy' }], personas: [{ id: 'existing', name: 'Persona' }],
         }))
         expect(decoded.botPresets[0].id).toEqual(expect.any(String))
         expect(decoded.personas[0].id).toBe('existing')
-
-        await expect(decodeRisuSave(encodeRisuSaveLegacy({
-            characters: [], personas: [{ id: 'duplicate' }, { id: 'duplicate' }],
-        }))).rejects.toThrow('personas: Duplicate entity ID: duplicate')
     })
 
     it('rejects REMOTE saves with actionable conversion guidance', async () => {

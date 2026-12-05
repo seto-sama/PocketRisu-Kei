@@ -1,4 +1,5 @@
-import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertStore, alertWait, waitAlert, notifySuccess } from "../alert";
+import { formatBytes } from '../util/bytes'
+import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertProgress, alertWait, waitAlert, notifySuccess } from "../alert.svelte";
 import { forageStorage, requestImmediateSave } from "../globalApi.svelte";
 import { getSyncClientId, type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from "../storage/nodeStorage";
 import { language } from "src/lang";
@@ -20,13 +21,7 @@ function showBackupProgress(title: string, progress: BackupProgress) {
                 : language.backupLocalPreparing
         const bytes = progress.stage === 'compressing' ? progress.backupBytes : progress.totalBytes
         const percent = progress.totalBytes > 0 ? Math.floor(progress.bytes / progress.totalBytes * 100) : 0
-        alertStore.set({
-            type: 'progress',
-            title,
-            msg: message,
-            submsg: String(percent),
-            progressDetail: formatBytes(bytes),
-        })
+        alertProgress(message, percent, { title, detail: formatBytes(bytes) })
     }
 }
 
@@ -40,12 +35,6 @@ async function downloadLocalBackup(options?: ExportBackupOptions) {
     return await forageStorage.downloadBackupExport(options, (progress) => showBackupProgress(title, progress))
 }
 
-function formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
-}
 
 export async function SaveLocalBackup(options?: ExportBackupOptions){
     try {
@@ -158,12 +147,7 @@ export async function LoadLocalBackup(){
         alertWait(message, title);
         const result = await forageStorage.importBackup(file, (loaded, total) => {
             if (total > 0) {
-                alertStore.set({
-                    type: 'progress',
-                    title,
-                    msg: message,
-                    submsg: String(loaded / total * 100),
-                })
+                alertProgress(message, loaded / total * 100, { title })
             } else {
                 alertWait(message, title)
             }

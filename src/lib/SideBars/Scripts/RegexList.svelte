@@ -2,11 +2,13 @@
     import { SvelteSet } from "svelte/reactivity";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { language } from "src/lang";
+    import { removeWithUndo } from "src/ts/listUndo";
     import type { customscript } from "src/ts/storage/database.svelte";
     import RegexData from "./RegexData.svelte";
     import Sortable from "sortablejs";
     import { sleep, sortableOptions } from "src/ts/util";
-    import { onDestroy, onMount } from "svelte";
+    import { getAnimationDuration } from "src/ts/gui/animation";
+    import { onDestroy } from "svelte";
     import DisclosureList from "../../UI/components/DisclosureList.svelte";
     import type { IconButtonSize } from "../../UI/components/IconButton.svelte";
     import {
@@ -35,6 +37,12 @@
     let sorted = $state(0)
     const openedScripts = new SvelteSet<customscript>()
     let scriptGroups = $derived(groupRegexScripts(value))
+    const destroyStb = () => {
+        try {
+            stb?.destroy()
+        } catch {}
+        stb = null
+    }
     const createStb = () => {
         if (!ele || stb || search.trim()) return
         stb = Sortable.create(ele, {
@@ -44,17 +52,14 @@
                     idx.push(parseInt(e.getAttribute('data-risu-idx')))
                 })
                 value = reorderRegexScriptGroups(scriptGroups, idx)
-                try {
-                    stb.destroy()
-                } catch (error) {}
-                stb = null
+                destroyStb()
                 sorted += 1
                 await sleep(1)
                 createStb()
             },
             ...sortableOptions,
             handle: '[data-disclosure-toggle]',
-            animation: 150,
+            animation: getAnimationDuration(150),
             chosenClass: 'risu-chosen-item',
             dragClass: 'risu-drag-item',
             ghostClass: 'risu-ghost-item',
@@ -72,24 +77,17 @@
     $effect(() => {
         const searching = search.trim().length > 0
         if (searching && stb) {
-            try {
-                stb.destroy()
-            } catch (error) {}
-            stb = null
+            destroyStb()
         } else if (!searching && ele && !stb) {
             createStb()
         }
     })
 
-    onMount(createStb)
-
-    onDestroy(() => {
-        if(stb){
-            try {
-                stb.destroy()
-            } catch (error) {}
-        }
+    $effect(() => {
+        stb?.option('animation', getAnimationDuration(150))
     })
+
+    onDestroy(destroyStb)
 </script>
 {#key sorted}
     <DisclosureList className={embedded ? '' : 'mt-2'} bind:element={ele}>
@@ -124,8 +122,10 @@
                         openedScripts.delete(customscript)
                     }}
                     onRemove={() => {
-                        openedScripts.delete(customscript)
-                        value = removeRegexScriptGroup(value, group)
+                        void removeWithUndo([value], () => {
+                            openedScripts.delete(customscript)
+                            value = removeRegexScriptGroup(value, group)
+                        }, language.regexScriptRemoved, language.removeConfirm + customscript.comment)
                     }} />
             {/if}
         {/each}

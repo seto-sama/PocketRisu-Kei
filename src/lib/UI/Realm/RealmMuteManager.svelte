@@ -1,7 +1,7 @@
 <script lang="ts">
     import { PencilIcon, TrashIcon } from '@lucide/svelte';
     import { language } from 'src/lang';
-    import { alertConfirm, alertInput } from 'src/ts/alert';
+    import { alertConfirm, alertInput } from 'src/ts/alert.svelte';
     import {
         clearRealmMutes,
         realmMuteStore,
@@ -66,6 +66,7 @@
     onAssignItem={() => {}}
     onDeleteFolder={() => {}}
     onSelectItem={() => {}}
+    itemActions={(index) => [{ label: language.realmMuteEditNote, icon: PencilIcon, onSelect: () => editNote(index) }]}
     onDeleteItem={removeEntry}
     folderReadOnly
     folderReorderable={false}
@@ -81,15 +82,6 @@
             <span>{entries[index].name}</span>
             <span class="text-subtext"> / {entries[index].note || language.realmMuteNoNote}</span>
         </span>
-    {/snippet}
-    {#snippet itemActions(index)}
-        <IconButton
-            title={language.realmMuteEditNote}
-            aria-label={language.realmMuteEditNote}
-            onclick={() => editNote(index)}
-        >
-            <PencilIcon />
-        </IconButton>
     {/snippet}
     <ActionBar mode="inline" className="shrink-0">
         <IconButtonGroup>

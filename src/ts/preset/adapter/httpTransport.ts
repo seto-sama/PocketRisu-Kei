@@ -4,10 +4,10 @@ import {
     normalizeFetchError,
     normalizeHttpStatus,
     parseRetryAfterMs,
-} from './error'
-import { readDecodedChatResponse } from './decodedEvents'
-import type { AdapterChatResponse, AdapterPreparedRequest, AdapterResponseDecoder } from './types'
-import type { LLMRequestInit } from '../../network/transportTypes'
+} from './error.ts'
+import { readDecodedChatResponse } from './decodedEvents.ts'
+import type { AdapterChatResponse, AdapterPreparedRequest, AdapterResponseDecoder } from './types.ts'
+import type { LLMRequestInit } from '../../network/transportTypes.ts'
 
 export interface AdapterHttpTransportOptions {
     fetchImpl?: typeof fetch
@@ -28,12 +28,6 @@ export function preparedRequestFetch(prepared: AdapterPreparedRequest, options: 
     } satisfies LLMRequestInit)
 }
 
-/**
- * Sends the common JSON-body request shape produced by preset adapters.
- *
- * This deliberately stops at the HTTP boundary: a request carrying a
- * `responseDecoder` is answered with the server's decoded events.
- */
 export async function sendPreparedRequest(
     prepared: AdapterPreparedRequest,
     options: AdapterHttpTransportOptions,
@@ -60,7 +54,6 @@ export async function sendPreparedRequest(
     return response
 }
 
-/** Parses a complete JSON body, labelling malformed provider output. */
 export function parseResponseJson(text: string, parseErrorMessage: string): unknown {
     try {
         return JSON.parse(text)
@@ -69,7 +62,6 @@ export function parseResponseJson(text: string, parseErrorMessage: string): unkn
     }
 }
 
-/** Sends a chat request and reads the response the server decoded with `responseDecoder`. */
 export async function sendPreparedChatRequest(
     prepared: AdapterPreparedRequest,
     options: AdapterHttpTransportOptions,

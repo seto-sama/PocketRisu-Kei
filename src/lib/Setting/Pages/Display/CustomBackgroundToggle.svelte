@@ -1,7 +1,7 @@
 <script lang="ts">
     import { language } from 'src/lang';
-    import { saveImage } from 'src/ts/storage/database.svelte';
-    import { getFileSrc } from 'src/ts/globalApi.svelte';
+    import {  } from 'src/ts/storage/database.svelte';
+    import { getFileSrc, saveAsset } from 'src/ts/globalApi.svelte';
     import { DBState } from 'src/ts/stores.svelte';
     import { selectSingleImageFile } from 'src/ts/util';
     import Button from '../../../UI/components/Button.svelte';
@@ -22,7 +22,7 @@
     async function pick() {
         const d = await selectSingleImageFile();
         if (!d) return;
-        DBState.db.customBackground = await saveImage(d.data);
+        DBState.db.customBackground = await saveAsset(d.data);
     }
     function clear() {
         DBState.db.customBackground = '';

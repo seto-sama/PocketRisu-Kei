@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
+import { previewChatRequest } from './openaiCompatible'
+import { previewResponsesRequest } from './openaiResponses'
 import {
     applyOpenAiApiModeEndpoint,
     normalizeOpenAiResponsesBodyForMode,
@@ -91,5 +93,75 @@ describe('OpenAI API mode', () => {
 
         expect(resolveModelPresetAdapterKind(legacy)).toBe('openai-compatible')
         expect(prepared.url).toBe('https://gateway.test/v1/chat/completions')
+    })
+})
+
+describe.each([
+    { mode: 'completions', preview: previewChatRequest, messagesField: 'messages' },
+    { mode: 'responses', preview: previewResponsesRequest, messagesField: 'input' },
+] as const)('OpenAI $mode prompt cache', ({ mode, preview, messagesField }) => {
+    function cachePreset(modelId = 'gpt-6'): ModelPreset {
+        const selected = preset(mode)
+        selected.profileSnapshot.modelId = modelId
+        selected.profileSnapshot.schema.push({
+            key: 'prompt_cache_mode',
+            type: 'string',
+            label: 'Prompt Cache Mode',
+            mapsTo: { target: 'body', path: 'prompt_cache_options.mode' },
+        })
+        selected.userValues.prompt_cache_mode = 'explicit'
+        return selected
+    }
+
+    test('adds the generated key, selected mode, and explicit breakpoint', async () => {
+        const prepared = await preview(
+            cachePreset(),
+            {
+                messages: [{ role: 'user', content: 'hello', cachePoint: true }],
+                promptCacheKey: 'automatic-key',
+            },
+            { apiKey: 'sk-test' },
+        )
+
+        expect(prepared.body.prompt_cache_key).toBe('automatic-key')
+        expect(prepared.body.prompt_cache_options).toMatchObject({ mode: 'explicit' })
+        const messages = prepared.body[messagesField] as Array<{
+            content: Array<Record<string, unknown>>
+        }>
+        expect(messages[0].content[0]).toMatchObject({
+            prompt_cache_breakpoint: { mode: 'explicit' },
+        })
+    })
+
+    test.each([
+        ['prompt_cache_key=manual-key', 'manual-key'],
+        ['prompt_cache_key={{none}}', undefined],
+    ] as const)('honors additional parameter %s', async (additionalParamsText, expectedKey) => {
+        const selected = cachePreset()
+        selected.additionalParamsText = additionalParamsText
+        const prepared = await preview(
+            selected,
+            {
+                messages: [{ role: 'user', content: 'hello' }],
+                promptCacheKey: 'automatic-key',
+            },
+            { apiKey: 'sk-test' },
+        )
+
+        expect(prepared.body.prompt_cache_key).toBe(expectedKey)
+    })
+
+    test('omits cache controls for an earlier model', async () => {
+        const prepared = await preview(
+            cachePreset('gpt-5.5'),
+            {
+                messages: [{ role: 'user', content: 'hello', cachePoint: true }],
+                promptCacheKey: 'automatic-key',
+            },
+            { apiKey: 'sk-test' },
+        )
+
+        expect(prepared.body.prompt_cache_key).toBeUndefined()
+        expect(prepared.body.prompt_cache_options).toBeUndefined()
     })
 })

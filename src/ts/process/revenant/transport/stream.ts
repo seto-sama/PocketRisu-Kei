@@ -38,12 +38,13 @@ interface RecoveryProjectionSnapshot {
 }
 
 class GenerationJobRegistrationError extends Error {
-    constructor(
-        readonly status: number,
-        detail: string,
-        readonly code?: string,
-    ) {
+    readonly status: number
+    readonly code?: string
+
+    constructor(status: number, detail: string, code?: string) {
         super(`Failed to create generation job: ${status} ${detail}`)
+        this.status = status
+        this.code = code
         this.name = 'GenerationJobRegistrationError'
     }
 }
@@ -64,8 +65,7 @@ export function subscribeRecoverableGeneration(
     let latestContent = ''
     let latestProgress: RecoveryProjectionSnapshot['progress']
     let catchingUp = true
-    // Paced like a local stream, so a live tail of one event per token cannot
-    // force one render per token.
+    // Paced like a local stream so a one-event-per-token tail cannot force a render per token.
     let snapshots!: ReadableStreamDefaultController<RecoveryProjectionSnapshot>
     const delivered = (async () => {
         const reader = paceSnapshotStream(new ReadableStream<RecoveryProjectionSnapshot>({
@@ -95,8 +95,6 @@ export function subscribeRecoverableGeneration(
         catchingUp = false
         publishLatest()
     }
-    // Delivers the newest projection folded before the stream ended or failed,
-    // then reports the outcome.
     const finish = async (report: () => void) => {
         if (controller.signal.aborted) return
         finishCatchUp()
@@ -137,7 +135,6 @@ export async function readRecoverableGenerationContent(
     return foldRecoverableEvents(job, await openRecoverableJournalStream(job))
 }
 
-/** Folds a job's server-decoded events into the message text. */
 async function foldRecoverableEvents(
     job: RecoverableJournalJob,
     stream: ReadableStream<Uint8Array>,
@@ -176,7 +173,7 @@ async function openRecoverableJournalStream(
 ): Promise<ReadableStream<Uint8Array>> {
     const auth = await createRevenantGenerationAuth()
     const snapshotResponse = await fetch(
-        `/api/generation/jobs/${encodeURIComponent(job.jobId)}/journal/snapshot?format=events`,
+        `/api/generation/kometes/${encodeURIComponent(job.jobId)}/journal/snapshot?format=events`,
         { headers: { 'risu-auth': auth }, signal },
     )
     if (!snapshotResponse.ok) {
@@ -203,10 +200,7 @@ async function openRecoverableJournalStream(
     })
     const liveReader = liveStream.getReader()
     let snapshotConsumed = false
-    // With no prefetch, the second pull cannot run until the reader has fully
-    // processed the snapshot chunk (including every event line it contains).
-    // That gives us an exact one-render snapshot boundary while the same
-    // reader retains any incomplete trailing line for the live bytes.
+    // No prefetch: the second pull waits until the snapshot chunk is fully processed, giving one render.
     return new ReadableStream<Uint8Array>({
         async pull(controller) {
             if (snapshot) {
@@ -246,7 +240,7 @@ export async function fetchViaGenerationJob(url: string, arg: {
 }): Promise<Response> {
     const auth = await createRevenantGenerationAuth()
 
-    const jobRes = await fetch('/api/generation/jobs', {
+    const jobRes = await fetch('/api/generation/kometes', {
         method: 'POST',
         headers: {
             'Content-Type': BINARY_MESSAGE_CONTENT_TYPE,
@@ -316,13 +310,12 @@ export async function fetchViaGenerationJob(url: string, arg: {
         arg.onProviderStarted,
         arg.onTerminal,
         !arg.generationRequest.workflow?.workflowId,
-        // A caller that attached a decoder reads the server's decoded events.
         arg.responseDecoder ? 'events' : undefined,
     )
 }
 
 async function deleteGenerationJob(jobId: string): Promise<void> {
-    return fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}`, {
+    return fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
         method: 'DELETE',
         headers: await createRevenantCancellationHeaders(),
     }).then(() => {}, () => {})

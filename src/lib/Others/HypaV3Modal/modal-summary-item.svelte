@@ -25,8 +25,8 @@
   import { type OpenAIChat } from "src/ts/process/index.svelte";
   import { type Message } from "src/ts/storage/database.svelte";
   import { translateHTML } from "src/ts/translator/translator";
-  import { alertConfirm } from "src/ts/alert";
-  import { DBState, selectedCharID } from "src/ts/stores.svelte";
+  import { alertConfirm } from "src/ts/alert.svelte";
+  import { DBState, selIdState } from "src/ts/stores.svelte";
   import type {
     SummaryItemState,
     ExpandedMessageState,
@@ -132,7 +132,6 @@
     isTranslating = false;
   }
 
-  // Waits for Svelte to render the translation field, then brings it into view.
   async function revealField(getRef: () => HTMLTextAreaElement | null): Promise<void> {
     await tick();
     const ref = getRef();
@@ -203,7 +202,7 @@
         : null;
     }
 
-    const char = DBState.db.characters[$selectedCharID];
+    const char = DBState.db.characters[selIdState.selId];
     const chat = char.chats[getChatPage(char)];
     const msgIndex = chat.message.findIndex((m) => m.chatId === chatMemo);
     return msgIndex === -1 ? null : { msg: chat.message[msgIndex], msgIndex };

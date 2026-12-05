@@ -1,8 +1,7 @@
-import { listPersistentKeyPage, listPersistentKeys, readPersistentJsonBatch } from "src/ts/storage/persistentKv";
+import { listPersistentKeyPage, readPersistentJsonBatch, readPersistentJsonBatches } from "src/ts/storage/persistentKv";
 import {
     cacheLoadedLLMEntry,
     llmTranslateCachePrefix,
-    loadedLLMCacheEntries,
     type LLMCacheEntry,
 } from "src/ts/translator/translator";
 
@@ -12,9 +11,11 @@ function addEntry(entries: LLMCacheEntry[], seen: Set<string>, key: string, valu
     entries.push({ key, value });
 }
 
-export async function listLLMCacheEntries(arg?: { limit?: number, offset?: number }): Promise<{
+export async function listLLMCacheEntries(arg?: { limit?: number, offset?: number, search?: string }): Promise<{
     entries: LLMCacheEntry[],
     total: number,
+    matched: number,
+    bytes: number,
     hasMore: boolean,
     nextOffset: number,
 }> {
@@ -26,7 +27,10 @@ export async function listLLMCacheEntries(arg?: { limit?: number, offset?: numbe
         order: 'updated-desc',
         limit: targetCount,
         offset,
+        withBytes: true,
+        search: arg?.search ? { query: arg.search } : undefined,
     });
+    const matched = page.matched ?? page.total;
     const pageKeys = page.keys;
     const payloads = await readPersistentJsonBatch<LLMCacheEntry>(pageKeys);
     for (const storageKey of pageKeys) {
@@ -39,47 +43,21 @@ export async function listLLMCacheEntries(arg?: { limit?: number, offset?: numbe
     return {
         entries,
         total: page.total,
-        hasMore: offset + pageKeys.length < page.total,
+        matched,
+        bytes: page.bytes ?? 0,
+        hasMore: offset + pageKeys.length < matched,
         nextOffset: offset + pageKeys.length,
     };
 }
 
-export async function loadLLMCacheEntriesInBackground(arg?: {
-    batchSize?: number,
-    signal?: AbortSignal,
-    onProgress?: (state: { entries: LLMCacheEntry[], total: number, done: boolean }) => void,
-}): Promise<{ entries: LLMCacheEntry[], total: number }> {
-    const batchSize = Math.max(1, arg?.batchSize ?? 200);
-    const entries: LLMCacheEntry[] = [];
-    const seen = new Set<string>();
-
-    for (const entry of loadedLLMCacheEntries()) {
-        if (arg?.signal?.aborted) return { entries, total: seen.size };
-        addEntry(entries, seen, entry.key, entry.value);
-    }
-
-    const storageKeys = await listPersistentKeys(llmTranslateCachePrefix);
-    let total = Math.max(entries.length, storageKeys.length);
-    arg?.onProgress?.({ entries: [...entries], total, done: false });
-
-    for (let offset = 0; offset < storageKeys.length; offset += batchSize) {
-        if (arg?.signal?.aborted) return { entries, total };
-        const batchKeys = storageKeys.slice(offset, offset + batchSize);
-        const payloads = await readPersistentJsonBatch<LLMCacheEntry>(batchKeys);
-        if (arg?.signal?.aborted) return { entries, total };
-
-        for (const storageKey of batchKeys) {
-            const payload = payloads.get(storageKey);
-            if (!payload || seen.has(payload.key)) continue;
-            cacheLoadedLLMEntry(payload.key, payload.value);
-            addEntry(entries, seen, payload.key, payload.value);
+// Includes entries the translator would ignore, so cleanup can still reclaim them.
+export async function collectLLMCacheKeys(onProgress?: (read: number, total: number) => void): Promise<string[]> {
+    const keys = new Set<string>();
+    for await (const { values, read, total } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix)) {
+        for (const payload of values.values()) {
+            if (typeof payload?.key === "string") keys.add(payload.key);
         }
-        total = Math.max(total, entries.length);
-        arg?.onProgress?.({ entries: [...entries], total, done: false });
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        onProgress?.(read, total);
     }
-
-    total = entries.length;
-    arg?.onProgress?.({ entries: [...entries], total, done: true });
-    return { entries, total };
+    return [...keys];
 }

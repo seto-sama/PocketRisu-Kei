@@ -1,5 +1,3 @@
-<!-- TODO: REMOVE AND REFACTOR TO BASE BUTTON UI COMPONENT -->
-
 <script lang="ts">
   import AvatarFallback from "../UI/AvatarFallback.svelte";
 
@@ -52,7 +50,7 @@
     justify-content: center;
     align-items: center;
     transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 150ms;
+    transition-duration: var(--risu-duration-fast);
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 

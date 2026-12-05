@@ -1,7 +1,6 @@
 import { LatencyOptimisedTranslator, TranslatorBacking } from "@browsermt/bergamot-translator";
 import { asBuffer } from "../util";
 
-// Cache Translations Models
 class CacheDB {
     private readonly dbName: string;
     private readonly storeName: string = "cache";
@@ -78,7 +77,6 @@ class CacheDB {
     }
 }
 
-// Mozilla Firefox Translations Models
 class FirefoxBacking extends TranslatorBacking {
     private cache: CacheDB;
 
@@ -108,7 +106,6 @@ class FirefoxBacking extends TranslatorBacking {
         const res = await fetch(url, {
             credentials: 'omit',
         });
-        // Decompress GZip
         const buffer = await res.arrayBuffer();
         const decomp = await decompressGZip(buffer);
         await this.cache.save(url, checksum, asBuffer(decomp));
@@ -124,13 +121,12 @@ async function decompressGZip(buffer:ArrayBuffer) {
 let translator = null;
 let translateTask = null;
 
-// Translate
 export async function bergamotTranslate(text:string, from:string, to:string, html:boolean|null) {
     translator ??= new LatencyOptimisedTranslator({}, new FirefoxBacking())
     const result = await (translateTask = translate());
     return result.target.text;
 
-    // Wait for previous tasks...
+    // Queue calls so the shared translator only handles one request at a time.
     async function translate() {
         await translateTask;
         return translator.translate({
@@ -138,9 +134,4 @@ export async function bergamotTranslate(text:string, from:string, to:string, htm
             text: text, html: html,
         });
     }
-}
-
-// Clear Cache
-export async function clearCache() {
-    await new CacheDB("firefox-translations-models").clear();
 }

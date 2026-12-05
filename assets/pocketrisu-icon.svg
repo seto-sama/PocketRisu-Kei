@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">PocketRisu Kei rabbit icon</title>
+  <defs>
+    <!-- userSpaceOnUse so a stroke painted with it reads as a cut through to the background -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1024" y2="1024">
+      <stop stop-color="#00a2ad"/>
+      <stop offset="1" stop-color="#5a7cff"/>
+    </linearGradient>
+    <path id="ear" d="M-55 0 V-250 A55 55 0 0 1 55 -250 V0 Z"/>
+    <path id="pocket" d="M232 652 H792 V808 Q792 884 716 884 H308 Q232 884 232 808 Z"/>
+    <ellipse id="paw" rx="48" ry="36"/>
+  </defs>
+
+  <rect width="1024" height="1024" rx="226" fill="url(#bg)"/>
+
+  <!-- ears -->
+  <g transform="translate(408 470) rotate(-13)">
+    <use href="#ear" x="24" fill="#bdd1eb"/>
+    <use href="#ear" fill="#ffffff"/>
+    <rect x="-20" y="-256" width="40" height="190" rx="20" fill="#bdd1eb"/>
+  </g>
+  <g transform="translate(616 470) rotate(13)">
+    <use href="#ear" x="24" fill="#bdd1eb"/>
+    <use href="#ear" fill="#ffffff"/>
+    <rect x="-20" y="-256" width="40" height="190" rx="20" fill="#bdd1eb"/>
+  </g>
+
+  <!-- head -->
+  <ellipse cx="540" cy="570" rx="248" ry="196" fill="#bdd1eb"/>
+  <ellipse cx="512" cy="570" rx="248" ry="196" fill="#ffffff"/>
+
+  <!-- face -->
+  <g fill="#23305e">
+    <ellipse cx="428" cy="578" rx="24" ry="30"/>
+    <ellipse cx="596" cy="578" rx="24" ry="30"/>
+  </g>
+  <circle cx="436" cy="568" r="8" fill="#ffffff"/>
+  <circle cx="604" cy="568" r="8" fill="#ffffff"/>
+  <ellipse cx="350" cy="614" rx="32" ry="19" fill="#ffc9d8"/>
+  <ellipse cx="674" cy="614" rx="32" ry="19" fill="#ffc9d8"/>
+  <path fill="none" stroke="#23305e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"
+        d="M488 610 Q500 627 512 610 Q524 627 536 610"/>
+
+  <!-- pocket, cut out of the head by a background-colored outline -->
+  <use href="#pocket" x="28" fill="none" stroke="url(#bg)" stroke-width="34"/>
+  <use href="#pocket" fill="none" stroke="url(#bg)" stroke-width="34"/>
+  <use href="#pocket" x="28" fill="#bdd1eb"/>
+  <use href="#pocket" fill="#ffffff"/>
+  <path fill="none" stroke="#bdd1eb" stroke-width="10" stroke-linecap="round" stroke-dasharray="22 22"
+        d="M268 720 V800 Q268 848 316 848 H708 Q756 848 756 800 V720"/>
+
+  <!-- paws over the pocket edge -->
+  <g transform="translate(420 658)">
+    <use href="#paw" fill="#ffffff" stroke="#bdd1eb" stroke-width="12"/>
+    <path fill="none" stroke="#bdd1eb" stroke-width="10" stroke-linecap="round" d="M-14 12 V30 M14 12 V30"/>
+  </g>
+  <g transform="translate(604 658)">
+    <use href="#paw" fill="#ffffff" stroke="#bdd1eb" stroke-width="12"/>
+    <path fill="none" stroke="#bdd1eb" stroke-width="10" stroke-linecap="round" d="M-14 12 V30 M14 12 V30"/>
+  </g>
+</svg>

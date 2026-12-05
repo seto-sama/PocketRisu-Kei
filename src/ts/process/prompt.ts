@@ -2,7 +2,6 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { tokenize, tokenizeAccurate } from "../tokenizer";
 import { parseChatMLCore } from "../parser/chatMLCore";
 import type { botPreset } from "../storage/database.svelte";
-import type { OobaChatCompletionRequestParams } from "../model/ooba";
 
 export type PromptItem = PromptItemPlain|PromptItemTyped|PromptItemChat|PromptItemAuthorNote|PromptItemChatML|PromptItemCache
 export type PromptType = PromptItem['type'];
@@ -133,7 +132,6 @@ const typePriority = [
 ]
 
 export function stChatConvert(pre:any){
-    //ST preset
     let promptTemplate = []
 
     function findPrompt(identifier:number){
@@ -169,7 +167,7 @@ export function stChatConvert(pre:any){
                 case 'dialogueExamples':
                 case 'charPersonality':
                 case 'scenario':{
-                    break //ignore
+                    break
                 }
                 case 'chatHistory':{
                     promptTemplate.push({
@@ -235,42 +233,6 @@ export function stChatConvert(pre:any){
     return promptTemplate
 }
 
-export const OobaParams = [
-    "tokenizer",
-    "min_p",
-    "top_k",
-    "repetition_penalty",
-    "repetition_penalty_range",
-    "typical_p",
-    "tfs",
-    "top_a",
-    "epsilon_cutoff",
-    "eta_cutoff",
-    "guidance_scale",
-    "negative_prompt",
-    "penalty_alpha",
-    "mirostat_mode",
-    "mirostat_tau",
-    "mirostat_eta",
-    "temperature_last",
-    "do_sample",
-    "seed",
-    "encoder_repetition_penalty",
-    "no_repeat_ngram_size",
-    "min_length",
-    "num_beams",
-    "length_penalty",
-    "early_stopping",
-    "truncation_length",
-    "max_tokens_second",
-    "custom_token_bans",
-    "auto_max_new_tokens",
-    "ban_eos_token",
-    "add_bos_token",
-    "skip_special_tokens",
-    "grammar_string"
-]
-
 export type PromptConversionFile = {
     name: string
     content: string
@@ -298,10 +260,6 @@ export function convertPromptFiles(files:PromptConversionFile[], presetTemplate:
 
     let samplers:string[] = []
 
-    let oobaData:OobaChatCompletionRequestParams = {
-        mode: 'instruct',
-    }
-
 
     for(let i=0;i<files.length;i++){
         const file = files[i]
@@ -322,10 +280,6 @@ export function convertPromptFiles(files:PromptConversionFile[], presetTemplate:
                 //@ts-expect-error dynamic key assignment to preset, -1000 indicates unset sampler
                 preset[setname] = -1000
             }
-    
-            if(OobaParams.includes(getname)){
-                oobaData[getname] = data[getname]
-            }
         }
 
         switch(file.type){
@@ -339,11 +293,6 @@ export function convertPromptFiles(files:PromptConversionFile[], presetTemplate:
                 getParam('repetition_penalty', 'rep_pen')
                 getParam('frequencyPenalty', 'freq_pen', {multiplier: 100})
                 getParam('PresensePenalty', 'presence_penalty', {multiplier: 100})
-                for(const key of OobaParams){
-                    if(samplers.includes(key) && (data[key] !== undefined) && (data[key] !== null)){
-                        oobaData[key] = data[key]
-                    }
-                }
                 break
             }
             case 'STCHAT':{
@@ -366,8 +315,6 @@ export function convertPromptFiles(files:PromptConversionFile[], presetTemplate:
     if(type === 'STCHAT'){
         return preset
     }
-
-    preset.reverseProxyOobaArgs = oobaData
 
     preset.promptTemplate = [{
         type: 'plain',

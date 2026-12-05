@@ -53,9 +53,9 @@
 {#if character.onboarding?.enabled}
     <div class="mt-2 flex flex-col gap-2 rounded-md border border-darkborderc p-3">
         <div class="flex flex-wrap items-center gap-2">
-            <ChoiceGroup variant="segment" size="md" bind:value={character.onboarding.mode} options={modeOptions} />
+            <ChoiceGroup variant="segment" size="sm" bind:value={character.onboarding.mode} options={modeOptions} />
             <div class="flex-1"></div>
-            <Button size="sm" variant="outline" onclick={() => { previewOpen = true }}>
+            <Button size="xs" variant="outline" onclick={() => { previewOpen = true }}>
                 <EyeIcon />{language.preview}
             </Button>
         </div>
@@ -71,7 +71,7 @@
         {#if character.onboarding.mode === 'html'}
             <span class="text-sm text-subtext">HTML</span>
             <Textarea margin="none" autocomplete="off" bind:value={character.onboarding.html} placeholder={'<button risu-change-var-name="route" risu-change-var-value="a">A</button>'} />
-            <span class="text-xs text-subtext">{language.onboardingHTMLHint}</span>
+            <span class="text-xs text-subtext">{language.help.onboardingHTMLHint}</span>
         {:else}
             <span class="text-sm text-subtext">{language.description}</span>
             <Textarea margin="none" autocomplete="off" bind:value={character.onboarding.description} />
@@ -80,11 +80,10 @@
                 {#each character.onboarding.questions as question, i (question.id)}
                     <div data-sortable-key={question.id} class="flex flex-col gap-2 rounded-md border border-darkborderc bg-darkbg p-3">
                         <div class="flex items-center gap-2">
-                            <span data-onboarding-question-handle class="cursor-grab text-subtext" aria-hidden="true">
-                                <GripVerticalIcon class="size-4" />
-                            </span>
-                            <span class="text-xs font-medium uppercase tracking-wider text-subtext">{language.onboardingQuestion} {i + 1}</span>
-                            <div class="flex-1"></div>
+                            <div data-onboarding-question-handle class="flex min-w-0 flex-1 cursor-grab items-center gap-2 self-stretch select-none text-subtext">
+                                <GripVerticalIcon class="size-4 shrink-0" aria-hidden="true" />
+                                <span class="text-xs font-medium uppercase tracking-wider">{language.onboardingQuestion} {i + 1}</span>
+                            </div>
                             <IconButton size="sm" tone="destructive" title={language.remove} aria-label={language.remove} onclick={() => { character.onboarding.questions.splice(i, 1) }}>
                                 <TrashIcon />
                             </IconButton>

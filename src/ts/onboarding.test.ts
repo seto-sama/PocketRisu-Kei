@@ -1,4 +1,3 @@
-import { writable } from 'svelte/store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { character, Chat } from './storage/database.svelte'
 
@@ -9,7 +8,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./stores.svelte', () => ({
     DBState: { db: { templateDefaultVariables: '' } },
-    selectedCharID: writable(0),
     selIdState: { selId: 0 },
     invalidateDisplay: vi.fn(),
 }))

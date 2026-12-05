@@ -1,9 +1,11 @@
 import { Buffer } from 'buffer'
-import type { Database, character, loreBook } from './storage/database.svelte';
-import type { CbsConditions } from './parser/parser.svelte';
-import { characterAssetPromptList } from './assetPromptList';
-import type { RisuModule } from './process/modules';
-import type { GenerationModelMetadata, GenerationModelMode } from './process/models/modelString';
+import { selectedFirstMessage } from './process/selectedFirstMessage.ts'
+import type { Database, character, loreBook } from './storage/database.svelte.ts';
+import type { CbsConditions } from './parser/cbsCore.ts';
+import { characterAssetPromptList } from './assetPromptList.ts';
+import { codePlaceholder } from './parser/codePlaceholder.ts';
+import type { RisuModule } from './process/modules.ts';
+import type { GenerationModelMetadata, GenerationModelMode } from './process/models/modelString.ts';
 
 export const defaultCBSRegisterArg: CBSRegisterArg = {
     registerFunction: () => { throw new Error('registerFunction not implemented') },
@@ -171,7 +173,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         return registerFunctionCallback(definition)
     }
 
-    // Basic character/user variables
     registerFunction({
         name: 'char',
         hint: "Returns the selected character's nickname or name, or botname in consistent-character mode.",
@@ -239,7 +240,7 @@ export function registerCBS(arg:CBSRegisterArg) {
                 }
                 pointer--
             }
-            return chat.fmIndex === -1 ? selchar.firstMessage : selchar.alternateGreetings[chat.fmIndex]
+            return selectedFirstMessage(selchar, chat.fmIndex)
         },
         alias: ['lastcharmessage'],
         description: 'Returns the last message sent by the character in the current chat. Searches backwards from the current message position to find the most recent character message. If no character messages exist, returns the first message or selected alternate greeting.\n\nUsage:: {{previouscharchat}}',
@@ -261,7 +262,7 @@ export function registerCBS(arg:CBSRegisterArg) {
                     }
                     pointer--
                 }
-                return chat.fmIndex === -1 ? selchar.firstMessage : selchar.alternateGreetings[chat.fmIndex]
+                return selectedFirstMessage(selchar, chat.fmIndex)
             }
             return ''
         },
@@ -269,7 +270,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Returns the last message sent by the user in the current chat. Searches backwards from the current message position to find the most recent user message. Only works when chatID is available (not -1). Returns empty string if no user messages found.\n\nUsage:: {{previoususerchat}}',
     });
 
-    // Character data functions
     registerFunction({
         name: 'personality',
         hint: "Legacy field that always returns an empty string.",
@@ -307,7 +307,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Legacy example dialogue field. It is no longer included in requests and always returns an empty string.\n\nUsage:: {{exampledialogue}}',
     });
 
-    // Prompt and system functions
     registerFunction({
         name: 'persona',
         hint: "Returns the parsed user persona prompt.",
@@ -775,7 +774,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Returns the index of the last message in the chat as a string (0-based indexing). Returns empty string if no character selected.\n\nUsage:: {{lastmessageid}}',
     });
 
-    // Variable handling functions
     registerFunction({
         name: 'tempvar',
         hint: "Returns a temporary variable's value, or an empty string if unset.",
@@ -919,13 +917,12 @@ export function registerCBS(arg:CBSRegisterArg) {
         hint: "Returns Risuai logo image HTML, using 45 pixels when no size is given.",
         callback: (str, matcherArg, args, vars) => {
             const size = args[0] || '45'
-            return `<img src="/legacy-logo.png" style="height:${size}px;width:${size}px" />`
+            return `<img src="/logo_512.png" style="height:${size}px;width:${size}px" />`
         },
         alias: [],
         description: 'Displays the Risuai logo image with specified size in pixels. Default size is 45px if no argument provided. Returns HTML img element.\n\nUsage:: {{risu}} or {{risu::60}}',
     });
 
-    // Comparison functions
     registerFunction({
         name: 'equal',
         hint: "Returns 1 when the argument strings are identical, otherwise 0.",
@@ -1029,7 +1026,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Handles file display or decoding. In display mode, shows filename in a formatted div. Otherwise, decodes base64 content to UTF-8 text.\n\nUsage:: {{file::filename::base64content}}',
     });
 
-    // String manipulation functions
     registerFunction({
         name: 'startswith',
         hint: "Returns 1 if the first string starts with the second; otherwise 0.",
@@ -1120,7 +1116,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Returns the character length of a string as a number. Counts all characters including spaces and special characters.\n\nUsage:: {{length::Hello}} → 5',
     });
 
-    // Array/Object manipulation functions
     registerFunction({
         name: 'arraylength',
         hint: "Returns the number of elements in a JSON array.",
@@ -1402,7 +1397,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Creates a JSON object from key=value pair arguments. Each argument should be in "key=value" format. Invalid pairs are ignored.\n\nUsage:: {{makedict::name=John::age=25}} → {"name":"John","age":"25"}',
     });
 
-    // Missing basic functions (no arguments)
     registerFunction({
         name: 'assetlist',
         hint: "Returns the current character's additional asset names as a JSON array.",
@@ -1416,7 +1410,6 @@ export function registerCBS(arg:CBSRegisterArg) {
                 return f[0]
             }))
         },
-        // Emotion images were merged into additional assets.
         alias: ['emotionlist'],
         description: 'Returns a JSON array of additional asset names for the current character. These are extra images/files beyond the main avatar. Returns empty string for groups or characters without assets.\n\nUsage:: {{assetlist}}',
     });
@@ -1593,7 +1586,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Returns a JSON array of character display asset names, filtered by prebuilt asset exclusion settings. Only includes assets not in the exclude list. With `grouped`, returns the asset prompt\'s insertion rules with its character and keyword lists instead.\n\nUsage:: {{chardisplayasset}}, {{chardisplayasset::grouped}}',
     });
 
-    // Missing functions with :: arguments
     registerFunction({
         name: 'history',
         hint: "Returns chat history as JSON, optionally prefixing each message with its role.",
@@ -1605,7 +1597,7 @@ export function registerCBS(arg:CBSRegisterArg) {
                 const chat = selchar.chats[getChatPage(selchar)]
                 return makeArray([{
                     role: 'char',
-                    data: chat.fmIndex === -1 ? selchar.firstMessage : selchar.alternateGreetings[chat.fmIndex]
+                    data: selectedFirstMessage(selchar, chat.fmIndex)
                 }].concat(chat.message).map((v) => {
                     v = structuredClone(v)
                     v.data = risuChatParser(v.data, matcherArg)
@@ -2048,7 +2040,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Checks if a string starts with "error:" (case-insensitive). Returns "1" if it\'s an error message, "0" otherwise. Useful for error handling.\n\nUsage:: {{iserror::Error: failed}} → 1',
     });
 
-    // Encryption/decryption functions
     registerFunction({
         name: 'xor',
         hint: "Encodes a string with XOR obfuscation and Base64.",
@@ -2105,9 +2096,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         description: 'Applies Caesar cipher encryption/decryption with custom shift value (default 32768). Shifts Unicode character codes within 16-bit range. By using default shift, it can be used for both encryption and decryption.\n\nUsage:: {{crypt::hello}} or {{crypt::hello::1000}}',
     });
 
-    /**
-     * @param rand 0-1 random value from PRNG
-     */
     const randomPickImpl = (str: string, matcherArg: matcherArg, args: string[], rand: number): string => {
         if (args.length === 0) {
             return rand.toString()
@@ -2277,17 +2265,11 @@ export function registerCBS(arg:CBSRegisterArg) {
         name: 'codeblock',
         hint: "Renders code in a code block, optionally with syntax highlighting.",
         callback: (str, matcherArg, args, vars) => {
-            let code = args[args.length - 1]
-                .replace(/\"/g, '&quot;')
-                .replace(/\'/g, '&#39;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-
+            const code = args[args.length - 1]
             if(args.length > 1){
-                return `<pre-hljs-placeholder lang="${args[0]}">`+ code +'</pre-hljs-placeholder>'
+                return codePlaceholder(args[0], code)
             }
-
-            return `<pre><code>${code}</code></pre>`
+            return `<pre><code>${code.replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`
         },
         alias: [],
         description: 'Formats text as a code block using HTML pre and code tags.\n\nUsage:: {{codeblock::some code here}}, or {{codeblock::language::some code here}} for syntax highlighting.',
@@ -2401,7 +2383,6 @@ export function registerCBS(arg:CBSRegisterArg) {
         internalOnly: true,
     });
 
-    // Asset display functions (doc_only)
     registerFunction({
         name: 'asset',
         hint: "Displays an additional asset using its configured element type.",
@@ -2652,11 +2633,6 @@ Usage:: {{#each A as V}} ... {{slot::V}} ... {{/each}}`,
 
 let cachedCBSDefinitions: readonly CBSDefinition[] | undefined
 
-/**
- * Returns the same built-in CBS definitions used by the runtime parser.
- * Editor tooling derives its completion and highlighting names from this
- * registry so new syntax doesn't require a second hardcoded list.
- */
 export function getCBSDefinitions(): readonly CBSDefinition[] {
     if (cachedCBSDefinitions) return cachedCBSDefinitions
 
@@ -2669,10 +2645,6 @@ export function getCBSDefinitions(): readonly CBSDefinition[] {
     return cachedCBSDefinitions
 }
 
-export function getCBSCompletionNames(): string[] {
-    return getCBSCompletionEntries().map(entry => entry.name)
-}
-
 export type CBSCompletionEntry = {
     name: string
     hint: string
@@ -2680,7 +2652,6 @@ export type CBSCompletionEntry = {
     deprecated: boolean
 }
 
-/** Editor-facing CBS metadata derived from the runtime registry. */
 export function getCBSCompletionEntries(): CBSCompletionEntry[] {
     const entries = new Map<string, CBSCompletionEntry>()
 
@@ -2712,5 +2683,3 @@ export function getCBSCompletionEntries(): CBSCompletionEntry[] {
 
     return [...entries.values()]
 }
-
-export const AllCBS = getCBSCompletionNames()

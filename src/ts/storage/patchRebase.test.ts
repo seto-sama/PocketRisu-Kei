@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { preparePatchConflictRebase, reconcilePendingChanges } from './patchRebase'
+import { reconcilePendingChanges } from './patchRebase'
 import { applyDelta, createDelta, DeltaConflictError } from '../../../shared/guardedDelta.mjs'
-import { compare } from 'fast-json-patch'
 
 describe('patch conflict rebase', () => {
     it('keeps local intent visible without silently rebasing an overlapping field onto a new pre-image', () => {
@@ -34,14 +33,11 @@ describe('patch conflict rebase', () => {
         const local = { [field]: [added, old] }
         // Content-first creation appends on the server, while the UI prepends.
         const server = { [field]: [old, added] }
-        const patch = compare(base, local)
-        const result = preparePatchConflictRebase(server, { patch, baseline: base })
+        const { mergedValue } = reconcilePendingChanges(base, local, server)
 
-        expect(result.mergedValue).toEqual(local)
-        expect(result.serverBaseline).toEqual(server)
+        expect(mergedValue).toEqual(local)
         expect(server[field]).toEqual([old, added])
-        expect(preparePatchConflictRebase(result.mergedValue, { patch, baseline: base }).mergedValue)
-            .toEqual(local)
+        expect(reconcilePendingChanges(base, local, mergedValue).mergedValue).toEqual(local)
     })
 
     it('matches nested edits and deletions by identity after server reordering', () => {
@@ -61,7 +57,7 @@ describe('patch conflict rebase', () => {
             ] },
         ] }
 
-        const { mergedValue } = preparePatchConflictRebase(server, { patch: compare(base, local), baseline: base })
+        const { mergedValue } = reconcilePendingChanges(base, local, server)
         expect(mergedValue.characters).toEqual([
             { chaId: 'concurrent', chats: [] },
             { chaId: 'a', chats: [
@@ -79,7 +75,7 @@ describe('patch conflict rebase', () => {
         local.settings.local = 2
         local.modules[1].name = 'Local edit'
         const server = { language: 'en', settings: { local: 1, remote: 2 }, modules: [base.modules[1]] }
-        expect(preparePatchConflictRebase(server, { patch: compare(base, local), baseline: base }).mergedValue).toEqual({
+        expect(reconcilePendingChanges(base, local, server).mergedValue).toEqual({
             language: 'en', settings: { local: 2, remote: 2 },
             modules: [{ id: 'kept', name: 'Local edit' }],
         })
@@ -89,7 +85,7 @@ describe('patch conflict rebase', () => {
         const base = { modules: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] }
         const local = { modules: [{ id: 'a', name: 'Edited' }, base.modules[1]] }
         const server = { modules: [base.modules[1], { id: 'c', name: 'Concurrent' }, base.modules[0]] }
-        expect(preparePatchConflictRebase(server, { patch: compare(base, local), baseline: base }).mergedValue).toEqual({
+        expect(reconcilePendingChanges(base, local, server).mergedValue).toEqual({
             modules: [base.modules[1], { id: 'c', name: 'Concurrent' }, local.modules[0]],
         })
     })

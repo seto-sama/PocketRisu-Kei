@@ -1,7 +1,6 @@
 <script lang="ts">
     import { TrashIcon } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { alertConfirm } from "src/ts/alert";
     import type { triggerEffectV2 } from "src/ts/process/triggers";
     import Checkbox from "../../UI/components/Checkbox.svelte";
     import IconButton from "../../UI/components/IconButton.svelte";
@@ -135,10 +134,6 @@
         return null;
     }
 
-    async function removeEffect() {
-        const name = language.triggerDesc[value.type] || value.type;
-        if (await alertConfirm(language.removeConfirm + name)) onRemove();
-    }
 </script>
 
 <DisclosureList
@@ -151,14 +146,18 @@
 >
     {#snippet header()}
         <div class="min-w-0 flex-1 break-all text-sm">
-            {@html titleHtml || language.triggerDesc[value.type] || value.type}
+            {#if titleHtml}
+                {@html titleHtml}
+            {:else}
+                {language.triggerDesc[value.type] || value.type}
+            {/if}
         </div>
     {/snippet}
     {#snippet actions()}
         {#if removable}
-            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={async (event) => {
+            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={(event) => {
                 event.stopPropagation();
-                await removeEffect();
+                onRemove();
             }}>
                 <TrashIcon />
             </IconButton>

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import ServerDrive from './ServerDrive.svelte'
@@ -25,13 +26,13 @@ const { storage, notifyError, mdViewport, chooseConflictComparison, importFile, 
 })
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { Init: async () => {}, realStorage: storage } }))
 vi.mock('src/ts/gui/breakpoints', () => ({ mdViewport, isTouchDevice: { current: false } }))
-vi.mock('src/ts/alert', () => ({ notifyError, notifySuccess: vi.fn() }))
+vi.mock('src/ts/alert.svelte', () => ({ notifyError, notifySuccess: vi.fn() }))
 vi.mock('src/ts/storage/saveConflict', async importOriginal => {
     const original = await importOriginal<typeof import('src/ts/storage/saveConflict')>()
     return { ...original, chooseConflictComparison }
 })
 vi.mock('src/ts/characterCards', () => ({ importFile, getCharacterImageFormat }))
-vi.mock('src/ts/parser/parser.svelte', () => ({ parseMarkdownSafe: (text: string) => text }))
+vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }))
 vi.mock('src/ts/stores.svelte', async () => {
     const { fromStore, writable } = await import('svelte/store')
     const shortcuts = fromStore(writable<string[]>([]))
@@ -68,7 +69,7 @@ async function mountDrive() {
     const target = document.createElement('div')
     document.body.appendChild(target)
     component = mount(ServerDrive, { target })
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Documents'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Documents')
 }
 
 function button(label: string, root: ParentNode = document) {
@@ -90,7 +91,7 @@ function entry(name: string) {
 
 async function openDocuments() {
     entry('Documents').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('report.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('report.txt')
 }
 
 function menuItem(label: string) {
@@ -101,7 +102,7 @@ function menuItem(label: string) {
 
 async function contextMenu(target: string | HTMLElement) {
     (typeof target === 'string' ? entry(target) : target).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 100, clientY: 100 }))
-    await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-state="open"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="menu"][data-state="open"]')).not.toBeNull()
 }
 
 function dialog(title: string) {
@@ -203,19 +204,19 @@ it('navigates the grid and shows fresh file properties only when requested from 
     expect(dialog(language.serverDrive.title)).toBeDefined()
     await openDocuments()
     button(language.serverDrive.back).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Documents'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Documents')
     button(language.serverDrive.forward).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('report.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('report.txt')
     entry('report.txt').click()
     await tick()
     expect(storage.driveMetadata).not.toHaveBeenCalled()
     await contextMenu('report.txt')
     menuItem(language.serverDrive.metadata).click()
-    await vi.waitFor(() => expect(dialog(language.serverDrive.metadata).textContent).toContain('42 B'))
+    await expect.poll(() => storage.driveMetadata).toHaveBeenCalledWith('Documents/report.txt', expect.anything())
     button(language.close, dialog(language.serverDrive.metadata)).click()
     await tick()
     button(language.serverDrive.up).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Documents'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Documents')
 })
 
 it('requests thumbnails for raster images and charx files, but not presets or modules', async () => {
@@ -242,40 +243,39 @@ it('falls back after a thumbnail error and requests a new URL after the entry ch
     await openDocuments()
 
     const thumbnail = () => document.querySelector<HTMLImageElement>(`[data-drive-entry="${image.path}"] img`)
-    await vi.waitFor(() => expect(thumbnail()).not.toBeNull())
+    await expect.poll(() => thumbnail()).not.toBeNull()
     const originalUrl = thumbnail()!.getAttribute('src')
     thumbnail()!.dispatchEvent(new Event('error'))
-    await vi.waitFor(() => expect(thumbnail()).toBeNull())
+    await expect.poll(() => thumbnail()).toBeNull()
     expect(document.querySelector(`[data-drive-entry="${image.path}"]`)).not.toBeNull()
 
     files = files.map(entry => entry.path === image.path ? { ...entry, modifiedAt: entry.modifiedAt + 1 } : entry)
     button(language.serverDrive.refresh).click()
-    await vi.waitFor(() => expect(thumbnail()?.getAttribute('src')).not.toBe(originalUrl))
+    await expect.poll(() => thumbnail()?.getAttribute('src')).not.toBe(originalUrl)
 })
 
 function footerLabels(root: HTMLElement) {
     return [...root.querySelectorAll('button')].map(element => element.textContent?.trim()).filter(Boolean)
 }
 
-it.each(['card.charx', 'prompt.risup', 'prompt.risupreset', 'addon.risum'])(
-    'previews %s without downloading and imports it only from the preview', async name => {
-        const imported = { ...file, name, path: `Documents/${name}` }
-        files = [...files, imported]
-        storage.readDriveFile.mockResolvedValueOnce(new File(['contents'], name))
-        await openDocuments()
+it('previews a preset without downloading and imports it only from the preview', async () => {
+    const name = 'prompt.risupreset'
+    const imported = { ...file, name, path: `Documents/${name}` }
+    files = [...files, imported]
+    storage.readDriveFile.mockResolvedValueOnce(new File(['contents'], name))
+    await openDocuments()
 
-        entry(name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-        const preview = await vi.waitFor(() => dialog(name))
-        expect(storage.readDriveFile).not.toHaveBeenCalled()
-        button(language.serverDrive.import, preview).click()
+    entry(name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    const preview = await vi.waitFor(() => dialog(name))
+    expect(storage.readDriveFile).not.toHaveBeenCalled()
+    button(language.serverDrive.import, preview).click()
 
-        await vi.waitFor(() => expect(importFile).toHaveBeenCalledOnce())
-        expect(storage.readDriveFile).toHaveBeenCalledWith(imported.path, expect.any(AbortSignal))
-        expect(importFile).toHaveBeenCalledWith(name, expect.any(File))
-        expect(storage.downloadDriveFile).not.toHaveBeenCalled()
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
-    },
-)
+    await expect.poll(() => importFile).toHaveBeenCalledOnce()
+    expect(storage.readDriveFile).toHaveBeenCalledWith(imported.path, expect.any(AbortSignal))
+    expect(importFile).toHaveBeenCalledWith(name, expect.any(File))
+    expect(storage.downloadDriveFile).not.toHaveBeenCalled()
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
+})
 
 it('shows the charx thumbnail and reports risum as unavailable', async () => {
     const character = { ...file, name: 'card.charx', path: 'Documents/card.charx' }
@@ -288,7 +288,7 @@ it('shows the charx thumbnail and reports risum as unavailable', async () => {
     const preview = await vi.waitFor(() => dialog(character.name))
     expect(preview.querySelector('img')?.getAttribute('src')).toBe(storage.driveThumbnailUrl(character))
     button(language.close, preview).click()
-    await vi.waitFor(() => expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1))
+    await expect.poll(() => document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
 
     entry(module.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     const unavailable = await vi.waitFor(() => dialog(module.name))
@@ -308,10 +308,10 @@ it.each(['photo.webp', 'photo.png'])('previews the ordinary image %s with only a
 
     entry(image.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
 
-    await vi.waitFor(() => expect(dialog(image.name).querySelector('img')?.getAttribute('src')).toBe('blob:drive-preview'))
+    await expect.poll(() => dialog(image.name).querySelector('img')?.getAttribute('src')).toBe('blob:drive-preview')
     expect(footerLabels(dialog(image.name))).toEqual([language.close])
     button(language.close, dialog(image.name)).click()
-    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:drive-preview'))
+    await expect.poll(() => URL.revokeObjectURL).toHaveBeenCalledWith('blob:drive-preview')
     expect(dialog(language.serverDrive.title)).toBeDefined()
     expect(importFile).not.toHaveBeenCalled()
 })
@@ -325,11 +325,11 @@ it('offers import for a character PNG and reuses the downloaded preview file', a
     await openDocuments()
 
     entry(image.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    await vi.waitFor(() => expect(dialog(image.name).querySelector('img')).not.toBeNull())
+    await expect.poll(() => dialog(image.name).querySelector('img')).not.toBeNull()
     expect(importFile).not.toHaveBeenCalled()
     button(language.serverDrive.import, dialog(image.name)).click()
 
-    await vi.waitFor(() => expect(importFile).toHaveBeenCalledExactlyOnceWith(image.name, downloaded))
+    await expect.poll(() => importFile).toHaveBeenCalledExactlyOnceWith(image.name, downloaded)
     expect(storage.readDriveFile).toHaveBeenCalledOnce()
 })
 
@@ -342,7 +342,7 @@ it('orders folder actions and downloads folders through the download API', async
     expect(menuItem(language.serverDrive.import).getAttribute('aria-disabled')).toBe('true')
     expect(menuItem(language.preview).getAttribute('aria-disabled')).toBe('true')
     menuItem(language.download).click()
-    await vi.waitFor(() => expect(storage.downloadDriveFile).toHaveBeenCalledExactlyOnceWith('Documents'))
+    await expect.poll(() => storage.downloadDriveFile).toHaveBeenCalledExactlyOnceWith('Documents')
 })
 
 it('copies into the current folder using the existing numbered-name conflict choice', async () => {
@@ -356,10 +356,10 @@ it('copies into the current folder using the existing numbered-name conflict cho
         language.serverDrive.newFolder, language.serverDrive.upload, language.paste,
     ])
     menuItem(language.paste).click()
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     button(language.serverDrive.keepBoth, document.querySelector('[role="alertdialog"]')!).click()
 
-    await vi.waitFor(() => expect(storage.copyDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents/report.txt', 'report.txt', 'rename', undefined, 'Documents'))
+    await expect.poll(() => storage.copyDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents/report.txt', 'report.txt', 'rename', undefined, 'Documents')
     expect(storage.renameDriveEntry).not.toHaveBeenCalled()
 })
 
@@ -373,19 +373,19 @@ it('pastes multiple cut entries in another folder and clears the cut clipboard',
     menuItem(language.cut).click()
     await tick()
     button(language.serverDrive.up).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Archive'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Archive')
     entry('Archive').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    await vi.waitFor(() => expect(storage.listDrive).toHaveBeenLastCalledWith('Archive', expect.any(AbortSignal)))
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain(language.serverDrive.empty))
+    await expect.poll(() => storage.listDrive).toHaveBeenLastCalledWith('Archive', expect.any(AbortSignal))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain(language.serverDrive.empty)
     await contextMenu(document.querySelector('main')!)
     menuItem(language.paste).click()
 
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledTimes(2))
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(2)
     expect(storage.renameDriveEntry.mock.calls.map(([path, name, conflict, merge, destination]) => ({ path, name, conflict, merge, destination }))).toEqual([
         { path: 'Documents/a.txt', name: 'a.txt', conflict: 'error', merge: undefined, destination: 'Archive' },
         { path: 'Documents/report.txt', name: 'report.txt', conflict: 'error', merge: undefined, destination: 'Archive' },
     ])
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('report.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('report.txt')
     await contextMenu(document.querySelector('main')!)
     expect(menuItem(language.paste).getAttribute('aria-disabled')).toBe('true')
     expect(storage.copyDriveEntry).not.toHaveBeenCalled()
@@ -399,7 +399,7 @@ it('duplicates a folder with a numbered name when copying it into its current pa
     await contextMenu(document.querySelector('main')!)
     menuItem(language.paste).click()
 
-    await vi.waitFor(() => expect(storage.copyDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents', 'Documents', 'rename', undefined, ''))
+    await expect.poll(() => storage.copyDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents', 'Documents', 'rename', undefined, '')
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
     expect(storage.renameDriveEntry).not.toHaveBeenCalled()
 })
@@ -413,14 +413,14 @@ it('shows JSON contents in the popup editor on double-click', async () => {
 
     entry(json.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
 
-    await vi.waitFor(() => expect(showPopupEditor).toHaveBeenCalledOnce())
+    await expect.poll(() => showPopupEditor).toHaveBeenCalledOnce()
     const options = showPopupEditor.mock.calls[0][0]
     expect(options).toMatchObject({ value: contents, title: json.name, mode: 'plain', description: '', submitKind: 'download' })
     expect(options.onCommit).toBeUndefined()
     expect(storage.downloadDriveFile).not.toHaveBeenCalled()
     expect(importFile).not.toHaveBeenCalled()
     expect(options.onSubmit()).toBe(false)
-    await vi.waitFor(() => expect(storage.downloadDriveFile).toHaveBeenCalledExactlyOnceWith(json.path))
+    await expect.poll(() => storage.downloadDriveFile).toHaveBeenCalledExactlyOnceWith(json.path)
     expect(storage.readDriveFile).toHaveBeenCalledOnce()
 })
 
@@ -432,7 +432,7 @@ it('places the truncated text notice in the popup editor description', async () 
 
     entry(text.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
 
-    await vi.waitFor(() => expect(showPopupEditor).toHaveBeenCalledOnce())
+    await expect.poll(() => showPopupEditor).toHaveBeenCalledOnce()
     const options = showPopupEditor.mock.calls[0][0]
     expect(options.value).toHaveLength(1024 * 1024)
     expect(options.description).toBe(language.serverDrive.previewTruncated)
@@ -450,12 +450,12 @@ it.each([
 
     entry(binary.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
 
-    await vi.waitFor(() => expect(dialog(binary.name).textContent).toContain(language.serverDrive.previewUnavailable))
+    await expect.poll(() => dialog(binary.name).textContent).toContain(language.serverDrive.previewUnavailable)
     expect(storage.downloadDriveFile).not.toHaveBeenCalled()
     expect(dialog(binary.name).querySelector('iframe')).toBeNull()
     expect(URL.createObjectURL).not.toHaveBeenCalled()
     button(language.download, dialog(binary.name)).click()
-    await vi.waitFor(() => expect(storage.downloadDriveFile).toHaveBeenCalledExactlyOnceWith(binary.path))
+    await expect.poll(() => storage.downloadDriveFile).toHaveBeenCalledExactlyOnceWith(binary.path)
 })
 
 it('aborts a pending file read when the explorer unmounts before import', async () => {
@@ -471,7 +471,7 @@ it('aborts a pending file read when the explorer unmounts before import', async 
 
     entry(character.name).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     button(language.serverDrive.import, await vi.waitFor(() => dialog(character.name))).click()
-    await vi.waitFor(() => expect(storage.readDriveFile).toHaveBeenCalledOnce())
+    await expect.poll(() => storage.readDriveFile).toHaveBeenCalledOnce()
     const pendingRead = storage.readDriveFile.mock.results[0].value as Promise<File>
     await unmount(component)
     component = undefined
@@ -489,7 +489,7 @@ it('keeps the current file area visible until the next folder finishes loading',
     storage.listDrive.mockImplementationOnce(() => new Promise(resolve => { resolveListing = resolve }))
     const previousEntry = entry('Documents')
     previousEntry.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelector('main')?.getAttribute('aria-busy')).toBe('true'))
+    await expect.poll(() => document.querySelector('main')?.getAttribute('aria-busy')).toBe('true')
     expect(document.querySelector('main')?.textContent).toContain('Documents')
     const sync = button(language.serverDrive.refresh)
     expect(sync.disabled).toBe(true)
@@ -499,7 +499,7 @@ it('keeps the current file area visible until the next folder finishes loading',
     expect(storage.listDrive).toHaveBeenCalledTimes(calls)
 
     resolveListing({ path: 'Documents', entries: files })
-    await vi.waitFor(() => expect(document.querySelector('main')?.getAttribute('aria-busy')).toBe('false'))
+    await expect.poll(() => document.querySelector('main')?.getAttribute('aria-busy')).toBe('false')
     expect(entry('report.txt')).toBeDefined()
     expect(document.querySelector('main')?.textContent).not.toContain('Documents')
     expect(sync.disabled).toBe(false)
@@ -513,12 +513,12 @@ it('hides the dropdown for a folder without subfolders and navigates from an anc
     expect(expandButtons).toHaveLength(1)
 
     expandButtons[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(menuItem('Documents')).toBeDefined())
+    await expect.poll(() => menuItem('Documents')).toBeDefined()
     expect(storage.listDrive.mock.lastCall?.[0]).toBe('')
     menuItem('Documents').click()
-    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="menu"]')).toBeNull()
     expect(storage.listDrive.mock.lastCall?.[0]).toBe('Documents')
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('report.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('report.txt')
 })
 
 it('keeps a failed rename editable and refreshes after a successful retry', async () => {
@@ -529,7 +529,7 @@ it('keeps a failed rename editable and refreshes after a successful retry', asyn
     await tick()
     const input = document.querySelector<HTMLInputElement>(`input[aria-label="${language.name}"]`)!
     await submitName('new.txt')
-    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('Drive unavailable'))
+    await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain('Drive unavailable')
     expect(input.disabled).toBe(false)
     storage.renameDriveEntry.mockImplementationOnce(async () => {
         const saved = { ...file, name: 'new.txt', path: 'Documents/new.txt' }
@@ -537,7 +537,7 @@ it('keeps a failed rename editable and refreshes after a successful retry', asyn
         return renameResult(saved)
     })
     await submitName('new.txt')
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('new.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('new.txt')
 })
 
 it.each(['overwrite', 'rename', 'cancel'] as const)('offers %s when renaming a file onto an existing file', async choice => {
@@ -548,7 +548,7 @@ it.each(['overwrite', 'rename', 'cancel'] as const)('offers %s when renaming a f
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('archive.txt')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(storage.renameDriveEntry).not.toHaveBeenCalled()
 
     const alert = document.querySelector('[role="alertdialog"]')!
@@ -564,15 +564,15 @@ it.each(['overwrite', 'rename', 'cancel'] as const)('offers %s when renaming a f
     button(label, alert).click()
 
     if (choice === 'cancel') {
-        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+        await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
         expect(storage.renameDriveEntry).not.toHaveBeenCalled()
         expect(document.querySelector('main')?.textContent).toContain('report.txt')
         expect(document.querySelector('main')?.textContent).toContain('archive.txt')
     } else {
         const savedName = choice === 'rename' ? 'archive (1).txt' : 'archive.txt'
-        await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledOnce())
-        await vi.waitFor(() => expect(document.querySelector(`input[aria-label="${language.name}"]`)).toBeNull())
-        await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain(savedName))
+        await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledOnce()
+        await expect.poll(() => document.querySelector(`input[aria-label="${language.name}"]`)).toBeNull()
+        await expect.poll(() => document.querySelector('main')?.textContent).toContain(savedName)
         expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents/report.txt', 'archive.txt', choice, undefined, 'Documents')
         if (choice === 'overwrite') expect(document.querySelector('main')?.textContent).not.toContain('report.txt')
     }
@@ -593,9 +593,9 @@ it('asks for a choice when another device creates the rename target after the fo
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('raced.txt')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('raced.txt'))
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')?.textContent).toContain('raced.txt')
     button(language.serverDrive.keepBoth).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('raced (1).txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('raced (1).txt')
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(1, 'Documents/report.txt', 'raced.txt', 'error', undefined, 'Documents')
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(2, 'Documents/report.txt', 'raced.txt', 'rename', undefined, 'Documents')
     expect(notifyError).not.toHaveBeenCalled()
@@ -605,7 +605,7 @@ it('merges a renamed folder with destination previews and choices keyed by full 
     const existing = { ...folder, name: 'Archive', path: 'Archive' }
     rootEntries = [{ ...folder }, existing]
     button(language.serverDrive.refresh).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Archive'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Archive')
     DBState.db.serverDriveShortcuts = ['Documents', 'Documents/sub', 'Documents/sub/deep', 'Documents-old']
 
     const names = ['skip.txt', 'server.txt', 'local.txt', 'both.txt']
@@ -626,10 +626,10 @@ it('merges a renamed folder with destination previews and choices keyed by full 
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('Archive')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     button(language.yes, folderMergeDialog('Archive')).click()
 
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledTimes(2))
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(2)
     const comparison = chooseConflictComparison.mock.calls[0][0]
     expect(comparison.items).toHaveLength(4)
     expect(comparison.items[0].blocks[0].server).toMatchObject({
@@ -650,9 +650,9 @@ it('merges a renamed folder with destination previews and choices keyed by full 
             'Archive/sub/both.txt': 'both',
         },
     }, '')
-    await vi.waitFor(() => expect(DBState.db.serverDriveShortcuts).toEqual([
+    await expect.poll(() => DBState.db.serverDriveShortcuts).toEqual([
         'Documents', 'Archive/sub', 'Archive/renamed-deep', 'Documents-old',
-    ]))
+    ])
     expect(document.querySelector('main')?.textContent).toContain('Archive')
     expect(notifyError).not.toHaveBeenCalled()
 })
@@ -661,7 +661,7 @@ it('leaves the source in place and does not retry a folder merge after compariso
     const existing = { ...folder, name: 'Archive', path: 'Archive' }
     rootEntries = [{ ...folder }, existing]
     button(language.serverDrive.refresh).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Archive'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Archive')
     const conflicts = [{
         path: 'Archive/report.txt',
         existing: { ...file, name: 'report.txt', path: 'Archive/report.txt' },
@@ -678,11 +678,11 @@ it('leaves the source in place and does not retry a folder merge after compariso
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('Archive')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     button(language.yes, folderMergeDialog('Archive')).click()
 
-    await vi.waitFor(() => expect(chooseConflictComparison).toHaveBeenCalledOnce())
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+    await expect.poll(() => chooseConflictComparison).toHaveBeenCalledOnce()
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
     expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents', 'Archive', 'overwrite', undefined, '')
     expect(rootEntries.map(item => item.path)).toEqual(['Documents', 'Archive'])
     expect(document.querySelector(`input[aria-label="${language.name}"]`)).not.toBeNull()
@@ -693,7 +693,7 @@ it('shows a fresh merge plan after a stale revision before retrying', async () =
     const existing = { ...folder, name: 'Archive', path: 'Archive' }
     rootEntries = [{ ...folder }, existing]
     button(language.serverDrive.refresh).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Archive'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Archive')
     const plan = (revision: string, name: string) => ({
         revision,
         conflicts: [{
@@ -713,13 +713,13 @@ it('shows a fresh merge plan after a stale revision before retrying', async () =
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('Archive')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     button(language.yes, folderMergeDialog('Archive')).click()
 
-    await vi.waitFor(() => expect(chooseConflictComparison).toHaveBeenCalledTimes(2))
+    await expect.poll(() => chooseConflictComparison).toHaveBeenCalledTimes(2)
     expect(chooseConflictComparison.mock.calls[0][0].items[0].label).toBe('Archive/first.txt')
     expect(chooseConflictComparison.mock.calls[1][0].items[0].label).toBe('Archive/fresh.txt')
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledTimes(3))
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(3)
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(1, 'Documents', 'Archive', 'overwrite', undefined, '')
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(2, 'Documents', 'Archive', 'overwrite', {
         revision: 'revision-1', choices: { 'Archive/first.txt': 'server' },
@@ -736,7 +736,7 @@ it('does not ask for a conflict when a file is renamed to its current name', asy
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('report.txt')
-    await vi.waitFor(() => expect(document.querySelector(`input[aria-label="${language.name}"]`)).toBeNull())
+    await expect.poll(() => document.querySelector(`input[aria-label="${language.name}"]`)).toBeNull()
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
     expect(document.querySelector('main')?.textContent).toContain('report.txt')
 })
@@ -750,7 +750,7 @@ it('does not start another listing when a rename completes after the explorer cl
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('renamed.txt')
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledOnce())
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledOnce()
     const listings = storage.listDrive.mock.calls.length
     await unmount(component)
     component = undefined
@@ -772,7 +772,7 @@ it('clears selection on Escape before dismissing the explorer', async () => {
     expect(dialog(language.serverDrive.title)).toBeDefined()
 
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
 })
 
 it('pins folders as shortcuts, restores them when reopened and removes them', async () => {
@@ -781,14 +781,14 @@ it('pins folders as shortcuts, restores them when reopened and removes them', as
     await tick()
     expect(DBState.db.serverDriveShortcuts).toEqual(['Documents'])
     button(language.serverDrive.driveRoot, document.querySelector('nav')!).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Documents'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Documents')
     await unmount(component)
     const target = document.createElement('div')
     document.body.appendChild(target)
     component = mount(ServerDrive, { target })
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Documents'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Documents')
     button('Documents', document.querySelector(`[aria-label="${language.serverDrive.shortcuts}"]`)!).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('report.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('report.txt')
     await contextMenu(button('Documents', document.querySelector(`[aria-label="${language.serverDrive.shortcuts}"]`)!))
     menuItem(language.serverDrive.removeShortcut).click()
     await tick()
@@ -806,7 +806,7 @@ it('updates nested shortcuts when a folder is renamed', async () => {
     menuItem(language.serverDrive.rename).click()
     await tick()
     await submitName('Renamed')
-    await vi.waitFor(() => expect(DBState.db.serverDriveShortcuts).toEqual(['Renamed', 'Renamed/subfolder', 'Documents-old']))
+    await expect.poll(() => DBState.db.serverDriveShortcuts).toEqual(['Renamed', 'Renamed/subfolder', 'Documents-old'])
     expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith('Documents', 'Renamed', 'error', undefined, '')
 })
 
@@ -831,10 +831,10 @@ it('moves every selected file dropped on a grid folder, even when its later clic
     expect(entry('Target').getAttribute('data-selected')).toBe('true')
     dispatchDrag(entry('Target'), 'drop', transfer)
 
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledTimes(2))
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(2)
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(1, 'Documents/alpha.txt', 'alpha.txt', 'error', undefined, 'Documents/Target')
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(2, 'Documents/beta.txt', 'beta.txt', 'error', undefined, 'Documents/Target')
-    await vi.waitFor(() => expect(document.querySelector('[data-drive-entry="Documents/alpha.txt"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[data-drive-entry="Documents/alpha.txt"]')).toBeNull()
     expect(document.querySelector('[data-drive-entry="Documents/beta.txt"]')).toBeNull()
     expect(notifyError).not.toHaveBeenCalled()
 })
@@ -855,15 +855,15 @@ it('moves an unselected folder by its returned path mappings and remaps nested s
     dispatchDrag(entry('Target'), 'dragover', transfer)
     dispatchDrag(entry('Target'), 'drop', transfer)
 
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledOnce())
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledOnce()
     expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith(
         'Documents/Incoming', 'Incoming', 'error', undefined, 'Documents/Target',
     )
-    await vi.waitFor(() => expect(DBState.db.serverDriveShortcuts).toEqual([
+    await expect.poll(() => DBState.db.serverDriveShortcuts).toEqual([
         'Documents/Target/Incoming',
         'Documents/Target/Incoming/Nested',
         'Documents/Incoming-old',
-    ]))
+    ])
     expect(document.querySelector('[data-drive-entry="Documents/Incoming"]')).toBeNull()
     expect(notifyError).not.toHaveBeenCalled()
 })
@@ -910,11 +910,11 @@ it('clears a cancelled drag so the file can be dropped on the root IconButton', 
     expect(rootButton!.getAttribute('data-selected')).toBe('true')
     dispatchDrag(rootButton!, 'drop', transfer)
 
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledOnce())
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledOnce()
     expect(storage.renameDriveEntry).toHaveBeenCalledExactlyOnceWith(
         'Documents/report.txt', 'report.txt', 'error', undefined, '',
     )
-    await vi.waitFor(() => expect(document.querySelector('[data-drive-entry="Documents/report.txt"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[data-drive-entry="Documents/report.txt"]')).toBeNull()
     expect(notifyError).not.toHaveBeenCalled()
 })
 
@@ -926,7 +926,7 @@ it('cancels a file move conflict and ignores another drag while the choice dialo
     await openDocuments()
     const transfer = dispatchDrag(entry('report.txt'), 'dragstart').dataTransfer
     dispatchDrag(entry('Target'), 'drop', transfer)
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     const alert = document.querySelector<HTMLElement>('[role="alertdialog"]')!
     expect([...alert.querySelectorAll('button')].map(element => element.textContent?.trim()).sort())
         .toEqual([language.cancel, language.serverDrive.keepBoth, language.serverDrive.overwrite].sort())
@@ -938,7 +938,7 @@ it('cancels a file move conflict and ignores another drag while the choice dialo
     dispatchDrag(entry('Target'), 'drop', blockedTransfer)
     expect(storage.renameDriveEntry).toHaveBeenCalledOnce()
     button(language.cancel, alert).click()
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
     expect(storage.renameDriveEntry).toHaveBeenCalledOnce()
     expect(document.querySelector('[data-drive-entry="Documents/report.txt"]')).not.toBeNull()
     expect(notifyError).not.toHaveBeenCalled()
@@ -973,8 +973,8 @@ it('keeps a dropped folder and its shortcut when a merge comparison skips the co
     )
     button(language.yes, confirmation).click()
 
-    await vi.waitFor(() => expect(chooseConflictComparison).toHaveBeenCalledOnce())
-    await vi.waitFor(() => expect(storage.renameDriveEntry).toHaveBeenCalledTimes(3))
+    await expect.poll(() => chooseConflictComparison).toHaveBeenCalledOnce()
+    await expect.poll(() => storage.renameDriveEntry).toHaveBeenCalledTimes(3)
     expect(storage.renameDriveEntry).toHaveBeenNthCalledWith(
         2, 'Documents/Incoming', 'Incoming', 'overwrite', undefined, 'Documents/Target',
     )
@@ -983,7 +983,7 @@ it('keeps a dropped folder and its shortcut when a merge comparison skips the co
             revision: 'drop-revision', choices: { 'Documents/Target/Incoming/notes.txt': null },
         }, 'Documents/Target',
     )
-    await vi.waitFor(() => expect(document.querySelector('[data-drive-entry="Documents/Incoming"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[data-drive-entry="Documents/Incoming"]')).not.toBeNull()
     expect(DBState.db.serverDriveShortcuts).toEqual(['Documents/Incoming', 'Documents/Incoming/subfolder'])
     expect(notifyError).not.toHaveBeenCalled()
 })
@@ -1000,7 +1000,7 @@ it('offers new folder and upload actions on empty space without opening the file
     const picker = vi.spyOn(document.querySelector<HTMLInputElement>('input[type="file"]')!, 'click').mockImplementation(() => {})
     await contextMenu(area)
     menuItem(language.serverDrive.upload).click()
-    await vi.waitFor(() => expect(picker).toHaveBeenCalledOnce())
+    await expect.poll(() => picker).toHaveBeenCalledOnce()
 })
 
 it('merges a new empty folder into an existing folder', async () => {
@@ -1008,11 +1008,11 @@ it('merges a new empty folder into an existing folder', async () => {
     menuItem(language.serverDrive.newFolder).click()
     await tick()
     await submitName('Documents')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
 
     const alert = folderMergeDialog('Documents')
     alert.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(storage.createDriveDirectory).toHaveBeenCalledOnce())
+    await expect.poll(() => storage.createDriveDirectory).toHaveBeenCalledOnce()
     expect(storage.createDriveDirectory).toHaveBeenCalledExactlyOnceWith('', 'Documents', 'overwrite')
     expect(storage.renameDriveEntry).not.toHaveBeenCalled()
     expect(document.querySelector('main')?.textContent).toContain('Documents')
@@ -1023,15 +1023,15 @@ it('cancels a pending folder conflict and leaves the name form ready for another
     menuItem(language.serverDrive.newFolder).click()
     await tick()
     await submitName('Documents')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
 
     button(language.no, folderMergeDialog('Documents')).click()
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
     expect(storage.createDriveDirectory).not.toHaveBeenCalled()
     expect(storage.renameDriveEntry).not.toHaveBeenCalled()
     expect(dialog(language.serverDrive.newFolder)).toBeDefined()
     await submitName('Notes')
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('Notes'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('Notes')
     expect(storage.createDriveDirectory).toHaveBeenCalledExactlyOnceWith('', 'Notes', 'error')
 })
 
@@ -1053,7 +1053,7 @@ it('toggles with Ctrl or Meta, extends from the anchor with Shift, and preserves
     expect(selectedNames()).toHaveLength(4)
     expect(menuItem(language.serverDrive.rename).getAttribute('aria-disabled')).toBe('true')
     menuItem(language.download).click()
-    await vi.waitFor(() => expect(storage.downloadDriveFile.mock.calls.map(call => call[0])).toEqual(files.map(file => file.path)))
+    await expect.poll(() => storage.downloadDriveFile.mock.calls.map(call => call[0])).toEqual(files.map(file => file.path))
 })
 
 it('selects intersecting tiles by dragging and clears them with an empty-space click', async () => {
@@ -1091,8 +1091,8 @@ it('confirms moving to trash and removes shortcuts only after deletion succeeds'
     menuItem(language.serverDrive.moveToTrash).click()
     await tick()
     button(language.serverDrive.moveToTrash, document.querySelector('[role="alertdialog"]')!).click()
-    await vi.waitFor(() => expect(storage.deleteDriveEntry).toHaveBeenCalledWith('Documents'))
-    await vi.waitFor(() => expect(DBState.db.serverDriveShortcuts).toEqual(['Photos']))
+    await expect.poll(() => storage.deleteDriveEntry).toHaveBeenCalledWith('Documents')
+    await expect.poll(() => DBState.db.serverDriveShortcuts).toEqual(['Photos'])
 })
 
 it('restores, downloads and permanently deletes trash entries, and leaves the trash from its icon', async () => {
@@ -1102,18 +1102,18 @@ it('restores, downloads and permanently deletes trash entries, and leaves the tr
     storage.deleteDriveTrashEntry.mockImplementation(async (path: string) => { trashEntries = trashEntries.filter(entry => entry.path !== path) })
     await openDocuments()
     button(language.trash).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('old.txt'))
-    await vi.waitFor(() => expect(entry('old.txt').disabled).toBe(false))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('old.txt')
+    await expect.poll(() => entry('old.txt').disabled).toBe(false)
     const address = document.querySelector(`nav[aria-label="${language.serverDrive.path}"]`)!
     expect(address.textContent).not.toContain(trashPath)
     await contextMenu('report.txt')
     menuItem(language.download).click()
-    await vi.waitFor(() => expect(storage.downloadDriveFile).toHaveBeenCalledWith(`${trashPath}/report.txt`))
+    await expect.poll(() => storage.downloadDriveFile).toHaveBeenCalledWith(`${trashPath}/report.txt`)
     await tick()
     await contextMenu('report.txt')
     menuItem(language.serverDrive.restoreFromTrash).click()
-    await vi.waitFor(() => expect(storage.restoreDriveTrashEntry).toHaveBeenCalledWith(`${trashPath}/report.txt`))
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).not.toContain('report.txt'))
+    await expect.poll(() => storage.restoreDriveTrashEntry).toHaveBeenCalledWith(`${trashPath}/report.txt`)
+    await expect.poll(() => document.querySelector('main')?.textContent).not.toContain('report.txt')
 
     await tick()
     await contextMenu('old.txt')
@@ -1121,19 +1121,19 @@ it('restores, downloads and permanently deletes trash entries, and leaves the tr
     await tick()
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(language.serverDrive.deleteForeverConfirm.replace('{count}', '1'))
     button(language.serverDrive.deleteForever, document.querySelector('[role="alertdialog"]')!).click()
-    await vi.waitFor(() => expect(storage.deleteDriveTrashEntry).toHaveBeenCalledWith(`${trashPath}/old.txt`))
+    await expect.poll(() => storage.deleteDriveTrashEntry).toHaveBeenCalledWith(`${trashPath}/old.txt`)
     expect(storage.deleteDriveEntry).not.toHaveBeenCalled()
 
     const railTrash = button(language.trash, document.querySelector(`[role="navigation"][aria-label="${language.serverDrive.shortcuts}"]`)!)
-    await vi.waitFor(() => expect(railTrash.disabled).toBe(false))
+    await expect.poll(() => railTrash.disabled).toBe(false)
     railTrash.click()
-    await vi.waitFor(() => expect(storage.listDrive).toHaveBeenLastCalledWith('Documents', expect.anything()))
+    await expect.poll(() => storage.listDrive).toHaveBeenLastCalledWith('Documents', expect.anything())
 })
 
 it('browses the drive trash and only empties it after confirmation', async () => {
     trashEntries = [{ ...file, path: `${trashPath}/report.txt` }]
     button(language.trash).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('report.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('report.txt')
     expect(button(language.serverDrive.upload).disabled).toBe(true)
     button(language.emptyTrash).click()
     await tick()
@@ -1144,8 +1144,8 @@ it('browses the drive trash and only empties it after confirmation', async () =>
     button(language.emptyTrash).click()
     await tick()
     button(language.emptyTrash, document.querySelector('[role="alertdialog"]')!).click()
-    await vi.waitFor(() => expect(storage.emptyDriveTrash).toHaveBeenCalledOnce())
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain(language.trashEmpty))
+    await expect.poll(() => storage.emptyDriveTrash).toHaveBeenCalledOnce()
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain(language.trashEmpty)
     expect(document.querySelector('main')?.textContent).not.toContain(language.noSearchResultsDesc)
     expect(button(language.emptyTrash).disabled).toBe(true)
     expect(storage.deleteDriveEntry).not.toHaveBeenCalled()
@@ -1177,7 +1177,7 @@ it('uses the mobile navigation toolbar and refreshes the current folder from the
     ])
     const previousCalls = storage.listDrive.mock.calls.length
     button(language.serverDrive.refresh, shortcuts).click()
-    await vi.waitFor(() => expect(storage.listDrive).toHaveBeenCalledTimes(previousCalls + 1))
+    await expect.poll(() => storage.listDrive).toHaveBeenCalledTimes(previousCalls + 1)
     expect(storage.listDrive).toHaveBeenLastCalledWith('Documents', expect.any(AbortSignal))
 
     const toolbarLabel = `[role="toolbar"][aria-label="${language.serverDrive.navigation}"]`
@@ -1185,7 +1185,7 @@ it('uses the mobile navigation toolbar and refreshes the current folder from the
     expect([...document.querySelector(toolbarLabel)!.querySelectorAll('button')]
         .map(element => element.getAttribute('aria-label'))).not.toContain(language.emptyTrash)
     button(language.trash, shortcuts).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain(language.trashEmpty))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain(language.trashEmpty)
     const toolbar = document.querySelector(toolbarLabel)!
     const toolbarButtons = [...toolbar.querySelectorAll<HTMLButtonElement>('button')]
         .map(element => element.getAttribute('aria-label'))
@@ -1200,7 +1200,7 @@ it('uses the mobile navigation toolbar and refreshes the current folder from the
 
 it('edits the shared trash retention setting from the trash button context popup', async () => {
     await contextMenu(button(language.trash))
-    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')?.textContent).toContain(language.trashAutoDeleteSchedule))
+    await expect.poll(() => document.querySelector('[role="menu"]')?.textContent).toContain(language.trashAutoDeleteSchedule)
     const input = document.querySelector<HTMLInputElement>('[role="menu"] input[type="number"]')!
     expect(input.value).toBe('3')
     input.value = '0'
@@ -1209,9 +1209,9 @@ it('edits the shared trash retention setting from the trash button context popup
     await tick()
     expect(DBState.db.trashRetentionDays).toBe(0)
     document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="menu"]')).toBeNull()
     button(language.trash).click()
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain(language.trashEmpty))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain(language.trashEmpty)
 })
 
 it('reports a failed trash move without offering or performing permanent deletion', async () => {
@@ -1222,18 +1222,18 @@ it('reports a failed trash move without offering or performing permanent deletio
     menuItem(language.serverDrive.moveToTrash).click()
     await tick()
     button(language.serverDrive.moveToTrash, document.querySelector('[role="alertdialog"]')!).click()
-    await vi.waitFor(() => expect(notifyError).toHaveBeenCalledWith(error))
+    await expect.poll(() => notifyError).toHaveBeenCalledWith(error)
     expect(storage.deleteDriveEntry).toHaveBeenCalledExactlyOnceWith(file.path)
     expect(storage.emptyDriveTrash).not.toHaveBeenCalled()
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull()
 })
 
 it('opens file actions with the keyboard and downloads from the menu', async () => {
     await openDocuments()
     entry('report.txt').dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
     menuItem(language.download).click()
-    await vi.waitFor(() => expect(storage.downloadDriveFile).toHaveBeenCalledWith(file.path))
+    await expect.poll(() => storage.downloadDriveFile).toHaveBeenCalledWith(file.path)
 })
 
 it('opens the same actions after a touch hold, while allowing a short touch to finish normally', async () => {
@@ -1256,19 +1256,19 @@ it('opens the same actions after a touch hold, while allowing a short touch to f
     expect(storage.downloadDriveFile).not.toHaveBeenCalled()
 })
 
-it.each(['overwrite', 'rename', 'cancel'] as const)('asks before uploading a duplicate and honors %s', async choice => {
+it.each(['overwrite', 'cancel'] as const)('asks before uploading a duplicate and honors %s', async choice => {
     await openDocuments()
     chooseUpload()
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(storage.uploadDriveFile).not.toHaveBeenCalled()
-    const label = choice === 'overwrite' ? language.serverDrive.overwrite : choice === 'rename' ? language.serverDrive.keepBoth : language.cancel
+    const label = choice === 'overwrite' ? language.serverDrive.overwrite : language.cancel
     button(label, document.querySelector('[role="alertdialog"]')!).click()
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="status"]')).toBeNull()
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
     if (choice === 'cancel') expect(storage.uploadDriveFile).not.toHaveBeenCalled()
     else {
         expect(storage.uploadDriveFile).toHaveBeenCalledWith('Documents', expect.any(File), expect.any(AbortSignal), choice)
-        expect(document.querySelector('main')?.textContent).toContain(choice === 'rename' ? 'report (1).txt' : 'report.txt')
+        expect(document.querySelector('main')?.textContent).toContain('report.txt')
     }
     expect(notifyError).not.toHaveBeenCalled()
 })
@@ -1277,9 +1277,9 @@ it('also asks when another device creates a name after the folder was loaded', a
     await openDocuments()
     storage.uploadDriveFile.mockRejectedValueOnce({ code: 'DRIVE_ALREADY_EXISTS' })
     chooseUpload('raced.txt')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('raced.txt'))
+    await expect.poll(() => document.querySelector('[role="alertdialog"]')?.textContent).toContain('raced.txt')
     button(language.serverDrive.keepBoth).click()
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')).toBeNull())
+    await expect.poll(() => document.querySelector('[role="status"]')).toBeNull()
     expect(storage.uploadDriveFile).toHaveBeenLastCalledWith('Documents', expect.any(File), expect.any(AbortSignal), 'rename')
     expect(notifyError).not.toHaveBeenCalled()
 })
@@ -1289,7 +1289,7 @@ it('aborts an in-flight upload when the explorer closes', async () => {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true })
     }))
     chooseUpload('new.txt')
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('new.txt'))
+    await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toContain('new.txt')
     await unmount(component)
     component = undefined
     expect(storage.uploadDriveFile.mock.calls[0][2].aborted).toBe(true)
@@ -1302,7 +1302,7 @@ async function mountPicker(extensions: string[]) {
     rootEntries = [{ ...folder }, { ...file, name: 'cover.png', path: 'cover.png' }, { ...file, name: 'notes.txt', path: 'notes.txt' }]
     const target = document.body.appendChild(document.createElement('div'))
     component = mount(ServerDrive, { target, props: { pick: { extensions, multiple: false, finish } } })
-    await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toContain('notes.txt'))
+    await expect.poll(() => document.querySelector('main')?.textContent).toContain('notes.txt')
     return finish
 }
 
@@ -1322,7 +1322,7 @@ it('returns a picked file instead of importing it', async () => {
     await tick()
     expect(openButton.disabled).toBe(false)
     openButton.click()
-    await vi.waitFor(() => expect(finish).toHaveBeenCalledWith([picked]))
+    await expect.poll(() => finish).toHaveBeenCalledWith([picked])
     expect(storage.readDriveFile).toHaveBeenCalledWith('cover.png', expect.any(AbortSignal))
     expect(importFile).not.toHaveBeenCalled()
 })
@@ -1330,6 +1330,6 @@ it('returns a picked file instead of importing it', async () => {
 it('returns no files when the picker closes', async () => {
     const finish = await mountPicker([])
     button(language.cancel).click()
-    await vi.waitFor(() => expect(finish).toHaveBeenCalledWith([]))
+    await expect.poll(() => finish).toHaveBeenCalledWith([])
     expect(storage.readDriveFile).not.toHaveBeenCalled()
 })

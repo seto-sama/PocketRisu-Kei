@@ -1,4 +1,4 @@
-import type { ApiKeyPoolEntry, ModelPreset, ModelPresetMigrationSummary, RegistryCache, ResolvedModelProfileSnapshot } from './types'
+import type { ApiKeyPoolEntry, ModelPreset, RegistryCache, ResolvedModelProfileSnapshot } from './types'
 import { resolveSnapshot } from './registry/snapshot'
 import { loadSpecialRegistry } from './registry/loader'
 import {
@@ -8,14 +8,10 @@ import {
 
 export interface ModelPresetDefaultsTarget {
     modelPresets?: ModelPreset[]
-    modelPresetMigrationVersion?: number
-    modelPresetMigrationAppliedAt?: number
-    modelPresetMigrationReport?: ModelPresetMigrationSummary
     apiKeyPool?: Record<string, ApiKeyPoolEntry>
     modelProfileRegistryCache?: RegistryCache
     modelProfileRegistryLastFetched?: number
-    // `currentOnly` is accepted here only to migrate databases written before
-    // the models.dev catalog reduced this setting to two levels.
+    // Accept currentOnly only for legacy database migration.
     modelProfileVisibilityLevel?: 'all' | 'hideDeprecated' | 'currentOnly'
     modelProfileVisibleProviderIds?: string[]
     /** Legacy inverse filter, retained only until the next catalog hydration. */
@@ -27,21 +23,12 @@ export interface ModelPresetDefaultsTarget {
     modelPresetPromptParamsFirst?: boolean
 }
 
-// A persisted profileSnapshot can carry null/undefined elements in its schema /
-// uiSchema arrays, or — for a degenerate snapshot — a missing / non-array schema
-// or uiSchema altogether (legacy/malformed registry data). The resolve path
-// filters these, but already-saved presets keep them and crash every consumer
-// that reads `.key`/`.map()`/`.fields` — the settings UI on render, buildRequest /
-// wireInvariants on send, and other consumers of the frozen snapshot. Normalize
-// once at the load boundary so all paths see a
-// snapshot whose schema / uiSchema.groups / uiSchema.fields are always (possibly
-// empty) arrays; the cleaned value persists with the next save.
+// Normalize persisted snapshots at load so malformed arrays do not crash UI or request paths.
 function sanitizeModelPresetSnapshots(presets: ModelPreset[]): Set<ModelPreset> {
     const structurallyIncomplete = new Set<ModelPreset>()
     for (const preset of presets) {
         const snapshot = preset?.profileSnapshot as any
-        // Revision ordering is timestamp-based. Remove retired counters from
-        // older persisted presets so they disappear on the next save.
+        // Revisions use timestamps; discard obsolete counters from saved presets.
         if (preset.sourceProfile) {
             delete (preset.sourceProfile as any).profileVersion
             delete (preset.sourceProfile as any).providerBaseVersion
@@ -52,8 +39,7 @@ function sanitizeModelPresetSnapshots(presets: ModelPreset[]): Set<ModelPreset> 
         }
         delete snapshot.profileVersion
         delete snapshot.providerBaseVersion
-        // schema → array; only reallocate when it isn't already a null-free array
-        // so clean snapshots (the normal case) are left untouched on every load.
+        // Preserve the array reference for already-clean snapshots.
         if (!Array.isArray(snapshot.schema)) {
             structurallyIncomplete.add(preset)
             snapshot.schema = []
@@ -61,7 +47,6 @@ function sanitizeModelPresetSnapshots(presets: ModelPreset[]): Set<ModelPreset> 
             structurallyIncomplete.add(preset)
             snapshot.schema = snapshot.schema.filter(Boolean)
         }
-        // uiSchema → object with array groups/fields.
         if (!snapshot.uiSchema || typeof snapshot.uiSchema !== 'object') {
             structurallyIncomplete.add(preset)
             snapshot.uiSchema = { groups: [], fields: [] }
@@ -85,21 +70,9 @@ function sanitizeModelPresetSnapshots(presets: ModelPreset[]): Set<ModelPreset> 
     return structurallyIncomplete
 }
 
-// A snapshot is degenerate when it lost data a settings form / request needs:
-// null auth/endpoint, a one-sided schema/UI form, or missing credential mapping.
-// Both schema and UI may intentionally be empty for a fixed model with no
-// configurable fields.
-//
-// A second, subtler shape: the profile's own fields resolve fine (non-empty
-// schema / uiSchema.fields), but the base-provided credential field was dropped —
-// auth.fields still declares e.g. ['apiKey'] yet NO schema field maps to auth
-// (mapsTo.target === 'auth'), so the user has no way to enter the API key. The
-// openai presets hit this (13 profile fields present, apiKey missing). Flag these
-// too so heal re-resolves the credential field from the current registry.
+// Empty forms are valid for fixed models; auth fields must map to schema fields.
 function isDegenerateSnapshot(s: ResolvedModelProfileSnapshot | undefined): boolean {
     if (!s || !isUsableModelProfileSnapshot(s)) return true
-    // An intentionally fixed profile may have no configurable fields at all.
-    // A one-sided form, however, cannot render or map all of its schema.
     if ((s.schema.length === 0) !== (s.uiSchema.fields.length === 0)) return true
     const authFields = s.auth.fields
     if (Array.isArray(authFields) && authFields.length > 0) {
@@ -109,23 +82,14 @@ function isDegenerateSnapshot(s: ResolvedModelProfileSnapshot | undefined): bool
     return false
 }
 
-// Re-take a frozen-degenerate snapshot from the current registry. When we still
-// know which profile a broken preset came from (sourceProfile), resolve a fresh
-// snapshot from the best registry available and migrate userValues onto it via
-// the normal profile-update path (type-changed values move to orphans). Applied
-// only when the fresh snapshot is actually complete, so heal never makes a preset
-// worse — a degenerate-but-unhealable preset falls through to the SchemaFormRenderer
-// schema fallback instead. Runs at the load boundary so the repair persists with
-// the next save (mirrors sanitizeModelPresetSnapshots).
+// Commit only complete results so load-time healing cannot make a preset worse.
 function healDegenerateSnapshots(
     data: ModelPresetDefaultsTarget,
     structurallyIncomplete: ReadonlySet<ModelPreset>,
 ): void {
     const presets = data.modelPresets
     if (!Array.isArray(presets)) return
-    // Candidate registries available synchronously at DB load: imported custom
-    // profiles and the built-in Echo recipe. models.dev hydrates asynchronously,
-    // so healthy saved snapshots remain self-contained and do not depend on it.
+    // Imported profiles and Echo load synchronously; models.dev hydrates later.
     const registries: RegistryCache[] = []
     if (data.modelProfileRegistryCache
         && Object.keys(data.modelProfileRegistryCache.registries ?? {}).length > 0) {
@@ -146,9 +110,7 @@ function healDegenerateSnapshots(
         if (!profileId) continue
         const sourceProfile = preset.sourceProfile
         for (const registry of registries) {
-            // Isolate the whole attempt: malformed registry data must never abort
-            // app load. The shared snapshot lifecycle owns user-value migration,
-            // including removed/type-changed values and existing orphan retention.
+            // Malformed registry data must not abort app load.
             try {
                 const fresh = resolveSnapshot(registry, profileId)
                 if (isDegenerateSnapshot(fresh)) continue
@@ -191,16 +153,13 @@ export function applyModelPresetDefaults(data: ModelPresetDefaultsTarget): void 
     for (const baseProvider of Object.values(customEntry?.baseProviders ?? {})) {
         delete (baseProvider as any).version
     }
-    // The official models.dev catalog is intentionally stored in a dedicated KV
-    // cache. Keep only user-imported custom profiles in the main application DB.
+    // The official catalog lives in KV; persist only imported profiles here.
     data.modelProfileRegistryCache = {
         schemaVersion: 4,
         registries: customEntry ? { custom: customEntry } : {},
     }
     data.modelProfileRegistryLastFetched ??= 0
-    // Default to hiding retired models. `currentOnly` was the former default;
-    // models.dev does not produce the application's `outdated` status, so migrate it
-    // to the equivalent two-level choice.
+    // Map legacy currentOnly to hideDeprecated; models.dev has no outdated status.
     if (
         data.modelProfileVisibilityLevel !== 'all'
         && data.modelProfileVisibilityLevel !== 'hideDeprecated'
@@ -224,16 +183,13 @@ export function applyModelPresetDefaults(data: ModelPresetDefaultsTarget): void 
         data.modelProfileVisibleProviderIds = undefined
     }
     if (typeof data.modelProfileProviderFilterInitialized !== 'boolean') {
-        // Databases that already persisted the old hidden-ID list keep their
-        // exact choice. A genuinely new database receives the curated default
-        // allowlist once the remote provider catalog is available.
+        // Preserve existing filters; apply the curated allowlist only to new databases.
         data.modelProfileProviderFilterInitialized = hadStoredProviderFilter
     }
     data.modelPresetDefaultMaxContext ??= 65000
     data.modelPresetDefaultMaxResponse ??= 4096
     data.modelPresetPromptPresetFirst ??= false
     data.modelPresetPromptParamsFirst ??= false
-    // After the registry cache is normalized above, repair any preset whose
-    // snapshot froze degenerate (empty fields) against the now-current registry.
+    // Normalize the cache first so healing resolves against current profiles.
     healDegenerateSnapshots(data, structurallyIncompleteSnapshots)
 }

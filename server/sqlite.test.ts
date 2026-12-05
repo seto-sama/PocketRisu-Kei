@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isBusyError, openDatabase, withTransaction } from './sqlite.cjs'
+import { isBusyError, openDatabase, withTransaction } from './sqlite.js'
 
 describe('sqlite helpers', () => {
     const databases: DatabaseSync[] = []

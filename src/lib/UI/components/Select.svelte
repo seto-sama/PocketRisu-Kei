@@ -9,6 +9,7 @@
         value: string;
         className?: string;
         size?: 'sm' | 'md' | 'lg' | 'xl';
+        disabled?: boolean;
         children?: import('svelte').Snippet;
         onchange?: (event: Event & { currentTarget: EventTarget & HTMLSelectElement }) => unknown;
     }
@@ -17,6 +18,7 @@
         value = $bindable(),
         className = '',
         size = 'md',
+        disabled = false,
         children,
         onchange,
     }: Props = $props();
@@ -60,18 +62,21 @@
     }
 
     function handleOpenChange(nextOpen: boolean) {
-        if (nextOpen) extractOptions();
         open = nextOpen;
     }
 
+    // Option labels can change without the value changing, and touch devices never open the popup.
     $effect(() => {
-        void value;
-        if (selectEl) extractOptions();
+        if (!selectEl) return;
+        extractOptions();
+        const observer = new MutationObserver(extractOptions);
+        observer.observe(selectEl, { childList: true, subtree: true, characterData: true, attributes: true });
+        return () => observer.disconnect();
     });
 </script>
 
 {#if isTouchDevice.current}
-    <div class="relative rounded-md border border-darkborderc {className}">
+    <div class="relative rounded-md border border-darkborderc {className}" class:opacity-50={disabled}>
         <div class="flex items-center justify-between rounded-md bg-transparent text-maintext pointer-events-none select-none {sizeClasses[size]}">
             <span class="flex flex-1 truncate text-left">{selectedLabel || ' '}</span>
             <ChevronDownIcon class="size-4 shrink-0 text-subtext" />
@@ -80,18 +85,20 @@
             bind:this={selectEl}
             bind:value
             {onchange}
+            {disabled}
             class="absolute inset-0 size-full cursor-pointer opacity-0"
         >
             {@render children?.()}
         </select>
     </div>
 {:else}
-    <select bind:this={selectEl} bind:value {onchange} class="sr-only" tabindex={-1}>
+    <select bind:this={selectEl} bind:value {onchange} {disabled} class="sr-only" tabindex={-1}>
         {@render children?.()}
     </select>
 
     <Select.Root
         type="single"
+        {disabled}
         {value}
         items={options}
         {open}
@@ -99,7 +106,7 @@
         onValueChange={selectValue}
     >
         <Select.Trigger
-            class="flex items-center justify-between rounded-md border border-darkborderc bg-transparent text-maintext outline-none transition-colors risu-interactive-surface {sizeClasses[size]} {className}"
+            class="flex items-center justify-between rounded-md border border-darkborderc bg-transparent text-maintext outline-none transition-colors risu-interactive-surface disabled:opacity-50 disabled:pointer-events-none {sizeClasses[size]} {className}"
             data-slot="select-trigger"
         >
             <span class="flex flex-1 truncate text-left">{selectedLabel || ' '}</span>

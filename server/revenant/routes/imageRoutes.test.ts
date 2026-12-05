@@ -1,8 +1,8 @@
 import { encodeBinaryMessage, decodeBinaryMessage } from '../../../src/ts/network/binaryMessage'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zip } from '../../../src/ts/process/zip'
-import { createImageGenerationJobService } from '../imageGenerationJobService.cjs'
-import { installImageGenerationJobRoutes } from './imageRoutes.cjs'
+import { createImageGenerationJobService } from '../imageGenerationJobService.js'
+import { installImageGenerationJobRoutes } from './imageRoutes.js'
 
 function createImageJobs(app: any, deps: any) {
     const service = createImageGenerationJobService({ logger: deps.logger })
@@ -77,11 +77,11 @@ describe('Node image generation jobs', () => {
             },
         }
         const first = responseRecorder()
-        await routes.get('POST /api/image-generation/jobs')!(request, first)
+        await routes.get('POST /api/image-generation/kometes')!(request, first)
         await service.jobs.get(request.body.jobId).runPromise
 
         const second = responseRecorder()
-        await routes.get('POST /api/image-generation/jobs')!(request, second)
+        await routes.get('POST /api/image-generation/kometes')!(request, second)
 
         expect(upstream).toHaveBeenCalledTimes(1)
         const decoded = decodeBinaryMessage(second.body)
@@ -113,9 +113,8 @@ describe('Node image generation jobs', () => {
         })
         const settings = {
             sdProvider: 'novelai',
-            NAIImgModel: 'nai-diffusion-3',
+            NAIImgModel: 'nai-diffusion-4-5-full',
             NAIImgConfig: { width: 832, height: 1216, steps: 28 },
-            NAII2I: false,
         }
 
         const result = await service.executeImageGeneration({
@@ -174,10 +173,10 @@ describe('Node image generation jobs', () => {
         expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.baseUrl')
 
         const submittedRoute = routes.get(
-            'POST /api/image-generation/jobs/:jobId/comfy/submitted',
+            'POST /api/image-generation/kometes/:jobId/comfy/submitted',
         )!
         const completeRoute = routes.get(
-            'POST /api/image-generation/jobs/:jobId/comfy/complete',
+            'POST /api/image-generation/kometes/:jobId/comfy/complete',
         )!
         const wrongDevice = responseRecorder()
         await submittedRoute({
@@ -223,7 +222,7 @@ describe('Node image generation jobs', () => {
                 spec: { apiKey: 'secret', body: { input: 'portrait' } },
             },
         }
-        await routes.get('POST /api/image-generation/jobs')!(request, responseRecorder())
+        await routes.get('POST /api/image-generation/kometes')!(request, responseRecorder())
         service.abortAll()
         await service.jobs.get(request.body.jobId).runPromise
 
@@ -253,5 +252,179 @@ describe('Node image generation jobs', () => {
 
         await expect(result).rejects.toThrow('Image generation workflow was terminated')
         expect(service.jobs.get('workflow-cancel:image').status).toBe('interrupted')
+    })
+})
+
+describe('NovelAI image requests', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    async function requestFor(
+        model: string,
+        options: {
+            mode?: 'reference' | 'vibe'
+            preciseReferences?: Array<{ config: Record<string, unknown>; imageBase64: string }>
+            vibeReferences?: unknown[]
+            legacyI2I?: boolean
+            prompt?: string
+            negativePrompt?: string
+        } = {},
+    ) {
+        const zipped = await createZip({ 'image.png': new Uint8Array([1]) })
+        const upstream = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(zipped, { status: 200 }))
+        vi.stubGlobal('fetch', upstream)
+        const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
+        const config = Object.freeze({
+            width: 832, height: 1216, steps: 28, sampler: 'k_dpmpp_2m', cfg_rescale: 0.4, scale: 6,
+        })
+        await service.executeImageGeneration({
+            jobId: `novelai:${model}`,
+            settings: { sdProvider: 'novelai', NAIImgModel: model, NAIImgConfig: config, NAII2I: options.legacyI2I },
+            apiKey: 'secret', prompt: options.prompt ?? 'portrait', negativePrompt: options.negativePrompt ?? 'blur', seed: 1,
+            references: { mode: options.mode, preciseReferences: options.preciseReferences, vibeReferences: options.vibeReferences },
+        })
+        return JSON.parse(String((upstream.mock.calls[0]?.[1] as RequestInit).body))
+    }
+
+    it('sends >>position|tags<< sections as character prompts paired with negative sections', async () => {
+        const request = await requestFor('nai-diffusion-5-full', {
+            prompt: '2girls, >><<, >>A1|red hair<<, >>blue hair, smile,<<, outdoors',
+            negativePrompt: 'blur, >>ignored<<, >>hat<<',
+        })
+        const centers = [{ x: 0.056, y: 0.056 }, { x: 0.5, y: 0.5 }]
+        expect(request.input).toBe('2girls, outdoors')
+        expect(request.parameters).toMatchObject({
+            negative_prompt: 'blur',
+            use_coords: true,
+            characterPrompts: [
+                { prompt: 'red hair', uc: 'hat', center: centers[0], enabled: true },
+                { prompt: 'blue hair, smile', uc: '', center: centers[1], enabled: true },
+            ],
+            v4_prompt: {
+                caption: { base_caption: '2girls, outdoors', char_captions: [
+                    { char_caption: 'red hair', centers: [centers[0]] },
+                    { char_caption: 'blue hair, smile', centers: [centers[1]] },
+                ] },
+                use_coords: true,
+            },
+            v4_negative_prompt: { caption: { base_caption: 'blur', char_captions: [
+                { char_caption: 'hat', centers: [centers[0]] },
+                { char_caption: '', centers: [centers[1]] },
+            ] } },
+        })
+
+        const v45 = await requestFor('nai-diffusion-4-5-full', { prompt: '>>D7|red hair<<' })
+        expect(v45.parameters.characterPrompts[0].center).toEqual({ x: 0.3, y: 0.7 })
+    })
+
+    it('sends the fixed Medium values for every caller without touching saved High settings', async () => {
+        const request = await requestFor('nai-diffusion-5-full-medium')
+        expect(request.model).toBe('nai-diffusion-5-full-medium')
+        expect(request.parameters).toMatchObject({
+            steps: 14, sampler: 'k_euler_ancestral', cfg_rescale: 0, ucPreset: 0, scale: 6,
+            negative_prompt: '',
+            v4_negative_prompt: { caption: { base_caption: '' } },
+        })
+    })
+
+    it('keeps the saved values for High', async () => {
+        const request = await requestFor('nai-diffusion-5-full')
+        expect(request.parameters).toMatchObject({
+            steps: 28, sampler: 'k_dpmpp_2m', cfg_rescale: 0.4, ucPreset: 3, negative_prompt: 'blur',
+        })
+    })
+
+    it.each(['nai-diffusion-5-full', 'nai-diffusion-5-full-medium', 'nai-diffusion-5-curated'])('sends each reference’s settings for %s and ignores the legacy I2I flag', async model => {
+        const request = await requestFor(model, {
+            mode: 'reference',
+            legacyI2I: true,
+            preciseReferences: [
+                { config: { type: 'character', strength: 4.25, fidelity: 0.2, preferSameOutfit: true }, imageBase64: 'one' },
+                { config: { type: 'outfit', strength: 2.5, fidelity: 0.8 }, imageBase64: 'two' },
+                { config: { type: 'character&style', strength: -0.5, fidelity: 0.6, preferSameOutfit: false }, imageBase64: 'three' },
+                { config: { type: 'character&style', strength: 0.9 }, imageBase64: 'four' },
+            ],
+        })
+        expect(request.action).toBe('generate')
+        expect(request.parameters).toMatchObject({
+            director_reference_images: ['one', 'two', 'three', 'four'],
+            director_reference_descriptions: [
+                { caption: { base_caption: 'character_mainoutfit' } },
+                { caption: { base_caption: 'costume' } },
+                { caption: { base_caption: 'character&style_anyoutfit' } },
+                { caption: { base_caption: 'character&style' } },
+            ],
+            director_reference_information_extracted: [1, 1, 1, 1],
+            director_reference_strength_values: [4.25, 2.5, -0.5, 0.9],
+            director_reference_secondary_strength_values: [0, 0, 0, 0],
+        })
+        expect(request.parameters).not.toHaveProperty('image')
+        expect(request.parameters).not.toHaveProperty('strength')
+        expect(request.parameters).not.toHaveProperty('noise')
+        expect(request.parameters).not.toHaveProperty('extra_noise_seed')
+    })
+
+    it('keeps the V4.5 reference format and clamps strength to its supported range', async () => {
+        const { parameters } = await requestFor('nai-diffusion-4-5-full', {
+            mode: 'reference',
+            preciseReferences: [{
+                config: { type: 'character&style', preferSameOutfit: false, strength: 3.5, fidelity: 0.7 },
+                imageBase64: 'reference-image',
+            }],
+        })
+
+        expect(parameters).toMatchObject({
+            director_reference_images: ['reference-image'],
+            director_reference_descriptions: [{ caption: { base_caption: 'character&style' } }],
+            director_reference_strength_values: [1],
+            director_reference_secondary_strength_values: [0.7],
+        })
+    })
+
+    it('sends only the V4.5 vibe encodings with their individual strengths', async () => {
+        const vibeReferences = [
+            {
+                informationExtracted: 1, strength: 0.35,
+                data: { encodings: { 'v4-5full': {
+                    first: { encoding: 'vibe-one-2', params: { information_extracted: 2 } },
+                    second: { encoding: 'vibe-one-1', params: { information_extracted: 1 } },
+                } } },
+            },
+            {
+                strength: 0.8,
+                data: { encodings: { 'v4-5full': {
+                    only: { encoding: 'vibe-two', params: { information_extracted: 3 } },
+                } } },
+            },
+            {
+                strength: 0.5,
+                data: { encodings: { v4full: {
+                    other: { encoding: 'vibe-other-model', params: { information_extracted: 1 } },
+                } } },
+            },
+        ]
+        const references = { mode: 'vibe' as const, vibeReferences }
+        const request = await requestFor('nai-diffusion-4-5-full', references)
+        expect(request.parameters).toMatchObject({
+            reference_image_multiple: ['vibe-one-1', 'vibe-two'],
+            reference_strength_multiple: [0.35, 0.8],
+        })
+
+        const v5Request = await requestFor('nai-diffusion-5-full', references)
+        expect(v5Request.parameters.reference_image_multiple).toEqual([])
+        expect(v5Request.parameters.reference_strength_multiple).toEqual([])
+    })
+
+    it('sends at most 16 precise references', async () => {
+        const preciseReferences = Array.from({ length: 17 }, (_, index) => ({
+            config: { type: 'style', strength: 1, fidelity: 1 },
+            imageBase64: `reference-${index}`,
+        }))
+        const request = await requestFor('nai-diffusion-5-full', {
+            mode: 'reference',
+            preciseReferences,
+        })
+
+        expect(request.parameters.director_reference_images).toHaveLength(16)
+        expect(request.parameters.director_reference_images[15]).toBe('reference-15')
     })
 })

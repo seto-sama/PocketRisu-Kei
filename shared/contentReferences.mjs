@@ -1,6 +1,7 @@
 /** @typedef {'inlay' | 'translation'} ContentReferenceKind */
 
-// Shared with renderers and both sides of reference scanning.
+import { maskTranslationSource } from './translationMask.mjs';
+
 export const inlayTokenRegex = /{{(inlay|inlayed|inlayeddata)::(.+?)}}/g;
 
 export function isContentReferenceKind(kind) {
@@ -20,7 +21,7 @@ export function createContentReferenceCollector(kind) {
     function addText(text, isComment = false) {
         if (typeof text !== 'string') return;
         if (kind === 'translation') {
-            if (!isComment && text.trim()) keys.add(text);
+            if (!isComment && text.trim()) keys.add(maskTranslationSource(text).source);
         } else {
             for (const match of text.matchAll(pattern)) {
                 refCounts[match[2]] = (refCounts[match[2]] ?? 0) + 1;
@@ -78,8 +79,7 @@ export function validateContentReferences(value, kind, candidates) {
         || value.used.some(used => typeof used !== 'boolean')) {
         throw new Error('Invalid content reference scan response');
     }
-    // Reconstruct references only from data this client already had. Never
-    // propagate unexpected response properties from a stale/malformed server.
+    // Reconstruct from known candidates to exclude unexpected server properties.
     const known = candidates.filter((_, index) => value.used[index]);
     return kind === 'translation'
         ? { kind, scannedAt: value.scannedAt, keys: known }

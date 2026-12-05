@@ -1,7 +1,3 @@
-// Locale-aware text picker for registry-defined strings.
-// Reads DBState.db.language and falls back to the base English string.
-// Used by SchemaFormRenderer/SchemaFieldRenderer + ModelProfileBrowser.
-
 import { DBState } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
 

@@ -200,7 +200,7 @@ describe('SaveConflictDialog', () => {
             { path: ['note'], base: 'Before', local: local.join('\n'), server: server.join('\n') },
         ])
         await settle()
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Server change'))
+        await expect.poll(() => document.body.textContent).toContain('Server change')
 
         expect(document.body.textContent).toContain('Context before')
         expect(document.body.textContent).toContain('Context after')
@@ -229,7 +229,7 @@ describe('SaveConflictDialog', () => {
                 local: source.message[0], server: { ...source.message[0], data: 'Server message', disabled: true } },
         ], vi.fn(), source)
         await settle()
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Server message'))
+        await expect.poll(() => document.body.textContent).toContain('Server message')
 
         expect(document.body.textContent).toContain(language.authorNote)
         expect(document.body.textContent).toContain(`${language.toggleBindingLabel} › ${language.prompt}`)

@@ -45,6 +45,7 @@ export function registerRevenantRequestStatus(input: {
     statusId: string
     workflowId?: string
     roomId: string
+    characterId?: string
     kind: RequestKind
     label?: string
     startedAt: number
@@ -63,6 +64,7 @@ export function registerRevenantRequestStatus(input: {
             kind: input.kind,
             label: input.label ?? '',
             chatId: input.roomId,
+            characterId: input.characterId,
             phase: 'connecting',
             now: input.startedAt,
         })
@@ -151,11 +153,7 @@ export function resetRevenantRequestStatusSessionsForTest(): void {
     terminalWorkflowOutcomes.clear()
 }
 
-/**
- * Maps the durable provider-job terminal state to every client-facing request
- * status. Keeping this independent of transport/recovery prevents live streams
- * and recovered streams from disagreeing about completion versus cancellation.
- */
+/** Shared mapping keeps live and recovered streams consistent. */
 export function revenantTerminalRequestOutcome(
     status: RevenantJobStatus | undefined,
 ): RevenantTerminalRequestOutcome | undefined {
@@ -172,16 +170,13 @@ export function resolveRevenantTerminalRequestOutcome(
     status: RevenantJobStatus | undefined,
 ): RevenantTerminalRequestOutcome {
     const durableOutcome = revenantTerminalRequestOutcome(status)
-    // Cancellation/failure is authoritative even when the provider byte stream
-    // itself reached a clean EOF. A generated provider job does not mask a
-    // later client-side tool/parser failure in the enclosing request.
+    // Durable cancellation/failure overrides clean EOF, but generated cannot mask later client errors.
     if (durableOutcome === 'aborted' || durableOutcome === 'failed') {
         return durableOutcome
     }
     return localOutcome
 }
 
-/** Compose terminal observation once for every live request backend. */
 export function bindRevenantTerminalOutcome(target: {
     onRevenantTerminal?: (terminal: RevenantGenerationTerminal) => void
 }) {

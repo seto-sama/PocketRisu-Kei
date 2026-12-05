@@ -1,4 +1,6 @@
 <script lang="ts" module>
+    import { snapCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel'
+
     type StickyAnchorCallback = (stuck: boolean) => void
 
     interface StickyAnchorObserverRecord {
@@ -7,6 +9,44 @@
     }
 
     const stickyAnchorObservers = new WeakMap<HTMLElement, StickyAnchorObserverRecord>()
+    let stickyFooterResizeObserver: ResizeObserver | undefined
+
+    function updateStickyFooterMetrics(node: Element, height?: number) {
+        const shell = node.parentElement
+        if (!shell) return
+        const contentStyle = getComputedStyle(node.querySelector('.chat-toolbar-sticky-footer-content')!)
+        const groupStyle = getComputedStyle(node.querySelector('[data-icon-button-group]')!)
+        const iconOffset = parseFloat(contentStyle.borderTopWidth) + parseFloat(contentStyle.paddingTop)
+            + (parseFloat(groupStyle.getPropertyValue('--icon-cell-size'))
+                - parseFloat(groupStyle.getPropertyValue('--icon-size'))) / 2
+        const footerHeight = height ?? node.getBoundingClientRect().height
+        const rowOffset = iconOffset - footerHeight
+        const phase = snapCssLengthToPhysicalPixel(rowOffset, globalThis.devicePixelRatio) - rowOffset
+        shell.style.setProperty('--chat-toolbar-footer-height', `${footerHeight}px`)
+        shell.style.setProperty('--chat-toolbar-footer-phase', `${phase}px`)
+    }
+
+    function trackStickyFooterHeight(node: HTMLElement) {
+        const shell = node.parentElement
+        if (!shell) return
+
+        if (typeof ResizeObserver !== 'undefined') {
+            stickyFooterResizeObserver ??= new ResizeObserver((entries) => {
+                for (const entry of entries) {
+                    const height = entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height
+                    updateStickyFooterMetrics(entry.target, height)
+                }
+            })
+            stickyFooterResizeObserver.observe(node, { box: 'border-box' })
+        }
+        updateStickyFooterMetrics(node)
+
+        return () => {
+            stickyFooterResizeObserver?.unobserve(node)
+            shell.style.removeProperty('--chat-toolbar-footer-height')
+            shell.style.removeProperty('--chat-toolbar-footer-phase')
+        }
+    }
 
     function observeStickyAnchor(
         root: HTMLElement,
@@ -45,34 +85,35 @@
 <script lang="ts">
     import { ArrowLeftIcon, ArrowLeftRightIcon, ArrowRightIcon, BookmarkIcon, BotIcon, CopyIcon, ImagePlusIcon, MessageSquareOffIcon, MessageSquarePlusIcon, LanguagesIcon, LinkIcon, SquarePenIcon, RefreshCcwIcon, SplitIcon, TrashIcon, Volume2Icon, ScissorsIcon, EyeOffIcon } from "@lucide/svelte"
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
-    import { setMessageContent } from 'src/ts/storage/messageContent';
+    import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo';
 
     import { changeChatTo, foldChatToMessage, getFileSrc, createPersistedChatCopy, requestImmediateSave } from "src/ts/globalApi.svelte"
     import { DEFAULT_TEXT_SCREEN_COLOR } from "src/ts/gui/textOutline"
     import { runLuaInteractionTrigger } from 'src/ts/process/scriptings'
-    import { parseChatDisplayMessage, risuChatParser } from "src/ts/process/scripts"
+    import { parseChatDisplayMessage, previewOutputScripts, risuChatParser } from "src/ts/process/scripts"
     import { runTrigger } from 'src/ts/process/triggers'
     import { commitTriggerChat } from 'src/ts/process/triggerOrigin'
     import { sayTTS } from "src/ts/process/tts"
-    import { DBState, CurrentTriggerIdStore, invalidateChatMessageRender, renderRevision } from 'src/ts/stores.svelte'
+    import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, selIdState, uiState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'
 
     import { getUserIcon, getUserName, sleep } from "src/ts/util"
-    import { onMount, tick } from "svelte"
+    import { onMount, tick, untrack } from "svelte"
     import type { Attachment } from "svelte/attachments"
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../lang"
-    import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert"
-    import { ParseMarkdown, type CbsConditions, type simpleCharacterArgument } from "../../ts/parser/parser.svelte"
+    import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertInput, alertRequestData, alertWait, notifyError, notifyInfo, notifySuccess, type AlertAction } from "../../ts/alert.svelte"
+    import { ParseMarkdown } from "../../ts/parser/parser"
+    import type { CbsConditions } from "../../ts/parser/cbsCore"
+    import type { simpleCharacterArgument } from "../../ts/parser/types"
     import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
     import { getCurrentCharacter, getCurrentChat, getStickyChatToolbarVariant, type Chat, type MessageGenerationInfo } from "../../ts/storage/database.svelte"
-    import { selectedCharID } from "../../ts/stores.svelte"
-    import { HideIconStore, selIdState } from "../../ts/stores.svelte"
     import Textarea from "../UI/components/Textarea.svelte"
     import ChatBody from './ChatBody.svelte'
     import { getParsedGuiHtml } from './guiHtmlRenderCache'
     import { observeWithinChatViewport } from 'src/ts/chatViewportObserver'
+    import { isMobile } from 'src/ts/platform'
     import PopupButton from "../UI/PopupButton.svelte";
     import { createRevenantChatTranslationRecovery, type RevenantChatTranslationRecoveryContext, type RevenantChatTranslationRecoveryScope } from "src/ts/process/revenant/recovery";
     import { resolveRequestDiagnosticContext } from "src/ts/requestDiagnostics";
@@ -90,11 +131,11 @@
     import AvatarFallback from "../UI/AvatarFallback.svelte";
     import {
         bookmarkKey,
-        bookmarkKeys,
+        bookmarkState,
         createBookmark,
         deleteBookmark,
         ensureBookmarkCatalog,
-    } from "src/ts/bookmarks/bookmarkService";
+    } from "src/ts/bookmarks/bookmarkService.svelte";
     import { canonicalizeInlayTokens } from "src/ts/util/inlayTokens";
     import { addChatInlaysToCharacterAssets, addGeneratedInlayToCharacter, GeneratedInlayAssetError, type GeneratedImageAssetTarget } from "src/ts/imageGeneration/addInlayToCharacter";
 
@@ -123,7 +164,6 @@
     let activeTranslationTasks = 0
     let cancelTranslationRequest: (() => void) | null = $state(null)
     let autoTranslationSuppressed = $state(false)
-    // Set while a button/form trigger runs: an active translation stays only if cached.
     let translationCacheOnly = $state(false)
     let messageEditTextAreaStyle = $derived(`font-size:${0.875 * (DBState.db.zoomsize / 100)}rem;line-height:${(DBState.db.lineHeight ?? 1.25) * (DBState.db.zoomsize / 100)}rem`)
     const translationDisabledClasses = 'disabled:opacity-50 disabled:cursor-not-allowed'
@@ -307,7 +347,10 @@
 
     async function rm(){
         if (generationOwned) return
-        const messages = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message
+        const character = DBState.db.characters[selIdState.selId]
+        const chat = character.chats[getChatPage(character)]
+        const messages = chat.message
+        const targetMessage = messages[idx]
         const cascadeCount = messages.length - idx
 
         const actions: (AlertAction & { id: 'swipe' | 'message' | 'cascade' })[] = []
@@ -337,28 +380,39 @@
         if(DBState.db.confirmMessageDelete && !(await alertConfirm(language.removeConfirm + selectedAction.label))){
             return
         }
+        const currentCharacter = DBState.db.characters[selIdState.selId]
+        const currentChat = currentCharacter?.chats[getChatPage(currentCharacter)]
+        if (generationOwned || currentCharacter?.chaId !== character.chaId || currentChat?.id !== chat.id
+            || currentChat.message[idx] !== targetMessage) return
         const action = selectedAction.id
         if(action === 'swipe'){
             // Reuse swipe navigation so auto translation checks the replacement response.
             changeSwipe(onDeleteSwipe)
             return
         }
-        let msg = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message
-        if(action === 'cascade'){
-            msg = msg.slice(0, idx)
-            notifySuccess(language.messagesRemoved.replace('{}', cascadeCount.toString()))
+        const removesTail = action === 'cascade' || idx === currentChat.message.length - 1
+        // This component unmounts with its message, so take the controller first.
+        const scrollController = removesTail ? getScrollController() : null
+        try {
+            deleteMessages(currentCharacter, currentChat, idx,
+                action === 'cascade' ? currentChat.message.length - idx : 1)
+        } catch (error) {
+            notifyError(error)
+            return
         }
-        else{
-            msg.splice(idx, 1)
-            notifySuccess(language.messageRemoved)
+        if(scrollController){
+            // Loading older messages above the reader's position would strand them mid-room.
+            await tick()
+            scrollController.scrollToEdge('bottom', 'instant')
         }
-        DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message = msg
     }
 
     async function edit(nextMessage:string){
-        const msg = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message[idx]
+        const character = DBState.db.characters[selIdState.selId]
+        const chat = character.chats[getChatPage(character)]
+        const msg = chat.message[idx]
         const canonicalMessage = canonicalizeInlayTokens(nextMessage)
-        setMessageContent(msg, canonicalMessage)
+        editMessageWithUndo(character, chat, msg, canonicalMessage)
     }
 
     async function preserveMessagePosition(update: () => void | Promise<void>) {
@@ -375,6 +429,18 @@
         finally {
             release?.()
         }
+    }
+
+    function preserveVisibleMessage() {
+        return partialEditRoot
+            ? getScrollController()?.preserveVisibleElement(partialEditRoot) ?? null
+            : null
+    }
+
+    function preserveReaderBelowMessage() {
+        return partialEditRoot
+            ? getScrollController()?.preserveReaderBelow(partialEditRoot) ?? null
+            : null
     }
 
     async function enterEditMode() {
@@ -402,8 +468,7 @@
         if (shouldMigrateTranslationKey && oldKey) {
             const nextDisplay = getDisplayMessage(nextMessage)
             const newKey = await getTranslationCacheKey(nextDisplay)
-            // Populate the new key before publishing the edited source so the
-            // reactive render never observes a transient cache miss.
+            // Copy the cached translation before publishing the source to avoid a transient cache miss.
             if (await copyLLMCache(oldKey, newKey)) {
                 preservedTranslationMessage = nextMessage
             }
@@ -441,10 +506,9 @@
 
     async function handlePartialEditTranslationSave(event: Event) {
         const { key, data } = (event as CustomEvent<{ key: string; data: string }>).detail
-        await setLLMCache(key, data)
+        await setLLMCache(key, data, { undo: true })
         await preserveMessagePosition(() => {
             if (editTranslationMode) editTranslationText = data
-            if (translated) translationRevision += 1
         })
     }
 
@@ -513,11 +577,10 @@
     async function saveTranslationEdit() {
         const key = editTranslationCacheKey
         if (key === null) return
-        await setLLMCache(key, editTranslationText)
+        await setLLMCache(key, editTranslationText, { undo: true })
         await preserveMessagePosition(() => {
             editTranslationMode = false
             editTranslationCacheKey = null
-            translationRevision += 1
         })
     }
 
@@ -537,6 +600,7 @@
         return isTranslationBusy() || !revenantTranslationInspectionReady
     }
 
+    // Keep ChatBody mounted during edits because remounting leaves it empty until the next commit.
     const currentTextEditActive = $derived(editMode || editTranslationMode)
     const controlDisabled = $derived.by(() => ({
         translationToggle: generationOwned || currentTextEditActive
@@ -573,8 +637,7 @@
 
         if (cached === null && revenantTranslationRecoverySnapshot.pending) return
 
-        // Mobile suspension can delay DOM updates after cache writes.
-        // On resume, settle completed tasks and restore the original for missing results.
+        // Mobile suspension can delay DOM updates after cache writes. Reconcile translation state on resume.
         activeTranslationTasks = 0
         translating = false
         cancelTranslationRequest = null
@@ -593,8 +656,7 @@
         translationCacheOnly = false
     }
 
-    // Reset translation when local edits or canonical sync replace the source,
-    // so an old swipe cannot trigger translation of the new one.
+    // Reset translation when the source changes so an old swipe cannot translate the replacement.
     $effect.pre(() => {
         const nextSource = {
             identity: translationSourceIdentity,
@@ -636,8 +698,7 @@
                 resetTranslationState()
                 return
             }
-            // Turning a completed translation off is also an explicit request
-            // to keep showing the original. Turning it on clears that intent.
+            // Turning translation off also suppresses auto-translation for the original.
             autoTranslationSuppressed = translated
             toggleTranslation()
         })
@@ -689,6 +750,29 @@
         await loadTranslationForEdit()
     }
 
+    const embeddableImageSource = /^(?:https?:|data:|\/)/
+
+    // Clipboard HTML must carry pixels inline: pasted targets cannot reach local asset URLs.
+    async function imageSourceToJpegDataUrl(src: string, quality: number): Promise<string | null> {
+        const response = await fetch(new URL(src, window.location.origin))
+        if (!response.ok) return null
+        const objectUrl = URL.createObjectURL(await response.blob())
+        try {
+            const image = new Image()
+            image.src = objectUrl
+            await image.decode()
+            const canvas = document.createElement('canvas')
+            const context = canvas.getContext('2d')
+            if (!context) return null
+            canvas.width = image.naturalWidth
+            canvas.height = image.naturalHeight
+            context.drawImage(image, 0, 0)
+            return canvas.toDataURL('image/jpeg', quality)
+        } finally {
+            URL.revokeObjectURL(objectUrl)
+        }
+    }
+
     function getDisplayMessage(message: string) {
         return parseChatDisplayMessage(message, {name, chatID: idx, cbsConditions: getCbsCondition()})
     }
@@ -732,10 +816,23 @@
         }
     }
 
+    let outputPreviewRun = 0
     $effect.pre(() => {
-        // Script-driven display reloads can change the result without changing `message`.
+        // Script-driven display reloads can change the result without changing the source message.
         void renderRevision.display
-        displaya(message)
+        const run = ++outputPreviewRun
+        if (!isStreamingDisplay) {
+            displaya(message)
+            return
+        }
+        // The server runs editoutput on the raw text before display CBS; mirror that order.
+        const source = message
+        untrack(() => previewOutputScripts(character, source, idx, getCbsCondition()))
+            .catch(error => {
+                console.error(error)
+                return source
+            })
+            .then(preview => { if (run === outputPreviewRun) displaya(preview) })
     });
 
     onMount(() => subscribeTranslationResume((taskKeys) => {
@@ -797,10 +894,9 @@
         chatId: string,
         run: () => Promise<{ chat: Chat, chatSaved?: boolean } | null | undefined>,
     ) {
-        // Upstream keeps translation on across triggers. Keep it too, but only
-        // from cache, so trigger output never starts a new translation request.
+        // Keep translated output across triggers only when its translation is cached.
         translationCacheOnly = translated
-        // Read before the trigger can change the message; awaited after it.
+        // Capture the source key before the trigger can change the message.
         const sourceKey = translated && DBState.db.translatorType === 'llm'
             ? getTranslationCacheKey().catch(() => null)
             : null
@@ -809,7 +905,7 @@
             if (result && (result.chatSaved || await commitTriggerChat({ characterId, chatId }, result.chat))) {
                 invalidateChatMessageRender(idx)
             }
-            // Let the committed message render while still cache-only.
+            // Wait for the new message to render before leaving cache-only mode.
             await tick()
             const resolvedSourceKey = await sourceKey
             if (resolvedSourceKey) await keepTranslationLinkAcrossUntranslatableEdit(resolvedSourceKey)
@@ -818,8 +914,7 @@
         }
     }
 
-    // Like the editor's keep-link option, for a trigger that only added or
-    // removed translate="no" elements (e.g. deleting an image slot).
+    // These edits leave translatable text unchanged, so reuse the existing translation cache.
     async function keepTranslationLinkAcrossUntranslatableEdit(sourceKey: string) {
         const targetKey = await getTranslationCacheKey()
         if (
@@ -887,7 +982,7 @@
         
         if(triggerName && triggerId) {
             setTimeout(() => {
-                CurrentTriggerIdStore.set(null)
+                triggerRuntime.currentTriggerId = null
             }, 100) // Small delay to allow display mode to complete
         }
     }
@@ -900,7 +995,7 @@
             ? { characterId: character.chaId, chatId: chat.id, messageId }
             : null
     })
-    let isBookmarked = $derived(bookmarkTarget ? $bookmarkKeys.has(bookmarkKey(bookmarkTarget)) : false)
+    let isBookmarked = $derived(bookmarkTarget ? bookmarkState.keys.has(bookmarkKey(bookmarkTarget)) : false)
 
     async function toggleBookmark() {
         await ensureBookmarkCatalog()
@@ -965,7 +1060,7 @@
     >
         {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
             {const diagnosticMessage = $derived(idx >= 0
-                ? DBState.db.characters[$selectedCharID].chats[getChatPage(DBState.db.characters[$selectedCharID])].message[idx]
+                ? DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message[idx]
                 : undefined)}
             {const diagnosticGenerationInfo = $derived(diagnosticMessage
                 ? resolveRequestDiagnosticContext(diagnosticMessage, messageGenerationInfo).generationInfo
@@ -975,7 +1070,6 @@
                 expanded
                 className={`text-sm ${generationInfoAlignsLeft ? '' : 'order-last'}`}
                 aria-label={modelLabel}
-                title={modelLabel}
                 onclick={() => {
                     alertRequestData({
                         genInfo: diagnosticGenerationInfo ?? {},
@@ -998,7 +1092,6 @@
                     activeColor="primary"
                     disabled={generationOwned || isTranslationBusy()}
                     aria-label={language.keepTranslation}
-                    title={language.keepTranslation}
                     onclick={() => { editTranslationKeyMode = !editTranslationKeyMode }}
                 >
                     <LinkIcon />
@@ -1010,7 +1103,6 @@
                     className="text-sm"
                     disabled={controlDisabled.translationAction}
                     aria-label={language.retranslate}
-                    title={language.retranslate}
                     onclick={requestRetranslation}
                 >
                     <RefreshCcwIcon />
@@ -1044,7 +1136,11 @@
     <div
         class="chat-toolbar-sticky-layer chat-toolbar-sticky-footer-layer"
         class:chat-toolbar-above-fixed-composer={DBState.db.fixedChatTextarea}
-        class:chat-toolbar-streaming-layer={isStreamingDisplay}
+        class:chat-toolbar-stable-origin={
+            // Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
+            !isMobile
+        }
+        {@attach trackStickyFooterHeight}
     >
         <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
             <div class="chat-toolbar-sticky-footer-content">
@@ -1069,7 +1165,6 @@
             void cancelOriginalEdit()
         }} />
     {/if}
-    <!-- Stay mounted while editing: a remounted ChatBody is empty until its next commit frame. -->
     {#if isComment}
         <div hidden={currentTextEditActive} class={{
             "flex justify-center text-subtext italic": true,
@@ -1101,11 +1196,11 @@
             {language.noMessage}
         </div>
     {:else}
-        <!-- Preserve ChatBody during streaming to keep the reader's scroll anchor. -->
-        {const chatReloadPointer = $derived(`${renderRevision.display}|${isStreamingDisplay ? 0 : (renderRevision.messages[idx] ?? 0)}`)}
+        {const chatReloadPointer = $derived(
+            // Preserve ChatBody during streaming to keep the reader's scroll anchor.
+            `${renderRevision.display}|${isStreamingDisplay ? 0 : (renderRevision.messages[idx] ?? 0)}`
+        )}
         {const totalLengthPointer = $derived((idx > totalLength - 6) ? totalLength : 0)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <span class="text chat-width chattext prose minw-0"
             hidden={currentTextEditActive}
             bind:this={bodyRoot}
@@ -1122,7 +1217,6 @@
                 {firstMessage}
                 {idx}
                 {msgDisplay}
-                {name}
                 {bodyRoot}
                 {translationRevision}
                 {isStreamingDisplay}
@@ -1140,6 +1234,8 @@
                 role={role ?? null}
                 onTranslationTaskChange={updateTranslationTasks}
                 onTranslationCancelAvailabilityChange={(cancel) => cancelTranslationRequest = cancel}
+                onTranslationLayoutChange={preserveReaderBelowMessage}
+                onBodyReplace={preserveVisibleMessage}
                 bind:translated={translated}
                 bind:retranslate={retranslate} />
         </span>
@@ -1281,144 +1377,38 @@
                         margin-right: auto;
                     `)
                     
-                    if(url && (url.startsWith('http://asset.localhost') || url.startsWith('https://asset.localhost') || url.startsWith('https://sv.risuai') || url.startsWith('data:') || url.startsWith('http') || url.startsWith('/'))){
+                    if(url && embeddableImageSource.test(url)){
                         try {
-                            let fetchUrl = url
-                            if(url.startsWith('/')) {
-                                fetchUrl = window.location.origin + url
-                            }
-                            
-                            const data = await fetch(fetchUrl)
-                            if (data.ok) {
-                                const canvas = document.createElement('canvas')
-                                const ctx = canvas.getContext('2d')
-                                const imgElement = new Image()
-                                imgElement.crossOrigin = 'anonymous'
-                                imgElement.src = await data.blob().then((b) => new Promise((resolve, reject) => {
-                                    const reader = new FileReader()
-                                    reader.onload = () => resolve(reader.result as string)
-                                    reader.onerror = reject
-                                    reader.readAsDataURL(b)
-                                }))
-                                await new Promise((resolve) => {
-                                    imgElement.onload = resolve
-                                })
-                                canvas.width = imgElement.width
-                                canvas.height = imgElement.height
-                                ctx.drawImage(imgElement, 0, 0)
-                                const dataURL = canvas.toDataURL('image/jpeg', 0.6)
-                                img.setAttribute('src', dataURL)
-                            }
+                            const dataURL = await imageSourceToJpegDataUrl(url, 0.6)
+                            if (dataURL) img.setAttribute('src', dataURL)
                         } catch (error) {
                             console.error('Image error:', error)
                         }
                     }
                 }
 
-                let iconDataUrl = ''
-                let hasValidImage = false
-                
-                try {
-                    const iconImage = (await getFileSrc(DBState.db.characters[selIdState.selId].image ?? '')) ?? ''
-                    
-                    if(iconImage && (iconImage.startsWith('http://asset.localhost') || iconImage.startsWith('https://asset.localhost') || iconImage.startsWith('https://sv.risuai') || iconImage.startsWith('data:') || iconImage.startsWith('http') || iconImage.startsWith('/'))){
-                        if(iconImage.startsWith('data:')){
-                            iconDataUrl = iconImage
-                            hasValidImage = true
-                        } else {
-                            const data = await fetch(iconImage)
-                            if (data.ok) {
-                                const canvas = document.createElement('canvas')
-                                const ctx = canvas.getContext('2d')
-                                const img = new Image()
-                                img.crossOrigin = 'anonymous'
-                                img.src = await data.blob().then((b) => new Promise((resolve, reject) => {
-                                    const reader = new FileReader()
-                                    reader.onload = () => resolve(reader.result as string)
-                                    reader.onerror = reject
-                                    reader.readAsDataURL(b)
-                                }))
-                                await new Promise((resolve, reject) => {
-                                    img.onload = () => {
-                                        canvas.width = img.width
-                                        canvas.height = img.height
-                                        ctx.drawImage(img, 0, 0)
-                                        iconDataUrl = canvas.toDataURL('image/jpeg', 0.9)
-                                        hasValidImage = true
-                                        resolve(true)
-                                    }
-                                    img.onerror = () => {
-                                        hasValidImage = false
-                                        resolve(false)
-                                    }
-                                })
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('Icon error:', error)
-                    hasValidImage = false
-                }
-
                 const isUserMessage = role === 'user'
                 const displayName = isUserMessage ? getUserName() : name
                 const modelInfo = doc.createElement('span')
                 modelInfo.textContent = messageGenerationInfo?.model || (isUserMessage ? 'User' : 'AI')
-                
-                let finalIconDataUrl = iconDataUrl
-                let finalHasValidImage = hasValidImage
-                
-                if (isUserMessage) {
-                    finalHasValidImage = false
-                    const userIcon = getUserIcon()
-                    if (userIcon) {
-                        try {
-                            const userIconSrc = await getFileSrc(userIcon)
-                            if (userIconSrc && (userIconSrc.startsWith('http://asset.localhost') || userIconSrc.startsWith('https://asset.localhost') || userIconSrc.startsWith('https://sv.risuai') || userIconSrc.startsWith('data:') || userIconSrc.startsWith('http') || userIconSrc.startsWith('/'))) {
-                                if (userIconSrc.startsWith('data:')) {
-                                    finalIconDataUrl = userIconSrc
-                                    finalHasValidImage = true
-                                } else {
-                                    const data = await fetch(userIconSrc)
-                                    if (data.ok) {
-                                        const canvas = document.createElement('canvas')
-                                        const ctx = canvas.getContext('2d')
-                                        const img = new Image()
-                                        img.crossOrigin = 'anonymous'
-                                        img.src = await data.blob().then((b) => new Promise((resolve, reject) => {
-                                            const reader = new FileReader()
-                                            reader.onload = () => resolve(reader.result as string)
-                                            reader.onerror = reject
-                                            reader.readAsDataURL(b)
-                                        }))
-                                        await new Promise((resolve, reject) => {
-                                            img.onload = () => {
-                                                canvas.width = img.width
-                                                canvas.height = img.height
-                                                ctx.drawImage(img, 0, 0)
-                                                finalIconDataUrl = canvas.toDataURL('image/jpeg', 0.9)
-                                                finalHasValidImage = true
-                                                resolve(true)
-                                            }
-                                            img.onerror = () => {
-                                                finalHasValidImage = false
-                                                resolve(false)
-                                            }
-                                        })
-                                    }
-                                }
-                            }
-                        } catch (error) {
-                            console.error('User icon error:', error)
-                            finalHasValidImage = false
-                        }
+                let iconDataUrl = ''
+                try {
+                    const iconAsset = isUserMessage
+                        ? getUserIcon()
+                        : DBState.db.characters[selIdState.selId].image
+                    const iconSrc = iconAsset ? await getFileSrc(iconAsset) : ''
+                    if (iconSrc?.startsWith('data:')) iconDataUrl = iconSrc
+                    else if (iconSrc && embeddableImageSource.test(iconSrc)) {
+                        iconDataUrl = await imageSourceToJpegDataUrl(iconSrc, 0.9) ?? ''
                     }
+                } catch (error) {
+                    console.error('Icon error:', error)
                 }
-                
+
                 const html = `<div style="font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: ${root.style.getPropertyValue('--risu-theme-maintext')}; line-height: 1.6; max-width: 600px; margin: 1rem auto; background: ${root.style.getPropertyValue('--risu-theme-lightbg')}; border-radius: 12px; overflow: hidden;">
 <div style="padding: 20px;">
 <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 1rem; text-align: center;">
-    ${finalHasValidImage ? `<img style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid ${root.style.getPropertyValue('--risu-theme-darkborderc')}; margin-bottom: 0.75rem; object-fit: cover;" src="${finalIconDataUrl}" alt="profile">` : ''}
+    ${iconDataUrl ? `<img style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid ${root.style.getPropertyValue('--risu-theme-darkborderc')}; margin-bottom: 0.75rem; object-fit: cover;" src="${iconDataUrl}" alt="profile">` : ''}
     <h3 style="color: ${root.style.getPropertyValue('--risu-theme-maintext')}; font-weight: 600; font-size: 1.5rem; margin: 0 0 0.5rem 0;">${displayName}</h3>
     ${!isUserMessage ? `<span style="display: inline-block; border-radius: 16px; font-size: 0.8rem; padding: 0.25rem 0.75rem; background: ${root.style.getPropertyValue('--risu-theme-darkbg')}; color: ${root.style.getPropertyValue('--risu-theme-maintext')}; border: 1px solid ${root.style.getPropertyValue('--risu-theme-darkborderc')};">${modelInfo.innerHTML}</span>` : ''}
 </div>
@@ -1495,7 +1485,6 @@
              className={"button-icon-translate " + translationDisabledClasses + (translationPending ? ' translating' : '')}
              disabled={controlDisabled.translationToggle}
             aria-label={cancelTranslationRequest ? language.cancel : language.translate}
-            title={cancelTranslationRequest ? language.cancel : language.translate}
             onclick={handleTranslationButton}>
             <LanguagesIcon />
             {#if showNames}
@@ -1512,7 +1501,6 @@
             className={"button-icon-edit " + translationDisabledClasses}
             disabled={controlDisabled.edit}
             aria-label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
-            title={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
             onclick={toggleCurrentTextEdit}
             oncontextmenu={editOppositeText}>
             <SquarePenIcon />
@@ -1540,7 +1528,7 @@
                 if (swipeNavigationOnly) {
                     if (totalPages > 1) changeSwipe(unReroll)
                 } else if (totalPages <= 1) {
-                    if (!DBState.db.confirmReroll || await alertConfirm(language.noSwipesRerollConfirm)) onReroll()
+                    if (!DBState.db.confirmReroll || await alertConfirm(language.rerollConfirm)) onReroll()
                 } else {
                     changeSwipe(unReroll)
                 }
@@ -1552,7 +1540,7 @@
                 if (swipeNavigationOnly) {
                     if (totalPages > 1) changeSwipe(onNextSwipe)
                 } else if (totalPages <= 1) {
-                    if (!DBState.db.confirmReroll || await alertConfirm(language.noSwipesRerollConfirm)) onReroll()
+                    if (!DBState.db.confirmReroll || await alertConfirm(language.rerollConfirm)) onReroll()
                 } else {
                     changeSwipe(onNextSwipe)
                 }
@@ -1653,7 +1641,7 @@
 {/snippet}
 
 {#snippet senderIcon(options:{styleFix?:string} = {})}
-    {#if !blankMessage && !$HideIconStore && !hideSender}
+    {#if !blankMessage && !uiState.hideIcon && !hideSender}
         {#await img}
             <div class="shadow-lg bg-button rounded-md" style={options?.styleFix ??`height:${DBState.db.iconsize * 3.5 / 100}rem;width:${DBState.db.iconsize * 3.5 / 100}rem;min-width:${DBState.db.iconsize * 3.5 / 100}rem`}></div>
         {:then m}
@@ -1837,7 +1825,7 @@
                 {#if !hideSender}
                     <div class="flex items-center gap-3 mb-4">
                         {@render senderIcon()}
-                        {#if !$HideIconStore}
+                        {#if !uiState.hideIcon}
                             <span class="text-lg sm:text-xl text-maintext">{name}</span>
                         {/if}
                     </div>
@@ -1922,7 +1910,7 @@
                 style:--chat-toolbar-row-height={chatToolbarRowHeight}
             >
                 <div class="chat-message-title flexium items-center chat-width">
-                    {#if !$HideIconStore && !hideSender}
+                    {#if !uiState.hideIcon && !hideSender}
                         <div class="chat-width text-xl unmargin text-maintext flex items-center">
                             <span>{name}</span>
                         </div>
@@ -1949,7 +1937,7 @@
             {@render senderIcon()}
             <span class="flex flex-col ml-4 w-full max-w-full min-w-0">
                 <div class="flexium items-center chat-width">
-                    {#if !blankMessage && !$HideIconStore && !hideSender}
+                    {#if !blankMessage && !uiState.hideIcon && !hideSender}
                         <div class="chat-width text-xl unmargin text-maintext flex items-center">
                             <span>{name}</span>
                         </div>
@@ -1987,20 +1975,38 @@
     }
 
     .chat-toolbar-sticky-footer-layer {
+        --chat-toolbar-sticky-bottom: 0px;
         top: auto;
-        bottom: 0;
+        bottom: var(--chat-toolbar-sticky-bottom);
         width: calc(100% + var(--chat-shell-inline-padding) + var(--chat-shell-inline-padding));
         max-width: none;
         margin: 0 calc(0px - var(--chat-shell-inline-padding));
     }
 
-    /* Firefox's transform rounding can shift the footer at the bottom. */
-    :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-sticky-footer-layer.chat-toolbar-streaming-layer {
-        transform: translateZ(0);
+    .chat-toolbar-sticky-footer-layer.chat-toolbar-above-fixed-composer {
+        --chat-toolbar-sticky-bottom: var(--chat-fixed-composer-height, 0px);
     }
 
-    .chat-toolbar-sticky-footer-layer.chat-toolbar-above-fixed-composer {
-        bottom: var(--chat-fixed-composer-height, 0px);
+    /* A stable flow origin prevents Firefox raster shifts as the message grows. */
+    :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-sticky-footer-layer.chat-toolbar-stable-origin {
+        order: -1;
+        top: calc(100% - var(--chat-toolbar-footer-height, 0px) - var(--chat-toolbar-sticky-bottom));
+        bottom: auto;
+    }
+
+    /* Snap SVG and text together before the sticky translation is applied. */
+    :global(.default-chat-screen[data-chat-history-read]) .chat-toolbar-stable-origin .chat-toolbar-sticky-footer-content {
+        position: relative;
+        top: var(--chat-toolbar-footer-phase, 0px);
+    }
+
+    :global(.default-chat-screen[data-chat-history-read]) .chat-message-shell:has(> .chat-toolbar-stable-origin) > :first-child {
+        margin-top: calc(0px - var(--chat-toolbar-footer-height, 0px));
+    }
+
+    :global(.default-chat-screen[data-chat-history-read]) .chat-message-shell:has(> .chat-toolbar-stable-origin)::after {
+        content: '';
+        flex: 0 0 var(--chat-toolbar-footer-height, 0px);
     }
 
     .chat-toolbar-message {

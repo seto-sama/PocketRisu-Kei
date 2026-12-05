@@ -1,17 +1,15 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatBoundPersona } from './chatBindingState'
-import { get } from "svelte/store"
 import { getDatabase } from "./storage/database.svelte"
-import { selectedCharID } from "./stores.svelte"
-import { createBlankChar, getCharImage } from "./characters"
+import { selIdState } from "./stores.svelte"
+import { createBlankChar } from "./blankCharacter"
 import { isIOS } from "src/ts/platform"
 import { pickServerDriveFiles, shouldPickFromServerDrive } from "./serverDriveFilePicker.svelte"
-import PopupList from "src/lib/UI/PopupList.svelte"
+import { notifyError } from "./alert.svelte"
+import { language } from "../lang"
 
-export function sleep(ms: number) {
-    return new Promise( resolve => setTimeout(resolve, ms) );
-}
+export { sleep } from './sleep'
 
 export function createFrameScheduler(callback: () => void) {
     let frame: number | null = null
@@ -31,9 +29,7 @@ export function createFrameScheduler(callback: () => void) {
     }
 }
 
-export function checkNullish(data:any){
-    return data === undefined || data === null
-}
+export { checkNullish } from './util/nullish'
 
 export async function selectSingleFile(ext:string[]): Promise<{name:string, data:Uint8Array} | null>{
     const v = await selectFileByDom(ext, 'single')
@@ -69,7 +65,7 @@ export function selectSingleImageFile() {
 
 export function checkPersonaBinded(){
     const db = getDatabase()
-    const character = db.characters?.[get(selectedCharID)]
+    const character = db.characters?.[selIdState.selId]
     return getChatBoundPersona(db, character?.chats?.[getChatPage(character)])
 }
 
@@ -131,11 +127,7 @@ export function selectFileByDom(allowedExtensions:string[], multiple:'multiple'|
             })
 
             if(files.length < selectedFiles.length){
-                // alert.ts imports utilities from this module, so defer both UI
-                // imports until a browser actually rejects a selected file.
-                void Promise.all([import('./alert'), import('../lang')]).then(([{ notifyError }, { language }]) => {
-                    notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
-                })
+                notifyError(`${language.unsupportedFileType} (.${allowedExtensions.join(', .')})`)
             }
     
             finish(files);
@@ -164,19 +156,6 @@ function readFileAsUint8Array(file: File) {
   
       reader.readAsArrayBuffer(file);
     });
-}
-
-export async function getCustomBackground(db:string){
-    if(db.length < 2){
-        return ''
-    }
-    else{
-        const filesrc = await getCharImage(db, 'plain')
-        if(!filesrc){
-            return ''
-        }
-        return `background: url("${filesrc}"); background-size: cover;`
-    }
 }
 
 export function findCharacterbyId(id:string) {
@@ -214,54 +193,6 @@ export function getAuthorNoteDefaultText(){
 
 }
 
-export async function encryptBuffer(data:Uint8Array, keys:string){
-    // Derive a fixed-length AES-GCM key from the supplied password.
-    const keyArray = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keys))
-
-    const key = await window.crypto.subtle.importKey(
-        "raw",
-        keyArray,
-        "AES-GCM",
-        false,
-        ["encrypt", "decrypt"]
-    )
-
-    const result = await window.crypto.subtle.encrypt(
-        {
-            name: "AES-GCM",
-            iv: new Uint8Array(12),
-        },
-        key,
-        asBuffer(data)
-    )
-
-    return result
-}
-
-export async function decryptBuffer(data:Uint8Array, keys:string){
-    // Derive the same fixed-length AES-GCM key used during encryption.
-    const keyArray = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keys))
-
-    const key = await window.crypto.subtle.importKey(
-        "raw",
-        keyArray,
-        "AES-GCM",
-        false,
-        ["encrypt", "decrypt"]
-    )
-
-    const result = await window.crypto.subtle.decrypt(
-        {
-            name: "AES-GCM",
-            iv: new Uint8Array(12),
-        },
-        key,
-        asBuffer(data)
-    )
-
-    return result
-}
-
 export function BufferToText(data:Uint8Array){
     if(!TextDecoder){
         return Buffer.from(data).toString('utf-8')
@@ -297,7 +228,7 @@ export function parseMultilangString(data:string){
 export const toLangName = (code:string) => {
     try {
         switch(code){
-            case 'xx':{ //Special case for unknown language
+            case 'xx':{
                 return 'Unknown Language'
             }
             default:{
@@ -307,10 +238,6 @@ export const toLangName = (code:string) => {
     } catch (error) {
         return code
     }
-}
-
-export const capitalize = (s:string) => {
-    return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 export function blobToUint8Array(data:Blob){
@@ -333,22 +260,12 @@ export function blobToUint8Array(data:Blob){
 
 export const languageCodes = ["af","ak","am","an","ar","as","ay","az","be","bg","bh","bm","bn","br","bs","ca","co","cs","cy","da","de","dv","ee","el","en","eo","es","et","eu","fa","fi","fo","fr","fy","ga","gd","gl","gn","gu","ha","he","hi","hr","ht","hu","hy","ia","id","ig","is","it","iu","ja","jv","ka","kk","km","kn","ko","ku","ky","la","lb","lg","ln","lo","lt","lv","mg","mi","mk","ml","mn","mr","ms","mt","my","nb","ne","nl","nn","no","ny","oc","om","or","pa","pl","ps","pt","qu","rm","ro","ru","rw","sa","sd","si","sk","sl","sm","sn","so","sq","sr","st","su","sv","sw","ta","te","tg","th","ti","tk","tl","tn","to","tr","ts","tt","tw","ug","uk","ur","uz","vi","wa","wo","xh","yi","yo","zh","zu"]
 
-export function uuidtoNumber(uuid:string){
-    let result = 0
-    for(let i=0;i<uuid.length;i++){
-        result += uuid.charCodeAt(i)
-    }
-    return result
-}
-
-/** Join a URL and path after trimming their boundary slashes. */
 export function appendLastPath(url, lastPath) {
     url = url.replace(/\/$/, '');
     lastPath = lastPath.replace(/^\//, '');
     return url + '/' + lastPath;
 }
 
-/** Convert text and basic formatting elements to markdown-like plain text. */
 export function getNodetextToSentence(node: Node): string {
     let result = '';
     for (const child of node.childNodes) {
@@ -360,14 +277,12 @@ export function getNodetextToSentence(node: Node): string {
                 continue;
             }
             
-            // If a child has a style it's not for a markdown formatting
             const childStyle = (child as HTMLElement)?.style;
             if (childStyle?.cssText!== '') {
                 result += getNodetextToSentence(child);
                 continue;
             }
             
-            // convert HTML elements to markdown format
             if (child.nodeName === 'DEL') {
                 result += '~' + getNodetextToSentence(child) + '~';
             } else if (child.nodeName === 'STRONG' || child.nodeName === 'B') {
@@ -384,358 +299,6 @@ export function getNodetextToSentence(node: Node): string {
 }
 
 
-export const TagList = [
-    {
-        value: 'female',
-        alias: [
-            'feminine', 'girl'
-        ]
-    },
-    {
-        value: 'male',
-        alias: [
-            'masculine', 'boy'
-        ]
-    },
-    {
-        value: 'OC',
-        alias: [
-            'original-character', 'original-characters',
-        ]
-    },
-    {
-        value: 'game-character',
-        alias: [
-            'video_game', 'video-game', 'game', 'video-game-character'
-        ]
-    },
-    {
-        value: 'anime',
-        alias: [
-            'animation', 'anime-character'
-        ]
-    },
-    {
-        value: 'v-tuber',
-        alias: [
-            'virtual-tuber', 'virtual-youtuber', 'virtual-youtube'
-        ]
-    },
-    {
-        value: 'fantasy',
-        alias: [
-            'mystical'
-        ]
-    },
-    {
-        value: 'religious',
-        alias: [
-            'spiritual', 'faith', 'religion', 'religious-character'
-        ]
-    },
-    {
-        value: 'comedy',
-        alias: [
-            'funny', 'humor', 'humorous'
-        ]
-    },
-    {
-        value: 'mystery',
-        alias: [
-            'mysterious', 'enigma'
-        ]
-    },
-    {
-        value: 'romance',
-        alias: [
-            'love', 'lovers', 'couple'
-        ]
-    },
-    {
-        value: 'dominance',
-        alias: [
-            'dominant', 'dom', 'submissive', 'sub', 'bdsm'
-        ]
-    },
-    {
-        value: 'yandere',
-        alias: [
-            'yan', 'yandere-character'
-        ]
-    },
-    {
-        value: 'non-character',
-        alias: [
-            'not-a-character', 'noncharacter', 'non-characters'
-        ]
-    },
-    {
-        value: 'simulator',
-        alias: [
-            'simulation', 'sim'
-        ]
-    },
-    {
-        value: 'minor',
-        alias: [
-            'underage', 'young'
-        ]
-    },
-    {
-        value: 'giant',
-        alias: [
-            'giantess', 'giant-character'
-        ]
-    },
-    {
-        value: 'tiny',
-        alias: [
-            'tiny-character', 'tiny-characters'
-        ]
-    },
-    {
-        value: 'realistic',
-        alias: [
-            'real', 'real-life'
-        ]
-    },
-    {
-        value: 'cartoon',
-        alias: [
-            'toon', 'animated'
-        ]
-    },
-    {
-        value: 'furry',
-        alias: [
-            'anthropomorphic'
-        ]
-    },
-    {
-        value: 'kenomimi',
-        alias: [
-            'animal-ears',
-        ]
-    },
-    {
-        value: 'mecha',
-        alias: [
-            'robot', 'mech'
-        ]
-    },
-    {
-        value: 'monster',
-        alias: [
-            'creature', 'beast', 'monstrous'
-        ]
-    },
-    {
-        value: 'alien',
-        alias: [
-            'extraterrestrial', 'alien-character'
-        ]
-    },
-    {
-        value: 'demon',
-        alias: [
-            'devil', 'demonic', 'demon-character'
-        ]
-    },
-    {
-        value: 'angel',
-        alias: [
-            'heavenly', 'angelic', 'angel-character'
-        ]
-    },
-    {
-        value: 'elf',
-        alias: [
-            'elven', 'elf-character'
-        ]
-    },
-    {
-        value: 'mermaid',
-        alias: [
-            'merfolk', 'mermaid-character'
-        ]
-    },
-    {
-        value: 'vampire',
-        alias: [
-            'vampiric', 'vampire-character'
-        ]
-    },
-    {
-        value: 'werewolf',
-        alias: [
-            'lycan', 'lycanthrope', 'werewolf-character'
-        ]
-    },
-    {
-        value: 'zombie',
-        alias: [
-            'undead', 'zombie-character'
-        ]
-    },
-    {
-        value: 'ghost',
-        alias: [
-            'spirit', 'apparition', 'ghost-character'
-        ]
-    },
-    {
-        value: 'witch',
-        alias: [
-            'sorceress', 'witch-character'
-        ]
-    },
-    {
-        value: 'wizard',
-        alias: [
-            'sorcerer', 'wizard-character'
-        ]
-    },
-    {
-        value: 'ninja',
-        alias: [
-            'shinobi', 'ninja-character'
-        ]
-    },
-    {
-        value: 'pirate',
-        alias: [
-            'buccaneer', 'pirate-character'
-        ]
-    },
-    {
-        value: 'knight',
-        alias: [
-            'paladin', 'knight-character'
-        ]
-    },
-    {
-        value: 'samurai',
-        alias: [
-            'bushi', 'samurai-character'
-        ]
-    },
-    {
-        value: 'cowboy',
-        alias: [
-            'cowgirl', 'cowboy-character'
-        ]
-    },
-    {
-        value: 'noble',
-        alias: [
-            'royal', 'nobility', 'noble-character'
-        ]
-    },
-    {
-        value: 'thief',
-        alias: [
-            'rogue', 'thief-character'
-        ]
-    },
-    {
-        value: 'spy',
-        alias: [
-            'secret-agent', 'spy-character'
-        ]
-    },
-    {
-        value: 'soldier',
-        alias: [
-            'military', 'soldier-character'
-        ]
-    },
-    {
-        value: 'villain',
-        alias: [
-            'antagonist', 'villain-character'
-        ]
-    },
-    {
-        value: 'hero',
-        alias: [
-            'protagonist', 'hero-character'
-        ]
-    },
-    {
-        value: 'superhero',
-        alias: [
-            'super-hero', 'super-heroine', 'superhero-character'
-        ]
-    },
-    {
-        value: 'mage',
-        alias: [
-            'magician', 'mage-character', 'magical'
-        ]
-    },
-    {
-        value: 'animal',
-        alias: [
-            'pet', 'pet-character'
-        ]
-    },
-    {
-        value: 'cute',
-        alias: [
-            'adorable', 'cute-character'
-        ]
-    },
-    {
-        value: 'nonbinary',
-        alias: [
-            'genderqueer', 'genderfluid'
-        ]
-    },
-    {
-        value: 'multiple-characters',
-        alias: [
-            'group', 'multiple'
-        ]
-    },
-    {
-        value: 'rpg',
-        alias: [
-            'roleplaying', 'role-playing'
-        ]
-    },
-    {
-        value: 'non-human',
-        alias: [
-            'inhuman', 'nonhuman', 'non-human-character', 'not-human'
-        ]
-    }
-]
-
-export const searchTagList = (query:string) => {
-    const splited = query.split(',').map(v => v.trim())
-    if(splited.length > 10){
-        return []
-    }
-    const realQuery = splited.at(-1).trim().toLowerCase()
-
-    const result: string[] = []
-
-    for(const tag of TagList){
-        if(tag.value.startsWith(realQuery)){
-            result.push(tag.value)
-            continue
-        }
-        for(const alias of tag.alias){
-            if(alias.startsWith(realQuery)){
-                result.push(tag.value)
-                break
-            }
-        }
-    }
-
-    return result.filter(v => splited.indexOf(v) === -1)
-}
-
 export const isKnownUri = (uri:string) => {
     return uri.startsWith('http://')
             || uri.startsWith('https://')
@@ -745,91 +308,14 @@ export const isKnownUri = (uri:string) => {
 
 export { parseKeyValue } from './util/keyValue'
 
-export type sidebarToggleGroup = {
-    key?:string,
-    value?:string,
-    type:'group',
-    children:sidebarToggle[]
-}
-
-export type sidebarToggleGroupEnd = {
-    key?:string,
-    value?:string,
-    type:'groupEnd',
-}
-
-export type sidebarToggle =
-    | sidebarToggleGroup
-    | sidebarToggleGroupEnd
-    | {
-        key?:string,
-        value?:string,
-        type:'caption',
-    } 
-    | {
-        key?:string,
-        value?:string,
-        type:'divider',
-    } 
-    | {
-        key:string,
-        value:string,
-        type:'select',
-        options:string[]
-    }
-    | {
-        key:string,
-        value:string,
-        type:'text'|'textarea'|undefined,
-        options?:string[]
-    }
-
-export function parseToggleSyntax(template:string){
-    try {
-        if(!template){
-            return []
-        }
-    
-        const keyValue:sidebarToggle[] = []
-    
-        const splited = template.split('\n')
-
-        for(const line of splited){
-            const [key, value, type, option] = line.split('=')
-            if(type === 'group' || type === 'groupEnd' || type === 'divider'){
-                keyValue.push({
-                    key,
-                    value,
-                    type,
-                    children: []
-                })
-            } else if(type === 'caption' && value){
-                keyValue.push({
-                    key,
-                    value,
-                    type
-                })
-            } else if((key && value)){
-                keyValue.push({
-                    key,
-                    value,
-                    type: type === 'select' || type === 'text' || type === 'textarea' ? type : undefined,
-                    options: option?.split(',') ?? []
-                })
-            }
-        }
-
-        return keyValue   
-    } catch (error) {
-        console.error(error)
-        return []
-    }
-}
+export { parseToggleSyntax, type sidebarToggle, type sidebarToggleGroup, type sidebarToggleGroupEnd } from './util/toggleSyntax'
 
 export const sortableOptions = {
-	delay: 300, // time in milliseconds to define when the sorting should start
+	delay: 300,
 	delayOnTouchOnly: true,
     filter: '.no-sort',
+    // Touch ghosts are fixed; a transformed/translated ancestor (e.g. Dialog) would offset and clip them.
+    fallbackOnBody: true,
     onMove: (event) => {
         return event.related.className.indexOf('no-sort') === -1
     }
@@ -942,7 +428,6 @@ export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Ui
     }
 }
 
-/** Queue acquisitions that exceed the configured concurrency limit. */
 export class Semaphore {
     private available: number
     private readonly max: number
@@ -973,18 +458,8 @@ export class Semaphore {
     }
 }
 
-export function base64url(source: Uint8Array | ArrayBuffer): string {
-    const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : source;
-    let encodedSource = btoa(String.fromCharCode.apply(null, [...bytes]))
-        .replace(/=+$/, "")
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_");
-    return encodedSource;
-}
-
 let agoFormatter: Intl.RelativeTimeFormat | null = null;
 
-/** Format a past timestamp (ms) as a localized "n minutes ago" string. */
 export function makeAgoText(time: number): string {
     if (time === 0) {
         return "Unknown";

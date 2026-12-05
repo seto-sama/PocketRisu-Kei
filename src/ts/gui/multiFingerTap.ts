@@ -10,12 +10,8 @@ interface TapGesture {
     target: EventTarget | null
 }
 
-/**
- * Deciding on release (not when the Nth finger lands) keeps a four-finger tap from
- * first matching three, and the movement check keeps pinch and scroll out.
- * `onTap` returns whether it handled the tap, which cancels the synthetic click so the
- * focused field and the mobile keyboard stay put.
- */
+// Decide on release so a four-finger tap cannot first match three; movement excludes pinch and scroll.
+// Handled taps suppress synthetic clicks to preserve focus and the mobile keyboard.
 export function installMultiFingerTap(
     onTap: (fingers: number, target: EventTarget | null) => boolean,
 ): () => void {

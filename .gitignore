@@ -44,7 +44,10 @@ dist.zip
 /scripts/*
 !/scripts/termux/
 !/scripts/check-help-keys.mjs
-!/scripts/check-release-version.cjs
+!/scripts/check-release-version.js
+!/scripts/privacy-guard.mjs
+!/scripts/privacy-guard.test.mjs
+!/scripts/install-git-hooks.mjs
 .env
 **/ssl/certificate/
 /bin/
@@ -52,8 +55,8 @@ dist.zip
 
 
 # Local compatibility fixtures stay ignored except for the reviewed,
-# deterministic upstream backup used by upstream-import.test.ts.
-test/fixtures/*
-!test/fixtures/upstream/
-test/fixtures/upstream/*
-!test/fixtures/upstream/upstream-backup.bin
+# deterministic upstream backup used by backup.upstream.compat.test.ts.
+server/testSupport/fixtures/*
+!server/testSupport/fixtures/upstream/
+server/testSupport/fixtures/upstream/*
+!server/testSupport/fixtures/upstream/upstream-backup.bin

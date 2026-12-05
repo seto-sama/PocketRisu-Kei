@@ -1,11 +1,8 @@
 import { createSubscriber } from 'svelte/reactivity'
 import { DBState } from '../../ts/stores.svelte'
-import {
-    ParseMarkdown,
-    postTranslationParse,
-    type CbsConditions,
-    type simpleCharacterArgument,
-} from '../../ts/parser/parser.svelte'
+import { ParseMarkdown, postTranslationParse } from '../../ts/parser/parser'
+import type { CbsConditions } from '../../ts/parser/cbsCore'
+import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
 import {
     getLLMCache,
     subscribeLLMTranslationCache,
@@ -16,8 +13,7 @@ import {
     maskUntranslatable,
 } from '../../ts/translator/translationMask'
 
-type ParseMode = 'normal' | 'back' | 'pretranslate' | 'notrim'
-type ParseMessageMarkdown = (data: string, mode: ParseMode) => Promise<string>
+type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
 
 interface SharedTranslationTask {
     cacheKey: string | null
@@ -115,15 +111,20 @@ export function createChatBodyRenderController(
         })
     )
 
+    function getCacheRevision() {
+        trackLLMTranslationCache()
+        return cacheRefresh
+    }
+
     function beginRender(options: {
         streaming: boolean
         translationPending: boolean
     }) {
-        trackLLMTranslationCache()
-        const invalidated = cacheRefresh !== lastCacheRefresh
+        const revision = getCacheRevision()
+        const invalidated = revision !== lastCacheRefresh
             || lastStreamingDisplay !== options.streaming
             || lastTranslationPending !== options.translationPending
-        lastCacheRefresh = cacheRefresh
+        lastCacheRefresh = revision
         lastStreamingDisplay = options.streaming
         lastTranslationPending = options.translationPending
 
@@ -134,7 +135,7 @@ export function createChatBodyRenderController(
             parseMarkdown(
                 data: string,
                 charArg: string | simpleCharacterArgument | null,
-                mode: ParseMode,
+                mode: MarkdownRenderMode,
                 chatId: number,
                 cbsConditions: CbsConditions,
             ) {
@@ -156,8 +157,7 @@ export function createChatBodyRenderController(
         regenerate: boolean,
         translationTaskKey: string,
     ): Promise<string> {
-        // Translation rendering is derived asynchronously. Always cross an
-        // await boundary before mutating task state.
+        // Rendering derives asynchronously; await before mutating task state.
         await Promise.resolve()
         currentCacheKey = cacheKey
         const sharedTask = DBState.db.translatorType === 'llm' && translationTaskKey
@@ -166,9 +166,7 @@ export function createChatBodyRenderController(
         const matchingSharedTask = sharedTask?.cacheKey === cacheKey
             ? sharedTask
             : undefined
-        // An in-flight retranslation supersedes the older durable cache. A
-        // remounted body must rejoin it instead of rendering that stale value
-        // and dropping its loading state.
+        // Remounted bodies must rejoin retranslation rather than show an older cached result.
         const needsTranslation = matchingSharedTask !== undefined
             || DBState.db.translatorType !== 'llm'
             || regenerate
@@ -179,9 +177,7 @@ export function createChatBodyRenderController(
             return await task(renderAbortController.signal)
         }
 
-        // Do not start new work after the body has gone away. LLM requests
-        // which were already started are handled separately in dispose() so
-        // they can finish and populate the translation cache.
+        // Disposed bodies may finish existing LLM requests for caching, but must not start new work.
         if (disposed) renderAbortController.signal.throwIfAborted()
         const abortController = matchingSharedTask?.abortController ?? new AbortController()
         translationAbortControllers.set(abortController, {
@@ -217,9 +213,7 @@ export function createChatBodyRenderController(
                 }
             }
             const result = await taskPromise
-            // A persistent LLM request may finish after its chat body has been
-            // disposed so translateHTML can store the result. Stop before any
-            // detached Markdown/DOM rendering continues.
+            // Disposed bodies may cache LLM results, but must not continue detached Markdown/DOM rendering.
             if (disposed) renderAbortController.signal.throwIfAborted()
             return result
         }
@@ -238,10 +232,7 @@ export function createChatBodyRenderController(
         if (disposed) return
         disposed = true
         renderAbortController.abort()
-        // Navigating away should not turn an already-issued LLM translation
-        // into "Generation job aborted". Detached revenant jobs finish in the
-        // background and populate the cache; explicit user cancellation still
-        // calls cancelTranslations() with persistent tasks included.
+        // Navigation lets issued LLM requests populate the cache; explicit cancellation still aborts them.
         cancelTranslations(false)
         translationAbortControllers.clear()
         updateTranslationCanceller()
@@ -335,6 +326,7 @@ export function createChatBodyRenderController(
 
     return {
         beginRender,
+        getCacheRevision,
         dispose,
         getActiveTranslationCacheKey,
         isDisposed: () => disposed,

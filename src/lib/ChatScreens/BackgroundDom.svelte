@@ -1,8 +1,9 @@
 <script lang="ts">
-    import { ParseMarkdown, risuChatParser } from "src/ts/parser/parser.svelte";
+    import { ParseMarkdown } from "src/ts/parser/parser";
+    import { risuChatParser } from "src/ts/parser/cbsParser";
     import { type character } from "src/ts/storage/database.svelte";
-    import { DBState } from 'src/ts/stores.svelte';
-    import { moduleBackgroundEmbedding, renderRevision, selIdState } from "src/ts/stores.svelte";
+    import { DBState, uiState } from 'src/ts/stores.svelte';
+    import { renderRevision, selIdState } from "src/ts/stores.svelte";
     import Portal from "../UI/components/overlay/Portal.svelte";
 
     let backgroundHTML = $derived(DBState.db?.characters?.[selIdState.selId]?.backgroundHTML)
@@ -23,10 +24,10 @@
 </script>
 
 
-{#if backgroundHTML || $moduleBackgroundEmbedding}
+{#if backgroundHTML || uiState.moduleBackgroundEmbedding}
     {#if selIdState.selId > -1}
         {#key `${renderRevision.display}|${renderRevision.chatRoom}`}
-            {#await ParseMarkdown(risuChatParser((backgroundHTML || '') + '\n' + ($moduleBackgroundEmbedding || ''), {chara:currentChar}), currentChar, 'back') then md}
+            {#await ParseMarkdown(risuChatParser((backgroundHTML || '') + '\n' + (uiState.moduleBackgroundEmbedding || ''), {chara:currentChar}), currentChar, 'back') then md}
                 {const background = $derived(splitBackgroundAudio(md))}
                 <div class="absolute top-0 left-0 w-full h-full">
                     {@html background.content}

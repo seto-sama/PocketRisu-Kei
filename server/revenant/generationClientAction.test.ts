@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { workingSaveDirArgs } from '../childScripts'
 
 describe('generation workflow client actions', () => {
     it('leases one waiting action without relying on workflow ownership', () => {
         const workingDirectory = mkdtempSync(resolve(tmpdir(), 'pocketrisu-client-action-'))
-        const databaseModule = resolve('server/revenant/generationDb.cjs')
+        const databaseModule = resolve('server/revenant/generationDb.js')
         const script = String.raw`
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
@@ -52,7 +53,7 @@ describe('generation workflow client actions', () => {
             }));
         `
         try {
-            const output = execFileSync(process.execPath, ['-e', script, databaseModule], {
+            const output = execFileSync(process.execPath, [...workingSaveDirArgs, '-e', script, databaseModule], {
                 cwd: workingDirectory,
                 encoding: 'utf8',
             })

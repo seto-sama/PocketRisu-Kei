@@ -60,14 +60,7 @@ export type RegistryMappingTarget =
     | 'auth'
     | 'custom'
 
-/**
- * Provider-independent meaning of a profile field.
- *
- * `key` is the snapshot/user-value storage key and `mapsTo` is the provider
- * wire destination. Neither is a stable way to identify a generation setting
- * across protocols, so runtime policy should prefer this semantic when it is
- * present and retain key/path matching only for older imported snapshots.
- */
+// Keys and wire paths vary across protocols; semantics identify settings consistently.
 export type RegistryFieldSemantic =
     | 'modelId'
     | 'maxOutputTokens'
@@ -85,9 +78,7 @@ export interface RegistryFieldSchema {
     type: RegistryFieldType
     label: string
     labelI18n?: Record<string, string>
-    /** Optional app-language keys for built-in profiles that share labels/help
-     * with the regular settings UI. The literal strings remain fallbacks for
-     * remote/custom registries and unknown keys. */
+    // Literal strings remain fallbacks for remote/custom registries and unknown keys.
     labelKey?: string
     helpKey?: string
     description?: string
@@ -112,8 +103,6 @@ export interface RegistryUiField {
     key: string
     widget: RegistryWidget
     visibility: UiVisibility
-    /** Optional settings-page presentation for controls that need to mirror
-     * the compact label/help-left, control-right row grammar. */
     layout?: 'block' | 'row'
     fixed?: number
     disableable?: boolean
@@ -127,7 +116,6 @@ export interface RegistryUiField {
 export interface RegistryUiGroup {
     id: string
     label: string
-    /** Optional app-language key for bundled groups. */
     labelKey?: string
     labelI18n?: Record<string, string>
     order?: number
@@ -175,8 +163,6 @@ export type RegistryProfileStatus =
 export interface BaseProviderDefinition {
     id: string
     displayName: string
-    // Optional catalog grouping for related wire APIs owned by one vendor.
-    // The profile browser renders related providers in one shared group.
     providerGroupId?: string
     providerGroupDisplayName?: string
     adapterKind: AdapterKind
@@ -204,8 +190,6 @@ export type RegistryTokenizer =
 
 export interface ModelProfile {
     id: string
-    // Revision timestamp compared with sourceProfile.profileUpdatedAt for update
-    // hints. Profiles without a timestamp have an unknown revision.
     updatedAt?: number
     displayName: string
     displayNameI18n?: Record<string, string>
@@ -214,7 +198,6 @@ export interface ModelProfile {
     statusReason?: string
     statusSourceUrls?: string[]
     description?: string
-    /** Optional app help-language key for bundled profile descriptions. */
     helpKey?: string
     descriptionI18n?: Record<string, string>
     modelReleaseDate?: string
@@ -239,9 +222,6 @@ export interface ModelPresetSourceProfile {
     registryId: string
     profileId: string
     fetchedAt: number
-    // The source profile's `updatedAt` captured at creation/replace time.
-    // The "update available" hint compares this against the current profile's
-    // updatedAt (matched by registryId + profileId). Undefined => no hint.
     profileUpdatedAt?: number
 }
 
@@ -277,69 +257,30 @@ export interface ModelPreset extends PresetTagFields {
     orphanValues?: Record<string, unknown>
     customBody?: Record<string, unknown>
     customHeaders?: Record<string, string>
-    // Freeform "additional parameters" textarea. One line per entry, parsed by
-    // applyAdditionalParameters at wire time. Supports:
-    //   key=value           — body[key] = value (auto type: string/num/bool/null)
-    //   key=json::{...}     — body[key] = JSON.parse(...)
-    //   header::Name=value  — headers[Name] = value
-    //   key={{none}}        — delete body[key] (or headers if header::)
-    // Stored as raw text so the UI round-trips exactly what the user typed.
+    // Raw text preserves exactly what the user typed across UI round-trips.
     additionalParamsText?: string
-    // Per-ModelPreset tokenizer override. When undefined, tokenization falls
-    // back to profile.recommendedTokenizer, then the adapter's default.
+    // Undefined falls back to profile.recommendedTokenizer, then the adapter default.
     tokenizerOverride?: RegistryTokenizer
-    // Per-ModelPreset streaming. Independent of the global db.useStreaming.
-    // Default off (undefined/false). Forced off when the profile does not
-    // declare the 'streaming' capability.
+    // Preset streaming is independent of db.useStreaming and requires profile support.
     useStreaming?: boolean
-    // Decoupled streaming: send the request over the streaming wire (so the
-    // provider/proxy applies its more lenient streaming limits — output cap,
-    // timeout) but buffer the whole SSE response and surface the final text at
-    // once instead of token-by-token. Only meaningful when useStreaming is on.
-    // Default off (undefined/false) → ordinary token-by-token streaming.
+    // Buffer SSE to retain providers' higher streaming output caps and timeouts.
     decoupledStreaming?: boolean
-    // Anthropic Messages request controls. These are preset-scoped because both
-    // options change the provider wire and must not leak to other Claude presets.
-    // They are only honored for the first-party `anthropic` provider.
+    // Keep first-party Anthropic wire options from leaking to other Claude presets.
     claude1HourCaching?: boolean
     claudeBatching?: boolean
-    // Per-ModelPreset tool use (capabilities Stage 1). Default off
-    // (undefined/false): while off, the request stays text-only so existing
-    // bound chats are never routed through the tool loop. Only meaningful when
-    // the profile declares the 'tools' capability. Tool runs force non-streaming.
+    // Opt-in keeps existing bound chats out of the tool loop; tool runs force non-streaming.
     toolUse?: boolean
-    // Send attached images. Additive opt-in for profiles whose snapshot does not
-    // declare the 'vision' capability (e.g. ollama / openai-compatible); profiles
-    // that DO declare 'vision' already send images and ignore this.
+    // Profiles declaring vision already send images; this opts in other profiles.
     imageInput?: boolean
-    // Per-preset image processing quality for the shared OpenAI/Vertex profiles.
-    // OpenAI consumes auto/low/high as image detail; Gemini maps
-    // low/medium/high to mediaResolution and treats auto as provider default.
+    // OpenAI uses image detail; Gemini maps to mediaResolution and leaves auto to the provider.
     gptVisionQuality?: 'auto' | 'low' | 'medium' | 'high'
-    // Fold non-leading system messages into user turns (role + content rewrite via
-    // db.systemRoleReplacement/ContentReplacement). For models without a native
-    // system role.
     foldSystemPrompt?: boolean
-    // When folding, keep the leading system block as a real system message instead
-    // of rewriting it. Only meaningful with foldSystemPrompt on.
     keepFirstSystemPrompt?: boolean
-    // Merge consecutive same-role turns into one. For models that require strictly
-    // alternating roles (e.g. Gemma).
     alternateRole?: boolean
-    // Prepend an empty user turn when the conversation does not start with user.
-    // For models that reject a non-user first turn.
     startWithUserInput?: boolean
-    // Per-ModelPreset input (context) token budget — how much prompt to send,
-    // mirroring the global db.maxContext but per binding. Empty → 65000 default,
-    // clamped to the profile's contextWindowTokens when known. NOT the output
-    // limit (that is the profile's max_tokens param).
+    // Defaults to 65000 input tokens, capped by the profile's known context window.
     maxContext?: number
-    // Gemini explicit context caching (google-gemini adapter + AI Studio key
-    // auth, main chat only). The cache boundary comes from the native
-    // message.cachePoint infra (cache prompt card / automaticCachePoint), not
-    // from this config. Additive optional — absent/disabled => no cache calls,
-    // requests byte-identical to before. Runtime cache state lives in
-    // localStorage, never in the db.
+    // Native message.cachePoint sets the cache boundary; runtime state stays in localStorage.
     promptCaching?: GeminiPromptCachingConfig
     apiKeyRef?: string
     inlineCredential?: unknown
@@ -349,41 +290,7 @@ export interface ModelPreset extends PresetTagFields {
     updatedAt: number
 }
 
-export type ModelBinding =
-    | { kind: 'modelPreset'; id: string }
-    | { kind: 'pluginModel'; id: string }
-    | { kind: 'manualRequired'; reason: string; legacySource?: string }
-    | { kind: 'none' }
-
-export type ResolvedTask =
-    | 'model'
-    | 'submodel'
-    | 'memory'
-    | 'emotion'
-    | 'translate'
-    | 'otherAx'
-
-export type TaskModelBindings = Partial<Record<ResolvedTask, ModelBinding>>
-
-export interface ModelBindingFields {
-    modelBinding?: ModelBinding
-    subModelBinding?: ModelBinding
-    taskModelBindings?: TaskModelBindings
-}
-
-/**
- * P4 dual-regime model binding (plan v6 §7, model-preset-p4-task). The full
- * per-chat model configuration as one bundle. Each slot holds a ModelPreset id.
- * It lives per-chat
- * (chat.modelBinding) with a global default (db.defaultModelBinding) copied
- * into new chats.
- *
- * Resolution (resolveChatModelBinding): main/sub unresolved → block; aux
- * unresolved → fall back to sub ("use default sub model"). "Unresolved" =
- * undefined OR a dangling id whose preset no longer exists; both are treated
- * identically (dangling ids are never auto-cleared, to allow re-import
- * reconnection).
- */
+// Keep dangling preset IDs so re-importing presets can reconnect bindings.
 export interface ModelBindingSet {
     main?: string
     sub?: string
@@ -395,9 +302,7 @@ export interface ModelBindingSet {
     }
 }
 
-/** A fully-normalized empty binding bundle (every slot a defined primitive, so
- * `bind:value` / `bind:checked` on a $bindable never sees undefined). Shared by
- * the sidebar seeder and the new-chat default seeder. */
+// Defined primitives keep Svelte bindings from seeing undefined.
 export function emptyModelBinding(): ModelBindingSet {
     return { main: '', sub: '', separateAux: false, aux: { memory: '', translate: '', otherAx: '' } }
 }
@@ -417,10 +322,7 @@ export interface RegistryCache {
     registries: Record<string, {
         fetchedAt: number
         indexVersion?: number
-        // The base URL this entry was synced from + the catalog content hash, so
-        // the gate-skip is atomic with the cache (a changed source or hash both
-        // force a re-download). Per-item hashes are reserved for a future
-        // differential download. Absent on the build-time bundled entry.
+        // Persist source and hash with the cache so either change forces a re-download.
         source?: string
         contentHash?: string
         profileHashes?: Record<string, string>
@@ -428,17 +330,6 @@ export interface RegistryCache {
         profiles?: Record<string, ModelProfile>
         baseProviders?: Record<string, BaseProviderDefinition>
     }>
-}
-
-// Historical migration-report data is retained for imported database
-// compatibility even though current ModelPreset setup no longer runs that
-// migration flow.
-export interface ModelPresetMigrationSummary {
-    version: number
-    appliedAt: number
-    createdModelPresetCount: number
-    manualRequiredCount: number
-    warnings: string[]
 }
 
 export type SnapshotChangeKind = 'added' | 'removed' | 'modified'

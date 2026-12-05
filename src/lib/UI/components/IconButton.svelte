@@ -15,8 +15,7 @@
         xl: { icon: 24, cell: 32, labelGap: 6, labelPadding: 4 },
     };
 
-    // A bare SVG has no cell padding. Compensate only the group's outer edge
-    // when aligning it with one, preserving button spacing and hit targets.
+    // Bare SVGs lack cell padding; inset the group's outer edge without changing hit targets.
     export function iconButtonEdgeInset(size: IconButtonSize): number {
         const values = iconButtonSizeValues[size];
         return (values.cell - values.icon) / 2;
@@ -24,7 +23,7 @@
 </script>
 
 <script lang="ts">
-    import type { ComponentProps, Snippet } from 'svelte';
+    import type { Component, ComponentProps, Snippet } from 'svelte';
     import type { HTMLButtonAttributes } from 'svelte/elements';
     import { cn } from 'src/lib/utils';
     import Tooltip from './Tooltip.svelte';
@@ -37,7 +36,9 @@
         expanded?: boolean;
         tooltipSide?: ComponentProps<typeof Tooltip>['side'];
         className?: string;
-        children: Snippet;
+        icon?: Component;
+        iconProps?: Record<string, unknown>;
+        children?: Snippet;
     };
 
     let {
@@ -53,6 +54,8 @@
         title,
         'aria-label': ariaLabel,
         style,
+        icon: Icon,
+        iconProps = {},
         children,
         ...rest
     }: Props = $props();
@@ -84,7 +87,8 @@
         aria-label={ariaLabel ?? title}
         {...rest}
     >
-        {@render children()}
+        {#if Icon}<Icon aria-hidden="true" {...iconProps} />{/if}
+        {@render children?.()}
     </button>
 {/snippet}
 

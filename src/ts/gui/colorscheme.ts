@@ -1,11 +1,7 @@
-import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases, exportColorSchemeWithAliases } from "../../../server/utils/colorScheme.js";
-import { get, writable } from "svelte/store";
-import { getDatabase, setDatabase } from "../storage/database.svelte";
-import { exportPresetFile } from "../preset/export";
-import { BufferToText, selectSingleImportFile } from "../util";
-import { notifyError } from "../alert";
-import { CustomCSSStore, SafeModeStore } from "../stores.svelte";
-import { normalizeTextTheme } from "./textTheme";
+import { defaultColorScheme, normalizeColorScheme, withLegacyColorSchemeAliases } from "../../../server/utils/colorScheme.js";
+import { getDatabase } from "../storage/database.svelte";
+import { applyCustomCSS, uiState } from "../stores.svelte";
+import { effectiveTextThemeColors, textThemeColorKeys } from "./textTheme";
 import { applyFontPreference } from "./fontPreference";
 
 export interface ColorScheme{
@@ -312,16 +308,13 @@ export const colorSchemes = {
 
 } as const satisfies Record<string, { label: string; legacy: boolean; colors: ColorScheme }>
 
-export const ColorSchemeTypeStore = writable('dark' as 'dark'|'light')
-
 const EARLY_COLOR_SCHEME_CACHE_KEY = 'risu-early-color-scheme'
 
 function cacheColorSchemeForNextLoad(colorScheme: ColorScheme) {
     try {
         localStorage.setItem(EARLY_COLOR_SCHEME_CACHE_KEY, JSON.stringify(colorScheme))
     } catch (_) {
-        // The theme still works when storage is unavailable; only the early-load
-        // palette restoration in index.html is skipped.
+        // Storage failure only skips the early-load palette in index.html.
     }
 }
 
@@ -358,7 +351,6 @@ export function updateColorScheme(){
         colorScheme.white ??= defaultColorScheme.white
         colorScheme.black ??= defaultColorScheme.black
 
-        //set css variables
         document.documentElement.style.setProperty("--risu-theme-lightbg", colorScheme.lightbg);
         document.documentElement.style.setProperty("--risu-theme-darkbg", colorScheme.darkbg);
         document.documentElement.style.setProperty("--risu-theme-lightborderc", colorScheme.lightborderc);
@@ -384,7 +376,7 @@ export function updateColorScheme(){
         }
         themeColor.content = colorScheme.lightbg
         cacheColorSchemeForNextLoad(colorScheme)
-        ColorSchemeTypeStore.set(colorScheme.type)
+        document.documentElement.dataset.colorScheme = colorScheme.type
     } catch (error) {}
 }
 
@@ -397,99 +389,23 @@ export function changeColorSchemeType(type: 'light'|'dark'){
     } catch (error) {}
 }
 
-export async function exportColorScheme(){
-    let db = getDatabase()
-    let json = JSON.stringify(exportColorSchemeWithAliases(db.colorScheme))
-    await exportPresetFile('colorScheme.json', json)
-}
-
-export async function importColorScheme(){
-    const uarray = await selectSingleImportFile()
-    if(uarray == null){
-        return
-    }
-    const string = BufferToText(uarray.data)
-    try{
-        const colorScheme = normalizeColorScheme(JSON.parse(string))
-        if(colorScheme == null){
-            notifyError('Invalid color scheme')
-            return
-        }
-        changeColorScheme('custom')
-        let db = getDatabase()
-        db.colorScheme = colorScheme
-        updateColorScheme()
-    }
-    catch(e){
-        notifyError('Invalid color scheme')
-        return
-    
-    }
-}
-
 export function updateTextThemeAndCSS(){
     let db = getDatabase()
     const root = document.querySelector(':root') as HTMLElement;
     if(!root){
         return
     }
-    let textTheme = normalizeTextTheme(db.textTheme)
-    let colorScheme = db.colorScheme.type
-    switch(textTheme){
-        case "standard":{
-            if(colorScheme === 'dark'){
-                root.style.setProperty('--FontColorStandard', '#fafafa');
-                root.style.setProperty('--FontColorItalic', '#8C8D93');
-                root.style.setProperty('--FontColorBold', '#fafafa');
-                root.style.setProperty('--FontColorItalicBold', '#8C8D93');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }else{
-                root.style.setProperty('--FontColorStandard', '#0f172a');
-                root.style.setProperty('--FontColorItalic', '#8C8D93');
-                root.style.setProperty('--FontColorBold', '#0f172a');
-                root.style.setProperty('--FontColorItalicBold', '#8C8D93');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }
-            break
-        }
-        case "highcontrast":{
-            if(colorScheme === 'dark'){
-                root.style.setProperty('--FontColorStandard', '#f8f8f2');
-                root.style.setProperty('--FontColorItalic', '#F1FA8C');
-                root.style.setProperty('--FontColorBold', '#8BE9FD');
-                root.style.setProperty('--FontColorItalicBold', '#FFB86C');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }
-            else{
-                root.style.setProperty('--FontColorStandard', '#0f172a');
-                root.style.setProperty('--FontColorItalic', '#F1FA8C');
-                root.style.setProperty('--FontColorBold', '#8BE9FD');
-                root.style.setProperty('--FontColorItalicBold', '#FFB86C');
-                root.style.setProperty('--FontColorQuote1', '#8BE9FD');
-                root.style.setProperty('--FontColorQuote2', '#FFB86C');
-            }
-            break
-        }
-        case "custom":{
-            root.style.setProperty('--FontColorStandard', db.customTextTheme.FontColorStandard);
-            root.style.setProperty('--FontColorItalic', db.customTextTheme.FontColorItalic);
-            root.style.setProperty('--FontColorBold', db.customTextTheme.FontColorBold);
-            root.style.setProperty('--FontColorItalicBold', db.customTextTheme.FontColorItalicBold);
-            root.style.setProperty('--FontColorQuote1', db.customTextTheme.FontColorQuote1 ?? '#8BE9FD');
-            root.style.setProperty('--FontColorQuote2', db.customTextTheme.FontColorQuote2 ?? '#FFB86C');
-            break
-        }
+    const colors = effectiveTextThemeColors(db.textTheme, db.colorScheme.type, db.customTextTheme)
+    for (const key of textThemeColorKeys) {
+        root.style.setProperty(`--${key}`, colors[key])
     }
 
     applyFontPreference(db.font, db.customFont)
 
-    if(!get(SafeModeStore)){
-        CustomCSSStore.set([db.customCSS, db.globalCustomCSS].filter(Boolean).join('\n'))
+    if(!uiState.safeMode){
+        applyCustomCSS([db.customCSS, db.globalCustomCSS].filter(Boolean).join('\n'))
     }
     else{
-        CustomCSSStore.set('')
+        applyCustomCSS('')
     }
 }

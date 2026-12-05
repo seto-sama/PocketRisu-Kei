@@ -6,23 +6,13 @@
     import { onDestroy } from "svelte";
     import {
     DynamicGUI,
-    botMakerMode,
-    selectedCharID,
-    settingsOpen,
-    sideBarClosing,
-    sideBarStore,
-    sidebarDevTool,
-    OpenRealmStore,
-
     QuickSettings,
-
     additionalHamburgerMenu,
-    bookmarkListOpen,
-
-    leftBarCollapsed
-
-
-  } from "../../ts/stores.svelte";
+    uiState,
+    selectCharacter,
+    selIdState,
+    overlayState,
+} from "../../ts/stores.svelte";
     import { DBState } from 'src/ts/stores.svelte';
     import BarIcon from "./BarIcon.svelte";
     import {
@@ -41,10 +31,10 @@
   } from "@lucide/svelte";
     import SupportDialog from "../Others/SupportDialog.svelte";
     import {
-  addCharacter,
     changeChar,
     getCharImage,
   } from "../../ts/characters";
+    import { addCharacter } from "../../ts/characterCreation";
     import CharConfig from "./CharConfig.svelte";
     import { language } from "../../lang";
     import isEqual from "fast-deep-equal";
@@ -56,7 +46,7 @@
     import { createEntityId } from 'src/ts/id';
     import { checkCharOrder, getFileSrc } from "src/ts/globalApi.svelte";
     import SideChatList from "./SideChatList.svelte";
-    import { openSidebarFolderMenu } from "./sidebarFolderMenu";
+    import { openSidebarFolderMenu } from "./sidebarFolderMenu.svelte";
     import {
       applySidebarDrop,
       createSidebarDragController,
@@ -68,7 +58,6 @@
       type SidebarDropTarget,
     } from "./sidebarDrag";
 
-  import { sideBarSize } from "src/ts/gui/guisize";
   import { isTouchDevice, mdViewport } from "src/ts/gui/breakpoints";
   import DevTool from "./DevTool.svelte";
   import CharConfigHeader from "./CharConfigHeader.svelte";
@@ -95,7 +84,6 @@
       mergeVisibleSidebarMenuOrder,
       pluginSidebarMenuKey,
     } from "src/ts/sidebarMenuOrder";
-    import { serverDriveAvailable } from 'src/ts/serverDriveFilePicker.svelte';
 
   let sideBarMode = $state(0);
   let editMode = $state(false);
@@ -106,17 +94,14 @@
     menuMode = 0;
     sideBarMode = 0;
     editMode = false;
-    sidebarDevTool.set(false);
+    uiState.sidebarDevTool = false;
     QuickSettings.open = false;
-    settingsOpen.set(false);
+    uiState.settingsOpen = false;
   }
 
   type sortTypeNormal = { type:'normal',img: string, chaId: string, name:string }
   type sortType =  sortTypeNormal|{type:'folder',settings:CharacterFolder,folder:sortTypeNormal[],id:string, name:string, color:string}
-  const selectedCharacterId = $derived(DBState.db.characters[$selectedCharID]?.chaId);
-  // Recently interacted characters for the home sidebar. Character-level
-  // `lastInteraction` is already in memory (no chat hydration needed), so this
-  // sort is cheap; the $derived is only read while on the home screen.
+  const selectedCharacterId = $derived(DBState.db.characters[selIdState.selId]?.chaId);
   let recentChars = $derived(
     DBState.db.characters
       .flatMap(c => !c.trashTime && c.lastInteraction > 0
@@ -154,7 +139,7 @@
   ))
   let sidebarMenuPluginKeys = $derived([...sidebarMenuPluginsByKey.keys()])
   let visibleSidebarMenuOrder = $derived(
-    getVisibleSidebarMenuOrder(sidebarMenuOrder.filter(key => serverDriveAvailable || key !== SIDEBAR_MENU_DRIVE), sidebarMenuPluginKeys, editMode, sidebarMenuHidden)
+    getVisibleSidebarMenuOrder(sidebarMenuOrder, sidebarMenuPluginKeys, editMode, sidebarMenuHidden)
   )
   let displayedSidebarMenuOrder = $derived(
     getSidebarMenuDisplayOrder(visibleSidebarMenuOrder, !!DBState.db.hamburgerButtonBottom)
@@ -197,10 +182,9 @@
 
   let { openGrid = () => {}, openDrive = () => {}, onNavigate = () => {}, hidden = false }: Props = $props();
 
-  sideBarClosing.set(false)
+  uiState.sideBarClosing = false
 
-  // Keeps the previous array while the content is unchanged, so unrelated DB
-  // writes do not hand every sidebar item a fresh object.
+  // Preserve item identities when content is unchanged, avoiding fresh objects on unrelated DB writes.
   let previousCharImages: sortType[] = []
   const charImages: sortType[] = $derived.by(() => {
     let newCharImages: sortType[] = [];
@@ -303,8 +287,8 @@
   function openHome() {
     if (editMode) return
     reseter()
-    selectedCharID.set(-1)
-    OpenRealmStore.set(false)
+    selectCharacter(-1)
+    overlayState.realmOpen = false
   }
 
   function openCharacters() {
@@ -315,12 +299,12 @@
 
   function openSettings() {
     if (editMode) return
-    if ($settingsOpen) {
+    if (uiState.settingsOpen) {
       reseter()
-      settingsOpen.set(false)
+      uiState.settingsOpen = false
     } else {
       reseter()
-      settingsOpen.set(true)
+      uiState.settingsOpen = true
     }
   }
 
@@ -353,11 +337,11 @@
 
   onDestroy(() => {
     sidebarDragController.destroy()
-    sidebarDevTool.set(false)
+    uiState.sidebarDevTool = false
   })
 
   function scrollToActiveCharacter() {
-    const selectedId = $selectedCharID
+    const selectedId = selIdState.selId
     if (selectedId === -1) return
     
     const characterId = DBState.db.characters[selectedId]?.chaId
@@ -385,8 +369,7 @@
         const listRect = characterListElement.getBoundingClientRect()
         const activeRect = activeElement.getBoundingClientRect()
 
-        // Keep the scroll confined to the character list. scrollIntoView() can
-        // also scroll page-level ancestors and displace the chat input layout.
+        // Keep scrolling inside the list because scrollIntoView() can move the chat input.
         characterListElement.scrollTo({
           top: characterListElement.scrollTop + activeRect.top - listRect.top,
           behavior: 'smooth'
@@ -418,15 +401,15 @@
   class:overflow-visible={editMode}
   class:sidebar-menu-edit-active={editMode}
   class:dynamic-sidebar-slot={DynamicGUI.current}
-  class:risu-sidebar-slot={!$sideBarClosing}
-  class:risu-sidebar-slot-close={$sideBarClosing}
+  class:risu-sidebar-slot={!uiState.sideBarClosing}
+  class:risu-sidebar-slot-close={uiState.sideBarClosing}
   class:hidden={hidden}
   onanimationend={(event) => {
-    if (event.currentTarget !== event.target || !$sideBarClosing) {
+    if (event.currentTarget !== event.target || !uiState.sideBarClosing) {
       return;
     }
-    $sideBarClosing = false;
-    sideBarStore.set(false);
+    uiState.sideBarClosing = false;
+    uiState.sideBarOpen = false;
   }}
 >
 <div
@@ -438,7 +421,7 @@
   class="h-full w-20 min-w-20 flex-col items-center bg-lightbg text-maintext shadow-lg relative rs-sidebar"
   class:risu-layer-chrome={!editMode}
   class:sidebar-menu-bottom={DBState.db.hamburgerButtonBottom}
-  class:max-md:hidden={$leftBarCollapsed}
+  class:max-md:hidden={uiState.leftBarCollapsed}
   class:flex={!hidden}
 >
   <div
@@ -451,7 +434,7 @@
         class="flex h-8 min-h-8 w-14 min-w-14 text-themewhite items-center justify-center rounded-md bg-subtext transition-colors hover:bg-lightborderc"
         class:cursor-pointer={!editMode}
         class:cursor-default={editMode}
-        class:max-md:hidden={$leftBarCollapsed}
+        class:max-md:hidden={uiState.leftBarCollapsed}
         aria-disabled={editMode}
         onclick={() => {
           if (editMode) return
@@ -466,7 +449,7 @@
         <button
           class="hidden max-md:flex h-8 min-h-8 w-14 min-w-14 cursor-pointer items-center justify-center rounded-md border border-darkborderc text-maintext transition-colors risu-interactive-border"
           aria-label="Collapse sidebar"
-          onclick={() => leftBarCollapsed.set(true)}
+          onclick={() => uiState.leftBarCollapsed = true}
         >
           <ChevronsLeftIcon />
         </button>
@@ -534,7 +517,7 @@
                     <BarIcon onClick={() => {
                       if (editMode) return
                       reseter()
-                      bookmarkListOpen.set(true)
+                      overlayState.bookmarkListOpen = true
                     }}>
                       <BookmarkCheckIcon />
                     </BarIcon>
@@ -586,7 +569,7 @@
     <div
       bind:this={characterListElement}
       class="character-list flex min-h-0 w-full grow flex-col items-center overflow-x-hidden overflow-y-auto pr-0"
-      class:max-md:hidden={$leftBarCollapsed}
+      class:max-md:hidden={uiState.leftBarCollapsed}
       role="list"
       inert={editMode}
     >
@@ -610,7 +593,6 @@
       <div class="group relative flex items-center"
         role="listitem"
       >
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
             role="button" tabindex="0"
             onclick={() => {
@@ -684,7 +666,6 @@
               data-sidebar-kind="character"
               data-sortable-no-scale
             >
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <div
                   role="button" tabindex="0"
                   onclick={() => {
@@ -735,14 +716,14 @@
 <div
   class="setting-area risu-layer-chrome risu-list-action-scroll-root risu-surface-dark h-full max-md:relative flex-col overflow-y-auto overflow-x-hidden py-6 text-maintext max-h-full"
   bind:this={sidebarScrollElement}
-  class:w-96={$sideBarSize === 0}
-  class:w-110={$sideBarSize === 1}
-  class:w-124={$sideBarSize === 2}
-  class:w-138={$sideBarSize === 3}
-  class:min-w-96={!DynamicGUI.current && $sideBarSize === 0}
-  class:min-w-110={!DynamicGUI.current && $sideBarSize === 1}
-  class:min-w-124={!DynamicGUI.current && $sideBarSize === 2}
-  class:min-w-138={!DynamicGUI.current && $sideBarSize === 3}
+  class:w-96={DBState.db.sideBarSize === 0}
+  class:w-110={DBState.db.sideBarSize === 1}
+  class:w-124={DBState.db.sideBarSize === 2}
+  class:w-138={DBState.db.sideBarSize === 3}
+  class:min-w-96={!DynamicGUI.current && DBState.db.sideBarSize === 0}
+  class:min-w-110={!DynamicGUI.current && DBState.db.sideBarSize === 1}
+  class:min-w-124={!DynamicGUI.current && DBState.db.sideBarSize === 2}
+  class:min-w-138={!DynamicGUI.current && DBState.db.sideBarSize === 3}
   class:px-2={DynamicGUI.current}
   class:px-4={!DynamicGUI.current}
   class:hidden={hidden}
@@ -751,29 +732,26 @@
   <button
     class="flex w-full justify-end text-maintext"
     onclick={async () => {
-      if($sideBarClosing){
+      if(uiState.sideBarClosing){
         return
       }
-      $sideBarClosing = true;
+      uiState.sideBarClosing = true;
     }}
   >
-    <!-- <button class="border-none bg-transparent p-0 text-maintext"><X /></button> -->
   </button>
-  {#if $leftBarCollapsed}
+  {#if uiState.leftBarCollapsed}
     <button
       class="hidden max-md:flex absolute top-3 left-0 h-12 w-12 border-r border-b border-t border-darkborderc rounded-r-md bg-darkbg risu-interactive-border transition-colors items-center justify-center text-maintext opacity-50 hover:opacity-90 z-20"
       aria-label="Expand sidebar"
-      onclick={() => leftBarCollapsed.set(false)}
+      onclick={() => uiState.leftBarCollapsed = false}
     >
       <ArrowRightIcon />
     </button>
   {/if}
   {#if sideBarMode === 0}
-    {#if $selectedCharID < 0 || $settingsOpen}
+    {#if selIdState.selId < 0 || uiState.settingsOpen}
       <span class="block text-base font-semibold text-maintext mt-2">{language.recentChatsTitle}</span>
-      {#if DBState.db.hideRecentChats}
-        <!-- list hidden by user preference -->
-      {:else if recentChars.length === 0}
+      {#if DBState.db.hideRecentChats}{:else if recentChars.length === 0}
         <EmptyState title={language.noRecentChatsDesc} description="" className="mt-2" />
       {:else}
         <div class="relative mt-2">
@@ -826,12 +804,12 @@
         <button
           type="button"
           class="sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs"
-          class:active={!$botMakerMode && !$sidebarDevTool}
-          aria-current={!$botMakerMode && !$sidebarDevTool ? "page" : undefined}
+          class:active={!uiState.botMakerMode && !uiState.sidebarDevTool}
+          aria-current={!uiState.botMakerMode && !uiState.sidebarDevTool ? "page" : undefined}
           onclick={() => {
-            $sidebarDevTool = false
+            uiState.sidebarDevTool = false
             QuickSettings.open = false
-            botMakerMode.set(false)
+            uiState.botMakerMode = false
           }}
         >
           <MessageSquareIcon />
@@ -840,11 +818,11 @@
         <button
           type="button"
           class="sidebar-mode-button max-md:gap-[0.3rem] max-md:px-[0.35rem] max-md:text-xs"
-          class:active={$botMakerMode}
-          aria-current={$botMakerMode ? "page" : undefined}
+          class:active={uiState.botMakerMode}
+          aria-current={uiState.botMakerMode ? "page" : undefined}
           onclick={() => {
-            $sidebarDevTool = false
-            botMakerMode.set(true)
+            uiState.sidebarDevTool = false
+            uiState.botMakerMode = true
           }}
         >
           <User2Icon />
@@ -852,23 +830,23 @@
         </button>
         </IconButtonGroup>
       </nav>
-      {#if $botMakerMode && QuickSettings.open}
+      {#if uiState.botMakerMode && QuickSettings.open}
         <QuickSettingsGui />
-      {:else if $botMakerMode || $sidebarDevTool}
+      {:else if uiState.botMakerMode || uiState.sidebarDevTool}
         <CharConfigHeader
-          devTool={$sidebarDevTool}
+          devTool={uiState.sidebarDevTool}
           onDevToolChange={(active) => {
-            $sidebarDevTool = active
-            if(active) botMakerMode.set(true)
+            uiState.sidebarDevTool = active
+            if(active) uiState.botMakerMode = true
           }}
         />
-        {#if $sidebarDevTool}
+        {#if uiState.sidebarDevTool}
           <DevTool />
         {:else}
           <CharConfig />
         {/if}
       {:else}
-        <SideChatList bind:chara={ DBState.db.characters[$selectedCharID]} mobile={!mdViewport.current} />
+        <SideChatList bind:chara={ DBState.db.characters[selIdState.selId]} mobile={!mdViewport.current} />
       {/if}
     {/if}
   {/if}
@@ -893,18 +871,18 @@
 {#if DynamicGUI.current}
     <div role="button" tabindex="0" class="risu-modal-backdrop sidebar-dismiss-area"
       class:hidden={hidden} onclick={() => {
-      if($sideBarClosing){
+      if(uiState.sideBarClosing){
         return
       }
-      $sideBarClosing = true;
+      uiState.sideBarClosing = true;
     }}
       onkeydown={(e)=>{
         if(e.key === 'Enter'){
             e.currentTarget.click()
         }
       }}
-      class:sidebar-dark-animation={!$sideBarClosing}
-      class:sidebar-dark-close-animation={$sideBarClosing}>
+      class:sidebar-dark-animation={!uiState.sideBarClosing}
+      class:sidebar-dark-close-animation={uiState.sideBarClosing}>
 
     </div>
 
@@ -958,7 +936,7 @@
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
-    transition: color 150ms ease;
+    transition: color var(--risu-duration-fast) ease;
   }
 
   .sidebar-mode-button:is(:hover, :focus-visible):not(.active) {
@@ -988,6 +966,11 @@
 
   .sidebar-mode-button :global(svg) {
     flex: none;
+  }
+
+  .sidebar-layout-slot,
+  .sidebar-dismiss-area {
+    --sidebar-animation-duration: calc(0.4s * var(--risu-animation-duration-multiplier));
   }
 
   .sidebar-layout-slot {
@@ -1075,19 +1058,19 @@
   }
 
   .risu-sidebar-slot:not(.dynamic-sidebar-slot) {
-    animation: sidebar-slot-open var(--risu-animation-speed) ease;
+    animation: sidebar-slot-open var(--sidebar-animation-duration) ease;
   }
 
   .risu-sidebar-slot:not(.dynamic-sidebar-slot) .sidebar-motion-panel {
-    animation: sidebar-panel-open var(--risu-animation-speed) ease;
+    animation: sidebar-panel-open var(--sidebar-animation-duration) ease;
   }
 
   .risu-sidebar-slot-close:not(.dynamic-sidebar-slot) {
-    animation: sidebar-slot-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-slot-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .risu-sidebar-slot-close:not(.dynamic-sidebar-slot) .sidebar-motion-panel {
-    animation: sidebar-panel-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-panel-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .dynamic-sidebar-slot {
@@ -1099,11 +1082,11 @@
   }
 
   .dynamic-sidebar-slot.risu-sidebar-slot {
-    animation: sidebar-panel-open var(--risu-animation-speed) ease;
+    animation: sidebar-panel-open var(--sidebar-animation-duration) ease;
   }
 
   .dynamic-sidebar-slot.risu-sidebar-slot-close {
-    animation: sidebar-panel-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-panel-close var(--sidebar-animation-duration) ease forwards;
   }
 
   .sidebar-dismiss-area {
@@ -1114,12 +1097,12 @@
   }
 
   .sidebar-dark-animation {
-    animation: sidebar-dim-open var(--risu-animation-speed) ease;
+    animation: sidebar-dim-open var(--sidebar-animation-duration) ease;
     opacity: 1;
   }
 
   .sidebar-dark-close-animation {
-    animation: sidebar-dim-close var(--risu-animation-speed) ease forwards;
+    animation: sidebar-dim-close var(--sidebar-animation-duration) ease forwards;
     opacity: 0;
   }
   :global(.hamburger-menu) {

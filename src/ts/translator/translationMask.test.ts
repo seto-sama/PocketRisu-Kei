@@ -1,43 +1,32 @@
 import { describe, expect, it } from 'vitest'
+import { createContentReferenceCollector, matchContentReferences } from '../../../shared/contentReferences.mjs'
 import { getTranslationSourceKey, maskUntranslatable } from './translationMask'
 
-function scene(operation: string) {
-    return `<lb-xnai translate="no" id="scene-1" operation="${operation}" scene="1">{{inlay::${operation}}}</lb-xnai>`
-}
+const widget = (id: string) => `<x-widget translate="no">{{inlay::${id}}}</x-widget>`
+const placeholder = '<x-notrans n="0"></x-notrans>'
 
 describe('translation masking', () => {
-    it('keeps the source untouched without a translate="no" marker', () => {
-        const text = '"Hi," she said. <lb-xnai id="scene-1" operation="a" scene="1">{{inlay::a}}</lb-xnai> & <b>more</b>'
-        expect(getTranslationSourceKey(text)).toBe(text)
+    it.each([
+        ['nothing without a translate="no" marker', '"Hi," she said. <x-widget>{{inlay::a}}</x-widget> & <b>more</b>', null],
+        ['self-closing tags', '<x-widget translate="no" />\nText', `${placeholder}\nText`],
+        ['only the outermost nested element', '<p>A</p><div translate="no"><div translate="no">x</div></div><p>B</p>', `<p>A</p>${placeholder}<p>B</p>`],
+    ])('masks %s', (_case, source, expected) => {
+        expect(getTranslationSourceKey(source)).toBe(expected ?? source)
     })
 
-    it('gives raw message text the same key when only a translate="no" tag changes', () => {
-        const before = getTranslationSourceKey(`Hello.\n\n${scene('op-a')}\n\nBye & <3`)
-        const after = getTranslationSourceKey(`Hello.\n\n${scene('op-b')}\n\nBye & <3`)
+    it('keys raw text by its masked source so live references survive widget changes', () => {
+        const key = getTranslationSourceKey(`Hello.\n\n${widget('a')}\n\nBye & <3`)
+        const collector = createContentReferenceCollector('translation')
+        collector.addChat({ message: [{ data: `Hello.\n\n${widget('b')}\n\nBye & <3` }] })
 
-        expect(after).toBe(before)
-        expect(before).toBe('Hello.\n\n<x-notrans n="0"></x-notrans>\n\nBye & <3')
+        expect(key).toBe(`Hello.\n\n${placeholder}\n\nBye & <3`)
+        expect(matchContentReferences(collector.result(), [key, 'unused']).used).toEqual([true, false])
     })
 
-    it('masks self-closing tags and only the outermost of nested elements', () => {
-        const kv = '<lb-xnai translate="no" id="keyvis" kv operation="op-a" />'
-        const html = '<div translate="no"><div translate="no"><div>x</div></div></div>'
+    it('restores tags in place, appends dropped ones and ignores stray placeholders', () => {
+        const { restore } = maskUntranslatable(`One\n${widget('a')}\nTwo\n${widget('b')}`)
 
-        expect(getTranslationSourceKey(`${kv}\nText`)).toBe('<x-notrans n="0"></x-notrans>\nText')
-        expect(getTranslationSourceKey(`<p>A</p>${html}<p>B</p>`))
-            .toBe('<p>A</p><x-notrans n="0"></x-notrans><p>B</p>')
-    })
-
-    it('drops placeholders carried into a source with nothing masked', () => {
-        const { restore } = maskUntranslatable('Hello')
-
-        expect(restore('Hallo<x-notrans n="0"></x-notrans>')).toBe('Hallo')
-    })
-
-    it('restores tags in place and appends ones the translator dropped', () => {
-        const { restore } = maskUntranslatable(`One\n${scene('op-a')}\nTwo\n${scene('op-b')}`)
-
-        expect(restore('Uno\n<x-notrans n="0" />\nDos'))
-            .toBe(`Uno\n${scene('op-a')}\nDos\n\n${scene('op-b')}`)
+        expect(restore('Uno\n<x-notrans n="0" />\nDos')).toBe(`Uno\n${widget('a')}\nDos\n\n${widget('b')}`)
+        expect(maskUntranslatable('Hello').restore(`Hallo${placeholder}`)).toBe('Hallo')
     })
 })

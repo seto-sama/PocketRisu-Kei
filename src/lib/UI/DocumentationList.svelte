@@ -9,7 +9,7 @@
 <script lang="ts">
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import Input from './components/Input.svelte'
-    import { parseMarkdownSafe } from 'src/ts/parser/parser.svelte'
+    import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
 
     interface Props {
         items:DocumentationListItem[]

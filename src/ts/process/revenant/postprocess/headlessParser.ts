@@ -1,7 +1,7 @@
-import { getChatBoundPersona } from '../../../chatBindingState'
-import { pocketKeiVer } from '../../../version'
-import { registerCBS, type RegisterCallback } from '../../../cbs'
-import { calculateExpression } from '../../calculate'
+import { getChatBoundPersona } from '../../../chatBindingState.ts'
+import { pocketKeiVer } from '../../../version.ts'
+import { registerCBS, type RegisterCallback } from '../../../cbs.ts'
+import { calculateExpression } from '../../calculate.ts'
 import {
     dateTimeFormat,
     makeArray,
@@ -10,13 +10,13 @@ import {
     parseDict,
     type CbsParserArg,
     type CbsParserEnv,
-} from '../../../parser/cbsCore'
-import { modelPresetSupportsPrefill } from '../../../preset/adapter/openaiCompatible'
-import type { ModelPreset } from '../../../preset/types'
-import type { Chat, character, Database, RisuPersona } from '../../../storage/database.svelte'
-import { pickHashRand } from '../../../util/hashRand'
-import { parseKeyValue } from '../../../util/keyValue'
-import type { RevenantPostprocessRecipe } from '../types'
+} from '../../../parser/cbsCore.ts'
+import { modelPresetSupportsPrefill } from '../../../preset/adapter/openaiCompatible.ts'
+import type { ModelPreset } from '../../../preset/types.ts'
+import type { Chat, character, Database, RisuPersona } from '../../../storage/database.svelte.ts'
+import { pickHashRand } from '../../../util/hashRand.ts'
+import { parseKeyValue } from '../../../util/keyValue.ts'
+import type { RevenantPostprocessRecipe } from '../types.ts'
 
 type TemplateState = {
     recipe: RevenantPostprocessRecipe
@@ -26,8 +26,7 @@ type TemplateState = {
     matchers: Map<string, RegisterCallback>
 }
 
-// Mirrors getChatVarOf/getGlobalChatVar from the browser parser so server
-// rendering and Lua resolve variables exactly like the client.
+// Match browser variable lookup so server rendering and Lua resolve the same values.
 export function revenantChatVariable(recipe: RevenantPostprocessRecipe, chat: Chat, key: string): string {
     const value = chat.scriptstate?.[`$${key}`]
     if (value !== undefined && value !== null) return value.toString()

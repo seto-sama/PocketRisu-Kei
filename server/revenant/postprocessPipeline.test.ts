@@ -1,11 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import pipelinePkg from './postprocessPipeline.cjs'
-
-const { runRevenantOutputStage, runRevenantTriggerStage } = pipelinePkg as {
-    runRevenantOutputStage: (options: any) => Promise<any>
-    runRevenantTriggerStage: (options: any) => Promise<any>
-}
+import { runRevenantOutputStage, runRevenantOutputTransform, runRevenantTriggerStage } from './postprocessPipeline.js'
 
 function recipe() {
     return {
@@ -42,7 +37,7 @@ describe('revenant terminal postprocess pipeline', () => {
         const result = await runRevenantOutputStage({
             text: 'answer', recipe: input,
             job: { completedAt: 123, generationInfo: { model: 'test' } },
-            transformOutput: pipelinePkg.runRevenantOutputTransform,
+            transformOutput: runRevenantOutputTransform,
         })
 
         expect(result.status).toBe('completed')
@@ -53,10 +48,26 @@ describe('revenant terminal postprocess pipeline', () => {
         expect(input.chat.message).toHaveLength(1)
     })
 
+    it('hands Lua output to page plugin handlers before regex', async () => {
+        const input = { ...recipe(), pluginEditOutput: true }
+        const run = (responses?: Record<string, unknown>) => runRevenantOutputStage({
+            text: 'answer', recipe: input, job: {}, responses,
+            transformOutput: runRevenantOutputTransform,
+        })
+
+        const waiting = await run()
+        expect(waiting).toMatchObject({
+            status: 'waiting_client',
+            action: { kind: 'plugin.edit-output', payload: { text: 'answer-edited' } },
+        })
+        const resumed = await run({ [waiting.action.actionId]: 'plugin-edited' })
+        expect(resumed).toMatchObject({ status: 'completed', text: 'plugin-final' })
+    })
+
     it('runs output Lua and output triggers after the transformed message exists', async () => {
         const output = await runRevenantOutputStage({
             text: 'answer', recipe: recipe(), job: {},
-            transformOutput: pipelinePkg.runRevenantOutputTransform,
+            transformOutput: runRevenantOutputTransform,
         })
         const trigger = await runRevenantTriggerStage({
             recipe: recipe(), text: output.text, chat: output.chat,
@@ -87,7 +98,7 @@ describe('revenant terminal postprocess pipeline', () => {
         }] as any
         const output = await runRevenantOutputStage({
             text: 'new answer', recipe: input, job: {},
-            transformOutput: pipelinePkg.runRevenantOutputTransform,
+            transformOutput: runRevenantOutputTransform,
         })
 
         const trigger = await runRevenantTriggerStage({ recipe: input, text: output.text, chat: output.chat })
@@ -115,7 +126,7 @@ describe('revenant terminal postprocess pipeline', () => {
         const output = await runRevenantOutputStage({
             text: 'new answer', recipe: input,
             job: { completedAt: 20, generationInfo: { model: 'current model' } },
-            transformOutput: pipelinePkg.runRevenantOutputTransform,
+            transformOutput: runRevenantOutputTransform,
         })
 
         const trigger = await runRevenantTriggerStage({ recipe: input, text: output.text, chat: output.chat })
@@ -161,7 +172,7 @@ describe('revenant terminal postprocess pipeline', () => {
                 completedAt: 123,
                 generationInfo: { generationId: 'generation-2', inputTokens: 200 },
             },
-            transformOutput: pipelinePkg.runRevenantOutputTransform,
+            transformOutput: runRevenantOutputTransform,
         })
 
         expect(result.chat.message[1]).toMatchObject({

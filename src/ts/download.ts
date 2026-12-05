@@ -1,6 +1,9 @@
 const OBJECT_URL_REVOKE_DELAY_MS = 10_000
 
-/** Starts a browser download; returning does not mean the transfer has finished. */
+export function sanitizeFileName(name: string, fallback: string): string {
+    return name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').trim().replace(/[. ]+$/, '') || fallback
+}
+
 export function downloadUrl(url: string, name = ''): void {
     const anchor = document.createElement('a')
     anchor.href = url
@@ -20,7 +23,6 @@ export async function downloadFile(name: string, data: Uint8Array | ArrayBuffer 
     try {
         downloadUrl(url, name)
     } finally {
-        // Give the browser time to consume the object URL after the click.
         setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS)
     }
 }

@@ -4,13 +4,7 @@ const MAX_SOURCE_CHARACTERS = 512_000
 const cache = new Map<string, HTMLElement>()
 let cachedSourceCharacters = 0
 
-/**
- * Cache only the fully expanded HTML. CBS output can depend on the active
- * character, persona, role, and variables, so caching by the preset source
- * alone could return stale markup. The expanded string is a complete and safe
- * cache key while still allowing identical role variants to share DOMParser
- * work across messages.
- */
+// Key by expanded HTML because CBS output varies with character, persona, role, and variables.
 export function getParsedGuiHtml(expandedHtml: string): HTMLElement {
     const cached = cache.get(expandedHtml)
     if (cached) {

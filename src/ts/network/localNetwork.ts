@@ -85,7 +85,7 @@ export function isLocalNetworkHost(hostname: string): boolean {
         return true
     }
 
-    // Docker/lan internal DNS labels like "litellm" or "model-server"
+    // Local-network services can use single-label DNS hostnames.
     if (/^[a-z0-9_-]+$/i.test(host) && !host.includes('.')) {
         return true
     }

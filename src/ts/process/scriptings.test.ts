@@ -1,12 +1,10 @@
-// @vitest-environment node
 import { readFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { writable } from 'svelte/store'
 
-vi.mock('../parser/parser.svelte', () => ({ risuChatParser: (text: string) => text, hasher: async (data: Uint8Array) => createHash('sha256').update(data).digest('hex') }))
+vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 const state = vi.hoisted(() => ({
     db: {} as any,
+    selection: { selId: 0 },
     alertInput: vi.fn(),
     request: vi.fn(async (_options?: any, _mode?: string) => ({ type: 'success', result: 'client result' })),
     image: vi.fn(async () => '{{inlayed::image}}'),
@@ -18,10 +16,10 @@ const state = vi.hoisted(() => ({
 vi.mock('../storage/database.svelte', () => ({ getDatabase: () => state.db, getCurrentChat: () => state.db.characters[0].chats[0], normalizeChat: (chat: unknown) => chat }))
 vi.mock('../stores.svelte', () => ({
     DBState: { get db() { return state.db } },
-    selectedCharID: writable(0), invalidateDisplay: vi.fn(), invalidateChatMessageRender: vi.fn(),
-    CurrentTriggerIdStore: writable(null),
+    selIdState: state.selection, invalidateDisplay: vi.fn(), invalidateChatMessageRender: vi.fn(),
+    triggerRuntime: { currentTriggerId: null },
 }))
-vi.mock('../alert', () => ({ alertInput: state.alertInput }))
+vi.mock('../alert.svelte', () => ({ alertInput: state.alertInput }))
 vi.mock('../util', () => ({ parseKeyValue: (text = '') => text.split('\n').filter(Boolean).map(line => line.split('=')) }))
 vi.mock('../globalApi.svelte', () => ({ requestImmediateSave: state.save }))
 vi.mock('../tokenizer', () => ({}))
@@ -76,15 +74,16 @@ it('uses the originating character lore and defaults when rendering a simple pro
         { type: 'character', chaId: 'other', globalLore: [{ comment: 'character', content: 'wrong lore' }] },
         character,
     ]
-    state.moduleLorebooks = [{ comment: 'lightboard-prelude', content: 'module prelude' }]
+    state.moduleLorebooks = [{ comment: 'module', content: 'module lore' }]
 
     const result = await runScripted(`
         listenEdit('editDisplay', function(id, data)
-            local prelude = getLoreBooks(id, 'lightboard-prelude')[1]
-            local localLore = getLoreBooks(id, 'local')[1]
-            local characterLore = getLoreBooks(id, 'character')[1]
             assert(getState(id, 'settings').enabled)
-            return data .. ':' .. prelude.content .. ':' .. localLore.content .. ':' .. characterLore.content
+            local parts = { data }
+            for _, comment in ipairs({ 'module', 'local', 'character' }) do
+                table.insert(parts, getLoreBooks(id, comment)[1].content)
+            end
+            return table.concat(parts, ':')
         end)
     `, {
         char: { type: 'simple', chaId: 'origin', customscript: [] } as never,
@@ -93,7 +92,7 @@ it('uses the originating character lore and defaults when rendering a simple pro
         data: 'display',
     })
 
-    expect(result.res).toBe('display:module prelude:local lore:origin lore')
+    expect(result.res).toBe('display:module lore:local lore:origin lore')
 })
 
 it('returns nil for missing and empty states through the browser variable adapter', async () => {
@@ -145,9 +144,25 @@ it('returns plain Lua tables from client APIs without exposing JS constructors',
     expect(result.stopSending).toBe(false)
 })
 
+it('passes Lua alertInput default values through the browser adapter', async () => {
+    const { runScripted } = await import('./scriptings')
+    state.alertInput.mockResolvedValueOnce('typed')
+    const result = await runScripted(`
+        onStart = async(function(id)
+            return alertInput(id, 'Preset name', 'Existing name'):await()
+        end)
+    `, {
+        char: { type: 'character' } as never,
+        chat: { message: [] } as never,
+        mode: 'start',
+    })
+
+    expect(result.res).toBe('typed')
+    expect(state.alertInput).toHaveBeenCalledExactlyOnceWith('Preset name', undefined, 'Existing name')
+})
+
 it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutations on the starting chat', async mode => {
     const { runLuaInteractionTrigger } = await import('./scriptings')
-    const { selectedCharID } = await import('../stores.svelte')
     const origin = { id: 'origin', message: [], localLore: [], scriptstate: { $value: 'origin' } }
     const other = { id: 'other', message: [], localLore: [], scriptstate: { $value: 'other' } }
     const callback = mode === 'button' ? 'onButtonClick' : 'run'
@@ -164,7 +179,7 @@ it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutati
     }
     const another = { chaId: 'another', type: 'character', name: 'Another', chats: [other] }
     state.db.characters = [character, another]
-    selectedCharID.set(0)
+    state.selection.selId = 0
     let opened!: () => void
     let resume!: (value: string) => void
     const waiting = new Promise<void>(resolve => { opened = resolve })
@@ -178,7 +193,7 @@ it.each(['button', 'manual'])('keeps %s Lua variables, lore and character mutati
     await waiting
     const { setChatPage } = await import('../storage/chatSelection.svelte')
     setChatPage(character, 1)
-    selectedCharID.set(1)
+    state.selection.selId = 1
     resume('done')
     const result = await run
 
@@ -243,17 +258,21 @@ it('forwards valid image orientation and rejects invalid options before generati
     const result = await runScripted(`
         onStart = async(function(id)
             local reference = generateImage(id, 'first', '', {orientation = 'landscape'}):await()
+            local named = generateImage(id, 'named', '', {name = 'Scene sketch'}):await()
             assert(generateImage(id, 'invalid', '', {orientation = 'square'}):await() == 'Error: Image orientation must be landscape or portrait, received square')
-            return reference
+            return reference .. ':' .. named
         end)
     `, {
         char: { type: 'character', chaId: 'character' } as never,
         chat: { id: 'origin', message: [] } as never,
         lowLevelAccess: true, mode: 'start',
     })
-    expect(result.res).toBe('{{inlayed::image}}')
-    expect(state.image).toHaveBeenCalledExactlyOnceWith({
+    expect(result.res).toBe('{{inlayed::image}}:{{inlayed::image}}')
+    expect(state.image).toHaveBeenNthCalledWith(1, {
         characterId: 'character', roomId: 'origin', prompt: 'first', negativePrompt: '', orientation: 'landscape',
+    })
+    expect(state.image).toHaveBeenNthCalledWith(2, {
+        characterId: 'character', roomId: 'origin', prompt: 'named', negativePrompt: '', name: 'Scene sketch',
     })
 })
 

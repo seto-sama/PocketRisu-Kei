@@ -22,16 +22,14 @@ export function requestIdleTimeoutMs(requestTimeoutMs) {
 }
 
 /**
- * Bound response headers and, optionally, pending stream reads. Consumer
- * backpressure is not upstream inactivity. No timer runs between reads.
+ * Consumer backpressure is not upstream inactivity; time only pending reads.
  * @param {(signal: AbortSignal) => Promise<Response>} request
  * @param {{signal?: AbortSignal | null, firstResponseTimeoutMs?: number, idleTimeoutMs?: number}} options
  * @returns {Promise<Response>}
  */
 export async function fetchWithRequestTimeout(request, options = {}) {
     const controller = new AbortController();
-    // Keep caller cancellation connected after headers, including when the
-    // original response body is returned without an idle limit.
+    // Caller cancellation must reach the body even without an idle limit.
     const signal = options.signal
         ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
 
@@ -58,8 +56,7 @@ export async function fetchWithRequestTimeout(request, options = {}) {
 
     const response = await waitFor(async () => {
         const received = await request(signal);
-        // Auth preflight and custom fetch implementations may ignore abort.
-        // Dispose of a late response rather than leaving an unread connection.
+        // Auth preflight and custom fetch may ignore abort, leaving an unread connection.
         if (signal.aborted) {
             await received.body?.cancel(signal.reason).catch(() => {});
             throw signal.reason;
@@ -90,8 +87,7 @@ export async function fetchWithRequestTimeout(request, options = {}) {
     const wrapped = new Response(body, {
         status: response.status, statusText: response.statusText, headers: response.headers,
     });
-    // Wrapping a direct fetch must not erase redirect/CORS metadata exposed to
-    // plugins; these fields are not accepted by the Response constructor.
+    // Response's constructor omits redirect/CORS metadata exposed to plugins.
     for (const key of ['url', 'redirected', 'type']) {
         Object.defineProperty(wrapped, key, { value: response[key] });
     }

@@ -60,6 +60,20 @@ it.each([false, true])('respects the statistics preference in server proxy heade
     expect(headers.get('HTTP-Referer')).toBe(hidden ? null : 'https://github.com/PocketRisu/PocketRisu')
 })
 
+it('bypasses the browser cache for server-routed GETs that share the Charon URL', async () => {
+    fetchMock.mockImplementation(async () => new Response('{}'))
+    for (const target of ['https://first.example/models', 'https://second.example/models']) {
+        await fetchNative(target, {
+            method: 'GET',
+            llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
+        })
+    }
+    expect(fetchMock.mock.calls.map(([url, options]) => [url, options.cache])).toEqual([
+        [PROXY_PATH, 'no-store'],
+        [PROXY_PATH, 'no-store'],
+    ])
+})
+
 it.each([
     { body: 'grant_type=jwt-bearer&assertion=test', contentType: 'application/x-www-form-urlencoded', bytes: [...new TextEncoder().encode('grant_type=jwt-bearer&assertion=test')] },
     { body: Uint8Array.of(9, 0, 0x80, 0xff, 9).subarray(1, 4), contentType: 'application/octet-stream', bytes: [0, 0x80, 0xff] },

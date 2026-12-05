@@ -4,14 +4,8 @@ import { languageSettingsItems } from './languageSettingsData.svelte'
 
 vi.mock('src/lang', () => ({
     changeLanguage: () => {},
-    language: {},
 }))
 vi.mock('../util', () => ({ sleep: async () => {} }))
-vi.mock('../alert', () => ({
-    alertNormal: () => {},
-    alertSelect: async () => '-1',
-}))
-vi.mock('../globalApi.svelte', () => ({ downloadFile: () => {} }))
 
 function setting(id: string) {
     const item = languageSettingsItems.find(candidate => candidate.id === id)
@@ -37,7 +31,7 @@ describe('translation settings', () => {
         expect(values).toEqual(['llm', 'google', 'bergamot'])
     })
 
-    it('does not show combine translation for Ax. Model or HTML-aware Firefox', () => {
+    it('shows combine translation only for Google and non-HTML Bergamot', () => {
         const condition = setting('lang.combineTranslation').condition
 
         expect(condition?.(context('llm'))).toBe(false)

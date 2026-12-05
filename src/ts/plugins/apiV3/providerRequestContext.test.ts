@@ -20,7 +20,7 @@ describe('provider request context lifetime', () => {
         source.close()
         expect(await reader.read()).toEqual({ done: false, value: 'follow-up' })
         expect((await reader.read()).done).toBe(true)
-        await vi.waitFor(() => expect(contexts.size).toBe(0))
+        await expect.poll(() => contexts.size).toBe(0)
     })
 
     it('does not attribute concurrent or stale requests to another invocation', async () => {
@@ -33,11 +33,11 @@ describe('provider request context lifetime', () => {
         expect(resolveProviderRequestContext(contexts, 'a')).toBe('a')
         expect(resolveProviderRequestContext(contexts, 'b')).toBe('b')
         await (first.content as ReadableStream<string>).cancel()
-        await vi.waitFor(() => expect(contexts.size).toBe(1))
+        await expect.poll(() => contexts.size).toBe(1)
         expect(resolveProviderRequestContext(contexts, 'a')).toBeUndefined()
         expect(resolveProviderRequestContext(contexts)).toBe('b')
         await (second.content as ReadableStream<string>).cancel()
-        await vi.waitFor(() => expect(contexts.size).toBe(0))
+        await expect.poll(() => contexts.size).toBe(0)
     })
 
     it.each(['cancel', 'abort', 'error'] as const)('cleans up on %s and propagates termination', async (action) => {
@@ -61,8 +61,8 @@ describe('provider request context lifetime', () => {
             else source.error(reason)
             await read
         }
-        await vi.waitFor(() => expect(contexts.size).toBe(0))
-        await vi.waitFor(() => expect(stream.locked).toBe(false))
+        await expect.poll(() => contexts.size).toBe(0)
+        await expect.poll(() => stream.locked).toBe(false)
         expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function))
         if (action !== 'error') expect(cancel).toHaveBeenCalledWith(reason)
     })
@@ -74,10 +74,10 @@ describe('provider request context lifetime', () => {
             success: true,
             content: new ReadableStream<string>({ pull }, { highWaterMark: 0 }),
         }))
-        await vi.waitFor(() => expect(pull).toHaveBeenCalled())
+        await expect.poll(() => pull).toHaveBeenCalled()
         expect(pull).toHaveBeenCalledTimes(1)
         await (response.content as ReadableStream<string>).cancel()
-        await vi.waitFor(() => expect(contexts.size).toBe(0))
+        await expect.poll(() => contexts.size).toBe(0)
     })
 
     it('removes context when aborted while awaiting the provider callback', async () => {

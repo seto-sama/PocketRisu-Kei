@@ -1,6 +1,7 @@
 import { normalizePresetTagFields, type PresetTagFields } from "src/ts/preset/tags";
 import { appendPresetItem, duplicatePresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
 import { createEntityId } from "src/ts/id";
+import { sanitizeFileName } from "src/ts/download";
 
 export interface TranslatorPreset extends PresetTagFields {
     id: string;
@@ -23,14 +24,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 type TranslatorPresetInput = Omit<TranslatorPreset, "id"> & {
-    id?: string;
     folderId?: string | string[];
 };
 
 function isTranslatorPresetInput(value: unknown): value is TranslatorPresetInput {
     return (
         isRecord(value) &&
-        (value.id === undefined || typeof value.id === "string") &&
         typeof value.name === "string" &&
         typeof value.prompt === "string" &&
         (value.tagIds === undefined || (
@@ -54,11 +53,6 @@ function getNormalizedTranslatorPresetName(name: unknown, index: number): string
     }
 
     return `Preset ${index + 1}`;
-}
-
-function sanitizeFileNamePart(value: string): string {
-    const sanitized = value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").trim();
-    return sanitized.length > 0 ? sanitized : "preset";
 }
 
 export function createTranslatorPreset(
@@ -189,19 +183,20 @@ export async function decodeTranslatorPresetFile(data: Uint8Array): Promise<Tran
 
     return createTranslatorPreset(
         parsedPreset.name.trim().length > 0 ? parsedPreset.name : "Imported Preset",
-        parsedPreset
+        { prompt: parsedPreset.prompt, tagIds: parsedPreset.tagIds, folderId: parsedPreset.folderId }
     );
 }
 
-export async function encodeTranslatorPresetFile(preset: TranslatorPreset): Promise<Uint8Array> {
-    const normalizedPreset = createTranslatorPreset(
+// `maxResponse` is the translation response size; RisuAI rejects translator files without a numeric one.
+export async function encodeTranslatorPresetFile(preset: TranslatorPreset, maxResponse: number): Promise<Uint8Array> {
+    const { id: _id, ...normalizedPreset } = createTranslatorPreset(
         preset.name.trim().length > 0 ? preset.name : "Preset",
         preset
     );
     const { forageStorage } = await import('../storage/autoStorage');
-    return forageStorage.encodeFile('translator', normalizedPreset);
+    return forageStorage.encodeFile('translator', { ...normalizedPreset, maxResponse });
 }
 
 export function getTranslatorPresetDownloadName(name: string): string {
-    return `translator_preset_${sanitizeFileNamePart(name)}.risutl`;
+    return `translator_preset_${sanitizeFileName(name, "preset")}.risutl`;
 }

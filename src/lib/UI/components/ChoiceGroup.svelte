@@ -55,25 +55,40 @@
         variant === 'grid' && columns === 2 && 'grid-cols-2',
         variant === 'grid' && columns === 3 && 'grid-cols-3',
         variant === 'grid' && columns === 4 && 'grid-cols-4',
-        variant === 'segment' && 'relative inline-flex w-fit items-center gap-0.5 rounded-lg border border-darkborderc bg-darkbg p-0.5 select-none',
-        variant === 'segment' && (size === 'sm' ? 'h-7' : 'h-8'),
+        variant === 'segment' && 'relative inline-flex w-fit items-center gap-0.5 border border-darkborderc bg-darkbg p-0.5 select-none',
+        variant === 'segment' && (size === 'sm' ? 'h-7 rounded-md' : 'h-8 rounded-lg'),
+        variant === 'segment' && fullWidth && 'flex w-full',
         className,
     ));
 
     let rootRef: HTMLElement | null = $state(null);
     let indicatorStyle = $state('');
     let indicatorReady = $state(false);
+    let measuredValue: string | undefined;
 
-    // The segment indicator slides under the checked item.
+    function measureIndicator() {
+        const item = rootRef?.querySelector<HTMLElement>('[data-state="checked"]');
+        indicatorStyle = item ? `transform: translateX(${item.offsetLeft}px); width: ${item.offsetWidth}px;` : '';
+    }
+
     $effect(() => {
         if (variant !== 'segment') return;
-        void value;
+        const current = value;
         void options;
         tick().then(() => {
-            const item = rootRef?.querySelector<HTMLElement>('[data-state="checked"]');
-            indicatorStyle = item ? `transform: translateX(${item.offsetLeft}px); width: ${item.offsetWidth}px;` : '';
-            if (!indicatorReady) requestAnimationFrame(() => { indicatorReady = true; });
+            // A timer can beat the first paint; animate only after a selection change.
+            if (indicatorStyle && current !== measuredValue) indicatorReady = true;
+            measuredValue = current;
+            measureIndicator();
         });
+    });
+
+    // Container resizing changes item widths without changing the selected value.
+    $effect(() => {
+        if (variant !== 'segment' || !rootRef) return;
+        const observer = new ResizeObserver(measureIndicator);
+        observer.observe(rootRef);
+        return () => observer.disconnect();
     });
 
     function defaultItemClass(opt: ChoiceOption) {
@@ -91,15 +106,17 @@
             size === 'sm' ? 'px-2 text-xs' : 'px-3 text-sm',
             variant !== 'segment' && (size === 'sm' ? 'py-1' : 'py-1.5'),
             variant === 'pill' && fullWidth && 'flex min-w-0 flex-1 items-center justify-center text-center',
+            variant === 'segment' && fullWidth && 'min-w-0 flex-1',
             variant === 'pill' && divided && 'border-r border-darkborderc last:border-r-0',
             variant === 'grid' && 'flex w-full items-center justify-center text-center',
             variant === 'grid' && index % columns !== columns - 1 && 'border-r border-darkborderc',
             variant === 'grid' && Math.floor(index / columns) < Math.ceil(options.length / columns) - 1 && 'border-b border-darkborderc',
-            variant === 'segment' && 'relative flex h-full items-center justify-center rounded-md font-medium whitespace-nowrap hover:text-maintext data-[state=checked]:text-themewhite',
+            variant === 'segment' && (size === 'sm' ? 'rounded-sm' : 'rounded-md'),
+            variant === 'segment' && 'relative flex h-full items-center justify-center font-medium whitespace-nowrap hover:text-maintext data-[state=checked]:text-on-primary',
             variant !== 'segment' && activeColor === 'primary' && [
                 'risu-interactive-surface',
-                'data-[state=checked]:bg-primary data-[state=checked]:text-themewhite',
-                'data-[state=on]:bg-primary data-[state=on]:text-themewhite',
+                'data-[state=checked]:bg-primary data-[state=checked]:text-on-primary',
+                'data-[state=on]:bg-primary data-[state=on]:text-on-primary',
             ],
             variant !== 'segment' && activeColor === 'selected' && [
                 'data-[state=unchecked]:risu-interactive-surface data-[state=off]:risu-interactive-surface',
@@ -132,7 +149,7 @@
             {#if variant === 'default'}
                 <ToggleGroup.Item value={opt.value} class={defaultItemClass(opt)}>
                     <span class={cn('flex size-4 shrink-0 items-center justify-center rounded border border-darkborderc transition-colors group-data-[state=on]:border-primary group-data-[state=on]:bg-primary', opt.description && 'mt-0.5')}>
-                        <CheckIcon class="size-3 text-themewhite opacity-0 transition-opacity group-data-[state=on]:opacity-100" strokeWidth={4} />
+                        <CheckIcon class="size-3 text-on-primary opacity-0 transition-opacity group-data-[state=on]:opacity-100" strokeWidth={4} />
                     </span>
                     {@render optionText(opt)}
                 </ToggleGroup.Item>
@@ -156,7 +173,7 @@
         {#if variant === 'segment'}
             <span
                 aria-hidden="true"
-                class={cn('pointer-events-none absolute inset-y-0.5 left-0 rounded-md bg-primary', indicatorReady && 'transition-[transform,width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]')}
+                class={cn('pointer-events-none absolute inset-y-0.5 left-0 bg-primary', size === 'sm' ? 'rounded-sm' : 'rounded-md', indicatorReady && 'transition-[transform,width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]')}
                 style={indicatorStyle}
             ></span>
         {/if}

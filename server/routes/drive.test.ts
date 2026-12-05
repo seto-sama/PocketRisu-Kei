@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, symlink, link, writeFile, stat, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { installDriveRoutes } from './drive.cjs'
+import { installDriveRoutes } from './drive.js'
 import { DRIVE_TRASH_DIRECTORY } from '../../shared/trashRetention.mjs'
 
 let guardActive = false
@@ -93,7 +93,7 @@ const requestDrive = (route: string, method: string, extraHeaders: Record<string
 )
 
 it('hides the private folder and the trash under privacy guard, before filesystem operations', async () => {
-    await vi.waitFor(async () => expect((await stat(trashPath())).isDirectory()).toBe(true))
+    await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
     expect((await requestDrive('?path=private', 'GET')).status).toBe(200)
     await writeFile(join(root, 'private', 'secret.txt'), 'hidden')
     await writeFile(join(root, 'existing.txt'), 'visible')
@@ -304,7 +304,7 @@ it('rejects unsafe entries before starting a directory ZIP response', async () =
 })
 
 it('requires a conflict choice before replacing existing names, including simultaneous uploads', async () => {
-    await vi.waitFor(async () => expect((await stat(trashPath())).isDirectory()).toBe(true))
+    await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
     const responses = await Promise.all([upload('same', 'first'), upload('same', 'second')])
     expect(responses.map(res => res.status).sort()).toEqual([201, 409])
     const stored = await readFile(join(root, 'same'), 'utf8')
@@ -821,7 +821,7 @@ it('overwrites only regular files when explicitly requested', async () => {
 })
 
 it('creates an empty trash at startup, keeps it after emptying, and preserves moved files and folders', async () => {
-    await vi.waitFor(async () => expect((await stat(trashPath())).isDirectory()).toBe(true))
+    await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
     const firstListing = await get('', { path: DRIVE_TRASH_DIRECTORY })
     expect(firstListing.status).toBe(200)
     expect(await firstListing.json()).toEqual({ path: DRIVE_TRASH_DIRECTORY, entries: [] })
@@ -924,8 +924,8 @@ it('expires entries from their recorded trash time and preserves missing or inva
     }).stopTrashCleanup
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-        await vi.waitFor(async () => expect((await readdir(trashRoot)).sort())
-            .toEqual(['recent.txt', 'unknown.txt', 'unsupported-link']))
+        await expect.poll(async () => (await readdir(trashRoot)).sort())
+            .toEqual(['recent.txt', 'unknown.txt', 'unsupported-link'])
         expect(await readFile(join(trashRoot, 'recent.txt'), 'utf8')).toBe('keep despite old mtime')
         expect(await readFile(join(trashRoot, 'unknown.txt'), 'utf8')).toBe('keep without a timestamp')
         expect(await readFile(join(savePath, 'outside.txt'), 'utf8')).toBe('private')
@@ -954,7 +954,7 @@ it('expires entries after the server has been running for their retention period
     }).stopTrashCleanup
     try {
         expect(await readFile(join(trashRoot, 'running.txt'), 'utf8')).toBe('will expire')
-        await vi.waitFor(async () => expect(await readdir(trashRoot)).toEqual([]), { timeout: 5000, interval: 20 })
+        await expect.poll(() => readdir(trashRoot), { timeout: 5000 }).toEqual([])
     } finally {
         await stopCleanup()
         await rm(savePath, { recursive: true, force: true })
@@ -1039,7 +1039,7 @@ it('adds unique numbers before the extension without overwriting concurrent uplo
 
 it('keeps the original intact while a replacement streams and after cancellation', async () => {
     await upload('report.txt', 'original')
-    await vi.waitFor(async () => expect((await stat(trashPath())).isDirectory()).toBe(true))
+    await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
     const beforeDrive = (await readdir(root)).sort()
     const req = request(`${base}/file?name=report.txt&conflict=overwrite`, {
         method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream', 'content-length': 1024 * 1024 },
@@ -1047,10 +1047,10 @@ it('keeps the original intact while a replacement streams and after cancellation
     req.on('error', () => {})
     try {
         req.write(Buffer.alloc(64 * 1024, 42))
-        await vi.waitFor(async () => expect((await readdir(root)).some(name => !beforeDrive.includes(name))).toBe(true))
+        await expect.poll(async () => (await readdir(root)).some(name => !beforeDrive.includes(name))).toBe(true)
         expect(await readFile(join(root, 'report.txt'), 'utf8')).toBe('original')
         req.destroy()
-        await vi.waitFor(async () => expect((await readdir(root)).sort()).toEqual(beforeDrive))
+        await expect.poll(async () => (await readdir(root)).sort()).toEqual(beforeDrive)
         expect(await readFile(join(root, 'report.txt'), 'utf8')).toBe('original')
     } finally {
         req.destroy()
@@ -1058,7 +1058,7 @@ it('keeps the original intact while a replacement streams and after cancellation
 })
 
 it('authenticates all operations before accessing storage', async () => {
-    await vi.waitFor(async () => expect((await stat(trashPath())).isDirectory()).toBe(true))
+    await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
     const beforeDrive = await readdir(root)
     const beforeSave = await readdir(directory)
     const operations = [
@@ -1140,7 +1140,7 @@ it('refuses a symlink used as the drive root', async () => {
 })
 
 it('keeps in-progress uploads private and cleans up when a device disconnects', async () => {
-    await vi.waitFor(async () => expect((await stat(trashPath())).isDirectory()).toBe(true))
+    await expect.poll(async () => (await stat(trashPath())).isDirectory()).toBe(true)
     const beforeDrive = (await readdir(root)).sort()
     const req = request(`${base}/file?name=interrupted`, {
         method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream', 'content-length': 1024 * 1024 },
@@ -1155,7 +1155,7 @@ it('keeps in-progress uploads private and cleans up when a device disconnects', 
         })
         expect((await (await get()).json()).entries).toEqual([])
         req.destroy()
-        await vi.waitFor(async () => expect((await readdir(root)).sort()).toEqual(beforeDrive))
+        await expect.poll(async () => (await readdir(root)).sort()).toEqual(beforeDrive)
     } finally {
         req.destroy()
     }

@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
 import { get } from 'svelte/store'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'

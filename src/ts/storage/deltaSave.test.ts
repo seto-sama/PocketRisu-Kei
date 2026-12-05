@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { createDelta, applyDelta } from '../../../shared/guardedDelta.mjs'
 import { DeltaSave } from './deltaSave'

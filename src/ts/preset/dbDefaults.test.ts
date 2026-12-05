@@ -69,7 +69,7 @@ describe('applyModelPresetDefaults', () => {
         expect(db.modelProfileVisibleProviderIds).toEqual(['openai', 'anthropic'])
     })
 
-    test('preserves migration metadata and drops legacy official catalog data', () => {
+    test('drops legacy official catalog data', () => {
         const existingCache = { schemaVersion: 4, registries: {} as Record<string, unknown> }
         existingCache.registries.official = { fetchedAt: 123, indexVersion: 7 }
         const db: any = {
@@ -77,9 +77,6 @@ describe('applyModelPresetDefaults', () => {
             apiKeyPool: { keyA: { id: 'keyA' } },
             modelProfileRegistryCache: existingCache,
             modelProfileRegistryLastFetched: 456,
-            modelPresetMigrationVersion: 1,
-            modelPresetMigrationAppliedAt: 789,
-            modelPresetMigrationReport: { version: 1 },
         }
 
         applyModelPresetDefaults(db)
@@ -88,9 +85,6 @@ describe('applyModelPresetDefaults', () => {
         expect(db.apiKeyPool).toEqual({ keyA: { id: 'keyA' } })
         expect(db.modelProfileRegistryCache).toEqual({ schemaVersion: 4, registries: {} })
         expect(db.modelProfileRegistryLastFetched).toBe(456)
-        expect(db.modelPresetMigrationVersion).toBe(1)
-        expect(db.modelPresetMigrationAppliedAt).toBe(789)
-        expect(db.modelPresetMigrationReport).toEqual({ version: 1 })
     })
 
     test('removes retired profile revision counters from persisted data', () => {
@@ -128,8 +122,6 @@ describe('applyModelPresetDefaults', () => {
         expect(db.modelProfileRegistryCache.registries.custom.baseProviders['base-a'].version).toBeUndefined()
     })
 
-    // A healthy imported custom registry that resolves `testprofile`
-    // to a complete snapshot: apiKey + modelId in both schema and uiSchema.
     function healthyCache(): any {
         return {
             schemaVersion: 4,
@@ -196,7 +188,6 @@ describe('applyModelPresetDefaults', () => {
         const snap = db.modelPresets[0].profileSnapshot
         expect(snap.uiSchema.fields.map((f: any) => f.key)).toEqual(['apiKey', 'modelId'])
         expect(snap.schema.map((f: any) => f.key)).toEqual(['apiKey', 'modelId'])
-        // userValues carried over (modelId still exists in the fresh schema).
         expect(db.modelPresets[0].userValues).toEqual({ modelId: 'gpt-x' })
     })
 
@@ -223,15 +214,14 @@ describe('applyModelPresetDefaults', () => {
 
     test('moves a userValue to orphanValues on heal when its type changed vs the fresh schema', () => {
         const preset = degeneratePreset()
-        // Old schema typed modelId as number; the fresh registry types it string.
         preset.profileSnapshot.schema = [{ key: 'modelId', type: 'number', label: 'Model' }]
         const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
         applyModelPresetDefaults(db)
 
         const healed = db.modelPresets[0]
-        expect(healed.userValues).toEqual({})                       // dropped from active values
-        expect(healed.orphanValues).toEqual({ modelId: 'gpt-x' })   // preserved as orphan
+        expect(healed.userValues).toEqual({})
+        expect(healed.orphanValues).toEqual({ modelId: 'gpt-x' })
     })
 
     test('preserves existing orphans while moving removed values during structural repair', () => {
@@ -272,13 +262,10 @@ describe('applyModelPresetDefaults', () => {
         applyModelPresetDefaults(db)
 
         const sp = db.modelPresets[0].sourceProfile
-        expect(sp.profileUpdatedAt).toBe(9999) // registry profile's updatedAt, not the stale 100
+        expect(sp.profileUpdatedAt).toBe(9999)
     })
 
     test('heals a preset whose persisted snapshot mirrors the real report (schema:[null], null auth/endpoint)', () => {
-        // The "vercel:openai-compatible" preset #2 from the field DB: a null schema
-        // element + null auth/endpoint. sanitize strips the null to [] first, then
-        // heal re-resolves against the current registry.
         const preset = degeneratePreset()
         preset.profileSnapshot.schema = [null]
         preset.profileSnapshot.auth = null
@@ -298,17 +285,11 @@ describe('applyModelPresetDefaults', () => {
         delete preset.profileSnapshot.uiSchema
         const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
-        // The unguarded `.schema.map()` in applyProfileSnapshotUpdate would throw
-        // and abort app load without the sanitize-normalize + heal try/catch.
+        // Updates assume a schema array, so malformed saves must be sanitized before healing.
         expect(() => applyModelPresetDefaults(db)).not.toThrow()
         expect(db.modelPresets[0].profileSnapshot.uiSchema.fields.length).toBe(2)
     })
 
-    // The second degeneracy shape: the profile's own fields resolve fine
-    // (non-empty schema + non-empty uiSchema.fields), but the base-provided
-    // credential field was dropped — auth.fields still declares ['apiKey'] yet NO
-    // schema field maps to auth, so the user can't enter the API key. (openai
-    // presets hit this: profile fields present, apiKey missing.)
     function authDroppedPreset(): any {
         return {
             id: 'p3',
@@ -332,17 +313,13 @@ describe('applyModelPresetDefaults', () => {
         applyModelPresetDefaults(db)
 
         const snap = db.modelPresets[0].profileSnapshot
-        // The base-provided apiKey field (mapsTo.target === 'auth') is restored.
         const authField = snap.schema.find((f: any) => f?.mapsTo?.target === 'auth')
         expect(authField).toBeTruthy()
         expect(authField.key).toBe('apiKey')
-        // userValues carried over (modelId still exists in the fresh schema).
         expect(db.modelPresets[0].userValues).toEqual({ modelId: 'gpt-x' })
     })
 
     test('does not flag a snapshot that already has an auth-mapped field', () => {
-        // Non-empty schema + uiSchema.fields, auth.fields=['apiKey'], AND a schema
-        // field mapping to auth → healthy. Must be left untouched (regression).
         const healthy: any = {
             id: 'p4',
             sourceProfile: { registryId: 'bundled', profileId: 'testprofile', fetchedAt: 0 },
@@ -363,7 +340,6 @@ describe('applyModelPresetDefaults', () => {
 
         applyModelPresetDefaults(db)
 
-        // Same object reference, untouched (no re-resolve, no updatedAt change).
         expect(db.modelPresets[0]).toBe(healthy)
         expect(db.modelPresets[0].updatedAt).toBe(777)
     })

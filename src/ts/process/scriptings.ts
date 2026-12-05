@@ -1,24 +1,23 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { asBuffer } from 'src/ts/util';
 import { getChatVarOf, getGlobalChatVar, setChatVarOf } from "../parser/chatVar.svelte";
-import { hasher, type simpleCharacterArgument, risuChatParser } from "../parser/parser.svelte";
+import type { simpleCharacterArgument } from "../parser/types";
+import { risuChatParser } from "../parser/cbsParser";
+import { sha256Hex } from "src/ts/hash";
 import { LuaEngine, LuaFactory } from "wasmoon";
-import { getCurrentCharacter, getCurrentChat, getDatabase, setDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
+import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
 import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
-import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert";
+import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
 import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';
-import { writeInlayImage, getInlayAsset } from "./files/inlays";
+import { getInlayAsset } from "./files/inlays";
+import { assetToInlay } from "./files/assetInlay";
 import type { OpenAIChat, MultiModal } from "./index.svelte";
 import { requestChatData, type StreamResponseChunk } from "./request/request";
 import { createEntityId } from 'src/ts/id';
 import { getModuleLorebooks, getModuleTriggers } from "./modules";
 import { tokenize } from "../tokenizer";
-import {
-    fetchNative,
-    readImage,
-} from "../globalApi.svelte";
+import { fetchNative } from "../globalApi.svelte";
 import {
     consumeRecoverableAuxiliaryGeneration,
     findRecoverableAuxiliaryGeneration,
@@ -131,15 +130,15 @@ export async function runScripted(code:string, arg:{
     ) {
         const lastMessage = chat.message?.at(-1)
         const anchorMessageId = lastMessage?.chatId
-            ?? await hasher(new TextEncoder().encode(
+            ?? await sha256Hex(new TextEncoder().encode(
                 `${chat.message?.length ?? 0}:${lastMessage?.role ?? ''}:${lastMessage?.data ?? ''}`,
             ))
-        const codeHash = await hasher(new TextEncoder().encode(code))
+        const codeHash = await sha256Hex(new TextEncoder().encode(code))
         const interactionInput = (mode === 'onButtonClick' || mode === 'onFormSubmit') && typeof data === 'string'
             ? { data, meta }
             : undefined
         const inputHash = interactionInput
-            ? await hasher(new TextEncoder().encode(JSON.stringify([data, meta])))
+            ? await sha256Hex(new TextEncoder().encode(JSON.stringify([data, meta])))
             : undefined
         revenantLuaExecution = {
             executionKey: `${char.chaId}:${chat.id}:${mode}:${arg.moduleId ?? ''}:${anchorMessageId}:${codeHash}${inputHash ? `:${inputHash}` : ''}`,
@@ -214,8 +213,8 @@ export async function runScripted(code:string, arg:{
             addEffect('alertNormal', (id:string, value:string) => {
                 alertNormal(value)
             })
-            addEffect('alertInput', (id:string, value:string) => {
-                return alertInput(value)
+            addEffect('alertInput', (id:string, value:string, defaultValue?:unknown) => {
+                return alertInput(value, undefined, typeof defaultValue === 'string' ? defaultValue : undefined)
             })
             addEffect('alertSelect', (id:string, value:string[]) => {
                 return alertSelect(value)
@@ -250,7 +249,6 @@ export async function runScripted(code:string, arg:{
                 invalidateChatMessageRender(index)
             })
 
-            //Low Level Access
             addEffect('similarity', async (id:string, source:string, value:string[]) => {
                 const processer = new HypaProcesser()
                 await processer.addText(value)
@@ -320,7 +318,7 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation }) => {
+            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation, name?: string }) => {
                 const orientation = options?.orientation
                 if (orientation !== undefined && !isImageOrientation(orientation)) return 'Error: Image orientation must be landscape or portrait, received ' + orientation
                 const imageCharacter = ScriptingEngineState.character?.type === 'character'
@@ -333,6 +331,7 @@ export async function runScripted(code:string, arg:{
                         prompt: value,
                         negativePrompt: negValue,
                         orientation,
+                        name: options?.name,
                     })
                 } catch (error) {
                     notifyError(error)
@@ -340,63 +339,25 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('getCharacterImageMain', async (id:string) => {
+            // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
+            const assetImageInlay = async (asset: string | undefined, api: string) => {
                 try {
-                    const character = ScriptingEngineState.character
-                    
-                    if (character?.type !== 'character' || !character.image) {
-                        return ''
-                    }
-                    
-                    const img = await readImage(character.image)
-                    const imgObj = new Image()
-                    const extention = character.image.split('.').at(-1)
-
-                    imgObj.src = URL.createObjectURL(new Blob([asBuffer(img)], {type: `image/${extention}`}))
-
-                    const imgid = await writeInlayImage(imgObj, { name: character.image, ext: extention, id: character.image})
-
-                    if (imgid) {
-                        return `{{inlayed::${imgid}}}`
-                    }
-                    console.warn('Failed to create character image inlay')
-                    return ''
+                    const inlay = await assetToInlay(asset, asset)
+                    if (asset && !inlay) console.warn(`Failed to create an image inlay in ${api}`)
+                    return inlay
                 } catch (error) {
-                    console.error('Error in getCharacterImageMain:', error)
+                    console.error(`Error in ${api}:`, error)
                     return ''
                 }
+            }
+            addEffect('getCharacterImageMain', async () => {
+                const character = ScriptingEngineState.character
+                return assetImageInlay(character?.type === 'character' ? character.image : undefined, 'getCharacterImageMain')
             })
-
-            addEffect('getPersonaImageMain', async (id:string) => {
-                try {
-                    const icon = getUserIcon()
-
-                    if(!icon) {
-                        return ''
-                    }
-
-                    const img = await readImage(icon)
-                    const imgObj = new Image()
-                    const extention = icon.split('.').at(-1)
-
-                    imgObj.src = URL.createObjectURL(new Blob([asBuffer(img)], {type: `image/${extention}`}))
-
-                    const imgid = await writeInlayImage(imgObj, { name: icon, ext: extention, id: icon})
-
-                    if (imgid) {
-                        return `{{inlayed::${imgid}}}`
-                    }
-                    
-                    console.warn('Failed to create character image inlay')
-                    return ''
-                } catch (error) {
-                    console.error('Error in getCharacterImageMain:', error)
-                    return ''
-                }
-            })
+            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon(), 'getPersonaImageMain'))
 
             addEffect('hash', async (id:string, value:string) => {
-                return await hasher(new TextEncoder().encode(value))
+                return await sha256Hex(new TextEncoder().encode(value))
             })
 
             const collectLuaStreamText = async (stream: ReadableStream<StreamResponseChunk>) => {
@@ -426,7 +387,7 @@ export async function runScripted(code:string, arg:{
                 const execution = ScriptingEngineState.revenantLuaExecution;
                 if (!execution) return {};
                 const callIndex = execution.callIndex++;
-                const requestHash = await hasher(new TextEncoder().encode(
+                const requestHash = await sha256Hex(new TextEncoder().encode(
                     `${modelMode}\n${requestIdentity}`,
                 ));
                 const replayKey = `${execution.executionKey}:${callIndex}:${requestHash}`;
@@ -437,9 +398,7 @@ export async function runScripted(code:string, arg:{
                     return { replay: projectedContent };
                 }
                 if (existing) {
-                    // Interrupted/failed work cannot provide a reliable return
-                    // value. Consume it before retrying the same deterministic
-                    // Lua call.
+                    // Failed or interrupted work has no reliable return value; consume it before retrying.
                     await consumeRecoverableAuxiliaryGeneration(existing.jobId);
                 }
                 return {
@@ -771,7 +730,7 @@ export async function runScripted(code:string, arg:{
 }
 
 const recoveringRevenantLuaChats = new Map<string, Promise<number>>()
-let revenantLuaRecoveryCheckedAt = 0
+const revenantLuaRecoveryCheckedAt = new Map<string, number>()
 
 export async function recoverRevenantLuaJobsForChat(
     char: character,
@@ -781,8 +740,8 @@ export async function recoverRevenantLuaJobsForChat(
     const recoveryKey = `${char.chaId}/${chat.id}`
     const existing = recoveringRevenantLuaChats.get(recoveryKey)
     if (existing) return existing
-    if (Date.now() - revenantLuaRecoveryCheckedAt < 1000) return 0
-    revenantLuaRecoveryCheckedAt = Date.now()
+    if (Date.now() - (revenantLuaRecoveryCheckedAt.get(recoveryKey) ?? 0) < 1000) return 0
+    revenantLuaRecoveryCheckedAt.set(recoveryKey, Date.now())
 
     const recovery = (async () => {
         const jobs = await resolveRecoverableAuxiliaryGenerations({
@@ -811,8 +770,7 @@ export async function recoverRevenantLuaJobsForChat(
         )
         for (const { context, jobIds } of grouped.values()) {
             if (!availableLuaCodes.has(context.code)) {
-                // Never execute code solely because it was persisted in a job;
-                // it must still be installed on the current character/module.
+                // Persisted job code must still be installed on the current character/module.
                 for (const jobId of jobIds) {
                     await consumeRecoverableAuxiliaryGeneration(jobId)
                 }
@@ -821,8 +779,7 @@ export async function recoverRevenantLuaJobsForChat(
             const anchorExists = chat.message.some(message =>
                 message?.chatId === context.anchorMessageId)
             if (!anchorExists && chat.message.at(-1)?.chatId) {
-                // Do not apply an old script result to a chat whose triggering
-                // message has been removed or replaced.
+                // Removed or replaced triggering messages invalidate old script results.
                 continue
             }
             await runScripted(context.code, {

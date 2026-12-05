@@ -37,11 +37,12 @@
         children,
     }: Props = $props();
 
+    const onPrimary = $derived(checkedColor === 'primary' || !card);
     const controlClass = $derived(cn(
         'box-border flex size-5 min-h-5 min-w-5 shrink-0 items-center justify-center border transition-colors duration-150',
         card ? 'rounded' : 'rounded-md',
         check || indeterminate
-            ? checkedColor === 'primary' || !card
+            ? onPrimary
                 ? 'border-primary bg-primary'
                 : 'border-lightborderc bg-lightborderc'
             : cn('border-darkborderc', card && cardUncheckedFill ? 'bg-darkbg/50 mix-blend-multiply' : 'bg-transparent'),
@@ -68,7 +69,7 @@
         <span>{name} {@render children?.()}</span>
     {/if}
     <span class={controlClass} aria-hidden="true">
-        <IndicatorIcon class={cn('size-3 shrink-0 text-themewhite', !check && !indeterminate && 'invisible')} strokeWidth={5} />
+        <IndicatorIcon class={cn('size-3 shrink-0', onPrimary ? 'text-on-primary' : 'text-themewhite', !check && !indeterminate && 'invisible')} strokeWidth={5} />
     </span>
     {#if !reverse && !hiddenName}
         <span>{name} {@render children?.()}</span>

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { UploadIcon, PlusIcon } from "@lucide/svelte";
     import type { Snippet } from "svelte";
+    import { language } from "src/lang";
     import IconButton from "./components/IconButton.svelte";
     import ActionBar from "./components/ActionBar.svelte";
     import IconButtonGroup from "./components/IconButtonGroup.svelte";
@@ -17,12 +18,12 @@
 <ActionBar mode="inline">
     <IconButtonGroup>
         {#if onCreate}
-            <IconButton onclick={onCreate}>
+            <IconButton title={language.presetCreateNew} onclick={onCreate}>
                 <PlusIcon/>
             </IconButton>
         {/if}
         {#if onImport}
-            <IconButton onclick={onImport} data-file-picker>
+            <IconButton title={language.presetImport} onclick={onImport} data-file-picker>
                 <UploadIcon />
             </IconButton>
         {/if}

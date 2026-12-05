@@ -137,8 +137,7 @@ describe('Vertex Gemini models.dev recipe integration', () => {
     test('keeps an automatic models.dev profile pinned to its snapshot model', () => {
         const preset = vertexPreset({
             location: 'us-central1',
-            // Automatic profiles no longer expose a modelId schema field, so a
-            // stray value cannot redirect the fixed one-model profile.
+            // Automatic profiles omit modelId, so stray values cannot redirect the fixed model.
             modelId: 'gemini-2.5-flash',
         })
         const base = buildPreparedRequest({

@@ -4,26 +4,34 @@
     import SettingTabs from "../../UI/components/SettingTabs.svelte";
     import PluginSettings from "./PluginSettings.svelte";
     import ModuleSettings from "./Module/ModuleSettings.svelte";
-    import { AddonSubmenuIndex } from "src/ts/stores.svelte";
+    import { settingsMenu } from "src/ts/stores.svelte";
 
     let { embedded = false }: { embedded?: boolean } = $props();
+    let moduleMode = $state(0)
+    // Settings search can switch tabs mid-edit; the next module tab should open on its list.
+    $effect(() => {
+        settingsMenu.addon
+        moduleMode = 0
+    })
 </script>
 
 <SettingPage title={embedded ? undefined : language.addons}>
+    {#if moduleMode === 0}
     <SettingTabs
         tabs={[
             { label: language.plugin, value: 0 },
             { label: language.modules, value: 1 },
             { label: 'MCP', value: 2 },
         ]}
-        bind:selected={$AddonSubmenuIndex}
+        bind:selected={settingsMenu.addon}
     />
+    {/if}
 
-    {#if $AddonSubmenuIndex === 0}
+    {#if settingsMenu.addon === 0}
         <PluginSettings embedded />
-    {:else if $AddonSubmenuIndex === 1}
-        <ModuleSettings embedded view="modules" />
-    {:else if $AddonSubmenuIndex === 2}
-        <ModuleSettings embedded view="mcp" />
+    {:else if settingsMenu.addon === 1}
+        <ModuleSettings embedded view="modules" bind:mode={moduleMode} />
+    {:else if settingsMenu.addon === 2}
+        <ModuleSettings embedded view="mcp" bind:mode={moduleMode} />
     {/if}
 </SettingPage>

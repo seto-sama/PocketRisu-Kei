@@ -6,41 +6,40 @@
 
 > 🌐 Hướng dẫn này được dịch bằng máy. Để có thông tin chính xác nhất, vui lòng tham khảo phiên bản [tiếng Anh](../en/remote.md) hoặc [tiếng Hàn](../ko/remote.md).
 
-Có hai cách để truy cập PocketRisu đang chạy trên PC của bạn từ thiết bị khác (điện thoại thông minh, máy tính bảng, PC khác).
+Có hai cách để truy cập PocketKei đang chạy trên PC từ thiết bị khác (điện thoại thông minh, máy tính bảng hoặc PC khác).
 
-- [1. Quick Tunnel](#1-quick-tunnel) — Tính năng tích hợp trong PocketRisu. Không cần ứng dụng bổ sung. URL thay đổi khi khởi động lại máy chủ.
+- [1. Quick Tunnel](#1-quick-tunnel) — Không cần ứng dụng bổ sung. URL thay đổi mỗi khi khởi động.
 - [2. Tailscale](#2-tailscale) — Dựa trên mạng riêng (VPN). URL cố định.
 
 
 ## 1. Quick Tunnel
 
-Tính năng tích hợp của PocketRisu để cấp URL truy cập từ xa tạm thời.
+Tính năng tích hợp của PocketKei để cấp URL truy cập từ xa tạm thời.
 
-1. Trên PC, trong PocketRisu: Cài đặt > Truy cập từ xa > "Mở truy cập từ xa"
-2. Quét mã QR hiển thị bằng camera điện thoại thông minh hoặc nhập URL trực tiếp vào trình duyệt của thiết bị khác.
+1. Trên PC, trong PocketKei: Cài đặt > Remote Access > Open Remote Access
+2. Quét mã QR hiển thị bằng camera điện thoại hoặc nhập URL trực tiếp vào trình duyệt trên thiết bị khác.
 
-> URL thay đổi mỗi khi máy chủ khởi động lại. Để có URL cố định, hãy sử dụng [Tailscale](#2-tailscale).
+> URL thay đổi mỗi lần mở truy cập từ xa. Nếu cần URL cố định, hãy dùng [Tailscale](#2-tailscale).
 
 
 ---
 
 ## 2. Tailscale
 
-Xây dựng một mạng riêng (VPN) chỉ có thể truy cập từ các thiết bị đăng nhập cùng tài khoản. URL được duy trì sau khi máy chủ khởi động lại.
+Tạo mạng riêng (VPN) chỉ cho phép các thiết bị đăng nhập cùng tài khoản truy cập. URL vẫn giữ nguyên sau khi khởi động lại máy chủ.
 
 ### Bước 1: Cài đặt Tailscale
 
 - PC: [tailscale.com](https://tailscale.com/)
-- Điện thoại thông minh: Tìm "Tailscale" trong App Store / Google Play
-- PC khác: Tương tự [tailscale.com](https://tailscale.com/)
+- Điện thoại thông minh: tìm "Tailscale" trong App Store / Google Play
 
 ### Bước 2: Đăng nhập bằng cùng tài khoản
 
-Đăng nhập vào ứng dụng Tailscale trên PC và trên mọi thiết bị bạn muốn truy cập, sử dụng cùng tài khoản (Google, Microsoft, v.v.).
+Đăng nhập ứng dụng Tailscale bằng cùng một tài khoản trên PC dùng làm máy chủ và mọi thiết bị cần truy cập.
 
 ### Bước 3: Bật chia sẻ HTTPS trên PC
 
-Trong terminal trên PC đang chạy PocketRisu, chạy một lần:
+Chạy một lần trong terminal trên PC đang chạy PocketKei:
 
 ```bash
 tailscale serve --bg http://localhost:6001
@@ -48,15 +47,15 @@ tailscale serve --bg http://localhost:6001
 
 ### Bước 4: Truy cập từ thiết bị khác
 
-Mở trong trình duyệt với định dạng URL:
+Mở địa chỉ theo định dạng sau trong trình duyệt:
 
 ```
-https://tên-pc-của-tôi.tail-gì-đó.ts.net
+https://tênPCcủatôi.tailabc.ts.net
 ```
 
-Tìm địa chỉ chính xác qua mục PC của bạn trong danh sách thiết bị của ứng dụng Tailscale. Đánh dấu trong trình duyệt, và từ đó chỉ cần khởi động máy chủ trên PC là có thể truy cập từ bất kỳ thiết bị nào.
+Có thể xem địa chỉ chính xác theo tên PC trong danh sách thiết bị của ứng dụng Tailscale. Thêm địa chỉ vào dấu trang trình duyệt để lần sau chỉ cần khởi động máy chủ trên PC.
 
 
 ---
 
-← [Quay lại README](../../i18n/README.vi.md)
+← [Quay lại README](./README.md)

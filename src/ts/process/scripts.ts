@@ -1,15 +1,17 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
-import { get } from "svelte/store";
-import { selectedCharID } from "../stores.svelte";
+import { untrack } from 'svelte'
+import { renderRevision, selIdState } from "../stores.svelte";
 import { type character, type customscript, getDatabase, getCurrentCharacter, getCurrentChat } from "../storage/database.svelte";
 import { downloadFile } from "../globalApi.svelte";
-import { alertError, notifySuccess } from "../alert";
+import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "src/lang";
-import { selectSingleImportFile } from "../util";
-import { type CbsConditions, risuChatParser as risuChatParserOrg, type simpleCharacterArgument } from "../parser/parser.svelte";
-import { getModuleRegexScripts, getModuleTriggers } from "./modules";
+import { findCharacterbyId, selectSingleImportFile } from "../util";
+import type { CbsConditions } from "../parser/cbsCore";
+import { risuChatParser as risuChatParserOrg } from "../parser/cbsParser";
+import type { simpleCharacterArgument } from "../parser/types";
+import { getModuleRegexScripts } from "./modules";
 import { hasLuaEditListener, runLuaEditTrigger } from "./scriptings";
 import { pluginRuntime } from "../plugins/pluginRuntime";
 import { runTrigger } from "./triggers";
@@ -35,27 +37,33 @@ export async function importRegex(o:customscript[]):Promise<customscript[]>{
     if(!filedata){
         return o
     }
+    let imported: any
     try {
-        const imported= JSON.parse(Buffer.from(filedata).toString('utf-8'))
-        if(imported.type === 'regex' && imported.data){
-            const datas:customscript[] = imported.data
-            const script = o
-            for(const data of datas){
-                script.push(data)
-            }
-            return o
-        }
-        else{
-            alertError("File invaid or corrupted")
-        }
-
-    } catch (error) {
-        alertError(error)
+        imported = JSON.parse(Buffer.from(filedata).toString('utf-8'))
+    } catch {
+        alertError(language.errors.noData)
+        return o
     }
+    if(imported?.type !== 'regex' || !Array.isArray(imported.data)){
+        alertError(language.unsupportedFileType)
+        return o
+    }
+    o.push(...imported.data)
     return o
 }
 
 let processScriptCache = new Map<string, string>()
+let processScriptCacheRevision = ''
+
+// Untracked revisions prevent scripts from making renders and effects depend on cache invalidation.
+function currentScriptCache() {
+    const revision = untrack(() => `${renderRevision.display}:${renderRevision.chatRoom}`)
+    if (revision !== processScriptCacheRevision) {
+        processScriptCache = new Map()
+        processScriptCacheRevision = revision
+    }
+    return processScriptCache
+}
 
 function generateScriptCacheKey(scripts: customscript[], data: string, mode: ScriptMode, chatID = -1, cbsConditions: CbsConditions = {}) {
     let hash = data + '|||' + mode + '|||';
@@ -69,24 +77,20 @@ function generateScriptCacheKey(scripts: customscript[], data: string, mode: Scr
 }
 
 function cacheScript(hash:string, result:string){
-    processScriptCache.set(hash, result)
+    const cache = currentScriptCache()
+    cache.set(hash, result)
 
-    if(processScriptCache.size > 1000){
-        processScriptCache.delete(processScriptCache.keys().next().value)
+    if(cache.size > 1000){
+        cache.delete(cache.keys().next().value)
     }
 
 }
 
 function getScriptCache(hash:string){
-    return processScriptCache.get(hash)
-}
-
-export function resetScriptCache(){
-    processScriptCache = new Map()
+    return currentScriptCache().get(hash)
 }
 
 export async function processScriptFull(char:character|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){
-    const db = getDatabase()
     if (mode !== 'editprocess' && hasLuaEditListener(char, mode)) {
         data = await runLuaEditTrigger(char, mode, data, { index:chatID })
     }
@@ -113,17 +117,10 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
         }
     }
 
-    if(pluginRuntime[mode].size > 0){
-        for(const plugin of pluginRuntime[mode]){
-            const res = await plugin(data)
-            if(res !== null && res !== undefined){
-                data = res
-            }
-        }
-    }
+    data = await runPluginEditHandlers(mode, data)
 
     data = risuChatParser(data, { chatID: chatID, cbsConditions })
-    const scripts = (db.presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
+    const scripts = regexScriptsFor(char)
     const hash = generateScriptCacheKey(scripts, data, mode, chatID, cbsConditions)
     const cached = getScriptCache(hash)
     if(cached){
@@ -137,10 +134,7 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
     data = applyRegexScripts(data, scripts, mode, {
         chatID,
         parse: text => risuChatParser(text, { chatID: chatID, cbsConditions }),
-        getTarget: () => {
-            const selchar = db.characters[get(selectedCharID)]
-            return selchar ? { chat: selchar.chats[getChatPage(selchar)], character: selchar } : undefined
-        },
+        getTarget: selectedScriptTarget,
         onError: error => console.error(error),
     })
     cacheScript(hash, data)
@@ -148,11 +142,58 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
     return {data}
 }
 
+export async function runPluginEditHandlers(mode:ScriptMode, data:string){
+    for(const plugin of pluginRuntime[mode]){
+        const res = await plugin(data)
+        if(res !== null && res !== undefined){
+            data = res
+        }
+    }
+    return data
+}
+
+function regexScriptsFor(char:character|simpleCharacterArgument){
+    return (getDatabase().presetRegex ?? []).concat(char.customscript).concat(getModuleRegexScripts())
+}
+
+function selectedScriptTarget(){
+    const selchar = getDatabase().characters[selIdState.selId]
+    return selchar ? { chat: selchar.chats[getChatPage(selchar)], character: selchar } : undefined
+}
+
+// Lua and @@inject mutate server-owned chat state; previews skip Lua and isolate inject writes.
+export async function previewOutputScripts(charArg:character|simpleCharacterArgument|string|null, data:string, chatID:number, cbsConditions:CbsConditions = {}){
+    const char = typeof charArg === 'string' ? findCharacterbyId(charArg) : charArg
+    if(!char) return data
+    data = await runPluginEditHandlers('editoutput', data)
+    const parse = (text:string) => risuChatParser(text, { chatID, cbsConditions })
+    data = parse(data)
+    const scripts = regexScriptsFor(char)
+    if(scripts.length === 0) return data
+    return applyRegexScripts(data, scripts, 'editoutput', {
+        chatID,
+        parse,
+        getTarget: () => {
+            const target = selectedScriptTarget()
+            return target && {
+                character: target.character,
+                chat: {
+                    ...target.chat,
+                    message: target.chat.message.map(message => ({
+                        ...message,
+                        swipes: message.swipes && [...message.swipes],
+                    })),
+                },
+            }
+        },
+        onError: error => console.error(error),
+    })
+}
+
 
 export const risuChatParser = risuChatParserOrg
 
-// A chat bubble's display text. Raw-text LLM translation keys on it, so the
-// HypaV3 views rebuild it with the same arguments to share that cache.
+// HypaV3 views must use the same arguments to match the raw-text LLM translation cache.
 export function parseChatDisplayMessage(data: string, arg: {
     name: string
     chatID: number

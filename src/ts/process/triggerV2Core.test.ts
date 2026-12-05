@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createTriggerV2Core, type TriggerV2Effect } from './triggerV2Core'
+import type { Message } from '../storage/database.svelte'
 
-function runCore(effects: TriggerV2Effect[]) {
+function runCore(effects: TriggerV2Effect[], chat?: { id: string, message: Message[] }) {
     const variables: Record<string, string> = {}
     const locals: Record<number, Record<string, string>> = {}
     let indent = 0
@@ -13,6 +14,7 @@ function runCore(effects: TriggerV2Effect[]) {
     }
     const core = createTriggerV2Core({
         effects,
+        chat,
         render: value => String(value ?? ''),
         getVar: key => getLocal(key) ?? variables[key] ?? 'null',
         setVar: (key, value) => {
@@ -46,6 +48,23 @@ function runCore(effects: TriggerV2Effect[]) {
 }
 
 describe('Trigger v2 core', () => {
+    it('creates impersonated messages with distinct IDs before they can be saved', () => {
+        const effects = [
+            { type: 'v2Impersonate', role: 'user', value: 'question' },
+            { type: 'v2Impersonate', role: 'char', value: 'answer' },
+        ]
+        const chat = { id: 'room', message: [] as Message[] }
+        runCore(effects, chat)
+
+        expect(chat.message.map(message => [message.role, message.data])).toEqual([
+            ['user', 'question'],
+            ['char', 'answer'],
+        ])
+        const ids = chat.message.map(message => message.chatId)
+        expect(ids.every(id => typeof id === 'string' && id.length > 0)).toBe(true)
+        expect(new Set(ids).size).toBe(ids.length)
+    })
+
     it('owns control flow, local variables, and deterministic data effects', () => {
         const result = runCore([
             { type: 'v2DeclareLocalVar', var: 'sum', value: '0', valueType: 'value', indent: 0 },

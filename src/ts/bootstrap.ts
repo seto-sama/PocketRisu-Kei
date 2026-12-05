@@ -1,42 +1,42 @@
 import { isDebugEnabled } from 'src/ts/debug'
+import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention';
-import { checkNullish } from "./util"
 import { createEntityId } from 'src/ts/id';
 import { get } from "svelte/store";
 import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./storage/database.svelte";
 import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
 import { checkRisuUpdate } from "./update";
 import { syncPublicStatsVisibility } from "./publicStats";
-import { botMakerMode, selectedCharID, loadedStore, DBState, LoadingStatusState, bootBackupPromptStore } from "./stores.svelte";
+import { LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
-import { alertError, alertMd, waitAlert, alertConfirm, alertInput } from "./alert";
+import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
 import { characterURLImport } from "./characterCards";
 import { defaultJailbreak, defaultMainPrompt, oldJailbreak, oldMainPrompt } from "./storage/defaultPrompts";
-import { decodeRisuSave, encodeRisuSaveLegacy } from "./storage/risuSave";
-import { updateAnimationSpeed } from "./gui/animation";
+import { updateAnimationDurationMultiplier } from "./gui/animation";
 import { updateColorScheme, updateTextThemeAndCSS } from "./gui/colorscheme";
 import { applyEarlyLanguage, changeLanguage, language } from "src/lang";
 import { startObserveDom } from "./observer.svelte";
 import { updateGuisize } from "./gui/guisize";
-import { updateLorebooks } from "./characters";
+import { updateLorebooks } from "./process/lorebookUpgrade";
 import { initHotkey } from "./hotkey";
 import { syncMobileBackNavigationGuard } from "./mobileBackNavigation";
 import { moduleUpdate } from "./process/modules";
+import { startModuleSync } from "./process/moduleSync.svelte";
 import {
     forageStorage,
     saveDb,
     setPatchSyncBaseline,
     requestImmediateSave,
-    getDbBackups,
     checkCharOrder
 } from "./globalApi.svelte";
-import { convertStubsToPlaceholders } from "./storage/chatStorage";
-import { isChatStub, purgeUnsupportedGroupChats } from "./storage/database.svelte";
+import { convertStubsToPlaceholders, saveChatToServer } from "./storage/chatStorage";
+import { markChatWorkingCopyDirty } from "./storage/chatWorkingCopy";
+import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { startSyncReceiver } from "./syncReceiver.svelte";
-import { ConflictError } from "./storage/nodeStorage";
 import { purgeOrphanAssets } from './storage/orphanAssets';
-import { isNodeServer, isPrivacyGuardActive } from './platform';
+import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
+import { lastBackupSettings, type BackupSchedule } from './drive/backupSettings';
 import { startIdleLock } from './privacyGuardIdleLock';
 import { doingChat } from './process/index.svelte';
 import { migrateRealmMutes } from './realmMute';
@@ -44,7 +44,8 @@ import {
     applyPluginMemoryDecision,
     getPluginStorageWarningBytes,
     requestPluginMemoryDecision,
-} from './plugins/pluginMemorySafety';
+} from './plugins/pluginMemorySafety.svelte';
+import { ensureCharacterDefaults } from "./blankCharacter";
 
 async function configurePluginStartupMemoryGuard() {
     const thresholdBytes = getPluginStorageWarningBytes()
@@ -56,7 +57,7 @@ async function configurePluginStartupMemoryGuard() {
 }
 
 export async function loadData() {
-    const loaded = get(loadedStore)
+    const loaded = uiState.loaded
     if (!loaded) {
         try {
             applyEarlyLanguage()
@@ -65,54 +66,18 @@ export async function loadData() {
                 await forageStorage.Init()
 
                 LoadingStatusState.text = "Loading Local Save File..."
-                if (isNodeServer) {
-                    await configurePluginStartupMemoryGuard()
-                    const projection = await forageStorage.getDatabaseProjection<Database>()
-                    if (projection.database === null) {
-                        createdFreshDatabase = true
-                        // The revision-gated first-run write prevents concurrent new clients
-                        // from overwriting whichever initialization wins.
-                        setDatabase({} as Database)
-                    } else {
-                        setPatchSyncBaseline(structuredClone(projection.database))
-                        setDatabase(projection.database)
-                    }
+                await configurePluginStartupMemoryGuard()
+                const projection = await forageStorage.getDatabaseProjection<Database>()
+                if (projection.database === null) {
+                    createdFreshDatabase = true
+                    setDatabase({} as Database)
                 } else {
-                    const gotStorage = await forageStorage.getItem('database/database.bin') as unknown as Uint8Array
-                    LoadingStatusState.text = "Decoding Local Save File..."
-                    if (checkNullish(gotStorage)) {
-                        createdFreshDatabase = true
-                        setDatabase({} as Database)
-                    } else {
-                        try {
-                            const decoded = await decodeRisuSave(gotStorage)
-                            setPatchSyncBaseline(structuredClone(decoded))
-                            setDatabase(decoded)
-                        } catch (error) {
-                            console.error(error)
-                            const backups = await getDbBackups()
-                            let backupLoaded = false
-                            for (const backup of backups) {
-                                try {
-                                    LoadingStatusState.text = `Reading Backup File ${backup}...`
-                                    const backupData = await forageStorage.getItem(`database/dbbackup-${backup}.bin`) as unknown as Uint8Array
-                                    const backupDecoded = await decodeRisuSave(backupData)
-                                    setPatchSyncBaseline(structuredClone(backupDecoded))
-                                    setDatabase(backupDecoded)
-                                    backupLoaded = true
-                                    break
-                                } catch (error) { }
-                            }
-                            if (!backupLoaded) {
-                                throw "Forage: Your save file is corrupted"
-                            }
-                        }
-                    }
+                    setPatchSyncBaseline(structuredClone(projection.database))
+                    setDatabase(projection.database)
                 }
             }
             if (createdFreshDatabase) {
-                // setDatabase creates the standard preset but does not apply it. Apply it
-                // only to fresh databases, and avoid saving defaults over the preset.
+                // setDatabase creates the standard preset without applying it.
                 changeToThemePreset(0, false)
                 const browserLangShort = navigator.language.split('-')[0]
                 const browserLanguageMap: Record<string, string> = {
@@ -131,47 +96,24 @@ export async function loadData() {
                     changeLanguage(mappedLanguage)
                 }
 
-                if (isNodeServer) {
-                    const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
-                    // Another client may win revision 0; reload the persisted projection.
-                    if (initialized.conflict) createdFreshDatabase = false
-                    const persisted = await forageStorage.getDatabaseProjection<Database>()
-                    if (persisted.database === null) {
-                        throw new Error('Initial database projection was not persisted')
-                    }
-                    setPatchSyncBaseline(structuredClone(persisted.database))
-                    setDatabase(persisted.database)
-                } else {
-                    const initializedStorage = encodeRisuSaveLegacy(getDatabase())
-                    const initialEtag = forageStorage.getDbEtag()
-                    try {
-                        await forageStorage.setItem(
-                            'database/database.bin',
-                            initializedStorage,
-                            initialEtag ?? undefined,
-                        )
-                    } catch (error) {
-                        if (!(error instanceof ConflictError)) throw error
-                        createdFreshDatabase = false
-                    }
-
-                    const persistedStorage = await forageStorage.getItem('database/database.bin') as unknown as Uint8Array
-                    if (checkNullish(persistedStorage)) {
-                        throw new Error('Initial database write did not persist database.bin')
-                    }
-                    const persistedDatabase = await decodeRisuSave(persistedStorage)
-                    setPatchSyncBaseline(structuredClone(persistedDatabase))
-                    setDatabase(persistedDatabase)
+                // Revision 0 lets only one client initialize a fresh database.
+                const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
+                if (initialized.conflict) createdFreshDatabase = false
+                const persisted = await forageStorage.getDatabaseProjection<Database>()
+                if (persisted.database === null) {
+                    throw new Error('Initial database projection was not persisted')
                 }
+                setPatchSyncBaseline(structuredClone(persisted.database))
+                setDatabase(persisted.database)
             }
+            startModuleSync()
             LoadingStatusState.text = "Loading Plugins..."
             try {
                 await loadPlugins()
             } catch (error) { }
             LoadingStatusState.text = "Checking For Format Update..."
-            await checkNewFormat()
+            const createdChatCharacterIds = await checkNewFormat()
 
-            // Convert server stubs to runtime chat placeholders.
             {
                 const dbForConvert = getDatabase()
                 for (const char of dbForConvert.characters) {
@@ -184,15 +126,14 @@ export async function loadData() {
             LoadingStatusState.text = "Updating States..."
             updateColorScheme()
             updateTextThemeAndCSS()
-            updateAnimationSpeed()
+            updateAnimationDurationMultiplier()
             updateErrorHandling()
             updateGuisize()
             initHotkey()
             syncMobileBackNavigationGuard(db.disableMobileBackNavigation)
             if (db.botSettingAtStart) {
-                botMakerMode.set(true)
+                uiState.botMakerMode = true
             }
-            // Run configured backups before the UI when their interval has elapsed.
             let scheduledBackupRan = false
             try {
                 scheduledBackupRan = await maybeRunScheduledBackups()
@@ -207,12 +148,12 @@ export async function loadData() {
             } catch (err) {
                 console.warn('[bootstrap] boot backup reminder failed:', err)
             }
-            loadedStore.set(true)
-            selectedCharID.set(-1)
+            uiState.loaded = true
+            selectCharacter(-1)
             startObserveDom()
-            assignIds()
             saveDb(async () => {
                 try {
+                    await saveCreatedChats(createdChatCharacterIds)
                     await migrateRealmMutes(() => requestImmediateSave({ requireSuccess: true }))
                     if (!isPrivacyGuardActive && restoreKeiClipboardAfterPrivacyGuard()) {
                         await requestImmediateSave({ requireSuccess: true })
@@ -232,7 +173,6 @@ export async function loadData() {
                 })
             }
             moduleUpdate()
-            // Defer asset cleanup until after the UI loads.
             setTimeout(() => {
                 cleanChunks().catch(console.error)
             }, 5_000)
@@ -246,21 +186,11 @@ export async function loadData() {
 
 
 
-/** Bound startup requests so a stalled endpoint cannot hold the loading screen indefinitely. */
-async function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}, ms = 5000): Promise<Response> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), ms)
-    try {
-        return await fetch(input, { ...init, signal: controller.signal })
-    } finally {
-        clearTimeout(timer)
-    }
-}
-
-interface BackupSchedule {
-    enabled: boolean
-    serverDays: number
-    snapshotDays: number
+function fetchWithTimeout(input: RequestInfo, init: RequestInit = {}): Promise<Response> {
+    return fetchWithRequestTimeout(signal => fetch(input, { ...init, signal }), {
+        firstResponseTimeoutMs: 5000,
+        idleTimeoutMs: 5000,
+    })
 }
 
 function isDue(latestTimestamp: number | null, days: number) {
@@ -300,6 +230,7 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     const res = await fetchWithTimeout('/api/backup/schedule', { headers: { 'risu-auth': auth } })
     if (!res.ok) return false
     const schedule = await res.json() as BackupSchedule
+    lastBackupSettings.schedule = schedule
     if (!schedule?.enabled) return false
     const snapshotDays = Number(schedule?.snapshotDays)
     const serverDays = Number(schedule?.serverDays)
@@ -329,7 +260,6 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     return ran
 }
 
-/** Prompt before startup completes when the boot backup reminder is enabled. */
 async function maybeRunBootBackupReminder() {
     let enabled = false
     try {
@@ -338,8 +268,9 @@ async function maybeRunBootBackupReminder() {
         if (!res.ok) return
         const json = await res.json()
         enabled = !!json.enabled
+        lastBackupSettings.bootReminder = enabled
     } catch {
-        return  // Non-fatal — skip the prompt if the endpoint is unreachable / slow.
+        return
     }
     if (!enabled) return
 
@@ -353,16 +284,16 @@ async function maybeRunBootBackupReminder() {
         if (res.ok) {
             const stats = await res.json()
             if (typeof stats?.estimatedBackupSize === 'number') estimate = stats.estimatedBackupSize
-            const d = stats?.backupDisk ?? stats?.disk
+            const d = stats?.backupDisk
             if (typeof d?.free === 'number') free = d.free
             if (typeof d?.total === 'number') total = d.total
         }
-    } catch { /* keep nulls */ }
+    } catch {}
 
     const insufficient = (estimate != null && free != null && estimate > free)
 
     const mode = await new Promise<'skip' | 'snapshot' | 'full'>((resolve) => {
-        bootBackupPromptStore.set({ estimate, free, total, insufficient, resolve })
+        overlayState.bootBackupPrompt = { estimate, free, total, insufficient, resolve }
     })
     if (mode === 'skip') return
     const { SaveManualSnapshot, SaveServerBackup } = await import('./drive/backuplocal')
@@ -388,35 +319,13 @@ function updateErrorHandling() {
     window.addEventListener('unhandledrejection', rejectHandler);
 }
 
-async function checkNewFormat(): Promise<void> {
+// New chat bodies must wait until saveDb installs dirty tracking.
+async function checkNewFormat(): Promise<string[]> {
     let db = getDatabase();
 
-    db.characters = db.characters.map((v) => {
-        if (!v) {
-            return null;
-        }
-        v.chaId ??= createEntityId();
-        v.type ??= 'character';
-        v.chats ??= [];
-        v.customscript ??= [];
-        v.firstMessage ??= '';
-        v.globalLore ??= [];
-        v.name ??= '';
-
-        if (v.type === 'character') {
-            v.bias ??= [];
-            v.characterVersion ??= '';
-            v.creator ??= '';
-            v.desc ??= '';
-            v.utilityBot ??= false;
-            v.tags ??= [];
-            v.systemPrompt ??= '';
-            v.scenario ??= '';
-        }
-        return v;
-    }).filter((v) => {
-        return v !== null;
-    });
+    db.characters = db.characters.filter(Boolean);
+    const chatless = db.characters.filter(character => !character.chats?.length);
+    db.characters = db.characters.map(ensureCharacterDefaults);
 
     const removedGroupChats = purgeUnsupportedGroupChats(db)
     if (removedGroupChats > 0) {
@@ -441,7 +350,7 @@ async function checkNewFormat(): Promise<void> {
                             timestamp: new Date().toISOString(),
                             moduleName: v.name || 'Unknown',
                             lorebookType: typeof v.lorebook,
-                            lorebookValue: JSON.stringify(v.lorebook).substring(0, 500), // First 500 chars only
+                            lorebookValue: JSON.stringify(v.lorebook).substring(0, 500),
                             isArray: Array.isArray(v.lorebook),
                             keys: v.lorebook ? Object.keys(v.lorebook).join(', ') : 'N/A',
                             formatVersion: db.formatversion || 'Unknown'
@@ -545,7 +454,6 @@ async function checkNewFormat(): Promise<void> {
     setDatabase(db);
     checkCharOrder();
 
-    // Remove drafts whose chats disappeared through deletion, trash purge, or imports.
     const validDraftKeys = new Set<string>();
     for (const char of db.characters) {
         if (!char?.chaId) continue;
@@ -554,6 +462,19 @@ async function checkNewFormat(): Promise<void> {
         }
     }
     void sweepOrphanDrafts(validDraftKeys);
+    return chatless.map(character => character.chaId);
+}
+
+async function saveCreatedChats(characterIds: string[]): Promise<void> {
+    const characters = getDatabase().characters.filter(character => characterIds.includes(character.chaId));
+    for (const character of characters) {
+        const chat = character.chats[0];
+        markChatWorkingCopyDirty(character.chaId, chat.id);
+        await saveChatToServer(character.chaId, 0, chat.id, chat);
+    }
+    if (characters.length) {
+        await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true });
+    }
 }
 
 async function cleanChunks() {
@@ -564,36 +485,6 @@ async function cleanChunks() {
         }
         catch(error){
             console.warn('[bootstrap] automatic orphan asset cleanup failed:', error)
-        }
-    }
-}
-
-
-function assignIds() {
-    if (!DBState?.db?.characters) {
-        return
-    }
-    const assignedIds = new Set<string>()
-    for (let i = 0; i < DBState.db.characters.length; i++) {
-        const cha = DBState.db.characters[i]
-        if (!cha.chaId) {
-            cha.chaId = createEntityId()
-        }
-        if (assignedIds.has(cha.chaId)) {
-            console.warn(`Duplicate chaId found: ${cha.chaId}. Assigning new ID.`);
-            cha.chaId = createEntityId();
-        }
-        assignedIds.add(cha.chaId)
-        for (let i2 = 0; i2 < cha.chats.length; i2++) {
-            const chat = cha.chats[i2]
-            if (!chat.id) {
-                chat.id = createEntityId()
-            }
-            if (assignedIds.has(chat.id)) {
-                console.warn(`Duplicate chat ID found: ${chat.id}. Assigning new ID.`);
-                chat.id = createEntityId();
-            }
-            assignedIds.add(chat.id)
         }
     }
 }

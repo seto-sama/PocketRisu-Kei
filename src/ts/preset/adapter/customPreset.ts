@@ -4,8 +4,8 @@ import type {
     ModelPreset,
     RegistryAuth,
     RegistryCapability,
-} from '../types'
-import { getEffectivePresetValue } from '../runtime/effectiveConfig'
+} from '../types.ts'
+import { getEffectivePresetValue } from '../runtime/effectiveConfig.ts'
 
 const CUSTOM_ADAPTER_KIND = 'custom'
 const CUSTOM_FORMAT_KEY = 'customFormat'
@@ -95,7 +95,6 @@ export function resolveCustomReasoningEffort(preset: ModelPreset): string | unde
     return value === 'none' ? undefined : value
 }
 
-/** Applies Custom compatibility switches without mutating the persisted preset. */
 export function resolveCustomRuntimePreset(preset: ModelPreset): ModelPreset {
     if (!isCustomPreset(preset)) return preset
 
@@ -117,12 +116,7 @@ export function resolveCustomRuntimePreset(preset: ModelPreset): ModelPreset {
     }
 }
 
-/**
- * Applies Custom-only generation fields after ordinary schema mapping and
- * before the freeform additional-parameters textarea. This keeps
- * format switching safe: only fields understood by the selected wire format
- * are emitted, while the user's values for other formats remain stored.
- */
+// Keep inactive format settings stored so switching formats does not erase them.
 export function applyCustomRequestValues(
     preset: ModelPreset,
     body: Record<string, unknown>,
@@ -239,12 +233,7 @@ export function applyCustomRequestValues(
 
 }
 
-/**
- * Gemini's curated profiles store an API base and let the adapter append
- * `/models/{id}:generateContent`. Custom users generally paste the complete
- * endpoint instead. Keep that URL intact, only swapping the method suffix when
- * streaming changes, while preserving auth/query parameters.
- */
+// Custom Gemini URLs may be complete; preserve auth and query parameters when switching methods.
 export function resolveCustomGeminiEndpoint(
     preset: ModelPreset,
     preparedUrl: string,

@@ -3,7 +3,6 @@ import type { AdapterKind } from '../types'
 import {
     MODEL_PRESET_ADAPTER_REGISTRY,
     getModelPresetAdapterDefinition,
-    isHttpAdapterKind,
 } from './registry'
 
 describe('model preset adapter registry', () => {
@@ -34,13 +33,11 @@ describe('model preset adapter registry', () => {
         'leaves the %s dispatch-only kind outside the HTTP registry',
         (kind) => {
             expect(getModelPresetAdapterDefinition(kind)).toBeUndefined()
-            expect(isHttpAdapterKind(kind)).toBe(false)
         },
     )
 
     it('returns the registered definition and narrows concrete kinds', () => {
         const kind: AdapterKind = 'google-gemini'
-        expect(isHttpAdapterKind(kind)).toBe(true)
         expect(getModelPresetAdapterDefinition(kind)?.kind).toBe('google-gemini')
     })
 

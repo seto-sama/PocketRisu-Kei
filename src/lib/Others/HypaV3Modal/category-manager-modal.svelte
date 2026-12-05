@@ -9,7 +9,7 @@
     CheckIcon,
   } from "@lucide/svelte";
   import { language } from "src/lang";
-  import { DBState, selectedCharID } from "src/ts/stores.svelte";
+  import { DBState, selIdState } from "src/ts/stores.svelte";
   import type { CategoryManagerState, SearchState, FilterState } from "./types";
   import { createCategoryId, getCategoriesWithUnclassified } from "./utils";
   import Dialog from "../../UI/components/Dialog.svelte";
@@ -35,8 +35,8 @@
   }: Props = $props();
 
   const hypaV3Data = $derived(
-    DBState.db.characters[$selectedCharID].chats[
-      getChatPage(DBState.db.characters[$selectedCharID])
+    DBState.db.characters[selIdState.selId].chats[
+      getChatPage(DBState.db.characters[selIdState.selId])
     ].hypaV3Data
   );
 
@@ -125,7 +125,6 @@
   </div>
 
   <div class="max-h-80 space-y-1 overflow-y-auto">
-        <!-- All Categories -->
         <button
           class="flex min-h-11 w-full items-center gap-3 rounded-md border border-darkborderc px-3 py-1 text-left text-maintext transition-colors {filterState.selectedCategoryFilter === 'all'
             ? 'bg-selected'

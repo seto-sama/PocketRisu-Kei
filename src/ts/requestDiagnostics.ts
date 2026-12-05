@@ -15,12 +15,7 @@ export interface RequestDiagnosticContext {
     hasSwipeSet: boolean
 }
 
-/**
- * Resolves diagnostics for exactly the selected response variant. A legacy
- * multi-swipe message has no reliable mapping from a string response to the
- * message-level generation metadata, so it intentionally returns no request
- * key instead of substituting the newest generation's log.
- */
+// Legacy swipes cannot reliably map responses to diagnostics; an empty key avoids showing another swipe's log.
 export function resolveRequestDiagnosticContext(
     message: Message | undefined,
     fallbackGenerationInfo?: MessageGenerationInfo,
@@ -29,9 +24,7 @@ export function resolveRequestDiagnosticContext(
     if (message && hasSwipeSet) {
         const hasSwipeMetadata = Array.isArray(message.swipeMetadata)
         const swipeMetadata = getActiveSwipeMetadata(message)
-        // Upstream's legacy format only stored diagnostics on the message
-        // created for the newest (last) swipe. Swipe navigation changed data
-        // and swipeId without changing those message-level fields.
+        // Legacy message-level diagnostics belong to the newest swipe, regardless of swipeId.
         const isLegacyNewestSwipe = !hasSwipeMetadata
             && (message.swipeId ?? 0) === message.swipes!.length - 1
         const generationInfo = swipeMetadata?.generationInfo

@@ -1,14 +1,15 @@
 import { createEntityId } from 'src/ts/id';
 import type { Chat } from './storage/database.svelte'
 
-/**
- * Gives a copied or branched chat its own message ids and rewrites references
- * stored inside that chat. The chat room id itself is managed by the caller.
- *
- * `sourceMessageIds` must come from the complete source before a branch is
- * truncated. Memory that points beyond the branch is removed, while an orphan
- * that already existed in the source is preserved for legacy compatibility.
- */
+export function reissueChatIds(
+    chat: Chat,
+    sourceMessageIds: Iterable<string | undefined> = chat.message.map(message => message.chatId),
+): Chat {
+    chat.id = createEntityId()
+    return reissueMessageIds(chat, sourceMessageIds)
+}
+
+// sourceMessageIds must include messages past the branch cut to distinguish them from legacy orphans.
 export function reissueMessageIds(
     chat: Chat,
     sourceMessageIds: Iterable<string | undefined>,
@@ -30,8 +31,7 @@ export function reissueMessageIds(
         chat.hypaV3Data.summaries = chat.hypaV3Data.summaries.flatMap(summary => {
             const chatMemos: (string | null)[] = []
             for (const memo of summary.chatMemos ?? []) {
-                // null represents the character greeting, which is not stored
-                // in Chat.message and therefore has no id to reissue.
+                // null denotes the greeting, which is absent from Chat.message and has no ID.
                 if (memo == null) {
                     chatMemos.push(memo)
                     continue
@@ -44,8 +44,7 @@ export function reissueMessageIds(
             return [{ ...summary, chatMemos }]
         })
         if (chat.hypaV3Data.summaries.length !== before) {
-            // These fields contain summary indexes and become stale after a
-            // branch drops summaries that refer to messages past the cut.
+            // Dropping summaries invalidates the summary indexes in metrics.
             delete chat.hypaV3Data.metrics
         }
     }

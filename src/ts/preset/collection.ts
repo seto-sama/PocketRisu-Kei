@@ -65,12 +65,10 @@ export function removePresetItem<T>(
         return { items, selectedIndex, changed: false }
     }
 
-    const selectedIdentity = presetIdentity(items[selectedIndex])
     const next = items.filter((_, itemIndex) => itemIndex !== index)
-    const preservedIndex = next.findIndex(item => presetIdentity(item) === selectedIdentity)
     return {
         items: next,
-        selectedIndex: preservedIndex >= 0 ? preservedIndex : Math.min(index, next.length - 1),
+        selectedIndex: next.length - 1,
         changed: true,
     }
 }
@@ -104,7 +102,6 @@ export function movePresetItem<T>(
     }
 }
 
-/** Reorders the matching ID-backed items in place while preserving all other slots. */
 export function reorderPresetSubset<T>(
     items: T[],
     selectedIndex: number,

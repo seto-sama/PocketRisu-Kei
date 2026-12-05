@@ -18,7 +18,6 @@ const INTERACTIVE_ELEMENT_SELECTOR = [
 	'[contenteditable="true"]',
 ].join(', ');
 
-/** Returns true when an event bubbled from a nested interactive control. */
 export function isEventFromInteractiveChild(event: Event): boolean {
 	const { currentTarget, target } = event;
 	if (!(currentTarget instanceof Element) || !(target instanceof Element) || target === currentTarget) {

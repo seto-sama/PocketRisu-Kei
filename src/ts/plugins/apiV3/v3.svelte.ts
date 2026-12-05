@@ -4,25 +4,31 @@ import { allowedDbKeys, createPluginApis } from '../pluginApi.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type PluginProviderRequestContext, type PluginProviderArgument, type PluginProviderFunction } from '../pluginRuntime'
 import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from "./factory";
 import { getDatabase } from "src/ts/storage/database.svelte";
+import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 import { getCurrentImageGenerationPreset } from "src/ts/imageGeneration/presets";
 import { getChatPage, initializeChatSelection, withChatSelection } from 'src/ts/storage/chatSelection.svelte';
 import { getChatFromIndex, setChatToIndex } from './chatAccess.svelte';
 import { SafeLocalPluginStorage, tagWhitelist } from "../pluginSafeClass";
 import { recordOwner, removeOwner, clearOwners } from "../pluginStorageMeta";
 import DOMPurify from 'dompurify';
-import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, selectedCharID, type MenuDef } from "src/ts/stores.svelte";
+import { additionalChatMenu, additionalFloatingActionButtons, additionalHamburgerMenu, additionalSettingsMenu, bodyIntercepterStore, chatPanelStore, DBState, type MenuDef, selIdState } from "src/ts/stores.svelte";
+import { keiClipboard, keiClipboardEnabled, openKeiClipboardPickerFor, resolveKeiClipboardPaste } from 'src/ts/clipboard/keiClipboard.svelte';
+import type { PluginClipboardState } from 'src/ts/clipboard/keiClipboardTypes';
+import { defaultHotkeys } from 'src/ts/defaulthotkeys';
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
 import { sleep } from "src/ts/util";
-import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert";
+import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert.svelte";
 import { language } from "src/lang";
-import { checkCharOrder, forageStorage, getFetchLogs } from "src/ts/globalApi.svelte";
+import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
 import { layerZIndexes } from "src/ts/gui/layers";
 import { get } from "svelte/store";
 import { registerMCPModule, unregisterMCPModule } from "src/ts/process/mcp/pluginmcp";
 import { getLLMCache, searchLLMCache } from "src/ts/translator/translator";
-import { hasher, risuChatParser, type CbsConditions } from "src/ts/parser/parser.svelte";
+import { risuChatParser } from "src/ts/parser/cbsParser";
+import type { CbsConditions } from "src/ts/parser/cbsCore";
+import { sha256Hex } from "src/ts/hash";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { readPersistentJson, removePersistentKey, writePersistentJson } from "src/ts/storage/persistentKv";
 import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
@@ -51,17 +57,14 @@ import type { FetchNativeArgs } from 'src/ts/network/nativeFetch';
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult';
 import { EPHEMERAL_SERVER_LLM_EXECUTION, type LLMExecutionPolicy } from 'src/ts/network/transportTypes';
 import { getInlayAsset } from "src/ts/process/files/inlays";
+import { v3ProviderModels } from './providerModels.svelte'
 import {
     PluginPermissionDialogQueue,
     type PluginPermissionDesc,
 } from "./pluginPermissionState";
 
-/*
- * Sandbox RPC exposes functions only. Build nested APIs with _getAliases and
- * constants with _getPropertiesForInitialization. Arguments/results must be
- * serializable data or REMOTE_REQUIRED instances; callbacks are input-only.
- * Remote instances and callbacks cannot be nested in arrays or objects.
- */
+// RPC serializes data: nested APIs use aliases and constants use initialization props.
+// Only top-level callbacks and REMOTE_REQUIRED instances are supported; neither can nest in arrays or objects.
 
 const pluginChannels = new Map<string, Map<string, Function>>();
 
@@ -395,6 +398,7 @@ type SafeMutationRecordObject = {
     type: string;
     target: SafeElement;
     addedNodes: SafeElement[];
+    removedNodes: SafeElement[];
 }
 
 class SafeClassArray<T> {
@@ -419,10 +423,12 @@ class SafeMutationRecord{
     #type: string;
     #target: SafeElement;
     #addedNodes: SafeClassArray<SafeElement>;
-    constructor(type: string, target: SafeElement, addedNodes: SafeElement[]) {
+    #removedNodes: SafeClassArray<SafeElement>;
+    constructor(type: string, target: SafeElement, addedNodes: SafeElement[], removedNodes: SafeElement[]) {
         this.#type = type;
         this.#target = target;
         this.#addedNodes = new SafeClassArray<SafeElement>(addedNodes);
+        this.#removedNodes = new SafeClassArray<SafeElement>(removedNodes);
     }
     getType(): string {
         return this.#type;
@@ -432,6 +438,9 @@ class SafeMutationRecord{
     }
     getAddedNodes(): SafeClassArray<SafeElement> {
         return this.#addedNodes;
+    }
+    getRemovedNodes(): SafeClassArray<SafeElement> {
+        return this.#removedNodes;
     }
 }
 
@@ -468,7 +477,8 @@ class SafeMutationObserver {
                 safeClassed.push(new SafeMutationRecord(
                     record.type,
                     record.target,
-                    record.addedNodes
+                    record.addedNodes,
+                    record.removedNodes,
                 ));
             }
             callback(safeClassed);
@@ -551,7 +561,6 @@ const unloadV3Plugin = async (pluginName: string) => {
     for(const [id, entry] of pluginEventListeners){
         if(entry.pluginName === pluginName) removePluginEventListener(id);
     }
-    // Failed registration may leave channels without an unload callback.
     pluginChannels.delete(pluginName);
     try {
         instance?.host?.terminate();        
@@ -560,7 +569,6 @@ const unloadV3Plugin = async (pluginName: string) => {
     }
 }
 
-// PocketRisu keeps both decisions until reset; scope them to the executing code.
 const pluginPermissions = new Map<string, boolean>();
 const pluginPermissionStateKey = 'cache/plugin-permissions/state.json';
 let pluginPermissionLoadPromise: Promise<void> | null = null;
@@ -586,7 +594,7 @@ export async function resetAllPluginPermissions() {
 export async function resetPluginPermission(pluginName: string) {
     const plugin = DBState.db.plugins?.find(plugin => plugin.name === pluginName)
     if (!plugin?.script) return
-    const prefix = `${await hasher(new TextEncoder().encode(plugin.script))}_`
+    const prefix = `${await sha256Hex(new TextEncoder().encode(plugin.script))}_`
     await ensurePluginPermissionStateLoaded()
     for (const key of pluginPermissions.keys()) {
         if (key.startsWith(prefix)) pluginPermissions.delete(key)
@@ -604,11 +612,19 @@ type PluginV3ProviderOptions = {
     model?: Partial<LLMModel>
 }
 
-// Module-level rune so model/profile pickers react when API 3.0 plugins finish
-// registering providers asynchronously after their UI has already mounted.
-export const customV3ProviderMetaStore:LLMModel[] = $state([])
+// Read at prompt time so the current UI language is used.
+const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) => string> = {
+    fetchLogs: pluginName => language.fetchLogConsent(pluginName),
+    db: pluginName => language.getFullDatabaseConsent(pluginName),
+    dbWrite: pluginName => language.dbWriteConsent(pluginName),
+    mainDom: pluginName => language.mainDomAccessConsent(pluginName),
+    replacer: pluginName => language.replacerPermissionConsent(pluginName),
+    provider: pluginName => language.providerPermissionConsent(pluginName),
+    sendChat: pluginName => language.sendChatConsent(pluginName),
+    inlay: pluginName => language.inlayPermissionConsent(pluginName),
+}
 
-// Plugins share alertStore, so concurrent permission dialogs would overwrite each other.
+// Recheck after queued dialogs so concurrent requests share the saved decision.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
 const getPluginPermission = async (
@@ -621,19 +637,10 @@ const getPluginPermission = async (
     return pluginPermissionDialogQueue.request(
         async () => pluginPermissions.get(permissionKey),
         async (): Promise<boolean> => {
-            const alertTitle =
-                permissionDesc === 'fetchLogs' ? language.fetchLogConsent(pluginName)
-                : permissionDesc === 'db' ? language.getFullDatabaseConsent(pluginName)
-                : permissionDesc === 'mainDom' ? language.mainDomAccessConsent(pluginName)
-                : permissionDesc === 'replacer' ? language.replacerPermissionConsent(pluginName)
-                : permissionDesc === 'provider' ? language.providerPermissionConsent(pluginName)
-                : permissionDesc === 'sendChat' ? language.sendChatConsent(pluginName)
-                : permissionDesc === 'inlay' ? language.inlayPermissionConsent(pluginName)
-                : `Error`
-            if(alertTitle === 'Error'){
+            if(!Object.hasOwn(permissionConsentTexts, permissionDesc)){
                 return false;
             }
-            const conf = await alertConfirm(alertTitle)
+            const conf = await alertConfirm(permissionConsentTexts[permissionDesc](pluginName))
             pluginPermissions.set(permissionKey, conf);
             await persistPluginPermissionState()
             if (!conf) await alertNormalWait(language.pluginPermissionDenyGuide.replace("{}", pluginName))
@@ -687,9 +694,15 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     const pluginScript = plugin.script
     let scriptHash: Promise<string> | undefined
     const getPermission = async (permission: PluginPermissionDesc) => {
-        scriptHash ??= hasher(new TextEncoder().encode(pluginScript))
+        scriptHash ??= sha256Hex(new TextEncoder().encode(pluginScript))
         return getPluginPermission(pluginName, await scriptHash, permission)
     }
+    // Reading the database ('db') does not imply writing it.
+    const withDbWrite = <A extends unknown[]>(write: (...args: A) => unknown) =>
+        async (...args: A): Promise<void> => {
+            if (!await getPermission('dbWrite')) return
+            await write(...args)
+        }
     const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
     const activeProviderRequestContext = (signal: AbortSignal | undefined): PluginProviderRequestContext | undefined => {
         const contextToken = getRpcAbortSignalMetadata(signal, providerRequestContextMetadataKey)
@@ -715,8 +728,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                     ...requestContext.generationRequest.job,
                     adapterKind: requestContext.generationRequest.job.adapterKind
                         ?? classification.responseDecoder?.adapterKind,
-                    // The plugin parses the raw response; the server decodes
-                    // a copy for recovery.
+                    // The server decodes a copy for recovery; the plugin parses the raw response.
                     responseDecoder: classification.responseDecoder,
                 },
             } : undefined,
@@ -781,7 +793,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return fetchPluginNetwork(url, safeOptions)
         },
         getChar: apis.getChar,
-        setChar: apis.setChar,
+        setChar: withDbWrite(apis.setChar),
         addProvider: (name: string, func: PluginProviderFunction, options?: PluginV3ProviderOptions) => {
             console.warn(`[WARN] addProvider is a powerful API that can potentially be unsafe if used incorrectly. addProvider's functionality might be limited or changed in future updates to ensure security. please use other APIs if possible.`);
             const provider = async (arg: PluginProviderArgument, abortSignal?: AbortSignal) => {
@@ -819,12 +831,14 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 parameters: options?.model?.parameters ?? ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'min_p', 'top_a', 'top_k', 'thinking_tokens'],
                 tokenizer:options?.model?.tokenizer ??  LLMTokenizer.Unknown
             })
-            customV3ProviderMetaStore.push(modelData);
+            const registeredIndex = v3ProviderModels.findIndex(model => model.id === modelData.id);
+            if(registeredIndex === -1) v3ProviderModels.push(modelData);
+            else v3ProviderModels[registeredIndex] = modelData;
             addPluginUnloadCallback(plugin.name, () => {
                 if(pluginRuntime.providers.get(name) === provider) pluginRuntime.providers.delete(name);
 
-                const metaIndex = customV3ProviderMetaStore.indexOf(modelData);
-                if(metaIndex !== -1) customV3ProviderMetaStore.splice(metaIndex, 1);
+                const metaIndex = v3ProviderModels.indexOf(modelData);
+                if(metaIndex !== -1) v3ProviderModels.splice(metaIndex, 1);
             });
         },
         addTTSPreprocessor: async (
@@ -860,12 +874,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             addPluginUnloadCallback(plugin.name, () => apis.removeRisuChatListener(mode, func as any));
         },
         removeRisuChatListener: apis.removeRisuChatListener,
-        setDatabaseLite: (db: Record<string, any>) => {
+        setDatabaseLite: withDbWrite((db: Record<string, any>) => {
             const prepared = prepareDatabaseWrite(db)
             delete prepared.plugins
             return apis.setDatabaseLite(prepared)
-        },
-        setDatabase: (db: Record<string, any>) => apis.setDatabase(prepareDatabaseWrite(db)),
+        }),
+        setDatabase: withDbWrite((db: Record<string, any>) => apis.setDatabase(prepareDatabaseWrite(db))),
         loadPlugins: apis.loadPlugins,
         readImage: apis.readImage,
         readInlay: async (id: string) => {
@@ -895,7 +909,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
         installPlugin: handlePluginInstallViaPlugin,
 
-        // --- Color Scheme APIs ---
         changeColorScheme: (name: string) => {
             changeColorScheme(name)
         },
@@ -917,7 +930,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
         },
 
-        // --- Text Theme APIs ---
         changeTextTheme: (name: string) => {
             if (!['standard','highcontrast'].includes(name)) {
                 throw new Error(`Invalid text theme: ${name}`)
@@ -980,7 +992,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
             return null;
         },
-        setCharacterToIndex: (index:number, char:any) => {
+        setCharacterToIndex: withDbWrite((index:number, char:any) => {
             const db = DBState.db
             const charIds = Object.keys(db.characters);
             const charId = charIds[index];
@@ -988,7 +1000,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 initializeChatSelection(char, true)
                 DBState.db.characters[charId] = char
             }
-        },
+        }),
         getChatFromIndex,
         parseRisuChat: async (text:string, options?:{
             messageIndex?: number
@@ -1000,7 +1012,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             cbsConditions?: CbsConditions
         }) => {
             const db = DBState.db
-            const char = db.characters[get(selectedCharID)];
+            const char = db.characters[selIdState.selId];
             if(!char){
                 throw new Error('No character selected');
             }
@@ -1033,17 +1045,17 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
 
             return (await processScriptFull(char, parsed, 'editprocess', chatID, cbsConditions)).data;
         },
-        setChatToIndex,
+        setChatToIndex: withDbWrite(setChatToIndex),
         getCurrentCharacterIndex: () => {
-            return get(selectedCharID)
+            return selIdState.selId
         },
         getCurrentChatIndex: () => {
             const db = DBState.db
-            const charId = get(selectedCharID)
+            const charId = selIdState.selId
             return getChatPage(db.characters[charId])
         },
         getCurrentLorebookEntries: () => {
-            const charId = get(selectedCharID)
+            const charId = selIdState.selId
             const char = DBState.db.characters[charId]
             if(!char){
                 return []
@@ -1055,7 +1067,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return $state.snapshot(characterLore.concat(chatLore).concat(moduleLore))
         },
         getCharacter: apis.getChar,
-        setCharacter: apis.setChar,
+        setCharacter: withDbWrite(apis.setChar),
 
         showContainer: (
             type: 'fullscreen' = 'fullscreen'
@@ -1356,11 +1368,28 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
         requestPluginPermission: (permission:string) => {
             return getPermission(permission as PluginPermissionDesc);
         },
-        //Internal use APIs
+        _subscribeKeiClipboard: (callback: (state: PluginClipboardState) => Promise<unknown>) => {
+            const dispose = $effect.root(() => {
+                $effect(() => {
+                    void callback({
+                        enabled: keiClipboardEnabled(),
+                        hasText: keiClipboard.entries.length > 0,
+                        hotkey: $state.snapshot((DBState.db.hotkeys ?? defaultHotkeys).find(key => key.action === 'keiClipboard')),
+                    }).catch(() => {})
+                })
+            })
+            addPluginUnloadCallback(plugin.name, dispose)
+        },
+        _resolveKeiClipboardPaste: (osText: string) => document.activeElement === iframe
+            ? resolveKeiClipboardPaste(osText) : null,
+        _openKeiClipboardPicker: () => new Promise<string | null>(resolve => {
+            if (document.activeElement !== iframe || !openKeiClipboardPickerFor(resolve)) resolve(null)
+        }),
         _getPropertiesForInitialization: () => {
             const v = {
                 apiVersion: "3.0",
                 apiVersionCompatibleWith: ["3.0"],
+                _supportsKeiClipboard: true,
             } as any;
 
             v.list = Object.keys(v);
@@ -1368,7 +1397,6 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             return v;
         },
         _getPluginStorage: apis.pluginStorage.getItem,
-        // Track storage ownership for plugin management.
         _setPluginStorage: (key: string, value: any) => {
             apis.pluginStorage.setItem(key, value)
             recordOwner(key, plugin.name)
@@ -1446,7 +1474,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 throw new Error("A chat is already in progress");
             }
 
-            const charId = get(selectedCharID);
+            const charId = selIdState.selId;
             const char = DBState.db.characters[charId];
             if(!char){
                 throw new Error("No character selected");
@@ -1458,24 +1486,22 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             }
             const binding = resolveChatModelBinding(chat, 'model');
             if(binding.kind === 'modelPreset' && binding.preset.profileSnapshot.adapterKind === 'plugin'){
-                // Keep the existing provider-to-sendChat loop guard effective
-                // when the chat selects its plugin through ModelPreset.
+                // Prevent a provider plugin from recursively triggering itself through sendChat.
                 throw new Error("Sending chat with plugin-based model is currently blocked");
             }
 
             if(message){
-                chat.message.push({
+                chat.message.push(ensureMessageId({
                     role: 'user',
                     data: message,
                     time: Date.now(),
-                });
+                }));
             }
 
             try {
                 await processSendChat(-1, {});
             } finally {
-                // Plugin API path does not pass through the UI unlock logic,
-                // so release doingChat here on both success and failure.
+                // Plugin calls bypass the UI path that normally releases this lock.
                 doingChat.set(false);
             }
 
@@ -1540,13 +1566,12 @@ export async function loadV3Plugins(plugins:RisuPlugin[]){
     await Promise.all([...v3PluginInstances].map(async (instance) => {
         await unloadV3Plugin(instance.name);
     }));
-    // Failed startup may leave resources without a recorded runtime instance.
     for(const id of pluginEventListeners.keys()){
         removePluginEventListener(id);
     }
     pluginChannels.clear();
     for (const registrations of Object.values(pluginRuntime)) registrations.clear();
-    customV3ProviderMetaStore.length = 0;
+    v3ProviderModels.length = 0;
     const loadPromises = plugins.map(plugin => executePluginV3(plugin));
     await Promise.all(loadPromises);
 }

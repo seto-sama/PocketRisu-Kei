@@ -5,7 +5,7 @@
     interface Props {
         ref?: HTMLButtonElement | null;
         checked?: boolean;
-        reverse?: boolean; // Invert the display while keeping bound values and callbacks unchanged.
+        reverse?: boolean;
         size?: 'default' | 'sm';
         disabled?: boolean;
         name?: string;

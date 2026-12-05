@@ -1,6 +1,5 @@
 <script lang="ts" module>
-    // Toggle — vega-derived spec, sizes match Button (+1 step from
-    // upstream vega for mobile/touch).
+    // Sizes are one step larger than upstream Vega for touch targets.
     export type ToggleVariant = 'default' | 'outline';
     export type ToggleSize = 'default' | 'sm' | 'lg' | 'xs';
 </script>
@@ -30,7 +29,6 @@
         children,
     }: Props = $props();
 
-    // text-base: 16px constant, mirroring Button. xs/sm sizes override below.
     const base =
         'inline-flex items-center justify-center gap-1.5 rounded-md text-base font-medium shrink-0 ' +
         'whitespace-nowrap border border-transparent transition-colors cursor-pointer select-none ' +

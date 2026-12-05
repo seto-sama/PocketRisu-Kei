@@ -9,12 +9,12 @@
     import { getFolderColorStyle } from "../SideBars/folderColors";
     import { folderDisplayMode } from "../SideBars/folderDisplay";
     import { folderIconComponent } from "../SideBars/folderIcons";
-    import { openSidebarFolderMenu } from "../SideBars/sidebarFolderMenu";
+    import { openSidebarFolderMenu } from "../SideBars/sidebarFolderMenu.svelte";
     import type { folder } from "src/ts/storage/database.svelte";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { changeChar, emptyCharacterTrash, getCharImage, removeChar, restoreCharacterFromTrash } from "../../ts/characters";
     import { type Database } from "../../ts/storage/database.svelte";
-    import { DBState, selectedCharID } from 'src/ts/stores.svelte';
+    import { DBState, selIdState } from 'src/ts/stores.svelte';
     import {
         EyeIcon,
         EyeOffIcon,
@@ -298,7 +298,7 @@
 
         <div class="min-h-0 grow overflow-y-auto px-4 pt-2 pb-4 sm:px-6">
             {#if section === 1}
-                <p class="mb-4 text-sm text-subtext">{language.trashDesc}</p>
+                <p class="mb-4 text-sm text-subtext">{language.help.trashDesc}</p>
                 <div class="flex flex-col gap-2">
                     {#each visibleCharacters as char (char.chaId)}
                         {@render characterRow(char, true)}
@@ -321,7 +321,7 @@
                                 src={char.image ? getFileSrc(char.image) : ''}
                                 hideImage={DBState.db.hideAllImages && !!char.image}
                                 name={char.name}
-                                selected={char.index === $selectedCharID}
+                                selected={char.index === selIdState.selId}
                                 onclick={() => selectAndClose(char.chaId)}
                             />
                         {/snippet}
@@ -394,7 +394,7 @@
 </div>
 
 {#snippet characterRow(char: CatalogCharacter, trash = false)}
-    <article data-tree-item data-sidebar-order-key={char.chaId} data-sidebar-kind="character" data-sortable-no-scale class="rounded-md border border-darkborderc text-maintext {!trash && char.index === $selectedCharID ? 'bg-selected' : 'bg-darkbg risu-interactive-surface'}">
+    <article data-tree-item data-sidebar-order-key={char.chaId} data-sidebar-kind="character" data-sortable-no-scale class="rounded-md border border-darkborderc text-maintext {!trash && char.index === selIdState.selId ? 'bg-selected' : 'bg-darkbg risu-interactive-surface'}">
         <div class="flex min-h-12 items-center gap-2.5 p-2">
             {#if trash}
                 <div class="flex min-w-0 grow items-center gap-2.5">

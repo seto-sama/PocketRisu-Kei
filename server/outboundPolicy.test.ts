@@ -1,17 +1,9 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
+import { fetch } from 'undici'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const { createOutboundPolicy: createPolicy } = require('./outboundPolicy.cjs') as {
-    createOutboundPolicy: (options?: {
-        getAllowedLocalUrls?: () => string[]
-        lookup?: (hostname: string, options: object, callback: (error: Error | null, records: any) => void) => void
-    }) => {
-        close(): Promise<void>
-        prepare(url: string | URL): Promise<{ url: string; dispatcher: unknown; release(): void }>
-    }
-}
-const { executeUpstreamRequest } = require('./upstreamRequest.cjs')
+import { createOutboundPolicy as createPolicy } from './outboundPolicy.js'
+import { executeUpstreamRequest } from './upstreamRequest.js'
 
 function lookupWith(records: Array<{ address: string; family: number }>) {
     return vi.fn((_hostname: string, options: { all?: boolean }, callback: Function) => {
@@ -164,7 +156,7 @@ describe('server outbound destination policy', () => {
         for (let port = 8001; port < 8065; port++) {
             leases.push(await policy.prepare(`https://1.1.1.1:${port}/api`))
         }
-        const response = await fetch(first.url, { dispatcher: first.dispatcher } as RequestInit & { dispatcher: unknown })
+        const response = await fetch(first.url, { dispatcher: first.dispatcher })
         expect(await response.text()).toBe('still usable')
         first.release()
         for (const lease of leases) lease.release()

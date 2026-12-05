@@ -143,7 +143,7 @@ export async function updateRevenantGenerationMetadata(
     revenantMetadata.set(messageChatId, metadata)
     const jobId = revenantJobIds.get(messageChatId)
     if (!jobId) return
-    const response = await fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}/metadata`, {
+    const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/metadata`, {
         method: 'PUT',
         headers: await createRevenantJobMutationHeaders(jobId, true),
         body: JSON.stringify({
@@ -156,17 +156,13 @@ export async function updateRevenantGenerationMetadata(
     }
 }
 
-/**
- * Finishes a turn the server left awaiting the browser (tool loop, generated
- * media) with the browser's processed result.
- */
 export async function submitRevenantProviderResult(
     messageChatId: string,
     content: string,
 ): Promise<void> {
     const jobId = revenantJobIds.get(messageChatId)
     if (!jobId) return
-    const response = await fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}/provider-result`, {
+    const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/provider-result`, {
         method: 'PUT',
         headers: await createRevenantJobMutationHeaders(jobId, true),
         body: JSON.stringify({ content }),
@@ -179,7 +175,7 @@ export async function submitRevenantProviderResult(
 export async function cancelRevenantGeneration(messageChatId: string): Promise<void> {
     const jobId = revenantJobIds.get(messageChatId)
     if (!jobId) return
-    const response = await fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}`, {
+    const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
         method: 'DELETE',
         headers: await createRevenantCancellationHeaders(),
         keepalive: true,
@@ -191,9 +187,8 @@ export async function cancelRevenantGeneration(messageChatId: string): Promise<v
     trackRevenantGenerationWorkflow(jobId, undefined)
 }
 
-/** Shared acknowledgement boundary for caller-owned terminal generation jobs. */
 export async function consumeRevenantGenerationJob(jobId: string): Promise<void> {
-    const response = await fetch(`/api/generation/jobs/${encodeURIComponent(jobId)}/consume`, {
+    const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/consume`, {
         method: 'POST',
         headers: await createRevenantJobMutationHeaders(jobId),
     })
@@ -207,7 +202,7 @@ export async function consumeRevenantGenerationJob(jobId: string): Promise<void>
 export async function listRecoverableGenerations(): Promise<RecoverableGenerationJob[]> {
     const auth = await createRevenantGenerationAuth()
     if (!revenantRetentionPruned) {
-        const pruned = await fetch('/api/generation/jobs/prune-retained', {
+        const pruned = await fetch('/api/generation/kometes/prune-retained', {
             method: 'POST',
             headers: {
                 'risu-auth': auth,
@@ -216,7 +211,7 @@ export async function listRecoverableGenerations(): Promise<RecoverableGeneratio
         })
         if (pruned.ok) revenantRetentionPruned = true
     }
-    const response = await fetch('/api/generation/jobs/recoverable?limit=200', {
+    const response = await fetch('/api/generation/kometes/recoverable?limit=200', {
         headers: { 'risu-auth': auth },
     })
     if (!response.ok) {

@@ -6,14 +6,13 @@ import { EditorView } from '@codemirror/view'
 import { mount, tick, unmount } from 'svelte'
 import CBSCodeEditor from './CBSCodeEditor.svelte'
 import { createImageTagCompletionSource } from 'src/ts/imageGeneration/imageTags'
-
-vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { createAuth: vi.fn() } }))
+import { installKeiClipboard, keiClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+import { DBState } from 'src/ts/stores.svelte'
 
 const mounted: unknown[] = []
 
 beforeAll(() => {
-    // Happy DOM fires selectionchange synchronously; browsers queue and coalesce it.
-    // https://www.w3.org/TR/selection-api/#selectionchange-event
+    // Happy DOM dispatches selectionchange synchronously; browsers queue and coalesce it.
     const dispatchEvent = document.dispatchEvent.bind(document)
     let pending: ReturnType<typeof setTimeout> | undefined
     const dispatchSpy = vi.spyOn(document, 'dispatchEvent').mockImplementation(event => {
@@ -70,6 +69,37 @@ afterEach(async () => {
 })
 
 describe('CBSCodeEditor', () => {
+    it('pastes Kei clipboard text at the selection and supports undo in Firefox', async () => {
+        const NativeClipboardEvent = ClipboardEvent
+        // Firefox ignores clipboardData supplied to the constructor.
+        vi.stubGlobal('ClipboardEvent', class extends NativeClipboardEvent {
+            constructor(type: string, init: ClipboardEventInit = {}) {
+                super(type, { ...init, clipboardData: undefined })
+            }
+        })
+        DBState.db.keiClipboard = true
+        keiClipboard.entries = [{ id: 'synthetic', text: 'Kei text', createdAt: 1, pinned: false }]
+        const uninstall = installKeiClipboard()
+        try {
+            const { content, editor, onValueChange } = await render('before selected after')
+            editor.dispatch({ selection: { anchor: 7, head: 15 } })
+            content.focus()
+            const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+            Object.defineProperty(paste, 'isTrusted', { value: true })
+            content.dispatchEvent(paste)
+            expect(onValueChange).toHaveBeenLastCalledWith('before Kei text after')
+
+            content.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true,
+            }))
+            expect(onValueChange).toHaveBeenLastCalledWith('before selected after')
+        } finally {
+            uninstall()
+            keiClipboard.entries = []
+            vi.unstubAllGlobals()
+        }
+    })
+
     it('updates the editor selection when the user selects DOM text', async () => {
         const { content, editor } = await render('hello')
         content.focus()
@@ -90,41 +120,34 @@ describe('CBSCodeEditor', () => {
             }),
         })
         openCompletions(content, editor, 10)
-        await vi.waitFor(() => expect(optionWithLabel(target, 'long hair')).toBeDefined())
+        await expect.poll(() => optionWithLabel(target, 'long hair')).toBeDefined()
 
         const option = optionWithLabel(target, 'long hair')!
         expect(option.querySelector('.risu-completion-detail')?.textContent).toContain('General')
         expect(option.querySelector('.risu-completion-description')?.textContent).toContain('긴 머리, 장발')
-        await vi.waitFor(() => expect(acceptCompletion(editor)).toBe(true))
+        await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('1girl, (long hair, out:1.2), blue eyes')
         expect(editor.state.selection.main.head).toBe(editor.state.doc.toString().indexOf('out'))
         expect(onValueChange).toHaveBeenLastCalledWith('1girl, (long hair, out:1.2), blue eyes')
     })
 
-    it('reports document changes immediately to its owner', async () => {
-        const { editor, onValueChange } = await render('before')
-        editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'after' } })
-
-        expect(onValueChange).toHaveBeenLastCalledWith('after')
-    })
-
     it('renders the alias and short hint when accepting an ordinary CBS completion', async () => {
         const { target, content, editor } = await render('{{ch tail')
         openCompletions(content, editor, 4)
-        await vi.waitFor(() => expect(optionWithLabel(target, 'char')).toBeDefined())
+        await expect.poll(() => optionWithLabel(target, 'char')).toBeDefined()
 
         const option = optionWithLabel(target, 'char')!
         expect(option.querySelector('.risu-completion-detail')?.textContent).toBe('bot')
         expect(option.querySelector('.risu-completion-description')?.textContent).toContain('selected character')
         expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
-        await vi.waitFor(() => expect(acceptCompletion(editor)).toBe(true))
+        await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('{{char}} tail')
     })
 
     it('keeps completions open on list interaction, closes on input clicks or Escape, and reopens after typing', async () => {
         const { target, content, editor } = await render('{{ch')
         openCompletions(content, editor)
-        await vi.waitFor(() => expect(completionStatus(editor.state)).toBe('active'))
+        await expect.poll(() => completionStatus(editor.state)).toBe('active')
 
         const list = target.querySelector<HTMLElement>('[role="listbox"]')!
         list.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -140,7 +163,7 @@ describe('CBSCodeEditor', () => {
 
         editor.dispatch({ changes: { from: 4, insert: 'a' }, selection: { anchor: 5 }, userEvent: 'input.type' })
         expect(editor.state.doc.toString()).toBe('{{cha')
-        await vi.waitFor(() => expect(completionStatus(editor.state)).toBe('active'))
+        await expect.poll(() => completionStatus(editor.state)).toBe('active')
 
         content.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
         expect(completionStatus(editor.state)).toBeNull()
@@ -151,13 +174,13 @@ describe('CBSCodeEditor', () => {
     it('renders a short hint and accepts a CBS block completion', async () => {
         const { target, content, editor } = await render('{{#wh')
         openCompletions(content, editor)
-        await vi.waitFor(() => expect(optionWithLabel(target, '#when')).toBeDefined())
+        await expect.poll(() => optionWithLabel(target, '#when')).toBeDefined()
 
         const option = optionWithLabel(target, '#when')!
         expect(option.querySelector('.risu-completion-description')?.textContent)
             .toContain('logical, comparison, variable, and toggle operators')
         expect(option.querySelector('.risu-completion-description')?.textContent).not.toContain('Usage::')
-        await vi.waitFor(() => expect(acceptCompletion(editor)).toBe(true))
+        await expect.poll(() => acceptCompletion(editor)).toBe(true)
         expect(editor.state.doc.toString()).toBe('{{#when ')
     })
 

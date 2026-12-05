@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { buildPreparedRequest } from '../adapter/buildRequest'
 import { resolveSnapshot } from './snapshot'
 import {
     buildModelsDevRegistry,
@@ -165,6 +166,31 @@ describe('buildModelsDevRegistry', () => {
             .toEqual({ target: 'body', path: 'generationConfig.maxOutputTokens' })
     })
 
+    test('declares context caching only for Google-hosted Gemini models with a cache_read price', () => {
+        const cost = { input: 1, output: 2, cache_read: 0.1 }
+        const registry = buildModelsDevRegistry({
+            google: provider({
+                id: 'google',
+                npm: '@ai-sdk/google',
+                models: {
+                    cached: model({ id: 'cached', family: 'gemini', cost }),
+                    uncached: model({ id: 'uncached', family: 'gemini', cost: { input: 1, output: 2 } }),
+                } as any,
+            }),
+            proxy: provider({
+                id: 'proxy',
+                npm: '@ai-sdk/google',
+                models: { gemini: model({ id: 'gemini', family: 'gemini', cost }) } as any,
+            }),
+        })
+        const proxied = resolveSnapshot(registry, 'proxy:gemini')
+
+        expect(resolveSnapshot(registry, 'google:cached').capabilities).toContain('cache')
+        expect(resolveSnapshot(registry, 'google:uncached').capabilities).not.toContain('cache')
+        expect(proxied.adapterKind).toBe('google-gemini')
+        expect(proxied.capabilities).not.toContain('cache')
+    })
+
     test.each([
         {
             providerId: 'openai',
@@ -180,7 +206,21 @@ describe('buildModelsDevRegistry', () => {
             family: 'gemini',
             tiers: ['flex', 'priority'],
         },
-    ] as const)('exposes first-party service tiers on $providerId profiles', (fixture) => {
+        {
+            providerId: 'openrouter',
+            npm: '@openrouter/ai-sdk-provider',
+            modelId: 'openai/gpt-6',
+            family: 'gpt',
+            tiers: ['default', 'flex', 'priority'],
+        },
+        {
+            providerId: 'openrouter',
+            npm: '@openrouter/ai-sdk-provider',
+            modelId: 'google/gemini-3.6-flash',
+            family: 'gemini',
+            tiers: ['default', 'flex', 'priority'],
+        },
+    ] as const)('exposes service tiers on $providerId:$modelId', (fixture) => {
         const entry = provider({
             id: fixture.providerId,
             npm: fixture.npm,
@@ -194,19 +234,25 @@ describe('buildModelsDevRegistry', () => {
         )
         const serviceTier = snapshot.schema.find(field => field.key === 'service_tier')
 
-        expect(serviceTier).toMatchObject({
-            labelKey: 'modelPresetServiceTier',
-            helpKey: 'modelPresetServiceTierHelp',
-            mapsTo: { target: 'body', path: 'service_tier' },
-        })
         expect(serviceTier?.enum?.map(option => option.value)).toEqual(fixture.tiers)
         expect(snapshot.uiSchema.fields.find(field => field.key === 'service_tier'))
             .toMatchObject({
                 widget: 'select',
                 visibility: 'basic',
-                layout: 'row',
-                group: 'connection',
             })
+
+        const prepared = buildPreparedRequest({
+            preset: {
+                id: 'preset',
+                name: 'Service tier',
+                profileSnapshot: snapshot,
+                userValues: { service_tier: 'flex' },
+                createdAt: 0,
+                updatedAt: 0,
+            },
+            credential: { apiKey: 'test-key' },
+        })
+        expect(prepared.body.service_tier).toBe('flex')
     })
 
     test('maps Vertex service tiers to its shared-request header only', () => {
@@ -475,31 +521,21 @@ describe('buildModelsDevRegistry', () => {
         expect(snapshot.schema.some((field) => field.key === 'openaiApiMode')).toBe(false)
     })
 
-    test('offers explicit prompt caching with GPT-5.6 connection controls', () => {
+    test('offers prompt cache mode on GPT profiles', () => {
         const openai = provider({
             id: 'openai',
-            name: 'OpenAI',
             npm: '@ai-sdk/openai',
-            api: 'https://api.openai.com/v1',
-            models: {
-                'gpt-5.6-sol': model({
-                    id: 'gpt-5.6-sol',
-                    name: 'GPT-5.6 Sol',
-                    family: 'gpt',
-                }),
-            } as any,
+            models: { 'gpt-6': model({ id: 'gpt-6', family: 'gpt' }) } as any,
         })
-        const snapshot = resolveSnapshot(
-            buildModelsDevRegistry({ openai }),
-            'openai:gpt-5.6-sol',
-        )
+        const snapshot = resolveSnapshot(buildModelsDevRegistry({ openai }), 'openai:gpt-6')
 
         expect(snapshot.schema.find(field => field.key === 'prompt_cache_mode')).toMatchObject({
             default: 'implicit',
+            enum: [{ value: 'implicit' }, { value: 'explicit' }],
             mapsTo: { target: 'body', path: 'prompt_cache_options.mode' },
         })
         expect(snapshot.uiSchema.fields.find(field => field.key === 'prompt_cache_mode'))
-            .toMatchObject({ visibility: 'basic', layout: 'row', group: 'connection' })
+            .toMatchObject({ widget: 'select', visibility: 'basic' })
     })
 
     test('excludes private providers before generic package fallback', () => {

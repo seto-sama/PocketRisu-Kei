@@ -1,5 +1,5 @@
 import { Buffer } from 'buffer'
-import { notifyError } from "../alert";
+import { notifyError } from "../alert.svelte";
 import { getCurrentCharacter, getDatabase, type character, type TTSApiKeyProvider } from "../storage/database.svelte";
 import { translateVox } from "../translator/translator";
 import { globalFetch } from "../globalApi.svelte";
@@ -38,17 +38,7 @@ function getTTSVoicevoxUrl(settings?: TTSPresetSettings): string {
     return (settings?.voicevoxUrl ?? getActiveTTSPreset(db)?.settings.voicevoxUrl ?? '').trim().replace(/\/+$/, '')
 }
 
-/**
- * Run every registered TTS postprocessor hook against the audio bytes, honoring
- * replacement audio / mimeType / skip semantics. Before each hook invocation a
- * fresh slice of the current base audio is handed to the hook as its disposable
- * copy — the plugin sandbox postMessage layer transfers that buffer into the
- * iframe and neuters it on the host side, so reusing a single slice across
- * multiple hooks would leave all hooks after the first with a detached buffer.
- *
- * Returns the final audio bytes (possibly replaced by a hook), the final
- * mimeType, and whether a hook requested a skip.
- */
+// The plugin sandbox transfers and detaches each audio buffer, so every hook needs a fresh copy.
 async function runPostprocessorPipeline(
     audio: ArrayBuffer,
     mimeType: string,
@@ -61,7 +51,7 @@ async function runPostprocessorPipeline(
     let currentMime = mimeType;
 
     for (const hook of hooks) {
-        const disposable = currentAudio.slice(0); // fresh clone per hook
+        const disposable = currentAudio.slice(0);
         let result: AfterTTSResult | void;
         try {
             result = await Promise.resolve().then(() =>

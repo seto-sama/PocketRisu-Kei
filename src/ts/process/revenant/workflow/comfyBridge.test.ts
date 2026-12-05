@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { decodeBinaryMessage } from '../../../network/binaryMessage'
 import { PROXY_PATH } from '../../../../../shared/proxy.mjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

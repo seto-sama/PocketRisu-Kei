@@ -1,9 +1,7 @@
-import { ModelPresetAdapterError } from './error'
+import { ModelPresetAdapterError } from './error.ts'
 
 export const BEDROCK_REGION_KEY = 'bedrockRegion'
 export const BEDROCK_CUSTOM_PATH_REGION = 'bedrockRegion'
-export const BEDROCK_CREDENTIAL_KEY = 'bedrockCredential'
-
 export function buildBedrockConverseEndpointUrl(
     regionInput: string | undefined,
     modelIdInput: string,

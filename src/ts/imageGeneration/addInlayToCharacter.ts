@@ -27,8 +27,7 @@ async function saveInlayImageAsset(
 
     const bytes = new Uint8Array(await inlay.data.arrayBuffer())
     const extension = inlay.ext || 'png'
-    // Hashing up front mirrors saveAsset's path so known images skip the upload.
-    // crypto.subtle is missing on insecure origins; saveAsset then picks its own id.
+    // Match saveAsset's hash so known images skip upload; let saveAsset choose an ID if crypto.subtle is unavailable.
     const hash = await sha256Hex(bytes).catch(() => '')
     if (hash && isExistingAsset(`assets/${hash}.${extension}`)) return null
     const path = await saveAsset(bytes, hash, extension)
@@ -62,9 +61,6 @@ export async function addGeneratedInlayToCharacter(
     return { path, name }
 }
 
-/** Adds every inlay image referenced by `messages` to the additional assets.
- * Asset paths are content hashes, so images already in the list are skipped
- * and repeating the action does not pile up duplicates. */
 export async function addChatInlaysToCharacterAssets(
     messages: readonly string[],
     currentCharacter: character,

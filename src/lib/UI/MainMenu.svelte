@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { DBState, OpenRealmStore } from 'src/ts/stores.svelte';
+    import { DBState, overlayState } from 'src/ts/stores.svelte';
     import Hub from "./Realm/RealmMain.svelte";
     import { ChevronDownIcon, CompassIcon, LayoutGridIcon, ListIcon, SendIcon, UsersIcon } from "@lucide/svelte";
     import GithubIcon from "./GithubIcon.svelte";
@@ -8,7 +8,7 @@
     import { getRisuHub, hubAdditionalHTML, showRealmInfoStore } from "src/ts/characterCards";
     import RisuHubIcon from "./Realm/RealmHubIcon.svelte";
     import RealmTosGate from "./Realm/RealmTosGate.svelte";
-    import { risuTosAccepted } from "src/ts/alert";
+    import { alertState } from "src/ts/alert.svelte";
     import Title from "./Title.svelte";
     import { updateInfoStore, updatePopupStore } from "src/ts/update";
     import { publicStatsStore } from "src/ts/publicStats";
@@ -95,7 +95,7 @@
             title={language.getMoreCharacters}
             aria-label={language.getMoreCharacters}
             onclick={() => {
-              $OpenRealmStore = true
+              overlayState.realmOpen = true
             }}
           >
             <CompassIcon />
@@ -108,7 +108,7 @@
         aria-hidden={!realmOpen}
         inert={!realmOpen}
       >
-        {#if realmOpen && !$risuTosAccepted}
+        {#if realmOpen && !alertState.tosAccepted}
           <RealmTosGate />
         {:else if realmOpen}
           {#await getRisuHub({
@@ -205,9 +205,9 @@
     </div>
 </div>
 
-{#if $OpenRealmStore}
-  {#if $risuTosAccepted}
-    <Hub onClose={() => ($OpenRealmStore = false)} />
+{#if overlayState.realmOpen}
+  {#if alertState.tosAccepted}
+    <Hub onClose={() => (overlayState.realmOpen = false)} />
   {:else}
     <RealmTosGate />
   {/if}

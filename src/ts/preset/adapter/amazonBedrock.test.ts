@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, test, vi } from 'vitest'
 import { decodingFetch } from './__testDecodingFetch'

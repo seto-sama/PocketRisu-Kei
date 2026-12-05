@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installRevenantWorkflowRoutes } from './workflowRoutes.js'
 
-const repository = vi.hoisted(() => ({ getGenerationWorkflow: vi.fn(), listGenerationWorkflowJobs: vi.fn() }))
-const { installRevenantWorkflowRoutes } = await import('./workflowRoutes.cjs') as any
+const repository = { getGenerationWorkflow: vi.fn(), listGenerationWorkflowJobs: vi.fn() }
 
 describe('workflow request status snapshot', () => {
     beforeEach(() => vi.resetAllMocks())
@@ -20,7 +20,7 @@ describe('workflow request status snapshot', () => {
             { jobId: 'main', jobType: 'model', status: 'generating' },
         ])
         const send = vi.fn()
-        await routes.get('/api/generation/workflows/:workflowId/request-status')!(
+        await routes.get('/api/generation/zodiacs/:workflowId/request-status')!(
             { params: { workflowId: 'wf' } }, { send },
         )
         expect(repository.listGenerationWorkflowJobs).toHaveBeenCalledExactlyOnceWith('wf')
