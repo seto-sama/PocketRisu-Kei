@@ -120,6 +120,4 @@
             </button>
         </div>
     {/await}
-{:else}
-    <Textarea margin="both" autocomplete="off" bind:value={(value[0].effect[0] as triggerCode).code}></Textarea>
 {/if}

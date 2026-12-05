@@ -6,6 +6,7 @@ import { createChunkStore } from './chunkStore.js'
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
+import { encodeRisuSaveLegacy } from './utils/risuSave.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `COLDSTORAGE${key}` }]
 
@@ -55,4 +56,35 @@ it('restores chats left cold by older releases once at startup and drops the col
     const revision = appDataStore.getState().revision
     await storage.ensureCanonicalStorage()
     expect(appDataStore.getState().revision).toBe(revision)
+})
+
+it('migrates a legacy database containing retired code triggers and logs the removed source once', async () => {
+    using db = openDatabase(':memory:')
+    db.exec('CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
+    const kv = createChunkStore(db)
+    const warnings: unknown[][] = []
+    const logger = { info() {}, warn: (...args: unknown[]) => { warnings.push(args) }, error() {} }
+    const appDataStore = createAppDataStore(db)
+    const codeTrigger = { comment: '', type: 'start', conditions: [], effect: [{ type: 'triggercode', code: 'old code' }] }
+    kv.putValue('database/database.bin', Buffer.from(encodeRisuSaveLegacy({
+        characters: [{ chaId: 'c1', name: 'Character', chats: [], triggerscript: [codeTrigger] }],
+    })))
+    const storage = createCanonicalStorage({
+        sqliteDb: db,
+        kvGet: kv.getValue,
+        kvSetChunked: kv.putValue,
+        kvDel: kv.dropValue,
+        kvCount: () => 0,
+        kvDelPrefix() {},
+        checkpointWal: () => null,
+        appDataStore,
+        bookmarkStore: createBookmarkStore(db),
+        logger,
+        scheduleBackupAndRotate() {},
+        refreshTrashRetention() {},
+    })
+    await storage.ensureCanonicalStorage()
+
+    expect(appDataStore.exportProjection({ includeMessages: false }).characters[0].triggerscript).toEqual([])
+    expect(warnings).toEqual([['Removed retired V1 code trigger from character "Character"', 'old code']])
 })

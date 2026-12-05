@@ -1,6 +1,7 @@
 import { withTransaction } from './sqlite.js';
 import crypto from 'node:crypto';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { hasDatabaseTriggerCode } from '../shared/triggerCode.mjs';
 
 const LEGACY_DATABASE_KEY = 'database/database.bin';
 const LEGACY_DATABASE_MIGRATION_KEY = 'legacy-database-bin-to-app-data-v1';
@@ -343,11 +344,22 @@ function migratePromptPresetSelection({ db, appDataStore }) {
     });
 }
 
+function migrateTriggerCode({ db, appDataStore }) {
+    withTransaction(db, () => {
+        const state = appDataStore.getState();
+        if (!state.initialized) return;
+        const projection = appDataStore.exportProjection({ includeMessages: false });
+        if (!hasDatabaseTriggerCode(projection)) return;
+        appDataStore.syncStartupProjection(projection, { expectedRevision: state.revision });
+    });
+}
+
 export {
     AppDataMigrationCleanupError,
     AppDataMigrationVerificationError,
     LEGACY_DATABASE_KEY,
     createAppDataMigration,
     migratePromptPresetSelection,
+    migrateTriggerCode,
     semanticProjectionHash,
 };

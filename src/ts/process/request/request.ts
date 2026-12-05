@@ -96,12 +96,10 @@ export interface requestDataArgument{
     PresensePenalty?: number
     frequencyPenalty?: number,
     useStreaming?:boolean
-    isGroupChat?:boolean
     chatId?:string
     noMultiGen?:boolean
     schema?:string
     extractJson?:string
-    imageResponse?:boolean
     previewBody?:boolean
     escape?:boolean
     tools?: MCPTool[]

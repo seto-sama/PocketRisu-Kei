@@ -143,7 +143,7 @@ export const helpEn = {
         translatorNote:
             "Here, you can add a unique translation prompt for each character. This option only applies when using the auxiliary model for translation. To apply it, include `{{slot::tnote}}` in the language settings. It doesn't work in group chats.",
         groupInnerFormat:
-            "This defines a format that is used in group chat for characters that isn't speaker. if it is not blank, it will use this format instead of the default format. if `Group Other Bot Role` is `assistant`, it will also be applied to the speaker.",
+            "This defines a format that is used in group chat for characters that isn't speaker. if it is not blank, it will use this format instead of the default format.",
         chatHTML: "A HTML that would be inserted as each chat.",
         systemContentReplacement: "The prompt format that replaces system prompt if the model doesn't support system prompt.",
         systemRoleReplacement: "The role that replaces system role if the model doesn't support system role.",

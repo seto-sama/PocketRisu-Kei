@@ -354,15 +354,6 @@ export interface RegistryCache {
     }>
 }
 
-// Retained for compatibility with imported databases.
-export interface ModelPresetMigrationSummary {
-    version: number
-    appliedAt: number
-    createdModelPresetCount: number
-    manualRequiredCount: number
-    warnings: string[]
-}
-
 export type SnapshotChangeKind = 'added' | 'removed' | 'modified'
 
 export interface SnapshotSchemaFieldChange {

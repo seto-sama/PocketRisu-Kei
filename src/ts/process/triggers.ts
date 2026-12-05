@@ -63,7 +63,7 @@ export type triggerConditionsVar = {
 }
 
 export type triggerCode = {
-    type: 'triggercode'|'triggerlua',
+    type: 'triggerlua',
     code: string
 }
 
@@ -1211,7 +1211,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
     
     
     for(const trigger of triggers){
-        if(trigger.effect[0]?.type === 'triggercode' || trigger.effect[0]?.type === 'triggerlua'){
+        if(trigger.effect[0]?.type === 'triggerlua'){
             // Code triggers can run in any mode.
         }
         else if(arg.manualName){

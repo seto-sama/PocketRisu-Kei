@@ -15,7 +15,6 @@
         { id: 'promptPreset.legacy.utilOverride', type: 'check', labelKey: 'utilOverride', bindPath: 'promptSettings.utilOverride' },
         { id: 'promptPreset.legacy.maxThoughtTagDepth', type: 'number', labelKey: 'maxThoughtTagDepth', bindPath: 'promptSettings.maxThoughtTagDepth' },
         { id: 'promptPreset.legacy.predictedOutput', type: 'textarea', labelKey: 'predictedOutput', bindKey: 'OAIPrediction' },
-        { id: 'promptPreset.legacy.outputImageModal', type: 'check', labelKey: 'outputImageModal', bindKey: 'outputImageModal' },
     ];
 </script>
 

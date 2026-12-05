@@ -25,6 +25,7 @@ import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js'
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createClipboardStore } from './clipboardStore.js';
 import { logger, installProcessHandlers, expressErrorMiddleware } from './logs/logs.js';
+import { createTriggerCodeLogger } from './triggerCodeLog.js';
 import { REVENANT_CAPACITY } from './revenant/capacity.js';
 import { db as revenantDb } from './revenant/persistence/connection.js';
 import { systemDb, requestDb } from './logs/logDatabases.js';
@@ -89,7 +90,7 @@ const getVips = () => {
     }
     return _vipsPromise
 }
-const appDataStore = createAppDataStore(sqliteDb);
+const appDataStore = createAppDataStore(sqliteDb, { onTriggerCodeRemoved: createTriggerCodeLogger(logger) });
 const outboundPolicy = createOutboundPolicy({
     getAllowedLocalUrls: createConfiguredLocalUrlProvider(appDataStore),
 });

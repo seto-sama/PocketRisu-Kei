@@ -172,11 +172,10 @@ export function migrateTriggerV1ToV2(triggers: triggerscript[]): triggerscript[]
     const firstEffectType = triggers[0]?.effect[0]?.type
     const collectionIsV1 = firstEffectType !== 'v2Header'
         && firstEffectType !== 'triggerlua'
-        && firstEffectType !== 'triggercode'
     const normalized = triggers.map((trigger, triggerIndex) => {
         const hasLegacyEffects = trigger.effect.some(isLegacyEffect)
         const hasLegacyConditions = trigger.conditions.length > 0
-        const isCodeTrigger = trigger.effect.some(effect => effect.type === 'triggerlua' || effect.type === 'triggercode')
+        const isCodeTrigger = trigger.effect.some(effect => effect.type === 'triggerlua')
         if (isCodeTrigger || (!collectionIsV1 && !hasLegacyEffects && !hasLegacyConditions)) return trigger
 
         migrated = true

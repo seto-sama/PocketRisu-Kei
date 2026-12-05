@@ -1019,7 +1019,6 @@ import { isMobile } from 'src/ts/platform'
                 initialResult.generated
                 && !initialResult.detached
                 && !initialResult.toolExecuted
-                && !DBState.db.outputImageModal
             ) {
                 await runAutomaticRerolls(
                     DBState.db.genTime,

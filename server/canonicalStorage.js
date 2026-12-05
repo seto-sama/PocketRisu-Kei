@@ -6,11 +6,14 @@ import {
     AppDataMigrationCleanupError,
     createAppDataMigration,
     migratePromptPresetSelection,
+    migrateTriggerCode,
 } from './appDataMigration.js';
 import { createLegacyRestoreService } from './dataRestore/index.js';
 import { decodeRisuSave } from './utils/risuSave.js';
 import { normalizeJSON } from './utils/json.js';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
+import { createTriggerCodeLogger } from './triggerCodeLog.js';
 import { normalizeTrashRetentionDays } from '../shared/trashRetention.mjs';
 import { applyGenerationInputMetadata } from './revenant/generationInputMetadata.js';
 import { applyMutationPatch } from './revenant/materializer.js';
@@ -107,6 +110,7 @@ function createCanonicalStorage({
     });
 
     let appDataReadyPromise = null;
+    const logRemovedTriggerCode = createTriggerCodeLogger(logger);
 
     function normalizeLegacyDatabaseProjection(dbObj, options) {
         const normalized = normalizeJSON(dbObj);
@@ -115,6 +119,8 @@ function createCanonicalStorage({
         normalizeOrphanFolderIds(normalized);
 
         const coldRestoreResult = restoreColdStorageInDb(normalized, options);
+        // Strip before legacy install hashes the projection, or the store's own stripping fails verification.
+        removeDatabaseTriggerCode(normalized).forEach(logRemovedTriggerCode);
         return { database: normalized, coldRestoreResult };
     }
 
@@ -165,6 +171,7 @@ function createCanonicalStorage({
             }
 
             migratePromptPresetSelection({ db: sqliteDb, appDataStore });
+            migrateTriggerCode({ db: sqliteDb, appDataStore });
 
             if (appDataStore.getState().initialized) {
                 const fullProjection = appDataStore.exportProjection({ includeMessages: true });

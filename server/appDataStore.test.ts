@@ -349,6 +349,27 @@ describe('relational app data projection', () => {
         )
     })
 
+    it('drops retired V1 code triggers on write and reports their source code', () => {
+        const sqlite = openDatabase(':memory:')
+        openDatabases.push(sqlite)
+        const removed: unknown[] = []
+        const store = createAppDataStore(sqlite, { onTriggerCodeRemoved: entry => removed.push(entry) })
+        const database = sampleDatabase()
+        const trigger = (type: string, code: string) => ({ comment: '', type: 'start', conditions: [], effect: [{ type, code }] })
+        Object.assign(database.characters[0], { triggerscript: [trigger('triggercode', 'old'), trigger('triggerlua', 'lua')] })
+        Object.assign(database.modules[0], { trigger: [trigger('triggercode', 'module code')] })
+
+        store.replaceFromProjection(database)
+
+        const stored = store.exportProjection({ includeMessages: false })
+        expect(stored.characters[0].triggerscript).toEqual([trigger('triggerlua', 'lua')])
+        expect(stored.modules[0].trigger).toEqual([])
+        expect(removed).toEqual([
+            { owner: 'character "해적 리수"', code: 'old' },
+            { owner: 'module "Lore"', code: 'module code' },
+        ])
+    })
+
     it('exports a startup projection containing chat stubs but no messages', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())

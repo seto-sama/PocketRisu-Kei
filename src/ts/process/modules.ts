@@ -11,6 +11,8 @@ import { uiState } from "../stores.svelte"
 import { normalizePresetTagFields, type PresetTagFields } from "../preset/tags"
 import { exportPresetFile, showExportAssetProgress } from "../preset/export"
 import { getEnabledModules } from './moduleSelection'
+import { removeTriggerCode } from '../../../shared/triggerCode.mjs'
+import { logRemovedTriggerCode } from '../triggerCodeLog'
 
 export interface MCPModule{
     url: string
@@ -231,6 +233,9 @@ export async function prepareImportedModule(module:RisuModule):Promise<RisuModul
         return null
     }
     module.id = createEntityId()
+    const { triggers, removed } = removeTriggerCode(module.trigger, `module "${module.name}"`)
+    module.trigger = triggers
+    logRemovedTriggerCode(removed)
     return normalizePresetTagFields(module)
 }
 

@@ -28,6 +28,8 @@ import { getFileType } from "../../shared/fileTypes.mjs"
 import { getRealmProxyUrl } from './network/proxy'
 import { getRealmMutes, isRealmMuted } from './realmMute'
 import { normalizeOnboarding } from './onboarding'
+import { removeTriggerCode } from '../../shared/triggerCode.mjs'
+import { logRemovedTriggerCode } from './triggerCodeLog'
 
 
 export const realmURL = 'https://realm.risuai.net';
@@ -804,6 +806,8 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         }
     }
 
+    const { triggers, removed } = removeTriggerCode(data?.extensions?.risuai?.triggerscript ?? [], `character "${data.name}"`)
+    logRemovedTriggerCode(removed)
     let char:character = {
         name: data.name ?? '',
         firstMessage: data.first_mes ?? '',
@@ -850,13 +854,11 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         replaceGlobalNote: data.post_history_instructions ?? '',
         backgroundHTML: data?.extensions?.risuai?.backgroundHTML,
         license: data?.extensions?.risuai?.license,
-        triggerscript: data?.extensions?.risuai?.triggerscript ?? [],
+        triggerscript: triggers,
         private: data?.extensions?.risuai?.private ?? false,
         additionalText: data?.extensions?.risuai?.additionalText ?? '',
-        virtualscript: '', // Character scripts are intentionally not imported for security.
         extentions: ext ?? {},
         largePortrait: data?.extensions?.risuai?.largePortrait ?? (!data?.extensions?.risuai),
-        imported: true,
         source: card?.data?.extensions?.risuai?.source ?? [],
         ccAssets: ccAssets,
         lowLevelAccess: risuext?.lowLevelAccess ?? false,

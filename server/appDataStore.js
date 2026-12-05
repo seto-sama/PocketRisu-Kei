@@ -13,6 +13,7 @@ import { characterToPersistentShape } from './persistenceShape.js';
 import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { ensureDatabasePresetIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
 import {
     classifiedPluginOwner,
     installedV3Plugins,
@@ -73,7 +74,7 @@ function withoutKeys(value, keys) {
     return result;
 }
 
-function normalizedProjection(value) {
+function normalizedProjection(value, onTriggerCodeRemoved) {
     const normalized = normalizeJSON(value ?? {});
     if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
         throw new TypeError('Database projection must be an object');
@@ -81,6 +82,7 @@ function normalizedProjection(value) {
     if (!Array.isArray(normalized.characters)) normalized.characters = [];
     ensureDatabasePresetIds(normalized);
     normalizePromptPresetSelection(normalized);
+    for (const removed of removeDatabaseTriggerCode(normalized)) onTriggerCodeRemoved?.(removed);
     return normalized;
 }
 
@@ -131,7 +133,7 @@ function encodedEqual(left, right) {
     return encodeValue(left).equals(encodeValue(right));
 }
 
-function createAppDataStore(db) {
+function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     if (typeof db?.prepare !== 'function') {
         throw new TypeError('createAppDataStore requires a SQLite database');
     }
@@ -383,7 +385,7 @@ function createAppDataStore(db) {
     }
 
     const replaceFromProjection = (value, options = {}) => withTransaction(db, () => {
-        const projection = normalizedProjection(value);
+        const projection = normalizedProjection(value, onTriggerCodeRemoved);
         const state = assertExpectedRevision(options.expectedRevision);
         const revision = state.revision + 1;
         deleteAllProjectionRows();
@@ -642,7 +644,7 @@ function createAppDataStore(db) {
     }
 
     function canonicalStartupProjection(value) {
-        const projection = normalizedProjection(value);
+        const projection = normalizedProjection(value, onTriggerCodeRemoved);
         const result = {};
         for (const field of Object.keys(projection)) {
             if (field !== 'characters') {

@@ -18,7 +18,7 @@ import { normalizeTranslatorPresetState, type TranslatorPreset } from '../transl
 import { isSupportedTranslatorType, type TranslatorType } from '../translator/types'
 import { createEntityId, ensureDatabasePresetIds } from 'src/ts/id';
 import { applyModelPresetDefaults } from '../preset/dbDefaults';
-import type { ApiKeyPoolEntry, ModelBindingFields, ModelBindingSet, ModelPreset, ModelPresetMigrationSummary, RegistryCache } from '../preset/types';
+import type { ApiKeyPoolEntry, ModelBindingFields, ModelBindingSet, ModelPreset, RegistryCache } from '../preset/types';
 import { emptyModelBinding } from '../preset/types';
 import { defaultHotkeys, defaultMobileGestures, type Hotkey, type MobileGestures } from '../defaulthotkeys';
 import { ensureMessageId } from './messageIdentity';
@@ -38,6 +38,8 @@ import { normalizePresetTagState, type PresetTag, type PresetTagFields } from '.
 import { clonePresetWithNewId, duplicatePresetItem } from '../preset/collection';
 import { cloneChatValue } from './chatWorkingCopy';
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs';
+import { removeDatabaseTriggerCode } from '../../../shared/triggerCode.mjs';
+import { logRemovedTriggerCode } from '../triggerCodeLog';
 
 export { pocketKeiVer } from '../version'
 
@@ -254,6 +256,7 @@ export function normalizePromptTemplate(
 
 export function setDatabase(data:Database){
     ensureDatabasePresetIds(data)
+    logRemovedTriggerCode(removeDatabaseTriggerCode(data))
     data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays);
     normalizePresetTagState(data)
     delete (data as Database & { modelRegistrySeen?: unknown }).modelRegistrySeen
@@ -452,13 +455,6 @@ export function setDatabase(data:Database){
             FontColorQuote2: '#FFB86C'
         }
     }
-    if(checkNullish(data.hordeConfig)){
-        data.hordeConfig = {
-            apiKey: "",
-            model: "",
-            softPrompt: ""
-        }
-    }
     if(checkNullish(data.novelai)){
         data.novelai = {
             token: "",
@@ -503,16 +499,10 @@ export function setDatabase(data:Database){
     }
     data.htmlTranslation ??= false
     data.translateBeforeHTMLFormatting ??= true
-    data.generationSeed ??= -1
     if(typeof(data.top_p) !== 'number'){
         data.top_p = 1
     }
-    //@ts-expect-error data.google has required fields (accessToken, projectId), but we use empty object as default and populate below
-    data.google ??= {}
-    data.google.accessToken ??= ''
-    data.google.projectId ??= ''
     data.genTime = normalizeGenerationCount(data.genTime)
-    if (data.sdProvider === 'kei') data.sdProvider = ''
     data.promptSettings.maxThoughtTagDepth ??= -1
     data.modules ??= []
     data.moduleTags ??= []
@@ -563,11 +553,6 @@ export function setDatabase(data:Database){
     data.customQuotes ??= false
     data.customQuotesData ??= ['“','”','‘','’']
     data.systemRoleReplacement = normalizeSystemRoleReplacement(data.systemRoleReplacement)
-    data.vertexAccessToken ??= ''
-    data.vertexAccessTokenExpires ??= 0
-    data.vertexClientEmail ??= ''
-    data.vertexPrivateKey ??= ''
-    data.vertexRegion ??= 'global'
     data.seperateParametersEnabled ??= false
     data.seperateParameters ??= {
         memory: {},
@@ -581,7 +566,6 @@ export function setDatabase(data:Database){
     data.showSavingIcon ??= false
     data.hidePublicStats ??= false
     data.banCharacterset ??= []
-    data.OaiCompAPIKeys ??= {}
     data.hypaV3Presets ??= [
         createHypaV3Preset("Default", {
             summarizationPrompt: (data as any).supaMemoryPrompt || "",
@@ -604,8 +588,6 @@ export function setDatabase(data:Database){
     data.translationDialogPromptPresetId ??=
         data.translatorPresets[data.translatorPresetId]?.id ?? ''
     data.returnCSSError ??= true
-    data.checkCorruption ??= false
-    data.toggleConfirmRecommendedPreset ??= false
     data.useExperimentalGoogleTranslator ??= false
     data.hypaCustomSettings = {
         url: data.hypaCustomSettings?.url ?? "",
@@ -628,7 +610,6 @@ export function setDatabase(data:Database){
     data.authRefreshes ??= []
     data.rememberToolUsage ??= true
     data.simplifiedToolUse ??= false
-    data.streamGeminiThoughts ??= false
     data.settingsCloseButtonSize ??= 24
     data.showModelInSidebar ??= true
     data.showPresetInSidebar ??= true
@@ -835,7 +816,6 @@ export interface Database{
     loreBookDepth: number
     loreBookToken: number,
     disableGlobalLorebookRecursiveScanning: boolean
-    cipherChat: boolean,
     username: string
     userIcon: string
     userNote: string
@@ -911,7 +891,6 @@ export interface Database{
     textBorder?:boolean
     textBorderColor?:string
     characterOrder:(string|folder)[]
-    hordeConfig:hordeConfig,
     novelai:{
         token:string,
         model:string
@@ -947,12 +926,10 @@ export interface Database{
     colorSchemeName:string
     promptTemplate:PromptItem[]
     hypaModel:HypaModel
-    saveTime?:number
     showMenuChatList?:boolean,
     translatorType:TranslatorType,
     translatorInputLanguage?:string
     htmlTranslation?:boolean,
-    generationSeed:number
     translatorPrompt:string
     translatorPresets: TranslatorPreset[]
     translatorPresetTags?: PresetTag[]
@@ -961,19 +938,12 @@ export interface Database{
     translationDialogModelPresetId: string
     translationDialogClearAfterConfirm: boolean
     top_p: number,
-    google: {
-        accessToken: string
-        projectId: string
-    }
-    mistralKey?:string
     genTime:number
     promptSettings: PromptSettings
     top_k:number
     repetition_penalty:number
     min_p:number
     top_a:number
-    claudeAws:boolean
-    lastPatchNoteCheckVersion?:string,
     modules: RisuModule[]
     moduleTags?: PresetTag[]
     enabledModules: string[]
@@ -1012,17 +982,10 @@ export interface Database{
     customQuotes:boolean
     customQuotesData?:[string, string, string, string]
     groupTemplate?:string
-    groupOtherBotRole?:string
     guiHTML:string
     OAIPrediction:string
-    customAPIFormat:LLMFormat
     systemContentReplacement:string
     systemRoleReplacement:'user'|'assistant'
-    vertexPrivateKey: string
-    vertexClientEmail: string
-    vertexAccessToken: string
-    vertexAccessTokenExpires: number
-    vertexRegion: string
     seperateParametersEnabled:boolean
     seperateParameters:{
         memory: SeparateParameters,
@@ -1037,7 +1000,6 @@ export interface Database{
     notification: boolean
     customFlags: LLMFlags[]
     enableCustomFlags: boolean
-    geminiStream?:boolean
     assetMaxDifference:number
     showModelInSidebar:boolean
     showPresetInSidebar:boolean
@@ -1054,18 +1016,13 @@ export interface Database{
     hypaV3Presets: HypaV3Preset[]
     hypaV3PresetId: number
     hypaV3PresetTags?: PresetTag[]
-    OaiCompAPIKeys: {[key:string]:string}
     reasoningEffort:number
     bulkEnabling:boolean
     showTranslationLoading: boolean
     showPreviousChatSwipeButtons: boolean
     returnCSSError:boolean
-    checkCorruption?: boolean
-    toggleConfirmRecommendedPreset?: boolean
     useExperimentalGoogleTranslator:boolean
     thinkingTokens: number
-    thinkingType: 'off' | 'budget' | 'adaptive'
-    adaptiveThinkingEffort: 'low' | 'medium' | 'high' | 'max'
     hypaCustomSettings: {
         url: string,
         key: string,
@@ -1074,8 +1031,6 @@ export interface Database{
     localActivationInGlobalLorebook: boolean
     automaticCachePoint: boolean
     showRequestStatus: boolean
-    chatCompression: boolean
-    outputImageModal: boolean
     seperateModelsForAxModels:boolean
     seperateModels:{
         memory: string
@@ -1091,9 +1046,6 @@ export interface Database{
     defaultModelBinding?: ModelBindingSet
     // Keep local preset IDs outside exported modules; retain dangling IDs so they can reconnect.
     moduleModelBindings?: Record<string, string>
-    modelPresetMigrationVersion?: number
-    modelPresetMigrationAppliedAt?: number
-    modelPresetMigrationReport?: ModelPresetMigrationSummary
     apiKeyPool?: Record<string, ApiKeyPoolEntry>
     modelProfileRegistryCache?: RegistryCache
     // Keep the models.dev catalog in persistent KV; only its reactivity timestamp belongs here.
@@ -1118,7 +1070,6 @@ export interface Database{
         clientSecret:string
     }[]
     promptInfoInsideChat:boolean
-    promptTextInfoInsideChat:boolean
     claudeBatching:boolean
     claude1HourCaching:boolean
     rememberToolUsage:boolean
@@ -1126,9 +1077,7 @@ export interface Database{
     /** -1000 disables the idle lock. */
     privacyGuardIdleLockMinutes:number
     showFirstMessagePages:boolean
-    streamGeminiThoughts:boolean
     verbosity:number
-    hubServerType?:string
     pluginCustomStorage:{[key:string]:any}
     // Ownership stays separate so existing plugin storage values keep their shape.
     pluginStorageMeta?:{[key:string]:{plugin:string,updatedAt:number}}
@@ -1178,7 +1127,6 @@ export interface SeparateParameters{
     thinking_tokens?:number
     thinking_type?: 'off' | 'budget' | 'adaptive'
     adaptive_thinking_effort?: 'low' | 'medium' | 'high' | 'max'
-    outputImageModal?:boolean
     verbosity?:number
 }
 
@@ -1266,13 +1214,10 @@ export interface character{
     license?:string
     private?:boolean
     additionalText:string
-    virtualscript?:string
     scriptstate?:{[key:string]:string|number|boolean}
     depth_prompt?: { depth: number, prompt: string }
     extentions?:{[key:string]:any}
     largePortrait?:boolean
-    realmId?:string
-    imported?:boolean
     trashTime?:number
     /** Folder the character left when trashed; restoring recreates it if it was dropped while empty. */
     trashFolder?:Omit<folder, 'data'>
@@ -1365,7 +1310,6 @@ export interface botPreset extends PresetTagFields {
     strictJsonSchema?:boolean
     extractJson?:string
     groupTemplate?:string
-    groupOtherBotRole?:string
     seperateParametersEnabled?:boolean
     seperateParameters?:{
         memory: SeparateParameters,
@@ -1374,7 +1318,6 @@ export interface botPreset extends PresetTagFields {
         otherAx: SeparateParameters
         overrides: Record<string, SeparateParameters>
     }
-    customAPIFormat?:LLMFormat
     systemContentReplacement?: string
     systemRoleReplacement?: 'user'|'assistant'
     enableCustomFlags?: boolean
@@ -1383,9 +1326,6 @@ export interface botPreset extends PresetTagFields {
     regex?:customscript[]
     reasonEffort?:number
     thinkingTokens?:number
-    thinkingType?: 'off' | 'budget' | 'adaptive'
-    adaptiveThinkingEffort?: 'low' | 'medium' | 'high' | 'max'
-    outputImageModal?:boolean
     seperateModelsForAxModels?:boolean
     seperateModels?:{
         memory: string
@@ -1395,8 +1335,6 @@ export interface botPreset extends PresetTagFields {
     }
     verbosity?:number
     modelBinding?: ModelBindingFields['modelBinding']
-    subModelBinding?: ModelBindingFields['subModelBinding']
-    taskModelBindings?: ModelBindingFields['taskModelBindings']
 }
 
 export interface PromptPresetFolder {
@@ -1454,12 +1392,6 @@ export interface themePreset extends PresetTagFields {
     cornerBracketStyling?: boolean
     customQuotes: boolean
     customQuotesData?: [string, string, string, string]
-}
-
-interface hordeConfig{
-    apiKey:string
-    model:string
-    softPrompt:string
 }
 
 export type FolderDisplayMode = 'icon' | 'image' | 'name'
@@ -1589,7 +1521,6 @@ export interface Message{
     generationInfo?: MessageGenerationInfo
     promptInfo?: MessagePresetInfo
     name?:string
-    otherUser?:boolean
     disabled?:false|true|'allBefore'
     isComment?:boolean
     isRecovering?:boolean
@@ -1673,9 +1604,7 @@ export const presetTemplate:botPreset = {
     jsonSchema: '',
     strictJsonSchema: true,
     extractJson: '',
-    groupOtherBotRole: 'user',
     groupTemplate: '',
-    customAPIFormat: LLMFormat.OpenAICompatible,
     systemContentReplacement: 'system: {{slot}}',
     systemRoleReplacement: 'user',
     customFlags: [],
@@ -1683,9 +1612,6 @@ export const presetTemplate:botPreset = {
     regex: [],
     reasonEffort: 0,
     thinkingTokens: null,
-    thinkingType: 'budget',
-    adaptiveThinkingEffort: 'high',
-    outputImageModal: false,
     verbosity: 1,
 }
 
@@ -1695,10 +1621,10 @@ const promptPresetFieldPairs = [
         'frequencyPenalty', 'PresensePenalty', 'formatingOrder', 'currentPluginProvider', 'bias',
         'top_p', 'promptSettings', 'repetition_penalty', 'min_p', 'top_a', 'customPromptTemplateToggle',
         'templateDefaultVariables', 'moduleIntergration', 'hypaPresetIntegration', 'top_k',
-        'jsonSchemaEnabled', 'jsonSchema', 'strictJsonSchema', 'extractJson', 'groupOtherBotRole',
-        'groupTemplate', 'customAPIFormat', 'systemContentReplacement', 'systemRoleReplacement',
-        'customFlags', 'enableCustomFlags', 'thinkingTokens', 'thinkingType', 'adaptiveThinkingEffort',
-        'outputImageModal', 'verbosity',
+        'jsonSchemaEnabled', 'jsonSchema', 'strictJsonSchema', 'extractJson',
+        'groupTemplate', 'systemContentReplacement', 'systemRoleReplacement',
+        'customFlags', 'enableCustomFlags', 'thinkingTokens',
+        'verbosity',
     ] as const).map(key => [key, key] as const),
     ['regex', 'presetRegex'],
     ['reasonEffort', 'reasoningEffort'],
