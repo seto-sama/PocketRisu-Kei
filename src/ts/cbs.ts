@@ -917,7 +917,7 @@ export function registerCBS(arg:CBSRegisterArg) {
         hint: "Returns Risuai logo image HTML, using 45 pixels when no size is given.",
         callback: (str, matcherArg, args, vars) => {
             const size = args[0] || '45'
-            return `<img src="/legacy-logo.png" style="height:${size}px;width:${size}px" />`
+            return `<img src="/logo_512.png" style="height:${size}px;width:${size}px" />`
         },
         alias: [],
         description: 'Displays the Risuai logo image with specified size in pixels. Default size is 45px if no argument provided. Returns HTML img element.\n\nUsage:: {{risu}} or {{risu::60}}',
