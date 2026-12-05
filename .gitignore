@@ -45,6 +45,9 @@ dist.zip
 !/scripts/termux/
 !/scripts/check-help-keys.mjs
 !/scripts/check-release-version.js
+!/scripts/privacy-guard.mjs
+!/scripts/privacy-guard.test.mjs
+!/scripts/install-git-hooks.mjs
 .env
 **/ssl/certificate/
 /bin/
