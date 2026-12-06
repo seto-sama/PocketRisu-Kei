@@ -5,8 +5,7 @@
     import GithubIcon from "./GithubIcon.svelte";
     import { getVersionString, openURL } from "src/ts/globalApi.svelte";
     import { language } from "src/lang";
-    import { getRisuHub, hubAdditionalHTML, showRealmInfoStore } from "src/ts/characterCards";
-    import RisuHubIcon from "./Realm/RealmHubIcon.svelte";
+    import RealmPreview from "./Realm/RealmPreview.svelte";
     import RealmTosGate from "./Realm/RealmTosGate.svelte";
     import { alertState } from "src/ts/alert.svelte";
     import Title from "./Title.svelte";
@@ -15,9 +14,7 @@
     import Button from "./components/Button.svelte";
     import IconButton from "./components/IconButton.svelte";
     import IconButtonGroup from "./components/IconButtonGroup.svelte";
-    import HorizontalMasonry from "./HorizontalMasonry.svelte";
     import { readViewPreference, viewPreferenceKeys, writeViewPreference } from "src/ts/viewPreference";
-    import { filterMutedRealmCharacters, realmMuteStore } from "src/ts/realmMute";
 
     let realmOpen = $state(!DBState.db.hideRealm);
     let realmViewMode = $state<'list' | 'icons'>(
@@ -111,36 +108,7 @@
         {#if realmOpen && !alertState.tosAccepted}
           <RealmTosGate />
         {:else if realmOpen}
-          {#await getRisuHub({
-                search: '',
-                page: 0,
-                nsfw: false,
-                sort: 'recommended'
-            }) then charas}
-            {#if charas.length > 0}
-              {const visibleCharas = $derived(filterMutedRealmCharacters(charas, $realmMuteStore))}
-              {@html hubAdditionalHTML}
-              {#if realmViewMode === 'icons'}
-                <HorizontalMasonry itemCount={visibleCharas.length} className="py-2">
-                  {#snippet children(index)}
-                    <RisuHubIcon onClick={() => {
-                      $showRealmInfoStore = visibleCharas[index]
-                    }} chara={visibleCharas[index]} iconOnly />
-                  {/snippet}
-                </HorizontalMasonry>
-              {:else}
-              <div class="grid w-full grid-cols-1 gap-4 py-2 md:grid-cols-2">
-                  {#each visibleCharas as chara (chara.id)}
-                      <RisuHubIcon onClick={() => {
-                        $showRealmInfoStore = chara
-                      }} chara={chara} />
-                  {/each}
-              </div>
-              {/if}
-            {:else}
-              <div class="text-subtext">Failed to load {language.hub}...</div>
-            {/if}
-          {/await}
+          <RealmPreview viewMode={realmViewMode} />
         {/if}
       </div>
       <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>
