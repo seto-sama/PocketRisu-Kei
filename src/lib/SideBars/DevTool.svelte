@@ -2,7 +2,6 @@
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { untrack } from "svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
-    import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 
     import { DBState, uiState, overlayState, selIdState, showPopupEditor } from "src/ts/stores.svelte";
     import Input from "../UI/components/Input.svelte";
@@ -21,7 +20,8 @@
     import Textarea from "../UI/components/Textarea.svelte";
     import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, ChevronRightIcon, FileSearchIcon, UploadIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
     import { selectSingleImportFile } from "src/ts/util";
-    import { doingChat, sendChat } from "src/ts/process/index.svelte";
+    import { doingChat } from "src/ts/process/index.svelte";
+    import { sendChatBatch } from 'src/ts/process/chatBatch';
     import { loadLoreBookV3Prompt } from "src/ts/process/lorebook.svelte";
     import { risuChatParser } from "src/ts/process/scripts";
 
@@ -109,30 +109,6 @@
             )
         } else if (selected.name.endsWith('.txt')) {
             uiState.devToolAutopilot = file.split('\n')
-        }
-    }
-
-    async function runAutopilot() {
-        if ($doingChat) return
-        try {
-            for (let i = 0; i < uiState.devToolAutopilot.length; i++) {
-                const db = DBState.db
-                const currentChar = db.characters[selIdState.selId]
-                const currentChat = currentChar.chats[getChatPage(currentChar)]
-                currentChat.message.push(ensureMessageId({
-                    role: 'user',
-                    data: uiState.devToolAutopilot[i],
-                }))
-                currentChar.chats[getChatPage(currentChar)] = currentChat
-                db.characters[selIdState.selId] = currentChar
-
-                const generated = await sendChat(i)
-                doingChat.set(false)
-                if (!generated) return
-            }
-        } finally {
-            // DevTool bypasses the UI caller that normally clears doingChat.
-            doingChat.set(false)
         }
     }
 </script>
@@ -268,7 +244,7 @@
             variant="outline"
             size="sm"
             disabled={uiState.devToolAutopilot.length === 0 || $doingChat}
-            onclick={runAutopilot}
+            onclick={() => sendChatBatch(uiState.devToolAutopilot)}
         >
             {language.run}
         </Button>
