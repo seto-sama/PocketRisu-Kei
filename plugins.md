@@ -918,7 +918,15 @@ if (match) {
 }
 ```
 
-`readInlay(id)` returns `null` when the UUID does not exist. Supported `type` values are `'image'`, `'video'`, `'audio'`, and `'signature'`.
+`readInlay(id)` returns `null` when the UUID does not exist. Supported `type` values are `'image'`, `'video'`, `'audio'`, and `'signature'`. `created` is the creation time in milliseconds when it was recorded.
+
+```javascript
+// Store image bytes or an image data URI as a new inlay (same `inlay` permission)
+const id = await Risuai.createInlay(imageBytes, { name: 'generated.png' });
+// Put `{{inlayed::${id}}}` into a message to show it
+```
+
+`createInlay()` resizes and re-encodes the image with the user's inlay image settings, rejects remote URLs and undecodable data, and returns `null` when the permission is denied.
 
 ### Theming
 

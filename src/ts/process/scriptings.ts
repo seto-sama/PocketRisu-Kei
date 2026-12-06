@@ -340,21 +340,12 @@ export async function runScripted(code:string, arg:{
             })
 
             // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
-            const assetImageInlay = async (asset: string | undefined, api: string) => {
-                try {
-                    const inlay = await assetToInlay(asset, asset)
-                    if (asset && !inlay) console.warn(`Failed to create an image inlay in ${api}`)
-                    return inlay
-                } catch (error) {
-                    console.error(`Error in ${api}:`, error)
-                    return ''
-                }
-            }
+            const assetImageInlay = (asset: string | undefined) => assetToInlay(asset, asset)
             addEffect('getCharacterImageMain', async () => {
                 const character = ScriptingEngineState.character
-                return assetImageInlay(character?.type === 'character' ? character.image : undefined, 'getCharacterImageMain')
+                return assetImageInlay(character?.type === 'character' ? character.image : undefined)
             })
-            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon(), 'getPersonaImageMain'))
+            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon()))
 
             addEffect('hash', async (id:string, value:string) => {
                 return await sha256Hex(new TextEncoder().encode(value))

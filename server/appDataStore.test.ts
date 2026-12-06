@@ -787,21 +787,22 @@ describe('relational chat content CAS', () => {
 
 
 describe('cleanup reference snapshot', () => {
-    it('scans persisted chats including server-only characters, trash, greetings, swipes and summaries', () => {
+    it('scans persisted chats including server-only characters, trash, greetings, swipes, summaries and chat variables', () => {
         const { store } = createStore()
         store.replaceFromProjection({ characters: [
             { chaId: 'one', firstMessage: '{{inlay::greeting}}', alternateGreetings: ['alternate'], chats: [
                 { id: 'chat', message: [{ role: 'char', data: '{{inlayed::server}}', swipes: ['{{inlayeddata::swipe}}'] },
-                    { role: 'user', data: 'comment', isComment: true }], hypaV3Data: { summaries: [{ text: 'summary' }] } },
+                    { role: 'user', data: 'comment', isComment: true }], hypaV3Data: { summaries: [{ text: 'summary' }] },
+                    scriptstate: { $portrait: '{{inlay::variable}}' } },
             ] },
             { chaId: 'trash', trashTime: 1, chats: [{ id: 'hidden', message: [{ role: 'char', data: '{{inlay::trash}}' }] }] },
         ] })
-        const inlays = store.scanContentReferences('inlay', ['greeting', 'server', 'swipe', 'trash', 'unused'])
-        expect(inlays.used).toEqual([true, true, true, true, false])
+        const inlays = store.scanContentReferences('inlay', ['greeting', 'server', 'swipe', 'trash', 'variable', 'unused'])
+        expect(inlays.used).toEqual([true, true, true, true, true, false])
         expect(Object.keys(inlays).sort()).toEqual(['kind', 'scannedAt', 'used'])
-        const candidates = ['{{inlay::greeting}}', 'alternate', '{{inlayed::server}}', '{{inlayeddata::swipe}}', 'summary', '{{inlay::trash}}', 'comment', 'unused']
+        const candidates = ['{{inlay::greeting}}', 'alternate', '{{inlayed::server}}', '{{inlayeddata::swipe}}', 'summary', '{{inlay::trash}}', 'comment', '{{inlay::variable}}', 'unused']
         const translations = store.scanContentReferences('translation', candidates)
-        expect(translations.used).toEqual([true, true, true, true, true, true, false, false])
+        expect(translations.used).toEqual([true, true, true, true, true, true, false, false, false])
         expect(Object.keys(translations).sort()).toEqual(['kind', 'scannedAt', 'used'])
         expect(JSON.stringify(translations)).not.toContain('summary')
         const before = store.getState().revision

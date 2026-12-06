@@ -37,6 +37,8 @@ export function createContentReferenceCollector(kind) {
             for (const swipe of message.swipes ?? []) addText(swipe, message.isComment);
         }
         for (const summary of chat?.hypaV3Data?.summaries ?? []) addText(summary.text);
+        // Chat variables can hold inlay tokens, but they are not translation sources.
+        if (kind === 'inlay') for (const value of Object.values(chat?.scriptstate ?? {})) addText(value);
     }
 
     function addCharacter(character) {

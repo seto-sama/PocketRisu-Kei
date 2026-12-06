@@ -104,6 +104,8 @@
  * `data` is a base64 data URI (for example, `data:image/png;base64,iVBORw0...`).
  */
 interface InlayAssetForPlugin {
+    /** Creation time in milliseconds since the Unix epoch, when recorded */
+    created?: number;
     /** Base64 data URI */
     data: string;
     /** File extension without a leading dot */
@@ -2021,6 +2023,26 @@ interface RisuaiPluginAPI {
      * ```
      */
     readInlay(id: string): Promise<InlayAssetForPlugin | null>;
+
+    /**
+     * Stores an image as an inlay asset and returns its UUID. The image is
+     * resized and re-encoded with the user's inlay image settings.
+     * Requires the same `inlay` permission as `readInlay`.
+     *
+     * @param data - Image bytes, or an image data URI. Remote URLs are rejected;
+     * fetch them with `nativeFetch` and pass the bytes. A `Uint8Array` is
+     * transferred to the host, so its buffer is detached after the call.
+     * @param options - `name` is the display name in the inlay gallery; defaults to the UUID.
+     * @returns The inlay UUID, or `null` if the permission is denied
+     * @throws If the input is not decodable image data or not an image data URI
+     *
+     * @example
+     * ```typescript
+     * const id = await risuai.createInlay(imageBytes, { name: 'generated.png' });
+     * if (id) message += `{{inlayed::${id}}}`;
+     * ```
+     */
+    createInlay(data: Uint8Array | string, options?: { name?: string }): Promise<string | null>;
 
     /**
      * Saves an asset

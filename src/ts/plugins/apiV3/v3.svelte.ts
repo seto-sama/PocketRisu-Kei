@@ -17,7 +17,7 @@ import type { PluginClipboardState } from 'src/ts/clipboard/keiClipboardTypes';
 import { defaultHotkeys } from 'src/ts/defaulthotkeys';
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
-import { sleep } from "src/ts/util";
+import { asBuffer, sleep } from "src/ts/util";
 import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert.svelte";
 import { language } from "src/lang";
 import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
@@ -56,7 +56,8 @@ import { resolveProviderRequestContext, withProviderRequestContext } from './pro
 import type { FetchNativeArgs } from 'src/ts/network/nativeFetch';
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult';
 import { EPHEMERAL_SERVER_LLM_EXECUTION, type LLMExecutionPolicy } from 'src/ts/network/transportTypes';
-import { getInlayAsset } from "src/ts/process/files/inlays";
+import { getInlayAsset, writeInlayImage } from "src/ts/process/files/inlays";
+import { getInlayMeta } from "src/ts/process/files/inlayMeta";
 import { v3ProviderModels } from './providerModels.svelte'
 import {
     PluginPermissionDialogQueue,
@@ -887,7 +888,17 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            return await getInlayAsset(id);
+            const asset = await getInlayAsset(id);
+            return asset && { ...asset, created: (await getInlayMeta(id))?.createdAt };
+        },
+        createInlay: async (data: Uint8Array | string, options?: { name?: string }) => {
+            // Remote URLs would bypass the plugin network policy.
+            if (!(data instanceof Uint8Array) && !(typeof data === 'string' && /^data:image\//i.test(data))) {
+                throw new Error('createInlay expects image bytes or an image data URI');
+            }
+            if (!await getPermission('inlay')) return null;
+            const name = typeof options?.name === 'string' && options.name ? options.name : undefined;
+            return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name });
         },
         saveAsset: apis.saveAsset,
         getDatabase: async (includeOnly:string[]|'all' = 'all') => {

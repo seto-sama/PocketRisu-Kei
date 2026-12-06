@@ -375,9 +375,7 @@ function getSafeCharacterName(name: unknown, fallbackId: string, index: number):
 export async function postInlayAsset(img: { name: string, data: Uint8Array }) {
     const ext = img.name.split('.').at(-1)
     if (INLAY_IMAGE_EXTENSIONS.includes(ext as typeof INLAY_IMAGE_EXTENSIONS[number])) {
-        const image = new Image()
-        image.src = URL.createObjectURL(new Blob([asBuffer(img.data)], { type: `image/${ext}` }))
-        return await writeInlayImage(image, { name: img.name, ext })
+        return await writeInlayImage(new Blob([asBuffer(img.data)], { type: `image/${ext}` }), { name: img.name })
     }
 
     const type = INLAY_AUDIO_EXTENSIONS.includes(ext as typeof INLAY_AUDIO_EXTENSIONS[number]) ? 'audio'
@@ -396,28 +394,30 @@ export async function postInlayAsset(img: { name: string, data: Uint8Array }) {
     return id
 }
 
-export async function writeInlayImage(imgObj: HTMLImageElement, arg: { name?: string, ext?: string, id?: string } = {}) {
-    let drawHeight = 0
-    let drawWidth = 0
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
+/** Accepts image bytes or a data URI; rejects when the browser cannot decode, draw or encode it. */
+export async function writeInlayImage(source: Blob | string, arg: { name?: string, id?: string } = {}) {
     const db = getDatabase()
     const compressionEnabled = db.inlayImageCompression
     const size = compressionEnabled ? (db.inlayImageSize ?? '1k') : 'original'
-    const maxPixels = INLAY_IMAGE_SIZE_PIXELS[size]
-    await new Promise((resolve) => {
-        imgObj.onload = () => {
-            const fitted = fitInlayImageSize(imgObj.width, imgObj.height, maxPixels)
-            drawHeight = fitted.height
-            drawWidth = fitted.width
-            canvas.width = drawWidth
-            canvas.height = drawHeight
-            ctx.drawImage(imgObj, 0, 0, drawWidth, drawHeight)
-            resolve(null)
-        }
-    })
+    const canvas = document.createElement('canvas')
+    const url = typeof source === 'string' ? source : URL.createObjectURL(source)
+    try {
+        const image = new Image()
+        image.src = url
+        await image.decode().catch(() => { throw new Error('Failed to decode inlay image') })
+        const fitted = fitInlayImageSize(image.naturalWidth, image.naturalHeight, INLAY_IMAGE_SIZE_PIXELS[size])
+        canvas.width = fitted.width
+        canvas.height = fitted.height
+        const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('Canvas 2D context is unavailable')
+        ctx.drawImage(image, 0, 0, fitted.width, fitted.height)
+    }
+    finally {
+        if (typeof source !== 'string') URL.revokeObjectURL(url)
+    }
     const ext = compressionEnabled ? (db.inlayImageFormat ?? 'webp') : 'png'
-    const pngBlob = await new Promise<Blob>(resolve => canvas.toBlob(resolve, 'image/png', 1))
+    const pngBlob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png', 1))
+    if (!pngBlob) throw new Error('Failed to encode inlay image')
     const imageBlob = compressionEnabled && ext === 'webp'
         ? await getInlayStorage().encodeWebp(
             new Uint8Array(await pngBlob.arrayBuffer()),
@@ -428,7 +428,7 @@ export async function writeInlayImage(imgObj: HTMLImageElement, arg: { name?: st
         )
         : pngBlob
     const imgid = arg.id ?? createEntityId()
-    await setInlayAsset(imgid, { name: arg.name ?? imgid, data: imageBlob, ext, height: drawHeight, width: drawWidth, type: 'image' })
+    await setInlayAsset(imgid, { name: arg.name ?? imgid, data: imageBlob, ext, height: canvas.height, width: canvas.width, type: 'image' })
     return `${imgid}`
 }
 
