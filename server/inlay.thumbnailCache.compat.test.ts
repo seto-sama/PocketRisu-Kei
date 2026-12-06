@@ -20,12 +20,17 @@ test('preserves the cached image preview through compression and removes it with
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
     'base64',
   )
-  const upload = await client.fetch('/api/write', {
-    method: 'POST',
-    headers: { 'file-path': hex(`inlay/${id}`), 'content-type': 'application/octet-stream' },
-    body: encodeInlayAsset({ type: 'image', ext: 'png', name: 'image.png', mime: 'image/png' }, image),
-  })
-  expect(upload.status).toBe(200)
+  for (const imageId of [id, 'second-image']) {
+    const upload = await client.fetch('/api/write', {
+      method: 'POST',
+      headers: { 'file-path': hex(`inlay/${imageId}`), 'content-type': 'application/octet-stream' },
+      body: encodeInlayAsset({ type: 'image', ext: 'png', name: 'image.png', mime: 'image/png' }, image),
+    })
+    expect(upload.status).toBe(200)
+  }
+
+  const status = () => client.fetch('/api/inlays/compress/status', { headers: { cookie } }).then(res => res.json())
+  expect(await status()).toMatchObject({ running: false })
 
   const thumbnailUrl = `/api/asset/${hex(`inlay_thumb/${id}`)}`
   const first = await client.fetch(thumbnailUrl, { headers: { cookie } })
@@ -42,11 +47,9 @@ test('preserves the cached image preview through compression and removes it with
     headers: { cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ format: 'webp', size: 'original', lossy: false }),
   })
-  expect(compression.status).toBe(200)
-  const events = (await compression.text()).split('\n')
-    .filter(line => line.startsWith('data: '))
-    .map(line => JSON.parse(line.slice(6)))
-  expect(events.at(-1)).toMatchObject({ type: 'done', compressed: 1, skipped: 0 })
+  expect(compression.status).toBe(202)
+  await expect.poll(status, { timeout: 10_000 })
+    .toMatchObject({ running: false, current: 2, total: 2, compressed: 2, skipped: 0, error: null })
   expect((await stat(cachePath)).mtimeMs).toBe(before)
 
   const cached = await client.fetch(thumbnailUrl, { headers: { cookie, 'if-none-match': etag } })

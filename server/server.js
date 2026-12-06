@@ -236,6 +236,7 @@ const inlayService = createInlayService({
     inlayDir: path.join(savePath, 'inlays'),
     getVips,
     getMimeFromExt,
+    onCompressionUpdate: status => syncHub.broadcastInlayCompressionUpdated(status),
 });
 const {
     inlayDir,
@@ -567,6 +568,7 @@ installBackupRoutes(app, {
     checkAuth,
     listInlayFiles,
     getInlaySidecarPath,
+    isInlayCompressionRunning: () => inlayService.getCompressionStatus().running,
     requireSyncClientId,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
@@ -766,7 +768,6 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     // TRUNCATE shrinks the -wal file so journal_size_limit takes effect.
     setInterval(() => checkpointDatabases(databaseFiles, 'TRUNCATE'), 5 * 60 * 1000);
 
-    // VACUUM stays manual (needs ~2x free disk and stalls saves); freed pages are reused meanwhile.
     setInterval(() => {
         try { pruneRetainedGenerationJobs(); }
         catch (error) { logger.error('[GenerationJob] Retention cleanup failed:', error); }

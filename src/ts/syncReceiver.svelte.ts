@@ -13,6 +13,11 @@ import {
 } from './sync/databaseSync'
 import { refreshBookmarkCatalog } from './bookmarks/bookmarkService.svelte'
 import { refreshKeiClipboard } from './clipboard/keiClipboard.svelte'
+import {
+    refreshInlayCompressionStatus,
+    updateInlayCompressionFromSync,
+    type InlayCompressionStatus,
+} from './media/inlayCompression.svelte'
 
 type SyncMessage = {
     type: string
@@ -43,7 +48,6 @@ function startSyncTransport(onMessage: (message: SyncMessage) => void) {
                 try {
                     onMessage(JSON.parse(String(event.data)) as SyncMessage)
                 } catch {
-                    // Ignore malformed or unsupported sync frames.
                 }
             }
             socket.onclose = () => {
@@ -139,6 +143,9 @@ function handleWorkflowUpdate(message: SyncMessage) {
 function handleSyncMessage(message: SyncMessage) {
     if (message.type === 'sync-ready') {
         emitRevenantWorkflowSyncReady()
+        void refreshInlayCompressionStatus().catch(error => {
+            console.error('[Sync] Failed to refresh inlay compression status:', error)
+        })
         // Copies made on other devices while this socket was down sent no invalidation.
         void refreshKeiClipboard().catch(error => {
             console.error('[Sync] Failed to refresh the Kei clipboard:', error)
@@ -164,6 +171,10 @@ function handleSyncMessage(message: SyncMessage) {
         void refreshKeiClipboard().catch(error => {
             console.error('[Sync] Failed to refresh the Kei clipboard:', error)
         })
+        return
+    }
+    if (message.type === 'inlay-compression-updated') {
+        updateInlayCompressionFromSync(message as unknown as InlayCompressionStatus)
         return
     }
     if (message.type !== 'database-invalidated') return

@@ -32,8 +32,8 @@ function installAssetRoutes(app, {
 }) {
     const {
         deleteInlayFile,
+        deleteInlaySidecar,
         decodeInlayAsset,
-        getInlaySidecarPath,
         readInlayInfoPayload,
         readInlayAssetPayload,
         getInlayFileInfo,
@@ -295,7 +295,7 @@ function installAssetRoutes(app, {
             if (key.startsWith('inlay/')) {
                 await deleteInlayFile(key.slice('inlay/'.length));
             } else if (key.startsWith('inlay_info/')) {
-                await fs.unlink(getInlaySidecarPath(key.slice('inlay_info/'.length))).catch(() => {});
+                await deleteInlaySidecar(key.slice('inlay_info/'.length));
             } else {
                 kvDel(key);
             }

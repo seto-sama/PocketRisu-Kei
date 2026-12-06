@@ -60,6 +60,7 @@ function installBackupRoutes(app, {
     checkAuth,
     listInlayFiles,
     getInlaySidecarPath,
+    isInlayCompressionRunning,
     requireSyncClientId,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
@@ -327,6 +328,7 @@ function installBackupRoutes(app, {
         normalizeInlayExt,
         isSafeInlayId,
         ensureInlayDir,
+        isInlayCompressionRunning,
         normalizeColdStorageStorageKey,
         normalizeColdStorageBackupBuffer,
         logger,
@@ -764,7 +766,6 @@ function installBackupRoutes(app, {
             const plan = await prepareBackupExport({}, writeProgress);
             if (closed || res.destroyed) return;
 
-            // The plan includes encoded entry headers; keep the existing safety margin.
             const estimate = plan.totalBytes;
             const required = Math.ceil(estimate * 1.05);
             let free;
@@ -1114,7 +1115,6 @@ function installBackupRoutes(app, {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const key = typeof req.query?.key === 'string' ? req.query.key : '';
-        // Never let this endpoint touch kv keys outside the snapshot prefix.
         if (!key.startsWith(DB_BACKUP_PREFIX)) {
             return sendApiError(res, 400, API_ERROR_CODES.INVALID_SNAPSHOT_KEY);
         }

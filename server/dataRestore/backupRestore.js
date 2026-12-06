@@ -28,6 +28,7 @@ function createBackupRestoreService({
     normalizeInlayExt,
     isSafeInlayId,
     ensureInlayDir,
+    isInlayCompressionRunning = () => false,
     normalizeColdStorageStorageKey,
     normalizeColdStorageBackupBuffer,
     logger,
@@ -382,7 +383,6 @@ function createBackupRestoreService({
             if (typeof prepareDatabaseProjection !== 'function') {
                 throw new TypeError('prepareDatabaseProjection must be a function');
             }
-            // Stage everything first so entry order does not matter and errors reach the client stream.
             if (encryptionMarker !== null) {
                 databaseRaw = await decryptAccountBackup(databaseRaw, encryptionMarker);
             }
@@ -400,6 +400,13 @@ function createBackupRestoreService({
             }
             if (preparedDatabase.install.constructor?.name === 'AsyncFunction') {
                 throw new TypeError('prepared database install() must be synchronous');
+            }
+
+            // An in-flight compression would write its result into the swapped-in tree.
+            if (isInlayCompressionRunning()) {
+                const error = new Error('Inlay compression is running; try the restore again after it finishes');
+                error.statusCode = 409;
+                throw error;
             }
 
             // Snapshot only after validation, so a malformed upload never rotates backups.

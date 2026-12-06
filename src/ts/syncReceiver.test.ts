@@ -4,6 +4,7 @@ import { applyDelta } from '../../shared/guardedDelta.mjs'
 import { discardPendingChatSaves, fetchChatFromServer, saveChatToServer } from './storage/chatStorage'
 import { discardAllChatWorkingCopies } from './storage/chatWorkingCopy'
 import { startSyncReceiver } from './syncReceiver.svelte'
+import { inlayCompressionState } from './media/inlayCompression.svelte'
 
 const state = vi.hoisted(() => ({
     chat: undefined as any,
@@ -32,6 +33,7 @@ vi.mock('./sync/databaseSync', () => ({
     syncChatKey: (characterId: string, chatId: string) => `${characterId}\u0000${chatId}`,
 }))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({ refreshBookmarkCatalog: vi.fn() }))
+vi.mock('./clipboard/keiClipboard.svelte', () => ({ refreshKeiClipboard: vi.fn() }))
 vi.mock('./process/revenant/jobStatus', () => ({ finishRevenantWorkflowRequestStatuses: vi.fn() }))
 vi.mock('./process/revenant/workflow', () => ({
     emitRevenantWorkflowSyncReady: vi.fn(),
@@ -77,6 +79,16 @@ beforeEach(() => {
         return { etag: `etag-${state.etag}` }
     })
     state.reconcileServerDatabase.mockReset().mockResolvedValue(undefined)
+    Object.assign(inlayCompressionState, {
+        requesting: false,
+        running: false,
+        current: 0,
+        total: 0,
+        compressed: 0,
+        skipped: 0,
+        totalSaved: 0,
+        error: null,
+    })
     discardPendingChatSaves()
     discardAllChatWorkingCopies()
     vi.stubGlobal('WebSocket', MockWebSocket)
@@ -114,6 +126,33 @@ it('saves lorebook edits without reconciling, while external invalidations still
         expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
             new Set(['character\u0000room']), false, new Set(),
         )
+    } finally {
+        stop()
+    }
+})
+
+it('keeps a pushed compression status over an older status snapshot', async () => {
+    let resolveStatus!: (response: Response) => void
+    const statusFetch = vi.fn(() => new Promise<Response>(resolve => {
+        resolveStatus = resolve
+    }))
+    vi.stubGlobal('fetch', statusFetch)
+    const idle = { running: false, current: 0, total: 0, compressed: 0, skipped: 0, totalSaved: 0, error: null }
+
+    const stop = startSyncReceiver()
+    try {
+        await expect.poll(() => state.socketInstances).toHaveLength(1)
+        const socket = state.socketInstances[0]
+        socket.receive({ type: 'sync-ready' })
+        await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/inlays/compress/status')
+
+        socket.receive({ type: 'inlay-compression-updated', ...idle, running: true, current: 3, total: 8 })
+        resolveStatus({ ok: true, status: 200, json: async () => idle } as Response)
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(inlayCompressionState).toMatchObject({ running: true, current: 3, total: 8 })
+
+        socket.receive({ type: 'inlay-compression-updated', ...idle, current: 8, total: 8, compressed: 6 })
+        expect(inlayCompressionState).toMatchObject({ running: false, compressed: 6 })
     } finally {
         stop()
     }

@@ -508,6 +508,25 @@ describe('createBackupRestoreService', () => {
         } finally { harness.db.close() }
     })
 
+    it('refuses to swap inlays while compression is running', async () => {
+        const createBackupAndRotate = vi.fn()
+        const harness = await fullRestoreHarness(async () => ({ install() {} }), {
+            createBackupAndRotate,
+            isInlayCompressionRunning: () => true,
+        })
+        await writeFile(join(harness.inlayDir, 'old.png'), Buffer.from('old inlay'))
+        async function* chunks() {
+            yield backupEntry('inlay/new.png', Buffer.from('new inlay'))
+            yield backupEntry('database.risudat', Buffer.from('database'))
+        }
+        try {
+            await expect(harness.service.importBackupFromSource(chunks()))
+                .rejects.toMatchObject({ statusCode: 409 })
+            expect(createBackupAndRotate).not.toHaveBeenCalled()
+            expect(await readdir(harness.inlayDir)).toEqual(['old.png'])
+        } finally { harness.db.close() }
+    })
+
     it.each([
         ['missing database', Buffer.alloc(0), 'does not contain database.risudat'],
         ['Windows inlay path', backupEntry('inlay/..\\outside.png', Buffer.from('image')), 'Invalid inlay backup entry name'],

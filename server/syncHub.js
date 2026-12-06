@@ -92,6 +92,10 @@ function createSyncHub() {
         });
     }
 
+    function broadcastInlayCompressionUpdated(status) {
+        broadcastSync('inlay-compression-updated', status);
+    }
+
     function handleSyncConnection(ws, req, clientId) {
         const clients = syncClients.get(clientId) ?? new Set();
         clients.add(ws);
@@ -130,6 +134,7 @@ function createSyncHub() {
         broadcastPrivacyGuardChanged,
         publishChatCommitted,
         broadcastRevenantWorkflowUpdated,
+        broadcastInlayCompressionUpdated,
         handleSyncConnection,
     };
 }
