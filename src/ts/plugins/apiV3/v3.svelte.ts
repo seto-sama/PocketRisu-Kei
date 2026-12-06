@@ -4,6 +4,8 @@ import { allowedDbKeys, createPluginApis } from '../pluginApi.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type PluginProviderRequestContext, type PluginProviderArgument, type PluginProviderFunction } from '../pluginRuntime'
 import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from "./factory";
 import { getDatabase } from "src/ts/storage/database.svelte";
+import { migrateDatabaseTriggers } from "src/ts/process/triggerDeprecatedV2Migration";
+import { logRemovedTriggerCode } from "src/ts/triggerCodeLog";
 import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 import { getCurrentImageGenerationPreset } from "src/ts/imageGeneration/presets";
 import { getChatPage, initializeChatSelection, withChatSelection } from 'src/ts/storage/chatSelection.svelte';
@@ -1014,6 +1016,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             const charId = charIds[index];
             if(charId){
                 initializeChatSelection(char, true)
+                logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
                 DBState.db.characters[charId] = char
             }
         }),

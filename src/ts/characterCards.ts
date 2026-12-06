@@ -28,6 +28,7 @@ import { getRealmMutes, isRealmMuted } from './realmMute'
 import { normalizeOnboarding } from './onboarding'
 import { removeTriggerCode } from '../../shared/triggerCode.mjs'
 import { logRemovedTriggerCode } from './triggerCodeLog'
+import { migrateStoredTriggers } from './process/triggerDeprecatedV2Migration'
 
 
 export const realmURL = 'https://realm.risuai.net';
@@ -721,7 +722,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         replaceGlobalNote: data.post_history_instructions ?? '',
         backgroundHTML: data?.extensions?.risuai?.backgroundHTML,
         license: data?.extensions?.risuai?.license,
-        triggerscript: triggers,
+        triggerscript: migrateStoredTriggers(triggers),
         additionalText: data?.extensions?.risuai?.additionalText ?? '',
         depth_prompt: {
             depth: Number.isFinite(data?.extensions?.depth_prompt?.depth) ? data.extensions.depth_prompt.depth : 0,

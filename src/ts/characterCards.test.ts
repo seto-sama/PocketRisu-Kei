@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { triggerscript } from './storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({
     downloadFile: vi.fn(async (_name: string, _data: unknown) => {}),
@@ -132,7 +133,6 @@ vi.mock('./pngChunk', () => ({
 }))
 vi.mock('./characters', () => ({ characterFormatUpdate: vi.fn(), migrateEmotionImagesToAssets: vi.fn() }))
 vi.mock('./interchangeability', () => ({ convertCharacterToModule: vi.fn((char: { name: string }) => ({ name: char.name })), convertModuleToCharacter: vi.fn() }))
-vi.mock('./preset/tags', () => ({ normalizePresetTagFields: vi.fn(<T>(value: T) => value) }))
 vi.mock('./process/moduleSelection', () => ({ getEnabledModules: vi.fn() }))
 vi.mock('./routing', () => ({ AddonSettingsTab: {}, openAddonSettings: vi.fn(), openSettings: vi.fn(), SettingsRoute: {} }))
 vi.mock('./process/zip', () => ({ zip: {} }))
@@ -149,7 +149,7 @@ vi.mock('src/lang', () => ({
 }))
 
 import { exportCharacterCard, exportModule, importCharacterProcess, importFile, importModule } from './characterCards'
-import { exportModuleLegacy } from './process/modules'
+import { exportModuleLegacy, prepareImportedModule } from './process/modules'
 import { convertModuleToCharacter } from './interchangeability'
 
 function deferred<T>() {
@@ -424,4 +424,22 @@ it('keeps the legacy depth prompt from the card extensions', async () => {
 
     expect(mocks.db.characters).toMatchObject([{ depth_prompt: { depth: 4, prompt: 'Stay in voice' } }])
     expect(mocks.db.characters[0]).not.toHaveProperty('extentions.depth_prompt')
+})
+
+const legacyTriggers = (): triggerscript[] => [{ comment: 'Legacy', type: 'manual', conditions: [], effect: [{ type: 'stop' }] }]
+const currentTriggers = [
+    { effect: [{ type: 'v2Header' }] },
+    { comment: 'Legacy', effect: [{ type: 'v2StopPromptSending' }] },
+]
+
+it('converts imported character triggers to V2 before storing them', async () => {
+    mocks.db.characters = []
+    const card = { spec: 'chara_card_v3', data: { name: 'Synthetic character', extensions: { risuai: { triggerscript: legacyTriggers() } }, assets: [] } }
+    await importCharacterProcess({ name: 'card.json', data: new TextEncoder().encode(JSON.stringify(card)) })
+    expect(mocks.db.characters[0].triggerscript).toMatchObject(currentTriggers)
+})
+
+it('converts imported module triggers to V2 before storing them', async () => {
+    const module = await prepareImportedModule({ id: '', name: 'Synthetic module', description: '', trigger: legacyTriggers() })
+    expect(module?.trigger).toMatchObject(currentTriggers)
 })

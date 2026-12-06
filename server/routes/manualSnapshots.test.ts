@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { installBackupRoutes } from './backup.js'
-import { kvDel, kvList, snapshotSetUsage } from '../db.js'
+import { createManualSnapshotStore } from '../manualSnapshots.js'
+import { db as sqliteDb, kvDel, kvGet, kvList, kvSet, kvSetChunked, kvSize, snapshotSetUsage } from '../db.js'
 import { encodeRisuSave } from '../utils/risuSave.js'
 import { setBackupNote } from '../backupNotes.js'
 
@@ -28,14 +29,26 @@ function installRoutes() {
             return app
         },
     })
+    const backupLocation = {
+        backupState: { backupsDir },
+        BACKUP_FILENAME_REGEX: /^risu-backup-\d+\.bin$/,
+        DEFAULT_BACKUPS_DIR: backupsDir,
+        BACKUP_PATH_CONFIG_KEY: 'test/backup-path',
+    }
+    const manualSnapshots = createManualSnapshotStore({
+        sqliteDb,
+        kvGet,
+        kvSet,
+        kvSetChunked,
+        kvDel,
+        kvSize,
+        backupLocation,
+        logger: { warn() {} },
+    })
     installBackupRoutes(app, {
         snapshots: { DB_BACKUP_PREFIX: 'database/dbbackup-', deleteSnapshotStateRows() {}, getSnapshotLimits: () => ({}) },
-        backupLocation: {
-            backupState: { backupsDir },
-            BACKUP_FILENAME_REGEX: /^risu-backup-\d+\.bin$/,
-            DEFAULT_BACKUPS_DIR: backupsDir,
-            BACKUP_PATH_CONFIG_KEY: 'test/backup-path',
-        },
+        backupLocation,
+        manualSnapshots,
         appDataStore: { getState: () => ({ initialized: true }), exportProjection: () => structuredClone(database) },
         bookmarkStore: { projectDatabaseCompatibility() {} },
         prepareDatabaseExport: async () => {},
@@ -54,6 +67,9 @@ function installRoutes() {
         create: (note = '') => call('POST /api/db/manual-snapshots', { body: { note } }),
         list: async () => (await call('GET /api/db/manual-snapshots')).snapshots,
         remove: (filename: string) => call('DELETE /api/db/manual-snapshots', { query: { filename } }),
+        updateNote: (filename: string, note: string) => call('PUT /api/backup/notes', { body: { kind: 'manual', id: filename, note } }),
+        importLegacy: () => manualSnapshots.importManualSnapshotFiles(),
+        setPath: (path: string) => call('PUT /api/backup/server/path', { body: { path } }),
     }
 }
 
@@ -71,6 +87,7 @@ afterEach(() => {
     for (const prefix of ['database/manual-', 'manual-snapshot-note/', 'manual-snapshot-imported/']) {
         for (const key of kvList(prefix)) kvDel(key)
     }
+    kvDel('test/backup-path')
     rmSync(backupsDir, { recursive: true, force: true })
 })
 
@@ -80,11 +97,12 @@ it('stores manual snapshots as chunks shared with earlier snapshots', async () =
     const first = (await routes.create()).snapshot
     database = syntheticDatabase('second')
     const second = (await routes.create('kept')).snapshot
+    expect(await routes.updateNote(second.filename, 'updated')).toMatchObject({ note: 'updated' })
 
     const key = (snapshot: any) => `database/manual-${snapshot.filename}`
     const single = snapshotSetUsage([key(first)]).bytes
     expect(snapshotSetUsage([key(first), key(second)]).bytes).toBeLessThan(single * 1.5)
-    expect((await routes.list()).map((snapshot: any) => snapshot.note)).toEqual(['kept', ''])
+    expect((await routes.list()).map((snapshot: any) => snapshot.note)).toEqual(['updated', ''])
 })
 
 it('imports each legacy snapshot file once, retrying failures and keeping files and notes', async () => {
@@ -93,19 +111,27 @@ it('imports each legacy snapshot file once, retrying failures and keeping files 
     const file = join(dir, 'dbbackup-123.bin')
     writeFileSync(file, 'unreadable')
     setBackupNote(backupsDir, 'manual', 'dbbackup-123.bin', 'legacy note')
-    expect(await installRoutes().list()).toEqual([])
+    const routes = installRoutes()
+    await routes.importLegacy()
+    expect(await routes.list()).toEqual([])
 
     writeFileSync(file, await encodeRisuSave(syntheticDatabase('legacy', 1)))
-    const routes = installRoutes()
+    await routes.importLegacy()
     expect(await routes.list()).toMatchObject([{ filename: 'dbbackup-123.bin', note: 'legacy note', timestamp: 12300 }])
     expect(existsSync(file)).toBe(true)
 
-    const legacyDir = backupsDir
-    backupsDir = mkdtempSync(join(tmpdir(), 'manual-snapshots-moved-'))
-    expect(await installRoutes().list()).toMatchObject([{ note: 'legacy note' }])
-    rmSync(backupsDir, { recursive: true, force: true })
-    backupsDir = legacyDir
+    const nextDirectory = mkdtempSync(join(tmpdir(), 'manual-snapshots-moved-'))
+    try {
+        mkdirSync(join(nextDirectory, 'snapshot'))
+        writeFileSync(join(nextDirectory, 'snapshot', 'dbbackup-234.bin'), await encodeRisuSave(syntheticDatabase('other directory', 1)))
+        await routes.setPath(nextDirectory)
+        expect((await routes.list()).map((snapshot: any) => snapshot.filename)).toEqual(['dbbackup-234.bin', 'dbbackup-123.bin'])
+        await routes.setPath(backupsDir)
+    } finally {
+        rmSync(nextDirectory, { recursive: true, force: true })
+    }
 
     await routes.remove('dbbackup-123.bin')
-    expect(await installRoutes().list()).toEqual([])
+    await routes.importLegacy()
+    expect((await routes.list()).map((snapshot: any) => snapshot.filename)).toEqual(['dbbackup-234.bin'])
 })

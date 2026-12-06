@@ -1,21 +1,37 @@
 // @vitest-environment node
 import { gzipSync } from 'node:zlib'
+import fs from 'node:fs/promises'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Packr } from 'msgpackr'
 import type { DatabaseSync } from 'node:sqlite'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { openDatabase } from './sqlite.js'
 import { createChunkStore } from './chunkStore.js'
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
-import { encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { runOnce } from './appDataMigration.js'
+import { createManualSnapshotStore } from './manualSnapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
 
-function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() {} }) {
+function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() {} }, backupsDir?: string) {
     db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
     const kv = createChunkStore(db)
     const appDataStore = createAppDataStore(db)
+    const manualSnapshots = backupsDir ? createManualSnapshotStore({
+        sqliteDb: db,
+        kvGet: kv.getValue,
+        kvSet: kv.putValue,
+        kvSetChunked: kv.putValue,
+        kvDel: kv.dropValue,
+        kvSize: kv.sizeValue,
+        backupLocation: { backupState: { backupsDir } },
+        logger,
+    }) : { importManualSnapshotFiles: async () => {} }
     const storage = createCanonicalStorage({
         sqliteDb: db,
         kvGet: kv.getValue,
@@ -24,6 +40,7 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
         kvDelPrefix: (prefix: string) => db.prepare('DELETE FROM kv WHERE key GLOB ?').run(`${prefix}*`),
         checkpointWal: () => null,
         appDataStore,
+        manualSnapshots,
         bookmarkStore: createBookmarkStore(db),
         logger,
         scheduleBackupAndRotate() {},
@@ -72,17 +89,88 @@ it('upgrades data written by earlier releases once: cold chats and numeric prese
     expect(appDataStore.getState().revision).toBe(revision)
 })
 
-it('migrates a legacy database containing retired code triggers and logs the removed source once', async () => {
+it('converts legacy blob triggers before verification and logs retired code once', async () => {
     using db = openDatabase(':memory:')
     const warnings: unknown[][] = []
     const { kv, appDataStore, storage } = openStorage(db, { info() {}, warn: (...args: unknown[]) => { warnings.push(args) }, error() {} })
     const codeTrigger = { comment: '', type: 'start', conditions: [], effect: [{ type: 'triggercode', code: 'old code' }] }
+    const legacyTrigger = { comment: 'Legacy', type: 'output', conditions: [], effect: [{ type: 'stop' }] }
     kv.putValue('database/database.bin', Buffer.from(encodeRisuSaveLegacy({
-        characters: [{ chaId: 'c1', name: 'Character', chats: [], triggerscript: [codeTrigger] }],
+        characters: [{ chaId: 'c1', name: 'Character', chats: [], triggerscript: [codeTrigger, legacyTrigger] }],
     })))
 
     await storage.ensureCanonicalStorage()
 
-    expect(appDataStore.exportProjection({ includeMessages: false }).characters[0].triggerscript).toEqual([])
+    expect(appDataStore.exportProjection({ includeMessages: false }).characters[0].triggerscript).toMatchObject([
+        { effect: [{ type: 'v2Header' }] },
+        { comment: 'Legacy', effect: [{ type: 'v2StopPromptSending' }] },
+    ])
     expect(warnings).toEqual([['Removed retired V1 code trigger from character "Character"', 'old code']])
+})
+
+it('upgrades existing relational triggers once after earlier migrations, preserving chat bodies and malformed records', async () => {
+    using db = openDatabase(':memory:')
+    const { appDataStore, storage } = openStorage(db)
+    const character = { name: 'Synthetic', triggerscript: [{
+        comment: 'Legacy', type: 'manual', conditions: [], effect: [{ type: 'setvar', var: 'counter', operator: '=', value: '1' }],
+    }], customField: 'kept' }
+    const malformed = { name: 'Malformed', triggerscript: [{ comment: '', type: 'manual', effect: [] }] }
+    const module = { id: 'synthetic-module', name: 'Module', trigger: [
+        { comment: '', type: 'manual', conditions: [], effect: [{ type: 'v2Header', code: '', indent: 0 }] },
+        { comment: 'Count', type: 'manual', conditions: [], effect: [{ type: 'v2GetLorebookCount', outputVar: 'count', indent: 0 }] },
+    ] }
+    appDataStore.replaceFromProjection({
+        characters: [
+            { chaId: 'c1', chats: [{ id: 'chat', message: [{ chatId: 'm1', role: 'user', data: 'Synthetic message' }] }] },
+            { chaId: 'c2', chats: [] },
+        ],
+        modules: [{ id: module.id }],
+    })
+    // Represent rows saved by the prior release, bypassing today's write normalization.
+    const packer = new Packr({ useRecords: false })
+    db.prepare('UPDATE characters SET payload = ? WHERE character_id = ?').run(packer.pack(character), 'c1')
+    db.prepare('UPDATE characters SET payload = ? WHERE character_id = ?').run(packer.pack(malformed), 'c2')
+    db.prepare('UPDATE modules SET payload = ? WHERE item_key = ?').run(packer.pack(module), module.id)
+    runOnce(db, 'released-data-upgrade', () => {})
+    const chatBefore = appDataStore.getChatState('c1', 'chat')
+
+    await storage.ensureCanonicalStorage()
+
+    const stored = appDataStore.exportProjection({ includeMessages: false })
+    expect(stored.characters[0]).toMatchObject({ customField: 'kept', triggerscript: [
+        { effect: [{ type: 'v2Header' }] }, { effect: [{ type: 'v2SetVar', var: 'counter' }] },
+    ] })
+    expect(stored.characters[1].triggerscript).toEqual(malformed.triggerscript)
+    expect(stored.modules[0].trigger[1].effect[0].type).toBe('v2GetLorebookCountNew')
+    expect(appDataStore.getChatState('c1', 'chat')).toEqual(chatBefore)
+    const revision = appDataStore.getState().revision
+    await openStorage(db).storage.ensureCanonicalStorage()
+    expect(appDataStore.getState().revision).toBe(revision)
+})
+
+it('retries failed snapshot directory reads and imports legacy files during startup', async () => {
+    using db = openDatabase(':memory:')
+    const backupsDir = mkdtempSync(join(tmpdir(), 'snapshot-startup-'))
+    try {
+        const directory = join(backupsDir, 'snapshot')
+        mkdirSync(directory)
+        const filename = 'dbbackup-123.bin'
+        const file = join(directory, filename)
+        const database = { characters: [{ chaId: 'synthetic-character', chats: [] }] }
+        writeFileSync(file, encodeRisuSaveLegacy(database))
+        const { storage, kv } = openStorage(db, undefined, backupsDir)
+
+        const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
+        try {
+            await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
+        } finally {
+            directoryRead.mockRestore()
+        }
+        await storage.ensureCanonicalStorage()
+
+        expect(await decodeRisuSave(kv.getValue(`database/manual-${filename}`))).toEqual(database)
+        expect(existsSync(file)).toBe(true)
+    } finally {
+        rmSync(backupsDir, { recursive: true, force: true })
+    }
 })

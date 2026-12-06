@@ -21,7 +21,7 @@ function recipe() {
                 },
                 {
                     type: 'output', conditions: [], lowLevelAccess: true,
-                    effect: [{ type: 'setvar', operator: '=', var: 'trigger-output', value: 'once' }],
+                    effect: [{ type: 'v2SetVar', operator: '=', var: 'trigger-output', value: 'once', valueType: 'value', indent: 0 }],
                 },
             ],
         },

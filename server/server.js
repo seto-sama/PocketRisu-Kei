@@ -12,6 +12,7 @@ import { createInlayService, installInlaysRoutes } from './inlay.js';
 import { createAuthService } from './auth.js';
 import { createSnapshotService } from './snapshots.js';
 import { createBackupLocation } from './backupLocation.js';
+import { createManualSnapshotStore } from './manualSnapshots.js';
 import { createCanonicalStorage } from './canonicalStorage.js';
 import { createSyncHub, getSyncClientIdFromRequest, requireSyncClientId } from './syncHub.js';
 import { getMimeFromExt } from './utils/mime.js';
@@ -19,7 +20,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -139,6 +140,19 @@ const snapshots = createSnapshotService({
 });
 const { DB_BACKUP_PREFIX, createBackupAndRotate, scheduleBackupAndRotate } = snapshots;
 
+const backupLocation = createBackupLocation({ kvGet });
+const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
+const manualSnapshots = createManualSnapshotStore({
+    sqliteDb,
+    kvGet,
+    kvSet,
+    kvSetChunked,
+    kvDel,
+    kvSize,
+    backupLocation,
+    logger,
+});
+
 const canonicalStorage = createCanonicalStorage({
     sqliteDb,
     kvGet,
@@ -148,6 +162,7 @@ const canonicalStorage = createCanonicalStorage({
     checkpointWal,
     appDataStore,
     bookmarkStore,
+    manualSnapshots,
     logger,
     scheduleBackupAndRotate,
     // Drive routes are installed later; trash cleanup re-arms once they exist.
@@ -209,9 +224,6 @@ const auth = createAuthService({ savePath });
 const { checkAuth, checkDownloadAuth, sessionAuthMiddleware } = auth;
 const privacyGuard = createPrivacyGuard({ savePath });
 const isPrivacyGuardActive = () => privacyGuard.isEnabled();
-
-const backupLocation = createBackupLocation({ kvGet });
-const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
 
 const tunnelState = {
     tunnelProcess: null,
@@ -554,6 +566,7 @@ installLogsRoutes(app, {
 installBackupRoutes(app, {
     snapshots,
     backupLocation,
+    manualSnapshots,
     checkDownloadAuth,
     normalizeLegacyDatabaseProjection,
     bookmarkStore,

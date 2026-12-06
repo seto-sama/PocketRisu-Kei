@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installMaintenanceRoutes } from './maintenance.js'
 import { installBackupRoutes } from './backup.js'
-import { kvSet, kvDel } from '../db.js'
+import { db as sqliteDb, kvSet, kvDel, kvGet, kvSetChunked, kvSize } from '../db.js'
+import { createManualSnapshotStore } from '../manualSnapshots.js'
 
 type Deferred<T> = { promise: Promise<T>, resolve: (value: T) => void }
 
@@ -110,6 +111,9 @@ function makeBackupRouteCapture(backupsDir: string) {
     return captureRoutes(app => installBackupRoutes(app, {
         snapshots: snapshotConfig,
         backupLocation,
+        manualSnapshots: createManualSnapshotStore({
+            sqliteDb, kvGet, kvSet, kvSetChunked, kvDel, kvSize, backupLocation, logger: { warn() {} },
+        }),
         checkDownloadAuth: async () => true,
         normalizeLegacyDatabaseProjection() {},
         bookmarkStore: {},

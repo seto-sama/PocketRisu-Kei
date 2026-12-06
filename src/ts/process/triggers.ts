@@ -18,7 +18,6 @@ import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow"
 import { runScripted } from "./scriptings";
 import type { TriggerV2Effect } from "./triggerV2Core";
 import { evaluateTriggerConditions, type TriggerConditionLike } from "./triggerConditionCore";
-import { migrateTriggersToCurrentV2 } from "./triggerDeprecatedV2Migration";
 import { runRevenantTriggerProgram } from "./revenant/trigger/runtime";
 
 
@@ -1071,10 +1070,10 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
         ...trigger,
         lowLevelAccess: CharacterlowLevelAccess,
     }))
-    const triggers = migrateTriggersToCurrentV2([
+    const triggers = [
         ...characterTriggers,
         ...getModuleTriggers(char, arg.chat),
-    ])
+    ]
     const db = getDatabase()
     const defaultVariables = parseKeyValue(char.defaultVariables).concat(parseKeyValue(db.templateDefaultVariables))
     let chat = arg.displayMode ? arg.chat : structuredClone(arg.chat)

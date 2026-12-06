@@ -1,5 +1,7 @@
 import type { triggerEffect, triggerEffectV2, triggerscript } from './triggers.ts'
 import { migrateTriggerV1ToV2 } from './triggerV1Migration.ts'
+import type { Database } from '../storage/database.svelte'
+import { removeDatabaseTriggerCode } from '../../../shared/triggerCode.mjs'
 
 const deprecatedTypeList = [
     'v2If',
@@ -125,10 +127,6 @@ function migrateDeprecatedEffect(
     }
 }
 
-export function hasDeprecatedTriggerV2(triggers: triggerscript[]): boolean {
-    return triggers.some(trigger => trigger.effect.some(isDeprecatedTriggerV2Effect))
-}
-
 export function migrateDeprecatedTriggerV2(triggers: triggerscript[]): triggerscript[] {
     let migrated: triggerscript[] | null = null
 
@@ -155,6 +153,25 @@ export function migrateDeprecatedTriggerV2(triggers: triggerscript[]): triggersc
     return migrated ?? triggers
 }
 
-export function migrateTriggersToCurrentV2(triggers: triggerscript[]): triggerscript[] {
-    return migrateDeprecatedTriggerV2(migrateTriggerV1ToV2(triggers))
+export function migrateStoredTriggers(triggers: triggerscript[] | undefined): triggerscript[] | undefined {
+    if (!triggers?.length) return triggers
+    try {
+        return migrateDeprecatedTriggerV2(migrateTriggerV1ToV2(triggers))
+    } catch {
+        // Malformed stored triggers stay as they were so one record cannot block loading or saving.
+        return triggers
+    }
+}
+
+export function migrateDatabaseTriggers(database: Partial<Pick<Database, 'characters' | 'modules'>>) {
+    const removed = removeDatabaseTriggerCode(database)
+    for (const character of database.characters ?? []) {
+        const triggers = migrateStoredTriggers(character.triggerscript)
+        if (triggers !== character.triggerscript) character.triggerscript = triggers
+    }
+    for (const module of database.modules ?? []) {
+        const triggers = migrateStoredTriggers(module.trigger)
+        if (triggers !== module.trigger) module.trigger = triggers
+    }
+    return removed
 }

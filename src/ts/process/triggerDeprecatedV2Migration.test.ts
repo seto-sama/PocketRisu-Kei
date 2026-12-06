@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { triggerscript } from './triggers'
 import type { TriggerV2Effect } from './triggerV2Core'
-import { hasDeprecatedTriggerV2, migrateDeprecatedTriggerV2 } from './triggerDeprecatedV2Migration'
+import { migrateDeprecatedTriggerV2 } from './triggerDeprecatedV2Migration'
 import { runRevenantTriggerProgram } from './revenant/trigger/runtime'
 
 const scripts = (effect: triggerscript['effect'][number]): triggerscript[] => [{
@@ -82,7 +82,6 @@ describe('deprecated Trigger V2 migration', () => {
 
     test('returns the original array when no deprecated effects exist', () => {
         const source = scripts({ type: 'v2GetLorebookCountNew', outputVar: 'count', indent: 0 })
-        expect(hasDeprecatedTriggerV2(source)).toBe(false)
         expect(migrateDeprecatedTriggerV2(source)).toBe(source)
     })
 

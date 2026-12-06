@@ -13,7 +13,7 @@ import { characterToPersistentShape } from './persistenceShape.js';
 import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { assertDatabaseIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
-import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
+import { migrateDatabaseTriggers } from '../src/ts/process/triggerDeprecatedV2Migration.ts';
 import {
     classifiedPluginOwner,
     installedV3Plugins,
@@ -82,7 +82,7 @@ function normalizedProjection(value, onTriggerCodeRemoved, checkIds = assertData
     normalized.characters ??= [];
     checkIds(normalized);
     normalizePromptPresetSelection(normalized);
-    for (const removed of removeDatabaseTriggerCode(normalized)) onTriggerCodeRemoved?.(removed);
+    for (const removed of migrateDatabaseTriggers(normalized)) onTriggerCodeRemoved?.(removed);
     return normalized;
 }
 

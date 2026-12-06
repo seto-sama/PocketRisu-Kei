@@ -1,5 +1,5 @@
 import { withTransaction } from '../sqlite.js';
-import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
+import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, createReadStream, createWriteStream as createFsWriteStream, writeFileSync, unlinkSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { encode as encodeMessagePack } from 'msgpackr';
-import { decodeRisuSave, encodeRisuSave, encodeRisuSaveLegacy } from '../utils/risuSave.js';
+import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js';
 import { normalizeJSON } from '../utils/json.js';
 import { createBackupRestoreService, restoreMissingAssetsFromBackupFile } from '../dataRestore/index.js';
 import { logger } from '../logs/logs.js';
@@ -45,6 +45,7 @@ function endStreamWithError(res, caught, fallbackMessage) {
 function installBackupRoutes(app, {
     snapshots,
     backupLocation,
+    manualSnapshots,
     checkDownloadAuth,
     normalizeLegacyDatabaseProjection,
     bookmarkStore,
@@ -88,6 +89,16 @@ function installBackupRoutes(app, {
         DEFAULT_BACKUPS_DIR,
         BACKUP_PATH_CONFIG_KEY,
     } = backupLocation;
+    const {
+        MANUAL_SNAPSHOT_FILENAME_REGEX,
+        MANUAL_SNAPSHOT_PREFIX,
+        MANUAL_NOTE_PREFIX,
+        manualSnapshotKey,
+        readManualNote,
+        writeManualNote,
+        saveManualSnapshot,
+        importManualSnapshotFiles,
+    } = manualSnapshots;
     const deleteSnapshotState = key => withTransaction(sqliteDb, () => deleteSnapshotStateRows(key));
 
     // Physical usage matches quota trimming; logicalBytes measures dedup savings.
@@ -105,8 +116,6 @@ function installBackupRoutes(app, {
         return MANAGED_BACKUP_PATH_ROOTS.has(rel.split(path.sep)[0]);
     }
 
-    const MANUAL_SNAPSHOT_FILENAME_REGEX = /^dbbackup-\d+\.bin$/;
-
     const BACKUP_SCHEDULE_KEY = 'config/backup-schedule';
 
     const DEFAULT_BACKUP_SCHEDULE = Object.freeze({
@@ -114,22 +123,6 @@ function installBackupRoutes(app, {
         serverDays: 0,
         snapshotDays: 0,
     });
-
-    // Manual snapshots share automatic snapshot chunks but are never rotated.
-    const MANUAL_SNAPSHOT_PREFIX = 'database/manual-';
-    const MANUAL_NOTE_PREFIX = 'manual-snapshot-note/';
-    const MANUAL_IMPORTED_PREFIX = 'manual-snapshot-imported/';
-    const manualSnapshotKey = id => MANUAL_SNAPSHOT_PREFIX + id;
-    const readManualNote = id => {
-        const raw = kvGet(MANUAL_NOTE_PREFIX + id);
-        return raw ? Buffer.from(raw).toString('utf-8') : '';
-    };
-    function writeManualNote(id, value) {
-        const note = normalizeBackupNote(value);
-        if (note) kvSet(MANUAL_NOTE_PREFIX + id, Buffer.from(note));
-        else kvDel(MANUAL_NOTE_PREFIX + id);
-        return note;
-    }
 
     function getBackupNotesDir() {
         // Server backup notes stay beside their files and are excluded from restores.
@@ -177,45 +170,6 @@ function installBackupRoutes(app, {
             return true;
         } catch {
             return false;
-        }
-    }
-
-    // Whole-file gzip would defeat chunk deduplication; chunks are compressed individually.
-    function saveManualSnapshot(database, note, timestamp = Date.now()) {
-        const blob = encodeRisuSaveLegacy(exportPromptPresetSelection(database));
-        let tick = Math.round(timestamp / 100);
-        while (kvSize(manualSnapshotKey(`dbbackup-${tick}.bin`)) != null) tick += 1;
-        const filename = `dbbackup-${tick}.bin`;
-        return withTransaction(sqliteDb, () => {
-            kvSetChunked(manualSnapshotKey(filename), Buffer.from(blob));
-            return { filename, size: blob.length, timestamp: tick * 100, note: writeManualNote(filename, note) };
-        });
-    }
-
-    // Keep legacy files; per-file markers allow retries without resurrecting deleted snapshots.
-    async function importManualSnapshotFiles() {
-        const dir = path.join(backupState.backupsDir, 'snapshot');
-        const names = await fs.readdir(dir).catch(error => {
-            if (error.code === 'ENOENT') return [];
-            throw error;
-        });
-        const notes = readBackupNotes(getBackupNotesDir());
-        for (const filename of names) {
-            if (!MANUAL_SNAPSHOT_FILENAME_REGEX.test(filename) || kvGet(MANUAL_IMPORTED_PREFIX + filename)) continue;
-            try {
-                const database = await decodeRisuSave(await fs.readFile(path.join(dir, filename)));
-                withTransaction(sqliteDb, () => {
-                    // Recheck after I/O in case another request imported and then deleted this snapshot.
-                    if (kvGet(MANUAL_IMPORTED_PREFIX + filename)) return;
-                    if (kvSize(manualSnapshotKey(filename)) == null) {
-                        kvSetChunked(manualSnapshotKey(filename), Buffer.from(encodeRisuSaveLegacy(database)));
-                        writeManualNote(filename, getBackupNote(notes, 'manual', filename));
-                    }
-                    kvSet(MANUAL_IMPORTED_PREFIX + filename, Buffer.from('1'));
-                });
-            } catch (error) {
-                logger.warn(`[Manual snapshot] Could not import ${filename}:`, error?.message || error);
-            }
         }
     }
 
@@ -1231,7 +1185,6 @@ function installBackupRoutes(app, {
         if (!await checkAuth(req, res)) return;
         const progressive = createProgressiveJson(req, res);
         try {
-            await importManualSnapshotFiles();
             const ids = kvList(MANUAL_SNAPSHOT_PREFIX).map(key => key.slice(MANUAL_SNAPSHOT_PREFIX.length))
                 .filter(id => MANUAL_SNAPSHOT_FILENAME_REGEX.test(id))
                 .sort((a, b) => Number(b.match(/\d+/)[0]) - Number(a.match(/\d+/)[0]));
@@ -1369,6 +1322,7 @@ function installBackupRoutes(app, {
         const previous = backupState.backupsDir;
         backupState.backupsDir = resolved;
         kvSet(BACKUP_PATH_CONFIG_KEY, Buffer.from(resolved, 'utf-8'));
+        await importManualSnapshotFiles();
         res.json({
             path: backupState.backupsDir,
             previous,

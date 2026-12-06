@@ -21,6 +21,7 @@
     import TriggerV2EffectData from "./TriggerV2EffectData.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
     import { createTriggerV2Effect, effectCategories } from "./triggerV2EffectRegistry";
+    import { createV2HeaderTrigger } from "./triggerScriptMode";
     import {
         appendTriggerV2Effect,
         ensureTriggerV2ElseBlocks,
@@ -32,10 +33,9 @@
     interface Props {
         value?: triggerscript[];
         lowLevelAble?: boolean;
-        undoSource?: triggerscript[];
     }
 
-    let { value = $bindable([]), lowLevelAble = false, undoSource }: Props = $props();
+    let { value = $bindable([]), lowLevelAble = false }: Props = $props();
     let selectedIndex = $state(0)
     let selectedCategory = $state('Control')
     let triggerListElement = $state<HTMLDivElement | null>(null)
@@ -58,14 +58,7 @@
     }
 
     $effect(() => {
-        if (!value || value.length === 0) {
-            value = [{
-                comment: '',
-                type: 'start',
-                conditions: [],
-                effect: [],
-            }]
-        }
+        if (!value || value.length === 0) value = [createV2HeaderTrigger()]
         if (selectedIndex >= value.length) selectedIndex = Math.max(0, value.length - 1)
         if (selectedIndex < 0) selectedIndex = 0
 
@@ -129,7 +122,7 @@
     const removeTriggerAt = (index: number) => {
         const trigger = value?.[index]
         if (!trigger || index === 0) return
-        void removeWithUndo([undoSource ?? value], () => {
+        void removeWithUndo([value], () => {
             openedTriggers.delete(trigger)
             for (const effect of trigger.effect) openedEffects.delete(effect)
             value = value.filter((_, triggerIndex) => triggerIndex !== index)
@@ -208,7 +201,7 @@
     const removeEffectAt = (triggerIndex: number, effectIndex: number) => {
         const effect = value[triggerIndex]?.effect[effectIndex]
         if (!effect) return
-        void removeWithUndo([undoSource ?? value], () => {
+        void removeWithUndo([value], () => {
             value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)
             openedEffects.delete(effect)
             value = [...value]

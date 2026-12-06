@@ -47,6 +47,7 @@ import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPe
 import { v3ProviderModels } from './providerModels.svelte'
 import { forageStorage } from '../../storage/autoStorage'
 import { alertConfirm, alertNormalWait } from 'src/ts/alert.svelte'
+import * as triggerCodeLog from 'src/ts/triggerCodeLog'
 
 beforeEach(() => {
     bridge.apis.length = 0
@@ -403,6 +404,25 @@ describe('database write permissions', () => {
         await api.setDatabaseLite({ temperature: 1.1 })
         expect(DBState.db.temperature).toBe(1.1)
         expect(alertConfirm).toHaveBeenCalledOnce()
+    })
+
+    it('normalizes indexed character writes before installing them', async () => {
+        const api = bridge.apis[0]
+        await api.requestPluginPermission('dbWrite')
+        const recordRemoved = vi.spyOn(triggerCodeLog, 'logRemovedTriggerCode').mockImplementation(() => {})
+        const character = api.getCharacterFromIndex(0)
+        character.triggerscript = [
+            { comment: '', type: 'start', conditions: [], effect: [{ type: 'triggercode', code: 'retired source' }] },
+            { comment: 'Legacy', type: 'manual', conditions: [], effect: [{ type: 'setvar', var: 'counter', operator: '=', value: '1' }] },
+        ]
+
+        await api.setCharacterToIndex(0, character)
+
+        expect(DBState.db.characters[0].triggerscript).toMatchObject([
+            { effect: [{ type: 'v2Header' }] },
+            { comment: 'Legacy', effect: [{ type: 'v2SetVar', var: 'counter' }] },
+        ])
+        expect(recordRemoved).toHaveBeenCalledWith([expect.objectContaining({ code: 'retired source' })])
     })
 })
 

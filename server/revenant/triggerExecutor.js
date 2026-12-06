@@ -5,7 +5,6 @@ import { resolveReplayAction } from './replayAction.js';
 
 import { renderRevenantTemplate } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
 import { evaluateTriggerConditions } from '../../src/ts/process/triggerConditionCore.ts';
-import { migrateTriggersToCurrentV2 } from '../../src/ts/process/triggerDeprecatedV2Migration.ts';
 import { runRevenantTriggerProgram } from '../../src/ts/process/revenant/trigger/runtime.ts';
 
 function triggerVar(chat, recipe, key) {
@@ -54,17 +53,13 @@ async function executeRevenantOutputTriggers(options) {
     const errors = [];
     const mutations = {};
     let resend = false;
-    const persistedTriggers = [
+    const triggers = [
         ...(recipe.character.triggerscript || []).map(trigger => ({
             ...trigger,
             lowLevelAccess: recipe.character.lowLevelAccess === true,
         })),
         ...(recipe.moduleTriggers || []),
     ];
-    const hadPersistedV2Header = persistedTriggers[0]?.effect?.[0]?.type === 'v2Header';
-    const triggers = migrateTriggersToCurrentV2(persistedTriggers);
-    const syntheticHeaderOffset = !hadPersistedV2Header
-        && triggers[0]?.effect?.[0]?.type === 'v2Header' ? 1 : 0;
 
     const waitFor = (actionId, kind, payload) => {
         return resolveReplayAction(responses, actionId, kind, payload);
@@ -85,7 +80,6 @@ async function executeRevenantOutputTriggers(options) {
 
     for (const [triggerIndex, trigger] of triggers.entries()) {
         if (trigger.effect?.[0]?.type === 'v2Header') continue;
-        const replayTriggerIndex = triggerIndex - syntheticHeaderOffset;
         const lua = trigger.effect?.[0]?.type === 'triggerlua';
         if (!lua && options.manualName) {
             if (trigger.type !== 'manual' || trigger.comment !== options.manualName) continue;
@@ -133,7 +127,7 @@ async function executeRevenantOutputTriggers(options) {
         const stopProgram = Symbol('stop-trigger-program');
         let terminalOutcome;
         const effectActionPrefix = ({ effectIndex, visit }) => (
-            `${actionPrefix}.${replayTriggerIndex}.${effectIndex}`
+            `${actionPrefix}.${triggerIndex}.${effectIndex}`
             + (visit === 1 ? '' : `.visit-${visit}`)
         );
 
@@ -150,7 +144,7 @@ async function executeRevenantOutputTriggers(options) {
                 database,
                 globalVar: key => database.globalChatVariables?.[key] ?? 'null',
                 randomInteger: (minimum, maximum, effectIndex, visit) => deterministicInteger([
-                    recipe.messageChatId || chat.id || '', replayTriggerIndex, effectIndex,
+                    recipe.messageChatId || chat.id || '', triggerIndex, effectIndex,
                     visit, minimum, maximum,
                 ].join(':'), minimum, maximum),
             },
