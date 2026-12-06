@@ -8,7 +8,7 @@ type PreciseReferencePayload = {
 }
 
 describe('server image actions', () => {
-    it('stores the requested name through the normal inlay asset path', async () => {
+    it('forwards structured image options and stores the named inlay result', async () => {
         const writeInlayFile = vi.fn()
         const kvSet = vi.fn()
         const imageGenerationJobService = {
@@ -47,7 +47,8 @@ describe('server image actions', () => {
             },
             action: {
                 actionId: 'output.transform.image.generate:0',
-                payload: { prompt: 'portrait', negativePrompt: '', name: 'Scene sketch' },
+                payload: { prompt: 'portrait', negativePrompt: '', name: 'Scene sketch',
+                    characters: [{ prompt: '(red hair:1.2)', negative: 'hat', x: 0.224, y: 2 }], use_coords: false },
             },
         })
 
@@ -63,6 +64,9 @@ describe('server image actions', () => {
         })
         expect(result.reference).toMatch(/^\{\{inlayed::.+\}\}$/)
         expect(imageGenerationJobService.releaseResult).toHaveBeenCalledWith(result.jobId)
+        expect(imageGenerationJobService.executeImageGeneration).toHaveBeenCalledWith(expect.objectContaining({
+            characters: [{ prompt: '1.2::red hair::', negative: 'hat', x: 0.224, y: 0.9 }], use_coords: false,
+        }))
     })
 
     it('prepares global and chat references using the selected image source and skips incomplete rows', async () => {

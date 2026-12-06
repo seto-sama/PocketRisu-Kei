@@ -351,25 +351,33 @@ describe('revenant headless Lua executor', () => {
         [", { orientation = 'landscape', name = 'Scene sketch' }", {
             prompt: 'prompt', negativePrompt: 'negative', orientation: 'landscape', name: 'Scene sketch',
         }],
+        [", { characters = {} }", { prompt: 'prompt', negativePrompt: 'negative', characters: [] }],
+        [", { characters = {{prompt = 'red hair', negative = 'hat', x = 0.25, y = 1}}, use_coords = false }", {
+            prompt: 'prompt', negativePrompt: 'negative', use_coords: false,
+            characters: [{ prompt: 'red hair', negative: 'hat', x: 0.25, y: 0.9 }],
+        }],
     ])('forwards generateImage options %j', async (options, payload) => {
         const waiting = await executeRevenantLua({
             code: `onOutput = async(function(id) generateImage(id, 'prompt', 'negative'${options}):await() end)`,
             mode: 'output', data: '', recipe: recipe(), chat: recipe().chat,
         })
         expect(waiting.action).toMatchObject({ kind: 'image.generate', payload })
-        expect('orientation' in waiting.action.payload).toBe('orientation' in payload)
     })
 
-    it('returns a Lua error for an invalid generateImage orientation without creating an action', async () => {
+    it.each([
+        ["{orientation = 'diagonal'}", 'Image orientation must be landscape or portrait, received diagonal'],
+        ["{characters = {{prompt = 'a'}, named = {prompt = 'b'}}}", 'Image characters must be a list with no gaps or named keys'],
+    ])('returns an error for invalid image options %s and continues the script', async (options, message) => {
         const result = await executeRevenantLua({
             code: `onOutput = async(function(id)
-                setChatVar(id, 'error', generateImage(id, 'p', 'n', { orientation = 'diagonal' }):await())
+                setChatVar(id, 'error', generateImage(id, 'p', 'n', ${options}):await())
+                setChatVar(id, 'continued', 'yes')
             end)`,
             mode: 'output', data: '', recipe: recipe(), chat: recipe().chat,
         })
         expect(result).toMatchObject({
             status: 'completed',
-            chat: { scriptstate: { $error: 'Error: Image orientation must be landscape or portrait, received diagonal' } },
+            chat: { scriptstate: { $error: `Error: ${message}`, $continued: 'yes' } },
         })
     })
 

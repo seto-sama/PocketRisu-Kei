@@ -10,7 +10,7 @@ import {
 import { wrapRevenantLua } from '../../src/ts/process/revenant/postprocess/luaWrapper.ts';
 import { renderRevenantTemplate, revenantChatVariable, revenantGlobalVariable } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
 import { invokeLuaMode, registerLuaCoreApis, registerLuaEffectApis } from '../../src/ts/process/luaCore.ts';
-import { isImageOrientation } from '../../src/ts/imageGeneration/orientation.ts';
+import { parseImageGenerationOptions } from '../../src/ts/imageGeneration/options.ts';
 import {
     normalizeLuaLlmPrompt,
     luaLlmResult,
@@ -167,13 +167,16 @@ async function executeRevenantLua(options) {
         }));
     });
     addEffect('request', async (_id, url) => action('network.request', { url: String(url) }));
-    addEffect('generateImage', async (_id, prompt, negativePrompt = '', options) => {
-        const orientation = options?.orientation;
-        if (orientation !== undefined && !isImageOrientation(orientation)) return 'Error: Image orientation must be landscape or portrait, received ' + orientation;
+    addEffect('generateImage', async (_id, prompt, negativePrompt = '', rawOptions) => {
+        let options;
+        try {
+            options = parseImageGenerationOptions(rawOptions);
+        } catch (error) {
+            return 'Error: ' + (error instanceof Error ? error.message : String(error));
+        }
         return action('image.generate', {
             prompt: String(prompt), negativePrompt: String(negativePrompt),
-            ...(orientation !== undefined ? { orientation } : {}),
-            name: options?.name,
+            ...options,
         });
     });
     addEffect('getCharacterImageMain', async () => action('asset.character-image', {}));

@@ -9,7 +9,7 @@ import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte
 import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
-import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';
+import { parseImageGenerationOptions } from '../imageGeneration/options';
 import { getInlayAsset } from "./files/inlays";
 import { assetToInlay } from "./files/assetInlay";
 import type { OpenAIChat, MultiModal } from "./index.svelte";
@@ -318,9 +318,13 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation, name?: string }) => {
-                const orientation = options?.orientation
-                if (orientation !== undefined && !isImageOrientation(orientation)) return 'Error: Image orientation must be landscape or portrait, received ' + orientation
+            addEffect('generateImage', async (id:string, value:string, negValue:string = '', rawOptions?: unknown) => {
+                let options
+                try {
+                    options = parseImageGenerationOptions(rawOptions)
+                } catch (error) {
+                    return 'Error: ' + (error instanceof Error ? error.message : String(error))
+                }
                 const imageCharacter = ScriptingEngineState.character?.type === 'character'
                     ? ScriptingEngineState.character
                     : getCurrentCharacter()
@@ -330,8 +334,7 @@ export async function runScripted(code:string, arg:{
                         roomId: chat.id,
                         prompt: value,
                         negativePrompt: negValue,
-                        orientation,
-                        name: options?.name,
+                        ...options,
                     })
                 } catch (error) {
                     notifyError(error)

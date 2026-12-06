@@ -253,26 +253,29 @@ it('passes the form key and grouped field values to Lua', async () => {
     expect(result.stopSending).toBe(true)
 })
 
-it('forwards valid image orientation and rejects invalid options before generation', async () => {
+it('forwards image options and rejects invalid values before generation', async () => {
     const { runScripted } = await import('./scriptings')
     const result = await runScripted(`
         onStart = async(function(id)
-            local reference = generateImage(id, 'first', '', {orientation = 'landscape'}):await()
-            local named = generateImage(id, 'named', '', {name = 'Scene sketch'}):await()
+            local reference = generateImage(id, 'portrait', 'blur', {
+                orientation = 'landscape', name = 'Scene sketch',
+                characters = {{prompt = 'red hair', x = 0.25}}, use_coords = false
+            }):await()
             assert(generateImage(id, 'invalid', '', {orientation = 'square'}):await() == 'Error: Image orientation must be landscape or portrait, received square')
-            return reference .. ':' .. named
+            assert(generateImage(id, 'invalid', '', {characters = {[2] = {prompt = 'gap'}}}):await() == 'Error: Image characters must be a list with no gaps or named keys')
+            assert(string.find(generateImage(id, 'invalid', '', {characters = {{prompt = 1}}}):await(), 'Error:') == 1)
+            return reference
         end)
     `, {
         char: { type: 'character', chaId: 'character' } as never,
         chat: { id: 'origin', message: [] } as never,
         lowLevelAccess: true, mode: 'start',
     })
-    expect(result.res).toBe('{{inlayed::image}}:{{inlayed::image}}')
-    expect(state.image).toHaveBeenNthCalledWith(1, {
-        characterId: 'character', roomId: 'origin', prompt: 'first', negativePrompt: '', orientation: 'landscape',
-    })
-    expect(state.image).toHaveBeenNthCalledWith(2, {
-        characterId: 'character', roomId: 'origin', prompt: 'named', negativePrompt: '', name: 'Scene sketch',
+    expect(result.res).toBe('{{inlayed::image}}')
+    expect(state.image).toHaveBeenCalledExactlyOnceWith({
+        characterId: 'character', roomId: 'origin', prompt: 'portrait', negativePrompt: 'blur',
+        orientation: 'landscape', name: 'Scene sketch',
+        characters: [{ prompt: 'red hair', x: 0.25, y: 0 }], use_coords: false,
     })
 })
 

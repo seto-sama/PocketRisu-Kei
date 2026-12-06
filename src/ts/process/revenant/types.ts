@@ -13,7 +13,7 @@ import type { AdapterResponseDecoder } from '../../preset/adapter/types'
 import type { DeltaPatch } from '../../storage/nodeStorage'
 import type { ImagePresetMetadata } from '../files/inlayMeta'
 import type { LuaAxLlmMode } from '../luaLlmCore'
-import type { ImageOrientation } from '../../imageGeneration/orientation'
+import type { ImageGenerationOptions } from '../../imageGeneration/options'
 export {
     createRevenantOperation,
     getRevenantOperationJobType,
@@ -212,7 +212,7 @@ export interface RevenantChatWorkflowContext {
     postprocess: RevenantPostprocessSnapshot
 }
 
-export interface RevenantImageWorkflowContext {
+export interface RevenantImageWorkflowContext extends ImageGenerationOptions {
     schemaVersion: 1
     kind: 'image-generation'
     comfyBridgeId: string
@@ -224,8 +224,6 @@ export interface RevenantImageWorkflowContext {
     }
     prompt: string
     negativePrompt: string
-    name?: string
-    orientation?: ImageOrientation
     seed?: number
     preset?: ImagePresetMetadata
     label: string
