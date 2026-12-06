@@ -37,6 +37,9 @@
     let sorted = $state(0)
     const openedScripts = new SvelteSet<customscript>()
     let scriptGroups = $derived(groupRegexScripts(value))
+    $effect(() => {
+        if (value.length === 0) openedScripts.clear()
+    })
     const destroyStb = () => {
         try {
             stb?.destroy()

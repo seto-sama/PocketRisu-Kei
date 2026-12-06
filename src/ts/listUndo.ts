@@ -65,10 +65,12 @@ export async function removeWithUndo(
     remove: () => void,
     message: string,
     confirmMessage: string,
+    { confirm = false }: { confirm?: boolean } = {},
 ): Promise<boolean> {
     const owners = [...new Set(lists)].map(locate)
-    if (!owners.every((owner): owner is ListOwner => !!owner)) {
-        if (!await alertConfirm(confirmMessage)) return false
+    const restorable = owners.every((owner): owner is ListOwner => !!owner)
+    if ((confirm || !restorable) && !await alertConfirm(confirmMessage)) return false
+    if (!restorable) {
         remove()
         return true
     }
@@ -79,7 +81,7 @@ export async function removeWithUndo(
     })))
     const before = read()
     remove()
-    // Bound props and projected editors write back through effects.
+    // Bound props write back through effects.
     await tick()
     const characterIds = owners.flatMap(owner => 'characterId' in owner && !owner.chatId ? [owner.characterId] : [])
     const chatTargets = owners.flatMap(owner => 'characterId' in owner && owner.chatId ? [{ characterId: owner.characterId, chatId: owner.chatId }] : [])

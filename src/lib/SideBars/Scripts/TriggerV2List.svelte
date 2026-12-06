@@ -12,6 +12,7 @@
     import IconButton from "../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import ActionBar from "../../UI/components/ActionBar.svelte";
+    import RemoveAllButton from "../../UI/components/RemoveAllButton.svelte";
     import DisclosureList from "../../UI/components/DisclosureList.svelte";
     import Sortable, { type Options, type SortableEvent } from "sortablejs";
     import { selectFileByDom, sleep, sortableOptions } from "src/ts/util";
@@ -566,5 +567,12 @@
             <UploadIcon />
         </IconButton>
     </IconButtonGroup>
+    <RemoveAllButton value={value} target={language.triggerScript} disabled={value.length <= 1} onRemove={() => {
+        value = value.slice(0, 1)
+        openedTriggers.clear()
+        openedEffects.clear()
+        selectedIndex = 0
+        addingEffectForIndex = -1
+    }} />
 </ActionBar>
 </div>
