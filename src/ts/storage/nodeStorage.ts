@@ -6,7 +6,7 @@ import { bytesToHex, utf8ToBytes } from '../util/bytes'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
-import { alertInput, alertPassword } from "../alert.svelte"
+import { alertPassword } from "../alert.svelte"
 import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
@@ -523,7 +523,7 @@ export class NodeStorage{
                 if(!setupToken){
                     throw new Error(language.nodeSetupLinkRequired)
                 }
-                const input = await digestPassword(await alertInput(language.setNodePassword))
+                const input = await digestPassword(await alertPassword(language.setNodePassword))
                 const response = await authRequest('/api/set_password',{
                     method: "POST",
                     body:JSON.stringify({

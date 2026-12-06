@@ -6,14 +6,14 @@ import { DBState, overlayState, selectCharacter } from 'src/ts/stores.svelte'
 import { language } from 'src/lang'
 import { getGlobalChatVar } from 'src/ts/parser/chatVar.svelte'
 import { risuChatParser } from 'src/ts/parser/cbsParser'
-import { applyToggleValues, saveTogglesToChat } from 'src/ts/storage/database.svelte'
+import { applyToggleValues } from 'src/ts/storage/database.svelte'
 
 vi.mock('src/ts/globalApi.svelte', () => ({ downloadFile: () => {}, saveAsset: async () => '' }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { realStorage: null } }))
 vi.mock('src/ts/alert.svelte', () => ({
-    alertConfirm: vi.fn(async () => true),
-    notifySuccess: vi.fn(),
-    alertError: vi.fn(),
+    alertConfirm: async () => true,
+    notifySuccess: () => {},
+    alertError: () => {},
 }))
 
 const mounted: ReturnType<typeof mount>[] = []
@@ -28,7 +28,7 @@ beforeEach(() => {
         customPromptTemplateToggle: 'flag=Flag\nchoice=Choice=select=First,Second',
         promptTemplate: [], modules: [], enabledModules: [],
     } as any
-    vi.clearAllMocks()
+    overlayState.togglePresetsOpen = false
 })
 
 afterEach(async () => {
@@ -45,10 +45,11 @@ async function renderToggles() {
 }
 
 describe('toggle pin controls', () => {
-    it('pins bound defaults and clears the change indicator when a switch returns to zero', async () => {
+    it('pins defaults, tracks saved changes and captures newly defined toggles', async () => {
         const target = await renderToggles()
         expect(getGlobalChatVar('toggle_choice')).toBe('0')
-        saveTogglesToChat()
+        const pin = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.togglePinLabel)!
+        pin.click()
         await tick()
         const save = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.togglePinUpdateLabel)!
         expect(save.disabled).toBe(true)
@@ -65,6 +66,24 @@ describe('toggle pin controls', () => {
         expect(getGlobalChatVar('toggle_flag')).toBe('0')
         expect(save.disabled).toBe(true)
         expect(save.textContent?.trim()).toBe(language.togglePinUpdateLabel)
+
+        DBState.db.globalChatVariables.toggle_unrelated = '1'
+        await tick()
+        expect(save.disabled).toBe(true)
+
+        DBState.db.characters[0].customModuleToggle = 'newflag=New flag'
+        await tick()
+        expect(save.disabled).toBe(false)
+        expect(save.textContent?.trim()).toBe(language.togglePinUpdateLabel)
+        const newControl = [...target.querySelectorAll<HTMLButtonElement>('[role="switch"]')].at(-1)!
+        newControl.click()
+        await tick()
+        expect(save.textContent?.trim()).toBe(language.togglePinUpdateLabel)
+
+        save.click()
+        await tick()
+        expect(DBState.db.characters[0].chats[0].savedToggleValues).toHaveProperty('toggle_newflag', '1')
+        expect(save.disabled).toBe(true)
     })
 
     it('keeps the displayed select and CBS at zero after applying a preset without its key', async () => {

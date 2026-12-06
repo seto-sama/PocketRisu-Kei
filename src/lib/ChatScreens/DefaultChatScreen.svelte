@@ -1798,6 +1798,7 @@ import { isMobile } from 'src/ts/platform'
                     role='char'
                     img={getCharImage(DBState.db.characters[selIdState.selId].image, 'css')}
                     idx={-1}
+                    totalLength={currentChat.length}
                     altGreeting={DBState.db.characters[selIdState.selId].alternateGreetings.length > 0 && (DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message.length === 0 || DBState.db.showPreviousChatSwipeButtons)}
                     disabled={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].firstMessageDisabled === true}
                     largePortrait={DBState.db.characters[selIdState.selId].largePortrait}

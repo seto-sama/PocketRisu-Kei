@@ -26,8 +26,3 @@ export function getParsedGuiHtml(expandedHtml: string): HTMLElement {
 
     return body
 }
-
-export function clearGuiHtmlRenderCache(): void {
-    cache.clear()
-    cachedSourceCharacters = 0
-}
