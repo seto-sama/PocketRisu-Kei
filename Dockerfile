@@ -40,7 +40,7 @@ COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/src ./src
 
 ENV NODE_ENV=production
-# The save volume is the only path that survives container replacement.
+# Keep server backups inside the persistent save volume.
 ENV RISU_BACKUP_DIR=/app/save/backups
 EXPOSE 6001
 

@@ -728,7 +728,7 @@ async function startServer() {
     }
 }
 
-for (const sig of ['SIGTERM', 'SIGINT']) {
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, async () => {
         console.log(`[Server] Received ${sig}, flushing pending data...`);
         await viteDevServer?.close();

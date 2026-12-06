@@ -49,13 +49,45 @@ docker compose up -d
 
 ### 업데이트
 
+**2.4.0 이하에서 이후 버전으로 처음 업데이트한다면 아래 이전 절차를 먼저 진행하세요.** 이후 업데이트는 다음 명령만 사용하면 됩니다.
+
 ```bash
 docker compose pull && docker compose up -d
 ```
 
+#### 2.4.0 이하에서 최초 업데이트
+
+기본 Docker 설정 기준입니다. **기존 컨테이너를 삭제하거나 재생성하기 전에 백업 파일을 꺼내야 합니다.**
+
+| 대상 | 이전 위치 | 이후 보존 위치 |
+|---|---|---|
+| 서버 백업 파일 | `/app/backups` | `/app/save/backups` (`pocketrisu-kei_save` 볼륨) |
+| HTTPS용 인증서 | `/app/server/ssl/certificate` | 같은 경로 (`pocketrisu-kei_certificates` 볼륨) |
+
+먼저 최신 `docker-compose.yml`의 인증서 볼륨 설정을 반영합니다. HTTPS를 사용했다면 아래 `# docker cp` 두 줄도 주석을 풀고 실행하세요.
+
+```bash
+# 1. 기존 파일 꺼내기
+docker compose stop risuai &&
+mkdir -p ./backups/pre-update &&
+docker cp pocketrisu-kei:/app/backups ./backups/pre-update/ &&
+# docker cp pocketrisu-kei:/app/server/ssl/certificate ./backups/pre-update/ &&
+
+# 2. 새 컨테이너 생성
+docker compose pull &&
+docker compose create --force-recreate risuai &&
+
+# 3. 파일 복원 후 시작
+docker cp ./backups/pre-update/backups pocketrisu-kei:/app/save/ &&
+# docker cp ./backups/pre-update/certificate pocketrisu-kei:/app/server/ssl/ &&
+docker compose start risuai
+```
+
+백업 폴더가 없으면 백업을 복사하는 두 줄은 생략합니다. 별도 백업 경로를 설정했다면 실제 경로에 맞춰 복사하고, 그 경로도 저장 볼륨으로 보존해야 합니다.
+
 ### 데이터 위치
 
-채팅·캐릭터 등 모든 데이터는 Docker 볼륨(`pocketrisu-kei_save`)에 저장됩니다. 업데이트해도 데이터는 유지됩니다.
+채팅·캐릭터와 기본 서버 백업은 `pocketrisu-kei_save` 볼륨에, 직접 HTTPS용 인증서는 `pocketrisu-kei_certificates` 볼륨에 저장됩니다.
 
 
 ---

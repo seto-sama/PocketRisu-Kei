@@ -112,10 +112,11 @@ describe('server route composition', () => {
 
     afterAll(async () => {
         if (child && child.exitCode === null && child.signalCode === null) {
-            await new Promise<void>(resolveExit => {
-                child.once('exit', () => resolveExit())
-                child.kill('SIGTERM')
+            const exit = await new Promise(resolveExit => {
+                child.once('exit', (code, signal) => resolveExit({ code, signal }))
+                child.kill(process.platform === 'win32' ? 'SIGTERM' : 'SIGHUP')
             })
+            expect(exit).toEqual({ code: 0, signal: null })
         }
         if (directory) rmSync(directory, { recursive: true, force: true })
     })
