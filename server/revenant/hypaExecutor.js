@@ -1,8 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { get_encoding } from '@dqbd/tiktoken';
 import { selectHypaSummaries } from '../../shared/hypaSelection.mjs';
 import { createTokenEncoder } from '../../src/ts/tokenizerCore.ts';
+import { loadTokenizerConfig } from '../tokenizerAssets.js';
 
 const EMBEDDING_BATCH_SIZE = 50;
 const CONTEXTUAL_EMBEDDING_GROUP_BATCH_SIZE = 1000;
@@ -13,9 +12,7 @@ const REMOTE_HYPA_MODELS = new Set([
 
 const encodeWithTokenizer = createTokenEncoder({
     loadTiktoken: async () => get_encoding('o200k_base'),
-    loadTokenizerConfig: async file => JSON.parse(
-        await fs.promises.readFile(path.join(process.cwd(), 'dist', file), 'utf8'),
-    ),
+    loadTokenizerConfig,
 });
 
 function createSummaryTokenCounter(spec) {

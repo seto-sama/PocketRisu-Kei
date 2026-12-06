@@ -3,6 +3,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import wasm from 'vite-plugin-wasm'
 import tailwindcss from '@tailwindcss/vite'
 import { localFontsPlugin } from './vite.localFonts.ts'
+import { resolve } from 'node:path'
+import { tokenizerAssetMiddleware } from './server/tokenizerAssets.js'
 
 const browserCompatibleNodeImporters = [
   '/node_modules/@browsermt/bergamot-translator/',
@@ -30,6 +32,15 @@ const rolldownOptions = {
 export default defineConfig({
   plugins: [
     localFontsPlugin(),
+    {
+      name: 'pocketrisu-tokenizer-assets',
+      configureServer(server) {
+        server.middlewares.use(tokenizerAssetMiddleware(server.config.publicDir))
+      },
+      configurePreviewServer(server) {
+        server.middlewares.use(tokenizerAssetMiddleware(resolve(server.config.root, server.config.build.outDir)))
+      },
+    },
     svelte(),
     tailwindcss(),
     wasm(),

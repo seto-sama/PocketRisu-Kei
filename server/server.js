@@ -5,6 +5,7 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import compression from 'compression';
+import { tokenizerAssetMiddleware } from './tokenizerAssets.js';
 import { migrateCertificates } from './ssl/migrateCertificates.js';
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js';
 import { createInlayService, installInlaysRoutes } from './inlay.js';
@@ -178,7 +179,6 @@ function shouldCompress(req, res) {
     if (contentType.includes('application/x-ndjson')) {
         return false;
     }
-    // Already-compressed media: gzip only costs CPU.
     if (contentType.startsWith('image/') || contentType.startsWith('video/') || contentType.startsWith('audio/')) {
         return false;
     }
@@ -192,6 +192,7 @@ app.use(compression({
     filter: shouldCompress,
 }));
 if (!isDevelopment) {
+    app.use(tokenizerAssetMiddleware());
     app.use('/assets', express.static(path.join(process.cwd(), 'dist/assets'), {
         maxAge: '1y',
         immutable: true,
