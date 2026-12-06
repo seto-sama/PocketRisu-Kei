@@ -8,6 +8,7 @@ export interface PluginNetworkPolicyOptions {
 }
 
 const allowedMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
+const upstreamBlockedHosts = ['risuai.xyz', 'risuai.net', 'sionyw.com']
 
 function parseHttpUrl(input: string, base?: string): URL {
     const url = new URL(input, base)
@@ -42,6 +43,9 @@ export function authorizePluginRequest(
     }
     const kei = parseHttpUrl(options.keiUrl)
     const url = parseHttpUrl(input, kei.href)
+    const hostname = url.hostname.replace(/\.+$/, '')
+    const blocked = upstreamBlockedHosts.find(host => hostname === host || hostname.endsWith(`.${host}`))
+    if (blocked) throw new Error(`Requests to ${blocked} are blocked for security reasons`)
     const method = (options.method ?? 'GET').toUpperCase()
     if (!allowedMethods.has(method)) throw new Error(`Plugin network method ${method} is not allowed`)
 
@@ -57,4 +61,14 @@ export function authorizePluginRequest(
     }
     // The server checks public egress and configured private endpoints even outside provider calls.
     return { url: url.href, useServer: true }
+}
+
+/** Plugins see request logs without query, hash or userinfo, which can carry credentials. */
+export function redactFetchLogUrl(raw: unknown): string {
+    const text = String(raw ?? '').split(/[?#]/, 1)[0]
+    try {
+        const url = new URL(text)
+        if (url.origin !== 'null' && url.protocol !== 'blob:') return url.origin + url.pathname
+    } catch {}
+    return text.replace(/[^/\\]*@/g, '')
 }

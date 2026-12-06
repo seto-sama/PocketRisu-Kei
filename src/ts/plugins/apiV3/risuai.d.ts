@@ -1358,6 +1358,7 @@ interface RisuaiPluginAPI {
      * await risuai.setCharacter(char);
      * ```
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      */
     setCharacter(character: any): Promise<void>;
 
@@ -1381,6 +1382,7 @@ interface RisuaiPluginAPI {
     /**
      * Saves a character at a specific index
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param index - Character index
      * @param character - Character object to save
      */
@@ -1444,6 +1446,7 @@ interface RisuaiPluginAPI {
      * An omitted id keeps the target chat's id; a different id is rejected.
      * A chat other than the open one is saved to the server before resolving.
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param characterIndex - Character index
      * @param chatIndex - Chat index
      * @param chat - Chat object to save
@@ -1552,6 +1555,7 @@ interface RisuaiPluginAPI {
      * Sets the database (lightweight save)
      * Missing module and persona IDs receive UUID v4 values; duplicates reject the write.
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param db - Database fields to save
      */
     setDatabaseLite(db: DatabaseWriteSubset): Promise<void>;
@@ -1560,6 +1564,7 @@ interface RisuaiPluginAPI {
      * Sets the database (full save with sync)
      * Missing module and persona IDs receive UUID v4 values; duplicates reject the write.
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param db - Database fields to save
      */
     setDatabase(db: DatabaseWriteSubset): Promise<void>;

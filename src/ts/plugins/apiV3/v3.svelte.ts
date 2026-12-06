@@ -18,7 +18,7 @@ import { defaultHotkeys } from 'src/ts/defaulthotkeys';
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
 import { asBuffer, sleep } from "src/ts/util";
-import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert.svelte";
+import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } from "src/ts/alert.svelte";
 import { language } from "src/lang";
 import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
@@ -51,7 +51,7 @@ import {
     type TTSHookFn,
 } from "src/ts/process/ttsHooks";
 import { classifyPluginProviderFetch, type PluginProviderFetchOptions } from "./providerFetchClassification";
-import { authorizePluginRequest } from './pluginNetworkPolicy';
+import { authorizePluginRequest, redactFetchLogUrl } from './pluginNetworkPolicy';
 import { resolveProviderRequestContext, withProviderRequestContext } from './providerRequestContext';
 import type { FetchNativeArgs } from 'src/ts/network/nativeFetch';
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult';
@@ -625,7 +625,6 @@ const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) 
     inlay: pluginName => language.inlayPermissionConsent(pluginName),
 }
 
-// Recheck after queued dialogs so concurrent requests share the saved decision.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
 const getPluginPermission = async (
@@ -694,14 +693,20 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     const pluginName = plugin.name
     const pluginScript = plugin.script
     let scriptHash: Promise<string> | undefined
-    const getPermission = async (permission: PluginPermissionDesc) => {
+    const getPermissionDecision = async (permission: PluginPermissionDesc) => {
         scriptHash ??= sha256Hex(new TextEncoder().encode(pluginScript))
         return getPluginPermission(pluginName, await scriptHash, permission)
     }
-    // Reading the database ('db') does not imply writing it.
+    const getPermission = async (permission: PluginPermissionDesc) => (await getPermissionDecision(permission)).granted
     const withDbWrite = <A extends unknown[]>(write: (...args: A) => unknown) =>
         async (...args: A): Promise<void> => {
-            if (!await getPermission('dbWrite')) return
+            const { granted, waited } = await getPermissionDecision('dbWrite')
+            if (!granted) return
+            // The payload predates the dialog; applying it could overwrite chat updates made meanwhile.
+            if (waited) {
+                notifyInfo(language.dbWriteAllowedNextWrite(pluginName), { id: `plugin-db-write:${pluginName}` })
+                throw new Error('dbWrite was granted while this write waited, so it was not applied. Read the data again and retry, or call requestPluginPermission("dbWrite") before writing.')
+            }
             await write(...args)
         }
     const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
@@ -1344,16 +1349,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            return unsafeFetchLog.map(log => {
-
-                const url = new URL(log.url);
-                return {
-                    url: url.origin + url.pathname,
-                    body: log.body,
-                    status: log.status,
-                    response: log.response,
-                }
-            })
+            return unsafeFetchLog.map(log => ({
+                url: redactFetchLogUrl(log.url),
+                body: log.body,
+                status: log.status,
+                response: log.response,
+            }))
         },
 
         alert: (msg:string) => {
@@ -1512,7 +1513,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             try {
                 await processSendChat(-1, {});
             } finally {
-                // Plugin calls bypass the UI path that normally releases this lock.
+                // Plugin calls must also clear the UI's busy state.
                 doingChat.set(false);
             }
 

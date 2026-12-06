@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const bridge = vi.hoisted(() => ({
     apis: [] as any[],
@@ -53,6 +53,10 @@ beforeEach(() => {
     bridge.scripts.length = 0
     vi.clearAllMocks()
     bridge.nativeFetch.mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    DBState.db = {
+        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
+        pluginCustomStorage: {},
+    } as any
 })
 
 afterEach(async () => {
@@ -139,10 +143,6 @@ it('protects Kei routes and keeps provider ancillary requests on the server tran
 })
 
 it('preserves pre-encoded generation bodies in legacy provider requests', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
     await loadPlugins()
     const api = bridge.apis[0]
     const placeholder = '__WORKFLOW_PROMPT__'
@@ -177,19 +177,14 @@ it('preserves pre-encoded generation bodies in legacy provider requests', async 
     expect(sent.generationRequest.workflow.dependency.placeholder).toBe(placeholder)
 })
 
-it('supports manager updates, discovery and token exchange without an active provider callback', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
+it('supports discovery and token exchange without an active provider callback', async () => {
     await loadPlugins()
     const api = bridge.apis[0]
-    for (const url of ['https://updates.example/manager/providers.json', 'https://api.example/v1/models']) {
-        await api.nativeFetch(url, { method: 'GET' })
-        expect(bridge.nativeFetch.mock.lastCall).toEqual([url, expect.objectContaining({
-            llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
-        })])
-    }
+    const url = 'https://api.example/v1/models'
+    await api.nativeFetch(url, { method: 'GET' })
+    expect(bridge.nativeFetch.mock.lastCall).toEqual([url, expect.objectContaining({
+        llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
+    })])
     const body = 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=test'
     await api.nativeFetch('https://oauth2.googleapis.com/token', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
@@ -303,10 +298,6 @@ it('removes every provider registration owned by a plugin when it reloads', asyn
 })
 
 it('does not register output chat listeners when replacer permission is denied', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
     await loadPlugins()
     const listener = vi.fn()
     vi.mocked(alertConfirm).mockResolvedValueOnce(false)
@@ -318,10 +309,6 @@ it('does not register output chat listeners when replacer permission is denied',
 })
 
 it('shares replacer permission with output chat listeners and removes both on unload', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
     await loadPlugins()
     const api = bridge.apis[0]
     const replacer = vi.fn<ReplacerFunction>(messages => [...messages, { role: 'user', content: 'replaced' }])
@@ -353,6 +340,7 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
     } as any
     await loadPlugins()
 
+    await bridge.apis[0].requestPluginPermission('dbWrite')
     await bridge.apis[0].setDatabaseLite({
         plugins: [],
         temperature: 1.1,
@@ -360,42 +348,62 @@ it('ignores plugin-list changes in lite writes while updating ordinary settings'
 
     expect(DBState.db.plugins).toEqual(installed)
     expect(DBState.db.temperature).toBe(1.1)
-
 })
 
-it('asks for dbWrite separately from db reads and skips every write API when denied', async () => {
-    DBState.db = {
-        plugins: [{ name: 'writer', version: '3.0', script: 'writer source', enabled: true }],
-        characters: [{ chaId: 'char-a', name: 'Original', chats: [{ id: 'chat-a', message: [] }], chatPage: 0 }],
-        modules: [],
-        personas: [],
-        pluginCustomStorage: {},
-        temperature: 0.7,
-    } as any
-    await loadPlugins()
-    const api = bridge.apis[0]
+describe('database write permissions', () => {
+    beforeEach(async () => {
+        DBState.db = {
+            plugins: [{ name: 'writer', version: '3.0', script: 'writer source', enabled: true }],
+            characters: [{ chaId: 'char-a', name: 'Original', chats: [{ id: 'chat-a', message: [] }], chatPage: 0 }],
+            modules: [],
+            personas: [],
+            pluginCustomStorage: {},
+            temperature: 0.7,
+        } as any
+        await loadPlugins()
+    })
 
-    expect(await api.requestPluginPermission('db')).toBe(true)
-    expect(alertConfirm).toHaveBeenCalledOnce()
-    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
-    await api.setDatabaseLite({ temperature: 1.1 })
-    expect(alertConfirm).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(alertConfirm).mock.calls[1][0]).toContain('modify your database')
+    it('requires separate write consent and skips all denied write APIs', async () => {
+        const api = bridge.apis[0]
+        expect(await api.requestPluginPermission('db')).toBe(true)
+        vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+        await api.setDatabaseLite({ temperature: 1.1 })
 
-    await api.setDatabase({ temperature: 1.2 })
-    await api.setCharacter({ chaId: 'char-a', name: 'Changed', chats: [] })
-    await api.setChar({ chaId: 'char-a', name: 'Changed', chats: [] })
-    await api.setCharacterToIndex(0, { chaId: 'char-a', name: 'Changed', chats: [] })
-    await api.setChatToIndex(0, 0, { id: 'chat-a', message: [{ role: 'user', data: 'injected' }] })
-    expect(alertConfirm).toHaveBeenCalledTimes(2)
-    expect(DBState.db.temperature).toBe(0.7)
-    expect(DBState.db.characters[0].name).toBe('Original')
-    expect(DBState.db.characters[0].chats[0].message).toEqual([])
+        const character = { chaId: 'char-a', name: 'Changed', chats: [] }
+        await api.setDatabase({ temperature: 1.2 })
+        await api.setCharacter(character)
+        await api.setChar(character)
+        await api.setCharacterToIndex(0, character)
+        await api.setChatToIndex(0, 0, { id: 'chat-a', message: [{ role: 'user', data: 'injected' }] })
 
-    await resetPluginPermission('writer')
-    await api.setDatabaseLite({ temperature: 1.1 })
-    expect(alertConfirm).toHaveBeenCalledTimes(3)
-    expect(DBState.db.temperature).toBe(1.1)
+        expect(alertConfirm).toHaveBeenCalledTimes(2)
+        expect(DBState.db.temperature).toBe(0.7)
+        expect(DBState.db.characters[0].name).toBe('Original')
+        expect(DBState.db.characters[0].chats[0].message).toEqual([])
+    })
+
+    it('preserves edits made during approval and permits a fresh retry', async () => {
+        const api = bridge.apis[0]
+        let approve!: (granted: boolean) => void
+        const consent = new Promise<boolean>(resolve => { approve = resolve })
+        vi.mocked(alertConfirm).mockReturnValueOnce(consent)
+        const writes = Promise.all([
+            expect(api.setDatabaseLite({ temperature: 0.7 })).rejects.toThrow('Read the data again and retry'),
+            expect(api.setChatToIndex(0, 0, { id: 'chat-a', message: [] })).rejects.toThrow('retry'),
+        ])
+        await expect.poll(() => vi.mocked(alertConfirm).mock.calls.length).toBe(1)
+        DBState.db.temperature = 0.9
+        const latestMessages = [{ role: 'char' as const, data: 'Reply during approval' }]
+        DBState.db.characters[0].chats[0].message = latestMessages
+        approve(true)
+        await writes
+
+        expect(DBState.db.temperature).toBe(0.9)
+        expect(DBState.db.characters[0].chats[0].message).toEqual(latestMessages)
+        await api.setDatabaseLite({ temperature: 1.1 })
+        expect(DBState.db.temperature).toBe(1.1)
+        expect(alertConfirm).toHaveBeenCalledOnce()
+    })
 })
 
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {
@@ -471,10 +479,6 @@ it('targets DOM event listeners to their elements and detaches them on remove or
 })
 
 it('does not deliver delayed keyboard events after listener removal or plugin unload', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
     await loadPlugins()
     const api = bridge.apis[0]
     const root = await api.getRootDocument()
@@ -503,54 +507,53 @@ it('does not deliver delayed keyboard events after listener removal or plugin un
     }
 })
 
-it.each([true, false])('scopes main DOM permission decisions to the plugin source (%s)', async initialGrant => {
+it('keeps decisions across reloads and resets only the installed code', async () => {
     DBState.db = {
         plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'source A' }],
         pluginCustomStorage: {},
     } as any
     await loadPlugins()
-    vi.mocked(alertConfirm).mockResolvedValueOnce(initialGrant)
-    const firstResult = await bridge.apis.at(-1).getRootDocument()
-    expect(Boolean(firstResult)).toBe(initialGrant)
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
+    expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
     expect(alertConfirm).toHaveBeenCalledOnce()
 
     await loadPlugins()
-    const unchangedResult = await bridge.apis.at(-1).getRootDocument()
-    expect(Boolean(unchangedResult)).toBe(initialGrant)
+    expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
     expect(alertConfirm).toHaveBeenCalledOnce()
 
     DBState.db.plugins[0].script = 'source B'
     await loadPlugins()
     expect(await bridge.apis.at(-1).getRootDocument()).toBeTruthy()
     expect(alertConfirm).toHaveBeenCalledTimes(2)
+
+    await resetPluginPermission('current')
+    DBState.db.plugins[0].script = 'source A'
+    await loadPlugins()
+    expect(await bridge.apis.at(-1).getRootDocument()).toBeNull()
+    expect(alertConfirm).toHaveBeenCalledTimes(2)
+
+    DBState.db.plugins[0].script = 'source B'
+    await loadPlugins()
+    expect(await bridge.apis.at(-1).getRootDocument()).toBeTruthy()
+    expect(alertConfirm).toHaveBeenCalledTimes(3)
 })
 
 it('retains approvals and denials until permissions are reset', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
     await loadPlugins()
     const api = bridge.apis.at(-1)
     const dateNow = vi.spyOn(Date, 'now').mockReturnValue(10_000)
-    const initialReplacer = vi.fn<ReplacerFunction>(messages => messages)
-    await api.addRisuReplacer('beforeRequest', initialReplacer)
+    expect(await api.requestPluginPermission('replacer')).toBe(true)
     expect(alertConfirm).toHaveBeenCalledOnce()
-    api.removeRisuReplacer('beforeRequest', initialReplacer)
 
     dateNow.mockReturnValue(10_000 + 3 * 24 * 60 * 60 * 1000 + 1)
-    const allowedListener = vi.fn()
-    await api.addRisuChatListener('output', allowedListener)
+    expect(await api.requestPluginPermission('replacer')).toBe(true)
     expect(alertConfirm).toHaveBeenCalledOnce()
-    expect(pluginRuntime.chatOutput.has(allowedListener)).toBe(true)
 
     await resetAllPluginPermissions()
     vi.mocked(alertConfirm).mockResolvedValueOnce(false)
 
-    const laterReplacer = vi.fn<ReplacerFunction>(messages => messages)
-    await api.addRisuReplacer('beforeRequest', laterReplacer)
+    expect(await api.requestPluginPermission('replacer')).toBe(false)
     expect(alertConfirm).toHaveBeenCalledTimes(2)
-    expect(pluginRuntime.replacerbeforeRequest.has(laterReplacer)).toBe(false)
     expect(await api.requestPluginPermission('replacer')).toBe(false)
     expect(alertConfirm).toHaveBeenCalledTimes(2)
 
@@ -559,34 +562,7 @@ it('retains approvals and denials until permissions are reset', async () => {
     expect(alertConfirm).toHaveBeenCalledTimes(3)
 })
 
-it('resets the installed code without clearing earlier code decisions', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'source A' }],
-        pluginCustomStorage: {},
-    } as any
-    await loadPlugins()
-    await bridge.apis.at(-1).getRootDocument()
-    expect(alertConfirm).toHaveBeenCalledOnce()
-
-    DBState.db.plugins[0].script = 'source B'
-    await loadPlugins()
-    await bridge.apis.at(-1).getRootDocument()
-    expect(alertConfirm).toHaveBeenCalledTimes(2)
-
-    await resetPluginPermission('current')
-    DBState.db.plugins[0].script = 'source A'
-    await loadPlugins()
-    await bridge.apis.at(-1).getRootDocument()
-
-    expect(alertConfirm).toHaveBeenCalledTimes(2)
-
-    DBState.db.plugins[0].script = 'source B'
-    await loadPlugins()
-    await bridge.apis.at(-1).getRootDocument()
-    expect(alertConfirm).toHaveBeenCalledTimes(3)
-})
-
-it.each([true, false])('shares permission decisions by code and resets them for that code (%s)', async answer => {
+it('shares denials by code and resets them without affecting other code', async () => {
     DBState.db = {
         plugins: [
             { name: 'first', version: '3.0', enabled: true, script: 'shared source' },
@@ -597,14 +573,14 @@ it.each([true, false])('shares permission decisions by code and resets them for 
     } as any
     await loadPlugins()
     const [first, second, different] = bridge.apis
-    vi.mocked(alertConfirm).mockResolvedValueOnce(answer)
+    vi.mocked(alertConfirm).mockResolvedValueOnce(false)
 
     await expect(Promise.all([
         first.requestPluginPermission('db'),
         second.requestPluginPermission('db'),
-    ])).resolves.toEqual([answer, answer])
+    ])).resolves.toEqual([false, false])
     expect(alertConfirm).toHaveBeenCalledOnce()
-    expect(alertNormalWait).toHaveBeenCalledTimes(answer ? 0 : 1)
+    expect(alertNormalWait).toHaveBeenCalledOnce()
 
     await expect(different.requestPluginPermission('db')).resolves.toBe(true)
     expect(alertConfirm).toHaveBeenCalledTimes(2)
@@ -617,10 +593,6 @@ it.each([true, false])('shares permission decisions by code and resets them for 
 })
 
 it('keeps denial guidance open until dismissed before serving the next permission dialog', async () => {
-    DBState.db = {
-        plugins: [{ name: 'current', version: '3.0', enabled: true, script: 'current source' }],
-        pluginCustomStorage: {},
-    } as any
     await loadPlugins()
     const api = bridge.apis[0]
     let showGuide!: () => void

@@ -1996,6 +1996,8 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 전체 데이터베이스에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   dbWriteConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 캐릭터, 채팅, 모듈, 설정 등 데이터베이스를 수정할 권한을 요청합니다. 허용하시겠습니까?`,
+  dbWriteAllowedNextWrite: (pluginName: string) =>
+    `플러그인 ${pluginName}의 데이터 수정을 허용했습니다. 묻는 동안 데이터가 바뀌었을 수 있어 대기 중이던 변경은 적용하지 않고 플러그인에 다시 시도하도록 알렸습니다.`,
   mainDomAccessConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 메인 Document에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   replacerPermissionConsent: (pluginName: string) =>
