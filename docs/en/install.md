@@ -49,13 +49,45 @@ On first run the server has no password yet. Open the one-time `http://localhost
 
 ### Update
 
+**For your first upgrade from 2.4.0 or earlier to a later version, follow the migration steps below first.** Subsequent updates only need:
+
 ```bash
 docker compose pull && docker compose up -d
 ```
 
+#### First Upgrade from 2.4.0 or Earlier
+
+These steps assume the default Docker configuration. **Copy existing backup files out before deleting or recreating the old container.** This migration is needed only once.
+
+| Item | Previous location | Persistent location after upgrade |
+|---|---|---|
+| Server backup files | `/app/backups` | `/app/save/backups` (`pocketrisu-kei_save` volume) |
+| Certificates for direct HTTPS | `/app/server/ssl/certificate` | Same path (`pocketrisu-kei_certificates` volume) |
+
+First apply the certificate volume configuration from the current `docker-compose.yml`. If you customized ports or other settings, merge that configuration into your existing file. For direct HTTPS, also uncomment the two `# docker cp` lines below.
+
+```bash
+# 1. Copy existing files out
+docker compose stop risuai &&
+mkdir -p ./backups/pre-update &&
+docker cp pocketrisu-kei:/app/backups ./backups/pre-update/ &&
+# docker cp pocketrisu-kei:/app/server/ssl/certificate ./backups/pre-update/ &&
+
+# 2. Create the new container
+docker compose pull &&
+docker compose create --force-recreate risuai &&
+
+# 3. Restore files before starting
+docker cp ./backups/pre-update/backups pocketrisu-kei:/app/save/ &&
+# docker cp ./backups/pre-update/certificate pocketrisu-kei:/app/server/ssl/ &&
+docker compose start risuai
+```
+
+If no backup directory exists, omit the two backup-copy lines. For a custom backup location, adjust the paths and make that location persistent with a volume. The `&&` chain stops before container replacement or startup if a copy fails.
+
 ### Data Location
 
-All data (chats, characters, etc.) is stored in the Docker volume `pocketrisu-kei_save`. Data is preserved across updates.
+Chats, characters, and default server backups are stored in `pocketrisu-kei_save`. Certificates for direct HTTPS are stored in `pocketrisu-kei_certificates`. [Docker volumes](https://docs.docker.com/engine/storage/volumes/) persist independently of containers.
 
 
 ---

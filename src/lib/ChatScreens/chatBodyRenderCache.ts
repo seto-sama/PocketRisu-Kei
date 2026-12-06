@@ -87,8 +87,3 @@ export function setChatBodyRenderCache(key: string, entry: ChatBodyRenderCacheEn
         cache.delete(oldestKey)
     }
 }
-
-export function clearChatBodyRenderCache(): void {
-    cache.clear()
-    cachedHtmlCharacters = 0
-}

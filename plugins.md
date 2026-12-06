@@ -339,7 +339,7 @@ Use dedicated methods for standard attributes:
 
 ```javascript
 // For links, use createAnchorElement
-const link = rootDoc.createAnchorElement('https://example.com');
+const link = await rootDoc.createAnchorElement('https://example.com');
 
 // For styles, use style methods
 await element.setStyle('color', 'red');
@@ -709,30 +709,21 @@ await storage.clear();
 
 ### Database Access
 
-Access Risuai's database for characters, personas, and more:
+Request write permission before reading a database snapshot to modify:
 
 ```javascript
-// Get database (remember: async!)
-const db = await Risuai.getDatabase();
-
-// Request only specific keys for better performance
-const db = await Risuai.getDatabase(['characters', 'personas']);
-
-// Access allowed properties
-console.log(db.characters);
-console.log(db.personas);
-console.log(db.modules);
-
-// Update database
-db.characters.push(newCharacter);
-await Risuai.setDatabase(db); // Full save
-
-// Or use lite version (faster)
-await Risuai.setDatabaseLite(db);
+if (await Risuai.requestPluginPermission('dbWrite')) {
+  const db = await Risuai.getDatabase(['characters', 'personas']);
+  if (db) {
+    db.characters.push(newCharacter);
+    await Risuai.setDatabaseLite(db);
+  }
+}
 ```
 
-`getDatabase()` returns `null` if the user has not granted database access consent.
-Writing back asks for the separate `'dbWrite'` permission; a declined write is skipped.
+`getDatabase()` returns all allowed fields by default, or only the keys passed in an array. It returns `null` if database read consent is denied. Writing requires the separate [`'dbWrite'` permission](#permissions).
+
+Use `setDatabase()` when also updating the plugin list; `setDatabaseLite()` ignores plugin-list changes.
 
 **Allowed database keys:**
 - `characters`
@@ -838,6 +829,8 @@ const response = await Risuai.nativeFetch('https://api.example.com/data');
 const data = await response.json();
 ```
 
+Like upstream RisuAI, requests to `risuai.xyz`, `risuai.net`, `sionyw.com` and their subdomains are blocked.
+
 ### Script Handlers
 
 Modify content at different processing stages:
@@ -918,7 +911,15 @@ if (match) {
 }
 ```
 
-`readInlay(id)` returns `null` when the UUID does not exist. Supported `type` values are `'image'`, `'video'`, `'audio'`, and `'signature'`.
+`readInlay(id)` returns `null` when the UUID does not exist. Supported `type` values are `'image'`, `'video'`, and `'audio'`. `created` is the creation time in milliseconds when it was recorded.
+
+```javascript
+// Store image bytes or an image data URI as a new inlay (same `inlay` permission)
+const id = await Risuai.createInlay(imageBytes, { name: 'generated.png' });
+// Put `{{inlayed::${id}}}` into a message to show it
+```
+
+`createInlay()` resizes and re-encodes the image with the user's inlay image settings, rejects remote URLs and undecodable data, and returns `null` when the permission is denied.
 
 ### Theming
 
@@ -1155,19 +1156,11 @@ await Risuai.loadPlugins();
 
 ### Permissions
 
-Some APIs require explicit user consent. Use `requestPluginPermission` to prompt the user:
-
-```javascript
-// Request a specific permission
-const granted = await Risuai.requestPluginPermission('fetchLogs');
-if (granted) {
-  const logs = await Risuai.getFetchLogs();
-}
-```
+Some APIs require explicit user consent. Use `requestPluginPermission` to request it before calling a protected API.
 
 **Available permissions:** `'fetchLogs'`, `'db'`, `'dbWrite'`, `'mainDom'`, `'replacer'`, `'provider'`, `'sendChat'`, `'inlay'`
 
-`'dbWrite'` is requested automatically by `setDatabase`, `setDatabaseLite`, `setCharacter`, `setChar`, `setCharacterToIndex` and `setChatToIndex`. `'db'` only covers reading. If the user declines, the write is skipped, and the decision is kept until the user resets the plugin's permissions.
+`'dbWrite'` is requested automatically by `setDatabase`, `setDatabaseLite`, `setCharacter`, `setChar`, `setCharacterToIndex` and `setChatToIndex`. `'db'` only covers reading. If the user declines, the write is skipped, and the decision is kept until the user resets the plugin's permissions. If the user allows it, the write that waited for the dialog still rejects without applying, so read the data again and retry.
 
 ### Fetch Logs
 
@@ -1184,11 +1177,12 @@ const logs = await Risuai.getFetchLogs();
 // logs is null if consent was not given
 if (logs) {
   for (const entry of logs) {
-    console.log(`[${new Date(entry.timestamp).toISOString()}] ${entry.url}`);
-    console.log(`Status: ${entry.status}`);
+    console.log(`${entry.status} ${entry.url}`);
   }
 }
 ```
+
+Each entry has `url`, `body`, `status` and `response`. The `url` omits the query, hash and any credentials.
 
 ### Utilities
 
@@ -1391,10 +1385,10 @@ Add clear comments and metadata:
     }, async () => {
         const char = await Risuai.getCharacter();
 
-        const rootDoc = Risuai.getRootDocument();
-        const body = rootDoc.querySelector('body');
+        const rootDoc = await Risuai.getRootDocument();
+        const body = await rootDoc.querySelector('body');
 
-        const infoBox = rootDoc.createElement('div');
+        const infoBox = await rootDoc.createElement('div');
         await infoBox.setStyle('position', 'fixed');
         await infoBox.setStyle('top', '50%');
         await infoBox.setStyle('left', '50%');
@@ -1598,7 +1592,7 @@ await element.setInnerHTML('<script>alert("XSS")</script>');
 // Result: empty element (script removed)
 
 // Use event listeners instead
-const button = rootDoc.createElement('button');
+const button = await rootDoc.createElement('button');
 await button.setTextContent('Click Me');
 await button.addEventListener('click', async () => {
   console.log('Button clicked!');
@@ -1611,15 +1605,15 @@ await button.addEventListener('click', async () => {
 
 ```javascript
 // L Wrong - these are separate contexts
-const rootDoc = Risuai.getRootDocument();
-rootDoc.querySelector('#my-iframe-element'); // Won't find it
+const rootDoc = await Risuai.getRootDocument();
+await rootDoc.querySelector('#my-iframe-element'); // Won't find it
 
 //  Correct - access each separately
 // Your iframe's DOM:
 document.getElementById('my-iframe-element');
 
 // Risuai's main DOM:
-const rootDoc = Risuai.getRootDocument();
+const rootDoc = await Risuai.getRootDocument();
 await rootDoc.querySelector('.Risuai-element');
 ```
 

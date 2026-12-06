@@ -8,6 +8,8 @@ export function recordOwner(key: string, plugin: string): void {
     if (!plugin) return;
     const db = getDatabase();
     db.pluginStorageMeta ??= {};
+    // Rewriting an unchanged owner would mark the database dirty on every storage write.
+    if (db.pluginStorageMeta[key]?.plugin === plugin) return;
     db.pluginStorageMeta[key] = { plugin, updatedAt: Date.now() };
 }
 

@@ -1200,7 +1200,7 @@
             // Preserve ChatBody during streaming to keep the reader's scroll anchor.
             `${renderRevision.display}|${isStreamingDisplay ? 0 : (renderRevision.messages[idx] ?? 0)}`
         )}
-        {const totalLengthPointer = $derived((idx > totalLength - 6) ? totalLength : 0)}
+        {const totalLengthPointer = $derived((firstMessage || idx > totalLength - 6) ? totalLength : 0)}
         <span class="text chat-width chattext prose minw-0"
             hidden={currentTextEditActive}
             bind:this={bodyRoot}

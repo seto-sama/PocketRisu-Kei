@@ -1,6 +1,7 @@
 import nodeCrypto from 'node:crypto';
 import { formatComfyUIPrompt, formatNovelAIPrompt } from '../imagePromptFormatting.js';
 import { flattenCharacterPrompts } from '../../src/ts/imageGeneration/characterPrompts.ts';
+import { parseImageGenerationOptions } from '../../src/ts/imageGeneration/options.ts';
 import {
     getEnabledNAIReferencePresetIds,
     getNAIPreciseReferenceVersion,
@@ -44,8 +45,7 @@ function imageInlayId(jobId) {
         .update(`pocketrisu:image-inlay:${jobId}`)
         .digest()
         .subarray(0, 16);
-    // Keep the ID deterministic for workflow recovery while matching the UUID
-    // shape used by regular inlay assets. Mark it as a name-based UUID (v5).
+    // Use a deterministic UUID v5 so workflow recovery reuses the inlay.
     bytes[6] = (bytes[6] & 0x0f) | 0x50;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     const hex = bytes.toString('hex');
@@ -139,6 +139,7 @@ function createServerImageActions(options) {
 
     async function executeServerImageAction({ workflow, action }) {
         const payload = action?.payload || {};
+        const imageOptions = parseImageGenerationOptions(payload);
         const imageContext = workflow.context?.kind === 'image-generation' ? workflow.context : undefined;
         const target = payload.target || (imageContext
             ? imageContext.target
@@ -198,7 +199,11 @@ function createServerImageActions(options) {
             apiKey: config.apiKey,
             prompt: requestPrompt,
             negativePrompt,
-            orientation: payload.orientation,
+            ...imageOptions,
+            characters: imageOptions.characters?.map(character => ({
+                ...character,
+                prompt: formatNovelAIPrompt(character.prompt, config.settings.animaArtistTagCompatibility === true),
+            })),
             seed,
             references,
             bridgeId: payload.bridgeId || workflow.context?.comfyBridgeId,

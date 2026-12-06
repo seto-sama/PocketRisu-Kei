@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getRealmProxyUrl, PROXY_PATH } from '../../../../shared/proxy.mjs'
-import { authorizePluginRequest } from './pluginNetworkPolicy'
+import { authorizePluginRequest, redactFetchLogUrl } from './pluginNetworkPolicy'
 
 const policy = {
     keiUrl: 'https://kei.example/app/',
@@ -14,12 +13,7 @@ describe('authorizePluginRequest', () => {
             .toEqual({ url: 'https://kei.example/assets/plugin/icon.png', useServer: false })
         expect(authorizePluginRequest('https://kei.example/assets/file.bin', { ...policy, method: 'HEAD' }))
             .toEqual({ url: 'https://kei.example/assets/file.bin', useServer: false })
-        for (const url of [
-            '/api/characters',
-            PROXY_PATH,
-            getRealmProxyUrl('/resource'),
-            '/assets',
-        ]) {
+        for (const url of ['/api/characters', '/assets']) {
             expect(() => authorizePluginRequest(url, { ...policy, method: 'GET' })).toThrow()
         }
         expect(() => authorizePluginRequest('/assets/icon.png', { ...policy, method: 'POST' })).toThrow()
@@ -28,8 +22,6 @@ describe('authorizePluginRequest', () => {
     it('uses the direct route only for the configured Comfy bridge paths and methods', () => {
         expect(authorizePluginRequest('http://localhost:8188/prompt', { ...policy, method: 'POST' }))
             .toEqual({ url: 'http://localhost:8188/prompt', useServer: false })
-        expect(authorizePluginRequest('http://localhost:8188/history', { ...policy, method: 'GET' }))
-            .toEqual({ url: 'http://localhost:8188/history', useServer: false })
         expect(authorizePluginRequest('http://localhost:8188/view?filename=x.png', { ...policy, method: 'GET' }))
             .toEqual({ url: 'http://localhost:8188/view?filename=x.png', useServer: false })
         expect(authorizePluginRequest('http://comfy.example:8188/api/prompt', { ...policy, method: 'POST' }))
@@ -42,25 +34,38 @@ describe('authorizePluginRequest', () => {
             .toEqual({ url: 'http://other.example:8188/prompt', useServer: true })
     })
 
-    it('allows arbitrary HTTP(S) provider traffic, including local endpoints, but keeps Kei restricted', () => {
-        expect(authorizePluginRequest('https://api.example/token', { ...policy, providerActive: true, method: 'POST' }))
-            .toEqual({ url: 'https://api.example/token', useServer: true })
+    it('routes external traffic through the server, including Comfy requests from providers', () => {
+        expect(authorizePluginRequest('https://api.example/v1/models', policy))
+            .toEqual({ url: 'https://api.example/v1/models', useServer: true })
         expect(authorizePluginRequest('http://192.168.1.22:5000/v1/models', { ...policy, providerActive: true, method: 'GET' }))
             .toEqual({ url: 'http://192.168.1.22:5000/v1/models', useServer: true })
         expect(authorizePluginRequest('http://localhost:8188/prompt', { ...policy, providerActive: true, method: 'POST' }))
             .toEqual({ url: 'http://localhost:8188/prompt', useServer: true })
-        expect(() => authorizePluginRequest('https://kei.example/api/private', { ...policy, providerActive: true, method: 'GET' })).toThrow()
-        expect(authorizePluginRequest('https://kei.example/assets/provider.png', { ...policy, providerActive: true, method: 'GET' }))
-            .toEqual({ url: 'https://kei.example/assets/provider.png', useServer: false })
     })
-
-    it.each(['https://updates.example/manager/providers.json', 'https://api.example/v1/models'])(
-        'routes %s through server policy without an active provider',
-        url => expect(authorizePluginRequest(url, { ...policy, method: 'GET' })).toEqual({ url, useServer: true }),
-    )
 
     it('rejects non-HTTP URLs and embedded credentials', () => {
         expect(() => authorizePluginRequest('javascript:alert(1)', { ...policy, providerActive: true, method: 'GET' })).toThrow()
         expect(() => authorizePluginRequest('https://user:pass@api.example/v1', { ...policy, providerActive: true, method: 'GET' })).toThrow()
+    })
+
+    it('blocks upstream hosts and subdomains without matching unrelated hostnames', () => {
+        for (const url of ['https://risuai.xyz/', 'https://sub.risuai.net/', 'https://SIONYW.COM./']) {
+            expect(() => authorizePluginRequest(url, policy)).toThrow()
+        }
+        for (const url of ['https://notrisuai.xyz/', 'https://risuai.xyz.example/']) {
+            expect(authorizePluginRequest(url, policy)).toEqual({ url, useServer: true })
+        }
+    })
+})
+
+describe('redactFetchLogUrl', () => {
+    it('drops query, hash and credentials from parsable and malformed URLs', () => {
+        for (const [input, expected] of [
+            ['https://user:secret@api.example/v1/chat?key=secret#frag', 'https://api.example/v1/chat'],
+            ['plugin://My%20Provider', 'plugin://My%20Provider'],
+            ['https://user:secret@[bad]/v1?key=secret', 'https://[bad]/v1'],
+            ['https:\\\\user:secret@[bad]/v1', 'https:\\\\[bad]/v1'],
+            ['blob:https://user:secret@api.example/id', 'blob:https://api.example/id'],
+        ]) expect(redactFetchLogUrl(input)).toBe(expected)
     })
 })

@@ -9,7 +9,10 @@ services:
       - 6001:6001
     volumes:
       - risuai-save:/app/save
+      - risuai-certificates:/app/server/ssl/certificate
 
 volumes:
   risuai-save:
     name: pocketrisu-kei_save
+  risuai-certificates:
+    name: pocketrisu-kei_certificates

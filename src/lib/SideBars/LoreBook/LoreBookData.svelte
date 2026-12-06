@@ -22,6 +22,7 @@
     import PopupButton from "../../UI/PopupButton.svelte";
     import { Item as DropdownMenuItem } from "../../UI/components/dropdown-menu";
     import { mdViewport } from "src/ts/gui/breakpoints";
+    import { deactivateLorebookEntries } from "src/ts/lorebookLocalActivation";
 
     interface Props {
         value: loreBook;
@@ -79,12 +80,8 @@
         getCurrentChat().localLore.push(childLore)
     }
     function deactivateLocally(book: loreBook){
-        if(!book.id) return
-        const chat = getCurrentChat()
-        const childLore = chat?.localLore?.find(e => e.id === book.id)
-        if(childLore){
-            chat.localLore = chat.localLore.filter(e => e.id !== book.id)
-        }
+        const localLore = getCurrentChat()?.localLore
+        if (localLore) deactivateLorebookEntries([book], localLore)
     }
     function toggleLocalActive(check: boolean, book: loreBook){
         if(check){

@@ -4,6 +4,8 @@ import { allowedDbKeys, createPluginApis } from '../pluginApi.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type PluginProviderRequestContext, type PluginProviderArgument, type PluginProviderFunction } from '../pluginRuntime'
 import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from "./factory";
 import { getDatabase } from "src/ts/storage/database.svelte";
+import { migrateDatabaseTriggers } from "src/ts/process/triggerDeprecatedV2Migration";
+import { logRemovedTriggerCode } from "src/ts/triggerCodeLog";
 import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 import { getCurrentImageGenerationPreset } from "src/ts/imageGeneration/presets";
 import { getChatPage, initializeChatSelection, withChatSelection } from 'src/ts/storage/chatSelection.svelte';
@@ -17,8 +19,8 @@ import type { PluginClipboardState } from 'src/ts/clipboard/keiClipboardTypes';
 import { defaultHotkeys } from 'src/ts/defaulthotkeys';
 import { automaticPluginSidebarMenuKey, pluginSidebarMenuKey, rememberPluginSidebarMenuItem, removeSidebarMenuKeys } from "src/ts/sidebarMenuOrder";
 import { createEntityId, ensureUniqueEntityIds } from 'src/ts/id';
-import { sleep } from "src/ts/util";
-import { alertConfirm, alertError, alertNormal, alertNormalWait } from "src/ts/alert.svelte";
+import { asBuffer, sleep } from "src/ts/util";
+import { alertConfirm, alertError, alertNormal, alertNormalWait, notifyInfo } from "src/ts/alert.svelte";
 import { language } from "src/lang";
 import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
@@ -51,12 +53,13 @@ import {
     type TTSHookFn,
 } from "src/ts/process/ttsHooks";
 import { classifyPluginProviderFetch, type PluginProviderFetchOptions } from "./providerFetchClassification";
-import { authorizePluginRequest } from './pluginNetworkPolicy';
+import { authorizePluginRequest, redactFetchLogUrl } from './pluginNetworkPolicy';
 import { resolveProviderRequestContext, withProviderRequestContext } from './providerRequestContext';
 import type { FetchNativeArgs } from 'src/ts/network/nativeFetch';
 import { readGlobalFetchResponse } from 'src/ts/network/fetchResult';
 import { EPHEMERAL_SERVER_LLM_EXECUTION, type LLMExecutionPolicy } from 'src/ts/network/transportTypes';
-import { getInlayAsset } from "src/ts/process/files/inlays";
+import { getInlayAsset, writeInlayImage } from "src/ts/process/files/inlays";
+import { getInlayMeta } from "src/ts/process/files/inlayMeta";
 import { v3ProviderModels } from './providerModels.svelte'
 import {
     PluginPermissionDialogQueue,
@@ -624,7 +627,6 @@ const permissionConsentTexts: Record<PluginPermissionDesc, (pluginName: string) 
     inlay: pluginName => language.inlayPermissionConsent(pluginName),
 }
 
-// Recheck after queued dialogs so concurrent requests share the saved decision.
 const pluginPermissionDialogQueue = new PluginPermissionDialogQueue()
 
 const getPluginPermission = async (
@@ -693,14 +695,20 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
     const pluginName = plugin.name
     const pluginScript = plugin.script
     let scriptHash: Promise<string> | undefined
-    const getPermission = async (permission: PluginPermissionDesc) => {
+    const getPermissionDecision = async (permission: PluginPermissionDesc) => {
         scriptHash ??= sha256Hex(new TextEncoder().encode(pluginScript))
         return getPluginPermission(pluginName, await scriptHash, permission)
     }
-    // Reading the database ('db') does not imply writing it.
+    const getPermission = async (permission: PluginPermissionDesc) => (await getPermissionDecision(permission)).granted
     const withDbWrite = <A extends unknown[]>(write: (...args: A) => unknown) =>
         async (...args: A): Promise<void> => {
-            if (!await getPermission('dbWrite')) return
+            const { granted, waited } = await getPermissionDecision('dbWrite')
+            if (!granted) return
+            // The payload predates the dialog; applying it could overwrite chat updates made meanwhile.
+            if (waited) {
+                notifyInfo(language.dbWriteAllowedNextWrite(pluginName), { id: `plugin-db-write:${pluginName}` })
+                throw new Error('dbWrite was granted while this write waited, so it was not applied. Read the data again and retry, or call requestPluginPermission("dbWrite") before writing.')
+            }
             await write(...args)
         }
     const pluginRequestContexts = new Map<string, PluginProviderRequestContext>()
@@ -887,7 +895,17 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            return await getInlayAsset(id);
+            const asset = await getInlayAsset(id);
+            return asset && { ...asset, created: (await getInlayMeta(id))?.createdAt };
+        },
+        createInlay: async (data: Uint8Array | string, options?: { name?: string }) => {
+            // Remote URLs would bypass the plugin network policy.
+            if (!(data instanceof Uint8Array) && !(typeof data === 'string' && /^data:image\//i.test(data))) {
+                throw new Error('createInlay expects image bytes or an image data URI');
+            }
+            if (!await getPermission('inlay')) return null;
+            const name = typeof options?.name === 'string' && options.name ? options.name : undefined;
+            return await writeInlayImage(typeof data === 'string' ? data : new Blob([asBuffer(data)]), { name });
         },
         saveAsset: apis.saveAsset,
         getDatabase: async (includeOnly:string[]|'all' = 'all') => {
@@ -998,6 +1016,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             const charId = charIds[index];
             if(charId){
                 initializeChatSelection(char, true)
+                logRemovedTriggerCode(migrateDatabaseTriggers({ characters: [char] }))
                 DBState.db.characters[charId] = char
             }
         }),
@@ -1333,16 +1352,12 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            return unsafeFetchLog.map(log => {
-
-                const url = new URL(log.url);
-                return {
-                    url: url.origin + url.pathname,
-                    body: log.body,
-                    status: log.status,
-                    response: log.response,
-                }
-            })
+            return unsafeFetchLog.map(log => ({
+                url: redactFetchLogUrl(log.url),
+                body: log.body,
+                status: log.status,
+                response: log.response,
+            }))
         },
 
         alert: (msg:string) => {
@@ -1501,7 +1516,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             try {
                 await processSendChat(-1, {});
             } finally {
-                // Plugin calls bypass the UI path that normally releases this lock.
+                // Plugin calls must also clear the UI's busy state.
                 doingChat.set(false);
             }
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { triggerscript } from './triggers'
 import { migrateTriggerV1ToV2 } from './triggerV1Migration'
 
-describe('runtime Trigger V1 migration', () => {
+describe('Trigger V1 conversion', () => {
     test('preserves trigger metadata and nests V1 conditions as current V2 blocks', () => {
         const source: triggerscript[] = [{
             comment: 'Legacy event',
@@ -118,15 +118,6 @@ describe('runtime Trigger V1 migration', () => {
         expect(result[1]).toMatchObject({ comment: 'empty', type: 'manual', conditions: [], effect: [] })
     })
 
-    test('creates a V2 header for an empty trigger array', () => {
-        expect(migrateTriggerV1ToV2([])).toEqual([{
-            comment: '',
-            type: 'manual',
-            conditions: [],
-            effect: [{ type: 'v2Header', code: '', indent: 0 }],
-        }])
-    })
-
     test('does not mutate persisted input or rewrite Lua and existing V2 triggers', () => {
         const source: triggerscript[] = [{
             comment: '', type: 'manual', conditions: [],
@@ -146,19 +137,4 @@ describe('runtime Trigger V1 migration', () => {
         expect(source).toEqual(snapshot)
     })
 
-    test('keeps the generated header first when a merged module header appears later', () => {
-        const source: triggerscript[] = [{
-            comment: 'Legacy', type: 'manual', conditions: [],
-            effect: [{ type: 'setvar', operator: '=', var: 'value', value: '1' }],
-        }, {
-            comment: '', type: 'manual', conditions: [],
-            effect: [{ type: 'v2Header', code: '', indent: 0 }],
-        }]
-
-        const result = migrateTriggerV1ToV2(source)
-
-        expect(result[0].effect[0].type).toBe('v2Header')
-        expect(result[1].effect[0].type).toBe('v2SetVar')
-        expect(result[2].effect[0].type).toBe('v2Header')
-    })
 })

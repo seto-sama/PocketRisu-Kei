@@ -683,6 +683,11 @@ export const languageKorean = {
   globalLoreInfo: "캐릭터 로어북은 이 캐릭터의 모든 채팅에 적용됩니다.",
   group: "그룹",
   localLoreInfo: "챗 로어북은 이 채팅에만 적용됩니다.",
+  removeAll: "전체 삭제",
+  newFolder: "새 폴더",
+  removeAllConfirm: "{{target}} 전체를 삭제할까요?",
+  presetRegexScript: "프리셋 정규식 스크립트",
+  allItemsRemoved: "모든 항목을 삭제했습니다",
   removeConfirm: "정말로 삭제하시겠습니까: ",
   removeConfirm2: "정말로, 정말로 삭제하시겠습니까: ",
   insertOrder: "배치 순서",
@@ -785,6 +790,8 @@ export const languageKorean = {
   backupLoadConfirm2:
     "정말로 백업을 불러오시겠습니까?\n현재 데이터가 전부 덮어씌워집니다.",
   backupSelectedFile: (filename: string) => `선택한 파일: ${filename}`,
+  preRestoreSnapshotNote: (source: string) => `복원 전: ${source}`,
+  preRestoreSnapshotFailed: "현재 데이터의 스냅샷을 저장하지 못했습니다. 그래도 복원하시겠습니까? 복원 후에는 현재 데이터를 되돌릴 수 없습니다.",
   others: "기타",
   advancedRequestTab: "리퀘스트",
   dataDisplay: "데이터 표시",
@@ -1996,6 +2003,8 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 전체 데이터베이스에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   dbWriteConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 캐릭터, 채팅, 모듈, 설정 등 데이터베이스를 수정할 권한을 요청합니다. 허용하시겠습니까?`,
+  dbWriteAllowedNextWrite: (pluginName: string) =>
+    `플러그인 ${pluginName}의 데이터 수정을 허용했습니다. 묻는 동안 데이터가 바뀌었을 수 있어 대기 중이던 변경은 적용하지 않고 플러그인에 다시 시도하도록 알렸습니다.`,
   mainDomAccessConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 메인 Document에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   replacerPermissionConsent: (pluginName: string) =>

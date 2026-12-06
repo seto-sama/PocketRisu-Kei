@@ -104,6 +104,8 @@
  * `data` is a base64 data URI (for example, `data:image/png;base64,iVBORw0...`).
  */
 interface InlayAssetForPlugin {
+    /** Creation time in milliseconds since the Unix epoch, when recorded */
+    created?: number;
     /** Base64 data URI */
     data: string;
     /** File extension without a leading dot */
@@ -1356,6 +1358,7 @@ interface RisuaiPluginAPI {
      * await risuai.setCharacter(char);
      * ```
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      */
     setCharacter(character: any): Promise<void>;
 
@@ -1379,6 +1382,7 @@ interface RisuaiPluginAPI {
     /**
      * Saves a character at a specific index
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param index - Character index
      * @param character - Character object to save
      */
@@ -1442,6 +1446,7 @@ interface RisuaiPluginAPI {
      * An omitted id keeps the target chat's id; a different id is rejected.
      * A chat other than the open one is saved to the server before resolving.
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param characterIndex - Character index
      * @param chatIndex - Chat index
      * @param chat - Chat object to save
@@ -1550,6 +1555,7 @@ interface RisuaiPluginAPI {
      * Sets the database (lightweight save)
      * Missing module and persona IDs receive UUID v4 values; duplicates reject the write.
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param db - Database fields to save
      */
     setDatabaseLite(db: DatabaseWriteSubset): Promise<void>;
@@ -1558,6 +1564,7 @@ interface RisuaiPluginAPI {
      * Sets the database (full save with sync)
      * Missing module and persona IDs receive UUID v4 values; duplicates reject the write.
      * Requires the `dbWrite` permission; the write is skipped if the user declines.
+     * A write that waited for the permission dialog rejects without applying; read the data again and retry.
      * @param db - Database fields to save
      */
     setDatabase(db: DatabaseWriteSubset): Promise<void>;
@@ -2021,6 +2028,26 @@ interface RisuaiPluginAPI {
      * ```
      */
     readInlay(id: string): Promise<InlayAssetForPlugin | null>;
+
+    /**
+     * Stores an image as an inlay asset and returns its UUID. The image is
+     * resized and re-encoded with the user's inlay image settings.
+     * Requires the same `inlay` permission as `readInlay`.
+     *
+     * @param data - Image bytes, or an image data URI. Remote URLs are rejected;
+     * fetch them with `nativeFetch` and pass the bytes. A `Uint8Array` is
+     * transferred to the host, so its buffer is detached after the call.
+     * @param options - `name` is the display name in the inlay gallery; defaults to the UUID.
+     * @returns The inlay UUID, or `null` if the permission is denied
+     * @throws If the input is not decodable image data or not an image data URI
+     *
+     * @example
+     * ```typescript
+     * const id = await risuai.createInlay(imageBytes, { name: 'generated.png' });
+     * if (id) message += `{{inlayed::${id}}}`;
+     * ```
+     */
+    createInlay(data: Uint8Array | string, options?: { name?: string }): Promise<string | null>;
 
     /**
      * Saves an asset

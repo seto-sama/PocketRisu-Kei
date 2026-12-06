@@ -2,6 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { executeRevenantOutputTriggers } from './triggerExecutor.js'
 
+function v2Header() {
+    return {
+        comment: '', type: 'manual', conditions: [],
+        effect: [{ type: 'v2Header', code: '', indent: 0 }],
+    }
+}
+
 function recipe() {
     return {
         providerBackend: 'plugin',
@@ -9,11 +16,11 @@ function recipe() {
         character: {
             name: 'Alice',
             lowLevelAccess: true,
-            triggerscript: [{
+            triggerscript: [v2Header(), {
                 type: 'output', conditions: [], lowLevelAccess: true,
                 effect: [
-                    { type: 'setvar', operator: '=', var: 'mood', value: 'happy' },
-                    { type: 'runLLM', value: 'judge {{lastmessage}}', inputVar: 'judge' },
+                    { type: 'v2SetVar', operator: '=', var: 'mood', value: 'happy', valueType: 'value', indent: 0 },
+                    { type: 'v2RunLLM', value: 'judge {{lastmessage}}', valueType: 'value', model: 'model', outputVar: 'judge', indent: 0 },
                 ],
             }],
         },
@@ -99,14 +106,14 @@ describe('revenant output trigger executor', () => {
         expect(waiting).toMatchObject({
             status: 'waiting_client',
             action: {
-                actionId: 'trigger.0.1.provider.llm',
+                actionId: 'trigger.1.1.provider.llm',
                 kind: 'provider.llm',
                 payload: { backend: 'plugin' },
             },
         })
         const completed = await executeRevenantOutputTriggers({
             recipe: recipe(), chat: recipe().chat, text: 'answer',
-            responses: { 'trigger.0.1.provider.llm': { success: true, result: 'safe' } },
+            responses: { 'trigger.1.1.provider.llm': { success: true, result: 'safe' } },
         })
         expect(completed.status).toBe('completed')
         expect(completed.chat.scriptstate).toEqual({ $mood: 'happy', $judge: 'safe' })
@@ -114,7 +121,7 @@ describe('revenant output trigger executor', () => {
 
     it('runs v2 local variables, loops, conditions, arrays, and dictionaries on the server', async () => {
         const input = recipe()
-        input.character.triggerscript = [{
+        input.character.triggerscript = [v2Header(), {
             type: 'output', conditions: [], lowLevelAccess: true,
             effect: [
                 { type: 'v2DeclareLocalVar', var: 'sum', value: '0', valueType: 'value', indent: 0 },
@@ -155,7 +162,7 @@ describe('revenant output trigger executor', () => {
         input.database.personas = [{ personaPrompt: 'old persona' }]
         input.character.desc = 'old description'
         input.character.globalLore = []
-        input.character.triggerscript = [{
+        input.character.triggerscript = [v2Header(), {
             type: 'output', conditions: [], lowLevelAccess: true,
             effect: [
                 { type: 'v2SetCharacterDesc', value: 'new description', valueType: 'value', indent: 0 },
@@ -187,13 +194,14 @@ describe('revenant output trigger executor', () => {
     it('runs named manual triggers recursively without colliding delegated action ids', async () => {
         const input = recipe()
         input.character.triggerscript = [
+            v2Header(),
             {
                 comment: 'output', type: 'output', conditions: [], lowLevelAccess: true,
                 effect: [{ type: 'v2RunTrigger', target: 'nested', indent: 0 }],
             },
             {
                 comment: 'nested', type: 'manual', conditions: [], lowLevelAccess: true,
-                effect: [{ type: 'runLLM', value: 'nested prompt', inputVar: 'nestedResult' }],
+                effect: [{ type: 'v2RunLLM', value: 'nested prompt', valueType: 'value', model: 'model', outputVar: 'nestedResult', indent: 0 }],
             },
         ] as any
 
@@ -204,7 +212,7 @@ describe('revenant output trigger executor', () => {
         expect(waiting).toMatchObject({
             status: 'waiting_client',
             action: {
-                actionId: 'trigger.0.0.manual.1.0.provider.llm',
+                actionId: 'trigger.1.0.manual.2.0.provider.llm',
                 kind: 'provider.llm',
             },
         })
@@ -213,7 +221,7 @@ describe('revenant output trigger executor', () => {
             chat: input.chat,
             text: 'answer',
             responses: {
-                'trigger.0.0.manual.1.0.provider.llm': { success: true, result: 'nested answer' },
+                'trigger.1.0.manual.2.0.provider.llm': { success: true, result: 'nested answer' },
             },
         })
         expect(completed.chat.scriptstate).toMatchObject({ $nestedResult: 'nested answer' })
@@ -221,16 +229,16 @@ describe('revenant output trigger executor', () => {
 
     it('assigns distinct replay keys to delegated actions inside a loop', async () => {
         const input = recipe()
-        input.character.triggerscript = [{
+        input.character.triggerscript = [v2Header(), {
             type: 'output', conditions: [], lowLevelAccess: true,
             effect: [
                 { type: 'v2LoopNTimes', value: '2', valueType: 'value', indent: 0 },
-                { type: 'runLLM', value: 'loop prompt', inputVar: 'loopResult', indent: 1 },
+                { type: 'v2RunLLM', value: 'loop prompt', valueType: 'value', model: 'model', outputVar: 'loopResult', indent: 1 },
                 { type: 'v2EndIndent', indent: 1, endOfLoop: true },
             ],
         }] as any
-        const firstActionId = 'trigger.0.1.provider.llm'
-        const secondActionId = 'trigger.0.1.visit-2.provider.llm'
+        const firstActionId = 'trigger.1.1.provider.llm'
+        const secondActionId = 'trigger.1.1.visit-2.provider.llm'
 
         const first = await executeRevenantOutputTriggers({
             recipe: input, chat: input.chat, text: 'answer',
@@ -257,12 +265,12 @@ describe('revenant output trigger executor', () => {
         expect(completed.chat.scriptstate.$loopResult).toBe('second')
     })
 
-    it('delegates v2 submodel calls with the snapshotted submodel preset', async () => {
+    it('delegates v2 submodel calls with the snapshotted submodel preset and stores failures as null', async () => {
         const input = recipe()
         input.auxProviders = {
             submodel: { backend: 'plugin', modelPreset: { id: 'sub-preset' } },
         }
-        input.character.triggerscript = [{
+        input.character.triggerscript = [v2Header(), {
             type: 'output', conditions: [], lowLevelAccess: true,
             effect: [{
                 type: 'v2RunLLM', value: 'sub prompt', valueType: 'value',
@@ -275,6 +283,7 @@ describe('revenant output trigger executor', () => {
         })
 
         expect(waiting.action).toMatchObject({
+            actionId: 'trigger.1.0.provider.llm',
             kind: 'provider.llm',
             payload: {
                 mode: 'submodel',
@@ -282,70 +291,21 @@ describe('revenant output trigger executor', () => {
                 modelPreset: { id: 'sub-preset' },
             },
         })
-    })
-
-    it('forwards V1 AxLLM and failed results through current V2 semantics', async () => {
-        const input = recipe()
-        input.auxProviders = {
-            submodel: { backend: 'plugin', modelPreset: { id: 'sub-preset' } },
-        }
-        input.character.triggerscript = [{
-            comment: 'legacy', type: 'output', conditions: [], lowLevelAccess: true,
-            effect: [{ type: 'runAxLLM', value: 'legacy prompt', inputVar: 'legacyResult' }],
-        }] as any
-
-        const waiting = await executeRevenantOutputTriggers({
-            recipe: input, chat: input.chat, text: 'answer',
-        })
-        expect(waiting.action).toMatchObject({
-            actionId: 'trigger.0.0.provider.llm',
-            kind: 'provider.llm',
-            payload: {
-                mode: 'submodel',
-                modelPreset: { id: 'sub-preset' },
-            },
-        })
 
         const completed = await executeRevenantOutputTriggers({
-            recipe: input,
-            chat: input.chat,
-            text: 'answer',
-            responses: {
-                'trigger.0.0.provider.llm': { success: false, result: 'provider failed' },
-            },
-        })
-        expect(completed.chat.scriptstate.$legacyResult).toBe('null')
-    })
-
-    it('normalizes deprecated V2 lorebook name lookups before execution', async () => {
-        const input = recipe()
-        input.character.globalLore = [
-            { comment: 'Profile', content: 'first' },
-            { comment: 'PROFILE', content: 'second' },
-        ]
-        input.character.triggerscript = [{
-            comment: 'legacy v2', type: 'output', conditions: [],
-            effect: [{
-                type: 'v2GetLorebook', target: 'profile', targetType: 'value',
-                outputVar: 'profile', indent: 0,
-            }],
-        }] as any
-
-        const result = await executeRevenantOutputTriggers({
             recipe: input, chat: input.chat, text: 'answer',
+            responses: { 'trigger.1.0.provider.llm': { success: false, result: 'provider failed' } },
         })
-
-        expect(result.errors).toEqual([])
-        expect(result.chat.scriptstate.$profile).toBe('first')
+        expect(completed.chat.scriptstate.$subResult).toBe('null')
     })
 
     it('does not let prompt-stop signals truncate terminal output effects', async () => {
         const input = recipe()
-        input.character.triggerscript = [{
+        input.character.triggerscript = [v2Header(), {
             type: 'output', conditions: [], lowLevelAccess: true,
             effect: [
-                { type: 'stop' },
-                { type: 'setvar', operator: '=', var: 'afterStop', value: 'ran' },
+                { type: 'v2StopPromptSending', indent: 0 },
+                { type: 'v2SetVar', operator: '=', var: 'afterStop', value: 'ran', valueType: 'value', indent: 0 },
             ],
         }] as any
 

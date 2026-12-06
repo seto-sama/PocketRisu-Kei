@@ -6,8 +6,7 @@
     import Textarea from "../../UI/components/Textarea.svelte";
     import ChoiceGroup from "../../UI/components/ChoiceGroup.svelte";
     import type { Snippet } from "svelte";
-    import { createDefaultV2Triggers, getDisplayedTriggerScriptMode, getTriggerScriptMode } from "./triggerScriptMode";
-    import { hasDeprecatedTriggerV2, migrateTriggersToCurrentV2 } from "src/ts/process/triggerDeprecatedV2Migration";
+    import { createDefaultV2Triggers, isLuaTriggerScript } from "./triggerScriptMode";
 
     interface Props {
         value?: triggerscript[];
@@ -16,12 +15,7 @@
     }
 
     let { value = $bindable([]), lowLevelAble = false, header }: Props = $props();
-    let triggerMode = $derived(getTriggerScriptMode(value))
-    let displayedTriggerMode = $derived(getDisplayedTriggerScriptMode(value))
-    let needsV2Projection = $derived(triggerMode === 'v1' || hasDeprecatedTriggerV2(value))
-    let projectedV2Value = $state<triggerscript[]>([])
-    let projectionSource = $state.raw<triggerscript[] | null>(null)
-    let projectionBaseline = $state('')
+    let luaMode = $derived(isLuaTriggerScript(value))
     let triggerV2LoadRevision = $state(0)
     let triggerV2ListPromise: Promise<typeof import("./TriggerV2List.svelte").default> | null = null
     let retryLabel = $derived((language as unknown as Record<string, string>).retry ?? 'Retry')
@@ -41,35 +35,15 @@
         triggerV2LoadRevision += 1
     }
 
-    // Project legacy triggers into V2 without saving until the user edits them.
-    $effect(() => {
-        if (!needsV2Projection) {
-            projectionSource = null
-            return
-        }
-        if (projectionSource === value) return
-        projectionSource = value
-        projectedV2Value = migrateTriggersToCurrentV2(value)
-        projectionBaseline = JSON.stringify(projectedV2Value)
-    })
-
-    $effect(() => {
-        if (!needsV2Projection || !projectionSource) return
-        const current = JSON.stringify(projectedV2Value)
-        if (current === projectionBaseline) return
-        projectionBaseline = current
-        value = structuredClone(projectedV2Value)
-        projectionSource = null
-    })
-    const selectedMode = $derived(displayedTriggerMode === 'v2' ? 'v2' : triggerMode === 'lua' ? 'lua' : '')
+    const selectedMode = $derived(luaMode ? 'lua' : 'v2')
 
     async function switchMode(mode: string) {
         if (mode === 'v2') {
-            if (needsV2Projection || value?.[0]?.effect?.[0]?.type === 'v2Header') return
+            if (!luaMode) return
             if (!await alertConfirm(language.triggerSwitchWarn)) return
             value = createDefaultV2Triggers()
         } else if (mode === 'lua') {
-            if (value?.[0]?.effect?.[0]?.type === 'triggerlua') return
+            if (luaMode) return
             if (value && value.length > 0 && !await alertConfirm(language.triggerSwitchWarn)) return
             value = [{
                 comment: "",
@@ -101,17 +75,13 @@
         ]}
     />
 </div>
-{#if triggerMode === 'lua'}
+{#if luaMode}
     <Textarea margin="both" autocomplete="off" bind:value={(value[0].effect[0] as triggerCode).code}></Textarea>
-{:else if displayedTriggerMode === 'v2'}
+{:else}
     {#await loadTriggerV2List(triggerV2LoadRevision)}
         <div class="mt-2 text-sm text-subtext">{language.loading}</div>
     {:then TriggerV2List}
-        {#if needsV2Projection}
-            <TriggerV2List bind:value={projectedV2Value} undoSource={value} lowLevelAble={lowLevelAble}/>
-        {:else}
-            <TriggerV2List bind:value={value} lowLevelAble={lowLevelAble}/>
-        {/if}
+        <TriggerV2List bind:value={value} lowLevelAble={lowLevelAble}/>
     {:catch error}
         <div class="mt-2 flex items-center gap-2 text-sm text-danger">
             <span>{String(error)}</span>

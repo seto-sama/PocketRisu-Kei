@@ -128,6 +128,8 @@ describe('manual image workflow', () => {
             prompt: 'portrait',
             negativePrompt: 'blur',
             name: 'Scene sketch',
+            characters: [{ prompt: 'red hair', x: 0.2 }],
+            use_coords: false,
             seed: 42,
             preset: { tagBundleNames: ['Miku'], sceneName: 'smile' },
             label: 'NovelAI',
@@ -143,6 +145,8 @@ describe('manual image workflow', () => {
             prompt: 'portrait',
             negativePrompt: 'blur',
             name: 'Scene sketch',
+            characters: [{ prompt: 'red hair', x: 0.2 }],
+            use_coords: false,
             seed: 42,
             label: 'NovelAI',
         })
@@ -152,7 +156,8 @@ describe('manual image workflow', () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
             new Response(JSON.stringify({ workflow: null }), { status: 200 }),
         ))
-        await getActiveRevenantWorkflow('character-1', 'image-generation:room-1')
+        await expect(getActiveRevenantWorkflow('character-1', 'image-generation:room-1')).resolves.toBeUndefined()
+        expect(get(activeRevenantWorkflows)).toEqual([])
     })
 })
 

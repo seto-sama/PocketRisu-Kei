@@ -15,17 +15,23 @@
     import ActionBar from "../../UI/components/ActionBar.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import ChoiceGroup from "../../UI/components/ChoiceGroup.svelte";
+    import RemoveAllButton from "../../UI/components/RemoveAllButton.svelte";
+    import type { loreBook } from "src/ts/storage/database.svelte";
+    import { deactivateLorebookEntries } from "src/ts/lorebookLocalActivation";
 
     let submenu = $state('character')
     let loreSubmenu = $derived(submenu === 'character' ? 0 : 1)
+    let openedRefs = $state(new Set<loreBook>())
+    const currentChat = $derived(DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])]);
 
-    const currentLoreEntries = $derived.by(() => {
+    const currentLore = $derived.by(() => {
         const character = DBState.db.characters[selIdState.selId];
         const lore = submenu === 'character'
             ? character?.globalLore
             : submenu === 'chat' ? character?.chats[getChatPage(character)]?.localLore : [];
-        return (lore ?? []).filter(book => book.mode !== 'folder');
+        return lore ?? [];
     });
+    const currentLoreEntries = $derived(currentLore.filter(book => book.mode !== 'folder'));
     const allLoreAlwaysActive = $derived(currentLoreEntries.length > 0
         && currentLoreEntries.every(book => book.alwaysActive));
     const bulkToggleLabel = $derived(`${submenu === 'character' ? language.character : language.Chat}: ${language.bulkEnabling}`);
@@ -35,6 +41,12 @@
         currentLoreEntries.forEach(book => {
             book.alwaysActive = nextActive;
         });
+    }
+
+    function removeCurrentLore() {
+        if (submenu === 'character') deactivateLorebookEntries(currentLore, currentChat.localLore);
+        currentLore.splice(0);
+        openedRefs = new Set();
     }
 
     function setUseGlobalSettings(useGlobal: boolean) {
@@ -77,7 +89,7 @@
     className="mb-4 shrink-0"
 />
 {#if submenu !== 'settings'}
-    <LoreBookList submenu={loreSubmenu} />
+    <LoreBookList submenu={loreSubmenu} bind:openedRefs />
 {:else}
     <SettingsList spacing="none">
         <SettingsList variant="row">
@@ -125,27 +137,35 @@
             <UploadIcon />
         </IconButton>
     </IconButtonGroup>
-    {#if DBState.db.bulkEnabling}
-        <IconButton
-            className="ml-auto"
-            title={bulkToggleLabel}
-            aria-label={bulkToggleLabel}
-            aria-pressed={allLoreAlwaysActive}
-            disabled={currentLoreEntries.length === 0}
-            onclick={toggleCurrentLoreAlwaysActive}
-        >
-            {#if allLoreAlwaysActive}
-                <SunIcon />
-            {:else}
-                <LinkIcon />
-            {/if}
+    <IconButtonGroup className="ml-auto">
+        {#if DBState.db.bulkEnabling}
+            <IconButton
+                title={bulkToggleLabel}
+                aria-label={bulkToggleLabel}
+                aria-pressed={allLoreAlwaysActive}
+                disabled={currentLoreEntries.length === 0}
+                onclick={toggleCurrentLoreAlwaysActive}
+            >
+                {#if allLoreAlwaysActive}
+                    <SunIcon />
+                {:else}
+                    <LinkIcon />
+                {/if}
+            </IconButton>
+        {/if}
+        <IconButton title={language.newFolder} aria-label={language.newFolder} onclick={() => {
+            addLorebookFolder(loreSubmenu)
+        }}>
+            <FolderPlusIcon />
         </IconButton>
-    {/if}
-    <IconButton className={DBState.db.bulkEnabling ? '' : 'ml-auto'} onclick={() => {
-        addLorebookFolder(loreSubmenu)
-    }}>
-        <FolderPlusIcon />
-    </IconButton>
+        <RemoveAllButton
+            value={currentLore}
+            target={`${submenu === 'character' ? language.character : language.Chat} ${language.loreBook}`}
+            undoLists={[currentLore, currentChat.localLore]}
+            onRemove={removeCurrentLore}
+            className=""
+        />
+    </IconButtonGroup>
 </ActionBar>
 {/if}
 </div>

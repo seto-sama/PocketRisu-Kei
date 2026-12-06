@@ -15,6 +15,7 @@ import { removeTriggerCode } from '../../../shared/triggerCode.mjs'
 import { logRemovedTriggerCode } from '../triggerCodeLog'
 import { updateLorebooks } from './lorebookUpgrade'
 import { pickFields } from '../util/pickFields'
+import { migrateStoredTriggers } from './triggerDeprecatedV2Migration'
 
 export interface MCPModule{
     url: string
@@ -243,7 +244,7 @@ export async function prepareImportedModule(source:RisuModule):Promise<RisuModul
     }
     module.id = createEntityId()
     const { triggers, removed } = removeTriggerCode(module.trigger, `module "${module.name}"`)
-    module.trigger = triggers
+    module.trigger = migrateStoredTriggers(triggers)
     logRemovedTriggerCode(removed)
     if (Array.isArray(module.lorebook)) module.lorebook = updateLorebooks(module.lorebook)
     return normalizePresetTagFields(module)

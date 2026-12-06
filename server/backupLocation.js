@@ -4,8 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 const BACKUP_FILENAME_REGEX = /^risu-backup-\d+\.bin$/;
 
 function createBackupLocation({ kvGet }) {
-    // Keep backups outside save/ so the database folder stays small.
-    const DEFAULT_BACKUPS_DIR = path.join(process.cwd(), "backups");
+    const DEFAULT_BACKUPS_DIR = process.env.RISU_BACKUP_DIR || path.join(process.cwd(), "backups");
     const BACKUP_PATH_CONFIG_KEY = 'config/server-backup-path';
 
     function readBackupsDirConfig() {

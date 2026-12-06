@@ -199,8 +199,11 @@ it('streams server backup entries as they arrive', async () => {
 describe('storage request integration', () => {
     it('sends the same guarded changes for database and chat saves', async () => {
         const delta = { changes: createDelta({ note: 'before' }, { note: 'after' }) }
-        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, etag: 'db' })))
-        await storage.patchDatabase(delta)
+        fetchMock.mockResolvedValueOnce(Response.json({ etag: 'db', revision: 5 }))
+        await expect(storage.patchDatabase(delta)).resolves.toEqual({ success: true, etag: 'db', revision: 5 })
+        expect(storage._lastDbEtag).toBe('db')
+        expect(storage._lastDbRevision).toBe(5)
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/database')
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, etag: 'chat' })))
         expect(await storage.patchChatContent('character', 99, 'stable-chat', delta)).toEqual({ etag: 'chat' })
         for (const [index, [, request]] of fetchMock.mock.calls.entries()) {
@@ -327,6 +330,21 @@ it('bounds auth preflight without dispatching a late chat request', async () => 
         finishAuth!()
         await vi.advanceTimersByTimeAsync(0)
         expect(fetchMock).not.toHaveBeenCalled()
+        expect(vi.getTimerCount()).toBe(0)
+    } finally { vi.useRealTimers() }
+})
+
+it('fails stalled save writes and response bodies so the save loop can retry them', async () => {
+    vi.useFakeTimers()
+    try {
+        fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+        const write = expect(storage.patchChatContent('c', 0, 'chat', patch)).rejects.toMatchObject({ name: 'TimeoutError' })
+        await vi.advanceTimersByTimeAsync(121_000)
+        await write
+        fetchMock.mockResolvedValueOnce(new Response(new ReadableStream()))
+        const read = expect(storage.getDatabaseProjection()).rejects.toMatchObject({ name: 'TimeoutError' })
+        await vi.advanceTimersByTimeAsync(60_000)
+        await read
         expect(vi.getTimerCount()).toBe(0)
     } finally { vi.useRealTimers() }
 })

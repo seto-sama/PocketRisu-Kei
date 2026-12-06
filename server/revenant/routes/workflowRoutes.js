@@ -99,6 +99,8 @@ function installRevenantWorkflowRoutes(app, deps) {
                             negativePrompt: context.negativePrompt,
                             name: context.name,
                             orientation: context.orientation,
+                            characters: context.characters,
+                            use_coords: context.use_coords,
                             seed: context.seed,
                             target: context.target,
                             messageId: context.messageId,

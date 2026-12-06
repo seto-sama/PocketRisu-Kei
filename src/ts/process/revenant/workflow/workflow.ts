@@ -21,7 +21,7 @@ import type {
 import { getComfyBridgeId } from './comfyBridgeId'
 import { ApiRequestError } from 'src/ts/network/apiError'
 import type { ImagePresetMetadata } from '../../files/inlayMeta'
-import type { ImageOrientation } from '../../../imageGeneration/orientation'
+import type { ImageGenerationOptions } from '../../../imageGeneration/options'
 
 const activeWorkflows = new Map<string, RevenantWorkflow>()
 export const activeRevenantWorkflows = writable<RevenantWorkflow[]>([])
@@ -259,14 +259,12 @@ export async function beginImageGenerationWorkflow(arg: {
     roomId: string
     prompt: string
     negativePrompt: string
-    name?: string
-    orientation?: ImageOrientation
     seed?: number
     preset?: ImagePresetMetadata
     label: string
     projection?: 'append' | 'reroll' | 'return'
     messageId?: string
-}): Promise<RevenantWorkflow> {
+} & ImageGenerationOptions): Promise<RevenantWorkflow> {
     const operationId = createEntityId()
     return beginRevenantWorkflow({
         characterId: arg.characterId,
@@ -290,6 +288,8 @@ export async function beginImageGenerationWorkflow(arg: {
             negativePrompt: arg.negativePrompt,
             name: arg.name,
             orientation: arg.orientation,
+            characters: arg.characters,
+            use_coords: arg.use_coords,
             seed: arg.seed,
             preset: arg.preset,
             label: arg.label,

@@ -9,7 +9,7 @@ import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte
 import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
-import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';
+import { parseImageGenerationOptions } from '../imageGeneration/options';
 import { getInlayAsset } from "./files/inlays";
 import { assetToInlay } from "./files/assetInlay";
 import type { OpenAIChat, MultiModal } from "./index.svelte";
@@ -318,9 +318,13 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation, name?: string }) => {
-                const orientation = options?.orientation
-                if (orientation !== undefined && !isImageOrientation(orientation)) return 'Error: Image orientation must be landscape or portrait, received ' + orientation
+            addEffect('generateImage', async (id:string, value:string, negValue:string = '', rawOptions?: unknown) => {
+                let options
+                try {
+                    options = parseImageGenerationOptions(rawOptions)
+                } catch (error) {
+                    return 'Error: ' + (error instanceof Error ? error.message : String(error))
+                }
                 const imageCharacter = ScriptingEngineState.character?.type === 'character'
                     ? ScriptingEngineState.character
                     : getCurrentCharacter()
@@ -330,8 +334,7 @@ export async function runScripted(code:string, arg:{
                         roomId: chat.id,
                         prompt: value,
                         negativePrompt: negValue,
-                        orientation,
-                        name: options?.name,
+                        ...options,
                     })
                 } catch (error) {
                     notifyError(error)
@@ -340,21 +343,12 @@ export async function runScripted(code:string, arg:{
             })
 
             // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
-            const assetImageInlay = async (asset: string | undefined, api: string) => {
-                try {
-                    const inlay = await assetToInlay(asset, asset)
-                    if (asset && !inlay) console.warn(`Failed to create an image inlay in ${api}`)
-                    return inlay
-                } catch (error) {
-                    console.error(`Error in ${api}:`, error)
-                    return ''
-                }
-            }
+            const assetImageInlay = (asset: string | undefined) => assetToInlay(asset, asset)
             addEffect('getCharacterImageMain', async () => {
                 const character = ScriptingEngineState.character
-                return assetImageInlay(character?.type === 'character' ? character.image : undefined, 'getCharacterImageMain')
+                return assetImageInlay(character?.type === 'character' ? character.image : undefined)
             })
-            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon(), 'getPersonaImageMain'))
+            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon()))
 
             addEffect('hash', async (id:string, value:string) => {
                 return await sha256Hex(new TextEncoder().encode(value))

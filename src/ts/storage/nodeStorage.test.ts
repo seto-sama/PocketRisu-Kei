@@ -25,7 +25,6 @@ async function unauthenticatedNodeStorage() {
 }
 
 it('shares one login across storage instances, so a retry after a wrong password is the last prompt', async () => {
-    // Privacy guard: the session cookie never stands in for a login.
     const logins = ['wrong', 'right']
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
         if (url === '/api/test_auth') return Response.json({ status: 'incorrect' })
@@ -78,33 +77,10 @@ describe('NodeStorage patch transport', () => {
         })
         expect(storage._lastDbEtag).toBe('db-etag-4')
         expect(storage._lastDbRevision).toBe(4)
-        expect(authFetch).toHaveBeenCalledWith('/api/database', {
+        expect(authFetch.mock.calls[0][0]).toBe('/api/database')
+        expect(authFetch.mock.calls[0][1]).toEqual({
             method: 'GET',
             headers: { accept: 'application/octet-stream' },
-        })
-    })
-
-    it('uses PATCH /api/database for projection commits', async () => {
-        const storage = new NodeStorage()
-        const authFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-            etag: 'db-etag-5',
-            revision: 5,
-        }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-        }))
-        ;(storage as any).authFetch = authFetch
-        const payload = { changes: createDelta({ language: 'en' }, { language: 'ko' }) }
-
-        await expect(storage.patchDatabase(payload)).resolves.toEqual({
-            success: true,
-            etag: 'db-etag-5',
-            revision: 5,
-        })
-        expect(authFetch).toHaveBeenCalledWith('/api/database', {
-            method: 'PATCH',
-            body: encode(payload),
-            headers: { 'content-type': 'application/octet-stream' },
         })
     })
 

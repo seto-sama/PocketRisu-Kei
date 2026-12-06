@@ -31,13 +31,14 @@ vi.mock('./videoThumbnail', () => ({ createVideoThumbnail: createVideoThumbnailM
 const fakeCtx = {
     drawImage: vi.fn(),
 }
+let canvasEncodeFails = false
 const origCreateElement = document.createElement.bind(document)
 vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: any) => {
     const el = origCreateElement(tag, options)
     if (tag === 'canvas') {
         ;(el as HTMLCanvasElement).getContext = (() => fakeCtx) as any
         ;(el as HTMLCanvasElement).toBlob = ((cb: BlobCallback, type?: string) => {
-            cb(new Blob(['fake-image'], { type: type || 'image/png' }))
+            cb(canvasEncodeFails ? null : new Blob(['fake-image'], { type: type || 'image/png' }))
         }) as any
     }
     return el
@@ -143,23 +144,16 @@ vi.mock(
         }) as typeof import('src/ts/util'),
 )
 
-function makeImage(w: number, h: number): HTMLImageElement {
-    const img = new Image()
-    Object.defineProperty(img, 'width', { get: () => w })
-    Object.defineProperty(img, 'height', { get: () => h })
-    Object.defineProperty(img, 'onload', {
-        set(fn: () => void) {
-            fn?.()
-        },
-        get() {
-            return null
-        },
-    })
-    return img
+function stubDecodedImage(width: number, height: number) {
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(width)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(height)
+    return new Blob(['image'], { type: 'image/jpeg' })
 }
 
 beforeEach(async () => {
     vi.clearAllMocks()
+    canvasEncodeFails = false
     createVideoThumbnailMock.mockReset().mockResolvedValue(null)
     saveVideoThumbnailMock.mockReset().mockResolvedValue(undefined)
     nodeStorageMap.clear()
@@ -414,11 +408,8 @@ describe('fitInlayImageSize', () => {
 
 describe('writeInlayImage', () => {
     test('stores image asset with correct metadata and returns id', async () => {
-        const imgObj = makeImage(200, 100)
-
-        const result = await inlays.writeInlayImage(imgObj, {
+        const result = await inlays.writeInlayImage(stubDecodedImage(200, 100), {
             name: 'photo.jpg',
-            ext: 'jpg',
             id: 'custom-id',
         })
 
@@ -437,11 +428,8 @@ describe('writeInlayImage', () => {
 
     test('stores the original-size image as PNG when compression is disabled', async () => {
         getDatabaseMock.mockReturnValue({ characters: [], inlayImageCompression: false })
-        const imgObj = makeImage(200, 100)
-
-        const result = await inlays.writeInlayImage(imgObj, {
+        const result = await inlays.writeInlayImage(stubDecodedImage(200, 100), {
             name: 'photo.jpg',
-            ext: 'jpg',
             id: 'lossless-id',
         })
 
@@ -467,9 +455,7 @@ describe('writeInlayImage', () => {
             inlayImageLossy: true,
             inlayImageQuality: 0.85,
         })
-        const imgObj = makeImage(3000, 2000)
-
-        await inlays.writeInlayImage(imgObj, { id: 'png-2k' })
+        await inlays.writeInlayImage(stubDecodedImage(3000, 2000), { id: 'png-2k' })
 
         const stored = await inlays.getInlayAssetBlob('png-2k')
         expect(stored).toMatchObject({ ext: 'png', type: 'image' })
@@ -477,15 +463,22 @@ describe('writeInlayImage', () => {
     })
 
     test('generates uuid when no id is provided', async () => {
-        const imgObj = makeImage(50, 50)
-
-        const result = await inlays.writeInlayImage(imgObj)
+        const result = await inlays.writeInlayImage(stubDecodedImage(50, 50))
         expect(result).toBe('test-uuid-1234')
 
         const stored = await inlays.getInlayAssetBlob('test-uuid-1234')
         expect(stored!.name).toBe('test-uuid-1234')
     })
 
+    test('rejects images the browser cannot decode or encode without storing them', async () => {
+        vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('EncodingError'))
+        await expect(inlays.writeInlayImage(new Blob(['not an image']), { id: 'broken' })).rejects.toThrow('decode')
+
+        canvasEncodeFails = true
+        await expect(inlays.writeInlayImage(stubDecodedImage(200, 100), { id: 'empty' })).rejects.toThrow('encode')
+        expect(await inlays.getInlayAssetBlob('broken')).toBeNull()
+        expect(await inlays.getInlayAssetBlob('empty')).toBeNull()
+    })
 })
 
 describe('set -> get round-trip', () => {
@@ -516,13 +509,16 @@ describe('set -> remove -> get', () => {
 
 
 describe('inlay reference scan', () => {
-    test('protects references in unopened chats, alternate greetings, swipes and summaries', async () => {
+    test('protects references in unopened chats, alternate greetings, chat variables, swipes and summaries', async () => {
         getDatabaseMock.mockReturnValue({ characters: [{ chaId: 'char',
             firstMessage: '{{inlay::greeting}}', alternateGreetings: ['{{inlayed::alternate}}'],
-            chats: [{ id: 'unopened', _placeholder: true, message: [] }],
+            chats: [
+                { id: 'unopened', _placeholder: true, message: [] },
+                { id: 'opened', message: [], scriptstate: { $portrait: '{{inlay::variable}}', $turn: 3 } },
+            ],
         }] })
         scanReferencesMock.mockResolvedValue({ kind: 'inlay', scannedAt: 1, totalMessages: 1, refCounts: { used: 1, swipe: 1, summary: 1 } })
-        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts).toEqual({ greeting: 1, alternate: 1, used: 1, swipe: 1, summary: 1 })
+        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts).toEqual({ greeting: 1, alternate: 1, variable: 1, used: 1, swipe: 1, summary: 1 })
         scanReferencesMock.mockResolvedValue({ kind: 'inlay', scannedAt: 2, totalMessages: 1, refCounts: { 'new-reference': 1 } })
         expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts['new-reference']).toBe(1)
     })

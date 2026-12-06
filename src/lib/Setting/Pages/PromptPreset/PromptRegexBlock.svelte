@@ -8,6 +8,8 @@
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
     import IconButton from "../../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../../UI/components/IconButtonGroup.svelte";
+    import ActionBar from "../../../UI/components/ActionBar.svelte";
+    import RemoveAllButton from "../../../UI/components/RemoveAllButton.svelte";
 
     let search = $state('');
 
@@ -25,8 +27,12 @@
 
 <SettingLayout variant="search" className="mb-4">
     <Input bind:value={search} placeholder={language.presetRegexSearchPlaceholder} />
-    {#snippet control()}
-        <IconButtonGroup size="lg">
+</SettingLayout>
+
+<RegexList bind:value={DBState.db.presetRegex} embedded {search} />
+
+<ActionBar mode="footer">
+    <IconButtonGroup>
         <IconButton onclick={addRegex} aria-label={language.add}>
             <PlusIcon />
         </IconButton>
@@ -36,8 +42,6 @@
         <IconButton onclick={importPresetRegex} data-file-picker aria-label={language.import}>
             <UploadIcon />
         </IconButton>
-        </IconButtonGroup>
-    {/snippet}
-</SettingLayout>
-
-<RegexList bind:value={DBState.db.presetRegex} embedded {search} />
+    </IconButtonGroup>
+    <RemoveAllButton value={DBState.db.presetRegex} target={language.presetRegexScript} />
+</ActionBar>

@@ -166,9 +166,8 @@ function isLegacyEffect(effect: triggerEffect): effect is triggerEffectV1 {
     return legacyEffectTypes.has(effect.type as triggerEffectV1['type'])
 }
 
-// V1 migration is execution-only; persisted triggers remain unchanged.
 export function migrateTriggerV1ToV2(triggers: triggerscript[]): triggerscript[] {
-    let migrated = triggers.length === 0
+    let migrated = false
     const firstEffectType = triggers[0]?.effect[0]?.type
     const collectionIsV1 = firstEffectType !== 'v2Header'
         && firstEffectType !== 'triggerlua'

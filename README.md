@@ -59,3 +59,5 @@ PocketRisu Kei maintains compatibility with the RisuAI ecosystem. Existing RisuA
 ## License
 
 [GPL-3.0](LICENSE)
+
+Third-party asset license texts are collected in [public/licenses/THIRD_PARTY_NOTICES.txt](public/licenses/THIRD_PARTY_NOTICES.txt).

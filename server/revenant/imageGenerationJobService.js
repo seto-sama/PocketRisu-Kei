@@ -195,27 +195,34 @@ function createImageGenerationJobService({
         return job;
     }
 
-    function novelAIRequest(settings, prompt, negativePrompt, seed, apiKey, references = {}, orientation) {
+    function novelAIRequest(settings, prompt, negativePrompt, seed, apiKey, references = {}, options = {}) {
         const config = settings.NAIImgConfig || {};
         const model = String(settings.NAIImgModel || 'nai-diffusion-4-5-full');
-        // Every image path (dialog, chat, trigger, Lua) reaches this builder.
         const fixed = getNAIImageFixedSettings(model);
         if (fixed) negativePrompt = '';
         const supportsV4 = model.includes('nai-diffusion-4');
         const positionGrid = model.includes('nai-diffusion-5') ? 'fine' : 'coarse';
         const positive = parseCharacterPrompts(prompt);
         const negative = parseCharacterPrompts(negativePrompt);
-        const characters = positive.characters
+        const sourceCharacters = options.characters === undefined ? positive.characters
+            : options.characters.map(character => ({
+                prompt: character.prompt,
+                uc: character.negative ?? '',
+                center: { x: character.x, y: character.y },
+            }));
+        const characters = sourceCharacters
             .map((character, index) => ({
                 ...character,
-                uc: negative.characters[index]?.prompt ?? '',
-                center: characterPositionCenter(character.position, positionGrid),
+                uc: fixed ? '' : character.uc ?? negative.characters[index]?.prompt ?? '',
+                center: character.center ?? characterPositionCenter(character.position, positionGrid),
             }))
             .filter(character => character.prompt);
         const overflow = characters.splice(MAX_NAI_CHARACTERS).map(character => character.prompt);
         prompt = [positive.base, ...overflow].filter(Boolean).join(', ');
         negativePrompt = negative.base;
-        const useCoords = characters.some(character => character.position);
+        const useCoords = options.use_coords ?? (options.characters === undefined
+            ? characters.some(character => character.position)
+            : characters.some(character => character.center.x !== 0 || character.center.y !== 0));
         const characterCaptions = key => characters.map(character => ({
             char_caption: character[key],
             centers: [character.center],
@@ -227,7 +234,7 @@ function createImageGenerationJobService({
             controlnet_strength: 1,
             dynamic_thresholding: false,
             n_samples: 1,
-            ...orientImageDimensions(config.width, config.height, orientation),
+            ...orientImageDimensions(config.width, config.height, options.orientation),
             sampler: fixed?.sampler ?? config.sampler,
             steps: fixed?.steps ?? config.steps,
             scale: config.scale,
@@ -342,7 +349,7 @@ function createImageGenerationJobService({
         const provider = arg.settings?.sdProvider;
         const request = provider === 'novelai'
             ? novelAIRequest(
-                arg.settings, arg.prompt, arg.negativePrompt, arg.seed, arg.apiKey, arg.references, arg.orientation,
+                arg.settings, arg.prompt, arg.negativePrompt, arg.seed, arg.apiKey, arg.references, arg,
             )
             : provider === 'comfyui'
                 ? comfyUIRequest(arg.settings, arg.prompt, arg.negativePrompt, arg.seed, arg.bridgeId)

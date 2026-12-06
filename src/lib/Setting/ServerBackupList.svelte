@@ -13,7 +13,7 @@
     import Button from "../UI/components/Button.svelte";
     import BackupNoteEditor from "src/lib/Setting/BackupNoteEditor.svelte";
     import { updateBackupNote } from "src/ts/drive/backupNotes";
-    import { finishBackupRestore } from "src/ts/drive/backuplocal";
+    import { confirmRestore, finishBackupRestore } from "src/ts/drive/backuplocal";
     import type { ServerBackupEntry } from "src/ts/storage/nodeStorage";
 
     const PAGE_SIZE = 20;
@@ -76,8 +76,7 @@
     }
 
     async function restoreBackup(backup: ServerBackupEntry) {
-        if (!(await alertConfirm(language.backupLoadConfirm))) return;
-        if (!(await alertConfirm(language.backupLoadConfirm2))) return;
+        if (!(await confirmRestore(backup.filename))) return;
         alertWait(language.serverBackupRestoring, language.serverBackupLoadBackup);
         try {
             const result = await forageStorage.restoreServerBackup(backup.filename, (bytes, totalBytes) => {

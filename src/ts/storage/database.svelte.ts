@@ -37,7 +37,7 @@ import { normalizePresetTagState, type PresetTag, type PresetTagFields } from '.
 import { clonePresetWithNewId, duplicatePresetItem } from '../preset/collection';
 import { cloneChatValue } from './chatWorkingCopy';
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs';
-import { removeDatabaseTriggerCode } from '../../../shared/triggerCode.mjs';
+import { migrateDatabaseTriggers } from '../process/triggerDeprecatedV2Migration';
 import { logRemovedTriggerCode } from '../triggerCodeLog';
 
 export { pocketKeiVer } from '../version'
@@ -255,7 +255,6 @@ export function normalizePromptTemplate(
 
 export function setDatabase(data:Database){
     ensureDatabaseIds(data)
-    logRemovedTriggerCode(removeDatabaseTriggerCode(data))
     data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays);
     normalizePresetTagState(data)
     delete (data as Database & { modelRegistrySeen?: unknown }).modelRegistrySeen
@@ -657,6 +656,7 @@ export function setDatabase(data:Database){
 }
 
 function installDatabase(data: Database) {
+    logRemovedTriggerCode(migrateDatabaseTriggers(data))
     normalizePromptPresetSelection(data)
     for (const character of data.characters ?? []) {
         initializeChatSelection(character)

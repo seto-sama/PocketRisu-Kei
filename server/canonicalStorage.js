@@ -7,7 +7,7 @@ import { decodeRisuSave } from './utils/risuSave.js';
 import { normalizeJSON } from './utils/json.js';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { createEntityId, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
-import { removeDatabaseTriggerCode } from '../shared/triggerCode.mjs';
+import { migrateDatabaseTriggers } from '../src/ts/process/triggerDeprecatedV2Migration.ts';
 import { createTriggerCodeLogger } from './triggerCodeLog.js';
 import { normalizeTrashRetentionDays } from '../shared/trashRetention.mjs';
 import { applyGenerationInputMetadata } from './revenant/generationInputMetadata.js';
@@ -45,6 +45,7 @@ function createCanonicalStorage({
     checkpointWal,
     appDataStore,
     bookmarkStore,
+    manualSnapshots,
     logger,
     scheduleBackupAndRotate,
     refreshTrashRetention,
@@ -64,8 +65,8 @@ function createCanonicalStorage({
         const coldRestoreResult = restoreColdStorageInDb(normalized, options);
         assignMissingPersistentIds(normalized);
         normalizeOrphanFolderIds(normalized);
-        // Strip before legacy install hashes the projection, or the store's own stripping fails verification.
-        removeDatabaseTriggerCode(normalized).forEach(logRemovedTriggerCode);
+        // Normalize before legacy install hashes the projection, matching the store's write boundary.
+        migrateDatabaseTriggers(normalized).forEach(logRemovedTriggerCode);
         return { database: normalized, coldRestoreResult };
     }
 
@@ -122,6 +123,12 @@ function createCanonicalStorage({
                 normalizeProjection: normalizeJSON,
             });
             runOnce(sqliteDb, 'released-data-upgrade', upgradeReleasedData);
+            runOnce(sqliteDb, 'stored-trigger-v2', () => {
+                if (!appDataStore.getState().initialized) return;
+                // Reuse write normalization without loading or replacing chat bodies.
+                appDataStore.syncStartupProjection(appDataStore.exportProjection({ includeMessages: false }));
+            });
+            await manualSnapshots.importManualSnapshotFiles();
             syncTrashRetention();
         })().catch(error => {
             appDataReadyPromise = null;

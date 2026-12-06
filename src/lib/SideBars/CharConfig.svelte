@@ -41,6 +41,7 @@
     import AvatarFallback from "../UI/AvatarFallback.svelte";
     import TTSPresetBinding from "../UI/TTSPresetBinding.svelte";
     import { removeWithUndo } from "src/ts/listUndo";
+    import RemoveAllButton from "../UI/components/RemoveAllButton.svelte";
 
     let pkgIncludeCharacter = $state(true)
     let pkgIncludeChats = $state(true)
@@ -308,6 +309,7 @@
                         DBState.db.characters[selIdState.selId].customscript = await importRegex(DBState.db.characters[selIdState.selId].customscript)
                     }}><UploadIcon /></IconButton>
                 </IconButtonGroup>
+                <RemoveAllButton value={DBState.db.characters[selIdState.selId].customscript} target={language.regexScript} />
             </ActionBar>
         </div>
 

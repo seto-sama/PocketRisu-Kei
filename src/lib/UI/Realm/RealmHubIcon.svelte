@@ -12,6 +12,7 @@
     import * as ContextMenu from "../components/context-menu";
     import { muteRealmCharacter, muteRealmCreator } from "src/ts/realmMute";
     import Tooltip from "../components/Tooltip.svelte";
+    import ImageLoadingNotice from "../components/ImageLoadingNotice.svelte";
 
     interface Props {
         onClick?: () => void;
@@ -22,6 +23,13 @@
     let { onClick = () => {}, chara, iconOnly = false }: Props = $props();
     const descriptions = $derived(parseMultilangString(chara.desc));
     const description = $derived(descriptions[DBState.db.language] ?? descriptions.en ?? descriptions.xx);
+    const imageSrc = $derived(getRealmProxyUrl(`/resource/${chara.img}`));
+    let imageState = $state<'loading' | 'ready' | 'failed'>('loading');
+
+    $effect(() => {
+        imageSrc;
+        imageState = 'loading';
+    });
 
 </script>
 
@@ -29,18 +37,34 @@
     <ContextMenu.Trigger class="block w-full">
         {#if iconOnly}
             <CharacterMasonryIcon
-                src={DBState.db.hideAllImages ? '' : getRealmProxyUrl(`/resource/${chara.img}`)}
+                src={DBState.db.hideAllImages ? '' : imageSrc}
                 name={chara.name}
                 hideImage={DBState.db.hideAllImages}
                 onclick={onClick}
-            />
+            >
+                {#snippet loading()}
+                    <ImageLoadingNotice />
+                {/snippet}
+            </CharacterMasonryIcon>
         {:else}
             <Button variant="secondary" className="relative h-auto w-full flex-col items-start justify-start whitespace-normal p-4 text-left font-normal" onclick={onClick}>
                 <div class="flex gap-2 w-full">
-                {#if DBState.db.hideAllImages}
+                {#if DBState.db.hideAllImages || imageState === 'failed'}
                     <AvatarFallback className="w-20 min-w-20 h-20 sm:h-28 sm:w-28 rounded-md" iconClass="h-2/5 w-2/5" />
                 {:else}
-                    <img class="w-20 min-w-20 h-20 sm:h-28 sm:w-28 rounded-md object-top object-cover" alt={chara.name} src={getRealmProxyUrl(`/resource/${chara.img}`)}>
+                    <div class="relative w-20 min-w-20 h-20 sm:h-28 sm:w-28 shrink-0" aria-busy={imageState === 'loading'}>
+                        <img
+                            class="h-full w-full rounded-md object-top object-cover"
+                            class:invisible={imageState === 'loading'}
+                            alt={chara.name}
+                            src={imageSrc}
+                            onload={() => { imageState = 'ready'; }}
+                            onerror={() => { imageState = 'failed'; }}
+                        >
+                        {#if imageState === 'loading'}
+                            <ImageLoadingNotice className="absolute inset-0 h-full" />
+                        {/if}
+                    </div>
                 {/if}
                 <div class="flex flex-col grow min-w-0">
                     <span class="text-maintext text-lg min-w-0 max-w-full text-ellipsis whitespace-nowrap overflow-hidden text-start">{chara.name}</span>
