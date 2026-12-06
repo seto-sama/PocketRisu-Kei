@@ -40,6 +40,7 @@
         SavePartialLocalBackup,
         SaveSettingsOnlyBackup,
         SaveServerBackup,
+        confirmRestore,
     } from 'src/ts/drive/backuplocal'
     import { exportAsDataset } from 'src/ts/storage/exportAsDataset'
     import { promoteAutomaticSnapshot, updateBackupNote } from 'src/ts/drive/backupNotes'
@@ -296,11 +297,10 @@
     }
 
     async function restoreSnapshot(snap: Snapshot) {
-        if (!(await alertConfirm(language.backupLoadConfirm))) return
-        if (!(await alertConfirm(language.backupLoadConfirm2))) return
+        // Saving pending edits can rotate away the automatic snapshot being restored.
+        if (!(await confirmRestore(snap.timestamp ? new Date(snap.timestamp).toLocaleString(getCurrentLocale()) : snap.key, { flush: false }))) return
         alertWait(language.serverBackupRestoring)
         try {
-            // Server-side atomic restore avoids losing data to an unflushed debounced save.
             const auth = await forageStorage.createAuth()
             const res = await fetch('/api/db/snapshots/restore', {
                 method: 'POST',
@@ -318,8 +318,7 @@
     }
 
     async function restoreManualSnapshot(snap: ManualSnapshot) {
-        if (!(await alertConfirm(language.backupLoadConfirm))) return
-        if (!(await alertConfirm(language.backupLoadConfirm2))) return
+        if (!(await confirmRestore(snap.timestamp ? new Date(snap.timestamp).toLocaleString(getCurrentLocale()) : snap.filename))) return
         alertWait(language.serverBackupRestoring)
         try {
             const auth = await forageStorage.createAuth()

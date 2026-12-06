@@ -731,6 +731,8 @@ export const languageEnglish = {
     backupLoadConfirm: "Do you really want to load this backup? All current data will be overwritten.",
     backupLoadConfirm2: "Do you really, really want to load this backup? All current data will be overwritten.",
     backupSelectedFile: (filename: string) => `Selected file: ${filename}`,
+    preRestoreSnapshotNote: (source: string) => `Before restoring ${source}`,
+    preRestoreSnapshotFailed: "Could not save a snapshot of the current data. Restore anyway? The current data cannot be recovered afterwards.",
     others: "Others",
     advancedRequestTab: "Request",
     dataDisplay: "Data Display",

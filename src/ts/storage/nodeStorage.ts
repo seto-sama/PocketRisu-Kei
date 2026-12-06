@@ -11,7 +11,7 @@ import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { readNdjson, readProgressiveJson } from '../network/ndjson'
-import { CHAT_CONTENT_READ_POLICY, ConflictError, storageRequestError, StorageRequestError } from './storageRequest'
+import { CHAT_CONTENT_READ_POLICY, ConflictError, saveRequestPolicy, storageRequestError, StorageRequestError } from './storageRequest'
 export { ConflictError } from './storageRequest'
 import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
 import { AUTH_TOKEN_LIFETIME_SECONDS } from '../../../shared/authToken.mjs'
@@ -333,13 +333,14 @@ export class NodeStorage{
     private async authFetch(input: RequestInfo | URL, init: RequestInit = {}, policy: {
         retryAuth?: boolean
         firstResponseTimeoutMs?: number
+        idleTimeoutMs?: number
     } = {}): Promise<Response> {
         const request = async (signal: AbortSignal | null | undefined) => {
             await this.checkAuth()
             const headers = new Headers(init.headers)
             headers.set('risu-auth', await this.createAuth())
             headers.set('x-sync-client-id', NodeStorage.sessionId)
-            // A timed-out auth preflight must not dispatch a late chat GET.
+            // Auth may ignore cancellation; stop timed-out requests before dispatch.
             signal?.throwIfAborted()
             const response = await fetch(input, { ...init, headers, signal })
             if (policy.retryAuth !== false && await this.shouldRetryAuth(response)) {
@@ -349,10 +350,11 @@ export class NodeStorage{
             }
             return response
         }
-        if (!policy.firstResponseTimeoutMs) return request(init.signal)
+        if (!policy.firstResponseTimeoutMs && !policy.idleTimeoutMs) return request(init.signal)
         return fetchWithRequestTimeout(request, {
             signal: init.signal,
             firstResponseTimeoutMs: policy.firstResponseTimeoutMs,
+            idleTimeoutMs: policy.idleTimeoutMs,
         })
     }
 
@@ -636,7 +638,7 @@ export class NodeStorage{
         const response = await this.authFetch('/api/database', {
             method: 'GET',
             headers: this.withPluginStorageExclusion({ accept: BINARY_MESSAGE_CONTENT_TYPE }),
-        })
+        }, saveRequestPolicy())
         if (!response.ok) {
             throw await storageRequestError('getDatabaseProjection', response)
         }
@@ -678,11 +680,12 @@ export class NodeStorage{
 
     async patchDatabase(patchData: DeltaPatch): Promise<PatchItemResult> {
         if (patchData.changes.length === 0) return { success: true }
+        const body = encode(patchData)
         const da = await this.authFetch('/api/database', {
             method: 'PATCH',
-            body: encode(patchData),
+            body,
             headers: this.withPluginStorageExclusion({ 'content-type': BINARY_MESSAGE_CONTENT_TYPE }),
-        })
+        }, saveRequestPolicy(body.byteLength))
 
         if (da.status === 409) {
             const data = await da.json()
@@ -1203,11 +1206,12 @@ export class NodeStorage{
     }
 
     async patchChatContent(chaId: string, chatIndex: number, chatId: string, patch: DeltaPatch): Promise<{ etag: string }> {
+        const body = JSON.stringify(patch)
         const response = await this.authFetch(`/api/chat-content/${encodeURIComponent(chaId)}/${chatIndex}`, {
             method: 'PATCH',
             headers: { 'content-type': 'application/json', 'x-chat-id': chatId },
-            body: JSON.stringify(patch),
-        })
+            body,
+        }, saveRequestPolicy(body.length))
         if (response.status === 409) {
             const data = await response.json().catch(() => ({}))
             throw new ConflictError(data.error || 'Chat body conflict', data.currentEtag || '', data.code)

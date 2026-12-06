@@ -14,10 +14,15 @@ export class ConflictError extends Error {
     }
 }
 
-// Bound chat response headers without replaying requests or timing out large downloads.
 export const CHAT_CONTENT_READ_POLICY = Object.freeze({
     firstResponseTimeoutMs: 30_000,
+    idleTimeoutMs: 60_000,
 })
+
+// fetch reports no upload progress, so the response deadline grows with the body (about 16 KB/s).
+export function saveRequestPolicy(bodyBytes = 0) {
+    return { firstResponseTimeoutMs: 120_000 + Math.ceil(bodyBytes / 16), idleTimeoutMs: 60_000 }
+}
 
 export class StorageRequestError extends ApiRequestError {
     readonly operation: string
@@ -35,7 +40,6 @@ export class StorageRequestError extends ApiRequestError {
     }
 }
 
-/** Consume an unsuccessful response once, keeping useful text out of proxy HTML. */
 export async function storageRequestError(operation: string, response: Response): Promise<StorageRequestError> {
     const payload = await readApiErrorPayload(response)
     return new StorageRequestError(operation, response.status, payload.message, payload.code, payload.details)

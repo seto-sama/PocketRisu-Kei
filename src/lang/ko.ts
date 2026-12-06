@@ -785,6 +785,8 @@ export const languageKorean = {
   backupLoadConfirm2:
     "정말로 백업을 불러오시겠습니까?\n현재 데이터가 전부 덮어씌워집니다.",
   backupSelectedFile: (filename: string) => `선택한 파일: ${filename}`,
+  preRestoreSnapshotNote: (source: string) => `복원 전: ${source}`,
+  preRestoreSnapshotFailed: "현재 데이터의 스냅샷을 저장하지 못했습니다. 그래도 복원하시겠습니까? 복원 후에는 현재 데이터를 되돌릴 수 없습니다.",
   others: "기타",
   advancedRequestTab: "리퀘스트",
   dataDisplay: "데이터 표시",

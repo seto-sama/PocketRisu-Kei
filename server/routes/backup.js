@@ -1,5 +1,5 @@
 import { withTransaction } from '../sqlite.js';
-import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
+import { db as sqliteDb, kvList, snapshotSetUsage, kvSize, kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, checkpointWal, kvListWithSizes } from '../db.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, createReadStream, createWriteStream as createFsWriteStream, writeFileSync, unlinkSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { encode as encodeMessagePack } from 'msgpackr';
-import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js';
+import { decodeRisuSave, encodeRisuSave, encodeRisuSaveLegacy } from '../utils/risuSave.js';
 import { normalizeJSON } from '../utils/json.js';
 import { createBackupRestoreService, restoreMissingAssetsFromBackupFile } from '../dataRestore/index.js';
 import { logger } from '../logs/logs.js';
@@ -115,12 +115,24 @@ function installBackupRoutes(app, {
         snapshotDays: 0,
     });
 
-    function getManualSnapshotsDir() {
-        return path.join(backupState.backupsDir, 'snapshot');
+    // Manual snapshots share automatic snapshot chunks but are never rotated.
+    const MANUAL_SNAPSHOT_PREFIX = 'database/manual-';
+    const MANUAL_NOTE_PREFIX = 'manual-snapshot-note/';
+    const MANUAL_IMPORTED_PREFIX = 'manual-snapshot-imported/';
+    const manualSnapshotKey = id => MANUAL_SNAPSHOT_PREFIX + id;
+    const readManualNote = id => {
+        const raw = kvGet(MANUAL_NOTE_PREFIX + id);
+        return raw ? Buffer.from(raw).toString('utf-8') : '';
+    };
+    function writeManualNote(id, value) {
+        const note = normalizeBackupNote(value);
+        if (note) kvSet(MANUAL_NOTE_PREFIX + id, Buffer.from(note));
+        else kvDel(MANUAL_NOTE_PREFIX + id);
+        return note;
     }
 
     function getBackupNotesDir() {
-        // Backup notes live with the backup directory and are never part of a restore.
+        // Server backup notes stay beside their files and are excluded from restores.
         return backupState.backupsDir;
     }
 
@@ -159,23 +171,52 @@ function installBackupRoutes(app, {
     }
 
     async function backupNoteTargetExists(kind, id) {
-        const directory = kind === 'manual' ? getManualSnapshotsDir() : backupState.backupsDir;
+        if (kind === 'manual') return kvSize(manualSnapshotKey(id)) != null;
         try {
-            await fs.access(path.join(directory, id));
+            await fs.access(path.join(backupState.backupsDir, id));
             return true;
         } catch {
             return false;
         }
     }
 
-    function makeManualSnapshotFilename(now = Date.now()) {
-        let tick = Math.round(now / 100);
-        let filename = `dbbackup-${tick}.bin`;
-        while (existsSync(path.join(getManualSnapshotsDir(), filename))) {
-            tick += 1;
-            filename = `dbbackup-${tick}.bin`;
+    // Whole-file gzip would defeat chunk deduplication; chunks are compressed individually.
+    function saveManualSnapshot(database, note, timestamp = Date.now()) {
+        const blob = encodeRisuSaveLegacy(exportPromptPresetSelection(database));
+        let tick = Math.round(timestamp / 100);
+        while (kvSize(manualSnapshotKey(`dbbackup-${tick}.bin`)) != null) tick += 1;
+        const filename = `dbbackup-${tick}.bin`;
+        return withTransaction(sqliteDb, () => {
+            kvSetChunked(manualSnapshotKey(filename), Buffer.from(blob));
+            return { filename, size: blob.length, timestamp: tick * 100, note: writeManualNote(filename, note) };
+        });
+    }
+
+    // Keep legacy files; per-file markers allow retries without resurrecting deleted snapshots.
+    async function importManualSnapshotFiles() {
+        const dir = path.join(backupState.backupsDir, 'snapshot');
+        const names = await fs.readdir(dir).catch(error => {
+            if (error.code === 'ENOENT') return [];
+            throw error;
+        });
+        const notes = readBackupNotes(getBackupNotesDir());
+        for (const filename of names) {
+            if (!MANUAL_SNAPSHOT_FILENAME_REGEX.test(filename) || kvGet(MANUAL_IMPORTED_PREFIX + filename)) continue;
+            try {
+                const database = await decodeRisuSave(await fs.readFile(path.join(dir, filename)));
+                withTransaction(sqliteDb, () => {
+                    // Recheck after I/O in case another request imported and then deleted this snapshot.
+                    if (kvGet(MANUAL_IMPORTED_PREFIX + filename)) return;
+                    if (kvSize(manualSnapshotKey(filename)) == null) {
+                        kvSetChunked(manualSnapshotKey(filename), Buffer.from(encodeRisuSaveLegacy(database)));
+                        writeManualNote(filename, getBackupNote(notes, 'manual', filename));
+                    }
+                    kvSet(MANUAL_IMPORTED_PREFIX + filename, Buffer.from('1'));
+                });
+            } catch (error) {
+                logger.warn(`[Manual snapshot] Could not import ${filename}:`, error?.message || error);
+            }
         }
-        return filename;
     }
 
     function clampBackupScheduleDays(value, fallback) {
@@ -436,12 +477,6 @@ function installBackupRoutes(app, {
             ...entry,
             size: entry.buffer.length,
         }));
-    }
-
-    async function createCompatibleDatabaseValue() {
-        const snapshot = await getDatabaseExportSnapshot();
-        if (!snapshot) return null;
-        return encodeRisuSave(exportPromptPresetSelection(snapshot.database));
     }
 
     async function encodePortableDatabase(database, onCompress) {
@@ -845,7 +880,9 @@ function installBackupRoutes(app, {
         if (!await backupNoteTargetExists(kind, id)) {
             return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND);
         }
-        const note = setBackupNote(getBackupNotesDir(), kind, id, req.body?.note);
+        const note = kind === 'manual'
+            ? writeManualNote(id, req.body?.note)
+            : setBackupNote(getBackupNotesDir(), kind, id, req.body?.note);
         res.json({ ok: true, note });
     });
 
@@ -1140,47 +1177,13 @@ function installBackupRoutes(app, {
         importPromptPresetSelection(database);
         // Legacy snapshots already carry bookmark fields in the blob; newer ones keep them in a side table.
         bookmarkStore.projectSnapshotDatabaseCompatibility(key, database);
-        const blob = await encodeRisuSave(exportPromptPresetSelection(database));
-
-        const dir = getManualSnapshotsDir();
-        await fs.mkdir(dir, { recursive: true });
-        try {
-            const stat = await fs.statfs(dir);
-            const required = Math.ceil(blob.length * 1.05);
-            if (stat.bsize * stat.bavail < required) {
-                return sendApiError(res, 507, API_ERROR_CODES.INSUFFICIENT_STORAGE, {
-                    required,
-                    free: stat.bsize * stat.bavail,
-                });
-            }
-        } catch (error) {
-            if (error?.code === API_ERROR_CODES.INSUFFICIENT_STORAGE) throw error;
-            logger.warn('[Snapshot promotion] pre-flight disk check failed:', error?.message || error);
-        }
-
         const tick = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
-        const timestamp = Number.isFinite(tick) ? tick * 100 : Date.now();
-        const filename = makeManualSnapshotFilename(timestamp);
-        const finalPath = path.join(dir, filename);
-        const temporaryPath = finalPath + '.tmp';
-        let fileCreated = false;
-        try {
-            await fs.writeFile(temporaryPath, blob);
-            await fs.rename(temporaryPath, finalPath);
-            fileCreated = true;
-            setBackupNote(getBackupNotesDir(), 'manual', filename, note);
-            deleteSnapshotState(key);
-        } catch (error) {
-            await fs.unlink(temporaryPath).catch(() => {});
-            if (fileCreated) await fs.unlink(finalPath).catch(() => {});
-            deleteBackupNote(getBackupNotesDir(), 'manual', filename);
-            throw error;
-        }
-
-        res.json({
-            ok: true,
-            snapshot: { filename, size: blob.length, timestamp, note },
+        const snapshot = withTransaction(sqliteDb, () => {
+            const saved = saveManualSnapshot(database, note, Number.isFinite(tick) ? tick * 100 : Date.now());
+            deleteSnapshotStateRows(key);
+            return saved;
         });
+        res.json({ ok: true, snapshot });
     });
 
     async function restoreDatabaseBlob(blob, options = {}) {
@@ -1226,99 +1229,70 @@ function installBackupRoutes(app, {
 
     app.get('/api/db/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
-        await sendBackupFileList(req, res, {
-            dir: getManualSnapshotsDir(),
-            pattern: MANUAL_SNAPSHOT_FILENAME_REGEX,
-            field: 'snapshots',
-            toEntry: (filename, ts, size, notes) => ({
-                filename, size, timestamp: ts * 100, note: getBackupNote(notes, 'manual', filename),
-            }),
-        });
+        const progressive = createProgressiveJson(req, res);
+        try {
+            await importManualSnapshotFiles();
+            const ids = kvList(MANUAL_SNAPSHOT_PREFIX).map(key => key.slice(MANUAL_SNAPSHOT_PREFIX.length))
+                .filter(id => MANUAL_SNAPSHOT_FILENAME_REGEX.test(id))
+                .sort((a, b) => Number(b.match(/\d+/)[0]) - Number(a.match(/\d+/)[0]));
+            const out = [];
+            for (const filename of ids) {
+                const size = kvSize(manualSnapshotKey(filename));
+                if (size == null) continue;
+                const snapshot = {
+                    filename, size, timestamp: Number(filename.match(/\d+/)[0]) * 100,
+                    note: readManualNote(filename),
+                };
+                out.push(snapshot);
+                if (!await progressive.update({ snapshots: [snapshot] })) return;
+            }
+            progressive.finish({ snapshots: out });
+        } catch (error) {
+            progressive.fail(error);
+        }
     });
 
     app.post('/api/db/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const blob = await createCompatibleDatabaseValue();
-        if (!blob) {
+        const current = await getDatabaseExportSnapshot();
+        if (!current) {
             return sendApiError(res, 404, API_ERROR_CODES.DATABASE_NOT_FOUND);
         }
-        const dir = getManualSnapshotsDir();
-        await fs.mkdir(dir, { recursive: true });
-
-        try {
-            const sf = await fs.statfs(dir);
-            const free = sf.bsize * sf.bavail;
-            const required = Math.ceil(blob.length * 1.05);
-            if (free < required) {
-                return sendApiError(res, 507, API_ERROR_CODES.INSUFFICIENT_STORAGE, {
-                    required,
-                    free,
-                });
-            }
-        } catch (e) {
-            console.warn('[Manual Snapshot] pre-flight disk check failed:', e?.message || e);
-        }
-
-        const filename = makeManualSnapshotFilename();
-        const finalPath = path.join(dir, filename);
-        const tmpPath = finalPath + '.tmp';
-        await fs.writeFile(tmpPath, Buffer.from(blob));
-        await fs.rename(tmpPath, finalPath);
-        const stat = await fs.stat(finalPath);
-        const tsMatch = filename.match(/^dbbackup-(\d+)\.bin$/);
-        const note = normalizeBackupNote(req.body?.note);
-        if (note) setBackupNote(getBackupNotesDir(), 'manual', filename, note);
-        res.json({
-            ok: true,
-            snapshot: {
-                filename,
-                size: stat.size,
-                timestamp: tsMatch ? Number(tsMatch[1]) * 100 : stat.mtimeMs,
-                note,
-            },
-            path: dir,
-        });
+        res.json({ ok: true, snapshot: saveManualSnapshot(current.database, normalizeBackupNote(req.body?.note)) });
     });
+
+    function readManualSnapshotId(req, res, value) {
+        const filename = typeof value === 'string' ? value : '';
+        if (!MANUAL_SNAPSHOT_FILENAME_REGEX.test(filename)) {
+            sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
+            return null;
+        }
+        if (kvSize(manualSnapshotKey(filename)) == null) {
+            sendApiError(res, 404, API_ERROR_CODES.SNAPSHOT_NOT_FOUND);
+            return null;
+        }
+        return filename;
+    }
 
     app.delete('/api/db/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const filename = typeof req.query?.filename === 'string' ? req.query.filename : '';
-        if (!MANUAL_SNAPSHOT_FILENAME_REGEX.test(filename)) {
-            return sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-        }
-        const filePath = path.join(getManualSnapshotsDir(), filename);
-        try {
-            await fs.unlink(filePath);
-        } catch (err) {
-            if (err.code === 'ENOENT') {
-                return sendApiError(res, 404, API_ERROR_CODES.SNAPSHOT_NOT_FOUND);
-            }
-            throw err;
-        }
-        deleteBackupNote(getBackupNotesDir(), 'manual', filename);
+        const filename = readManualSnapshotId(req, res, req.query?.filename);
+        if (!filename) return;
+        withTransaction(sqliteDb, () => {
+            kvDel(manualSnapshotKey(filename));
+            kvDel(MANUAL_NOTE_PREFIX + filename);
+        });
         res.json({ ok: true });
     });
 
     app.post('/api/db/manual-snapshots/restore', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const filename = typeof req.body?.filename === 'string' ? req.body.filename : '';
-        if (!MANUAL_SNAPSHOT_FILENAME_REGEX.test(filename)) {
-            return sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-        }
-        const filePath = path.join(getManualSnapshotsDir(), filename);
-        let blob;
-        try {
-            blob = await fs.readFile(filePath);
-        } catch (err) {
-            if (err.code === 'ENOENT') {
-                return sendApiError(res, 404, API_ERROR_CODES.SNAPSHOT_NOT_FOUND);
-            }
-            throw err;
-        }
-        await restoreDatabaseBlob(blob, { importBookmarkCompatibility: true });
+        const filename = readManualSnapshotId(req, res, req.body?.filename);
+        if (!filename) return;
+        await restoreDatabaseBlob(kvGet(manualSnapshotKey(filename)), { importBookmarkCompatibility: true });
         broadcastDatabaseInvalidated(req, { allChats: true });
         broadcastBookmarksInvalidated(req);
         res.json({ ok: true });

@@ -1,6 +1,4 @@
 import { toBuffer, withTransaction } from './sqlite.js';
-// Content-defined chunking keeps kv values under the BLOB bind limit and rewrites only changed chunks.
-
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
@@ -47,7 +45,8 @@ function cdcSplit(buf) {
 
 // kv.value is NOT NULL, so a chunked row stores this marker instead of its bytes.
 const CHUNK_MARKER = Buffer.from('\x00RISUCHUNKED\x00', 'binary');
-const DEFAULT_THRESHOLD = 16 * 1024 * 1024;
+// Whole values are stored uncompressed, so chunk anything larger than a few chunks.
+const DEFAULT_THRESHOLD = 64 * 1024;
 
 // The kv table must already exist; db.js owns its schema.
 function createChunkStore(db, opts = {}) {
