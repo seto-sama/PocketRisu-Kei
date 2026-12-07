@@ -194,10 +194,8 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
             }
         }
 
-        if(pluginRuntime.replacerbeforeRequest.size > 0){
-            for(const replacer of pluginRuntime.replacerbeforeRequest){
-                arg.formated = await replacer(arg.formated, model)
-            }
+        for(const replacer of pluginRuntime.replacerbeforeRequest){
+            arg.formated = await replacer(arg.formated, model)
         }
 
         try{
@@ -211,7 +209,7 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
                 })
 
                 const got = JSON.parse(d.displayData)
-                if(!got || !Array.isArray(got)){
+                if(!Array.isArray(got)){
                     throw new Error('Invalid return')
                 }
                 arg.formated = got
@@ -259,7 +257,7 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
             da.result = risuEscape(da.result)
         }
 
-        if(da.type === 'success' && pluginRuntime.replacerafterRequest.size > 0){
+        if(da.type === 'success'){
             for(const replacer of pluginRuntime.replacerafterRequest){
                 da.result = await replacer(da.result, model)
             }
@@ -492,7 +490,6 @@ async function requestPluginPreset(
     const values = pluginArgumentValues(preset.profileSnapshot, preset.userValues ?? {})
     arg.abortSignal = abortSignal ?? new AbortController().signal
     arg.mode = mode
-    arg.biasString ??= []
     arg.maxTokens ??= compiled.generation.maxOutputTokens
         ?? getDatabase().modelPresetDefaultMaxResponse
         ?? getDatabase().maxResponse
@@ -503,7 +500,7 @@ async function requestPluginPreset(
     )
 
     const genId = ensureRequestGenerationId(arg)
-    const reportStatus = !arg.previewBody && statusEnabled()
+    const reportStatus = !arg.previewBody && getDatabase().showRequestStatus !== false
     const terminalOutcome = bindRevenantTerminalOutcome(arg)
     if (reportStatus) {
         safeStatus(() => startStatus(genId, {
@@ -637,7 +634,6 @@ async function requestPluginPresetProvider(
     // The compiled request budget wins over a duplicated preset field.
     providerArgs.max_tokens = arg.maxTokens
 
-    arg.abortSignal ??= new AbortController().signal
     Object.defineProperty(providerArgs, pluginProviderRequestContextKey, {
         value: {
             chatId: arg.chatId,
@@ -695,8 +691,6 @@ async function requestPluginPresetProvider(
     }
 }
 
-// Keep transport policy in the shared fetch wrapper, not provider adapters.
-
 function resolveLLMExecutionPolicy(arg: RequestDataArgumentExtended): LLMExecutionPolicy {
     if (arg.llmExecutionPolicy) return arg.llmExecutionPolicy
     if (arg.previewBody) return EPHEMERAL_SERVER_LLM_EXECUTION
@@ -750,22 +744,13 @@ export function modelPresetRequestFailurePolicy(error: unknown): {
     }
 }
 
-// Status failures must not affect generation; token counts are estimates until provider usage arrives.
-
-function statusEnabled(): boolean {
-    try {
-        return getDatabase()?.showRequestStatus !== false
-    } catch {
-        return false
-    }
-}
-
 // Use the local tokenizer for live estimates; reconcile with provider usage.
 setStatusTokenCounter(async (text) => {
     const encoded = await encodeWithTokenizer(text, 'tik')
     return encoded.length
 })
 
+// Status subscribers must not interrupt generation.
 function safeStatus(fn: () => void): void {
     try { fn() } catch (e) { console.error('[ModelPreset] status publish failed', e) }
 }
@@ -780,7 +765,6 @@ function toRequestKind(mode: ModelModeExtended): RequestKind {
     }
 }
 
-// forceStreaming overrides profile preference but cannot add adapter support.
 export function resolvePresetStreaming(
     preset: ModelPreset,
     arg: RequestDataArgumentExtended,
@@ -841,7 +825,6 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             model: preset.name,
         }
     }
-    // Use the compiled preset for every policy decision to avoid divergent interpretations.
     preset = compiled.preset
     if (compiled.backend === 'plugin') {
         return requestPluginPreset(arg, compiled, abortSignal, mode)
@@ -860,7 +843,6 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
         return requestEchoPreset(arg, preset, abortSignal, compiled.features.streaming)
     }
     // Track registration separately because the stream is lazy; workflows may wait for its job id.
-    // Preparation failures must still release that wait.
     let registrationSettled = false
     let statusJobId:string|undefined
     const callerOnJobCreated = arg.onRevenantJobCreated
@@ -870,15 +852,12 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
         statusJobId = jobId
         callerOnJobCreated?.(jobId, createdAt)
     }
-    arg.onRevenantJobRegistrationUnavailable = error => {
+    const releasePendingRegistration = (error?: unknown) => {
         if (registrationSettled) return
         registrationSettled = true
         callerOnRegistrationUnavailable?.(error)
     }
-    const releasePendingRegistration = (error: unknown) => {
-        if (registrationSettled) return
-        arg.onRevenantJobRegistrationUnavailable?.(error)
-    }
+    arg.onRevenantJobRegistrationUnavailable = releasePendingRegistration
     const kind = compiled.adapterKind
     const adapter = compiled.adapter
     arg.revenantAdapterKind = kind
@@ -889,7 +868,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     // Reuse the request id so recovery attaches to the existing status toast.
     const genId = ensureRequestGenerationId(arg)
     const statusKind = toRequestKind(mode)
-    const reportStatus = statusEnabled() && !!genId
+    const reportStatus = database.showRequestStatus !== false
     const terminalOutcome = bindRevenantTerminalOutcome(arg)
 
     const tools = (compiled.features.tools && arg.tools && arg.tools.length > 0)
@@ -1075,24 +1054,12 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                         if (delta.textDelta || delta.reasoningDelta) {
                             presetStreamResponseStarted = true
                         }
-                        if (!reportStatus) return
+                        if (!reportStatus || (!delta.textDelta && !delta.reasoningDelta)) return
                         safeStatus(() => {
                             const now = Date.now()
-                            if (delta.reasoningDelta && !(statusJobId
-                                && appendRevenantJobRequestText(
-                                    statusJobId,
-                                    { thinking: delta.reasoningDelta },
-                                    now,
-                                ))) {
-                                appendText(genId, { thinking: delta.reasoningDelta }, now)
-                            }
-                            if (delta.textDelta && !(statusJobId
-                                && appendRevenantJobRequestText(
-                                    statusJobId,
-                                    { response: delta.textDelta },
-                                    now,
-                                ))) {
-                                appendText(genId, { response: delta.textDelta }, now)
+                            const text = { thinking: delta.reasoningDelta, response: delta.textDelta }
+                            if (!statusJobId || !appendRevenantJobRequestText(statusJobId, text, now)) {
+                                appendText(genId, text, now)
                             }
                         })
                     },
@@ -1153,7 +1120,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                     return requestRetryDelayMs(policy, streamTrys, db.requestRetrys)
                 },
                 onRetry: () => {
-                    if (reportStatus) safeStatus(() => markPhase(genId, 'retrying', Date.now()))
+                    if (reportStatus) safeStatus(() => markPhase(genId, 'retrying', Date.now(), abortSignal ?? undefined))
                 },
                 onFinalError: (error) => {
                     if (!reportStatus) return
@@ -1259,7 +1226,6 @@ async function runModelPresetToolLoop(
     structuredOutput?: AdapterChatOptions['structuredOutput'],
     promptCacheKey?: string,
 ): Promise<{ result: string; toolsExecuted: boolean }> {
-    // Block outer retries after a tool runs to prevent duplicate side effects.
     let toolsExecuted = false
     const result = await runToolLoop(messages, {
         maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,

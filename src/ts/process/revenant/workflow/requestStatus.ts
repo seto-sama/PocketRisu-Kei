@@ -1,5 +1,6 @@
+import { get } from 'svelte/store'
 import { getDatabase } from '../../../storage/database.svelte'
-import { hasRequestStatus, requestStatusIdForJob, type RequestKind } from '../../../status/requestStatus'
+import { requestStatuses, requestStatusIdForJob, type RequestKind } from '../../../status/requestStatus'
 import { finishRevenantJobRequestStatus, finishRevenantWorkflowRequestStatuses, registerRevenantRequestStatus } from '../jobStatus'
 import type { RevenantWorkflowRequestJob } from '../types'
 import { getRevenantWorkflowRequestStatus } from './workflow'
@@ -16,7 +17,7 @@ function requestKind(job: RevenantWorkflowRequestJob): RequestKind {
     }
 }
 
-export function updateWorkflowRequestStatus(job: RevenantWorkflowRequestJob): void {
+function updateWorkflowRequestStatus(job: RevenantWorkflowRequestJob): void {
     const statusId = requestStatusIdForJob(job)
     if (job.status === 'queued') return
     if (job.status === 'generating') {
@@ -26,7 +27,11 @@ export function updateWorkflowRequestStatus(job: RevenantWorkflowRequestJob): vo
             startedAt: job.dispatchedAt ?? job.createdAt,
         })
     }
-    else if (hasRequestStatus(statusId)) {
+    else {
+        const entry = get(requestStatuses).get(statusId)
+        // Retried streams publish their own terminal result. Even the newest job in a
+        // delayed snapshot may precede the current attempt; workflow completion is the fallback.
+        if (!entry || entry.retryAttempt) return
         finishRevenantJobRequestStatus(job.jobId, {
             status: job.status, finishReason: job.error,
         }, statusId)
@@ -40,7 +45,13 @@ export function observeRevenantWorkflowRequests(workflowId: string, signal?: Abo
         while (!signal?.aborted) {
             const snapshot = await getRevenantWorkflowRequestStatus(workflowId, signal)
             if (signal?.aborted) return
-            snapshot.jobs.forEach(updateWorkflowRequestStatus)
+            const latestJobs = new Map<string, RevenantWorkflowRequestJob>()
+            for (const job of snapshot.jobs) {
+                const statusId = requestStatusIdForJob(job)
+                const previous = latestJobs.get(statusId)
+                if (!previous || job.createdAt >= previous.createdAt) latestJobs.set(statusId, job)
+            }
+            latestJobs.forEach(updateWorkflowRequestStatus)
             if (snapshot.status !== 'active') {
                 finishRevenantWorkflowRequestStatuses({
                     workflowId, roomId: snapshot.roomId,

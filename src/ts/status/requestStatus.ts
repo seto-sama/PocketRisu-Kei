@@ -4,14 +4,13 @@ import { clearRequestStatusAction, setRequestStatusAction } from "./requestStatu
 // Memory-only status store: request producers publish, a renderer subscribes; never persisted.
 
 export type RequestPhase =
-    | 'connecting'   // request sent, awaiting first byte
-    | 'thinking'     // receiving reasoning
-    | 'responding'   // receiving answer body
-    | 'retrying'     // fallback / retry
-    | 'stalled'      // chunks stopped arriving for a while
+    | 'connecting'
+    | 'thinking'
+    | 'responding'
+    | 'retrying'
+    | 'stalled'
     | 'done' | 'failed' | 'aborted'
 
-// The chip shown after the phase, so every state says what the request is.
 export type RequestKind = 'main' | 'translate' | 'memory' | 'sub' | 'image'
 
 export function isTerminalPhase(phase: RequestPhase): boolean {
@@ -19,13 +18,13 @@ export function isTerminalPhase(phase: RequestPhase): boolean {
 }
 
 export interface StatusBadge {
-    key: string                            // 'cache' | 'grounding' | 'tool' | 'fallback' ...
+    key: string
     text: string
     tone?: 'info' | 'success' | 'warn'
 }
 
 export interface RequestStatusEntry {
-    id: string // generationId, issued upstream
+    id: string
     chatId?: string
     characterId?: string
     kind: RequestKind
@@ -35,8 +34,8 @@ export interface RequestStatusEntry {
     responseTokens: number
     tokPerSec: number
     startedAt: number
-    lastChunkAt: number                    // for stall detection
-    endedAt?: number                       // set by endStatus; freezes total elapsed time
+    lastChunkAt: number
+    endedAt?: number
     retryAttempt?: number
     badges: StatusBadge[]
     error?: string
@@ -45,7 +44,6 @@ export interface RequestStatusEntry {
     thinkingText: string
     responseText: string
     textDirty: boolean
-    // Trimmed to the window on each recompute; kept here so the timer is stateless.
     tokenSamples: { at: number, tokens: number }[]
 }
 
@@ -81,15 +79,12 @@ function estimateTokenCount(text: string): number {
     return Math.max(1, Math.round(text.length / 4))
 }
 
-// chunks quiet longer than this → 'stalled' (matches GCK/CPM's ~3s heuristic).
 export const STALL_THRESHOLD_MS = 3000
-// tok/s averaged over this trailing window (Yumi uses 3s).
 export const TOK_PER_SEC_WINDOW_MS = 3000
 export const STATUS_TICK_MS = 400
-// Drops entries that never end; above the 600s fetch timeout so a real request is never culled.
+// Keep this above the transport's 600s fetch timeout.
 export const STATUS_ABANDON_MS = 20 * 60 * 1000
 
-// Returns 0 until two samples span real time.
 export function computeTokPerSec(
     samples: { at: number, tokens: number }[],
     now: number,
@@ -122,7 +117,6 @@ export function trimSamples(
 }
 
 export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestStatusEntry {
-    // Terminal entries are frozen — no tok/s decay, no stall flip.
     if (isTerminalPhase(entry.phase)) return entry
 
     const tokenSamples = trimSamples(entry.tokenSamples, now)
@@ -131,7 +125,6 @@ export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestS
     let phase = entry.phase
     const quietFor = now - entry.lastChunkAt
     if (quietFor > STALL_THRESHOLD_MS) {
-        // connecting/retrying expect no chunk yet, so only receiving phases stall.
         if (phase === 'thinking' || phase === 'responding') {
             phase = 'stalled'
         }
@@ -139,14 +132,14 @@ export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestS
     return { ...entry, tokenSamples, tokPerSec, phase }
 }
 
-// Callers wrap these in try/catch; unknown ids are no-ops so out-of-order calls can't throw.
-
 function update(id: string, fn: (e: RequestStatusEntry) => RequestStatusEntry): void {
     requestStatuses.update((m) => {
         const cur = m.get(id)
         if (!cur) return m
+        const entry = fn(cur)
+        if (entry === cur) return m
         const next = new Map(m)
-        next.set(id, fn(cur))
+        next.set(id, entry)
         return next
     })
 }
@@ -169,8 +162,20 @@ function clearAbortBinding(id: string): void {
     abortBindings.delete(id)
 }
 
-export function startStatus(id: string, init: StartStatusInit): void {
+function bindAbortSignal(id: string, signal?: AbortSignal): void {
     clearAbortBinding(id)
+    if (!signal) return
+    const onAbort = () => endStatus(id, 'aborted', { now: Date.now() })
+    if (signal.aborted) {
+        onAbort()
+    }
+    else {
+        signal.addEventListener('abort', onAbort, { once: true })
+        abortBindings.set(id, () => signal.removeEventListener('abort', onAbort))
+    }
+}
+
+export function startStatus(id: string, init: StartStatusInit): void {
     setRequestStatusAction(id, init.onActivate)
     requestStatuses.update((m) => {
         const next = new Map(m)
@@ -194,31 +199,27 @@ export function startStatus(id: string, init: StartStatusInit): void {
         })
         return next
     })
-    if (init.abortSignal) {
-        const signal = init.abortSignal
-        const onAbort = () => endStatus(id, 'aborted', { now: Date.now() })
-        if (signal.aborted) {
-            onAbort()
-        }
-        else {
-            signal.addEventListener('abort', onAbort, { once: true })
-            abortBindings.set(id, () => signal.removeEventListener('abort', onAbort))
-        }
-    }
-    // Self-start the recompute timer; it self-stops once entries go terminal.
+    bindAbortSignal(id, init.abortSignal)
     startStatusTimer()
 }
 
-export function markPhase(id: string, phase: RequestPhase, now: number): void {
+export function markPhase(id: string, phase: RequestPhase, now: number, abortSignal?: AbortSignal): void {
     update(id, (e) => {
-        // Don't regress out of a terminal phase.
-        if (isTerminalPhase(e.phase)) return e
+        // Only an explicitly scheduled retry can reopen a failed attempt.
+        if (isTerminalPhase(e.phase) && !(e.phase === 'failed' && phase === 'retrying')) return e
         const retryAttempt = phase === 'retrying' ? (e.retryAttempt ?? 0) + 1 : e.retryAttempt
-        return { ...e, phase, lastChunkAt: now, retryAttempt }
+        return {
+            ...e, phase, lastChunkAt: now, retryAttempt,
+            ...(phase === 'retrying' ? { error: undefined, endedAt: undefined } : {}),
+        }
     })
+    const entry = get(requestStatuses).get(id)
+    if (entry && !isTerminalPhase(entry.phase)) {
+        if (abortSignal) bindAbortSignal(id, abortSignal)
+        startStatusTimer()
+    }
 }
 
-// Counts come from the tick's tokenizer; the per-chunk char estimate only keeps tok/s smooth between ticks.
 export function appendText(
     id: string,
     delta: { thinking?: string, response?: string },
@@ -229,7 +230,6 @@ export function appendText(
         const thinkingText = e.thinkingText + (delta.thinking ?? '')
         const responseText = e.responseText + (delta.response ?? '')
         const estTotal = estimateTokenCount(thinkingText) + estimateTokenCount(responseText)
-        // Response wins when a delta carries both; this also recovers from 'stalled'.
         const phase: RequestPhase = delta.response ? 'responding'
             : delta.thinking ? 'thinking'
             : e.phase
@@ -278,7 +278,6 @@ export function observeText(
 
 export function addBadge(id: string, badge: StatusBadge): void {
     update(id, (e) => {
-        // Replace a badge with the same key (e.g. cache hit updates its saving).
         const badges = e.badges.filter((b) => b.key !== badge.key).concat(badge)
         return { ...e, badges }
     })
@@ -306,12 +305,19 @@ export interface EndStatusUsage {
     responseTokens?: number
 }
 
+async function countStatusTokens(thinkingText: string, responseText: string): Promise<Required<EndStatusUsage>> {
+    const counter = tokenCounter
+    const count = async (text: string) => !text ? 0
+        : counter ? counter(text) : estimateTokenCount(text)
+    const [thinkingTokens, responseTokens] = await Promise.all([count(thinkingText), count(responseText)])
+    return { thinkingTokens, responseTokens }
+}
+
 export function endStatus(
     id: string,
     outcome: 'done' | 'failed' | 'aborted',
     opts: { now: number, usage?: EndStatusUsage, error?: string } = { now: 0 },
 ): void {
-    let needFinalCount = false
     let recountBase: EndStatusUsage | undefined
     update(id, (e) => {
         // A request can end through several paths; the first terminal write wins.
@@ -325,8 +331,7 @@ export function endStatus(
             }
         }
         // Provider usage is authoritative; without it the last tick may be stale, so recount below.
-        needFinalCount = opts.usage?.responseTokens === undefined && (!!e.thinkingText || !!e.responseText)
-        if (needFinalCount) {
+        if (opts.usage?.responseTokens === undefined && (e.thinkingText || e.responseText)) {
             recountBase = {
                 thinkingTokens: e.thinkingTokens,
                 responseTokens: e.responseTokens,
@@ -343,31 +348,23 @@ export function endStatus(
         }
     })
     clearAbortBinding(id)
-    if (needFinalCount) trackTokenWork(finalRecount(id, recountBase))
+    if (recountBase) trackTokenWork(finalRecount(id, recountBase))
 }
 
-// Recount after an end without provider usage; the only token write allowed on a terminal entry.
-async function finalRecount(id: string, recountBase?: EndStatusUsage): Promise<void> {
+async function finalRecount(id: string, recountBase: EndStatusUsage): Promise<void> {
     const e = get(requestStatuses).get(id)
     if (!e) return
     const thinkingText = e.thinkingText
     const responseText = e.responseText
     try {
-        const count = tokenCounter
-            ? (text: string) => (text ? tokenCounter!(text) : Promise.resolve(0))
-            : (text: string) => Promise.resolve(estimateTokenCount(text))
-        const [thinkingTokens, responseTokens] = await Promise.all([
-            count(thinkingText),
-            count(responseText),
-        ])
+        const { thinkingTokens, responseTokens } = await countStatusTokens(thinkingText, responseText)
         update(id, (cur) => {
             // Don't clobber a retry that reused the id; write only to the same terminal entry.
             if (!isTerminalPhase(cur.phase)) return cur
             if (cur.thinkingText !== thinkingText || cur.responseText !== responseText) return cur
             if (
-                recountBase
-                && (cur.thinkingTokens !== recountBase.thinkingTokens
-                    || cur.responseTokens !== recountBase.responseTokens)
+                cur.thinkingTokens !== recountBase.thinkingTokens
+                || cur.responseTokens !== recountBase.responseTokens
             ) return cur
             return { ...cur, thinkingTokens, responseTokens }
         })
@@ -387,8 +384,6 @@ export function clearStatus(id: string): void {
     })
 }
 
-// One timer for all live entries instead of per-chunk work; it stops when the store empties.
-
 let tickTimer: ReturnType<typeof setInterval> | null = null
 
 function hasLiveEntries(m: Map<string, RequestStatusEntry>): boolean {
@@ -401,7 +396,6 @@ function hasLiveEntries(m: Map<string, RequestStatusEntry>): boolean {
 // Tokenizing can outlast a tick, so skip entries already in flight.
 const tokenizing = new Set<string>()
 
-// Failures are swallowed so tokenization never disrupts the request or the timer.
 export async function refreshRequestStatusTokenCounts(): Promise<void> {
     const snapshot = get(requestStatuses)
     for (const [id, e] of snapshot) {
@@ -414,13 +408,7 @@ export async function refreshRequestStatusTokenCounts(): Promise<void> {
         const thinkingText = e.thinkingText
         const responseText = e.responseText
         try {
-            const count = tokenCounter
-                ? (text: string) => (text ? tokenCounter!(text) : Promise.resolve(0))
-                : (text: string) => Promise.resolve(estimateTokenCount(text))
-            const [thinkingTokens, responseTokens] = await Promise.all([
-                count(thinkingText),
-                count(responseText),
-            ])
+            const { thinkingTokens, responseTokens } = await countStatusTokens(thinkingText, responseText)
             update(id, (cur) => {
                 // endStatus already wrote the authoritative usage.
                 if (isTerminalPhase(cur.phase)) return cur
@@ -449,11 +437,10 @@ function tick(): void {
         if (m.size === 0) return m
         const next = new Map<string, RequestStatusEntry>()
         for (const [id, e] of m) {
-            // A request that never settles would keep this entry and the timer alive forever.
             if (!isTerminalPhase(e.phase) && now - e.startedAt > STATUS_ABANDON_MS) {
                 changed = true
                 abandonedIds.push(id)
-                continue // removed, so the timer can stop
+                continue
             }
             const re = recomputeEntry(e, now)
             if (re !== e) changed = true
@@ -471,9 +458,8 @@ function tick(): void {
     }
 }
 
-export function startStatusTimer(): void {
+function startStatusTimer(): void {
     if (tickTimer !== null) return
-    if (typeof setInterval !== 'function') return
     tickTimer = setInterval(tick, STATUS_TICK_MS)
 }
 

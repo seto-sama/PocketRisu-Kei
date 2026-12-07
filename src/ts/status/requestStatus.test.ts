@@ -16,13 +16,11 @@ import {
     settleRequestStatusTokenization,
     setStatusTokenCounter,
     startStatus,
-    startStatusTimer,
     stopStatusTimer,
     trimSamples,
     type RequestStatusEntry,
     STALL_THRESHOLD_MS,
     STATUS_TICK_MS,
-    TOK_PER_SEC_WINDOW_MS,
     STATUS_ABANDON_MS,
 } from './requestStatus'
 import { activateRequestStatus, hasRequestStatusAction } from './requestStatusActions'
@@ -31,7 +29,9 @@ beforeEach(() => {
     requestStatuses.set(new Map())
     setStatusTokenCounter(null)
 })
-afterEach(() => {
+afterEach(async () => {
+    await settleRequestStatusTokenization()
+    for (const id of get(requestStatuses).keys()) clearStatus(id)
     stopStatusTimer()
     setStatusTokenCounter(null)
     vi.restoreAllMocks()
@@ -59,64 +59,55 @@ function makeEntry(over: Partial<RequestStatusEntry> = {}): RequestStatusEntry {
 }
 
 describe('computeTokPerSec', () => {
-    it('returns 0 with fewer than two in-window samples', () => {
-        expect(computeTokPerSec([], 1000)).toBe(0)
-        expect(computeTokPerSec([{ at: 1000, tokens: 5 }], 1000)).toBe(0)
-    })
-
-    it('averages over the trailing window', () => {
-        // 100 tokens gained over 2s → 50 tok/s
-        const samples = [{ at: 0, tokens: 0 }, { at: 2000, tokens: 100 }]
-        expect(computeTokPerSec(samples, 2000)).toBe(50)
-    })
-
-    it('ignores samples older than the window', () => {
-        const samples = [
-            { at: 0, tokens: 0 },       // outside a 3s window at now=5000
-            { at: 3000, tokens: 30 },
-            { at: 5000, tokens: 130 },
-        ]
-        // in-window = [3000:30, 5000:130] → 100 tokens / 2s = 50
-        expect(computeTokPerSec(samples, 5000, TOK_PER_SEC_WINDOW_MS)).toBe(50)
-    })
-
-    it('returns 0 when token count did not grow (e.g. paused)', () => {
-        const samples = [{ at: 0, tokens: 50 }, { at: 1000, tokens: 50 }]
-        expect(computeTokPerSec(samples, 1000)).toBe(0)
+    it.each([
+        { name: 'no samples', samples: [], now: 1000, expected: 0 },
+        { name: 'one sample', samples: [{ at: 1000, tokens: 5 }], now: 1000, expected: 0 },
+        {
+            name: 'growing counts', now: 2000, expected: 50,
+            samples: [{ at: 0, tokens: 0 }, { at: 2000, tokens: 100 }],
+        },
+        {
+            name: 'old samples', now: 5000, expected: 50,
+            samples: [{ at: 0, tokens: 0 }, { at: 3000, tokens: 30 }, { at: 5000, tokens: 130 }],
+        },
+        {
+            name: 'unchanged counts', now: 1000, expected: 0,
+            samples: [{ at: 0, tokens: 50 }, { at: 1000, tokens: 50 }],
+        },
+    ])('handles $name', ({ samples, now, expected }) => {
+        expect(computeTokPerSec(samples, now)).toBe(expected)
     })
 })
 
 describe('trimSamples', () => {
-    it('drops out-of-window samples', () => {
-        const samples = [{ at: 0, tokens: 0 }, { at: 4000, tokens: 40 }]
-        expect(trimSamples(samples, 5000, 3000)).toEqual([{ at: 4000, tokens: 40 }])
+    it.each([
+        {
+            name: 'within the window', now: 5000,
+            samples: [{ at: 0, tokens: 0 }, { at: 4000, tokens: 40 }], expected: [{ at: 4000, tokens: 40 }],
+        },
+        {
+            name: 'after the window empties', now: 10000,
+            samples: [{ at: 0, tokens: 0 }, { at: 100, tokens: 10 }], expected: [{ at: 100, tokens: 10 }],
+        },
+    ])('keeps the latest sample $name', ({ samples, now, expected }) => {
+        expect(trimSamples(samples, now, 3000)).toEqual(expected)
     })
-
-    it('keeps the latest sample even if everything is out of window', () => {
-        const samples = [{ at: 0, tokens: 0 }, { at: 100, tokens: 10 }]
-        expect(trimSamples(samples, 10000, 3000)).toEqual([{ at: 100, tokens: 10 }])
-    })
-
 })
 
 describe('recomputeEntry', () => {
     it('does not mutate the input entry', () => {
         const e = makeEntry({ tokenSamples: [{ at: 0, tokens: 0 }, { at: 1000, tokens: 50 }] })
-        const snapshot = JSON.parse(JSON.stringify(e))
+        const snapshot = structuredClone(e)
         recomputeEntry(e, 1000)
         expect(e).toEqual(snapshot)
     })
 
-    it('flips a live receiving phase to stalled after the threshold', () => {
-        const e = makeEntry({ phase: 'responding', lastChunkAt: 0 })
-        const re = recomputeEntry(e, STALL_THRESHOLD_MS + 1)
-        expect(re.phase).toBe('stalled')
-    })
-
-    it('does not flip connecting to stalled (no chunk expected yet)', () => {
-        const e = makeEntry({ phase: 'connecting', lastChunkAt: 0 })
-        const re = recomputeEntry(e, STALL_THRESHOLD_MS + 1)
-        expect(re.phase).toBe('connecting')
+    it.each([
+        ['responding', 'stalled'],
+        ['connecting', 'connecting'],
+    ] as const)('recomputes quiet %s as %s', (phase, expected) => {
+        const e = makeEntry({ phase, lastChunkAt: 0 })
+        expect(recomputeEntry(e, STALL_THRESHOLD_MS + 1).phase).toBe(expected)
     })
 
     it('leaves terminal entries frozen', () => {
@@ -149,10 +140,7 @@ describe('publish API', () => {
         const onActivate = vi.fn()
         startStatus('g1', { kind: 'main', label: 'gpt', chatId: 'c1', now: 100, onActivate })
         const e = get(requestStatuses).get('g1')!
-        expect(e.phase).toBe('connecting')
-        expect(e.label).toBe('gpt')
-        expect(e.chatId).toBe('c1')
-        expect(e.startedAt).toBe(100)
+        expect(e).toMatchObject({ phase: 'connecting', label: 'gpt', chatId: 'c1', startedAt: 100 })
         expect(hasRequestStatusAction('g1')).toBe(true)
         expect(activateRequestStatus('g1')).toBe(true)
         expect(onActivate).toHaveBeenCalledOnce()
@@ -162,30 +150,17 @@ describe('publish API', () => {
         expect(activateRequestStatus('g1')).toBe(false)
     })
 
-    it('moves a live request to aborted as soon as its signal is cancelled', () => {
+    it.each([false, true])('honors cancellation (aborted before start: %s)', alreadyAborted => {
         const controller = new AbortController()
-        startStatus('g1', {
-            kind: 'main', label: 'gpt', chatId: 'c1', now: 100,
-            abortSignal: controller.signal,
-        })
-
-        controller.abort()
-
-        const entry = get(requestStatuses).get('g1')!
-        expect(entry.phase).toBe('aborted')
-        expect(entry.endedAt).toBeTypeOf('number')
-    })
-
-    it('starts pre-aborted requests in the aborted terminal phase', () => {
-        const controller = new AbortController()
-        controller.abort()
-
+        if (alreadyAborted) controller.abort()
         startStatus('g1', {
             kind: 'main', label: 'gpt', now: 100,
             abortSignal: controller.signal,
         })
-
-        expect(get(requestStatuses).get('g1')!.phase).toBe('aborted')
+        if (!alreadyAborted) controller.abort()
+        const entry = get(requestStatuses).get('g1')!
+        expect(entry.phase).toBe('aborted')
+        expect(entry.endedAt).toBeTypeOf('number')
     })
 
     it('markPhase increments retryAttempt only on retrying', () => {
@@ -197,34 +172,17 @@ describe('publish API', () => {
         expect(get(requestStatuses).get('g1')!.retryAttempt).toBe(2)
     })
 
-    it('appendText accumulates thinking and response text separately', () => {
+    it('accumulates reasoning and responses across phase changes and stalls', () => {
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         appendText('g1', { thinking: 'ab' }, 10)
+        expect(get(requestStatuses).get('g1')?.phase).toBe('thinking')
         appendText('g1', { response: 'cd' }, 20)
-        appendText('g1', { response: 'ef' }, 30)
-        const e = get(requestStatuses).get('g1')!
-        expect(e.thinkingText).toBe('ab')
-        expect(e.responseText).toBe('cdef')
-        expect(e.textDirty).toBe(true)
-    })
-
-    it('appendText sets phase from the kind of text (thinking → responding)', () => {
-        startStatus('g1', { kind: 'main', label: 'x', now: 0 })
-        appendText('g1', { thinking: 'a' }, 10)
-        expect(get(requestStatuses).get('g1')!.phase).toBe('thinking')
-        appendText('g1', { response: 'b' }, 20)
-        expect(get(requestStatuses).get('g1')!.phase).toBe('responding')
-    })
-
-    it('appendText recovers from stalled when a chunk resumes', () => {
-        startStatus('g1', { kind: 'main', label: 'x', now: 0 })
-        appendText('g1', { response: 'a' }, 10)
-        // Simulate the tick flipping it to stalled on a quiet gap.
-        markPhase('g1', 'stalled', 20)
-        expect(get(requestStatuses).get('g1')!.phase).toBe('stalled')
-        // Next chunk must restore the live phase.
-        appendText('g1', { response: 'b' }, 30)
-        expect(get(requestStatuses).get('g1')!.phase).toBe('responding')
+        expect(get(requestStatuses).get('g1')?.phase).toBe('responding')
+        markPhase('g1', 'stalled', 30)
+        appendText('g1', { response: 'ef' }, 40)
+        expect(get(requestStatuses).get('g1')).toMatchObject({
+            phase: 'responding', thinkingText: 'ab', responseText: 'cdef', textDirty: true,
+        })
     })
 
     it('observes replayed projections without duplicating reasoning or response prefixes', () => {
@@ -241,15 +199,6 @@ describe('publish API', () => {
         expect(entry.lastChunkAt).toBe(30)
     })
 
-    it('appendText is a no-op on a terminal entry', () => {
-        startStatus('g1', { kind: 'main', label: 'x', now: 0 })
-        endStatus('g1', 'done', { now: 10 })
-        appendText('g1', { response: 'late' }, 20)
-        const e = get(requestStatuses).get('g1')!
-        expect(e.phase).toBe('done')
-        expect(e.responseText).toBe('')
-    })
-
     it('addBadge replaces a badge with the same key', () => {
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         addBadge('g1', { key: 'cache', text: 'hit 1k' })
@@ -259,21 +208,42 @@ describe('publish API', () => {
         expect(e.badges[0].text).toBe('hit 12k')
     })
 
-    it('endStatus sets terminal phase and reconciles usage', () => {
+    it('endStatus preserves provider usage over local token counts', async () => {
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         appendText('g1', { response: 'hi' }, 10)
         endStatus('g1', 'done', { now: 100, usage: { responseTokens: 999, thinkingTokens: 3 } })
+        await settleRequestStatusTokenization()
         const e = get(requestStatuses).get('g1')!
-        expect(e.phase).toBe('done')
-        expect(e.responseTokens).toBe(999)
-        expect(e.thinkingTokens).toBe(3)
+        expect(e).toMatchObject({ phase: 'done', responseTokens: 999, thinkingTokens: 3 })
     })
 
-    it('markPhase does not regress out of a terminal phase', () => {
+    it.each(['done', 'aborted'] as const)('keeps %s unchanged by late text and phase updates', outcome => {
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
-        endStatus('g1', 'done', { now: 10 })
+        endStatus('g1', outcome, { now: 10 })
+        appendText('g1', { response: 'late' }, 20)
         markPhase('g1', 'responding', 20)
-        expect(get(requestStatuses).get('g1')!.phase).toBe('done')
+        markPhase('g1', 'retrying', 30)
+        expect(get(requestStatuses).get('g1')).toMatchObject({ phase: outcome, responseText: '' })
+    })
+
+    it.each([false, true])('reopens failed attempts and restores cancellation (already aborted: %s)', alreadyAborted => {
+        vi.useFakeTimers()
+        const controller = new AbortController()
+        startStatus('g1', { kind: 'main', label: 'x', now: Date.now(), abortSignal: controller.signal })
+        endStatus('g1', 'failed', { now: Date.now(), error: 'Synthetic failure' })
+        vi.advanceTimersByTime(STATUS_TICK_MS)
+
+        markPhase('g1', 'responding', Date.now())
+        expect(get(requestStatuses).get('g1')?.phase).toBe('failed')
+        if (alreadyAborted) controller.abort()
+        markPhase('g1', 'retrying', Date.now(), controller.signal)
+        expect(get(requestStatuses).get('g1')).toMatchObject({
+            phase: alreadyAborted ? 'aborted' : 'retrying', retryAttempt: 1,
+        })
+        expect(get(requestStatuses).get('g1')?.error).toBeUndefined()
+        if (!alreadyAborted) expect(get(requestStatuses).get('g1')?.endedAt).toBeUndefined()
+        controller.abort()
+        expect(get(requestStatuses).get('g1')?.phase).toBe('aborted')
     })
 
     it('helpers are no-ops on an unknown id (no throw)', () => {
@@ -283,50 +253,31 @@ describe('publish API', () => {
         expect(() => endStatus('nope', 'failed', { now: 0 })).not.toThrow()
         expect(get(requestStatuses).size).toBe(0)
     })
-
 })
 
 describe('tick-time tokenization', () => {
-    it('recounts accumulated text with the injected tokenizer on tick', async () => {
-        // 1 token per 2 chars, distinct from the char/4 fallback, proves the injected counter is used.
-        // A real startedAt keeps the tick's Date.now() under the abandon cap.
+    it.each([
+        {
+            name: 'injected tokenizer', counter: async (text: string) => Math.ceil(text.length / 2),
+            thinkingTokens: 2, responseTokens: 3,
+        },
+        { name: 'character estimate', counter: null, thinkingTokens: 1, responseTokens: 2 },
+    ])('recounts accumulated text with the $name', async ({ counter, thinkingTokens, responseTokens }) => {
         const t0 = Date.now()
-        setStatusTokenCounter(async (text) => Math.ceil(text.length / 2))
+        setStatusTokenCounter(counter)
         startStatus('g1', { kind: 'main', label: 'x', now: t0 })
-        appendText('g1', { thinking: 'aaaa', response: 'bbbbbb' }, t0) // 4 / 6 chars
-
+        appendText('g1', { thinking: 'aaaa', response: 'bbbbbb' }, t0)
         await refreshRequestStatusTokenCounts()
-        const e = get(requestStatuses).get('g1')!
-        expect(e.thinkingTokens).toBe(2)  // 4/2
-        expect(e.responseTokens).toBe(3)  // 6/2
-        expect(e.textDirty).toBe(false)
-    })
-
-    it('falls back to char/4 estimate when no tokenizer is registered', async () => {
-        const t0 = Date.now()
-        setStatusTokenCounter(null)
-        startStatus('g1', { kind: 'main', label: 'x', now: t0 })
-        appendText('g1', { response: 'abcdefgh' }, t0) // 8 chars → 8/4 = 2
-        await refreshRequestStatusTokenCounts()
-        expect(get(requestStatuses).get('g1')!.responseTokens).toBe(2)
+        expect(get(requestStatuses).get('g1')).toMatchObject({ thinkingTokens, responseTokens, textDirty: false })
     })
 
     it('endStatus does a final recount when no usage is provided', async () => {
-        setStatusTokenCounter(async (text) => text.length) // 1 token/char
-        startStatus('g1', { kind: 'main', label: 'x', now: 0 })
-        appendText('g1', { response: 'hello' }, 10)
-        endStatus('g1', 'done', { now: 20 }) // no usage → final recount
-        await settleRequestStatusTokenization()
-        expect(get(requestStatuses).get('g1')!.responseTokens).toBe(5)
-    })
-
-    it('endStatus usage wins over the final recount', async () => {
         setStatusTokenCounter(async (text) => text.length)
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
         appendText('g1', { response: 'hello' }, 10)
-        endStatus('g1', 'done', { now: 20, usage: { responseTokens: 42 } })
-        const e = get(requestStatuses).get('g1')!
-        expect(e.responseTokens).toBe(42)
+        endStatus('g1', 'done', { now: 20 })
+        await settleRequestStatusTokenization()
+        expect(get(requestStatuses).get('g1')!.responseTokens).toBe(5)
     })
 
     it('enriches an already-terminal server status with later provider usage', async () => {
@@ -348,19 +299,16 @@ describe('tick-time tokenization', () => {
     })
 
     it('final recount does not clobber a restarted request (retry reuses id)', async () => {
-        // Slow tokenizer so the recount is still in flight when the retry restarts.
         let release!: () => void
         const gate = new Promise<void>((r) => { release = r })
         setStatusTokenCounter(async (text) => { await gate; return text.length })
         startStatus('g1', { kind: 'main', label: 'x', now: 0 })
-        appendText('g1', { response: 'aaaaa' }, 10)  // 5 chars
-        endStatus('g1', 'done', { now: 20 })          // triggers finalRecount (pending on gate)
-        // Retry reuses the same id: restart, accumulate different text.
+        appendText('g1', { response: 'aaaaa' }, 10)
+        endStatus('g1', 'done', { now: 20 })
         startStatus('g1', { kind: 'main', label: 'x', now: 30 })
         appendText('g1', { response: 'bb' }, 40)
-        release()                                      // stale recount resolves now
+        release()
         await settleRequestStatusTokenization()
-        // The stale recount (5) must NOT overwrite the live restarted entry.
         const e = get(requestStatuses).get('g1')!
         expect(e.phase).toBe('responding')
         expect(e.responseText).toBe('bb')
@@ -369,21 +317,27 @@ describe('tick-time tokenization', () => {
 })
 
 describe('render timer', () => {
-    it('keeps terminal status stable and restarts ticking for a later request', () => {
+    it('keeps completed status stable and restarts ticking for new requests and retries', () => {
         vi.useFakeTimers()
 
         const firstStartedAt = Date.now()
         startStatus('g1', { kind: 'main', label: 'x', now: firstStartedAt })
         endStatus('g1', 'done', { now: firstStartedAt + 10 })
         vi.advanceTimersByTime(STATUS_TICK_MS * 2)
-        expect(get(requestStatuses).get('g1')?.phase).toBe('done')
 
-        requestStatuses.set(new Map())
         const secondStartedAt = Date.now()
         startStatus('g2', { kind: 'main', label: 'x', now: secondStartedAt })
         markPhase('g2', 'responding', secondStartedAt)
         vi.advanceTimersByTime(STALL_THRESHOLD_MS + STATUS_TICK_MS)
         expect(get(requestStatuses).get('g2')?.phase).toBe('stalled')
+        endStatus('g2', 'failed', { now: Date.now() })
+        vi.advanceTimersByTime(STATUS_TICK_MS)
+
+        markPhase('g2', 'retrying', Date.now())
+        appendText('g2', { response: 'Synthetic response' }, Date.now())
+        vi.advanceTimersByTime(STALL_THRESHOLD_MS + STATUS_TICK_MS)
+        expect(get(requestStatuses).get('g2')?.phase).toBe('stalled')
+        expect(get(requestStatuses).get('g1')?.phase).toBe('done')
     })
 
     it('drops a never-ending (hung) non-terminal entry past the abandon cap, so the timer stops', () => {
@@ -391,7 +345,6 @@ describe('render timer', () => {
         const start = Date.now()
         startStatus('g1', { kind: 'main', label: 'x', now: start })
         markPhase('g1', 'responding', start)
-        // No further chunks, no endStatus, no abort — simulate a hung request.
         vi.advanceTimersByTime(STATUS_ABANDON_MS + 1000)
         expect(get(requestStatuses).has('g1')).toBe(false)
     })
