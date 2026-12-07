@@ -14,7 +14,7 @@ import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
 import { encodeRisuSaveLegacy } from './utils/risuSave.js'
 import { runOnce } from './appDataMigration.js'
-import { decodeSnapshot } from './snapshotFormat.js'
+import { decodeSnapshotRecord } from './snapshotFormat.js'
 import { createManualSnapshotStore } from './manualSnapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
@@ -160,7 +160,7 @@ it('retries failed snapshot directory reads and imports legacy files during star
         const file = join(directory, filename)
         const database = { characters: [{ chaId: 'synthetic-character', chats: [] }] }
         writeFileSync(file, encodeRisuSaveLegacy(database))
-        const { storage, kv } = openStorage(db, undefined, backupsDir)
+        const { storage, kv, appDataStore } = openStorage(db, undefined, backupsDir)
 
         const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
         try {
@@ -170,7 +170,8 @@ it('retries failed snapshot directory reads and imports legacy files during star
         }
         await storage.ensureCanonicalStorage()
 
-        expect(decodeSnapshot(kv.getValue(`database/manual-${filename}`))).toEqual(database)
+        appDataStore.replaceSnapshot(decodeSnapshotRecord(kv.getValue(`database/manual-${filename}`)))
+        expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(database)
         expect(existsSync(file)).toBe(true)
     } finally {
         rmSync(backupsDir, { recursive: true, force: true })

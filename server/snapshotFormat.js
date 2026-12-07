@@ -9,13 +9,31 @@ function encodeSnapshot(database) {
     return packr.encode({ v: 1, root, characters });
 }
 
-function decodeSnapshot(value) {
+function decodeSnapshotRecord(value) {
     const snapshot = unpackr.decode(value);
     if (snapshot?.v !== 1 || !snapshot.root || typeof snapshot.root !== 'object'
         || Array.isArray(snapshot.root) || !Array.isArray(snapshot.characters)) {
         throw new Error('Unsupported internal snapshot format');
     }
-    return { ...snapshot.root, characters: snapshot.characters };
+    return snapshot;
 }
 
-export { encodeSnapshot, decodeSnapshot };
+function encodeSnapshotRecord(record) {
+    return packr.encode(record);
+}
+
+function captureSnapshot(store, bookmarkStore) {
+    const root = {};
+    const characters = [];
+    for (const { target, value } of store.iterateEntities()) {
+        if (target.kind === 'settings') Object.assign(root, value);
+        else if (target.kind === 'collection') root[target.field] = value;
+        else if (target.kind === 'plugin-storage') root.pluginCustomStorage = value;
+        else if (target.kind === 'character') characters.push({
+            ...value, chats: value.chats.map(chat => store.getChatState(target.id, chat.id).chat),
+        });
+    }
+    return { v: 1, root, characters, bookmarks: bookmarkStore.catalog() };
+}
+
+export { encodeSnapshot, decodeSnapshotRecord, encodeSnapshotRecord, captureSnapshot };

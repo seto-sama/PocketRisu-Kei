@@ -42,7 +42,7 @@ function createServerProviderActionExecutor(options) {
         repository,
         scheduleGenerationDispatch,
         sanitizeGenerationTargetUrl,
-        getDatabase,
+        getSettings,
         readInlay,
         writeMedia,
     } = options;
@@ -75,9 +75,9 @@ function createServerProviderActionExecutor(options) {
         try {
             signal.throwIfAborted();
             const payload = action.payload;
-            const database = getDatabase();
+            const settings = getSettings();
             const compiled = compileModelPreset(payload.modelPreset, {
-                jsonSchemaRequested: database.jsonSchemaEnabled === true,
+                jsonSchemaRequested: settings.jsonSchemaEnabled === true,
             });
             const preset = compiled.preset;
             const recipe = suppliedRecipe || resolveRevenantPostprocessRecipe(
@@ -100,7 +100,7 @@ function createServerProviderActionExecutor(options) {
                     message.multimodals = await Promise.all(extracted.inlayIds.map(readInlay));
                 }
             }
-            prompt = formatPresetMessages(prompt, compiled.behavior, database);
+            prompt = formatPresetMessages(prompt, compiled.behavior, settings);
             const messages = prompt.map((message, index) => toAdapterMessage(
                 message, compiled.features.vision,
                 compiled.behavior.deepSeekThinkingInput && index === prompt.length - 1,
@@ -175,14 +175,14 @@ function createServerProviderActionExecutor(options) {
                 const result = await response.json();
                 return { success: true, result: String(result.choices?.[0]?.message?.content ?? '') };
             }
-            const credential = resolveModelPresetCredential(preset, database.apiKeyPool);
+            const credential = resolveModelPresetCredential(preset, settings.apiKeyPool);
             const adapterOptions = {
                 messages, fetchImpl, abortSignal: signal, tokenCache,
                 ...(compiled.features.jsonSchema ? {
                     structuredOutput: {
-                        schema: convertInterfaceToSchemaCore(database.jsonSchema, text =>
+                        schema: convertInterfaceToSchemaCore(settings.jsonSchema, text =>
                             renderRevenantTemplate(text, recipe, currentChat).text),
-                        strict: database.strictJsonSchema,
+                        strict: settings.strictJsonSchema,
                     },
                 } : {}),
             };

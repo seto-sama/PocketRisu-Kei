@@ -255,7 +255,7 @@ const {
     sumInlayFsBytes,
 } = inlayService;
 
-const syncHub = createSyncHub();
+const syncHub = createSyncHub({ getRevision: () => appDataStore.getState().revision });
 const {
     syncClientDevices,
     isSyncClientConnected,
@@ -359,7 +359,7 @@ const executeServerProviderAction = createServerProviderActionExecutor({
     repository: generationDb,
     scheduleGenerationDispatch,
     sanitizeGenerationTargetUrl,
-    getDatabase: () => appDataStore.exportProjection({ includeMessages: false }),
+    getSettings: () => appDataStore.getEntity({ kind: 'settings' }),
     readInlay: async id => {
         const file = await readInlayFile(id);
         if (!file) return {};

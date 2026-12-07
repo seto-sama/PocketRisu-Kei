@@ -1,3 +1,4 @@
+import { databaseToEntities } from '../shared/entities.mjs';
 import { withTransaction } from './sqlite.js';
 import { codes as API_ERROR_CODES, createApiError } from './utils/apiErrors.js';
 import { removeRuntimeCharacterFields } from './persistenceShape.js';
@@ -91,17 +92,32 @@ function createCanonicalStorage({
     }
 
     function upgradeReleasedData() {
-        if (appDataStore.getState().initialized) {
-            const projection = appDataStore.exportProjection({ includeMessages: true });
-            importPromptPresetSelection(projection);
-            restoreColdStorageInDb(projection, { discardFailedChats: true });
-            assignMissingPersistentIds(projection);
-            normalizeOrphanFolderIds(projection);
-            if (bookmarkStore.needsLegacyMigration()) bookmarkStore.migrateLegacyDatabase(projection);
-            appDataStore.replaceFromProjection(projection, {
-                expectedRevision: appDataStore.getState().revision,
-            });
+        function* records() {
+            if (!appDataStore.getState().initialized) return;
+            const root = {
+                ...appDataStore.getEntity({ kind: 'settings' }),
+                botPresets: appDataStore.getEntity({ kind: 'collection', field: 'botPresets' }),
+                pluginCustomStorage: appDataStore.getEntity({ kind: 'plugin-storage' }),
+            };
+            importPromptPresetSelection(root);
+            restoreColdStorageInDb(root, { discardFailedChats: true });
+            yield root;
+            appDataStore.commitEntities(databaseToEntities(root).filter(({ target }) =>
+                target.kind !== 'character-index'));
+            for (const target of appDataStore.listEntityTargets().filter(target => target.kind === 'character')) {
+                const character = appDataStore.getEntity(target);
+                character.chats = character.chats.map(chat => appDataStore.getChatState(target.id, chat.id).chat);
+                const { database } = normalizeLegacyDatabaseProjection({ characters: [character] }, { discardFailedChats: true });
+                yield database;
+                const value = database.characters[0];
+                value.chaId = target.id;
+                appDataStore.commitEntities([{ target, value }]);
+                for (const chat of value.chats ?? []) {
+                    appDataStore.commitChat(target.id, chat.id, chat, appDataStore.getChatState(target.id, chat.id)?.etag);
+                }
+            }
         }
+        bookmarkStore.migrateLegacyRecords(records());
         kvDelPrefix('coldstorage/');
     }
 
@@ -126,7 +142,13 @@ function createCanonicalStorage({
             runOnce(sqliteDb, 'stored-trigger-v2', () => {
                 if (!appDataStore.getState().initialized) return;
                 // Reuse write normalization without loading or replacing chat bodies.
-                appDataStore.syncStartupProjection(appDataStore.exportProjection({ includeMessages: false }));
+                for (const entry of appDataStore.iterateEntities()) {
+                    if (entry.target.kind === 'character' || (entry.target.kind === 'collection' && entry.target.field === 'modules')) {
+                        const fragment = entry.target.kind === 'character' ? { characters: [entry.value] } : { modules: entry.value };
+                        migrateDatabaseTriggers(fragment).forEach(logRemovedTriggerCode);
+                        appDataStore.commitEntities([entry]);
+                    }
+                }
             });
             await manualSnapshots.migrateLegacySnapshots();
             syncTrashRetention();
@@ -173,10 +195,14 @@ function createCanonicalStorage({
         }
         let committed;
         let metadata;
+        let entities;
         withTransaction(sqliteDb, () => {
             committed = appDataStore.commitChat(characterId, chatId, chat, expectedEtag);
             if (!generationInput && !mutationPatch) return;
-            const nextDb = appDataStore.exportProjection({ includeMessages: false });
+            const settings = appDataStore.getEntity({ kind: 'settings' });
+            const character = appDataStore.getEntity({ kind: 'character', id: characterId });
+            const nextDb = { ...settings, characters: character ? [character] : [] };
+            if (Object.hasOwn(mutationPatch?.database ?? {}, 'personas')) nextDb.personas = appDataStore.getEntity({ kind: 'collection', field: 'personas' });
             if (generationInput) {
                 metadata = applyGenerationInputMetadata(nextDb, characterId);
                 if (!metadata) {
@@ -186,14 +212,16 @@ function createCanonicalStorage({
                 }
             }
             if (mutationPatch) applyMutationPatch(nextDb, characterId, mutationPatch);
-            appDataStore.syncStartupProjection(nextDb);
+            const updates = databaseToEntities(nextDb).filter(({ target }) => target.kind !== 'character-index');
+            appDataStore.commitEntities(updates);
+            entities = updates.map(({ target }) => target);
         });
         try {
             scheduleBackupAndRotate();
         } catch (error) {
             logger.warn('[CanonicalChat] Backup rotation failed:', error);
         }
-        return { ...committed, metadata };
+        return { ...committed, metadata, entities };
     }
 
     return {

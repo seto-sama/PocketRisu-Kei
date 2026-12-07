@@ -104,6 +104,7 @@ function createCanonicalChatService(options) {
             chatId,
             etag: result.etag,
             reason,
+            ...(result.entities ? { entities: result.entities } : {}),
         }, originClientId);
         return result;
     }

@@ -3,9 +3,12 @@ import { encodeLocalPluginStorageValue } from '../shared/localPluginStorageValue
 import { Packr } from 'msgpackr'
 import {
     collectDatabaseAssetBasenames,
+    collectStoredAssetBasenames,
     collectProtectedAssetBasenames,
     findOrphanAssets,
 } from './assetReferences.js'
+import { createAppDataStore } from './appDataStore.js'
+import { openDatabase } from './sqlite.js'
 
 const pluginStoragePackr = new Packr({ useRecords: false })
 
@@ -35,6 +38,43 @@ describe('asset references', () => {
             'legacy-persona.png',
             'plugin-db.webp',
         ]))
+    })
+
+    it('matches the file-export adapter when scanning native stored entities', () => {
+        const database = {
+            customBackground: 'assets/background.png',
+            customSounds: [{ path: 'assets/sound.wav' }],
+            imageReferencePresets: [{ id: 'reference', preciseReferences: [{ image: 'assets/reference.png' }] }],
+            characterOrder: [{ id: 'folder', img: 'assets/folder.png' }],
+            botPresets: [{ id: 'preset', image: 'assets/preset.png' }],
+            modules: [{ id: 'module', icon: 'assets/module-icon.png', assets: [['image', 'assets/module.png']] }],
+            personas: [{ id: 'persona', icon: 'assets/persona.png',
+                embeddedModule: { icon: 'assets/persona-module.png', assets: [['image', 'assets/embedded.png']] } }],
+            pluginCustomStorage: { plugin: { nested: 'assets/plugin.png' } },
+            characters: [{
+                chaId: 'character',
+                image: 'assets/character.png',
+                emotionImages: [['happy', 'assets/emotion.png']],
+                additionalAssets: [['extra', 'assets/additional.png']],
+                vits: { files: { reference: 'assets/vits.wav' } },
+                ccAssets: [{ uri: 'assets/cc.png' }],
+                gptSoVitsConfig: { ref_audio_data: { assetId: 'assets/audio.wav' } },
+                chats: [{ id: 'chat', message: [] }],
+            }],
+        }
+        const sqlite = openDatabase(':memory:')
+        try {
+            const store = createAppDataStore(sqlite)
+            store.replaceFromProjection(database)
+
+            expect(collectStoredAssetBasenames(store)).toEqual(collectDatabaseAssetBasenames(database))
+            expect(collectStoredAssetBasenames(store, { assetsOnly: true }))
+                .toEqual(collectDatabaseAssetBasenames(database, { assetsOnly: true }))
+            expect(collectStoredAssetBasenames(store, { includeModuleAssets: false }))
+                .toEqual(collectDatabaseAssetBasenames(database, { includeModuleAssets: false }))
+        } finally {
+            sqlite.close()
+        }
     })
 
     it('localStorage strings and localForage rich values participate in the same orphan scan', async () => {

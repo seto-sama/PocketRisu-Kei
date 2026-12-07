@@ -320,21 +320,33 @@ function createBookmarkStore(db) {
             }));
         return importedChats;
     }
-    const migrateLegacyDatabase = database => withTransaction(db, () => {
+    const migrateLegacyRecords = records => withTransaction(db, () => {
         const complete = meta(LEGACY_MIGRATION_KEY) === '1';
+        let changed = false;
+        for (const database of records) {
+            if (!complete) ingest(database);
+            changed = stripDatabaseCompatibility(database) || changed;
+        }
         if (!complete) {
-            ingest(database);
             setMeta(LEGACY_MIGRATION_KEY, '1');
             bump();
         }
-        return { changed: stripDatabaseCompatibility(database), migrated: !complete };
+        return { changed, migrated: !complete };
     });
+    const migrateLegacyDatabase = database => migrateLegacyRecords([database]);
     const needsLegacyMigration = () => meta(LEGACY_MIGRATION_KEY) !== '1';
-    const replaceDatabaseCompatibility = database => withTransaction(db, () => {
-        const importedChats = ingest(database, { replaceExisting: true, includeTagData: true });
+    const replaceDatabaseRecords = records => withTransaction(db, () => {
+        clearAll();
+        let importedChats = 0;
+        let changed = false;
+        for (const database of records) {
+            importedChats += ingest(database, { includeTagData: true });
+            changed = stripDatabaseCompatibility(database) || changed;
+        }
         setMeta(LEGACY_MIGRATION_KEY, '1'); bump();
-        return { changed: stripDatabaseCompatibility(database), migrated: true, importedChats };
+        return { changed, migrated: true, importedChats };
     });
+    const replaceDatabaseCompatibility = database => replaceDatabaseRecords([database]);
     const replaceCatalog = value => withTransaction(db, () => {
         clearAll();
         normalizeTags(value?.tags).forEach(insertTag);
@@ -360,12 +372,17 @@ function createBookmarkStore(db) {
         if (!value) return false;
         try { replaceCatalog(JSON.parse(value)); return true; } catch { return false; }
     }
+    function getSnapshotCatalog(key) {
+        const value = snapshotCatalog(key);
+        try { return value ? JSON.parse(value) : undefined; } catch { return undefined; }
+    }
     const deleteSnapshot = key => sql.run`DELETE FROM bookmark_snapshots WHERE snapshot_key = ${key}`.changes > 0;
     return { catalog, upsertBookmarkEntry, patchBookmarkEntry, removeBookmarkEntry,
         replaceTags, mergeTags, compatibilityForTargets,
         projectDatabaseCompatibility, projectSnapshotDatabaseCompatibility, pruneInvalid,
         pruneChatMessages, stripDatabaseCompatibility, needsLegacyMigration,
-        migrateLegacyDatabase, replaceDatabaseCompatibility, saveSnapshot, saveCatalogSnapshot, restoreSnapshot,
+        migrateLegacyDatabase, migrateLegacyRecords, replaceDatabaseCompatibility, replaceDatabaseRecords,
+        saveSnapshot, saveCatalogSnapshot, restoreSnapshot, getSnapshotCatalog, replaceCatalog,
         deleteSnapshot };
 }
 

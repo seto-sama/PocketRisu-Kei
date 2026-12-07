@@ -4,7 +4,7 @@ import { createAppDataStore } from './appDataStore.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createChunkStore, CHUNK_MARKER } from './chunkStore.js';
 import { migrateMainDatabase } from './mainDatabaseSchema.js';
-import { encodeSnapshot } from './snapshotFormat.js';
+import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js';
 
 function createSnapshotKey(db, prefix) {
     const sql = db.createTagStore();
@@ -76,10 +76,8 @@ function createRelationalSnapshot(options) {
     const bookmarkStore = createBookmarkStore(db);
     const chunkStore = createChunkStore(db);
     const snapshot = withTransaction(db, () => {
-        const projection = appDataStore.exportProjection({ includeMessages: true });
-        bookmarkStore.projectDatabaseCompatibility(projection);
         return {
-            value: Buffer.from(encodeSnapshot(projection)),
+            value: Buffer.from(encodeSnapshotRecord(captureSnapshot(appDataStore, bookmarkStore))),
             bookmarkCatalog: bookmarkStore.catalog(),
         };
     });

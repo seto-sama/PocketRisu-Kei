@@ -9,7 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { encode as encodeMessagePack } from 'msgpackr';
 import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js';
 import { normalizeJSON } from '../utils/json.js';
-import { decodeSnapshot } from '../snapshotFormat.js';
+import { decodeSnapshotRecord, captureSnapshot } from '../snapshotFormat.js';
 import { createBackupRestoreService, restoreMissingAssetsFromBackupFile } from '../dataRestore/index.js';
 import { logger } from '../logs/logs.js';
 import { buildSettingsBackupPlan } from '../settingsBackup.js';
@@ -20,6 +20,7 @@ import {
 import {
     STORED_ASSET_PREFIX,
     collectDatabaseAssetBasenames,
+    collectStoredAssetBasenames,
     collectPersistentPluginAssetBasenames,
     assetBasename as statsBasename,
 } from '../assetReferences.js';
@@ -924,8 +925,7 @@ function installBackupRoutes(app, {
                 sendApiError(res, 409, API_ERROR_CODES.DATABASE_NOT_FOUND);
                 return;
             }
-            const dbObj = appDataStore.exportProjection({ includeMessages: true });
-            const referencedBasenames = collectDatabaseAssetBasenames(dbObj, { assetsOnly: true });
+            const referencedBasenames = collectStoredAssetBasenames(appDataStore, { assetsOnly: true });
             for (const basename of collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())) {
                 referencedBasenames.add(basename);
             }
@@ -1128,13 +1128,11 @@ function installBackupRoutes(app, {
         const raw = kvGet(key);
         if (!raw) return sendApiError(res, 404, API_ERROR_CODES.SNAPSHOT_NOT_FOUND);
 
-        const database = decodeSnapshot(raw);
-        importPromptPresetSelection(database);
-        // Prefer the catalog captured with the automatic snapshot.
-        bookmarkStore.projectSnapshotDatabaseCompatibility(key, database);
+        const record = decodeSnapshotRecord(raw);
+        record.bookmarks = bookmarkStore.getSnapshotCatalog(key) ?? record.bookmarks;
         const tick = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
         const snapshot = withTransaction(sqliteDb, () => {
-            const saved = saveManualSnapshot(database, note, Number.isFinite(tick) ? tick * 100 : Date.now());
+            const saved = saveManualSnapshot(record, note, Number.isFinite(tick) ? tick * 100 : Date.now());
             deleteSnapshotStateRows(key);
             return saved;
         });
@@ -1143,23 +1141,20 @@ function installBackupRoutes(app, {
 
     async function restoreDatabaseSnapshot(blob, options = {}) {
         await queueStorageOperation(async () => {
-            const decoded = decodeSnapshot(Buffer.from(blob));
-            const { database } = normalizeLegacyDatabaseProjection(decoded);
+            const record = decodeSnapshotRecord(Buffer.from(blob));
+            record.root = normalizeLegacyDatabaseProjection(record.root).database;
+            record.characters = record.characters.map(character => normalizeLegacyDatabaseProjection({ characters: [character] }).database.characters[0]);
             withTransaction(sqliteDb, () => {
-                const restoredBookmarkSnapshot = options.bookmarkSnapshotKey
-                    ? bookmarkStore.restoreSnapshot(options.bookmarkSnapshotKey)
-                    : false;
-                if (options.importBookmarkCompatibility
-                    || (options.bookmarkSnapshotKey && !restoredBookmarkSnapshot)) {
-                    bookmarkStore.replaceDatabaseCompatibility(database);
-                } else {
-                    bookmarkStore.migrateLegacyDatabase(database);
-                }
-                // Bookmark fields belong to the catalog, not canonical chat rows.
-                bookmarkStore.stripDatabaseCompatibility(database);
-                appDataStore.replaceFromProjection(database, {
-                    expectedRevision: appDataStore.getState().revision,
-                });
+                const catalog = options.bookmarkSnapshotKey
+                    ? bookmarkStore.getSnapshotCatalog(options.bookmarkSnapshotKey) ?? record.bookmarks
+                    : record.bookmarks;
+                if (catalog) bookmarkStore.replaceCatalog(catalog);
+                else bookmarkStore.replaceDatabaseRecords([
+                    record.root, ...record.characters.map(character => ({ characters: [character] })),
+                ]);
+                bookmarkStore.stripDatabaseCompatibility(record.root);
+                for (const character of record.characters) bookmarkStore.stripDatabaseCompatibility({ characters: [character] });
+                appDataStore.replaceSnapshot(record);
             });
             syncTrashRetention();
         });
@@ -1209,11 +1204,15 @@ function installBackupRoutes(app, {
     app.post('/api/db/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
-        const current = await getDatabaseExportSnapshot();
-        if (!current) {
-            return sendApiError(res, 404, API_ERROR_CODES.DATABASE_NOT_FOUND);
-        }
-        res.json({ ok: true, snapshot: saveManualSnapshot(current.database, normalizeBackupNote(req.body?.note)) });
+        const snapshot = await queueStorageOperation(async () => {
+            await prepareDatabaseExport();
+            if (!appDataStore.getState().initialized) return null;
+            return withTransaction(sqliteDb, () => saveManualSnapshot(
+                captureSnapshot(appDataStore, bookmarkStore), normalizeBackupNote(req.body?.note),
+            ));
+        });
+        if (!snapshot) return sendApiError(res, 404, API_ERROR_CODES.DATABASE_NOT_FOUND);
+        res.json({ ok: true, snapshot });
     });
 
     function readManualSnapshotId(req, res, value) {

@@ -8,7 +8,7 @@ import { db as sqliteDb, kvDel, kvGet, kvList, kvSet, kvSetChunked, kvSize, snap
 import { createAppDataStore } from '../appDataStore.js'
 import { createBookmarkStore } from '../bookmarkStore.js'
 import { createSnapshotService } from '../snapshots.js'
-import { decodeSnapshot } from '../snapshotFormat.js'
+import { decodeSnapshotRecord } from '../snapshotFormat.js'
 import { encodeRisuSave } from '../utils/risuSave.js'
 import { setBackupNote } from '../backupNotes.js'
 
@@ -135,7 +135,8 @@ it('imports each legacy snapshot file once, retrying failures and keeping files 
     writeFileSync(file, await encodeRisuSave(syntheticDatabase('legacy', 1)))
     await routes.importLegacy()
     expect(await routes.list()).toMatchObject([{ filename: 'dbbackup-123.bin', note: 'legacy note', timestamp: 12300 }])
-    expect(decodeSnapshot(kvGet('database/manual-dbbackup-123.bin'))).toMatchObject(syntheticDatabase('legacy', 1))
+    await routes.restoreManual('dbbackup-123.bin')
+    expect(routes.appDataStore.exportProjection({ includeMessages: true })).toMatchObject(syntheticDatabase('legacy', 1))
     expect(existsSync(file)).toBe(true)
 
     const nextDirectory = mkdtempSync(join(tmpdir(), 'manual-snapshots-moved-'))
@@ -201,13 +202,15 @@ it('retries an interrupted chunk migration without rewriting completed keys or l
     await routes.importLegacy()
     expect(routes.logger.warn).toHaveBeenCalledOnce()
     expect(kvGet(autoKey)).toEqual(legacy)
-    expect(decodeSnapshot(kvGet(manualKey))).toMatchObject({ activePromptPresetId: 'preset' })
+    routes.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(manualKey)))
+    expect(routes.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
 
     writer.mockClear()
     await routes.importLegacy()
     expect(writer).toHaveBeenCalledTimes(1)
     expect(writer.mock.calls[0][0]).toBe(autoKey)
-    expect(decodeSnapshot(kvGet(autoKey))).toMatchObject({ activePromptPresetId: 'preset' })
+    routes.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(autoKey)))
+    expect(routes.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
     expect(routes.bookmarkStore.restoreSnapshot(autoKey)).toBe(true)
     expect(await routes.list()).toMatchObject([{ filename: 'dbbackup-102.bin', timestamp: 10200, note: 'keep note' }])
     kvDel(autoKey)

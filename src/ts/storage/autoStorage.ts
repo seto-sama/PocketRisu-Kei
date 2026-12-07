@@ -4,6 +4,7 @@ import {
     NodeStorage,
     type DatabaseSnapshot,
     type EntityPatch,
+    type EntityTarget,
     type ExportBackupOptions,
     type BackupProgress,
     type ServerBackupEntry,
@@ -17,6 +18,7 @@ import {
 
 export class AutoStorage{
     realStorage:NodeStorage
+    private bootstrapRevision: number | null = null
 
     async setItem(key:string, value:Uint8Array, etag?:string):Promise<string|null> {
         await this.realStorage.setItem(key, value, etag)
@@ -85,9 +87,20 @@ export class AutoStorage{
 
     async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
         await this.Init()
-        const snapshot = await this.realStorage.getEntityBootstrap()
+        const snapshot = await this.getEntitySnapshot()
         return { ...snapshot, database: snapshot.initialized ? entitiesToDatabase(snapshot.entries) as T : null }
     }
+
+    async getEntitySnapshot(targets?: EntityTarget[]) {
+        await this.Init()
+        const snapshot = await this.realStorage.getEntityBootstrap(targets)
+        if (!targets && (this.bootstrapRevision === null || snapshot.revision >= this.bootstrapRevision)) {
+            this.bootstrapRevision = snapshot.revision
+        }
+        return snapshot
+    }
+
+    getBootstrapRevision() { return this.bootstrapRevision }
 
     async getPluginStorageStartupStats() {
         await this.Init()

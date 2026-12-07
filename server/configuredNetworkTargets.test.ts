@@ -38,9 +38,12 @@ describe('configured network targets', () => {
     it('reuses target derivation within a revision and revokes old endpoints when settings change', async () => {
         let revision = 1
         let embeddingUrl = 'http://127.0.0.1:8000/old'
-        const exportProjection = vi.fn(() => ({ hypaCustomSettings: { url: embeddingUrl } }))
+        const getRootValue = vi.fn((field: string) => field === 'hypaCustomSettings'
+            ? { url: embeddingUrl }
+            : undefined)
+        const getEntity = vi.fn((_target: { kind: string, field: string }) => undefined)
         const getAllowedLocalUrls = createConfiguredLocalUrlProvider({
-            getState: () => ({ revision }), exportProjection,
+            getState: () => ({ revision }), getRootValue, getEntity,
         })
         const policy = createOutboundPolicy({ getAllowedLocalUrls })
         try {
@@ -48,7 +51,13 @@ describe('configured network targets', () => {
             first.release()
             const again = await policy.prepare(embeddingUrl + '/embeddings')
             again.release()
-            expect(exportProjection).toHaveBeenCalledOnce()
+            expect(getRootValue.mock.calls.map(([field]) => field)).toEqual([
+                'apiKeyPool', 'hypaCustomSettings', 'ttsPresets', 'imageGenerationPresetId',
+            ])
+            expect(getEntity.mock.calls.map(([target]) => target)).toEqual([
+                { kind: 'collection', field: 'modelPresets' },
+                { kind: 'collection', field: 'imageGenerationPresets' },
+            ])
 
             embeddingUrl = 'http://127.0.0.1:8000/new'
             revision++
@@ -56,6 +65,8 @@ describe('configured network targets', () => {
             const updated = await policy.prepare(embeddingUrl + '/embeddings')
             expect(updated.url).toBe(embeddingUrl + '/embeddings')
             updated.release()
+            expect(getRootValue).toHaveBeenCalledTimes(8)
+            expect(getEntity).toHaveBeenCalledTimes(4)
         } finally {
             await policy.close()
         }

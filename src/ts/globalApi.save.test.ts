@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => {
     const saveChatToServer = vi.fn(async (_characterId: string, _chatIndex: number, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
-    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, saveLoopReady: false }
+    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
 })
 
 vi.mock('./stores.svelte', () => ({
@@ -31,6 +31,7 @@ vi.mock('./stores.svelte', () => ({
     LoadingStatusState: { text: '' },
     selIdState: { selId: 0 },
     invalidateChatRoom() {},
+    selectCharacter() {},
     bodyIntercepterStore: { set() {} },
     claimLoadingOverlay: () => '',
     dismissClaimedLoadingOverlay() {},
@@ -83,7 +84,7 @@ vi.mock('./storage/nodeStorage', () => ({
     getSyncClientId: () => 'test-client',
 }))
 vi.mock('./sync/databaseSync', () => ({
-    registerSyncedDatabaseHandler() {},
+    registerSyncedDatabaseHandler(handler: typeof mocks.syncHandler) { mocks.syncHandler = handler },
     reconcileHydratedChats() {},
 }))
 vi.mock('./util', () => ({
@@ -93,6 +94,9 @@ vi.mock('./util', () => ({
         return new Promise<void>(() => {})
     },
 }))
+vi.mock('./gui/animation', () => ({ updateAnimationDurationMultiplier() {} }))
+vi.mock('./gui/colorscheme', () => ({ updateColorScheme() {}, updateTextThemeAndCSS() {} }))
+vi.mock('./gui/guisize', () => ({ updateGuisize() {} }))
 vi.mock('./gui/deepTouch.svelte', () => ({ deepTouch() {} }))
 vi.mock('./process/revenant/transport', () => ({ configureRevenantGenerationClient() {} }))
 
@@ -210,4 +214,37 @@ describe('saveDb immediate saves', () => {
         expect(mocks.patchEntities).not.toHaveBeenCalled()
         expect(mocks.saveChatToServer).toHaveBeenCalledTimes(1)
     }, 3000)
+    it('merges partial entity reads without reverting acknowledged settings or pending unrelated edits', async () => {
+        const { EntityBaseline } = await import('./storage/entityBaseline')
+        mocks.dbState.db.acknowledgedSetting = 'saved'
+        await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
+        const baseline = new EntityBaseline()
+        await baseline.init(mocks.dbState.db)
+        const remote = baseline.getBaselineSnapshot()
+        const character = { ...remote.characters[0], name: 'remote character name' }
+        remote.characters[0] = character
+        remote.acknowledgedSetting = 'stale response setting'
+        mocks.dbState.db.pendingSetting = 'not saved yet'
+        await mocks.syncHandler!(remote, 'remote-etag', {
+            revision: 100,
+            entityEntries: [{ target: { kind: 'character', id: character.chaId }, value: character }],
+        })
+        expect(mocks.dbState.db).toMatchObject({ acknowledgedSetting: 'saved', pendingSetting: 'not saved yet' })
+        expect(mocks.dbState.db.characters[0].name).toBe('remote character name')
+    })
+
+    it('ignores an older entity response after a newer snapshot has been installed', async () => {
+        const stale = structuredClone(mocks.dbState.db)
+        stale.acknowledgedSetting = 'older server value'
+        const refresh = vi.fn()
+        window.addEventListener('risu-sync-refresh-requested', refresh)
+        try {
+            await mocks.syncHandler!(stale, 'old-etag', { revision: 99 })
+            expect(mocks.dbState.db.acknowledgedSetting).toBe('saved')
+            expect(refresh).toHaveBeenCalledOnce()
+        } finally {
+            window.removeEventListener('risu-sync-refresh-requested', refresh)
+        }
+    })
+
 })

@@ -10,7 +10,7 @@ import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createChunkStore } from './chunkStore.js'
 import { createRelationalSnapshot, trimSnapshots } from './snapshotWorker.js'
-import { decodeSnapshot } from './snapshotFormat.js'
+import { decodeSnapshotRecord } from './snapshotFormat.js'
 
 const directories: string[] = []
 
@@ -74,13 +74,12 @@ describe('relational snapshot worker', () => {
         expect(rows).toHaveLength(1)
         expect(rows[0].key).toBe(second.key)
         expect(second.trim.removed).toBe(1)
-        const decoded = decodeSnapshot(chunkStore.getValue(second.key))
+        const decoded = decodeSnapshotRecord(chunkStore.getValue(second.key))
         const bookmarkStore = createBookmarkStore(db)
         const appDataStore = createAppDataStore(db)
         const expected = appDataStore.exportProjection({ includeMessages: true })
         appDataStore.replaceFromProjection({ characters: [] })
-        bookmarkStore.stripDatabaseCompatibility(decoded)
-        appDataStore.replaceFromProjection(decoded)
+        appDataStore.replaceSnapshot(decoded)
         expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
         expect(bookmarkStore.restoreSnapshot(first.key)).toBe(false)
         expect(bookmarkStore.restoreSnapshot(second.key)).toBe(true)

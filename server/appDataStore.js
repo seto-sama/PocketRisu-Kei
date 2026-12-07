@@ -3,7 +3,7 @@ import { PLUGIN_STORAGE_TABLE_SQL } from './mainDatabaseSchema.js';
 import crypto from 'node:crypto';
 import { createContentReferenceCollector, validateReferenceCandidates, matchContentReferences } from '../shared/contentReferences.mjs';
 import { Packr, Unpackr } from 'msgpackr';
-import { collectionFields, entityKey } from '../shared/entities.mjs';
+import { collectionFields, entityKey, databaseToEntities } from '../shared/entities.mjs';
 import { valuesEqual } from '../shared/guardedDelta.mjs';
 import { normalizeJSON } from './utils/json.js';
 import {
@@ -1005,6 +1005,12 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         };
     });
 
+    function* iterateEntities() {
+        for (const target of listEntityTargets()) {
+            if (target.kind !== 'character-index') yield { target, value: getEntity(target) };
+        }
+    }
+
     function writeRootEntity(field, value, revision) {
         const special = SPECIAL_ROOT_FIELDS.get(field);
         if (value === undefined) {
@@ -1190,6 +1196,32 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         };
     });
 
+    const replaceSnapshot = snapshot => withTransaction(db, () => {
+        ensureDatabaseIds(snapshot.root);
+        ensureDatabaseIds({ characters: snapshot.characters });
+        for (const [field] of Object.entries(collectionFields)) {
+            const items = snapshot.root[field];
+            if (Array.isArray(items) && !['plugins', 'pluginV2'].includes(field)) ensureUniqueEntityIds(items);
+        }
+        const desired = [
+            ...databaseToEntities(snapshot.root).filter(({ target }) => target.kind !== 'character-index'),
+            { target: { kind: 'character-index' }, value: snapshot.characters.map(({ chaId }) => ({ chaId })) },
+            ...snapshot.characters.map(character => ({ target: { kind: 'character', id: character.chaId }, value: character })),
+        ];
+        const byKey = new Map(desired.map(entry => [entityKey(entry.target), entry]));
+        const updates = listEntityTargets().filter(target => !byKey.has(entityKey(target)))
+            .map(target => ({ target, value: undefined }));
+        commitEntities([...updates, ...desired]);
+        for (const character of snapshot.characters) {
+            for (const chat of character.chats ?? []) {
+                chat.message ??= [];
+                ensureUniqueEntityIds(chat.message, undefined, 'chatId');
+                const current = getChatState(character.chaId, chat.id);
+                commitChat(character.chaId, chat.id, chat, current?.etag);
+            }
+        }
+    });
+
     function assertPluginStorageNamespace(namespace) {
         if (namespace !== 'localStorage' && namespace !== 'localForage') {
             throw new TypeError(`Unsupported plugin storage namespace: ${namespace}`);
@@ -1292,7 +1324,9 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         getEntity,
         listEntityTargets,
         readEntities,
+        iterateEntities,
         commitEntities,
+        replaceSnapshot,
         transaction: operation => withTransaction(db, operation),
         commitChat,
         estimateProjectionBytes,

@@ -1,4 +1,4 @@
-import { databaseToEntities, diffEntities, entitiesToDatabase, entityKey } from '../../../shared/entities.mjs'
+import { databaseToEntities, diffEntities, entitiesToDatabase, entityKey, entityToFields } from '../../../shared/entities.mjs'
 import { writable } from 'svelte/store'
 import { language } from 'src/lang'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
@@ -101,18 +101,11 @@ export async function chooseEntitySaveConflict<T>(base: T, local: T, server: T):
     const previous = new Map(databaseToEntities(base).map(entry => [entityKey(entry.target), entry]))
     const edited = new Map(databaseToEntities(local).map(entry => [entityKey(entry.target), entry]))
     const latest = new Map(databaseToEntities(server).map(entry => [entityKey(entry.target), entry]))
-    const fragment = (target: any, value: any) => {
-        if (target.kind === 'settings') return value ?? {}
-        if (target.kind === 'character') return { characters: value ? [value] : [] }
-        if (target.kind === 'character-index') return { characters: value ?? [] }
-        const field = target.kind === 'collection' ? target.field : 'pluginCustomStorage'
-        return value === undefined ? {} : { [field]: value }
-    }
     for (const { target } of diffEntities([...previous.values()], [...edited.values()])) {
         const key = entityKey(target)
-        const before = fragment(target, previous.get(key)?.value)
-        const after = fragment(target, edited.get(key)?.value)
-        const current = fragment(target, latest.get(key)?.value)
+        const before = entityToFields(target, previous.get(key)?.value)
+        const after = entityToFields(target, edited.get(key)?.value)
+        const current = entityToFields(target, latest.get(key)?.value)
         const resolved = await chooseSaveConflict(before, createDelta(before, after), current)
         const value = target.kind === 'settings' ? resolved
             : target.kind === 'character' ? resolved.characters[0]

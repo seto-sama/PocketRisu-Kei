@@ -64,6 +64,24 @@ export function applyEntityDelta(value, changes) {
     return applyDelta(value === undefined ? {} : { value }, changes).value
 }
 
+/** @param {EntityEntry[]} baseline
+ * @param {EntityEntry[]} updates
+ * @returns {EntityEntry[]}
+ */
+export function mergeEntityEntries(baseline, updates) {
+    const entries = new Map(baseline.map(entry => [entityKey(entry.target), entry]))
+    for (const entry of updates) entries.set(entityKey(entry.target), entry)
+    return [...entries.values()]
+}
+
+export function entityToFields(target, value) {
+    if (target.kind === 'settings') return value ?? {}
+    if (target.kind === 'character') return { characters: value ? [value] : [] }
+    if (target.kind === 'character-index') return { characters: value ?? [] }
+    const field = target.kind === 'collection' ? target.field : 'pluginCustomStorage'
+    return value === undefined ? {} : { [field]: value }
+}
+
 /** @param {EntityEntry[]} before
  * @param {EntityEntry[]} after
  */

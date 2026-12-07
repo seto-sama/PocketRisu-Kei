@@ -1,7 +1,7 @@
 import { withTransaction } from './sqlite.js';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { encodeSnapshot } from './snapshotFormat.js';
+import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js';
 import { createSnapshotKey, trimSnapshots } from './snapshotWorker.js';
 
 const DB_BACKUP_PREFIX = 'database/dbbackup-';
@@ -76,9 +76,7 @@ function createSnapshotService({
                 throw new Error('Cannot create snapshot: relational database is missing');
             }
             const backupKey = createSnapshotKey(sqliteDb, DB_BACKUP_PREFIX);
-            const projection = appDataStore.exportProjection({ includeMessages: true });
-            bookmarkStore.projectDatabaseCompatibility(projection);
-            kvSetChunked(backupKey, Buffer.from(encodeSnapshot(projection)));
+            kvSetChunked(backupKey, Buffer.from(encodeSnapshotRecord(captureSnapshot(appDataStore, bookmarkStore))));
             if (!kvGet(backupKey)) throw new Error('Cannot create snapshot: database blob is missing');
             bookmarkStore.saveSnapshot(backupKey);
             trimSnapshotsToLimits();

@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { withTransaction } from './sqlite.js';
 import { decodeRisuSave } from './utils/risuSave.js';
-import { encodeSnapshot, decodeSnapshot } from './snapshotFormat.js';
+import { encodeSnapshot, decodeSnapshotRecord, encodeSnapshotRecord } from './snapshotFormat.js';
 import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { normalizeBackupNote, readBackupNotes, getBackupNote } from './backupNotes.js';
 
@@ -36,8 +36,8 @@ function createManualSnapshotStore({
         return note;
     }
 
-    function saveManualSnapshot(database, note, timestamp = Date.now()) {
-        const blob = encodeSnapshot(database);
+    function saveManualSnapshot(record, note, timestamp = Date.now()) {
+        const blob = encodeSnapshotRecord(record);
         let tick = Math.round(timestamp / 100);
         while (kvSize(manualSnapshotKey(`dbbackup-${tick}.bin`)) != null) tick += 1;
         const filename = `dbbackup-${tick}.bin`;
@@ -53,7 +53,7 @@ function createManualSnapshotStore({
                 const raw = kvGet(key);
                 if (!raw) continue;
                 // A versioned body is the per-key completion marker, installed atomically with its chunks.
-                try { decodeSnapshot(raw); continue; } catch {}
+                try { decodeSnapshotRecord(raw); continue; } catch {}
                 const database = importPromptPresetSelection(await decodeRisuSave(raw));
                 withTransaction(sqliteDb, () => {
                     // Do not resurrect a snapshot deleted while its legacy body was decoding.

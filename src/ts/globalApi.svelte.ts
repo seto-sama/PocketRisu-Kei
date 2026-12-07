@@ -11,9 +11,9 @@ import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissCl
 import { alertError, notifyError } from "./alert.svelte";
 import { sha256Hex } from "src/ts/hash";
 import { EntityBaseline, type SaveChanges } from "./storage/entityBaseline";
-import { databaseToEntities, diffEntities } from '../../shared/entities.mjs';
+import { databaseToEntities, diffEntities, entitiesToDatabase, mergeEntityEntries } from '../../shared/entities.mjs';
 import type { EntityPatch } from './storage/nodeStorage';
-import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, convertStubsToPlaceholders, setChatServerEtag } from "./storage/chatStorage";
+import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
 import {
     acknowledgeProjectionOnlyChatConflict,
     cloneChatValue,
@@ -537,12 +537,24 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
     registerSyncedDatabaseHandler(async (data, etag, options) => {
         if (saveInFlight) await saveInFlight
-        if (!options?.authoritativeChatReset && options?.revision !== undefined
+        if (options?.revision !== undefined
             && acceptedEntityRevision !== null && options.revision < acceptedEntityRevision) {
-            window.dispatchEvent(new Event('risu-sync-refresh-requested'))
+            window.dispatchEvent(new CustomEvent('risu-sync-refresh-requested', { detail: { allChats: options.authoritativeChatReset } }))
             return
         }
         const pendingChanges = structuredClone(changeTracker)
+        if (options?.entityEntries && acceptedEntityBaseline) {
+            const fetched = new Map(data.characters.map(character => [character.chaId, character]))
+            const canonical = entitiesToDatabase(structuredClone(mergeEntityEntries(databaseToEntities(acceptedEntityBaseline), options.entityEntries))) as Database
+            for (const character of canonical.characters) {
+                const bodies = new Map((fetched.get(character.chaId)?.chats ?? []).map(chat => [chat.id, chat]))
+                character.chats = convertStubsToPlaceholders(character.chats).map(stub => {
+                    const body = bodies.get(stub.id)
+                    return body && !body._placeholder ? mergeHydratedChatWithMetadata(body, stub) : stub
+                })
+            }
+            data = canonical
+        }
         let nextBaseline = data
         if (acceptedEntityBaseline && !options?.authoritativeChatReset) {
             const localPatcher = new EntityBaseline()
@@ -572,14 +584,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             acceptPatcherBaseline()
             if (options?.revision !== undefined) acceptedEntityRevision = options.revision
             forageStorage.setDbEtag(etag)
-            knownChatIdsByCharacter.clear()
-            for (const character of data.characters ?? []) {
-                if (!character?.chaId) continue
-                knownChatIdsByCharacter.set(
-                    character.chaId,
-                    new Set((character.chats ?? []).map(chat => chat?.id).filter(Boolean)),
-                )
-            }
+            updateKnownChatsAfterSuccessfulSave()
             if (!options?.authoritativeChatReset) {
                 requeueTrackedChanges(pendingChanges)
                 changeTracker.chat = listDirtyChatWorkingCopies().map(chat => [
