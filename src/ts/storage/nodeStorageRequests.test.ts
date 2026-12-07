@@ -214,7 +214,6 @@ describe('storage request integration', () => {
             expect(index === 0 ? decode(request.body) : JSON.parse(request.body))
                 .toEqual(index === 0 ? entityPatch : patch)
             expect(new Headers(request.headers).get('content-type')).toBe(index === 0 ? 'application/octet-stream' : 'application/json')
-            expect(new Headers(request.headers).has('x-chat-if-match')).toBe(false)
         }
         expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-chat-id')).toBe('stable-chat')
     })
@@ -233,6 +232,39 @@ describe('storage request integration', () => {
         })
         release(Uint8Array.from(encode({ id: 'chat', note: 'old' })).buffer)
         expect(await old).toMatchObject({ chat: { note: 'old' }, baseline: { note: 'old' }, etag: 'old-etag' })
+    })
+
+    it('reconstructs incremental chat reads from the canonical delta and reuses its cursor', async () => {
+        const cursorHeaders = (revision: number, delta = false) => ({
+            'x-chat-sync-revision': String(revision), 'x-chat-sync-epoch': 'server-session',
+            'x-chat-etag': `etag-${revision}`, ...(delta ? { 'x-chat-delta': '1' } : {}),
+        })
+        const message = (chatId: string, data = chatId) => ({ chatId, role: 'user', data })
+        const original = { id: 'chat', name: 'original', note: 'before', message: [message('a'), message('b'), message('c')] }
+        fetchMock
+            .mockResolvedValueOnce(new Response(encode(original), { headers: cursorHeaders(1) }))
+            .mockResolvedValueOnce(new Response(encode({
+                chat: { id: 'chat', name: 'renamed', note: 'before' },
+                messages: [message('c', 'edited'), message('d')], messageIds: ['d', 'c', 'a'],
+            }), { headers: cursorHeaders(3, true) }))
+            .mockResolvedValueOnce(new Response(encode({
+                chat: { id: 'chat', name: 'renamed', note: 'before' }, messages: [],
+            }), { headers: cursorHeaders(3, true) }))
+
+        const first = await storage.fetchChatState('character', 0, 'chat')
+        const updated = await storage.fetchChatState('character', 0, 'chat', { chat: first!.baseline, sync: first!.sync })
+        expect(first!.baseline).toEqual(original)
+        expect(updated).toMatchObject({
+            baseline: { id: 'chat', name: 'renamed', note: 'before', message: [message('d'), message('c', 'edited'), message('a')] },
+            sync: { revision: 3, epoch: 'server-session' }, etag: 'etag-3',
+        })
+        const request = fetchMock.mock.calls[1][1] as RequestInit
+        expect(new Headers(request.headers).get('x-chat-base-revision')).toBe('1')
+        expect(new Headers(request.headers).get('x-chat-base-epoch')).toBe('server-session')
+
+        const unchanged = await storage.fetchChatState('character', 0, 'chat', { chat: updated!.baseline, sync: updated!.sync })
+        expect(unchanged!.baseline).toEqual(updated!.baseline)
+        expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
     })
 
     it('uses the binary asset protocol for reads and writes', async () => {

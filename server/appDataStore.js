@@ -1,4 +1,5 @@
 import { migrateLegacyPluginStorage } from './migrations/pluginStorage.js';
+import { columnNames } from './migrations/schema.js';
 import { toBuffer, withTransaction } from './sqlite.js';
 import { PLUGIN_STORAGE_TABLE_SQL } from './appDataSchema.js';
 import crypto from 'node:crypto';
@@ -11,6 +12,9 @@ import {
     computeChatEtag,
     MISSING_CHAT_ETAG,
     mergeChatMetadata,
+    prepareChatCommit,
+    applyChatChanges,
+    CanonicalChatCommitError,
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
 import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
@@ -112,6 +116,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         throw new TypeError('createAppDataStore requires a SQLite database');
     }
     const sql = db.createTagStore();
+    const syncEpoch = crypto.randomUUID();
 
     db.exec(`
       CREATE TABLE IF NOT EXISTS data_state (
@@ -194,12 +199,20 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         position     INTEGER NOT NULL,
         payload      BLOB NOT NULL,
         revision     INTEGER NOT NULL,
+        payload_revision INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (character_id, chat_id, message_key),
         UNIQUE (character_id, chat_id, position),
         FOREIGN KEY (character_id, chat_id)
           REFERENCES chats(character_id, chat_id) ON DELETE CASCADE
       );
     `);
+
+    if (!columnNames(db, 'messages').has('payload_revision')) {
+        db.exec('ALTER TABLE messages ADD COLUMN payload_revision INTEGER NOT NULL DEFAULT 0');
+        db.exec('UPDATE messages SET payload_revision = revision');
+    }
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_chat_payload_revision
+      ON messages(character_id, chat_id, payload_revision)`);
 
     sql.run`
       INSERT OR IGNORE INTO data_state (id, revision, initialized, updated_at)
@@ -346,9 +359,9 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                     const message = fullChat.message[messagePosition];
                     sql.run`
                         INSERT INTO messages
-                          (character_id, chat_id, message_key, position, payload, revision)
+                          (character_id, chat_id, message_key, position, payload, revision, payload_revision)
                         VALUES (${characterId}, ${chatId}, ${message.chatId}, ${messagePosition},
-                            ${encodeValue(message)}, ${revision})
+                            ${encodeValue(message)}, ${revision}, ${revision})
                     `;
                 }
             }
@@ -495,16 +508,21 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
 
     function assembleChat(row, characterId, includeMessages) {
-        const stub = decodeValue(row.stub_payload);
-        if (!includeMessages) return stub;
-        const content = {
+        return includeMessages
+            ? assembleChatBody(row, readMessages(characterId, row.chat_id))
+            : decodeValue(row.stub_payload);
+    }
+
+    function assembleChatBody(row, message) {
+        return mergeChatMetadata(decodeValue(row.stub_payload), {
             // Older rows can still carry stub metadata in the body.
             ...chatContent(decodeValue(row.content_payload)),
             id: row.chat_id,
-            message: readMessages(characterId, row.chat_id),
-        };
-        return mergeChatMetadata(stub, content);
+            ...(message ? { message } : {}),
+        });
     }
+
+    const chatSync = revision => ({ revision, epoch: syncEpoch });
 
     function readCharacters(includeMessages) {
         return Array.from(characterRows(), row => ({
@@ -644,7 +662,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
 
     // SQL identifiers come only from the fixed adapters below. Call inside the owning transaction.
-    function createPayloadRowSync(table, keyColumn, scopeColumns = [], ordered = true) {
+    function createPayloadRowSync(table, keyColumn, scopeColumns = [], ordered = true, trackPayloadRevision = false) {
         const scopeWhere = scopeColumns.map(column => `${column} = ?`).join(' AND ');
         const where = scopeWhere ? `${scopeWhere} AND ` : '';
         const select = db.prepare(`SELECT ${keyColumn} AS item_key, payload${ordered ? ', position' : ''}
@@ -654,41 +672,50 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
             WHERE ${where}${keyColumn} = ?`) : null;
         const updatePosition = ordered ? db.prepare(`UPDATE ${table} SET position = ?, revision = ?
             WHERE ${where}${keyColumn} = ?`) : null;
-        const update = db.prepare(`UPDATE ${table} SET payload = ?, revision = ?${ordered ? ', position = ?' : ''}
+        const update = db.prepare(`UPDATE ${table} SET payload = ?, revision = ?${trackPayloadRevision ? ', payload_revision = ?' : ''}${ordered ? ', position = ?' : ''}
             WHERE ${where}${keyColumn} = ?`);
-        const columns = [...scopeColumns, keyColumn, 'payload', 'revision', ...(ordered ? ['position'] : [])];
+        const columns = [...scopeColumns, keyColumn, 'payload', 'revision', ...(trackPayloadRevision ? ['payload_revision'] : []), ...(ordered ? ['position'] : [])];
         const insert = db.prepare(`INSERT INTO ${table} (${columns.join(', ')})
             VALUES (${columns.map(() => '?').join(', ')})`);
 
-        return (scope, items, revision) => {
-            const currentRows = select.all(...scope);
+        return (scope, items, revision, currentRows = select.all(...scope)) => {
             const currentById = new Map(currentRows.map(row => [row.item_key, row]));
             const desiredIds = new Set(items.map(item => item.key));
+            let changed = false;
             for (const row of currentRows) {
-                if (!desiredIds.has(row.item_key)) remove.run(...scope, row.item_key);
+                if (!desiredIds.has(row.item_key)) {
+                    remove.run(...scope, row.item_key);
+                    changed = true;
+                }
             }
             // Vacate moved rows first so swaps never collide under UNIQUE(scope, position).
             if (ordered) {
-                for (let position = 0; position < items.length; position++) {
-                    const row = currentById.get(items[position].key);
+                for (let index = 0; index < items.length; index++) {
+                    const item = items[index];
+                    const position = item.position ?? index;
+                    const row = currentById.get(item.key);
                     if (row && row.position !== position) {
                         move.run(-row.position - 1, ...scope, row.item_key);
                     }
                 }
             }
-            for (let position = 0; position < items.length; position++) {
-                const item = items[position];
+            for (let index = 0; index < items.length; index++) {
+                const item = items[index];
+                const position = item.position ?? index;
                 const row = currentById.get(item.key);
-                const payload = encodeValue(item.value);
+                const payload = Object.hasOwn(item, 'value') ? encodeValue(item.value) : null;
                 const order = ordered ? [position] : [];
                 if (!row) {
-                    insert.run(...scope, item.key, payload, revision, ...order);
-                } else if (!payload.equals(row.payload)) {
-                    update.run(payload, revision, ...order, ...scope, item.key);
+                    insert.run(...scope, item.key, payload, revision,
+                        ...(trackPayloadRevision ? [revision] : []), ...order);
+                } else if (payload && !payload.equals(row.payload)) {
+                    update.run(payload, revision, ...(trackPayloadRevision ? [revision] : []), ...order, ...scope, item.key);
                 } else if (ordered && row.position !== position) {
                     updatePosition.run(position, revision, ...scope, item.key);
-                }
+                } else continue;
+                changed = true;
             }
+            return changed;
         };
     }
 
@@ -698,7 +725,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         plugins: createPayloadRowSync('plugins', 'item_key', ['collection']),
         personas: createPayloadRowSync('personas', 'item_key'),
         'plugin-storage': createPayloadRowSync('plugin_storage', 'storage_key', ['namespace'], false),
-        messages: createPayloadRowSync('messages', 'message_key', ['character_id', 'chat_id']),
+        messages: createPayloadRowSync('messages', 'message_key', ['character_id', 'chat_id'], true, true),
     };
 
     function keyedItems(value, itemKey) {
@@ -938,16 +965,165 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     });
 
     const chatRow = (characterId, chatId) => sql.get`
-      SELECT chat_id, stub_payload, content_payload, content_etag, position
+      SELECT chat_id, stub_payload, content_payload, content_etag, position, revision
       FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
     `;
 
     function getChatState(characterId, chatId) {
-        const row = chatRow(characterId, chatId);
-        return row
-            ? { chat: assembleChat(row, characterId, true), etag: row.content_etag }
-            : undefined;
+        return getChatRead(characterId, chatId);
     }
+
+    function getChatRead(characterId, chatId, base) {
+        const row = chatRow(characterId, chatId);
+        if (!row) return undefined;
+        const baseRevision = base?.revision;
+        const canDelta = base?.epoch === syncEpoch
+            && Number.isSafeInteger(baseRevision)
+            && baseRevision >= 0 && baseRevision <= row.revision;
+        if (!canDelta) return {
+            chat: assembleChat(row, characterId, true), etag: row.content_etag,
+            sync: chatSync(row.revision),
+        };
+
+        const messages = sql.all`
+            SELECT payload FROM messages
+            WHERE character_id = ${characterId} AND chat_id = ${chatId} AND payload_revision > ${baseRevision}
+            ORDER BY position
+        `.map(message => decodeValue(message.payload));
+        const result = {
+            chat: assembleChatBody(row),
+            etag: row.content_etag,
+            sync: chatSync(row.revision),
+            delta: true,
+            messages,
+        };
+        if (baseRevision !== row.revision) {
+            result.messageIds = sql.all`
+                SELECT message_key FROM messages
+                WHERE character_id = ${characterId} AND chat_id = ${chatId}
+                ORDER BY position
+            `.map(message => message.message_key);
+        }
+        return result;
+    }
+
+    function hasChatMessage(characterId, chatId, messageId) {
+        return Boolean(sql.get`
+            SELECT 1 FROM messages
+            WHERE character_id = ${characterId} AND chat_id = ${chatId} AND message_key = ${messageId}
+        `);
+    }
+
+    function sparseDeltaPlan(changes) {
+        if (!Array.isArray(changes)) return undefined;
+        const messageIds = new Set();
+        let needsMessageOrder = false;
+        for (const change of changes) {
+            if (!Array.isArray(change?.path)) return undefined;
+            const path = change.path;
+            if (path.length === 0) return undefined;
+            if (path[0] !== 'message') continue;
+            if (change.kind === 'order') {
+                if (path.length !== 1 || change.identity !== 'chatId') return undefined;
+                needsMessageOrder = true;
+                continue;
+            }
+            const target = path[1];
+            if (!target || typeof target !== 'object' || target.key !== 'chatId'
+                || typeof target.value !== 'string' || path.length !== 2) return undefined;
+            messageIds.add(target.value);
+            if (!change.before?.exists || !change.after?.exists) {
+                needsMessageOrder = true;
+            }
+        }
+        return { messageIds, needsMessageOrder };
+    }
+
+    const commitChatDelta = (characterId, chatId, changes) => withTransaction(db, () => {
+        if (!characterId || !chatId) throw new TypeError('characterId and chatId are required');
+        const plan = sparseDeltaPlan(changes);
+        const state = getState();
+        const currentRow = chatRow(characterId, chatId);
+        if (!plan) {
+            const current = currentRow ? assembleChat(currentRow, characterId, true) : undefined;
+            const etag = currentRow?.content_etag ?? MISSING_CHAT_ETAG;
+            const candidate = applyChatChanges(current, changes, etag);
+            prepareChatCommit(candidate, chatId);
+            return commitChat(characterId, chatId, candidate, etag);
+        }
+        if (!currentRow) {
+            throw new CanonicalChatCommitError(404, 'Target chat not found');
+        }
+        const currentMetadata = assembleChatBody(currentRow);
+        let orderedRows;
+        if (plan.needsMessageOrder) {
+            orderedRows = sql.all`
+                SELECT message_key, position FROM messages
+                WHERE character_id = ${characterId} AND chat_id = ${chatId}
+                ORDER BY position
+            `;
+        }
+
+        const currentMessageRows = new Map();
+        for (const messageId of plan.messageIds) {
+            const row = sql.get`
+                SELECT position, payload FROM messages
+                WHERE character_id = ${characterId} AND chat_id = ${chatId}
+                    AND message_key = ${messageId}
+            `;
+            if (row) currentMessageRows.set(messageId, {
+                position: row.position,
+                payload: toBuffer(row.payload),
+                value: decodeValue(row.payload),
+            });
+        }
+
+        const message = plan.needsMessageOrder
+            ? orderedRows.map(({ message_key }) => currentMessageRows.get(message_key)?.value
+                ?? { chatId: message_key })
+            : Array.from(currentMessageRows.values())
+                .sort((left, right) => left.position - right.position)
+                .map(row => row.value);
+        const candidate = normalizeJSON(applyChatChanges({ ...currentMetadata, message }, changes, currentRow.content_etag));
+        prepareChatCommit(candidate, chatId);
+
+        const nextContent = chatContent(candidate);
+        const currentContent = chatContent(decodeValue(currentRow.content_payload));
+        const contentChanged = !encodedEqual(currentContent, nextContent);
+        const revision = state.revision + 1;
+        const rows = orderedRows
+            ? orderedRows.map(row => ({ item_key: row.message_key, position: row.position,
+                payload: currentMessageRows.get(row.message_key)?.payload }))
+            : Array.from(currentMessageRows, ([item_key, row]) => ({ item_key, ...row }));
+        // Unchanged messages need only their identity and position.
+        const items = candidate.message.map((item, index) => ({
+            key: item.chatId,
+            position: plan.needsMessageOrder ? index : currentMessageRows.get(item.chatId).position,
+            ...(plan.messageIds.has(item.chatId) ? { value: item } : {}),
+        }));
+        const messagesChanged = payloadRowSync.messages([characterId, chatId], items, revision, rows);
+        if (!contentChanged && !messagesChanged) {
+            return {
+                etag: currentRow.content_etag,
+                revision: state.revision,
+                updatedAt: state.updatedAt,
+                changed: false,
+                projectionChanged: false,
+            };
+        }
+
+        const etag = `r${revision}-${crypto.randomUUID()}`;
+        sql.run`
+            UPDATE chats SET content_payload = ${contentChanged ? encodeValue(nextContent) : currentRow.content_payload},
+                content_etag = ${etag}, revision = ${revision}
+            WHERE character_id = ${characterId} AND chat_id = ${chatId}
+        `;
+        const updatedAt = Date.now();
+        saveState(revision, updatedAt, false);
+        return {
+            etag, revision, updatedAt, changed: true, projectionChanged: false,
+        };
+    });
 
     function getChatStubAt(characterId, position) {
         const row = sql.get`
@@ -992,11 +1168,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         const canonical = mergeChatMetadata(stub, content);
         const etag = computeChatEtag(canonical);
 
-        if (currentRow && etag === currentEtag
-            && encodedEqual(assembleChat(currentRow, characterId, true), canonical)) {
+        if (currentRow && encodedEqual(assembleChat(currentRow, characterId, true), canonical)) {
             return {
                 chat: canonical,
-                etag,
+                etag: currentEtag,
                 revision: state.revision,
                 updatedAt: state.updatedAt,
                 changed: false,
@@ -1152,10 +1327,13 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         replaceSnapshot,
         transaction: operation => withTransaction(db, operation),
         commitChat,
+        commitChatDelta,
         estimateProjectionBytes,
         exportProjection,
         exportFolderProjection,
         getChatState,
+        getChatRead,
+        hasChatMessage,
         getChatStubAt,
         getRootValue,
         getState,

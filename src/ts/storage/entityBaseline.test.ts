@@ -37,6 +37,29 @@ describe('entity save baselines', () => {
         expect((await baseline.set(next)).operations).toEqual([])
     })
 
+    it('keeps initialized entries detached from caller-owned data', async () => {
+        const input = { customSetting: { nested: 'original' } }
+        const baseline = new EntityBaseline()
+        await baseline.init(input)
+        await baseline.init(input)
+        input.customSetting.nested = 'mutated by caller'
+
+        expect(baseline.getBaselineSnapshot().customSetting.nested).toBe('original')
+    })
+
+    it('does not advance scoped state when entity diffing rejects an unsafe path', async () => {
+        const baseline = new EntityBaseline()
+        await baseline.init({ customSetting: { constructor: 'before' } })
+        const before = baseline.getBaselineSnapshot()
+
+        await expect(baseline.set({ customSetting: { constructor: 'after' } }, {
+            character: [], chat: [], root: true, botPreset: false,
+            modules: false, plugins: false, pluginCustomStorage: false,
+        })).rejects.toThrow(/unsafe path key/)
+
+        expect(baseline.getBaselineSnapshot()).toEqual(before)
+    })
+
     it('does not save hydrated chat bodies or transient fields as character metadata', async () => {
         const database = { characters: [{ chaId: 'c', chats: [{ id: 't', name: 'Chat', _stub: true }] }] }
         const baseline = new EntityBaseline()
@@ -48,5 +71,82 @@ describe('entity save baselines', () => {
         hydrated.characters[0].chats[0].name = 'Renamed'
         await baseline.set(hydrated)
         expect(baseline.getBaselineSnapshot().characters[0].chats[0]).toEqual({ id: 't', name: 'Renamed', _stub: true })
+    })
+
+    it('scopes character saves without reading unrelated character metadata', async () => {
+        const baseline = new EntityBaseline()
+        await baseline.init({ characters: [
+            { chaId: 'selected', name: 'Before' },
+            { chaId: 'untouched', name: 'Safe' },
+        ] })
+        const untouched: any = { chaId: 'untouched' }
+        Object.defineProperty(untouched, 'name', { enumerable: true, get() { throw new Error('unrelated character was read') } })
+        const database = { characters: [{ chaId: 'selected', name: 'After' }, untouched] }
+
+        const { operations } = await baseline.set(database, {
+            character: ['selected'], chat: [], root: false, botPreset: false,
+            modules: false, plugins: false, pluginCustomStorage: false,
+        })
+
+        expect(operations.map(({ target }) => target)).toEqual([{ kind: 'character', id: 'selected' }])
+        expect(baseline.getBaselineSnapshot().characters.map(({ name }: any) => name)).toEqual(['After', 'Safe'])
+    })
+
+    it('updates character insertions, removals, and ordering within a scoped save', async () => {
+        const baseline = new EntityBaseline()
+        await baseline.init({ characters: [
+            { chaId: 'first', name: 'First' },
+            { chaId: 'removed', name: 'Removed' },
+        ] })
+        const database = { characters: [
+            { chaId: 'added', name: 'Added' },
+            { chaId: 'first', name: 'First' },
+        ] }
+
+        const { operations } = await baseline.set(database, {
+            character: ['added', 'removed'], chat: [], root: false, botPreset: false,
+            modules: false, plugins: false, pluginCustomStorage: false,
+        })
+
+        expect(baseline.getBaselineSnapshot().characters.map(({ chaId }: any) => chaId)).toEqual(['added', 'first'])
+        expect(operations.map(({ target }) => target)).toEqual(expect.arrayContaining([
+            { kind: 'character-index' }, { kind: 'character', id: 'added' }, { kind: 'character', id: 'removed' },
+        ]))
+        expect(operations).toHaveLength(3)
+    })
+
+    it('includes root-owned collection fields while leaving dedicated collections untouched', async () => {
+        const baseline = new EntityBaseline()
+        const rootCollectionFields = [
+            'themePresets', 'togglePresets', 'imageGenerationPresets', 'imageStylePresets',
+            'imageReferencePresets', 'translatorPresets', 'hypaV3Presets', 'modelPresets',
+            'personas', 'pluginV2',
+        ]
+        const collection = (field: string, value: string) => [{
+            [field === 'pluginV2' ? 'name' : 'id']: field,
+            value,
+        }]
+        const before: any = Object.fromEntries(rootCollectionFields.map(field => [field, collection(field, 'old')]))
+        Object.assign(before, {
+            botPresets: [{ id: 'bot', value: 'old' }],
+            modules: [{ id: 'module', value: 'old' }],
+            plugins: [{ name: 'plugin', value: 'old' }],
+        })
+        await baseline.init(before)
+        const next: any = Object.fromEntries(rootCollectionFields.map(field => [field, collection(field, 'new')]))
+        Object.assign(next, {
+            botPresets: [{ id: 'bot', value: 'dedicated change' }],
+            modules: [{ id: 'module', value: 'dedicated change' }],
+            plugins: [{ name: 'plugin', value: 'dedicated change' }],
+        })
+
+        await baseline.set(next, {
+            character: [], chat: [], root: true, botPreset: false,
+            modules: false, plugins: false, pluginCustomStorage: false,
+        })
+
+        const snapshot = baseline.getBaselineSnapshot()
+        for (const field of rootCollectionFields) expect(snapshot[field]).toEqual(next[field])
+        expect(snapshot).toMatchObject({ botPresets: before.botPresets, modules: before.modules, plugins: before.plugins })
     })
 })

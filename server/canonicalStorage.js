@@ -132,6 +132,7 @@ function createCanonicalStorage({
         chatId,
         chat,
         expectedEtag,
+        changes,
         generationInput = false,
         mutationPatch,
     }) {
@@ -143,7 +144,9 @@ function createCanonicalStorage({
         let metadata;
         let entities;
         withTransaction(sqliteDb, () => {
-            committed = appDataStore.commitChat(characterId, chatId, chat, expectedEtag);
+            committed = changes !== undefined
+                ? appDataStore.commitChatDelta(characterId, chatId, changes)
+                : appDataStore.commitChat(characterId, chatId, chat, expectedEtag);
             if (!generationInput && !mutationPatch) return;
             const settings = appDataStore.getEntity({ kind: 'settings' });
             const character = appDataStore.getEntity({ kind: 'character', id: characterId });

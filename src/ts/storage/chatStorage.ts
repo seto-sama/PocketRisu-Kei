@@ -146,11 +146,11 @@ export async function fetchChatFromServer(
     chaId: string, chatIndex: number, chatId: string, options?: { trackBaseline?: boolean },
 ): Promise<Chat | null> {
     let baseline = getChatServerState(chaId, chatId)
-    const state = await forageStorage.realStorage.fetchChatState(chaId, chatIndex, chatId)
+    const state = await forageStorage.realStorage.fetchChatState(chaId, chatIndex, chatId, baseline)
     if (state) {
         // Keep a newer baseline accepted from a save or another read.
         if (options?.trackBaseline !== false && baseline === getChatServerState(chaId, chatId)) {
-            baseline = recordChatServerState(chaId, state.baseline ?? state.chat, state.etag)
+            baseline = recordChatServerState(chaId, state.baseline ?? state.chat, state.etag, state.sync)
         }
         fetchedChats.set(state.chat, {
             etag: state.etag,
@@ -197,7 +197,7 @@ export async function saveChatToServer(
                 const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
                 const live = getChat()
                 if (!live || live._placeholder) return
-                recordChatServerState(chaId, canonical, fetched.etag)
+                recordChatServerState(chaId, canonical, fetched.etag, fetched.sync)
                 rebaseChatWorkingCopy(chaId, chatId, fetched.etag)
                 const excluded = new Set([...chatMetadataFields, ...runtimeOnlyChatFields])
                 for (const field of new Set([...Object.keys(live), ...Object.keys(resolved)])) {

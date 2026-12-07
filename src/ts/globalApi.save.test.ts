@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestImmediateSave, saveDb } from './globalApi.svelte'
+import type { EntityPatch } from './storage/nodeStorage'
 
 const mocks = vi.hoisted(() => {
     const database: any = {
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => {
         pluginCustomStorage: {},
     }
     const dbState: { db: any } = { db: structuredClone(database) }
-    const patchEntities = vi.fn(async () => ({ success: true, etag: 'etag-1', revision: 1 }))
+    const patchEntities = vi.fn(async (_patch: EntityPatch) => ({ success: true, etag: 'etag-1', revision: 1 }))
     const fetchChatFromServer = vi.fn(async (_characterId: string, _index: number, id: string) => ({ id, message: [] }))
     const markBootstrapApplied = vi.fn()
     const dirtyChats: { characterId: string, chatId: string }[] = []
@@ -219,6 +220,22 @@ describe('saveDb immediate saves', () => {
         expect(mocks.patchEntities).not.toHaveBeenCalled()
         expect(mocks.saveChatToServer).toHaveBeenCalledTimes(1)
     }, 3000)
+
+    it('includes untracked metadata and plugin edits in an explicit full write', async () => {
+        mocks.dbState.db.exportSetting = { enabled: true }
+        mocks.dbState.db.plugins = [{ name: 'untracked-plugin', enabled: true }]
+        mocks.dbState.db.pluginCustomStorage = { 'untracked-plugin': { value: 'exported' } }
+
+        await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
+
+        expect(mocks.patchEntities).toHaveBeenCalledOnce()
+        const [{ operations }] = mocks.patchEntities.mock.calls[0]
+        expect(operations.map(({ target }: any) => target)).toEqual(expect.arrayContaining([
+            { kind: 'settings' },
+            { kind: 'collection', field: 'plugins' },
+            { kind: 'plugin-storage' },
+        ]))
+    })
 
     it('merges partial entity reads without reverting acknowledged settings or pending unrelated edits', async () => {
         const { EntityBaseline } = await import('./storage/entityBaseline')

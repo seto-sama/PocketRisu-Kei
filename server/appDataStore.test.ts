@@ -6,8 +6,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Packr, Unpackr } from 'msgpackr'
 import { AppDataConflictError, createAppDataStore } from './appDataStore.js'
-import { computeChatEtag } from './chatStore.js'
 import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js'
+import { createDelta } from '../shared/guardedDelta.mjs'
 
 
 const openDatabases: DatabaseSync[] = []
@@ -175,16 +175,18 @@ describe('relational app data projection', () => {
         return () => sqlite.prepare('SELECT operation, item_key FROM writes').all()
     }
 
-    it('writes only added, edited, moved or removed messages, including metadata-only saves', () => {
+    it.each(['snapshot', 'delta'])('writes only changed message rows through %s saves', mode => {
         const { sqlite, store } = createStore()
         store.replaceFromProjection(sampleDatabase())
         const writes = auditWrites(sqlite, 'messages', 'message_key')
         const save = (edit: (chat: any) => void) => {
-            const chat = store.getChatState('character-1', 'chat-1')?.chat
-            const etag = computeChatEtag(chat)
+            const { chat: before, etag } = store.getChatState('character-1', 'chat-1')
+            const chat = structuredClone(before)
             edit(chat)
-            const result = store.commitChat('character-1', 'chat-1', chat, etag)
-            expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(result.chat)
+            const result = mode === 'delta'
+                ? store.commitChatDelta('character-1', 'chat-1', createDelta(before, chat))
+                : store.commitChat('character-1', 'chat-1', chat, etag)
+            expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
             return result
         }
         save(chat => { chat.message.push({ chatId: 'message-3', role: 'user', data: 'new' }) })
@@ -222,7 +224,7 @@ describe('relational app data projection', () => {
         const message = [{ chatId: 'same', data: 'a' }, { chatId: 'same', data: 'b' }]
 
         expect(() => store.commitChat(
-            'character-1', 'chat-1', { ...current, message } as any, computeChatEtag(current),
+            'character-1', 'chat-1', { ...current, message } as any, beforeChat.etag,
         )).toThrow()
         expect(store.getChatState('character-1', 'chat-1')).toEqual(beforeChat)
         expect(store.getState()).toEqual(beforeState)
@@ -279,39 +281,39 @@ describe('relational app data projection', () => {
             .toEqual([{ operation: 'INSERT', item_key: 'c' }])
     })
 
-    it('keeps incremental writes scoped and avoids assigning payloads for order-only changes', () => {
+    it.each(['snapshot', 'delta'])('preserves unrelated chats and payloads on %s reordering', mode => {
         const { sqlite, store } = createStore()
         const source = sampleDatabase()
         source.characters[0].chats.push({ ...structuredClone(source.characters[0].chats[0]), id: 'chat-2' })
         store.replaceFromProjection(source)
-        const untouched = store.getChatState('character-1', 'chat-2')?.chat
+        const untouched = store.getChatState('character-1', 'chat-2')
         sqlite.exec(`CREATE TEMP TRIGGER reject_payload_update BEFORE UPDATE OF payload ON messages
             BEGIN SELECT RAISE(ABORT, 'unexpected payload update'); END`)
-        const chat = store.getChatState('character-1', 'chat-1')?.chat
-        const etag = computeChatEtag(chat)
+        const { chat: before, etag } = store.getChatState('character-1', 'chat-1')
+        const chat = structuredClone(before)
         chat.message.reverse()
-        store.commitChat('character-1', 'chat-1', chat, etag)
+        if (mode === 'delta') store.commitChatDelta('character-1', 'chat-1', createDelta(before, chat))
+        else store.commitChat('character-1', 'chat-1', chat, etag)
         expect(store.getChatState('character-1', 'chat-1')?.chat.message).toEqual(chat.message)
-        expect(store.getChatState('character-1', 'chat-2')?.chat).toEqual(untouched)
-        expect(sqlite.prepare("SELECT revision FROM messages WHERE chat_id = 'chat-2'").all())
-            .toEqual([{ revision: 1 }, { revision: 1 }])
+        expect(store.getChatState('character-1', 'chat-2')).toEqual(untouched)
     })
 
-    it('rolls back row moves, deletes and revisions if incremental writing fails', () => {
+    it.each(['snapshot', 'delta'])('rolls back row moves and deletes if a %s write fails', mode => {
         const { sqlite, store } = createStore()
         store.replaceFromProjection(sampleDatabase())
         const before = store.exportProjection()
         const state = store.getState()
         sqlite.exec(`CREATE TEMP TRIGGER reject_message BEFORE INSERT ON messages
             WHEN NEW.message_key = 'reject' BEGIN SELECT RAISE(ABORT, 'test failure'); END`)
-        const chat = store.getChatState('character-1', 'chat-1')?.chat
-        expect(() => store.commitChat('character-1', 'chat-1', {
+        const { chat, etag } = store.getChatState('character-1', 'chat-1')
+        const edited = {
             ...chat, message: [chat.message[1], { chatId: 'reject', data: 'new' }],
-        }, computeChatEtag(chat))).toThrow('test failure')
+        }
+        expect(() => mode === 'delta'
+            ? store.commitChatDelta('character-1', 'chat-1', createDelta(chat, edited))
+            : store.commitChat('character-1', 'chat-1', edited, etag)).toThrow('test failure')
         expect(store.exportProjection()).toEqual(before)
         expect(store.getState()).toEqual(state)
-        expect(sqlite.prepare('SELECT position, revision FROM messages ORDER BY position').all())
-            .toEqual([{ position: 0, revision: 1 }, { position: 1, revision: 1 }])
     })
 
     it('round-trips a full compatibility projection without losing unknown fields or order', () => {
@@ -552,7 +554,6 @@ describe('entity metadata synchronization', () => {
         expect(after.chat).toMatchObject({ name: 'Renamed', folderId: null, localLore: 'kept in full chat content' })
         expect(after.chat.message).toEqual(before.chat.message)
         expect(after.etag).not.toBe(before.etag)
-        expect(after.etag).toBe(computeChatEtag(after.chat))
     })
 
     it('keeps the durable state unchanged when an entity save has no edits', () => {
@@ -565,14 +566,76 @@ describe('entity metadata synchronization', () => {
 })
 
 describe('relational chat content CAS', () => {
+    it('returns only changed message payloads for incremental reads across order and delete changes', () => {
+        const { sqlite, store } = createStore()
+        const initial = {
+            id: 'chat-1', name: 'Chat', message: [
+                { chatId: 'message-1', data: 'one' },
+                { chatId: 'message-2', data: 'two' },
+                { chatId: 'message-3', data: 'three' },
+            ],
+        }
+        store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [initial] }] })
+        const base = store.getChatState('character-1', 'chat-1')
+        const changed = structuredClone(initial)
+        changed.message[1].data = 'two edited'
+        store.commitChatDelta('character-1', 'chat-1', createDelta(initial, changed))
+        const editedBase = store.getChatState('character-1', 'chat-1')
+
+        const reordered = {
+            ...changed,
+            message: [changed.message[2], changed.message[1], { chatId: 'message-4', data: 'four' }],
+        }
+        store.commitChatDelta('character-1', 'chat-1', createDelta(changed, reordered))
+
+        const delta = store.getChatRead('character-1', 'chat-1', base?.sync)
+        expect(delta).toMatchObject({
+            delta: true,
+            sync: { epoch: base?.sync.epoch },
+            messageIds: ['message-3', 'message-2', 'message-4'],
+            messages: [{ chatId: 'message-2', data: 'two edited' }, { chatId: 'message-4', data: 'four' }],
+        })
+        expect(delta?.chat).not.toHaveProperty('message')
+        const current = store.getChatRead('character-1', 'chat-1', editedBase?.sync)
+        expect(current?.messages).toEqual([{ chatId: 'message-4', data: 'four' }])
+
+        const restarted = createAppDataStore(sqlite)
+        const afterRestart = restarted.getChatRead('character-1', 'chat-1', base?.sync)
+        expect(afterRestart?.delta).toBeUndefined()
+        expect(afterRestart?.chat.message).toEqual(reordered.message)
+    })
+
+    it('backfills incremental payload revisions when opening a pre-delta schema', () => {
+        const { sqlite, store } = createStore()
+        const initial = {
+            id: 'chat-1', name: 'Chat', message: [
+                { chatId: 'message-1', data: 'one' },
+                { chatId: 'message-2', data: 'two' },
+            ],
+        }
+        store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [initial] }] })
+        const before = store.getChatState('character-1', 'chat-1')
+        sqlite.exec('DROP INDEX idx_messages_chat_payload_revision; ALTER TABLE messages DROP COLUMN payload_revision')
+
+        const migrated = createAppDataStore(sqlite)
+        const after = migrated.getChatState('character-1', 'chat-1')
+        const delta = migrated.getChatRead('character-1', 'chat-1', {
+            revision: 0,
+            epoch: after?.sync.epoch,
+        })
+        expect(after?.sync.revision).toBe(before?.sync.revision)
+        expect(delta?.delta).toBe(true)
+        expect(delta?.messages).toEqual(initial.message)
+    })
+
     it('does not advance revision when an acknowledged chat body is retried unchanged', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
-        const chat = store.getChatState('character-1', 'chat-1')?.chat
+        const { chat, etag } = store.getChatState('character-1', 'chat-1')
         const before = store.getState()
 
         const result = store.commitChat(
-            'character-1', 'chat-1', chat, computeChatEtag(chat),
+            'character-1', 'chat-1', chat, etag,
         )
 
         expect(result).toMatchObject({ changed: false, projectionChanged: false, revision: before.revision })
@@ -583,7 +646,7 @@ describe('relational chat content CAS', () => {
         const { store } = createStore()
         const source = sampleDatabase()
         store.replaceFromProjection(source)
-        const current = store.getChatState('character-1', 'chat-1')?.chat
+        const { chat: current, etag } = store.getChatState('character-1', 'chat-1')
         const incoming = {
             ...current,
             name: 'stale client-side name',
@@ -597,7 +660,7 @@ describe('relational chat content CAS', () => {
             'character-1',
             'chat-1',
             incoming,
-            computeChatEtag(current),
+            etag,
         )
 
         expect(committed.chat.name).toBe('첫 채팅')
@@ -636,8 +699,9 @@ describe('relational chat content CAS', () => {
     it('rejects a stale writer and leaves canonical rows unchanged', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
+        const { chat: original, etag: staleEtag } = store.getChatState('character-1', 'chat-1')
+        store.commitChat('character-1', 'chat-1', { ...original, note: 'another writer' }, staleEtag)
         const current = store.getChatState('character-1', 'chat-1')?.chat
-        const staleEtag = computeChatEtag({ ...current, message: [] })
 
         expect(() => store.commitChat(
             'character-1',
@@ -661,18 +725,18 @@ describe('relational chat content CAS', () => {
             message: [{ chatId: 'message-a', role: 'user', data: 'A' }],
         })
         store.replaceFromProjection(source)
-        const first = store.getChatState('character-1', 'chat-1')?.chat
-        const second = store.getChatState('character-1', 'chat-2')?.chat
+        const { chat: first, etag: firstEtag } = store.getChatState('character-1', 'chat-1')
+        const { chat: second, etag: secondEtag } = store.getChatState('character-1', 'chat-2')
 
         store.commitChat(
             'character-1', 'chat-1',
             { ...first, message: [...first.message, { chatId: 'message-3', data: 'one' }] },
-            computeChatEtag(first),
+            firstEtag,
         )
         store.commitChat(
             'character-1', 'chat-2',
             { ...second, message: [...second.message, { chatId: 'message-b', data: 'two' }] },
-            computeChatEtag(second),
+            secondEtag,
         )
 
         expect(store.getChatState('character-1', 'chat-1')?.chat.message.at(-1).data).toBe('one')

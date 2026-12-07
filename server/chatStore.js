@@ -29,6 +29,20 @@ function mergeChatMetadata(metadata, content) {
     return merged;
 }
 
+function prepareChatCommit(chat, chatId) {
+    assertChatIdentity(chat, chatId);
+    for (const field of runtimeOnlyChatFields) delete chat[field];
+    stripChatCompatibility(chat);
+}
+
+function applyChatChanges(chat, changes, etag) {
+    try { return applyDelta(chat, changes); }
+    catch (error) {
+        if (error instanceof DeltaConflictError) error.currentEtag = etag;
+        throw error;
+    }
+}
+
 class CanonicalChatCommitError extends Error {
     constructor(status, message, options = {}) {
         super(message);
@@ -59,6 +73,18 @@ function createCanonicalChatService(options) {
         });
     }
 
+    function throwCommitError(error) {
+        if (error instanceof DeltaConflictError || error?.name === 'AppDataConflictError') {
+            throw conflict('Chat content changed on another client', error.currentEtag, {
+                ...(error.conflicts ? { conflicts: error.conflicts.map(item => item.change.path) } : {}),
+            });
+        }
+        if (error instanceof DeltaValidationError || error instanceof EntityIdValidationError) {
+            throw new CanonicalChatCommitError(400, error.message);
+        }
+        throw error;
+    }
+
     async function loadExistingChat(characterId, chatId) {
         const current = await loadChat(characterId, chatId);
         if (!current || !Array.isArray(current.chat?.message)) {
@@ -67,35 +93,10 @@ function createCanonicalChatService(options) {
         return current;
     }
 
-    async function commitCandidate({
-        characterId,
-        chatId,
-        candidate,
-        expectedEtag,
-        persist,
-        reason,
-        originClientId,
-        finalize,
-    }) {
-        try { assertChatIdentity(candidate, chatId); }
-        catch (error) {
-            if (error instanceof EntityIdValidationError) {
-                throw new CanonicalChatCommitError(400, error.message);
-            }
-            throw error;
-        }
-        for (const field of runtimeOnlyChatFields) delete candidate[field];
-        stripChatCompatibility(candidate);
+    async function commit({ characterId, chatId, persist, reason, originClientId, finalize }) {
         let persisted;
-        try {
-            persisted = await persist(candidate, expectedEtag);
-        } catch (error) {
-            if (error?.name === 'AppDataConflictError') {
-                throw conflict('Chat content changed on another client', error.currentEtag);
-            }
-            throw error;
-        }
-        // Publish the durable chat and ETag so SQL and clients agree.
+        try { persisted = await persist(); }
+        catch (error) { throwCommitError(error); }
         const result = { ...persisted, success: true };
         // Journal failures are retryable; don't roll back the canonical chat.
         await finalize?.(result);
@@ -107,6 +108,12 @@ function createCanonicalChatService(options) {
             ...(result.entities ? { entities: result.entities } : {}),
         }, originClientId);
         return result;
+    }
+
+    function commitCandidate({ candidate, expectedEtag, persist, ...options }) {
+        try { prepareChatCommit(candidate, options.chatId); }
+        catch (error) { throwCommitError(error); }
+        return commit({ ...options, persist: () => persist(candidate, expectedEtag) });
     }
 
     async function commitGenerationInput({ characterId, chatId, changes }) {
@@ -188,30 +195,18 @@ function createCanonicalChatService(options) {
         const expectedEtag = current?.etag ?? MISSING_CHAT_ETAG;
         let candidate;
         try {
-            candidate = applyDelta(current ? normalizeJSON(current.chat) : undefined, changes);
+            candidate = applyChatChanges(current?.chat, changes, expectedEtag);
         } catch (error) {
-            if (error instanceof DeltaConflictError) {
-                throw conflict('Chat content changed on another client', expectedEtag, {
-                    conflicts: error.conflicts.map(item => item.change.path),
-                });
-            }
-            if (error instanceof DeltaValidationError) {
-                throw new CanonicalChatCommitError(400, error.message);
-            }
-            throw error;
+            throwCommitError(error);
         }
         return { candidate, expectedEtag };
     }
 
     async function commitUserDelta({ characterId, chatId, changes, originClientId }) {
-        return queueStorageOperation(async () => {
-            const input = await applyChatDelta(characterId, chatId, changes);
-            return commitCandidate({
-                characterId, chatId, ...input,
-                reason: 'user-edit', originClientId,
-                persist: (chat, expectedEtag) => persistChat({ characterId, chatId, chat, expectedEtag }),
-            });
-        });
+        return queueStorageOperation(() => commit({
+            characterId, chatId, reason: 'user-edit', originClientId,
+            persist: () => persistChat({ characterId, chatId, changes }),
+        }));
     }
 
     async function commitServerMutation({
@@ -267,6 +262,8 @@ export {
     MISSING_CHAT_ETAG,
     computeChatEtag,
     mergeChatMetadata,
+    prepareChatCommit,
+    applyChatChanges,
     CanonicalChatCommitError,
     createCanonicalChatService,
 };

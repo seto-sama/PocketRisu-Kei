@@ -607,7 +607,6 @@ installChatsRoutes(app, {
     ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
-    loadCanonicalChat,
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,

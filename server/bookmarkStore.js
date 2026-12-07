@@ -273,11 +273,10 @@ function createBookmarkStore(db) {
         if (removed) bump();
         return removed;
     });
-    const pruneChatMessages = (characterId, chatId, ids) => !(characterId && chatId && ids instanceof Set)
-        ? 0 : withTransaction(db, () => {
+    const pruneChatMessages = (characterId, chatId, hasMessage) => withTransaction(db, () => {
         let removed = 0;
         chatRows(characterId, chatId).forEach(row => {
-            if (!ids.has(row.messageId)) removed += removeEntry(row);
+            if (!hasMessage(row.messageId)) removed += removeEntry(row);
         });
         if (removed) bump();
         return removed;

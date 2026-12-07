@@ -17,6 +17,7 @@ import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
 import { AUTH_TOKEN_LIFETIME_SECONDS } from '../../../shared/authToken.mjs'
 import { PLUGIN_STORAGE_EXCLUSION_HEADER } from '../../../shared/pluginStorageExclusion.mjs'
 import { type createDelta } from '../../../shared/guardedDelta.mjs'
+import { applyChatReadDelta, readChatSyncCursor, type ChatReadBaseline, type ChatSyncCursor } from './chatReadDelta'
 import type {
     BookmarkCatalog,
     BookmarkCompatibilityResult,
@@ -1196,19 +1197,26 @@ export class NodeStorage{
         return await da.json() as KeiClipboardCatalog
     }
 
-    async fetchChatState(chaId: string, chatIndex: number, chatId: string): Promise<{ chat: any, baseline: any, etag?: string } | null> {
+    async fetchChatState(chaId: string, chatIndex: number, chatId: string, base?: ChatReadBaseline): Promise<{ chat: any, baseline: any, etag?: string, sync?: ChatSyncCursor } | null> {
+        const headers: Record<string, string> = { 'x-chat-id': chatId }
+        if (base?.sync) {
+            headers['x-chat-base-revision'] = String(base.sync.revision)
+            headers['x-chat-base-epoch'] = base.sync.epoch
+        }
         const da = await this.authFetch(`/api/chat-content/${encodeURIComponent(chaId)}/${chatIndex}`, {
-            headers: { 'x-chat-id': chatId },
+            headers,
         }, CHAT_CONTENT_READ_POLICY)
         if (da.status === 404) return null
         if (da.status < 200 || da.status >= 300) throw await storageRequestError('fetchChatState', da)
         const etag = da.headers.get('x-chat-etag')
         const buffer = new Uint8Array(await da.arrayBuffer())
-        const decoded = decode(buffer)
+        let decoded = decode(buffer)
+        const sync = readChatSyncCursor(da.headers)
+        if (da.headers.get('x-chat-delta') === '1') decoded = applyChatReadDelta(base, decoded)
         const baseline = JSON.parse(JSON.stringify(decoded))
         const chat = normalizeChat(decoded)
         if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
-        return { chat, baseline, etag: etag ?? undefined }
+        return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
     }
 
     async patchChatContent(chaId: string, chatIndex: number, chatId: string, patch: DeltaPatch): Promise<{ etag: string }> {

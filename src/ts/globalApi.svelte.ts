@@ -664,7 +664,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
     }
 
-    async function persistTrackedChanges(toSave: SaveChanges): Promise<SaveAttemptResult> {
+    async function persistTrackedChanges(toSave: SaveChanges, forceFullWrite = false): Promise<SaveAttemptResult> {
         const db = getDatabase()
         if (!db.characters) {
             await sleep(1000)
@@ -741,7 +741,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
 
         await entityDeltaSave.flush()
-        const patchData = await patcher.set(db)
+        const patchData = await patcher.set(db, forceFullWrite ? undefined : toSave)
         if (patchData.operations.length > 0) {
             try {
                 const baseline = patcher.getBaselineSnapshot()
@@ -796,7 +796,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         saveInFlight = (async () => {
             saving.state = true
             try {
-                const result = await saveRetry.runAttempt(() => persistTrackedChanges(toSave))
+                const result = await saveRetry.runAttempt(() => persistTrackedChanges(toSave, options?.forceFullWrite))
                 if (result === 'noop' && hasTrackedChanges(toSave)) {
                     if (options?.requireSuccess) throw new SaveConflictError()
                     requeueTrackedChanges(toSave)
