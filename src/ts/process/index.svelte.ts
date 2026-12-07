@@ -2,7 +2,6 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
-import { get, writable } from "svelte/store";
 import { type character, type MessageGenerationInfo, type Chat, type MessagePresetInfo, type Message, normalizeChat, initializeToggleValues, getToggleTemplate, getActiveBotPreset } from "../storage/database.svelte";
 import { DBState, selIdState } from '../stores.svelte';
 import { setMessageContent } from '../storage/messageContent';
@@ -147,11 +146,10 @@ export interface MultiModal{
     width?:number
 }
 
-export const doingChat = writable(false)
+export const chatProcessState = $state({ busy: false, stage: 0 })
 configureRevenantGenerationChatRecovery({
-    isChatBusy: () => get(doingChat),
+    isChatBusy: () => chatProcessState.busy,
 })
-export const chatProcessStage = writable(0)
 export type { PromptSource } from './promptSources';
 export let previewFormated:OpenAIChat[] = []
 export let previewSources:PromptSource[][] = []
@@ -177,7 +175,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     }
 } = {}):Promise<boolean> {
 
-    chatProcessStage.set(0)
+    chatProcessState.stage = 0
     const abortSignal = arg.signal ?? (new AbortController()).signal
     
     let selectedChar = -1
@@ -199,7 +197,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         if(revenantMainJobId){
             setRevenantGenerationLocallyObserved(revenantMainJobId, false)
         }
-        doingChat.set(false)
+        chatProcessState.busy = false
         arg.onDetached?.()
     }
 
@@ -254,7 +252,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         finishStreamingDisplay()
         preserveFailedGenerationMessage(content)
         await workflowSession.finish('cancelled')
-        doingChat.set(false)
+        chatProcessState.busy = false
         return false
     }
 
@@ -278,7 +276,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 await cancelRevenantWorkflow(workflowId).catch(() => {})
                 workflowSession.clear()
                 finishStreamingDisplay()
-                doingChat.set(false)
+                chatProcessState.busy = false
                 return false
             }
             try{
@@ -332,7 +330,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                             && (effect as { kind?: unknown }).kind === 'chat.resend')
                     workflowSession.clear()
                     finishStreamingDisplay()
-                    doingChat.set(false)
+                    chatProcessState.busy = false
                     if(shouldResend){
                         return await sendChat(chatProcessIndex, {
                             signal: abortSignal,
@@ -359,7 +357,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                     awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
                     workflowSession.clear()
                     finishStreamingDisplay()
-                    doingChat.set(false)
+                    chatProcessState.busy = false
                     return false
                 }
                 if(workflow.steps.some(step => step.status === 'waiting_client')){
@@ -374,7 +372,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
-    const isDoing = get(doingChat)
+    const isDoing = chatProcessState.busy
 
     // A room target has its own lock, so another room's generation must not block it.
     if(isDoing && !arg.generationTarget){
@@ -382,7 +380,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             return false
         }
     }
-    doingChat.set(true)
+    chatProcessState.busy = true
 
     selectedChar = arg.generationTarget
         ? DBState.db.characters.findIndex(character =>
@@ -391,7 +389,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     const nowChatroom = DBState.db.characters[selectedChar]
     if(!nowChatroom){
         alertError('The generation character is no longer available.')
-        doingChat.set(false)
+        chatProcessState.busy = false
         return false
     }
     selectedChat = arg.generationTarget
@@ -401,12 +399,12 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     const targetChat = nowChatroom.chats[selectedChat]
     if(!targetChat){
         alertError('The generation chat is no longer available.')
-        doingChat.set(false)
+        chatProcessState.busy = false
         return false
     }
     if (targetChat._placeholder) {
         alertError('Chat is still loading. Please wait a moment.')
-        doingChat.set(false)
+        chatProcessState.busy = false
         return false
     }
     initializeToggleValues(DBState.db, nowChatroom, targetChat)
@@ -427,7 +425,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     const durableInputChat = normalizeChat(structuredClone(durableInputCommit.chat))
     if (durableInputChat.id !== outgoingChat.id) {
         alertError('Generation input does not belong to the target chat.')
-        doingChat.set(false)
+        chatProcessState.busy = false
         return false
     }
     function preserveFailedGenerationMessage(content?: string){
@@ -481,7 +479,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     if(!arg.preview && !arg.previewPrompt){
         if(claimBinding.kind !== 'modelPreset'){
             alertError(language.modelPresetBindingMainUnset)
-            doingChat.set(false)
+            chatProcessState.busy = false
             return false
         }
         try{
@@ -498,7 +496,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         catch(error){
             const message = error instanceof Error ? error.message : String(error)
             alertError(message)
-            doingChat.set(false)
+            chatProcessState.busy = false
             return false
         }
     }
@@ -551,7 +549,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     const maxContextTokens = resolveChatMaxContextTokens(currentChat)
     const maxResponseTokens = resolveChatMaxResponseTokens(currentChat)
 
-    chatProcessStage.set(1)
+    chatProcessState.stage = 1
     stageTimings.stage1Start = Date.now()
     let unformated = {
         'main':([] as OpenAIChat[]),
@@ -969,7 +967,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         triggerAdditionalSysPrompt = triggerResult.additonalSysPrompt
         if(triggerResult.stopSending){
             await workflowSession.finish('cancelled')
-            doingChat.set(false)
+            chatProcessState.busy = false
             return false
         }
     }
@@ -1114,7 +1112,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     
     if(hypaEnabled){
         stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
-        chatProcessStage.set(2)
+        chatProcessState.stage = 2
         stageTimings.stage2Start = Date.now()
         if (isDebugEnabled()) {
             console.debug("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
@@ -1162,7 +1160,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             console.debug("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
         }
         stageTimings.stage2Duration = Date.now() - stageTimings.stage2Start
-        if(!sp.deferredRemoteSelection) chatProcessStage.set(1)
+        if(!sp.deferredRemoteSelection) chatProcessState.stage = 1
     }
     else{
         stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
@@ -1350,7 +1348,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
-    if(!revenantMainDependency) chatProcessStage.set(3)
+    if(!revenantMainDependency) chatProcessState.stage = 3
     if(arg.preview){
         previewFormated = formated
         previewSources = formated.map(chat => promptSources?.get(chat) ?? [])
@@ -1509,7 +1507,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 ? language.errors.generationWorkflowBusy
                 : error instanceof Error ? error.message : String(error)
             alertError(message)
-            doingChat.set(false)
+            chatProcessState.busy = false
             return false
         }
     }
@@ -1595,7 +1593,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                     resultKeepsRegistrationOpen: result =>
                         result.type === 'streaming' && revenantMainBackend === 'http',
                     onProviderStarted: revenantMainDependency
-                        ? () => chatProcessStage.set(3)
+                        ? () => chatProcessState.stage = 3
                         : undefined,
                 },
             )
@@ -1614,7 +1612,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         finishStreamingDisplay()
         await workflowSession.setStep('model.main', 'failed')
         await workflowSession.finish('failed')
-        doingChat.set(false)
+        chatProcessState.busy = false
         return false
     }
 

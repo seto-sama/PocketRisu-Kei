@@ -21,7 +21,7 @@
     import { compareDriveEntries } from '../../../shared/driveEntryOrder.mjs'
     import { isPrivacyGuardActive } from 'src/ts/platform'
     import type { DriveConflict, DriveMergePlan, DriveMergeResolution, DriveRenameResult, NodeStorage } from 'src/ts/storage/nodeStorage'
-    import { chooseConflictComparison, SaveConflictCancelledError } from 'src/ts/storage/saveConflict'
+    import { chooseConflictComparison, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte'
     import type { ServerDriveFileRequest } from 'src/ts/serverDriveFilePicker.svelte'
     import { getFileType } from '../../../shared/fileTypes.mjs'
     import ServerDriveEntryIcon from './ServerDriveEntryIcon.svelte'

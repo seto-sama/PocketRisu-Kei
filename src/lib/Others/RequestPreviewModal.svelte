@@ -2,7 +2,7 @@
     import { XIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
     import {
-        doingChat,
+        chatProcessState,
         previewBody,
         previewFormated,
         previewSources,
@@ -55,7 +55,7 @@
     }
 
     async function generatePreview(mode: PreviewMode) {
-        if (loading || $doingChat) return
+        if (loading || chatProcessState.busy) return
         if (mode === 'json' ? requestJson !== null : messages !== null) {
             error = ''
             displayedMode = mode
@@ -86,7 +86,7 @@
         } catch (cause) {
             error = cause instanceof Error ? cause.message : String(cause)
         } finally {
-            doingChat.set(false)
+            chatProcessState.busy = false
             loading = false
         }
     }

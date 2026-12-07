@@ -9,8 +9,8 @@
     import RealmTosGate from "./Realm/RealmTosGate.svelte";
     import { alertState } from "src/ts/alert.svelte";
     import Title from "./Title.svelte";
-    import { updateInfoStore, updatePopupStore } from "src/ts/update";
-    import { publicStatsStore } from "src/ts/publicStats";
+    import { updateState } from "src/ts/update.svelte";
+    import { publicStats } from "src/ts/publicStats.svelte";
     import Button from "./components/Button.svelte";
     import IconButton from "./components/IconButton.svelte";
     import IconButtonGroup from "./components/IconButtonGroup.svelte";
@@ -32,24 +32,24 @@
 <div class="h-full w-full flex flex-col overflow-y-auto items-center">
     <Title />
     <h3 class="text-subtext mt-1">v{getVersionString()}</h3>
-    {#if $updateInfoStore?.hasUpdate}
+    {#if updateState.info?.hasUpdate}
         <Button
           variant="success"
           size="sm"
           className="mt-1.5 rounded-full"
-          onclick={() => updatePopupStore.set($updateInfoStore)}
+          onclick={() => updateState.popup = updateState.info}
         >
-          {language.updateAvailable.replace('{{version}}', $updateInfoStore.latestVersion)}
+          {language.updateAvailable.replace('{{version}}', updateState.info.latestVersion)}
         </Button>
     {/if}
-    {#if !DBState.db.hidePublicStats && $publicStatsStore}
+    {#if !DBState.db.hidePublicStats && publicStats.current}
       <div class="mt-3 flex gap-2 flex-wrap justify-center">
         <span class="px-3 py-1 rounded-full text-xs bg-darkbg border border-selected text-subtext">
-          👥 {language.statsUsersToday.replace('{{count}}', $publicStatsStore.dau.toLocaleString())}
-          <span class="text-subtext/60">({language.statsYesterday.replace('{{count}}', $publicStatsStore.yesterdayDau.toLocaleString())})</span>
+          👥 {language.statsUsersToday.replace('{{count}}', publicStats.current.dau.toLocaleString())}
+          <span class="text-subtext/60">({language.statsYesterday.replace('{{count}}', publicStats.current.yesterdayDau.toLocaleString())})</span>
         </span>
         <span class="px-3 py-1 rounded-full text-xs bg-darkbg border border-selected text-subtext">
-          📊 {language.statsVisitsToday.replace('{{count}}', $publicStatsStore.visits.toLocaleString())}
+          📊 {language.statsVisitsToday.replace('{{count}}', publicStats.current.visits.toLocaleString())}
         </span>
       </div>
     {/if}

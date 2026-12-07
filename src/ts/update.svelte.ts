@@ -1,5 +1,3 @@
-import { writable } from "svelte/store"
-
 export interface UpdateInfo {
     currentVersion: string
     latestVersion: string
@@ -7,17 +5,17 @@ export interface UpdateInfo {
     releaseNotes: string
 }
 
-export const updateInfoStore = writable<UpdateInfo | null>(null)
-
-/** Separate from the shared alert state so the two don't collide. */
-export const updatePopupStore = writable<UpdateInfo | null>(null)
+export const updateState = $state({
+    info: null as UpdateInfo | null,
+    popup: null as UpdateInfo | null,
+})
 
 export async function checkRisuUpdate(): Promise<void> {
     try {
         const res = await fetch('/api/update-check')
         if (!res.ok) return
         const data: UpdateInfo = await res.json()
-        updateInfoStore.set(data)
+        updateState.info = data
         if (data.hasUpdate) showUpdatePopupOnce(data)
     } catch {}
 }
@@ -29,9 +27,9 @@ function showUpdatePopupOnce(info: UpdateInfo) {
     if (dismissed === info.latestVersion) return
 
     localStorage.setItem(DISMISSED_KEY, info.latestVersion)
-    updatePopupStore.set(info)
+    updateState.popup = info
 }
 
 export function dismissUpdatePopup() {
-    updatePopupStore.set(null)
+    updateState.popup = null
 }

@@ -4,7 +4,6 @@ import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from "./util"
 import { createEntityId } from 'src/ts/id';
 import { tick } from "svelte";
-import { get } from "svelte/store";
 import streamSaver from 'streamsaver';
 import { setDatabase, type Chat, type Database, type Message, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
 import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
@@ -29,7 +28,7 @@ import {
 } from './storage/chatWorkingCopy';
 import { reissueChatIds } from './chatClone';
 import { reconcilePendingChanges } from "./storage/patchRebase";
-import { chooseEntitySaveConflict } from './storage/saveConflict';
+import { chooseEntitySaveConflict } from './storage/saveConflict.svelte';
 import { DeltaSave } from './storage/deltaSave';
 import type { PatchItemResult } from './storage/nodeStorage';
 import {

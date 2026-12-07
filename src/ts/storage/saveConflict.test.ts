@@ -1,26 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { get } from 'svelte/store'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { language } from 'src/lang'
 import {
     chooseConflictComparison,
+    chooseEntitySaveConflict,
     chooseSaveConflict,
     prepareSaveConflict,
     SaveConflictCancelledError,
-    saveConflictDialog,
-    type SaveConflictDialogState,
-} from './saveConflict'
+    saveConflictState,
+} from './saveConflict.svelte'
 
-function waitForDialog(title: string) {
-    return new Promise<SaveConflictDialogState>(resolve => {
-        let unsubscribe = () => {}
-        unsubscribe = saveConflictDialog.subscribe(state => {
-            if (state?.title === title) {
-                unsubscribe()
-                resolve(state)
-            }
-        })
-    })
+async function waitForDialog(title: string) {
+    await expect.poll(() => saveConflictState.current?.title).toBe(title)
+    return saveConflictState.current!
 }
 
 const comparison = (title: string) => ({
@@ -35,7 +27,7 @@ const comparison = (title: string) => ({
 })
 
 afterEach(() => {
-    get(saveConflictDialog)?.complete(null)
+    saveConflictState.current?.complete(null)
 })
 
 describe('save conflict choices', () => {
@@ -110,12 +102,12 @@ describe('save conflict choices', () => {
         const controller = new AbortController()
         const secondPending = chooseConflictComparison(comparison('Second comparison'), controller.signal)
         controller.abort()
-        expect(get(saveConflictDialog)).toBe(first)
+        expect(saveConflictState.current?.title).toBe('First comparison')
 
         first.complete(['local'])
         await expect(firstPending).resolves.toEqual(['local'])
         await expect(secondPending).rejects.toBeInstanceOf(SaveConflictCancelledError)
-        expect(get(saveConflictDialog)).toBeNull()
+        expect(saveConflictState.current).toBeNull()
     })
 
     it('closes its active dialog when its signal aborts and preserves explicit no-side choices', async () => {
@@ -125,7 +117,7 @@ describe('save conflict choices', () => {
         await shown
         controller.abort()
         await expect(pending).rejects.toBeInstanceOf(SaveConflictCancelledError)
-        expect(get(saveConflictDialog)).toBeNull()
+        expect(saveConflictState.current).toBeNull()
 
         const nextShown = waitForDialog('Multiple comparison')
         const nextPending = chooseConflictComparison({ ...comparison('Multiple comparison'), multiple: true })
@@ -136,7 +128,6 @@ describe('save conflict choices', () => {
 })
 
 it('merges independent edits across native entities', async () => {
-    const { chooseEntitySaveConflict } = await import('./saveConflict')
     const base = { language: 'en', future: { kept: true }, modules: [{ id: 'm', name: 'Original' }], characters: [] }
     const local = { ...base, language: 'ko' }
     const server = { ...base, modules: [{ id: 'm', name: 'Remote edit' }] }

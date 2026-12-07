@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
 import { clearStatus, markPhase, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from '../../../status/requestStatus'
 import {
     appendRevenantJobRequestText,
@@ -19,7 +18,6 @@ beforeEach(() => {
     observation = new AbortController()
     vi.useFakeTimers()
     vi.setSystemTime(100)
-    requestStatuses.set(new Map())
     resetRevenantRequestStatusSessionsForTest()
     vi.resetAllMocks()
 })
@@ -27,7 +25,7 @@ afterEach(async () => {
     observation.abort()
     await vi.advanceTimersByTimeAsync(500)
     await settleRequestStatusTokenization()
-    for (const id of get(requestStatuses).keys()) clearStatus(id)
+    for (const id of requestStatuses.keys()) clearStatus(id)
     stopStatusTimer()
     vi.clearAllTimers()
     vi.useRealTimers()
@@ -61,24 +59,24 @@ describe('workflow request status', () => {
         appendRevenantJobRequestText(second.jobId, { response: 'Synthetic answer' })
         resolveStaleSnapshot({ roomId: 'room', status: 'active', jobs: [first] })
         await vi.advanceTimersByTimeAsync(0)
-        expect(get(requestStatuses).get(chatId)).toMatchObject({
+        expect(requestStatuses.get(chatId)).toMatchObject({
             phase: 'responding', responseText: 'Synthetic answer',
         })
-        expect(get(requestStatuses).get(chatId)?.error).toBeUndefined()
+        expect(requestStatuses.get(chatId)?.error).toBeUndefined()
 
         clearStatus(chatId)
         mocks.snapshot.mockResolvedValue({ roomId: 'room', status: 'active', jobs: [second, first] })
         await vi.advanceTimersByTimeAsync(500)
         appendRevenantJobRequestText(second.jobId, { response: 'Synthetic recovered answer' })
-        expect(get(requestStatuses).get(chatId)).toMatchObject({
+        expect(requestStatuses.get(chatId)).toMatchObject({
             phase: 'responding', responseText: 'Synthetic recovered answer',
         })
         mocks.snapshot.mockResolvedValue({ roomId: 'room', status: 'completed', jobs: [
             first, { ...second, status: 'generated' },
         ] })
         await vi.advanceTimersByTimeAsync(500)
-        expect(get(requestStatuses).get(chatId)).toMatchObject({ phase: 'done' })
-        expect(get(requestStatuses).get(chatId)?.error).toBeUndefined()
+        expect(requestStatuses.get(chatId)).toMatchObject({ phase: 'done' })
+        expect(requestStatuses.get(chatId)?.error).toBeUndefined()
     })
 
     it('follows job states and closes pending toasts when the workflow is cancelled', async () => {
@@ -94,15 +92,15 @@ describe('workflow request status', () => {
         observeRevenantWorkflowRequests('workflow', observation.signal)
         observeRevenantWorkflowRequests('workflow', observation.signal)
         await vi.advanceTimersByTimeAsync(0)
-        expect([...get(requestStatuses).keys()]).toEqual(['hypa'])
-        expect(get(requestStatuses).get('hypa')).toMatchObject({ kind: 'memory', label: 'hypa model', phase: 'connecting' })
+        expect([...requestStatuses.keys()]).toEqual(['hypa'])
+        expect(requestStatuses.get('hypa')).toMatchObject({ kind: 'memory', label: 'hypa model', phase: 'connecting' })
         await vi.advanceTimersByTimeAsync(500)
-        expect(get(requestStatuses).get('hypa')?.phase).toBe('done')
-        expect(get(requestStatuses).get('main')).toMatchObject({ kind: 'main', phase: 'connecting' })
-        expect(get(requestStatuses).get('aux')).toMatchObject({ kind: 'sub', phase: 'connecting' })
+        expect(requestStatuses.get('hypa')?.phase).toBe('done')
+        expect(requestStatuses.get('main')).toMatchObject({ kind: 'main', phase: 'connecting' })
+        expect(requestStatuses.get('aux')).toMatchObject({ kind: 'sub', phase: 'connecting' })
         await vi.advanceTimersByTimeAsync(500)
-        expect(get(requestStatuses).get('main')?.phase).toBe('failed')
-        expect(get(requestStatuses).get('aux')?.phase).toBe('aborted')
+        expect(requestStatuses.get('main')?.phase).toBe('failed')
+        expect(requestStatuses.get('aux')?.phase).toBe('aborted')
         await vi.advanceTimersByTimeAsync(1000)
         expect(mocks.snapshot).toHaveBeenCalledTimes(3)
     })

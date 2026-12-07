@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
-import type { RevenantWorkflow } from '../types'
+import type { RevenantWorkflow, RevenantWorkflowContext } from '../types'
 import {
-    activeRevenantWorkflows,
+    getLocalRevenantWorkflow,
     beginImageGenerationWorkflow,
     beginRevenantWorkflow,
     cancelRevenantWorkflow,
@@ -14,11 +13,9 @@ import {
     getRevenantWorkflowResumeContext,
     RevenantWorkflowBusyError,
 } from './workflow'
-import {
-    configureRevenantGenerationClient,
-    createRevenantJobMutationHeaders,
-    trackRevenantGenerationWorkflow,
-} from '../transport/client'
+import { configureRevenantGenerationClient } from '../transport/client'
+
+const requestContext = { schemaVersion: 1, kind: 'llm-request', target: {} } satisfies RevenantWorkflowContext
 
 function workflowWithMetadata(metadata?: Record<string, unknown>): RevenantWorkflow {
     return {
@@ -52,7 +49,7 @@ afterEach(() => {
 })
 
 describe('revenant workflow resume checkpoint', () => {
-    it('publishes a workflow only after local prompt preprocessing is complete', () => {
+    it('marks local preparation complete before model dispatch', () => {
         const plan = completeChatGenerationPreModelPlan(createChatGenerationWorkflowPlan({
             resumeContext: {
                 version: 1,
@@ -104,7 +101,7 @@ describe('revenant workflow resume checkpoint', () => {
 
 describe('manual image workflow', () => {
     it('uses a separate workflow room and durable target/message identifiers', async () => {
-        let submitted: any
+        let submitted!: Parameters<typeof beginRevenantWorkflow>[0]
         vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
             submitted = JSON.parse(String(init?.body))
             return new Response(JSON.stringify({
@@ -149,15 +146,15 @@ describe('manual image workflow', () => {
             use_coords: false,
             seed: 42,
             label: 'NovelAI',
+            operationId: expect.any(String),
+            messageId: expect.any(String),
         })
-        expect(submitted.context.operationId).toEqual(expect.any(String))
-        expect(submitted.context.messageId).toEqual(expect.any(String))
 
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({ workflow: null }), { status: 200 }),
+            Response.json({ workflow: null }),
         ))
         await expect(getActiveRevenantWorkflow('character-1', 'image-generation:room-1')).resolves.toBeUndefined()
-        expect(get(activeRevenantWorkflows)).toEqual([])
+        expect(getLocalRevenantWorkflow('character-1', 'image-generation:room-1')).toBeUndefined()
     })
 })
 
@@ -170,73 +167,60 @@ describe('active workflow client state', () => {
             roomId: 'room-2',
         }
         const fetchMock = vi.fn()
-            .mockResolvedValueOnce(new Response(JSON.stringify({ workflow: first }), { status: 200 }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({ workflow: second }), { status: 200 }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({ workflow: null }), { status: 200 }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({ workflow: null }), { status: 200 }))
+            .mockResolvedValueOnce(Response.json({ workflow: first }))
+            .mockResolvedValueOnce(Response.json({ workflow: second }))
+            .mockResolvedValueOnce(Response.json({ workflow: null }))
+            .mockResolvedValueOnce(Response.json({ workflow: null }))
         vi.stubGlobal('fetch', fetchMock)
 
         await getActiveRevenantWorkflow('character-1', 'room-1')
         await getActiveRevenantWorkflow('character-1', 'room-2')
-        expect(new Set(get(activeRevenantWorkflows).map(workflow => workflow.workflowId))).toEqual(
-            new Set([first.workflowId, second.workflowId]),
-        )
+        expect(getLocalRevenantWorkflow('character-1', 'room-1')).toEqual(first)
+        expect(getLocalRevenantWorkflow('character-1', 'room-2')).toEqual(second)
 
         await getActiveRevenantWorkflow('character-1', 'room-1')
         await getActiveRevenantWorkflow('character-1', 'room-2')
-        expect(get(activeRevenantWorkflows)).toEqual([])
-    })
-
-    it('authenticates workflow job mutations without a browser ownership lease', async () => {
-        const workflow = workflowWithMetadata()
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({ workflow }), { status: 200 }),
-        ))
-
-        await getActiveRevenantWorkflow('character-1', 'room-1')
-        trackRevenantGenerationWorkflow('job-1', workflow.workflowId)
-
-        const headers = await createRevenantJobMutationHeaders('job-1')
-        expect(headers['x-revenant-workflow-owner-epoch']).toBeUndefined()
-        expect(headers['x-sync-client-id']).toBe('client-1')
+        expect(getLocalRevenantWorkflow('character-1', 'room-1')).toBeUndefined()
+        expect(getLocalRevenantWorkflow('character-1', 'room-2')).toBeUndefined()
     })
 
     it('loads a terminal workflow so another device can apply cancellation UI state', async () => {
         const workflow = { ...workflowWithMetadata(), status: 'cancelled' as const }
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({ workflow }), { status: 200 }),
-        ))
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce(Response.json({ workflow: workflowWithMetadata() }))
+            .mockResolvedValueOnce(Response.json({ workflow })))
 
+        await getActiveRevenantWorkflow('character-1', 'room-1')
         await expect(getRevenantWorkflow('workflow-1')).resolves.toEqual(workflow)
-        expect(get(activeRevenantWorkflows)).toEqual([])
+        expect(getLocalRevenantWorkflow('character-1', 'room-1')).toBeUndefined()
     })
 
     it('cancels from any reconnected client', async () => {
         const workflow = workflowWithMetadata()
         const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
             if (String(input).includes('/active?')) {
-                return new Response(JSON.stringify({ workflow }), { status: 200 })
+                return Response.json({ workflow })
             }
             expect(String(input)).toBe('/api/generation/zodiacs/workflow-1/cancel')
             expect(init?.method).toBe('POST')
             expect(init?.body).toBeUndefined()
-            expect(new Headers(init?.headers).get('x-revenant-workflow-owner-epoch')).toBeNull()
+            expect(new Headers(init?.headers).get('risu-auth')).toBe('auth')
             expect(new Headers(init?.headers).get('x-sync-client-id')).toBe('client-1')
-            return new Response(JSON.stringify({ success: true }), { status: 200 })
+            return Response.json({ success: true })
         })
         vi.stubGlobal('fetch', fetchMock)
 
         await getActiveRevenantWorkflow('character-1', 'room-1')
         await cancelRevenantWorkflow('workflow-1')
 
-        expect(get(activeRevenantWorkflows)).toEqual([])
+        expect(getLocalRevenantWorkflow('character-1', 'room-1')).toBeUndefined()
     })
 
     it('accepts a lost cancel response when the durable workflow is cancelled', async () => {
         const cancelled = { ...workflowWithMetadata(), status: 'cancelled' as const }
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({ workflow: cancelled }), { status: 200 }))
+            .mockResolvedValueOnce(Response.json({ workflow: cancelled }))
         vi.stubGlobal('fetch', fetchMock)
 
         await expect(cancelRevenantWorkflow('workflow-1')).resolves.toBeUndefined()
@@ -271,7 +255,7 @@ describe('active workflow client state', () => {
             characterId: 'character-1',
             roomId: 'room-1',
             plan: [{ key: 'input.commit', kind: 'input.chat.commit', recoveryPolicy: 'resume' }],
-            context: {} as any,
+            context: requestContext,
         })).rejects.toThrow('Chat changed before the generation input was committed')
     })
 
@@ -288,7 +272,7 @@ describe('active workflow client state', () => {
             characterId: 'character-overflow',
             roomId: 'room-overflow',
             plan: [{ key: 'model.main', kind: 'model.main', recoveryPolicy: 'replay_output' }],
-            context: {} as any,
+            context: requestContext,
         }).catch(caught => caught)
 
         expect(error).not.toBeInstanceOf(RevenantWorkflowBusyError)
@@ -312,11 +296,10 @@ describe('active workflow client state', () => {
             characterId: 'character-1',
             roomId: 'room-1',
             plan: [{ key: 'input.commit', kind: 'input.chat.commit', recoveryPolicy: 'resume' }],
-            context: {} as any,
+            context: requestContext,
         }).catch(caught => caught)
 
         expect(error).toBeInstanceOf(RevenantWorkflowBusyError)
         expect(error.retryAfterMs).toBe(17_750)
     })
-
 })

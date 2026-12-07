@@ -1,24 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from 'svelte/store'
 import {
-    publicStatsStore,
+    publicStats,
     syncPublicStatsVisibility,
-} from './publicStats'
+} from './publicStats.svelte'
 
 describe('public statistics visibility', () => {
     beforeEach(() => {
         vi.restoreAllMocks()
-        publicStatsStore.set(null)
+        publicStats.current = null
     })
 
     it('clears existing statistics without making a request when hidden', async () => {
-        publicStatsStore.set({ dau: 10, yesterdayDau: 9, visits: 15, timezone: 'UTC' })
+        publicStats.current = { dau: 10, yesterdayDau: 9, visits: 15, timezone: 'UTC' }
         const fetchMock = vi.spyOn(globalThis, 'fetch')
 
         await syncPublicStatsVisibility(true)
 
         expect(fetchMock).not.toHaveBeenCalled()
-        expect(get(publicStatsStore)).toBeNull()
+        expect(publicStats.current).toBeNull()
     })
 
     it('loads statistics when they are visible', async () => {
@@ -34,7 +33,7 @@ describe('public statistics visibility', () => {
 
         expect(fetchMock).toHaveBeenCalledOnce()
         expect(fetchMock).toHaveBeenCalledWith('/api/public-stats')
-        expect(get(publicStatsStore)).toEqual(stats)
+        expect(publicStats.current).toEqual(stats)
     })
 
     it('ignores a response that finishes after statistics are hidden', async () => {
@@ -48,6 +47,6 @@ describe('public statistics visibility', () => {
         resolveResponse(new Response(JSON.stringify({ dau: 10, yesterdayDau: 9, visits: 15, timezone: 'UTC' })))
         await loading
 
-        expect(get(publicStatsStore)).toBeNull()
+        expect(publicStats.current).toBeNull()
     })
 })

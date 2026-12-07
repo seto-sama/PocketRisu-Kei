@@ -3,13 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../workflow/requestStatus', () => ({ observeRevenantWorkflowRequests: vi.fn() }))
 
 vi.mock('./client', () => ({
-    createRevenantCancellationHeaders: vi.fn(),
+    createRevenantGenerationHeaders: vi.fn(),
     createRevenantGenerationAuth: vi.fn(async () => 'auth'),
     getRevenantGenerationMetadata: vi.fn(),
     getRevenantGenerationSyncClientId: vi.fn(() => 'client'),
     setRevenantGenerationLocallyObserved: vi.fn(),
     trackRevenantGenerationJob: vi.fn(),
-    trackRevenantGenerationWorkflow: vi.fn(),
 }))
 
 vi.mock('./journalSocket', () => ({

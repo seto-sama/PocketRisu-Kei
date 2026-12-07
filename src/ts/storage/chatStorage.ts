@@ -2,11 +2,11 @@ import { forageStorage } from "./autoStorage"
 import type { Chat, ChatStub, ChatOrStub } from "./database.svelte"
 import { isChatStub } from "./chatStub"
 import { tick } from "svelte"
-import { writable, type Readable } from 'svelte/store'
+import { SvelteMap } from 'svelte/reactivity'
 import { DeltaSave } from './deltaSave'
 import { chatToStub as toChatStub, optionalChatMetadataFields, chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
 import { ConflictError } from './storageRequest'
-import { chooseSaveConflict } from './saveConflict'
+import { chooseSaveConflict } from './saveConflict.svelte'
 import {
     acknowledgeChatCommit,
     createChatCommitSnapshot as createWorkingCopyCommitSnapshot,
@@ -35,7 +35,6 @@ export function stubToPlaceholder(stub: ChatStub): Chat {
     return placeholder
 }
 
-/** Preserve omitted versus explicitly cleared metadata when encoding a stub. */
 export function chatToStub(chat: Chat | ChatStub): ChatStub {
     return toChatStub(chat) as ChatStub
 }
@@ -67,22 +66,16 @@ function chatKey(chaId: string, chatId: string): string {
 
 export type ChatHydrationFailure = 'missing' | 'error'
 
-const chatHydrationFailureStore = writable<ReadonlyMap<string, ChatHydrationFailure>>(new Map())
-
-export const chatHydrationFailures: Readable<ReadonlyMap<string, ChatHydrationFailure>> = chatHydrationFailureStore
+const hydrationFailures = new SvelteMap<string, ChatHydrationFailure>()
+export const chatHydrationFailures: ReadonlyMap<string, ChatHydrationFailure> = hydrationFailures
 
 export function chatHydrationKey(chaId: string, chatId: string): string {
     return chatKey(chaId, chatId)
 }
 
 function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | null): void {
-    chatHydrationFailureStore.update(current => {
-        if ((current.get(key) ?? null) === failure) return current
-        const next = new Map(current)
-        if (failure) next.set(key, failure)
-        else next.delete(key)
-        return next
-    })
+    if (failure) hydrationFailures.set(key, failure)
+    else hydrationFailures.delete(key)
 }
 
 /** Hydration in progress, through the Svelte update after apply — suppress dirty tracking */

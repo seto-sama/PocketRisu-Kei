@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat } from './database.svelte'
-import { get } from 'svelte/store'
 import { ConflictError } from './storageRequest'
-import { saveConflictDialog, SaveConflictCancelledError } from './saveConflict'
+import { saveConflictState, SaveConflictCancelledError } from './saveConflict.svelte'
 import { applyDelta, valuesEqual, DeltaConflictError } from '../../../shared/guardedDelta.mjs'
 import { discardPendingChatSaves, fetchChatFromServer, getFetchedChatState, saveChatToServer } from './chatStorage'
 import {
@@ -221,8 +220,8 @@ describe('guarded chat saves', () => {
         backend.version++
 
         const saving = saveChatToServer('character', 0, 'room', live)
-        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
-        const dialog = get(saveConflictDialog)!
+        await expect.poll(() => saveConflictState.current).not.toBeNull()
+        const dialog = saveConflictState.current!
         expect(dialog.items[0].blocks[0].local.text).toBe('local edit')
         expect(dialog.items[0].blocks[0].server.text).toBe('remote edit')
         const cancelled = expect(saving).rejects.toBeInstanceOf(SaveConflictCancelledError)
@@ -242,8 +241,8 @@ describe('guarded chat saves', () => {
         backend.chat.message[0].data = 'server edit'
         backend.chat.message.push({ chatId: 'image', role: 'char', data: 'generated image' })
         const saving = saveChatToServer('character', 0, 'room', live)
-        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
-        get(saveConflictDialog)!.complete(['server'])
+        await expect.poll(() => saveConflictState.current).not.toBeNull()
+        saveConflictState.current!.complete(['server'])
         await saving
         expect(backend.chat.message[0].data).toBe('server edit')
         expect(backend.chat.message.at(-1).chatId).toBe('image')
@@ -258,16 +257,13 @@ describe('guarded chat saves', () => {
         markChatWorkingCopyDirty('character', 'room')
         backend.chat.message[0].data = 'first server edit'
         const saving = saveChatToServer('character', 0, 'room', live)
-        await expect.poll(() => get(saveConflictDialog)).not.toBeNull()
-        const first = get(saveConflictDialog)!
+        await expect.poll(() => saveConflictState.current).not.toBeNull()
+        const first = saveConflictState.current!
         backend.chat.message[0].data = 'second server edit'
         first.complete(['local'])
-        await vi.waitFor(() => {
-            expect(get(saveConflictDialog)).not.toBeNull()
-            expect(get(saveConflictDialog)).not.toBe(first)
-        })
-        expect(get(saveConflictDialog)!.items[0].blocks[0].server.text).toBe('second server edit')
-        get(saveConflictDialog)!.complete(['local'])
+        await expect.poll(() => saveConflictState.current?.items[0].blocks[0].server.text)
+            .toBe('second server edit')
+        saveConflictState.current!.complete(['local'])
         await saving
         expect(backend.chat.message[0].data).toBe('my edit')
         expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(3)

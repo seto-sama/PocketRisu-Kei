@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, test, expect, vi } from 'vitest'
-import { get } from 'svelte/store'
 import {
     chatToStub,
     stubToPlaceholder,
@@ -82,7 +81,7 @@ describe('stubToPlaceholder', () => {
 
 describe('chat body hydration failures', () => {
     const failureFor = (chatId = 'c1') =>
-        get(chatHydrationFailures).get(chatHydrationKey('character-1', chatId))
+        chatHydrationFailures.get(chatHydrationKey('character-1', chatId))
 
     test('records a missing body on 404 without replacing the placeholder', async () => {
         const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })

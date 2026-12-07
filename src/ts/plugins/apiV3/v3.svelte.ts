@@ -25,7 +25,6 @@ import { language } from "src/lang";
 import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
 import { layerZIndexes } from "src/ts/gui/layers";
-import { get } from "svelte/store";
 import { registerMCPModule, unregisterMCPModule } from "src/ts/process/mcp/pluginmcp";
 import { getLLMCache, searchLLMCache } from "src/ts/translator/translator";
 import { risuChatParser } from "src/ts/parser/cbsParser";
@@ -33,7 +32,7 @@ import type { CbsConditions } from "src/ts/parser/cbsCore";
 import { sha256Hex } from "src/ts/hash";
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer, type LLMModel } from "src/ts/model/types";
 import { readPersistentJson, removePersistentKey, writePersistentJson } from "src/ts/storage/persistentKv";
-import { sendChat as processSendChat, doingChat } from "src/ts/process/index.svelte";
+import { sendChat as processSendChat, chatProcessState } from "src/ts/process/index.svelte";
 import { processScriptFull } from "src/ts/process/scripts";
 import type { ModelModeExtended } from "src/ts/process/request/shared";
 import { requestChatDataMain } from "src/ts/process/request/request";
@@ -1476,7 +1475,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 throw new Error("Message must be a string");
             }
 
-            if(get(doingChat)){
+            if(chatProcessState.busy){
                 throw new Error("A chat is already in progress");
             }
 
@@ -1508,7 +1507,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 await processSendChat(-1, {});
             } finally {
                 // Plugin calls must also clear the UI's busy state.
-                doingChat.set(false);
+                chatProcessState.busy = false;
             }
 
             return true;

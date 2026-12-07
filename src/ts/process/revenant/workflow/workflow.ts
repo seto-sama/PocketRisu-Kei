@@ -1,9 +1,5 @@
-import {
-    createRevenantCancellationHeaders,
-    createRevenantGenerationAuth,
-    getRevenantGenerationSyncClientId,
-} from '../transport/client'
-import { writable } from 'svelte/store'
+import { createRevenantGenerationHeaders } from '../transport/client'
+import { SvelteMap } from 'svelte/reactivity'
 import { createEntityId } from 'src/ts/id';
 import type {
     RevenantOperationContext,
@@ -23,27 +19,20 @@ import { ApiRequestError } from 'src/ts/network/apiError'
 import type { ImagePresetMetadata } from '../../files/inlayMeta'
 import type { ImageGenerationOptions } from '../../../imageGeneration/options'
 
-const activeWorkflows = new Map<string, RevenantWorkflow>()
-export const activeRevenantWorkflows = writable<RevenantWorkflow[]>([])
+const activeWorkflows = new SvelteMap<string, RevenantWorkflow>()
 
 function roomKey(characterId: string, roomId: string): string {
     return `${characterId}\u0000${roomId}`
-}
-
-function publishActiveWorkflows(): void {
-    activeRevenantWorkflows.set([...activeWorkflows.values()])
 }
 
 function rememberWorkflow(workflow: RevenantWorkflow): RevenantWorkflow {
     const key = roomKey(workflow.characterId, workflow.roomId)
     if (workflow.status === 'active') {
         activeWorkflows.set(key, workflow)
-        publishActiveWorkflows()
     }
     // A late terminal response must not evict the room's newer workflow.
     else if (activeWorkflows.get(key)?.workflowId === workflow.workflowId) {
         activeWorkflows.delete(key)
-        publishActiveWorkflows()
     }
     return workflow
 }
@@ -53,37 +42,17 @@ function forgetWorkflow(
     characterId?: string,
     roomId?: string,
 ): void {
-    let changed = false
     if (characterId && roomId) {
         const key = roomKey(characterId, roomId)
-        if (activeWorkflows.delete(key)) {
-            changed = true
-        }
+        activeWorkflows.delete(key)
     }
     if (workflowId) {
         for (const [key, workflow] of activeWorkflows) {
             if (workflow.workflowId === workflowId) {
                 activeWorkflows.delete(key)
-                changed = true
             }
         }
     }
-    if (changed) publishActiveWorkflows()
-}
-
-async function revenantHeaders(json = false): Promise<Record<string, string>> {
-    return {
-        ...(json ? { 'content-type': 'application/json' } : {}),
-        'risu-auth': await createRevenantGenerationAuth(),
-        'x-sync-client-id': getRevenantGenerationSyncClientId(),
-    }
-}
-
-async function workflowMutationHeaders(
-    _workflowId: string,
-    json = false,
-): Promise<Record<string, string>> {
-    return revenantHeaders(json)
 }
 
 export class RevenantWorkflowBusyError extends Error {
@@ -223,7 +192,7 @@ export async function beginRevenantWorkflow(arg: {
 }): Promise<RevenantWorkflow> {
     const response = await fetch('/api/generation/zodiacs', {
         method: 'POST',
-        headers: await revenantHeaders(true),
+        headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify(arg),
     })
     const body = await response.json().catch(() => ({})) as {
@@ -319,7 +288,7 @@ export async function getActiveRevenantWorkflow(
 ): Promise<RevenantWorkflow | undefined> {
     const query = new URLSearchParams({ characterId, roomId })
     const response = await fetch(`/api/generation/zodiacs/active?${query}`, {
-        headers: await revenantHeaders(),
+        headers: await createRevenantGenerationHeaders(),
     })
     if (!response.ok) {
         throw new Error(`Failed to load active generation workflow: ${response.status}`)
@@ -335,7 +304,7 @@ export async function getRevenantWorkflowRequestStatus(
 ): Promise<RevenantWorkflowRequestStatus> {
     const response = await fetch(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/request-status`,
-        { headers: await revenantHeaders(), signal },
+        { headers: await createRevenantGenerationHeaders(), signal },
     )
     if (!response.ok) throw new Error(`Failed to load workflow request status: ${response.status}`)
     return response.json()
@@ -344,7 +313,7 @@ export async function getRevenantWorkflowRequestStatus(
 export async function getRevenantWorkflow(workflowId: string): Promise<RevenantWorkflow> {
     const response = await fetch(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}`,
-        { headers: await revenantHeaders() },
+        { headers: await createRevenantGenerationHeaders() },
     )
     if (!response.ok) {
         throw new Error(`Failed to load generation workflow: ${response.status}`)
@@ -364,7 +333,7 @@ export async function updateRevenantWorkflowStep(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}`,
         {
             method: 'PUT',
-            headers: await workflowMutationHeaders(workflowId, true),
+            headers: await createRevenantGenerationHeaders(true),
             body: JSON.stringify({ status, metadata }),
         },
     )
@@ -382,7 +351,7 @@ export async function claimRevenantWorkflowClientAction(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/claim`,
         {
             method: 'POST',
-            headers: await revenantHeaders(true),
+            headers: await createRevenantGenerationHeaders(true),
             body: JSON.stringify({ actionId }),
         },
     )
@@ -408,7 +377,7 @@ export async function resolveRevenantWorkflowClientAction(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/resolve`,
         {
             method: 'POST',
-            headers: await revenantHeaders(true),
+            headers: await createRevenantGenerationHeaders(true),
             body: JSON.stringify({ actionId, response: actionResponse }),
         },
     )
@@ -428,7 +397,7 @@ export async function finishRevenantWorkflow(
 ): Promise<void> {
     const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/finish`, {
         method: 'POST',
-        headers: await workflowMutationHeaders(workflowId, true),
+        headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify({ status }),
         keepalive: true,
     })
@@ -445,7 +414,7 @@ export async function cancelRevenantWorkflow(workflowId: string): Promise<void> 
             `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/cancel`,
             {
                 method: 'POST',
-                headers: await createRevenantCancellationHeaders(),
+                headers: await createRevenantGenerationHeaders(),
                 keepalive: true,
             },
         )
@@ -466,9 +435,7 @@ export async function cancelRevenantWorkflow(workflowId: string): Promise<void> 
             forgetWorkflow(workflowId)
             return
         }
-    } catch {
-        // Preserve the original command failure below.
-    }
+    } catch {}
     throw failure
 }
 
@@ -480,7 +447,7 @@ export async function prepareRevenantHypaExecution<TRecipe>(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`,
         {
             method: 'PUT',
-            headers: await workflowMutationHeaders(workflowId, true),
+            headers: await createRevenantGenerationHeaders(true),
             body: JSON.stringify(recipe),
         },
     )
@@ -500,7 +467,7 @@ export async function getRevenantHypaExecution<TResult>(
 ): Promise<RevenantWorkflowExecution<TResult> | undefined> {
     const response = await fetch(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`,
-        { headers: await revenantHeaders(), signal },
+        { headers: await createRevenantGenerationHeaders(), signal },
     )
     if (response.status === 404) return undefined
     const body = await response.json().catch(() => ({})) as {

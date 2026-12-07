@@ -4,7 +4,6 @@ import { risuChatParser } from "../parser/cbsParser";
 import { getDatabase, type Chat, type character } from "../storage/database.svelte";
 import { tokenize } from "../tokenizer";
 import { getModuleTriggers } from "./modules";
-import { get } from "svelte/store";
 import { invalidateChatMessageRender, invalidateDisplay, triggerRuntime } from "../stores.svelte";
 import { resolveTriggerOrigin } from './triggerOrigin';
 import { processMultiCommand } from "./command";

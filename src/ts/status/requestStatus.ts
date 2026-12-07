@@ -1,7 +1,5 @@
-import { writable, get } from "svelte/store"
+import { SvelteMap } from 'svelte/reactivity'
 import { clearRequestStatusAction, setRequestStatusAction } from "./requestStatusActions"
-
-// Memory-only status store: request producers publish, a renderer subscribes; never persisted.
 
 export type RequestPhase =
     | 'connecting'
@@ -47,17 +45,17 @@ export interface RequestStatusEntry {
     tokenSamples: { at: number, tokens: number }[]
 }
 
-export const requestStatuses = writable<Map<string, RequestStatusEntry>>(new Map())
+export const requestStatuses = new SvelteMap<string, RequestStatusEntry>()
 
 export function hasRequestStatus(id: string): boolean {
-    return get(requestStatuses).has(id)
+    return requestStatuses.has(id)
 }
 
 export function requestStatusIdForJob(job: { jobId: string, chatId?: string }): string {
     return job.chatId || job.jobId
 }
 
-// Injected so this store stays free of the tokenizer's WASM import graph.
+// Injected to avoid importing the tokenizer's WASM graph here.
 let tokenCounter: ((text: string) => Promise<number>) | null = null
 const pendingTokenWork = new Set<Promise<void>>()
 
@@ -71,9 +69,11 @@ export async function settleRequestStatusTokenization(): Promise<void> {
         await Promise.all([...pendingTokenWork])
     }
 }
+
 export function setStatusTokenCounter(fn: ((text: string) => Promise<number>) | null): void {
     tokenCounter = fn
 }
+
 function estimateTokenCount(text: string): number {
     if (!text) return 0
     return Math.max(1, Math.round(text.length / 4))
@@ -102,7 +102,6 @@ export function computeTokPerSec(
     return delta / elapsedSec
 }
 
-// Always keeps the latest sample so a quiet stream still has a reference point.
 export function trimSamples(
     samples: { at: number, tokens: number }[],
     now: number,
@@ -116,32 +115,21 @@ export function trimSamples(
     return trimmed
 }
 
-export function recomputeEntry(entry: RequestStatusEntry, now: number): RequestStatusEntry {
+function recomputeEntry(entry: RequestStatusEntry, now: number): RequestStatusEntry {
     if (isTerminalPhase(entry.phase)) return entry
 
     const tokenSamples = trimSamples(entry.tokenSamples, now)
     const tokPerSec = computeTokPerSec(tokenSamples, now)
 
-    let phase = entry.phase
-    const quietFor = now - entry.lastChunkAt
-    if (quietFor > STALL_THRESHOLD_MS) {
-        if (phase === 'thinking' || phase === 'responding') {
-            phase = 'stalled'
-        }
-    }
+    const stalled = now - entry.lastChunkAt > STALL_THRESHOLD_MS
+        && (entry.phase === 'thinking' || entry.phase === 'responding')
+    const phase = stalled ? 'stalled' : entry.phase
     return { ...entry, tokenSamples, tokPerSec, phase }
 }
 
 function update(id: string, fn: (e: RequestStatusEntry) => RequestStatusEntry): void {
-    requestStatuses.update((m) => {
-        const cur = m.get(id)
-        if (!cur) return m
-        const entry = fn(cur)
-        if (entry === cur) return m
-        const next = new Map(m)
-        next.set(id, entry)
-        return next
-    })
+    const current = requestStatuses.get(id)
+    if (current) requestStatuses.set(id, fn(current))
 }
 
 export interface StartStatusInit {
@@ -177,27 +165,23 @@ function bindAbortSignal(id: string, signal?: AbortSignal): void {
 
 export function startStatus(id: string, init: StartStatusInit): void {
     setRequestStatusAction(id, init.onActivate)
-    requestStatuses.update((m) => {
-        const next = new Map(m)
-        next.set(id, {
-            id,
-            chatId: init.chatId,
-            characterId: init.characterId,
-            kind: init.kind,
-            label: init.label,
-            phase: init.phase ?? 'connecting',
-            thinkingTokens: 0,
-            responseTokens: 0,
-            tokPerSec: 0,
-            startedAt: init.now,
-            lastChunkAt: init.now,
-            badges: [],
-            thinkingText: '',
-            responseText: '',
-            textDirty: false,
-            tokenSamples: [{ at: init.now, tokens: 0 }],
-        })
-        return next
+    requestStatuses.set(id, {
+        id,
+        chatId: init.chatId,
+        characterId: init.characterId,
+        kind: init.kind,
+        label: init.label,
+        phase: init.phase ?? 'connecting',
+        thinkingTokens: 0,
+        responseTokens: 0,
+        tokPerSec: 0,
+        startedAt: init.now,
+        lastChunkAt: init.now,
+        badges: [],
+        thinkingText: '',
+        responseText: '',
+        textDirty: false,
+        tokenSamples: [{ at: init.now, tokens: 0 }],
     })
     bindAbortSignal(id, init.abortSignal)
     startStatusTimer()
@@ -213,7 +197,7 @@ export function markPhase(id: string, phase: RequestPhase, now: number, abortSig
             ...(phase === 'retrying' ? { error: undefined, endedAt: undefined } : {}),
         }
     })
-    const entry = get(requestStatuses).get(id)
+    const entry = requestStatuses.get(id)
     if (entry && !isTerminalPhase(entry.phase)) {
         if (abortSignal) bindAbortSignal(id, abortSignal)
         startStatusTimer()
@@ -245,7 +229,6 @@ export function appendText(
     })
 }
 
-/** Publishes accumulated text from a replayable journal projection. */
 export function observeText(
     id: string,
     text: { thinking?: string, response?: string },
@@ -352,7 +335,7 @@ export function endStatus(
 }
 
 async function finalRecount(id: string, recountBase: EndStatusUsage): Promise<void> {
-    const e = get(requestStatuses).get(id)
+    const e = requestStatuses.get(id)
     if (!e) return
     const thinkingText = e.thinkingText
     const responseText = e.responseText
@@ -368,20 +351,13 @@ async function finalRecount(id: string, recountBase: EndStatusUsage): Promise<vo
             ) return cur
             return { ...cur, thinkingTokens, responseTokens }
         })
-    } catch {
-        // keep last counts
-    }
+    } catch {}
 }
 
 export function clearStatus(id: string): void {
     clearAbortBinding(id)
     clearRequestStatusAction(id)
-    requestStatuses.update((m) => {
-        if (!m.has(id)) return m
-        const next = new Map(m)
-        next.delete(id)
-        return next
-    })
+    requestStatuses.delete(id)
 }
 
 let tickTimer: ReturnType<typeof setInterval> | null = null
@@ -397,7 +373,7 @@ function hasLiveEntries(m: Map<string, RequestStatusEntry>): boolean {
 const tokenizing = new Set<string>()
 
 export async function refreshRequestStatusTokenCounts(): Promise<void> {
-    const snapshot = get(requestStatuses)
+    const snapshot = [...requestStatuses]
     for (const [id, e] of snapshot) {
         if (!e.textDirty || tokenizing.has(id) || isTerminalPhase(e.phase)) continue
         if (!e.thinkingText && !e.responseText) {
@@ -431,29 +407,15 @@ export async function refreshRequestStatusTokenCounts(): Promise<void> {
 
 function tick(): void {
     const now = Date.now()
-    let changed = false
-    const abandonedIds: string[] = []
-    requestStatuses.update((m) => {
-        if (m.size === 0) return m
-        const next = new Map<string, RequestStatusEntry>()
-        for (const [id, e] of m) {
-            if (!isTerminalPhase(e.phase) && now - e.startedAt > STATUS_ABANDON_MS) {
-                changed = true
-                abandonedIds.push(id)
-                continue
-            }
-            const re = recomputeEntry(e, now)
-            if (re !== e) changed = true
-            next.set(id, re)
+    for (const [id, entry] of requestStatuses) {
+        if (!isTerminalPhase(entry.phase) && now - entry.startedAt > STATUS_ABANDON_MS) {
+            clearStatus(id)
+        } else {
+            requestStatuses.set(id, recomputeEntry(entry, now))
         }
-        return changed ? next : m
-    })
-    for (const id of abandonedIds) {
-        clearAbortBinding(id)
-        clearRequestStatusAction(id)
     }
     trackTokenWork(refreshRequestStatusTokenCounts())
-    if (!hasLiveEntries(get(requestStatuses))) {
+    if (!hasLiveEntries(requestStatuses)) {
         stopStatusTimer()
     }
 }

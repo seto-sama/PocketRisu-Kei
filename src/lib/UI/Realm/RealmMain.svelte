@@ -11,7 +11,7 @@
     import IconButtonGroup from "../components/IconButtonGroup.svelte";
     import Dialog from "../components/Dialog.svelte";
     import * as DropdownMenu from "../components/dropdown-menu";
-    import { filterMutedRealmCharacters, realmMuteStore } from "src/ts/realmMute";
+    import { filterMutedRealmCharacters, getRealmMutes } from "src/ts/realmMute";
     import RealmMuteManager from "./RealmMuteManager.svelte";
 
     interface Props {
@@ -32,7 +32,7 @@
     let hubRequest: AbortController | null = null
     let hubRequestId = 0
     const realmHostname = new URL(realmURL).hostname
-    const visibleCharas = $derived(filterMutedRealmCharacters(charas, $realmMuteStore))
+    const visibleCharas = $derived(filterMutedRealmCharacters(charas, getRealmMutes()))
 
     function closeRealm() {
         open = false

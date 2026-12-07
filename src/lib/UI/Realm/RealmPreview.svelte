@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { overlayState } from 'src/ts/stores.svelte';
     import { language } from 'src/lang';
-    import { hubAdditionalHTML, showRealmInfoStore, type hubType } from 'src/ts/characterCards';
-    import { filterMutedRealmCharacters, realmMuteStore } from 'src/ts/realmMute';
+    import { hubAdditionalHTML, type hubType } from 'src/ts/characterCards';
+    import { filterMutedRealmCharacters, getRealmMutes } from 'src/ts/realmMute';
     import { getRealmPreview, REALM_PREVIEW_COUNT } from 'src/ts/realmPreview';
     import HorizontalMasonry from '../HorizontalMasonry.svelte';
     import RealmHubIcon from './RealmHubIcon.svelte';
@@ -13,7 +14,7 @@
 {#snippet card(chara?: hubType)}
     {#if chara}
         <RealmHubIcon {chara} iconOnly={viewMode === 'icons'} onClick={() => {
-            $showRealmInfoStore = chara;
+            overlayState.realmInfo = chara;
         }} />
     {:else}
         <ImageLoadingNotice
@@ -49,7 +50,7 @@
     {@render cards(null)}
 {:then charas}
     {#if charas.length > 0}
-        {@const visibleCharas = filterMutedRealmCharacters(charas, $realmMuteStore).slice(0, REALM_PREVIEW_COUNT)}
+        {@const visibleCharas = filterMutedRealmCharacters(charas, getRealmMutes()).slice(0, REALM_PREVIEW_COUNT)}
         {@html hubAdditionalHTML}
         {@render cards(visibleCharas)}
     {:else}

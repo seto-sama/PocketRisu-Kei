@@ -1,6 +1,6 @@
 import { language } from 'src/lang'
 import { ApiRequestError, readApiErrorPayload, localizedApiErrorMessage } from '../network/apiError'
-import { SaveConflictCancelledError } from './saveConflict'
+import { SaveConflictCancelledError } from './saveConflict.svelte'
 
 export class ConflictError extends Error {
     readonly currentEtag: string

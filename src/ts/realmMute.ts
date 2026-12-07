@@ -1,4 +1,3 @@
-import { toStore, type Readable } from 'svelte/store'
 import { DBState } from './stores.svelte'
 import type { hubType } from './characterCards'
 
@@ -51,11 +50,6 @@ export function getRealmMutes(): RealmMuteState {
         characters: DBState.db.blockedRealmCharacters ?? [],
         creators: DBState.db.blockedRealmCreators ?? [],
     }
-}
-
-export const realmMuteStore: Readable<RealmMuteState> = {
-    // Defer DBState access until module initialization has finished.
-    subscribe: (run, invalidate) => toStore(getRealmMutes).subscribe(run, invalidate),
 }
 
 export async function migrateRealmMutes(save: () => Promise<void> | void) {

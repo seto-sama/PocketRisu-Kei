@@ -6,7 +6,7 @@ import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/tex
 import { PRODUCT_BASE_NAME } from '../branding';
 import { localFontFamilies } from 'virtual:pocketrisu-local-font-families';
 import { supportsCustomChatBackdrop } from '../storage/database.svelte';
-import { syncPublicStatsVisibility } from '../publicStats';
+import { syncPublicStatsVisibility } from '../publicStats.svelte';
 
 export const displayThemeGeneralSettingsItems: SettingItem[] = [
     {

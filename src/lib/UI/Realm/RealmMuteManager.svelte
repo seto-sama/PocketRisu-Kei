@@ -4,7 +4,7 @@
     import { alertConfirm, alertInput } from 'src/ts/alert.svelte';
     import {
         clearRealmMutes,
-        realmMuteStore,
+        getRealmMutes,
         setRealmCharacterMuteNote,
         setRealmCreatorMuteNote,
         unmuteRealmCharacter,
@@ -26,9 +26,10 @@
         { id: 'characters', name: language.realmMutedCharacters, sortable: false },
         { id: 'creators', name: language.realmMutedCreators, sortable: false },
     ]);
+    const mutes = $derived(getRealmMutes());
     const entries = $derived([
-        ...$realmMuteStore.characters.map(entry => ({ ...entry, kind: 'characters' as const })),
-        ...$realmMuteStore.creators.map(entry => ({ ...entry, kind: 'creators' as const })),
+        ...mutes.characters.map(entry => ({ ...entry, kind: 'characters' as const })),
+        ...mutes.creators.map(entry => ({ ...entry, kind: 'creators' as const })),
     ]);
 
     function removeEntry(index: number) {

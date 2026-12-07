@@ -3,7 +3,6 @@ import {
     createRevenantGenerationAuth,
     isRevenantGenerationLocallyObserved,
     setRevenantGenerationLocallyObserved,
-    trackRevenantGenerationWorkflow,
 } from './transport/client'
 import {
     isRevenantJobActive,
@@ -206,7 +205,6 @@ export async function listRecoverableAuxiliaryGenerations(
         }
         const jobs = (data.jobs as RecoverableAuxiliaryJob[])
             .filter(job => !consumedAuxiliaryGenerationIds.has(job.jobId))
-        for (const job of jobs) trackRevenantGenerationWorkflow(job.jobId, job.workflowId)
         if (requestId > latestCommittedAuxiliaryGenerationListRequestId) {
             latestCommittedAuxiliaryGenerationListRequestId = requestId
             auxiliaryGenerationListCache = { at: Date.now(), jobs }
@@ -237,7 +235,6 @@ export async function waitForRecoverableAuxiliaryGeneration(
             throw new Error(`Failed to inspect auxiliary generation: ${response.status}`)
         }
         const job = await response.json() as RecoverableAuxiliaryJob
-        trackRevenantGenerationWorkflow(job.jobId, job.workflowId)
         updateAuxiliaryGenerationJob(job)
         onUpdate?.(job)
         if (!isRevenantJobActive(job.status)) return job
@@ -322,7 +319,6 @@ async function consumeRecoverableAuxiliaryGenerationOnce(jobId: string): Promise
     }
     consumedAuxiliaryGenerationIds.add(jobId)
     setRevenantGenerationLocallyObserved(jobId, false)
-    trackRevenantGenerationWorkflow(jobId, undefined)
     auxiliaryGenerationListCache = undefined
     updateAuxiliaryGenerationSnapshot(
         auxiliaryGenerationSnapshot.filter(job => job.jobId !== jobId),

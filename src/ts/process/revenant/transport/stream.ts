@@ -1,12 +1,11 @@
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeGenerationRequest } from './protocol'
 import {
-    createRevenantCancellationHeaders,
+    createRevenantGenerationHeaders,
     createRevenantGenerationAuth,
     getRevenantGenerationMetadata,
     getRevenantGenerationSyncClientId,
     setRevenantGenerationLocallyObserved,
     trackRevenantGenerationJob,
-    trackRevenantGenerationWorkflow,
 } from './client'
 import { openRevenantJournalSocket } from './journalSocket'
 import {
@@ -296,7 +295,6 @@ export async function fetchViaGenerationJob(url: string, arg: {
     }
     arg.onJobCreated?.(jobId, createdAt)
     setRevenantGenerationLocallyObserved(jobId, true)
-    trackRevenantGenerationWorkflow(jobId, workflowId ?? arg.generationRequest.workflow?.workflowId)
     if (workflowId) {
         observeRevenantWorkflowRequests(workflowId, arg.signal)
     }
@@ -317,7 +315,7 @@ export async function fetchViaGenerationJob(url: string, arg: {
 async function deleteGenerationJob(jobId: string): Promise<void> {
     return fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
         method: 'DELETE',
-        headers: await createRevenantCancellationHeaders(),
+        headers: await createRevenantGenerationHeaders(),
     }).then(() => {}, () => {})
 }
 

@@ -6,9 +6,9 @@ import { language } from 'src/lang'
 import { DBState } from 'src/ts/stores.svelte'
 import { DRIVE_TRASH_DIRECTORY as trashPath } from 'src/ts/trashRetention'
 import { apiErrorCodes } from 'src/ts/network/apiError'
-import { SaveConflictCancelledError } from 'src/ts/storage/saveConflict'
+import { SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte'
 
-const { storage, notifyError, mdViewport, chooseConflictComparison, importFile, getCharacterImageFormat, showPopupEditor } = vi.hoisted(() => {
+const { storage, notifyError, mdViewport, chooseConflictComparison, importFile, getCharacterImageFormat, showPopupEditor, dbState } = vi.hoisted(() => {
     return {
         storage: {
             listDrive: vi.fn(), driveMetadata: vi.fn(), renameDriveEntry: vi.fn(), copyDriveEntry: vi.fn(),
@@ -22,28 +22,19 @@ const { storage, notifyError, mdViewport, chooseConflictComparison, importFile, 
         importFile: vi.fn(),
         getCharacterImageFormat: vi.fn(),
         showPopupEditor: vi.fn(),
+        dbState: { db: { serverDriveShortcuts: [] as string[], trashRetentionDays: 3 } },
     }
 })
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: { Init: async () => {}, realStorage: storage } }))
 vi.mock('src/ts/gui/breakpoints', () => ({ mdViewport, isTouchDevice: { current: false } }))
 vi.mock('src/ts/alert.svelte', () => ({ notifyError, notifySuccess: vi.fn() }))
-vi.mock('src/ts/storage/saveConflict', async importOriginal => {
-    const original = await importOriginal<typeof import('src/ts/storage/saveConflict')>()
+vi.mock('src/ts/storage/saveConflict.svelte', async importOriginal => {
+    const original = await importOriginal<typeof import('src/ts/storage/saveConflict.svelte')>()
     return { ...original, chooseConflictComparison }
 })
 vi.mock('src/ts/characterCards', () => ({ importFile, getCharacterImageFormat }))
 vi.mock('src/ts/parser/htmlSanitize', () => ({ parseMarkdownSafe: (text: string) => text }))
-vi.mock('src/ts/stores.svelte', async () => {
-    const { fromStore, writable } = await import('svelte/store')
-    const shortcuts = fromStore(writable<string[]>([]))
-    const retention = fromStore(writable(3))
-    return { showPopupEditor, DBState: { db: {
-        get serverDriveShortcuts() { return shortcuts.current },
-        set serverDriveShortcuts(value: string[]) { shortcuts.current = value },
-        get trashRetentionDays() { return retention.current },
-        set trashRetentionDays(value: number) { retention.current = value },
-    } } }
-})
+vi.mock('src/ts/stores.svelte', () => ({ showPopupEditor, DBState: dbState }))
 
 let component: ReturnType<typeof mount>
 const folder = { name: 'Documents', path: 'Documents', type: 'directory', size: null, createdAt: 100, modifiedAt: 200 }
@@ -143,8 +134,8 @@ beforeEach(async () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     localStorage.clear()
     mdViewport.current = true
-    DBState.db.serverDriveShortcuts = []
-    DBState.db.trashRetentionDays = 3
+    const db = $state({ serverDriveShortcuts: [] as string[], trashRetentionDays: 3 })
+    dbState.db = db
     rootEntries = [{ ...folder }]
     files = [{ ...file }]
     trashEntries = []

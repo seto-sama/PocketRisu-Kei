@@ -6,10 +6,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./transport/client', () => ({
     createRevenantGenerationAuth: vi.fn(async () => 'auth'),
-    createRevenantJobMutationHeaders: vi.fn(async () => ({})),
     isRevenantGenerationLocallyObserved: vi.fn(() => false),
     setRevenantGenerationLocallyObserved: vi.fn(),
-    trackRevenantGenerationWorkflow: vi.fn(),
 }))
 vi.mock('./transport/stream', () => ({
     readRecoverableGenerationContent: mocks.readRecoverableGenerationContent,
@@ -48,7 +46,7 @@ describe('recoverable auxiliary projection', () => {
     it('does not decode a terminal error body as generated model output', async () => {
         const job = failedJob()
 
-        await expect(resolveRecoverableAuxiliaryGeneration(job)).resolves.toBe(job)
+        await expect(resolveRecoverableAuxiliaryGeneration(job)).resolves.toEqual(job)
 
         expect(mocks.readRecoverableGenerationContent).not.toHaveBeenCalled()
     })

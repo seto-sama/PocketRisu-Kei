@@ -1,5 +1,4 @@
 import { databaseToEntities, diffEntities, entitiesToDatabase, entityKey, entityToFields } from '../../../shared/entities.mjs'
-import { writable } from 'svelte/store'
 import { language } from 'src/lang'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 import { mergeWithConflictChoices, type ConflictChoice, type MergeConflict } from './patchRebase'
@@ -22,7 +21,9 @@ export type SaveConflictDialogState = ConflictComparisonRequest & {
     complete: (choices: ConflictSelection[] | null) => void
 }
 
-export const saveConflictDialog = writable<SaveConflictDialogState | null>(null)
+export const saveConflictState = new class {
+    current = $state.raw<SaveConflictDialogState | null>(null)
+}()
 let dialogQueue = Promise.resolve()
 
 export class SaveConflictCancelledError extends Error {
@@ -32,7 +33,6 @@ export class SaveConflictCancelledError extends Error {
     }
 }
 
-/** The same merge supplies the preview and the chosen result. */
 export function prepareSaveConflict<T>(base: T | undefined, changes: DeltaPatch['changes'], server: T) {
     const local = applyDelta(base, changes) as T
     const items: MergeConflict[] = []
@@ -68,12 +68,12 @@ export async function chooseConflictComparison(
                 if (settled) return
                 settled = true
                 signal?.removeEventListener('abort', onAbort)
-                saveConflictDialog.update(current => current?.complete === complete ? null : current)
+                if (saveConflictState.current?.complete === complete) saveConflictState.current = null
                 resolve(selection)
             }
             const onAbort = () => complete(null)
             signal?.addEventListener('abort', onAbort, { once: true })
-            saveConflictDialog.set({ ...request, complete })
+            saveConflictState.current = { ...request, complete }
             if (signal?.aborted) onAbort()
         })
         if (choices === null) throw new SaveConflictCancelledError()

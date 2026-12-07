@@ -1,5 +1,4 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import { get } from "svelte/store"
 import { parseChatML } from "../parser/chatML";
 import { getDatabase, type character, type customscript } from "../storage/database.svelte"
 import {

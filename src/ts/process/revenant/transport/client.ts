@@ -13,7 +13,6 @@ interface RevenantGenerationClientDependencies {
 let dependencies: RevenantGenerationClientDependencies | undefined
 
 const revenantJobIds = new Map<string, string>()
-const revenantJobWorkflows = new Map<string, string>()
 const locallyObservedRevenantGenerationJobs = new Set<string>()
 const revenantMetadata = new Map<string, RevenantGenerationMetadata>()
 let revenantRetentionPruned = false
@@ -57,27 +56,10 @@ export function getRevenantGenerationSyncClientId(): string {
     return requireDependencies().getSyncClientId()
 }
 
-export function trackRevenantGenerationWorkflow(
-    jobId: string,
-    workflowId: string | undefined,
-): void {
-    if (workflowId) revenantJobWorkflows.set(jobId, workflowId)
-    else revenantJobWorkflows.delete(jobId)
-}
-
-export async function createRevenantCancellationHeaders(): Promise<Record<string, string>> {
+export async function createRevenantGenerationHeaders(json = false): Promise<Record<string, string>> {
     return {
         'risu-auth': await createRevenantGenerationAuth(),
         'x-sync-client-id': getRevenantGenerationSyncClientId(),
-    }
-}
-
-export async function createRevenantJobMutationHeaders(
-    _jobId: string,
-    json = false,
-): Promise<Record<string, string>> {
-    return {
-        ...await createRevenantCancellationHeaders(),
         ...(json ? { 'content-type': 'application/json' } : {}),
     }
 }
@@ -91,14 +73,9 @@ export async function reportRevenantGenerationUsage(arg: {
     serviceTier?: string
     usage: unknown
 }): Promise<void> {
-    const auth = await createRevenantGenerationAuth()
     const response = await fetch(`/api/usage/${encodeURIComponent(arg.jobId)}`, {
         method: 'POST',
-        headers: {
-            'content-type': 'application/json',
-            'risu-auth': auth,
-            'x-sync-client-id': getRevenantGenerationSyncClientId(),
-        },
+        headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify(arg),
     })
     if (!response.ok) {
@@ -145,7 +122,7 @@ export async function updateRevenantGenerationMetadata(
     if (!jobId) return
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/metadata`, {
         method: 'PUT',
-        headers: await createRevenantJobMutationHeaders(jobId, true),
+        headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify({
             generationInfo: metadata.generationInfo,
             promptInfo: metadata.promptInfo,
@@ -164,7 +141,7 @@ export async function submitRevenantProviderResult(
     if (!jobId) return
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/provider-result`, {
         method: 'PUT',
-        headers: await createRevenantJobMutationHeaders(jobId, true),
+        headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify({ content }),
     })
     if (!response.ok) {
@@ -177,20 +154,19 @@ export async function cancelRevenantGeneration(messageChatId: string): Promise<v
     if (!jobId) return
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
         method: 'DELETE',
-        headers: await createRevenantCancellationHeaders(),
+        headers: await createRevenantGenerationHeaders(),
         keepalive: true,
     })
     if (!response.ok) {
         throw new Error(`Failed to cancel generation job: ${response.status}`)
     }
     setRevenantGenerationLocallyObserved(jobId, false)
-    trackRevenantGenerationWorkflow(jobId, undefined)
 }
 
 export async function consumeRevenantGenerationJob(jobId: string): Promise<void> {
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/consume`, {
         method: 'POST',
-        headers: await createRevenantJobMutationHeaders(jobId),
+        headers: await createRevenantGenerationHeaders(),
     })
     if (!response.ok) {
         throw new Error(
@@ -221,7 +197,5 @@ export async function listRecoverableGenerations(): Promise<RecoverableGeneratio
     if (!Array.isArray(data?.jobs)) {
         throw new Error('Invalid recoverable generation response')
     }
-    const jobs = data.jobs as RecoverableGenerationJob[]
-    for (const job of jobs) trackRevenantGenerationWorkflow(job.jobId, job.workflowId)
-    return jobs
+    return data.jobs as RecoverableGenerationJob[]
 }

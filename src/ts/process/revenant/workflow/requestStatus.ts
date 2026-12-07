@@ -1,4 +1,3 @@
-import { get } from 'svelte/store'
 import { getDatabase } from '../../../storage/database.svelte'
 import { requestStatuses, requestStatusIdForJob, type RequestKind } from '../../../status/requestStatus'
 import { finishRevenantJobRequestStatus, finishRevenantWorkflowRequestStatuses, registerRevenantRequestStatus } from '../jobStatus'
@@ -28,7 +27,7 @@ function updateWorkflowRequestStatus(job: RevenantWorkflowRequestJob): void {
         })
     }
     else {
-        const entry = get(requestStatuses).get(statusId)
+        const entry = requestStatuses.get(statusId)
         // Retried streams publish their own terminal result. Even the newest job in a
         // delayed snapshot may precede the current attempt; workflow completion is the fallback.
         if (!entry || entry.retryAttempt) return

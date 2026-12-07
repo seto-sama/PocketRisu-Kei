@@ -20,7 +20,7 @@
     import Textarea from "../UI/components/Textarea.svelte";
     import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, ChevronRightIcon, FileSearchIcon, UploadIcon, PlusIcon, TrashIcon } from "@lucide/svelte";
     import { selectSingleImportFile } from "src/ts/util";
-    import { doingChat } from "src/ts/process/index.svelte";
+    import { chatProcessState } from "src/ts/process/index.svelte";
     import { sendChatBatch } from 'src/ts/process/chatBatch';
     import { loadLoreBookV3Prompt } from "src/ts/process/lorebook.svelte";
     import { risuChatParser } from "src/ts/process/scripts";
@@ -243,7 +243,7 @@
         <Button
             variant="outline"
             size="sm"
-            disabled={uiState.devToolAutopilot.length === 0 || $doingChat}
+            disabled={uiState.devToolAutopilot.length === 0 || chatProcessState.busy}
             onclick={() => sendChatBatch(uiState.devToolAutopilot)}
         >
             {language.run}

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { get } from 'svelte/store'
 
 const { mockDb } = vi.hoisted(() => ({
     mockDb: {
@@ -55,7 +54,7 @@ import {
 import { ModelPresetAdapterError } from 'src/ts/preset/adapter'
 import type { ModelPreset } from 'src/ts/preset/types'
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer } from 'src/ts/model/types'
-import { requestStatuses, stopStatusTimer } from 'src/ts/status/requestStatus'
+import { clearStatus, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from 'src/ts/status/requestStatus'
 import { configureRevenantGenerationClient, trackRevenantGenerationJob } from '../revenant/transport/client'
 import { collectStreamingText } from './shared'
 import { callTool } from '../mcp/mcp'
@@ -97,13 +96,16 @@ function pluginPreset(): ModelPreset {
 }
 
 describe('plugin-backed ModelPreset dispatch', () => {
-    afterEach(() => vi.unstubAllGlobals())
+    afterEach(async () => {
+        await settleRequestStatusTokenization()
+        for (const id of requestStatuses.keys()) clearStatus(id)
+        stopStatusTimer()
+        vi.unstubAllGlobals()
+    })
     beforeEach(() => {
         vi.clearAllMocks()
         pluginRuntime.providers.clear()
         v3ProviderModels.length = 0
-        requestStatuses.set(new Map())
-        stopStatusTimer()
         delete mockDb.showRequestStatus
     })
 
@@ -212,7 +214,7 @@ describe('plugin-backed ModelPreset dispatch', () => {
                 },
             },
         })
-        const status = [...get(requestStatuses).values()][0]
+        const status = [...requestStatuses.values()][0]
         expect(status).toMatchObject({
             label: 'Plugin preset',
             phase: 'done',

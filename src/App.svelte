@@ -14,7 +14,7 @@
     import BookmarkList from './lib/Others/BookmarkList.svelte';
     import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte';
     import Settings from './lib/Setting/Settings.svelte';
-    import { showRealmInfoStore, importFile } from './ts/characterCards';
+    import { importFile } from './ts/characterCards';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
     import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
@@ -222,8 +222,8 @@
     <FolderSettingsDialog />
     <SaveConflictDialog />
     <AlertComp />
-    {#if $showRealmInfoStore}
-        <RealmPopUp bind:openedData={$showRealmInfoStore} />
+    {#if overlayState.realmInfo}
+        <RealmPopUp bind:openedData={overlayState.realmInfo} />
     {/if}
     {#if overlayState.presetListOpen}
         <Botpreset bind:open={overlayState.presetListOpen} />

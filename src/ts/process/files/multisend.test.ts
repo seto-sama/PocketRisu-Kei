@@ -40,7 +40,7 @@ vi.mock('src/ts/process/memory/hypamemory', () => ({
 }))
 
 vi.mock('src/ts/process/index.svelte', () => ({
-    doingChat: { set: vi.fn() },
+    chatProcessState: { busy: false, stage: 0 },
     sendChat: vi.fn(),
 }))
 

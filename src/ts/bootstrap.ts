@@ -2,11 +2,10 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention';
 import { createEntityId } from 'src/ts/id';
-import { get } from "svelte/store";
 import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./storage/database.svelte";
 import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
-import { checkRisuUpdate } from "./update";
-import { syncPublicStatsVisibility } from "./publicStats";
+import { checkRisuUpdate } from "./update.svelte";
+import { syncPublicStatsVisibility } from "./publicStats.svelte";
 import { LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
 import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
@@ -38,7 +37,7 @@ import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
 import { lastBackupSettings, type BackupSchedule } from './drive/backupSettings';
 import { startIdleLock } from './privacyGuardIdleLock';
-import { doingChat } from './process/index.svelte';
+import { chatProcessState } from './process/index.svelte';
 import { migrateRealmMutes } from './realmMute';
 import {
     applyPluginMemoryDecision,
@@ -170,7 +169,7 @@ export async function loadData() {
                 // Reloading drops the page session, and privacy guard asks for the password on every session.
                 startIdleLock({
                     getMinutes: () => getDatabase().privacyGuardIdleLockMinutes,
-                    isBusy: () => get(doingChat),
+                    isBusy: () => chatProcessState.busy,
                     lock: () => location.reload(),
                 })
             }

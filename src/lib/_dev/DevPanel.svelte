@@ -20,7 +20,7 @@
     import { language } from "src/lang";
     import { sleep } from "src/ts/util";
     import { resetAllPluginPermissions } from "src/ts/plugins/apiV3/v3.svelte";
-    import { updatePopupStore, type UpdateInfo } from "src/ts/update";
+    import { updateState, type UpdateInfo } from "src/ts/update.svelte";
     import Dialog from "../UI/components/Dialog.svelte";
     import Button from "../UI/components/Button.svelte";
     import Badge from "../UI/components/Badge.svelte";
@@ -33,7 +33,7 @@
     import SelectOption from "../UI/components/SelectOption.svelte";
     import Accordion from "../UI/components/Accordion.svelte";
     import { createDelta } from '../../../shared/guardedDelta.mjs';
-    import { chooseSaveConflict, SaveConflictCancelledError } from 'src/ts/storage/saveConflict';
+    import { chooseSaveConflict, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte';
 
     let lastResult = $state('');
     let conflictPreviewOpen = $state(false);
@@ -370,7 +370,7 @@ function hello(): string {
     const SAMPLE_RELEASE_NOTES = '- 채팅 로딩 속도 개선\n- 백업 안정성 향상\n- shadcn 기반 다이얼로그 도입';
 
     function showUpdate(overrides: Partial<UpdateInfo> = {}) {
-        updatePopupStore.set({ ...SAMPLE_UPDATE_BASE, ...overrides });
+        updateState.popup = { ...SAMPLE_UPDATE_BASE, ...overrides };
     }
 
     // Gallery buttons are no-ops; widgets bind to local state.

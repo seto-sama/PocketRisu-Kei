@@ -4,7 +4,7 @@ import { Buffer } from 'buffer'
 import { getDatabase } from 'src/ts/storage/database.svelte';
 import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 import { selIdState } from 'src/ts/stores.svelte';
-import { doingChat, sendChat } from '../index.svelte';
+import { chatProcessState, sendChat } from '../index.svelte';
 import { downloadFile } from 'src/ts/globalApi.svelte';
 import { HypaProcesser } from '../memory/hypamemory';
 import { BufferToText as BufferToText, selectMultipleFile } from 'src/ts/util';
@@ -51,7 +51,7 @@ async function sendPofile(arg:sendFileArg){
             }))
             currentChar.chats[getChatPage(currentChar)] = currentChat
             db.characters[selIdState.selId] = currentChar
-            doingChat.set(false)
+            chatProcessState.busy = false
             await sendChat(-1);
             currentChar = db.characters[selIdState.selId]
             currentChat = currentChar.chats[getChatPage(currentChar)]

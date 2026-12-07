@@ -1,6 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
-import { writable, type Writable } from "svelte/store"
+import { overlayState } from "./stores.svelte"
 import { alertCardExport, alertClear, alertConfirm, alertError, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
 import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
 import { isSupportedPromptPresetJSON } from "./preset/presetFiles"
@@ -333,13 +333,11 @@ export const getRealmInfo = async (realmPath:string) => {
 
     try {
         const info = await fetchRealmInfo(realmPath)
-        if (await confirmRealmContent(realmPath, info.creator)) showRealmInfoStore.set(info)
+        if (await confirmRealmContent(realmPath, info.creator)) overlayState.realmInfo = info
     } catch (error) {
         notifyError(error)
     }
 }
-
-export const showRealmInfoStore:Writable<null|hubType> = writable(null)
 
 async function downloadImportFile(request:() => Promise<Response>):Promise<{ response: Response, bytes: Uint8Array }|null>{
     try {

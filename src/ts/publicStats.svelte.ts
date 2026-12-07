@@ -1,5 +1,3 @@
-import { writable } from "svelte/store"
-
 export interface PublicStats {
     dau: number
     yesterdayDau: number
@@ -7,7 +5,7 @@ export interface PublicStats {
     timezone: string
 }
 
-export const publicStatsStore = writable<PublicStats | null>(null)
+export const publicStats = $state({ current: null as PublicStats | null })
 let visibilityRevision = 0
 
 async function fetchPublicStats(revision: number): Promise<void> {
@@ -15,7 +13,7 @@ async function fetchPublicStats(revision: number): Promise<void> {
         const res = await fetch('/api/public-stats')
         if (!res.ok) return
         const data: PublicStats = await res.json()
-        if (revision === visibilityRevision) publicStatsStore.set(data)
+        if (revision === visibilityRevision) publicStats.current = data
     } catch {
     }
 }
@@ -23,7 +21,7 @@ async function fetchPublicStats(revision: number): Promise<void> {
 export async function syncPublicStatsVisibility(hidden: boolean): Promise<void> {
     const revision = ++visibilityRevision
     if (hidden) {
-        publicStatsStore.set(null)
+        publicStats.current = null
         return
     }
     await fetchPublicStats(revision)

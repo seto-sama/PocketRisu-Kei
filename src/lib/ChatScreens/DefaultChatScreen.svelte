@@ -20,7 +20,7 @@
     import { ensureMessageId } from 'src/ts/storage/messageIdentity';
     import { DBState, invalidateChatMessageRender, showPopupEditor } from 'src/ts/stores.svelte';
     import { getCharImage } from "../../ts/characters";
-    import { chatProcessStage, doingChat, recoverRevenantGenerationsForChat, sendChat } from "../../ts/process/index.svelte";
+    import { chatProcessState, recoverRevenantGenerationsForChat, sendChat } from "../../ts/process/index.svelte";
     import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation';
     import {
         chatHydrationFailures,
@@ -60,7 +60,7 @@ import { isMobile } from 'src/ts/platform'
     import { getFirstInlayId } from 'src/ts/util/inlayTokens';
     import { loadChatDraft, scheduleSaveChatDraft, flushChatDraft, removeChatDraft } from 'src/ts/storage/chatDraft';
     import {
-        activeRevenantWorkflows,
+        getLocalRevenantWorkflow,
         beginImageGenerationWorkflow,
         cancelRevenantWorkflow,
         getActiveRevenantWorkflow,
@@ -151,7 +151,7 @@ import { isMobile } from 'src/ts/platform'
     let activeOnboarding = $derived(currentChatReady ? getActiveOnboarding(currentCharacter) : null)
     let currentChatHydrationFailure = $derived(
         currentCharacter?.chaId && currentChatSlot?.id
-            ? $chatHydrationFailures.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
+            ? chatHydrationFailures.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
@@ -483,9 +483,7 @@ import { isMobile } from 'src/ts/platform'
         historyInlayPreload = null
     })
 
-    let currentRevenantWorkflow = $derived($activeRevenantWorkflows.find(workflow =>
-        workflow.characterId === currentCharacter?.chaId
-        && workflow.roomId === currentChatSlot?.id))
+    let currentRevenantWorkflow = $derived(getLocalRevenantWorkflow(currentCharacter?.chaId, currentChatSlot?.id))
     let workflowCancellationIds = $state.raw<string[]>([])
     let workflowCancelInFlight = $derived(
         !!currentRevenantWorkflow
@@ -1252,7 +1250,7 @@ import { isMobile } from 'src/ts/platform'
                 alertError(error)
             }
         }
-        if(!detached) $doingChat = false
+        if(!detached) chatProcessState.busy = false
         releaseForegroundGeneration(foregroundContext)
         if(!detached){
             playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
@@ -1636,7 +1634,7 @@ import { isMobile } from 'src/ts/platform'
                             disabled={workflowCancelInFlight}
                             class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50" onclick={abortChat}
                     >
-                        <div class="loadmove chat-process-stage-{$chatProcessStage}"></div>
+                        <div class="loadmove chat-process-stage-{chatProcessState.stage}"></div>
                     </button>
                 {:else}
                     <button
