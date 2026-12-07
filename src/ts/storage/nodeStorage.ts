@@ -26,7 +26,7 @@ import type {
 import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 
 const BOOKMARKS_API_PATH = '/api/bookmarks'
-const BOOKMARK_TAGS_API_PATH = '/api/bookmark-tags'
+const BOOKMARK_TAGS_API_PATH = `${BOOKMARKS_API_PATH}/tags`
 const CLIPBOARD_API_PATH = '/api/clipboard'
 
 function readSetupToken(): string {
@@ -268,7 +268,7 @@ export class NodeStorage{
 
     private async _doInitSession(authToken: string) {
         try {
-            const res = await authRequest('/api/session', {
+            const res = await authRequest('/api/auth/session', {
                 method: 'POST',
                 headers: {
                     'risu-auth': authToken,
@@ -298,7 +298,7 @@ export class NodeStorage{
     }
 
     private async _doRefreshToken(): Promise<string> {
-        const res = await authRequest('/api/token/refresh', {
+        const res = await authRequest('/api/auth/token/refresh', {
             method: 'POST',
             headers: { 'risu-auth': NodeStorage.cachedJwt?.token ?? '' }
         })
@@ -311,7 +311,7 @@ export class NodeStorage{
     }
 
     private async loginWithPassword(password: string) {
-        const response = await authRequest('/api/login', {
+        const response = await authRequest('/api/auth/login', {
             method: "POST",
             body: JSON.stringify({ password }),
             headers: {
@@ -378,7 +378,7 @@ export class NodeStorage{
         if (etag) {
             headers['x-if-match'] = etag
         }
-        const da = await this.authFetch('/api/write', {
+        const da = await this.authFetch('/api/assets/write', {
             method: "POST",
             body: value as any,
             headers
@@ -397,7 +397,7 @@ export class NodeStorage{
     }
 
     async encodeInlayWebp(value: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
-        const response = await this.authFetch('/api/inlays/encode-webp', {
+        const response = await this.authFetch('/api/assets/inlays/encode-webp', {
             method: 'POST',
             body: value as any,
             headers: {
@@ -413,7 +413,7 @@ export class NodeStorage{
     }
 
     async saveInlayVideoThumbnail(id: string, thumbnail: Blob): Promise<void> {
-        const response = await this.authFetch(`/api/inlays/${encodeURIComponent(id)}/video-thumbnail`, {
+        const response = await this.authFetch(`/api/assets/inlays/${encodeURIComponent(id)}/video-thumbnail`, {
             method: 'POST',
             body: thumbnail,
             headers: { 'content-type': 'application/octet-stream' },
@@ -426,7 +426,7 @@ export class NodeStorage{
             'file-path': bytesToHex(utf8ToBytes(key))
         }
 
-        const da = await this.authFetch('/api/read', { method: "GET", headers })
+        const da = await this.authFetch('/api/assets/read', { method: "GET", headers })
         if(da.status < 200 || da.status >= 300){
             throw await storageRequestError('getItem', da)
         }
@@ -466,7 +466,7 @@ export class NodeStorage{
             if (options.search.field) headers['key-search-field'] = options.search.field
             if (options.search.caseSensitive) headers['key-search-case'] = 'sensitive'
         }
-        const da = await this.authFetch('/api/list', {
+        const da = await this.authFetch('/api/assets/list', {
             method: "GET",
             headers
         })
@@ -488,7 +488,7 @@ export class NodeStorage{
         return (await this.keyPage(prefix, options)).keys
     }
     async removeItem(key:string){
-        const da = await this.authFetch('/api/remove', {
+        const da = await this.authFetch('/api/assets/remove', {
             method: "GET",
             headers: {
                 'file-path': bytesToHex(utf8ToBytes(key))
@@ -520,7 +520,7 @@ export class NodeStorage{
 
     private async _doCheckAuth() {
         if(!NodeStorage.authChecked){
-            const data = await (await authRequest('/api/test_auth',{
+            const data = await (await authRequest('/api/auth/test',{
                 headers: {
                     'risu-auth': NodeStorage.cachedJwt?.token ?? ''
                 }
@@ -532,7 +532,7 @@ export class NodeStorage{
                     throw new Error(language.nodeSetupLinkRequired)
                 }
                 const input = await digestPassword(await alertPassword(language.setNodePassword))
-                const response = await authRequest('/api/set_password',{
+                const response = await authRequest('/api/auth/set-password',{
                     method: "POST",
                     body:JSON.stringify({
                         password: input,
@@ -644,7 +644,7 @@ export class NodeStorage{
     }
 
     async getEntityBootstrap(targets?: EntityTarget[]): Promise<EntitySnapshot> {
-        const response = await this.authFetch(targets ? '/api/entities/read' : '/api/entities/bootstrap', {
+        const response = await this.authFetch(targets ? '/api/cosmos/read' : '/api/cosmos/bootstrap', {
             method: targets ? 'POST' : 'GET',
             headers: this.withPluginStorageExclusion({ accept: BINARY_MESSAGE_CONTENT_TYPE,
                 ...(targets ? { 'content-type': BINARY_MESSAGE_CONTENT_TYPE } : {}) }),
@@ -658,7 +658,7 @@ export class NodeStorage{
 
     // Revision 0 prevents concurrent first-run clients from overwriting each other.
     async initializeEntities<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
-        const response = await this.authFetch('/api/entities/initialize', {
+        const response = await this.authFetch('/api/cosmos/initialize', {
             method: 'POST',
             body: encode({ ...databaseToInitialEntities(database), expectedRevision }),
             headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
@@ -688,7 +688,7 @@ export class NodeStorage{
     async patchEntities(patchData: EntityPatch): Promise<PatchItemResult> {
         if (patchData.operations.length === 0) return { success: true }
         const body = encode(patchData)
-        const da = await this.authFetch('/api/entities/batch', {
+        const da = await this.authFetch('/api/cosmos/batch', {
             method: 'PATCH',
             body,
             headers: this.withPluginStorageExclusion({ 'content-type': BINARY_MESSAGE_CONTENT_TYPE }),
@@ -795,7 +795,7 @@ export class NodeStorage{
 
     private async startCookieDownload(url: string): Promise<void> {
         // Refresh only the download cookie, without registering a sync client.
-        const response = await authRequest('/api/session', {
+        const response = await authRequest('/api/auth/session', {
             method: 'POST',
             headers: { 'risu-auth': await this.createAuth() },
         })
@@ -1249,7 +1249,7 @@ export class NodeStorage{
 }
 
 async function digestPassword(message:string) {
-    const res = await authRequest('/api/crypto', {
+    const res = await authRequest('/api/auth/crypto', {
         body: JSON.stringify({
             data: message
         }),

@@ -57,7 +57,7 @@ async function checkForUpdate() {
 }
 
 function installSystemRoutes(app) {
-    app.get('/api/public-stats', async (req, res) => {
+    app.get('/api/system/public-stats', async (req, res) => {
         try {
             const r = await fetch(PUBLIC_STATS_URL);
             if (!r.ok) {
@@ -71,7 +71,7 @@ function installSystemRoutes(app) {
         }
     });
 
-    app.get('/api/update-check', async (req, res) => {
+    app.get('/api/system/update-check', async (req, res) => {
         res.json(await checkForUpdate());
     });
 }

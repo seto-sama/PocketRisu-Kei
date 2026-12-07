@@ -10,7 +10,7 @@ let visibilityRevision = 0
 
 async function fetchPublicStats(revision: number): Promise<void> {
     try {
-        const res = await fetch('/api/public-stats')
+        const res = await fetch('/api/system/public-stats')
         if (!res.ok) return
         const data: PublicStats = await res.json()
         if (revision === visibilityRevision) publicStats.current = data

@@ -157,7 +157,7 @@ describe('progressive stats and backup lists', () => {
         kvSet(newest, Buffer.from('new snapshot'))
         kvSet(older, Buffer.from('old snapshot'))
         try {
-            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/db/snapshots')!
+            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/database/snapshots')!
             const response = new CapturedResponse()
             response.onWrite = () => {
                 if (response.records().some(record => record.type === 'update')) kvDel(older)
@@ -195,7 +195,7 @@ describe('progressive stats and backup lists', () => {
             requireSyncClientId: () => true,
             queueStorageOperation: async (operation: () => unknown) => operation(),
         }))
-        const handler = routes.get('/api/db/stats')!
+        const handler = routes.get('/api/database/stats')!
         const streamed = new CapturedResponse()
         const pending = handler(request('application/x-ndjson', { scope: 'backup' }), streamed)
 

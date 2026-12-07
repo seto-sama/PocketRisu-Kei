@@ -402,12 +402,12 @@ function createInlayService({
 function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, inlayService }) {
     const { normalizeInlayImageSettings, encodeInlayImageBuffer, compressInlays } = inlayService;
 
-    app.get('/api/inlays/compress/status', sessionAuthMiddleware, (_req, res) => {
+    app.get('/api/assets/inlays/compress/status', sessionAuthMiddleware, (_req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.json(inlayService.getCompressionStatus());
     });
 
-    app.post('/api/inlays/encode-webp', sessionAuthMiddleware, binaryBodyParser('2gb'), async (req, res) => {
+    app.post('/api/assets/inlays/encode-webp', sessionAuthMiddleware, binaryBodyParser('2gb'), async (req, res) => {
         if (!requireSyncClientId(req, res)) return;
         try {
             if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -428,7 +428,7 @@ function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, 
         }
     });
 
-    app.post('/api/inlays/:id/video-thumbnail', sessionAuthMiddleware, binaryBodyParser('2mb'), async (req, res) => {
+    app.post('/api/assets/inlays/:id/video-thumbnail', sessionAuthMiddleware, binaryBodyParser('2mb'), async (req, res) => {
         if (!requireSyncClientId(req, res)) return;
         if (!inlayService.isSafeInlayId(req.params.id) || !Buffer.isBuffer(req.body) || req.body.length === 0) {
             return res.status(400).json({ error: 'Video id and thumbnail body required' });
@@ -442,7 +442,7 @@ function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, 
         }
     });
 
-    app.post('/api/inlays/compress', sessionAuthMiddleware, (req, res) => {
+    app.post('/api/assets/inlays/compress', sessionAuthMiddleware, (req, res) => {
         if (!requireSyncClientId(req, res)) return;
         if (inlayService.getCompressionStatus().running) {
             return res.status(409).json({ error: 'Inlay compression is already running' });

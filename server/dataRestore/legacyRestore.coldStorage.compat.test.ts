@@ -100,8 +100,8 @@ describe('character cold storage migration', () => {
       db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)')
         .run('coldstorage/old-orphan', Buffer.from('unreadable legacy data'))
     }
-    expect((await client.fetch('/api/db/stats')).status).toBe(200)
-    const backupStats = await client.fetch('/api/db/stats?scope=backup')
+    expect((await client.fetch('/api/database/stats')).status).toBe(200)
+    const backupStats = await client.fetch('/api/database/stats?scope=backup')
     expect(backupStats.status).toBe(200)
     expect((await backupStats.json()).estimatedBackupSize).toBeGreaterThan(0)
 

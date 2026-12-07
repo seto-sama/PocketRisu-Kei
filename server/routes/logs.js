@@ -11,7 +11,7 @@ function installLogsRoutes(app, {
 }) {
     const LOGS_POST_MAX_ENTRIES = 1000;
 
-    app.post('/api/provider-contexts/query', async (req, res) => {
+    app.post('/api/logs/provider-contexts/query', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const { responseIds, adapterKind, model } = req.body || {};
         if (!Array.isArray(responseIds) || !responseIds.every(id => typeof id === 'string')
@@ -77,16 +77,7 @@ function installLogsRoutes(app, {
         res.send({ success: true });
     });
 
-    app.delete('/api/logs/:id', async (req, res) => {
-        if (!await checkAuth(req, res)) return;
-        if (!requireSyncClientId(req, res)) return;
-        const id = Number(req.params.id);
-        if (!Number.isSafeInteger(id) || id <= 0) {
-            return res.status(400).send({ error: 'invalid log id' });
-        }
-        res.send({ success: true, deleted: deleteLog(id) });
-    });
-    app.get('/api/request-logs', async (req, res) => {
+    app.get('/api/logs/requests', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         res.send({
             success: true,
@@ -100,7 +91,7 @@ function installLogsRoutes(app, {
         });
     });
 
-    app.put('/api/request-logs/limits', async (req, res, next) => {
+    app.put('/api/logs/requests/limits', async (req, res, next) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         try {
@@ -111,7 +102,7 @@ function installLogsRoutes(app, {
         }
     });
 
-    app.get('/api/request-logs/chat/:chatId', async (req, res) => {
+    app.get('/api/logs/requests/chat/:chatId', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         res.send({
             success: true,
@@ -119,14 +110,14 @@ function installLogsRoutes(app, {
         });
     });
 
-    app.get('/api/request-logs/:id', async (req, res) => {
+    app.get('/api/logs/requests/:id', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const log = queryRequestLogById(req.params.id);
         if (!log) return res.status(404).send({ error: 'request log not found' });
         res.send({ success: true, content: log });
     });
 
-    app.delete('/api/request-logs', async (req, res) => {
+    app.delete('/api/logs/requests', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const scope = req.query.scope;
@@ -137,12 +128,12 @@ function installLogsRoutes(app, {
         res.send({ success: true });
     });
 
-    app.delete('/api/request-logs/:id', async (req, res) => {
+    app.delete('/api/logs/requests/:id', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send({ success: true, deleted: deleteRequestLog(req.params.id) });
     });
-    app.get('/api/usage', async (req, res) => {
+    app.get('/api/logs/usage', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const range = { start: req.query.start, end: req.query.end, search: req.query.q };
         res.send({
@@ -155,7 +146,7 @@ function installLogsRoutes(app, {
             total: countUsage(range),
         });
     });
-    app.get('/api/usage/summary', async (req, res) => {
+    app.get('/api/logs/usage/summary', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         res.send({
             success: true,
@@ -165,18 +156,18 @@ function installLogsRoutes(app, {
             }),
         });
     });
-    app.delete('/api/usage', async (req, res) => {
+    app.delete('/api/logs/usage', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         clearUsage();
         res.send({ success: true });
     });
-    app.delete('/api/usage/:jobId', async (req, res) => {
+    app.delete('/api/logs/usage/:jobId', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send({ success: true, deleted: deleteUsage(req.params.jobId) });
     });
-    app.post('/api/usage/:jobId', async (req, res) => {
+    app.post('/api/logs/usage/:jobId', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send({
@@ -185,6 +176,16 @@ function installLogsRoutes(app, {
                 jobId: req.params.jobId,
             }),
         });
+    });
+
+    app.delete('/api/logs/:id', async (req, res) => {
+        if (!await checkAuth(req, res)) return;
+        if (!requireSyncClientId(req, res)) return;
+        const id = Number(req.params.id);
+        if (!Number.isSafeInteger(id) || id <= 0) {
+            return res.status(400).send({ error: 'invalid log id' });
+        }
+        res.send({ success: true, deleted: deleteLog(id) });
     });
 
 }

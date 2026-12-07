@@ -99,7 +99,7 @@ function installMaintenanceRoutes(app, {
         return result;
     }
 
-    app.get('/api/db/stats', async (req, res) => {
+    app.get('/api/database/stats', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const output = createProgressiveJson(req, res);
         try {
@@ -206,7 +206,7 @@ function installMaintenanceRoutes(app, {
         } catch (error) { output.fail(error); }
     });
 
-    app.get('/api/db/stats/characters', async (req, res) => {
+    app.get('/api/database/stats/characters', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         await ensureCanonicalStorage();
         if (!appDataStore.getState().initialized) {
@@ -273,7 +273,7 @@ function installMaintenanceRoutes(app, {
         });
     });
 
-    app.get('/api/db/stats/modules', async (req, res) => {
+    app.get('/api/database/stats/modules', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         await ensureCanonicalStorage();
         if (!appDataStore.getState().initialized) {
@@ -318,7 +318,7 @@ function installMaintenanceRoutes(app, {
         res.json({ modules, etag: appDataStore.getState().projectionEtag });
     });
 
-    app.post('/api/db/assets/purge-orphans', async (req, res) => {
+    app.post('/api/database/assets/purge-orphans', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const result = await queueStorageOperation(async () => {
@@ -356,7 +356,7 @@ function installMaintenanceRoutes(app, {
         res.json(result);
     });
 
-    app.post('/api/db/optimize', async (req, res) => {
+    app.post('/api/database/optimize', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const saveDir = getSaveDir();
@@ -398,7 +398,7 @@ function installMaintenanceRoutes(app, {
         res.json(result);
     });
 
-    app.post('/api/db/wal-checkpoint', async (req, res) => {
+    app.post('/api/database/wal-checkpoint', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const preWalSize = walFilesSize();

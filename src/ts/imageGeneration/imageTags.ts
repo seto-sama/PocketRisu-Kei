@@ -90,7 +90,7 @@ async function fetchImageTags(query: string, signal: AbortSignal): Promise<Image
     const auth = await forageStorage.createAuth()
     signal.throwIfAborted()
     const params = new URLSearchParams({ q: query })
-    const response = await fetch(`/api/image-tags?${params}`, { headers: { 'risu-auth': auth }, signal })
+    const response = await fetch(`/api/generation/images/tags?${params}`, { headers: { 'risu-auth': auth }, signal })
     if (!response.ok) throw new Error(`Image tag search failed: HTTP ${response.status}`)
     return (await response.json()).tags
 }

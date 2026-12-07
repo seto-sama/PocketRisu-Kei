@@ -67,11 +67,11 @@ async function login(fixture: Fixture): Promise<Record<string, string>> {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ password: 'chosen-password' }),
     }
-    expect((await fetch(`${fixture.base}/api/set_password`, {
+    expect((await fetch(`${fixture.base}/api/auth/set-password`, {
         ...options,
         body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
     })).status).toBe(200)
-    const response = await fetch(`${fixture.base}/api/login`, options)
+    const response = await fetch(`${fixture.base}/api/auth/login`, options)
     expect(response.status).toBe(200)
     const { token } = await response.json()
     return { 'risu-auth': token }
@@ -131,7 +131,7 @@ describe('authenticated request body parsing', () => {
         expect(await json.json()).toEqual({ body: { value: 7 } })
         const text = await send('/api/body-check', 'text/plain', 'plain body', authorized)
         expect(await text.json()).toEqual({ body: 'plain body' })
-        const sessionResponse = await fetch(`${fixture.base}/api/session`, { method: 'POST', headers: authorized })
+        const sessionResponse = await fetch(`${fixture.base}/api/auth/session`, { method: 'POST', headers: authorized })
         expect(sessionResponse.status).toBe(200)
         const session = await send('/api/body-check', 'application/json', JSON.stringify({ via: 'session' }), {
             cookie: sessionResponse.headers.get('set-cookie')!.split(';')[0],
@@ -146,20 +146,20 @@ describe('authenticated request body parsing', () => {
             method: 'POST', headers: { 'content-type': 'application/json' }, body,
         })
 
-        expect((await postJson('/api/login', oversized)).status).toBe(413)
-        expect((await postJson('/api/crypto', JSON.stringify({ data: 'x'.repeat(20_000) }))).status).toBe(413)
-        expect((await postJson('/api/set_password', oversized)).status).toBe(413)
-        expect((await postJson('/api/set_password', JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }))).status).toBe(200)
-        expect((await postJson('/api/login', JSON.stringify({ password: 'chosen-password' }))).status).toBe(200)
-        expect((await postJson('/api/set_password', '{malformed')).status).toBe(409)
+        expect((await postJson('/api/auth/login', oversized)).status).toBe(413)
+        expect((await postJson('/api/auth/crypto', JSON.stringify({ data: 'x'.repeat(20_000) }))).status).toBe(413)
+        expect((await postJson('/api/auth/set-password', oversized)).status).toBe(413)
+        expect((await postJson('/api/auth/set-password', JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }))).status).toBe(200)
+        expect((await postJson('/api/auth/login', JSON.stringify({ password: 'chosen-password' }))).status).toBe(200)
+        expect((await postJson('/api/auth/set-password', '{malformed')).status).toBe(409)
     })
 
     it('requires the one-time setup token for the first password', async () => {
         const fixture = await startFixture()
-        const setPassword = (body: unknown) => fetch(fixture.base + '/api/set_password', {
+        const setPassword = (body: unknown) => fetch(fixture.base + '/api/auth/set-password', {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
         })
-        const testAuth = async () => (await (await fetch(fixture.base + '/api/test_auth')).json()).status
+        const testAuth = async () => (await (await fetch(fixture.base + '/api/auth/test')).json()).status
 
         expect(fixture.setupToken).toMatch(/^[0-9a-f]{64}$/)
         const missing = await setPassword({ password: 'intruder-password' })
@@ -174,7 +174,7 @@ describe('authenticated request body parsing', () => {
         expect(await testAuth()).toBe('incorrect')
         const reused = await setPassword({ password: 'intruder-password', setupToken: fixture.setupToken })
         expect(reused.status).toBe(409)
-        expect((await fetch(fixture.base + '/api/login', {
+        expect((await fetch(fixture.base + '/api/auth/login', {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'chosen-password' }),
         })).status).toBe(200)
     })
@@ -187,7 +187,7 @@ describe('authenticated request body parsing', () => {
             mkdirSync(passwordPath)
         })
         const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
-        const response = await fetch(`${fixture.base}/api/set_password`, {
+        const response = await fetch(`${fixture.base}/api/auth/set-password`, {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
         })
@@ -195,15 +195,15 @@ describe('authenticated request body parsing', () => {
 
         expect(response.status).toBe(500)
         expect((await response.json()).code).toBe('AUTH_PASSWORD_SAVE_FAILED')
-        expect((await (await fetch(`${fixture.base}/api/test_auth`)).json()).status).toBe('unset')
+        expect((await (await fetch(`${fixture.base}/api/auth/test`)).json()).status).toBe('unset')
 
         rmSync(passwordPath, { recursive: true })
-        const retry = await fetch(`${fixture.base}/api/set_password`, {
+        const retry = await fetch(`${fixture.base}/api/auth/set-password`, {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }),
         })
         expect(retry.status).toBe(200)
-        expect((await (await fetch(`${fixture.base}/api/test_auth`)).json()).status).toBe('incorrect')
+        expect((await (await fetch(`${fixture.base}/api/auth/test`)).json()).status).toBe('incorrect')
     })
 
     it('refreshes an expired token into one accepted by protected routes', async () => {
@@ -215,7 +215,7 @@ describe('authenticated request body parsing', () => {
             method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}',
         })
         expect((await sendBody(authorized)).status).toBe(401)
-        const response = await fetch(fixture.base + '/api/token/refresh', {
+        const response = await fetch(fixture.base + '/api/auth/token/refresh', {
             method: 'POST', headers: authorized,
         })
         expect(response.status).toBe(200)

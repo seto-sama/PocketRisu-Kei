@@ -316,7 +316,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
     async function flushServerDbKeepalive() {
         try {
-            fetch('/api/db/flush', {
+            fetch('/api/database/flush', {
                 method: 'POST',
                 keepalive: true,
                 credentials: 'same-origin',

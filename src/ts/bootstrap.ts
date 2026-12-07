@@ -214,7 +214,7 @@ async function fetchLatestServerBackupTimestamp(auth: string): Promise<number | 
 }
 
 async function fetchLatestManualSnapshotTimestamp(auth: string): Promise<number | null> {
-    const res = await fetchWithTimeout('/api/db/manual-snapshots', { headers: { 'risu-auth': auth } })
+    const res = await fetchWithTimeout('/api/database/manual-snapshots', { headers: { 'risu-auth': auth } })
     if (!res.ok) return null
     const json = await res.json()
     const snapshots = Array.isArray(json?.snapshots) ? json.snapshots : []
@@ -281,7 +281,7 @@ async function maybeRunBootBackupReminder() {
     let total: number | null = null
     try {
         const auth = await forageStorage.createAuth()
-        const res = await fetchWithTimeout('/api/db/stats?scope=backup', { headers: { 'risu-auth': auth } })
+        const res = await fetchWithTimeout('/api/database/stats?scope=backup', { headers: { 'risu-auth': auth } })
         if (res.ok) {
             const stats = await res.json()
             if (typeof stats?.estimatedBackupSize === 'number') estimate = stats.estimatedBackupSize

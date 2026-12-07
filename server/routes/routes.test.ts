@@ -86,12 +86,12 @@ describe('server route composition', () => {
             child.stdout!.on('data', find)
             find()
         })
-        const setup = await fetch(base + '/api/set_password', {
+        const setup = await fetch(base + '/api/auth/set-password', {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ password: 'route-test-password', setupToken }),
         })
         expect(setup.status).toBe(200)
-        const login = await fetch(base + '/api/login', {
+        const login = await fetch(base + '/api/auth/login', {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ password: 'route-test-password' }),
         })
@@ -111,7 +111,7 @@ describe('server route composition', () => {
                 'transport-test/object': { enabled: true, values: ['한글', 3] },
             },
         }
-        const initialized = await fetch(base + '/api/entities/initialize', {
+        const initialized = await fetch(base + '/api/cosmos/initialize', {
             method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' },
             body: encode({ ...databaseToInitialEntities(initialDatabase), expectedRevision: 0 }),
         })
@@ -136,7 +136,7 @@ describe('server route composition', () => {
         binary?: boolean
         extraHeaders?: Record<string, string>
     } = {}) {
-        const response = await fetch(base + '/api/entities/bootstrap', {
+        const response = await fetch(base + '/api/cosmos/bootstrap', {
             headers: {
                 ...headers,
                 ...extraHeaders,
@@ -165,7 +165,7 @@ describe('server route composition', () => {
             ...extraHeaders,
             'content-type': binary ? 'application/octet-stream' : 'application/json',
         }
-        return fetch(base + '/api/entities/batch', {
+        return fetch(base + '/api/cosmos/batch', {
             method: 'PATCH',
             headers: requestHeaders,
             body: binary ? encode({ operations }) : JSON.stringify({ operations }),
@@ -183,17 +183,17 @@ describe('server route composition', () => {
         const target = { kind: 'settings' }
         const settings = bootstrap.entries.find((entry: any) => entry.target.kind === 'settings').value
         const next = { ...settings, syntheticEntitySetting: 'saved' }
-        const write = await fetch(base + '/api/entities/batch', {
+        const write = await fetch(base + '/api/cosmos/batch', {
             method: 'PATCH', headers: { ...headers, 'content-type': 'application/octet-stream' },
             body: encode({ operations: [{ target, changes: createEntityDelta(settings, next, target) }] }),
         })
         expect(write.status).toBe(200)
-        const read = await fetch(base + '/api/entities/read', {
+        const read = await fetch(base + '/api/cosmos/read', {
             method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
             body: JSON.stringify({ targets: [target] }),
         })
         expect((await read.json()).entries[0].value.syntheticEntitySetting).toBe('saved')
-        const cleanup = await fetch(base + '/api/entities/batch', {
+        const cleanup = await fetch(base + '/api/cosmos/batch', {
             method: 'PATCH', headers: { ...headers, 'content-type': 'application/octet-stream' },
             body: encode({ operations: [{ target, changes: createEntityDelta(next, settings, target) }] }),
         })
@@ -214,7 +214,7 @@ describe('server route composition', () => {
     })
 
     async function writeInlay(id: string) {
-        const response = await fetch(base + '/api/write', {
+        const response = await fetch(base + '/api/assets/write', {
             method: 'POST', headers: {
                 ...headers, 'file-path': Buffer.from(`inlay/${id}`).toString('hex'),
                 'content-type': 'application/octet-stream',
@@ -230,19 +230,19 @@ describe('server route composition', () => {
         expect(pageHtml).toContain('globalThis.__NODE__ = true')
         expect(pageHtml).toContain('globalThis.__PRIVACY_GUARD__ = false')
         expect(page.headers.get('cache-control')).toContain('no-store')
-        for (const path of ['/api/active-devices', '/api/logs', '/api/request-logs', '/api/usage', '/api/backup/schedule', '/api/bookmarks', '/api/db/snapshots/limits', '/api/tunnel/status', '/api/update-check']) {
+        for (const path of ['/api/auth/active-devices', '/api/logs', '/api/logs/requests', '/api/logs/usage', '/api/backup/schedule', '/api/bookmarks', '/api/database/snapshots/limits', '/api/tunnel/status', '/api/system/update-check']) {
             const response = await fetch(base + path, { headers })
             expect(response.status, path + ': ' + await response.text()).toBe(200)
         }
-        const unauthorized = await fetch(base + '/api/read', { headers: { 'file-path': Buffer.from('assets/test').toString('hex') } })
+        const unauthorized = await fetch(base + '/api/assets/read', { headers: { 'file-path': Buffer.from('assets/test').toString('hex') } })
         expect(unauthorized.status).toBe(401)
         expect(await unauthorized.json()).toMatchObject({ code: 'AUTH_REQUIRED' })
-        const invalidAssetPath = await fetch(base + '/api/read', { headers: { ...headers, 'file-path': '__password' } })
+        const invalidAssetPath = await fetch(base + '/api/assets/read', { headers: { ...headers, 'file-path': '__password' } })
         expect(invalidAssetPath.status).toBe(400)
         expect(await invalidAssetPath.json()).toMatchObject({ code: 'INVALID_FILE_PATH' })
-        const session = await fetch(base + '/api/session', { method: 'POST', headers })
+        const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
         expect(session.status).toBe(200)
-        const restored = await fetch(base + '/api/test_auth', { headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] } })
+        const restored = await fetch(base + '/api/auth/test', { headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] } })
         expect((await restored.json()).status).toBe('success')
     })
 
@@ -275,11 +275,11 @@ describe('server route composition', () => {
 
     it('authenticates thought context queries and returns an empty result for unknown responses', async () => {
         const request = { method: 'POST', body: JSON.stringify({ responseIds: ['unknown'], adapterKind: 'google-gemini', model: 'gemini' }) }
-        const unauthenticated = await fetch(base + '/api/provider-contexts/query', {
+        const unauthenticated = await fetch(base + '/api/logs/provider-contexts/query', {
             ...request, headers: { 'content-type': 'application/json' },
         })
         expect(unauthenticated.status).toBe(401)
-        const response = await fetch(base + '/api/provider-contexts/query', { ...request, headers: { ...headers, 'content-type': 'application/json' } })
+        const response = await fetch(base + '/api/logs/provider-contexts/query', { ...request, headers: { ...headers, 'content-type': 'application/json' } })
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({ records: [] })
     })
@@ -292,7 +292,7 @@ describe('server route composition', () => {
         expect(upload.status).toBe(201)
         const listing = await fetch(base + '/api/drive', { headers })
         expect((await listing.json()).entries).toEqual([expect.objectContaining({ name: 'shared.bin', size: 3 })])
-        const session = await fetch(base + '/api/session', { method: 'POST', headers })
+        const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
         const cookie = session.headers.get('set-cookie')!.split(';')[0]
         const download = await fetch(base + '/api/drive/download?path=shared.bin', { headers: { cookie } })
         expect(download.status).toBe(200)
@@ -339,38 +339,38 @@ describe('server route composition', () => {
             });
         `, resolve('server/logs/requestLogs.js')], { cwd: directory })
 
-        const initial = await fetch(base + '/api/request-logs/scoped-clear', { headers })
+        const initial = await fetch(base + '/api/logs/requests/scoped-clear', { headers })
         expect(initial.status).toBe(200)
         expect((await initial.json()).content).toMatchObject({
             model: 'gemini-test', response: 'answer', payloadAvailable: true,
         })
 
-        const withoutScope = await fetch(base + '/api/request-logs', { method: 'DELETE', headers })
+        const withoutScope = await fetch(base + '/api/logs/requests', { method: 'DELETE', headers })
         expect(withoutScope.status).toBe(400)
-        const payloads = await fetch(base + '/api/request-logs?scope=payload', { method: 'DELETE', headers })
+        const payloads = await fetch(base + '/api/logs/requests?scope=payload', { method: 'DELETE', headers })
         expect(payloads.status).toBe(200)
-        const retained = await fetch(base + '/api/request-logs/scoped-clear', { headers })
+        const retained = await fetch(base + '/api/logs/requests/scoped-clear', { headers })
         expect(retained.status).toBe(200)
         expect((await retained.json()).content).toMatchObject({
             id: 'scoped-clear', model: 'gemini-test', chatId: 'response-id',
             body: '', header: '', response: '', payloadAvailable: false,
         })
-        const list = await fetch(base + '/api/request-logs', { headers })
+        const list = await fetch(base + '/api/logs/requests', { headers })
         expect((await list.json()).content).toEqual([expect.objectContaining({ id: 'scoped-clear' })])
 
-        const all = await fetch(base + '/api/request-logs?scope=all', { method: 'DELETE', headers })
+        const all = await fetch(base + '/api/logs/requests?scope=all', { method: 'DELETE', headers })
         expect(all.status).toBe(200)
-        const removed = await fetch(base + '/api/request-logs/scoped-clear', { headers })
+        const removed = await fetch(base + '/api/logs/requests/scoped-clear', { headers })
         expect(removed.status).toBe(404)
-        const empty = await fetch(base + '/api/request-logs', { headers })
+        const empty = await fetch(base + '/api/logs/requests', { headers })
         expect(await empty.json()).toMatchObject({ content: [], total: 0 })
     })
 
     it('authenticates and validates request script quota updates', async () => {
         const mebibyte = 1024 * 1024
         const defaultLimit = 256 * mebibyte
-        const limitUrl = base + '/api/request-logs/limits'
-        const initial = await fetch(base + '/api/request-logs', { headers })
+        const limitUrl = base + '/api/logs/requests/limits'
+        const initial = await fetch(base + '/api/logs/requests', { headers })
         expect(initial.status).toBe(200)
         expect((await initial.json()).storage).toMatchObject({ maxBytes: defaultLimit })
 
@@ -392,7 +392,7 @@ describe('server route composition', () => {
             })
             expect(invalid.status).toBe(400)
         }
-        const afterInvalid = await fetch(base + '/api/request-logs', { headers })
+        const afterInvalid = await fetch(base + '/api/logs/requests', { headers })
         expect((await afterInvalid.json()).storage).toMatchObject({ maxBytes: defaultLimit })
 
         const changed = await fetch(limitUrl, {
@@ -405,7 +405,7 @@ describe('server route composition', () => {
             minBytes: mebibyte,
             currentBytes: expect.any(Number),
         })
-        const persisted = await fetch(base + '/api/request-logs', { headers })
+        const persisted = await fetch(base + '/api/logs/requests', { headers })
         expect((await persisted.json()).storage).toMatchObject({ maxBytes: 2 * mebibyte })
 
         const restored = await fetch(limitUrl, {
@@ -418,7 +418,7 @@ describe('server route composition', () => {
     it('round-trips binary inlays through the mounted parser and filesystem', async () => {
         await writeInlay('route-test')
         const key = Buffer.from('inlay/route-test').toString('hex')
-        const read = await fetch(base + '/api/read', { headers: { ...headers, 'file-path': key } })
+        const read = await fetch(base + '/api/assets/read', { headers: { ...headers, 'file-path': key } })
         expect(read.status).toBe(200)
         const decoded = decodeInlayAsset(new Uint8Array(await read.arrayBuffer()))
         expect(decoded.bytes).toEqual(inlayBytes)
@@ -437,7 +437,7 @@ describe('server route composition', () => {
         })
         expect(restored.status, await restored.text()).toBe(200)
         expect((await readChat()).message).toEqual(chat.message)
-        const read = await fetch(base + '/api/read', {
+        const read = await fetch(base + '/api/assets/read', {
             headers: { ...headers, 'file-path': Buffer.from('inlay/backup-test').toString('hex') },
         })
         expect(read.status).toBe(200)
@@ -509,7 +509,7 @@ describe('server route composition', () => {
 
     it('serves backup and original asset downloads through the session cookie', async () => {
         await writeInlay('download-test')
-        const session = await fetch(base + '/api/session', {
+        const session = await fetch(base + '/api/auth/session', {
             method: 'POST', headers: { 'risu-auth': headers['risu-auth'] },
         })
         expect(session.status).toBe(200)
@@ -537,7 +537,7 @@ describe('server route composition', () => {
         expect(headerDownload.status).toBe(200)
         await headerDownload.arrayBuffer()
 
-        const assetPath = `/api/asset/${Buffer.from('inlay/download-test').toString('hex')}`
+        const assetPath = `/api/assets/${Buffer.from('inlay/download-test').toString('hex')}`
         const assetDownload = await fetch(base + assetPath + '?download=1&filename=' + encodeURIComponent('한글.png'), { headers: { cookie } })
         expect(assetDownload.status).toBe(200)
         expect(assetDownload.headers.get('content-disposition')).toContain(`filename*=UTF-8''${encodeURIComponent('한글.png')}`)
@@ -549,7 +549,7 @@ describe('server route composition', () => {
         const preview = await fetch(base + assetPath, { headers: { cookie } })
         expect(preview.headers.get('content-disposition')).toBeNull()
         await preview.arrayBuffer()
-        const missingAsset = await fetch(base + `/api/asset/${Buffer.from('inlay/missing').toString('hex')}?download=1`, { headers: { cookie } })
+        const missingAsset = await fetch(base + `/api/assets/${Buffer.from('inlay/missing').toString('hex')}?download=1`, { headers: { cookie } })
         expect(missingAsset.status).toBe(404)
         expect(missingAsset.headers.get('content-disposition')).toBeNull()
         const mutation = await fetch(base + `/api/backup/server/${name}`, { method: 'DELETE', headers: { cookie } })
@@ -557,7 +557,7 @@ describe('server route composition', () => {
     })
 
     it('returns stable codes for user-facing auth and backup errors', async () => {
-        const login = await fetch(base + '/api/login', {
+        const login = await fetch(base + '/api/auth/login', {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ password: 'wrong-password' }),
         })
@@ -582,7 +582,7 @@ describe('server route composition', () => {
         { name: 'JSON generation request', path: '/api/generation/kometes', type: 'application/json', body: JSON.stringify({ url: 'https://provider.test' }), status: 415 },
         { name: 'truncated generation envelope', path: '/api/generation/kometes', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
         { name: 'oversized generation data', path: '/api/generation/kometes', type: 'application/octet-stream', body: encodeBinaryMessage({}, new Uint8Array(MAX_GENERATION_BODY_BYTES + 1)), status: 413 },
-        { name: 'malformed inlay envelope', path: '/api/write', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
+        { name: 'malformed inlay envelope', path: '/api/assets/write', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
     ])('keeps route-specific parsing: $name', async ({ path, type, body, status }) => {
         const response = await fetch(base + path, {
             method: 'POST', headers: { ...headers, 'content-type': type, 'file-path': Buffer.from('inlay/invalid').toString('hex') },
@@ -754,11 +754,11 @@ describe('server route composition', () => {
     it('authenticates binary entity requests and rejects malformed MessagePack without writing', async () => {
         const before = await readEntityBootstrap()
         const options = { method: 'PATCH', body: Uint8Array.of(0xc1) }
-        const unauthorized = await fetch(base + '/api/entities/batch', {
+        const unauthorized = await fetch(base + '/api/cosmos/batch', {
             ...options, headers: { 'content-type': 'application/octet-stream' },
         })
         expect(unauthorized.status).toBe(401)
-        const malformed = await fetch(base + '/api/entities/batch', {
+        const malformed = await fetch(base + '/api/cosmos/batch', {
             ...options, headers: { ...headers, 'content-type': 'application/octet-stream' },
         })
         expect(malformed.status).toBe(400)
@@ -816,22 +816,22 @@ describe('server route composition', () => {
         const hiddenOrder = { ...database, characterOrder: [{ id: 'guard-folder', name: 'Guard', color: '', localOnly: true, data: [characterId] }] }
         expect((await patchEntitySnapshot(database, hiddenOrder)).status).toBe(200)
         await writeInlay('guard-inlay')
-        expect((await fetch(base + '/api/write', {
+        expect((await fetch(base + '/api/assets/write', {
             method: 'POST', headers: {
                 ...headers, 'file-path': Buffer.from('inlay_meta/guard-inlay').toString('hex'),
                 'content-type': 'application/octet-stream',
             },
             body: JSON.stringify({ createdAt: 1, updatedAt: 1, charId: characterId }),
         })).status).toBe(200)
-        const session = await fetch(base + '/api/session', { method: 'POST', headers })
+        const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
         const cookie = session.headers.get('set-cookie')!.split(';')[0]
-        const listInlays = async () => (await (await fetch(base + '/api/list', { headers: { ...headers, 'key-prefix': 'inlay/' } })).json()).content
+        const listInlays = async () => (await (await fetch(base + '/api/assets/list', { headers: { ...headers, 'key-prefix': 'inlay/' } })).json()).content
         const visibleCharacters = async () => {
             const bootstrap = await readEntityBootstrap()
             return bootstrap.entries.find((entry: any) => entry.target.kind === 'character-index')?.value
                 .map((character: any) => character.chaId) ?? []
         }
-        const cookieLogin = async () => (await (await fetch(base + '/api/test_auth', { headers: { cookie } })).json()).status
+        const cookieLogin = async () => (await (await fetch(base + '/api/auth/test', { headers: { cookie } })).json()).status
         const listPrivateDrive = async () => (await fetch(base + '/api/drive?path=private', { headers })).status
         const withPassword = (path: string, value: string) => fetch(base + path, {
             method: 'POST', headers: { ...json, cookie }, body: JSON.stringify({ password: value }),

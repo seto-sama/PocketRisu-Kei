@@ -214,7 +214,7 @@
         snapshotError = null
         snapshots = []
         snapshotsShown = SNAPSHOT_PAGE_SIZE
-        return streamSettingsData<{ snapshots: Snapshot[] }>('/api/db/snapshots', 'Failed to load snapshots',
+        return streamSettingsData<{ snapshots: Snapshot[] }>('/api/database/snapshots', 'Failed to load snapshots',
             data => { snapshots.push(...data.snapshots) },
             error => { snapshotLoading = false; snapshotError = error })
     }
@@ -224,7 +224,7 @@
         manualSnapshotError = null
         manualSnapshots = []
         manualSnapshotsShown = SNAPSHOT_PAGE_SIZE
-        return streamSettingsData<{ snapshots: ManualSnapshot[] }>('/api/db/manual-snapshots', 'Failed to load manual snapshots',
+        return streamSettingsData<{ snapshots: ManualSnapshot[] }>('/api/database/manual-snapshots', 'Failed to load manual snapshots',
             data => { manualSnapshots.push(...data.snapshots) },
             error => { manualSnapshotLoading = false; manualSnapshotError = error })
     }
@@ -234,7 +234,7 @@
         if (!(await alertConfirm(language.backupSnapshotDeleteConfirm(when)))) return
         try {
             const auth = await forageStorage.createAuth()
-            const url = '/api/db/snapshots?key=' + encodeURIComponent(snap.key)
+            const url = '/api/database/snapshots?key=' + encodeURIComponent(snap.key)
             const res = await fetch(url, { method: 'DELETE', headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() } })
             if (!res.ok) {
                 const json = await res.json().catch(() => ({}))
@@ -252,7 +252,7 @@
         if (!(await alertConfirm(language.backupSnapshotDeleteConfirm(when)))) return
         try {
             const auth = await forageStorage.createAuth()
-            const url = '/api/db/manual-snapshots?filename=' + encodeURIComponent(snap.filename)
+            const url = '/api/database/manual-snapshots?filename=' + encodeURIComponent(snap.filename)
             const res = await fetch(url, { method: 'DELETE', headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() } })
             if (!res.ok) {
                 const json = await res.json().catch(() => ({}))
@@ -302,7 +302,7 @@
         alertWait(language.serverBackupRestoring)
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/snapshots/restore', {
+            const res = await fetch('/api/database/snapshots/restore', {
                 method: 'POST',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId(), 'content-type': 'application/json' },
                 body: JSON.stringify({ key: snap.key }),
@@ -322,7 +322,7 @@
         alertWait(language.serverBackupRestoring)
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/manual-snapshots/restore', {
+            const res = await fetch('/api/database/manual-snapshots/restore', {
                 method: 'POST',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId(), 'content-type': 'application/json' },
                 body: JSON.stringify({ filename: snap.filename }),
@@ -342,7 +342,7 @@
         limits = null
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/snapshots/limits', { headers: { 'risu-auth': auth } })
+            const res = await fetch('/api/database/snapshots/limits', { headers: { 'risu-auth': auth } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             limits = await res.json()
         } catch (err) {
@@ -380,7 +380,7 @@
         limitsDialogError = null
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/snapshots/limits', {
+            const res = await fetch('/api/database/snapshots/limits', {
                 method: 'PUT',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId(), 'content-type': 'application/json' },
                 body: JSON.stringify({ maxCount: c, maxBytes: mb * 1024 * 1024 }),
@@ -461,7 +461,7 @@
         return streamSettingsData<{
             backupDisk: { free: number | null; total: number | null }
             estimatedBackupSize?: number
-        }>('/api/db/stats?scope=backup', 'Failed to load backup stats', data => {
+        }>('/api/database/stats?scope=backup', 'Failed to load backup stats', data => {
             diskFree = data.backupDisk.free
             diskTotal = data.backupDisk.total
             estimatedBackupSize = data.estimatedBackupSize ?? null

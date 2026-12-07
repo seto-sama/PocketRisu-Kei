@@ -177,7 +177,7 @@ async function createManualSnapshot(note: string, flush = true) {
     if (flush) await flushClientDatabaseChanges();
     alertWait(language.manualSnapshotSaving, language.manualSnapshotCreate)
     const auth = await forageStorage.createAuth()
-    const res = await fetchWithRequestTimeout(signal => fetch('/api/db/manual-snapshots', {
+    const res = await fetchWithRequestTimeout(signal => fetch('/api/database/manual-snapshots', {
         method: 'POST',
         headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId(), 'content-type': 'application/json' },
         body: JSON.stringify({ note }),

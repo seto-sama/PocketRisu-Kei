@@ -99,7 +99,164 @@ function installAssetRoutes(app, {
         return stream.pipe(res)
     }
 
-    app.get('/api/asset/:hexKey', sessionAuthMiddleware, async (req, res) => {
+    function headerAssetKey(req, res) {
+        const filePath = req.headers['file-path'];
+        if (!filePath || !isHex(filePath)) {
+            sendApiError(res, 400, codes.INVALID_FILE_PATH);
+            return null;
+        }
+        return Buffer.from(filePath, 'hex').toString('utf-8');
+    }
+
+    app.get('/api/plugin-storage/startup-stats', async (req, res) => {
+        if (!await checkAuth(req, res)) return;
+        await ensureCanonicalStorage();
+        res.json(appDataStore.pluginStorageFootprint());
+    });
+
+    app.get('/api/assets/read', async (req, res) => {
+        if(!await checkAuth(req, res)){
+            return;
+        }
+        const key = headerAssetKey(req, res);
+        if (key === null) return;
+        let value = null;
+        if (key.startsWith('inlay/')) {
+            value = await readInlayAssetPayload(key.slice('inlay/'.length));
+        } else if (key.startsWith('inlay_info/')) {
+            value = await readInlayInfoPayload(key.slice('inlay_info/'.length));
+        } else {
+            value = kvGet(key);
+        }
+        if (value === null) return res.send();
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.send(value);
+    });
+
+    app.get('/api/assets/remove', async (req, res) => {
+        if(!await checkAuth(req, res)){
+            return;
+        }
+        const key = headerAssetKey(req, res);
+        if (key === null) return;
+        await queueStorageOperation(async () => {
+            if (key.startsWith('inlay/')) {
+                await deleteInlayFile(key.slice('inlay/'.length));
+            } else if (key.startsWith('inlay_info/')) {
+                await deleteInlaySidecar(key.slice('inlay_info/'.length));
+            } else {
+                kvDel(key);
+            }
+        });
+        res.send({ success: true });
+    });
+
+    async function withoutHiddenInlays(ids) {
+        await ensureCanonicalStorage();
+        if (!appDataStore.getState().initialized) return ids;
+        const isHidden = createHiddenInlayFilter(appDataStore.exportFolderProjection());
+        return ids.filter((id) => {
+            const raw = kvGet(`inlay_meta/${id}`);
+            if (!raw) return true;
+            try {
+                return !isHidden(JSON.parse(Buffer.from(raw).toString('utf-8')));
+            } catch {
+                return true;
+            }
+        });
+    }
+
+    app.get('/api/assets/list', async (req, res) => {
+        if(!await checkAuth(req, res)){
+            return;
+        }
+        const keyPrefix = req.headers['key-prefix'] || '';
+        const requestedLimit = Number(req.headers['key-limit']);
+        const requestedOffset = Number(req.headers['key-offset']);
+        const listOptions = req.headers['key-order'] === 'updated-desc'
+            && Number.isSafeInteger(requestedLimit)
+            && requestedLimit > 0
+            ? {
+                order: 'updated-desc',
+                limit: Math.min(requestedLimit, 5000),
+                offset: Number.isSafeInteger(requestedOffset) && requestedOffset > 0
+                    ? requestedOffset
+                    : 0,
+            }
+            : undefined;
+        const keySearch = keyPrefix !== 'inlay/' && typeof req.headers['key-search'] === 'string'
+            ? Buffer.from(req.headers['key-search'], 'hex').toString('utf-8')
+            : '';
+        let data;
+        let matched;
+        if (keyPrefix === 'inlay/') {
+            let ids = [...new Set((await listInlayFiles()).map((entry) => entry.id))];
+            if (isPrivacyGuardActive()) ids = await withoutHiddenInlays(ids);
+            data = ids.map((id) => `inlay/${id}`);
+        } else if (keySearch) {
+            const result = kvSearchJson(keyPrefix || undefined, keySearch, {
+                ...listOptions,
+                field: req.headers['key-search-field'] || undefined,
+                caseSensitive: req.headers['key-search-case'] === 'sensitive',
+            });
+            data = result.keys;
+            matched = result.total;
+        } else {
+            data = kvList(keyPrefix || undefined, listOptions);
+        }
+        res.send({
+            success: true,
+            content: data,
+            total: keyPrefix === 'inlay/' ? data.length : kvCount(keyPrefix || undefined),
+            ...matched !== undefined ? { matched } : {},
+            ...req.headers['key-bytes'] === '1' && keyPrefix !== 'inlay/' ? { bytes: kvBytes(keyPrefix || undefined) } : {},
+        });
+    });
+
+    app.post('/api/assets/write', binaryBodyParser('2gb'), async (req, res) => {
+        if(!await checkAuth(req, res)){
+            return;
+        }
+        if (!requireSyncClientId(req, res)) return;
+        const fileContent = req.body;
+        if (!fileContent) {
+            sendApiError(res, 400, codes.INVALID_FILE_PATH);
+            return;
+        }
+        const key = headerAssetKey(req, res);
+        if (key === null) return;
+        await queueStorageOperation(async () => {
+            if (key.startsWith('inlay/')) {
+                const id = key.slice('inlay/'.length)
+                let decoded;
+                try {
+                    decoded = decodeInlayAsset(fileContent);
+                } catch (error) {
+                    return res.status(400).send({ error: error.message });
+                }
+                const { metadata: parsed, bytes: buffer } = decoded;
+                const type = parsed.type;
+                const ext = normalizeInlayExt(parsed.ext);
+                await writeInlayFile(id, ext, buffer, {
+                    ext,
+                    name: typeof parsed?.name === 'string' ? parsed.name : id,
+                    type,
+                    height: typeof parsed?.height === 'number' ? parsed.height : undefined,
+                    width: typeof parsed?.width === 'number' ? parsed.width : undefined,
+                });
+            } else if (key.startsWith('inlay_info/')) {
+                const id = key.slice('inlay_info/'.length)
+                const parsed = JSON.parse(Buffer.from(fileContent).toString('utf-8'));
+                await writeInlaySidecar(id, parsed);
+            } else {
+                kvSet(key, fileContent);
+            }
+
+            res.send({ success: true });
+        });
+    });
+
+    app.get('/api/assets/:hexKey', sessionAuthMiddleware, async (req, res) => {
         try {
             const key = Buffer.from(req.params.hexKey, 'hex').toString('utf-8')
             const download = req.query.download === '1'
@@ -208,163 +365,6 @@ function installAssetRoutes(app, {
             res.status(500).end()
         }
     })
-
-    function headerAssetKey(req, res) {
-        const filePath = req.headers['file-path'];
-        if (!filePath || !isHex(filePath)) {
-            sendApiError(res, 400, codes.INVALID_FILE_PATH);
-            return null;
-        }
-        return Buffer.from(filePath, 'hex').toString('utf-8');
-    }
-
-    app.get('/api/plugin-storage/startup-stats', async (req, res) => {
-        if (!await checkAuth(req, res)) return;
-        await ensureCanonicalStorage();
-        res.json(appDataStore.pluginStorageFootprint());
-    });
-
-    app.get('/api/read', async (req, res) => {
-        if(!await checkAuth(req, res)){
-            return;
-        }
-        const key = headerAssetKey(req, res);
-        if (key === null) return;
-        let value = null;
-        if (key.startsWith('inlay/')) {
-            value = await readInlayAssetPayload(key.slice('inlay/'.length));
-        } else if (key.startsWith('inlay_info/')) {
-            value = await readInlayInfoPayload(key.slice('inlay_info/'.length));
-        } else {
-            value = kvGet(key);
-        }
-        if (value === null) return res.send();
-        res.setHeader('Content-Type', 'application/octet-stream');
-        res.send(value);
-    });
-
-    app.get('/api/remove', async (req, res) => {
-        if(!await checkAuth(req, res)){
-            return;
-        }
-        const key = headerAssetKey(req, res);
-        if (key === null) return;
-        await queueStorageOperation(async () => {
-            if (key.startsWith('inlay/')) {
-                await deleteInlayFile(key.slice('inlay/'.length));
-            } else if (key.startsWith('inlay_info/')) {
-                await deleteInlaySidecar(key.slice('inlay_info/'.length));
-            } else {
-                kvDel(key);
-            }
-        });
-        res.send({ success: true });
-    });
-
-    async function withoutHiddenInlays(ids) {
-        await ensureCanonicalStorage();
-        if (!appDataStore.getState().initialized) return ids;
-        const isHidden = createHiddenInlayFilter(appDataStore.exportFolderProjection());
-        return ids.filter((id) => {
-            const raw = kvGet(`inlay_meta/${id}`);
-            if (!raw) return true;
-            try {
-                return !isHidden(JSON.parse(Buffer.from(raw).toString('utf-8')));
-            } catch {
-                return true;
-            }
-        });
-    }
-
-    app.get('/api/list', async (req, res) => {
-        if(!await checkAuth(req, res)){
-            return;
-        }
-        const keyPrefix = req.headers['key-prefix'] || '';
-        const requestedLimit = Number(req.headers['key-limit']);
-        const requestedOffset = Number(req.headers['key-offset']);
-        const listOptions = req.headers['key-order'] === 'updated-desc'
-            && Number.isSafeInteger(requestedLimit)
-            && requestedLimit > 0
-            ? {
-                order: 'updated-desc',
-                limit: Math.min(requestedLimit, 5000),
-                offset: Number.isSafeInteger(requestedOffset) && requestedOffset > 0
-                    ? requestedOffset
-                    : 0,
-            }
-            : undefined;
-        const keySearch = keyPrefix !== 'inlay/' && typeof req.headers['key-search'] === 'string'
-            ? Buffer.from(req.headers['key-search'], 'hex').toString('utf-8')
-            : '';
-        let data;
-        let matched;
-        if (keyPrefix === 'inlay/') {
-            let ids = [...new Set((await listInlayFiles()).map((entry) => entry.id))];
-            if (isPrivacyGuardActive()) ids = await withoutHiddenInlays(ids);
-            data = ids.map((id) => `inlay/${id}`);
-        } else if (keySearch) {
-            const result = kvSearchJson(keyPrefix || undefined, keySearch, {
-                ...listOptions,
-                field: req.headers['key-search-field'] || undefined,
-                caseSensitive: req.headers['key-search-case'] === 'sensitive',
-            });
-            data = result.keys;
-            matched = result.total;
-        } else {
-            data = kvList(keyPrefix || undefined, listOptions);
-        }
-        res.send({
-            success: true,
-            content: data,
-            total: keyPrefix === 'inlay/' ? data.length : kvCount(keyPrefix || undefined),
-            ...matched !== undefined ? { matched } : {},
-            ...req.headers['key-bytes'] === '1' && keyPrefix !== 'inlay/' ? { bytes: kvBytes(keyPrefix || undefined) } : {},
-        });
-    });
-
-    app.post('/api/write', binaryBodyParser('2gb'), async (req, res) => {
-        if(!await checkAuth(req, res)){
-            return;
-        }
-        if (!requireSyncClientId(req, res)) return;
-        const fileContent = req.body;
-        if (!fileContent) {
-            sendApiError(res, 400, codes.INVALID_FILE_PATH);
-            return;
-        }
-        const key = headerAssetKey(req, res);
-        if (key === null) return;
-        await queueStorageOperation(async () => {
-            if (key.startsWith('inlay/')) {
-                const id = key.slice('inlay/'.length)
-                let decoded;
-                try {
-                    decoded = decodeInlayAsset(fileContent);
-                } catch (error) {
-                    return res.status(400).send({ error: error.message });
-                }
-                const { metadata: parsed, bytes: buffer } = decoded;
-                const type = parsed.type;
-                const ext = normalizeInlayExt(parsed.ext);
-                await writeInlayFile(id, ext, buffer, {
-                    ext,
-                    name: typeof parsed?.name === 'string' ? parsed.name : id,
-                    type,
-                    height: typeof parsed?.height === 'number' ? parsed.height : undefined,
-                    width: typeof parsed?.width === 'number' ? parsed.width : undefined,
-                });
-            } else if (key.startsWith('inlay_info/')) {
-                const id = key.slice('inlay_info/'.length)
-                const parsed = JSON.parse(Buffer.from(fileContent).toString('utf-8'));
-                await writeInlaySidecar(id, parsed);
-            } else {
-                kvSet(key, fileContent);
-            }
-
-            res.send({ success: true });
-        });
-    });
 
 }
 

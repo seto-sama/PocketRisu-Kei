@@ -72,7 +72,7 @@
 
     async function fetchActiveDevices() {
         try {
-            const res = await fetch('/api/active-devices', { headers: await authHeaders() });
+            const res = await fetch('/api/auth/active-devices', { headers: await authHeaders() });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             activeDevices = (await res.json()).devices ?? [];
         } catch {

@@ -45,12 +45,12 @@ it('hands existing backups and assets to the browser after refreshing only the s
     await storage.downloadDriveFile('자료/한글 &.bin')
     expect(downloads).toEqual([
         { url: '/api/backup/server/download/risu-backup-1.bin', name: '' },
-        { url: `/api/asset/${Buffer.from('inlay/image').toString('hex')}?download=1&filename=${encodeURIComponent('한글.png')}`, name: '' },
+        { url: `/api/assets/${Buffer.from('inlay/image').toString('hex')}?download=1&filename=${encodeURIComponent('한글.png')}`, name: '' },
         { url: `/api/drive/download?${new URLSearchParams({ path: '자료/한글 &.bin' })}`, name: '' },
     ])
     expect(fetchMock).toHaveBeenCalledTimes(downloads.length)
     for (const [url, request] of fetchMock.mock.calls) {
-        expect(url).toBe('/api/session')
+        expect(url).toBe('/api/auth/session')
         expect(request.method).toBe('POST')
         const authHeaders = new Headers(request.headers)
         expect(authHeaders.get('risu-auth')).toBe('auth-token')
@@ -206,7 +206,7 @@ describe('storage request integration', () => {
         await expect(storage.patchEntities(entityPatch)).resolves.toEqual({ success: true, etag: 'db', revision: 5 })
         expect(storage._lastDbEtag).toBe('db')
         expect(storage._lastDbRevision).toBe(5)
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/entities/batch')
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/batch')
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, etag: 'chat' })))
         expect(await storage.patchChatContent('character', 99, 'stable-chat', patch)).toEqual({ etag: 'chat' })
         for (const [index, [, request]] of fetchMock.mock.calls.entries()) {

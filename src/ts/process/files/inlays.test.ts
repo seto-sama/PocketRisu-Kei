@@ -10,7 +10,7 @@ let inlays!: typeof import('./inlays')
 describe('inlay viewer helpers', () => {
     test('builds canonical references and direct asset URLs', () => {
         expect(inlays.buildInlayReference('asset-id')).toBe('{{inlayed::asset-id}}')
-        expect(inlays.getInlayAssetUrl('asset-id')).toBe('/api/asset/696e6c61792f61737365742d6964')
+        expect(inlays.getInlayAssetUrl('asset-id')).toBe('/api/assets/696e6c61792f61737365742d6964')
     })
 
     test('normalizes download names and replaces unsafe characters', () => {

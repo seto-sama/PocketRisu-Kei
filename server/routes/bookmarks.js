@@ -14,7 +14,7 @@ function installBookmarksRoutes(app, {
 }) {
     const BOOKMARKS_API_PATH = '/api/bookmarks';
 
-    const BOOKMARK_TAGS_API_PATH = '/api/bookmark-tags';
+    const BOOKMARK_TAGS_API_PATH = `${BOOKMARKS_API_PATH}/tags`;
     const sendBookmarkNotFound = res => sendApiError(res, 404, codes.BOOKMARK_NOT_FOUND);
 
     async function visibleBookmarkChatKeys() {

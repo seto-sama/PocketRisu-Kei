@@ -26,5 +26,5 @@ export async function updateBackupNote(kind: BackupNoteKind, id: string, note: s
 }
 
 export async function promoteAutomaticSnapshot(key: string, note: string): Promise<void> {
-    await backupNoteRequest('/api/db/snapshots/promote', 'POST', { key, note })
+    await backupNoteRequest('/api/database/snapshots/promote', 'POST', { key, note })
 }

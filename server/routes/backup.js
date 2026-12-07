@@ -1031,7 +1031,7 @@ function installBackupRoutes(app, {
         stream.pipe(res);
     });
 
-    app.get('/api/db/snapshots/limits', async (req, res) => {
+    app.get('/api/database/snapshots/limits', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const { maxCount, maxBytes } = getSnapshotLimits();
         const usage = snapshotUsage();
@@ -1054,7 +1054,7 @@ function installBackupRoutes(app, {
         });
     });
 
-    app.put('/api/db/snapshots/limits', async (req, res) => {
+    app.put('/api/database/snapshots/limits', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const rawCount = Number(req.body?.maxCount);
@@ -1080,7 +1080,7 @@ function installBackupRoutes(app, {
         });
     });
 
-    app.get('/api/db/snapshots', async (req, res) => {
+    app.get('/api/database/snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const progressive = createProgressiveJson(req, res);
         try {
@@ -1103,7 +1103,7 @@ function installBackupRoutes(app, {
         }
     });
 
-    app.delete('/api/db/snapshots', async (req, res) => {
+    app.delete('/api/database/snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const key = typeof req.query?.key === 'string' ? req.query.key : '';
@@ -1114,7 +1114,7 @@ function installBackupRoutes(app, {
         res.json({ ok: true });
     });
 
-    app.post('/api/db/snapshots/promote', async (req, res) => {
+    app.post('/api/database/snapshots/promote', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const key = typeof req.body?.key === 'string' ? req.body.key : '';
@@ -1160,7 +1160,7 @@ function installBackupRoutes(app, {
         });
     }
 
-    app.post('/api/db/snapshots/restore', async (req, res) => {
+    app.post('/api/database/snapshots/restore', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const key = typeof req.body?.key === 'string' ? req.body.key : '';
@@ -1177,7 +1177,7 @@ function installBackupRoutes(app, {
         res.json({ ok: true });
     });
 
-    app.get('/api/db/manual-snapshots', async (req, res) => {
+    app.get('/api/database/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const progressive = createProgressiveJson(req, res);
         try {
@@ -1201,7 +1201,7 @@ function installBackupRoutes(app, {
         }
     });
 
-    app.post('/api/db/manual-snapshots', async (req, res) => {
+    app.post('/api/database/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const snapshot = await queueStorageOperation(async () => {
@@ -1228,7 +1228,7 @@ function installBackupRoutes(app, {
         return filename;
     }
 
-    app.delete('/api/db/manual-snapshots', async (req, res) => {
+    app.delete('/api/database/manual-snapshots', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const filename = readManualSnapshotId(req, res, req.query?.filename);
@@ -1240,7 +1240,7 @@ function installBackupRoutes(app, {
         res.json({ ok: true });
     });
 
-    app.post('/api/db/manual-snapshots/restore', async (req, res) => {
+    app.post('/api/database/manual-snapshots/restore', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const filename = readManualSnapshotId(req, res, req.body?.filename);

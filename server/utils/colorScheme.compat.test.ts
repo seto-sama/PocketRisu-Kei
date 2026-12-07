@@ -24,7 +24,7 @@ test('backup endpoints serialize compatible active and saved colors without alte
         const client = await createClient(server.port, server.password)
         expect((await client.importBackup(encodeBackup(entries))).ok).toBe(true)
         const readStored = async () => {
-            const response = await client.fetch('/api/entities/bootstrap')
+            const response = await client.fetch('/api/cosmos/bootstrap')
             expect(response.ok).toBe(true)
             const projection = await response.json() as any
             return entitiesToDatabase(projection.entries)

@@ -18,7 +18,7 @@ const serverActionObservations = new Set<string>()
 
 async function readServerImageJob(jobId: string): Promise<ServerImageJobStatus | undefined> {
     const headers = { 'risu-auth': await createRevenantGenerationAuth() }
-    const response = await fetch(`/api/image-generation/kometes/${encodeURIComponent(jobId)}`, { headers })
+    const response = await fetch(`/api/generation/images/kometes/${encodeURIComponent(jobId)}`, { headers })
     if (!response.ok) return undefined
     const job = await response.json() as ServerImageJobStatus
     if (job.provider === 'comfyui' && job.bridgeRequest

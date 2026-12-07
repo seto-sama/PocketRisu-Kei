@@ -35,7 +35,7 @@ it('keeps the flushed current data as a manual snapshot before a restore', async
     expect(mocks.requestImmediateSave.mock.invocationCallOrder[0])
         .toBeLessThan(fetchMock.mock.invocationCallOrder[0])
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/db/manual-snapshots')
+    expect(url).toBe('/api/database/manual-snapshots')
     expect(JSON.parse(init.body)).toEqual({ note: language.preRestoreSnapshotNote('backup.bin') })
 })
 

@@ -42,7 +42,7 @@ function database(owner = 'initial') {
 }
 
 async function initialize(client: RisuClient, value = database()) {
-  return client.fetch('/api/entities/initialize', {
+  return client.fetch('/api/cosmos/initialize', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...databaseToInitialEntities(value), expectedRevision: 0 }),
@@ -77,7 +77,7 @@ async function writeChat(
 describe('relational projection boundary (real server)', () => {
   test('three first-run clients elect one initializer without losing its chat body', async () => {
     const { clients } = await bootClients(3)
-    const pristine = await clients[0].fetch('/api/entities/bootstrap')
+    const pristine = await clients[0].fetch('/api/cosmos/bootstrap')
     expect(pristine.status).toBe(200)
     expect(await pristine.json()).toMatchObject({
       entries: [
@@ -92,7 +92,7 @@ describe('relational projection boundary (real server)', () => {
       initialize(client, database(`client-${index + 1}`))))
     expect(responses.map(response => response.status).sort()).toEqual([200, 409, 409])
 
-    const projection = await (await clients[1].fetch('/api/entities/bootstrap')).json() as any
+    const projection = await (await clients[1].fetch('/api/cosmos/bootstrap')).json() as any
     const projectedDatabase = entitiesToDatabase(projection.entries)
     expect(['client-1', 'client-2', 'client-3']).toContain(projectedDatabase.owner)
     expect(projectedDatabase.characters[0].chats[0]).not.toHaveProperty('message')
@@ -102,7 +102,7 @@ describe('relational projection boundary (real server)', () => {
       { chatId: 'chat-a-message-0', role: 'char', data: 'A0' },
     ])
     const characterStats = await (
-      await clients[0].fetch('/api/db/stats/characters')
+      await clients[0].fetch('/api/database/stats/characters')
     ).json() as any
     expect(characterStats.characters).toEqual(expect.arrayContaining([
       expect.objectContaining({ chaId: 'character-1', chatBytes: expect.any(Number) }),

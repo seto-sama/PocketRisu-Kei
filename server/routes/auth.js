@@ -85,7 +85,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         return `${headerB64}.${payloadB64}.${sig}`
     }
 
-    app.get('/api/test_auth', async(req, res) => {
+    app.get('/api/auth/test', async(req, res) => {
 
         if(!authState.password){
             res.send({status: 'unset'})
@@ -118,7 +118,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         sendApiError(res, 401, API_ERROR_CODES.AUTH_INVALID_PASSWORD)
     }
 
-    app.post('/api/login', rejectBlockedLogin, loginRouteLimiter, parseAuthBody, async (req, res) => {
+    app.post('/api/auth/login', rejectBlockedLogin, loginRouteLimiter, parseAuthBody, async (req, res) => {
         if(authState.password === ''){
             sendApiError(res, 400, API_ERROR_CODES.AUTH_PASSWORD_NOT_SET)
             return;
@@ -156,12 +156,12 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
 
     app.post('/api/privacy-guard/disable', requirePassword, (req, res) => switchPrivacyGuard(req, res, false))
 
-    app.post('/api/token/refresh', async (req, res) => {
+    app.post('/api/auth/token/refresh', async (req, res) => {
         if (!await checkAuth(req, res, false, {allowExpired: true})) return
         res.json({ token: createServerJwt() })
     })
 
-    app.post('/api/session', async (req, res) => {
+    app.post('/api/auth/session', async (req, res) => {
         if (!await checkAuth(req, res)) return
         const clientSessionId = getSyncClientIdFromRequest(req)
         if (clientSessionId) {
@@ -186,7 +186,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         })
     })
 
-    app.get('/api/active-devices', async (req, res) => {
+    app.get('/api/auth/active-devices', async (req, res) => {
         if (!await checkAuth(req, res)) return
         const currentClientId = String(getSyncClientIdFromRequest(req))
         res.json({
@@ -199,7 +199,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         })
     })
 
-    app.post('/api/crypto', parseAuthBody, async (req, res) => {
+    app.post('/api/auth/crypto', parseAuthBody, async (req, res) => {
         try {
             const hash = nodeCrypto.createHash('sha256')
             hash.update(Buffer.from(req.body.data, 'utf-8'))
@@ -209,7 +209,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         }
     })
 
-    app.post('/api/set_password', (req, res, next) => {
+    app.post('/api/auth/set-password', (req, res, next) => {
         if (authState.password !== '') {
             sendApiError(res, 409, API_ERROR_CODES.AUTH_PASSWORD_ALREADY_SET);
             return;

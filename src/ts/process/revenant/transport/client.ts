@@ -40,7 +40,7 @@ export async function queryRevenantProviderContexts(
     responseIds: string[], adapterKind: string, model: string,
 ): Promise<ProviderContextRecord[]> {
     if (responseIds.length === 0) return []
-    const response = await fetch('/api/provider-contexts/query', {
+    const response = await fetch('/api/logs/provider-contexts/query', {
         method: 'POST',
         headers: {
             'content-type': 'application/json',
@@ -73,7 +73,7 @@ export async function reportRevenantGenerationUsage(arg: {
     serviceTier?: string
     usage: unknown
 }): Promise<void> {
-    const response = await fetch(`/api/usage/${encodeURIComponent(arg.jobId)}`, {
+    const response = await fetch(`/api/logs/usage/${encodeURIComponent(arg.jobId)}`, {
         method: 'POST',
         headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify(arg),

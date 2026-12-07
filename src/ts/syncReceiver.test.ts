@@ -161,7 +161,7 @@ it('keeps a pushed compression status over an older status snapshot', async () =
         await expect.poll(() => state.socketInstances).toHaveLength(1)
         const socket = state.socketInstances[0]
         socket.receive({ type: 'sync-ready', revision: state.bootstrapRevision! })
-        await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/inlays/compress/status')
+        await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compress/status')
 
         socket.receive({ type: 'inlay-compression-updated', ...idleCompressionStatus, running: true, current: 3, total: 8 })
         resolveStatus({ ok: true, status: 200, json: async () => idleCompressionStatus } as Response)

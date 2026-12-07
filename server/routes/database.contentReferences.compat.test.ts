@@ -10,7 +10,7 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
   server = await spawnServer()
   const client = await createClient(server.port, server.password)
   const secret = 'Private chat text {{inlay::private-image}}'
-  const initialized = await client.fetch('/api/entities/initialize', {
+  const initialized = await client.fetch('/api/cosmos/initialize', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...databaseToInitialEntities({
@@ -23,7 +23,7 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
   expect(initialized.status).toBe(200)
   expect((await client.fetch('/api/privacy-guard/enable', { method: 'POST' })).status).toBe(200)
   const headers = { 'content-type': 'application/json' }
-  const projection = await (await client.fetch('/api/entities/bootstrap', { headers })).json() as any
+  const projection = await (await client.fetch('/api/cosmos/bootstrap', { headers })).json() as any
   expect(entitiesToDatabase(projection.entries).characters).toEqual([])
 
   for (const [kind, candidate] of [['translation', secret], ['inlay', 'private-image']]) {

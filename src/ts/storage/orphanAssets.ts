@@ -16,7 +16,7 @@ export interface OrphanAssetPurgeResult {
 
 export async function purgeOrphanAssets(): Promise<OrphanAssetPurgeResult> {
     const auth = await forageStorage.createAuth()
-    const response = await fetch('/api/db/assets/purge-orphans', {
+    const response = await fetch('/api/database/assets/purge-orphans', {
         method: 'POST',
         headers: {
             'risu-auth': auth,

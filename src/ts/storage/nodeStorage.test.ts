@@ -25,9 +25,9 @@ async function unauthenticatedNodeStorage() {
 it('shares one login across storage instances, so a retry after a wrong password is the last prompt', async () => {
     const logins = ['wrong', 'right']
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
-        if (url === '/api/test_auth') return Response.json({ status: 'incorrect' })
-        if (url === '/api/crypto') return new Response(`digest:${JSON.parse(String(init.body)).data}`)
-        if (url === '/api/login') {
+        if (url === '/api/auth/test') return Response.json({ status: 'incorrect' })
+        if (url === '/api/auth/crypto') return new Response(`digest:${JSON.parse(String(init.body)).data}`)
+        if (url === '/api/auth/login') {
             return JSON.parse(String(init.body)).password === 'digest:right'
                 ? Response.json({ status: 'success', token: 'jwt' })
                 : Response.json({ code: 'AUTH_INVALID_PASSWORD' }, { status: 401 })
@@ -83,7 +83,7 @@ describe('NodeStorage entity transport', () => {
         })
         expect(storage._lastDbEtag).toBe('db-etag-4')
         expect(storage._lastDbRevision).toBe(4)
-        expect(authFetch.mock.calls[0][0]).toBe('/api/entities/bootstrap')
+        expect(authFetch.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
         expect(authFetch.mock.calls[0][1]).toEqual({
             method: 'GET',
             headers: { accept: 'application/octet-stream' },
@@ -118,8 +118,8 @@ describe('NodeStorage entity transport', () => {
             { target, changes: createEntityDelta({ language: 'en' }, { language: 'ko' }, target) },
         ] })
 
-        expect(authFetch.mock.calls[0][0]).toBe('/api/entities/bootstrap')
-        expect(authFetch.mock.calls[1][0]).toBe('/api/entities/batch')
+        expect(authFetch.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
+        expect(authFetch.mock.calls[1][0]).toBe('/api/cosmos/batch')
         expect(decode(authFetch.mock.calls[1][1].body)).toEqual({
             operations: [{
                 target,
@@ -157,7 +157,7 @@ describe('NodeStorage entity transport', () => {
         expect(storage._lastDbEtag).toBe('winner-etag')
         expect(storage._lastDbRevision).toBe(1)
         const request = authFetch.mock.calls[0][1]
-        expect(authFetch.mock.calls[0][0]).toBe('/api/entities/initialize')
+        expect(authFetch.mock.calls[0][0]).toBe('/api/cosmos/initialize')
         expect(request.method).toBe('POST')
         expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), chats: [], expectedRevision: 0 })
         expect(request.headers['content-type']).toBe('application/octet-stream')

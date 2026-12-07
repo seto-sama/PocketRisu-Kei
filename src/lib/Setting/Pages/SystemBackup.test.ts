@@ -92,10 +92,10 @@ describe('SystemBackup initial settings', () => {
             if (url === '/api/backup/server/path') return pathResponse.promise
             if (url === '/api/backup/boot-reminder') return reminderResponse.promise
             if (url === '/api/backup/schedule') return scheduleResponse.promise
-            if (url === '/api/db/snapshots') return snapshotsResponse.promise
-            if (url === '/api/db/manual-snapshots') return Promise.resolve(ndjson({ snapshots: [] }))
-            if (url === '/api/db/snapshots/limits') return limitsResponse.promise
-            if (url === '/api/db/stats?scope=backup') return Promise.resolve(ndjson({
+            if (url === '/api/database/snapshots') return snapshotsResponse.promise
+            if (url === '/api/database/manual-snapshots') return Promise.resolve(ndjson({ snapshots: [] }))
+            if (url === '/api/database/snapshots/limits') return limitsResponse.promise
+            if (url === '/api/database/stats?scope=backup') return Promise.resolve(ndjson({
                 backupDisk: { free: 1000, total: 2000 }, estimatedBackupSize: 100,
             }))
             throw new Error(`Unexpected request: ${url}`)

@@ -145,12 +145,12 @@ describe('upstream-compatible backup export', () => {
     ])
     expect((await source.importBackup(seeded)).ok).toBe(true)
 
-    const currentResponse = await source.fetch('/api/entities/bootstrap')
+    const currentResponse = await source.fetch('/api/cosmos/bootstrap')
     expect(currentResponse.status).toBe(200)
     const current = await currentResponse.json() as { entries: Array<{ target: { kind: string }; value: any }> }
     const pluginStorageTarget = { kind: 'plugin-storage' }
     const currentPluginStorage = current.entries.find(entry => entry.target.kind === 'plugin-storage')?.value
-    const storedPluginDatabase = await source.fetch('/api/entities/batch', {
+    const storedPluginDatabase = await source.fetch('/api/cosmos/batch', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ operations: [{
@@ -226,7 +226,7 @@ describe('upstream-compatible backup export', () => {
     const saveEvents = (await saved.text()).trim().split('\n').map(line => JSON.parse(line))
     const savedFilename = saveEvents.find(event => event.type === 'done')?.filename
     expect(savedFilename).toBeTruthy()
-    const removed = await source.fetch('/api/remove', {
+    const removed = await source.fetch('/api/assets/remove', {
       headers: { 'file-path': Buffer.from('assets/plugin-reference.png').toString('hex') },
     })
     expect(removed.status).toBe(200)
@@ -238,7 +238,7 @@ describe('upstream-compatible backup export', () => {
     expect(restoredAssets.status).toBe(200)
     const restoreEvents = (await restoredAssets.text()).trim().split('\n').map(line => JSON.parse(line))
     expect(restoreEvents.find(event => event.type === 'done')).toMatchObject({ assetsRestored: 1 })
-    const restoredImage = await source.fetch('/api/read', {
+    const restoredImage = await source.fetch('/api/assets/read', {
       headers: { 'file-path': Buffer.from('assets/plugin-reference.png').toString('hex') },
     })
     expect(Buffer.from(await restoredImage.arrayBuffer())).toEqual(Buffer.from('referenced image'))
