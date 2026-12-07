@@ -913,16 +913,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            const db = DBState.db
-            let liteDB = {}
-            for(const key of allowedDbKeys){
-                if(includeOnly !== 'all' && !includeOnly.includes(key)){
-                    continue;
-                }
-                const value = $state.snapshot((db as any)[key]);
-                (liteDB as any)[key] = key === 'characters' ? value.map(withChatSelection) : value;
-            }
-            return liteDB;
+            return apis.getDatabaseSnapshot(includeOnly);
         },
 
         installPlugin: handlePluginInstallViaPlugin,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
-import { createDelta } from '../../../shared/guardedDelta.mjs'
+import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 import { NodeStorage } from './nodeStorage'
 
 vi.mock('src/lang', () => ({ language: {} }))
@@ -44,37 +44,45 @@ it('shares one login across storage instances, so a retry after a wrong password
     expect(alertPassword).toHaveBeenCalledTimes(2)
 })
 
-describe('NodeStorage patch transport', () => {
-    it('does not send an empty projection delta', async () => {
+describe('NodeStorage entity transport', () => {
+    it('does not send an empty entity patch', async () => {
         const storage = new NodeStorage()
         const fetchMock = vi.fn()
         vi.stubGlobal('fetch', fetchMock)
 
-        await expect(storage.patchDatabase({ changes: [] })).resolves.toEqual({ success: true })
+        await expect(storage.patchEntities({ operations: [] })).resolves.toEqual({ success: true })
         expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('loads and caches the relational database projection', async () => {
+    it('loads and caches the native entity bootstrap', async () => {
         const storage = new NodeStorage()
         const pluginCustomStorage = { json: '{ "id": 9007199254740993, "text": "한글" }', count: 0, enabled: false, config: { theme: 'dark' } }
+        const entries = [
+            { target: { kind: 'settings' }, value: { language: 'ko' } },
+            { target: { kind: 'plugin-storage' }, value: pluginCustomStorage },
+        ]
         const authFetch = vi.fn().mockResolvedValue(new Response(encode({
-            database: { characters: [], pluginCustomStorage },
+            entries,
+            initialized: true,
             etag: 'db-etag-4',
             revision: 4,
+            updatedAt: 100,
         }), {
             status: 200,
             headers: { 'content-type': 'application/octet-stream' },
         }))
         ;(storage as any).authFetch = authFetch
 
-        await expect(storage.getDatabaseProjection()).resolves.toEqual({
-            database: { characters: [], pluginCustomStorage },
+        await expect(storage.getEntityBootstrap()).resolves.toEqual({
+            entries,
+            initialized: true,
             etag: 'db-etag-4',
             revision: 4,
+            updatedAt: 100,
         })
         expect(storage._lastDbEtag).toBe('db-etag-4')
         expect(storage._lastDbRevision).toBe(4)
-        expect(authFetch.mock.calls[0][0]).toBe('/api/database')
+        expect(authFetch.mock.calls[0][0]).toBe('/api/entities/bootstrap')
         expect(authFetch.mock.calls[0][1]).toEqual({
             method: 'GET',
             headers: { accept: 'application/octet-stream' },
@@ -85,7 +93,11 @@ describe('NodeStorage patch transport', () => {
         const storage = new NodeStorage()
         const authFetch = vi.fn()
             .mockResolvedValueOnce(new Response(encode({
-                database: { characters: [], pluginCustomStorage: {} },
+                entries: [
+                    { target: { kind: 'settings' }, value: { language: 'en' } },
+                    { target: { kind: 'plugin-storage' }, value: {} },
+                ],
+                initialized: true,
                 etag: 'masked-etag',
                 revision: 2,
             }), { status: 200 }))
@@ -98,10 +110,21 @@ describe('NodeStorage patch transport', () => {
             pluginNames: ['메모리 플러그인'],
             unclassified: true,
         })
+        const target = { kind: 'settings' }
 
-        await storage.getDatabaseProjection()
-        await storage.patchDatabase({ changes: createDelta({ language: 'en' }, { language: 'ko' }) })
+        await storage.getEntityBootstrap()
+        await storage.patchEntities({ operations: [
+            { target, changes: createEntityDelta({ language: 'en' }, { language: 'ko' }, target) },
+        ] })
 
+        expect(authFetch.mock.calls[0][0]).toBe('/api/entities/bootstrap')
+        expect(authFetch.mock.calls[1][0]).toBe('/api/entities/batch')
+        expect(decode(authFetch.mock.calls[1][1].body)).toEqual({
+            operations: [{
+                target,
+                changes: createEntityDelta({ language: 'en' }, { language: 'ko' }, target),
+            }],
+        })
         const readHeader = authFetch.mock.calls[0][1].headers['x-risu-plugin-storage-exclusion']
         const patchHeader = authFetch.mock.calls[1][1].headers['x-risu-plugin-storage-exclusion']
         expect(patchHeader).toBe(readHeader)
@@ -123,7 +146,8 @@ describe('NodeStorage patch transport', () => {
         }))
         ;(storage as any).authFetch = authFetch
 
-        await expect(storage.initializeDatabase({ characters: [] }, 0)).resolves.toEqual({
+        const database = { language: 'en', characters: [] }
+        await expect(storage.initializeEntities(database, 0)).resolves.toEqual({
             success: false,
             conflict: true,
             etag: 'winner-etag',
@@ -132,7 +156,9 @@ describe('NodeStorage patch transport', () => {
         expect(storage._lastDbEtag).toBe('winner-etag')
         expect(storage._lastDbRevision).toBe(1)
         const request = authFetch.mock.calls[0][1]
-        expect(decode(request.body)).toEqual({ database: { characters: [] }, expectedRevision: 0 })
+        expect(authFetch.mock.calls[0][0]).toBe('/api/entities/initialize')
+        expect(request.method).toBe('POST')
+        expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), expectedRevision: 0 })
         expect(request.headers['content-type']).toBe('application/octet-stream')
     })
 })

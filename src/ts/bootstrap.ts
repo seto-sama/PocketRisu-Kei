@@ -25,7 +25,7 @@ import { startModuleSync } from "./process/moduleSync.svelte";
 import {
     forageStorage,
     saveDb,
-    setPatchSyncBaseline,
+    setEntitySyncBaseline,
     requestImmediateSave,
     checkCharOrder
 } from "./globalApi.svelte";
@@ -67,12 +67,12 @@ export async function loadData() {
 
                 LoadingStatusState.text = "Loading Local Save File..."
                 await configurePluginStartupMemoryGuard()
-                const projection = await forageStorage.getDatabaseProjection<Database>()
+                const projection = await forageStorage.getBootstrapDatabase<Database>()
                 if (projection.database === null) {
                     createdFreshDatabase = true
                     setDatabase({} as Database)
                 } else {
-                    setPatchSyncBaseline(structuredClone(projection.database))
+                    setEntitySyncBaseline(structuredClone(projection.database))
                     setDatabase(projection.database)
                 }
             }
@@ -97,13 +97,13 @@ export async function loadData() {
                 }
 
                 // Revision 0 lets only one client initialize a fresh database.
-                const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
+                const initialized = await forageStorage.initializeEntities(getDatabase(), 0)
                 if (initialized.conflict) createdFreshDatabase = false
-                const persisted = await forageStorage.getDatabaseProjection<Database>()
+                const persisted = await forageStorage.getBootstrapDatabase<Database>()
                 if (persisted.database === null) {
                     throw new Error('Initial database projection was not persisted')
                 }
-                setPatchSyncBaseline(structuredClone(persisted.database))
+                setEntitySyncBaseline(structuredClone(persisted.database))
                 setDatabase(persisted.database)
             }
             startModuleSync()

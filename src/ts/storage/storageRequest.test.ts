@@ -75,6 +75,6 @@ describe('automatic save retry policy', () => {
         expect(policy.recordFailure(failure).delayMs).toBe(500)
         await policy.runAttempt(async () => 'saved')
         expect(policy.recordFailure(failure).delayMs).toBe(500)
-        expect(policy.recordFailure(new StorageRequestError('patchDatabase', 413)).retry).toBe(false)
+        expect(policy.recordFailure(new StorageRequestError('patchEntities', 413)).retry).toBe(false)
     })
 })

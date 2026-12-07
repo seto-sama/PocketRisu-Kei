@@ -93,7 +93,7 @@ export async function reconcileServerDatabase(
     refreshAllChats: boolean,
     terminalCanonicalChats: ReadonlySet<string> = new Set(),
 ) {
-    const projection = await forageStorage.getDatabaseProjection<Database>()
+    const projection = await forageStorage.getBootstrapDatabase<Database>()
     if (!projection.database) return
 
     const remote = projection.database

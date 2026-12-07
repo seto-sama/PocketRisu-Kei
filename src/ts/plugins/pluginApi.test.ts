@@ -70,6 +70,24 @@ describe('plugin API database writes', () => {
         expect(alertConfirm).not.toHaveBeenCalled()
     })
 
+    it('merges a stale database write with hydrated chats and edits made since its read', async () => {
+        state.db = { plugins: [], pluginCustomStorage: {}, characters: [{
+            chaId: 'character', name: 'Original', chats: [{ id: 'chat', name: 'Chat', message: [{ chatId: 'message', data: 'original' }] }],
+        }] }
+        const api = createApi()
+        const snapshot = api.getDatabaseSnapshot(['characters'])
+        snapshot.characters[0].desc = 'plugin description'
+        snapshot.characters[0].chats[0].message[0].data = 'plugin conflicting edit'
+        state.db.characters[0].name = 'unsaved name'
+        state.db.characters[0].chats[0].message[0].data = 'unsaved body edit'
+        state.db.characters[0].chats[0].message.push({ chatId: 'later', data: 'new response' })
+        await api.setDatabase(snapshot)
+        expect(state.db.characters[0]).toMatchObject({ name: 'unsaved name', desc: 'plugin description' })
+        expect(state.db.characters[0].chats[0].message).toEqual([
+            { chatId: 'message', data: 'unsaved body edit' }, { chatId: 'later', data: 'new response' },
+        ])
+    })
+
     it('does not treat an empty or declined plugin list as an uninstall request', async () => {
         const installed = [
             { name: 'first', version: '3.0', script: 'first source', enabled: true },

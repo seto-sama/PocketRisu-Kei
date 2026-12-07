@@ -1,12 +1,13 @@
+import { entitiesToDatabase } from '../../../shared/entities.mjs'
 import { isDebugEnabled } from 'src/ts/debug'
 import {
     NodeStorage,
-    type DatabaseProjection,
+    type DatabaseSnapshot,
+    type EntityPatch,
     type ExportBackupOptions,
     type BackupProgress,
     type ServerBackupEntry,
     type PatchItemResult,
-    type DeltaPatch,
     type FileFormat,
     type PluginStorageNamespace,
     type PluginStorageRequest,
@@ -82,9 +83,10 @@ export class AutoStorage{
         return this.realStorage.decodeFile(format, bytes)
     }
 
-    async getDatabaseProjection<T = unknown>(): Promise<DatabaseProjection<T>> {
+    async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
         await this.Init()
-        return this.realStorage.getDatabaseProjection<T>()
+        const snapshot = await this.realStorage.getEntityBootstrap()
+        return { ...snapshot, database: snapshot.initialized ? entitiesToDatabase(snapshot.entries) as T : null }
     }
 
     async getPluginStorageStartupStats() {
@@ -101,14 +103,14 @@ export class AutoStorage{
         this.realStorage.setPluginStorageExclusion(exclusion)
     }
 
-    async initializeDatabase<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
+    async initializeEntities<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
         await this.Init()
-        return this.realStorage.initializeDatabase(database, expectedRevision)
+        return this.realStorage.initializeEntities(database, expectedRevision)
     }
 
-    async patchDatabase(patchData: DeltaPatch): Promise<PatchItemResult> {
+    async patchEntities(patchData: EntityPatch): Promise<PatchItemResult> {
         await this.Init()
-        return this.realStorage.patchDatabase(patchData)
+        return this.realStorage.patchEntities(patchData)
     }
 
     getDbEtag(): string | null {

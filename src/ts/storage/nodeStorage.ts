@@ -3,6 +3,7 @@ import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
 import { bytesToHex, utf8ToBytes } from '../util/bytes'
+import { databaseToEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
@@ -106,11 +107,22 @@ export type KeySearch = { query: string; field?: string; caseSensitive?: boolean
 export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
 export type KeyPage = { keys: string[]; total: number; bytes?: number; matched?: number }
 
-export interface DatabaseProjection<T = unknown> {
+export interface DatabaseSnapshot<T = unknown> {
     database: T | null
     etag: string
     revision: number
 }
+
+export type EntityTarget = { kind: string, field?: string, id?: string }
+export type EntityPatch = { operations: ReturnType<typeof diffEntities> }
+export type EntitySnapshot = {
+    entries: ReturnType<typeof databaseToEntities>
+    revision: number
+    etag: string
+    initialized: boolean
+    updatedAt: number
+}
+
 
 export interface PluginStorageStartupStats {
     totalBytes: number
@@ -625,33 +637,32 @@ export class NodeStorage{
     }
 
     private rememberDbVersion(etag: string | undefined, revision: number | undefined) {
+        if (Number.isSafeInteger(revision) && this._lastDbRevision !== null && revision! < this._lastDbRevision) return
         if (etag) this._lastDbEtag = etag
         if (Number.isSafeInteger(revision)) this._lastDbRevision = revision as number
     }
 
-    async getDatabaseProjection<T = unknown>(): Promise<DatabaseProjection<T>> {
-        const response = await this.authFetch('/api/database', {
-            method: 'GET',
-            headers: this.withPluginStorageExclusion({ accept: BINARY_MESSAGE_CONTENT_TYPE }),
+    async getEntityBootstrap(targets?: EntityTarget[]): Promise<EntitySnapshot> {
+        const response = await this.authFetch(targets ? '/api/entities/read' : '/api/entities/bootstrap', {
+            method: targets ? 'POST' : 'GET',
+            headers: this.withPluginStorageExclusion({ accept: BINARY_MESSAGE_CONTENT_TYPE,
+                ...(targets ? { 'content-type': BINARY_MESSAGE_CONTENT_TYPE } : {}) }),
+            ...(targets ? { body: encode({ targets }) } : {}),
         }, saveRequestPolicy())
-        if (!response.ok) {
-            throw await storageRequestError('getDatabaseProjection', response)
-        }
-
-        const data = decode(new Uint8Array(await response.arrayBuffer())) as DatabaseProjection<T>
-        this._lastDbEtag = data.etag ?? null
-        this._lastDbRevision = Number.isSafeInteger(data.revision) ? data.revision : null
+        if (!response.ok) throw await storageRequestError('getEntityBootstrap', response)
+        const data = decode(new Uint8Array(await response.arrayBuffer())) as EntitySnapshot
+        this.rememberDbVersion(data.etag, data.revision)
         return data
     }
 
     // Revision 0 prevents concurrent first-run clients from overwriting each other.
-    async initializeDatabase<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
-        const response = await this.authFetch('/api/database', {
-            method: 'PUT',
-            body: encode({ database, expectedRevision }),
+    async initializeEntities<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
+        const response = await this.authFetch('/api/entities/initialize', {
+            method: 'POST',
+            body: encode({ entries: databaseToEntities(database), expectedRevision }),
             headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
         })
-        if (!response.ok && response.status !== 409) throw await storageRequestError('initializeDatabase', response)
+        if (!response.ok && response.status !== 409) throw await storageRequestError('initializeEntities', response)
         const data = await response.json().catch(() => ({})) as {
             code?: string
             error?: string
@@ -668,15 +679,15 @@ export class NodeStorage{
             return { success: false, conflict: true, etag, revision }
         }
         if (data.error) {
-            throw new StorageRequestError('initializeDatabase', response.status, data.error, data.code)
+            throw new StorageRequestError('initializeEntities', response.status, data.error, data.code)
         }
         return { success: true, etag, revision }
     }
 
-    async patchDatabase(patchData: DeltaPatch): Promise<PatchItemResult> {
-        if (patchData.changes.length === 0) return { success: true }
+    async patchEntities(patchData: EntityPatch): Promise<PatchItemResult> {
+        if (patchData.operations.length === 0) return { success: true }
         const body = encode(patchData)
-        const da = await this.authFetch('/api/database', {
+        const da = await this.authFetch('/api/entities/batch', {
             method: 'PATCH',
             body,
             headers: this.withPluginStorageExclusion({ 'content-type': BINARY_MESSAGE_CONTENT_TYPE }),
@@ -698,11 +709,11 @@ export class NodeStorage{
             }
         }
         if (da.status < 200 || da.status >= 300) {
-            throw await storageRequestError('patchDatabase', da)
+            throw await storageRequestError('patchEntities', da)
         }
         const data = await da.json()
         if (data.error) {
-            throw new StorageRequestError('patchDatabase', da.status, String(data.error), data.code)
+            throw new StorageRequestError('patchEntities', da.status, String(data.error), data.code)
         }
         const nextEtag = data.etag as string | undefined
         const nextRevision = data.revision as number | undefined

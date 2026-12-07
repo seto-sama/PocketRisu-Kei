@@ -135,3 +135,11 @@ describe('save conflict choices', () => {
         await expect(nextPending).resolves.toEqual([null])
     })
 })
+
+it('merges independent edits across native entities', async () => {
+    const { chooseEntitySaveConflict } = await import('./saveConflict')
+    const base = { language: 'en', future: { kept: true }, modules: [{ id: 'm', name: 'Original' }], characters: [] }
+    const local = { ...base, language: 'ko' }
+    const server = { ...base, modules: [{ id: 'm', name: 'Remote edit' }] }
+    expect(await chooseEntitySaveConflict(base, local, server)).toEqual({ ...server, language: 'ko' })
+})

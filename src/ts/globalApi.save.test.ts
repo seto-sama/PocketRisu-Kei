@@ -15,12 +15,14 @@ const mocks = vi.hoisted(() => {
         pluginCustomStorage: {},
     }
     const dbState: { db: any } = { db: database }
-    const patchDatabase = vi.fn(async () => ({ success: true, etag: 'etag-1', revision: 1 }))
+    const patchEntities = vi.fn(async () => ({ success: true, etag: 'etag-1', revision: 1 }))
+    const fetchChatFromServer = vi.fn(async (_characterId: string, _index: number, id: string) => ({ id, message: [] }))
+    const dirtyChats: { characterId: string, chatId: string }[] = []
     const savedChatSnapshots: any[] = []
     const saveChatToServer = vi.fn(async (_characterId: string, _chatIndex: number, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
-    return { database, dbState, patchDatabase, saveChatToServer, savedChatSnapshots, saveLoopReady: false, projectionChanges: true }
+    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, saveLoopReady: false }
 })
 
 vi.mock('./stores.svelte', () => ({
@@ -48,22 +50,7 @@ vi.mock('./storage/autoStorage', () => ({
         getDbRevision: () => 0,
         getDbEtag: () => null,
         setDbEtag() {},
-        patchDatabase: mocks.patchDatabase,
-    },
-}))
-
-vi.mock('./storage/saveBaseline', () => ({
-    SaveBaseline: class {
-        private baseline: unknown
-        private version = 0
-        async init(database: unknown) { this.baseline = structuredClone(database) }
-        getBaselineSnapshot() { return structuredClone(this.baseline) }
-        hash() { return String(this.version) }
-        async set(database: unknown) {
-            this.baseline = structuredClone(database)
-            if (mocks.projectionChanges) this.version += 1
-            return { patch: [] }
-        }
+        patchEntities: mocks.patchEntities,
     },
 }))
 
@@ -72,7 +59,7 @@ vi.mock('./storage/chatStorage', () => ({
     saveChatToServer: mocks.saveChatToServer,
     chatToStub: (chat: unknown) => chat,
     convertStubsToPlaceholders: (chats: unknown[]) => chats,
-    fetchChatFromServer: async () => null,
+    fetchChatFromServer: mocks.fetchChatFromServer,
     getChatServerEtag: () => undefined,
     isHydrating: () => false,
     ensureChatHydrated: async () => {},
@@ -84,7 +71,7 @@ vi.mock('./storage/chatWorkingCopy', () => ({
     discardAllChatWorkingCopies() {},
     discardAllChatGenerationProjections() {},
     consumeChatSyncApplied: () => false,
-    listDirtyChatWorkingCopies: () => [],
+    listDirtyChatWorkingCopies: () => mocks.dirtyChats,
     markChatWorkingCopyDirty() {},
     markChatSyncApplied() {},
     observeChatGenerationProjection: () => 'unchanged',
@@ -122,16 +109,17 @@ describe('saveDb immediate saves', () => {
     })
 
     afterEach(() => {
-        mocks.projectionChanges = true
-        mocks.patchDatabase.mockClear()
+        mocks.patchEntities.mockClear()
         mocks.saveChatToServer.mockClear()
         mocks.savedChatSnapshots.length = 0
+        mocks.dirtyChats.length = 0
     })
 
     it('persists a chat edit submitted by an immediate save while another is in flight', async () => {
+        mocks.dbState.db.characters[0].name = 'metadata edit before save'
         let finishFirstWrite: (() => void) | undefined
         let writeCount = 0
-        mocks.patchDatabase
+        mocks.patchEntities
             .mockImplementationOnce(() => new Promise(resolve => {
                 finishFirstWrite = () => {
                     writeCount += 1
@@ -168,15 +156,58 @@ describe('saveDb immediate saves', () => {
         expect(mocks.savedChatSnapshots.at(-1)?.message).toEqual([{ data: 'edited while saving' }])
     }, 3000)
 
-    it('skips the projection write when the accepted projection is unchanged', async () => {
-        mocks.projectionChanges = false
+    it('creates imported metadata before its chat body and retries a partial failure without recreating the parent', async () => {
+        const events: string[] = []
+        const imported = { chaId: 'imported-character', name: 'Imported', chats: [{
+            id: 'imported-chat', name: 'Imported chat', message: [{ chatId: 'imported-message', data: 'synthetic import' }],
+        }] }
+        mocks.dbState.db.characters.push(imported)
+        mocks.patchEntities.mockImplementationOnce(async () => {
+            events.push('metadata')
+            return { success: true, etag: 'imported', revision: 3 }
+        })
+        mocks.fetchChatFromServer.mockImplementationOnce(async (_characterId, _index, id) => {
+            events.push('baseline')
+            return { id, message: [] }
+        })
+        mocks.saveChatToServer.mockImplementationOnce(async () => {
+            events.push('body failed')
+            throw new Error('synthetic interrupted body save')
+        })
+        const options = {
+            characterIds: [imported.chaId],
+            chatTargets: [{ characterId: imported.chaId, chatId: imported.chats[0].id }],
+            requireSuccess: true,
+        }
+        await expect(requestImmediateSave(options)).rejects.toThrow()
+        expect(events).toEqual(['metadata', 'baseline', 'body failed'])
+        await requestImmediateSave(options)
+        expect(mocks.patchEntities).toHaveBeenCalledTimes(1)
+        expect(mocks.savedChatSnapshots.at(-1)?.message).toEqual(imported.chats[0].message)
+    })
+
+    it('persists edits to a dirty inactive chat without changing the selected chat', async () => {
+        const character = mocks.dbState.db.characters[0]
+        const inactive = { id: 'inactive-chat', name: 'Inactive', message: [] as any[] }
+        character.chats.push(inactive)
+        await requestImmediateSave({ characterIds: [character.chaId], requireSuccess: true })
+        mocks.patchEntities.mockClear()
+        mocks.savedChatSnapshots.length = 0
+        inactive.message.push({ chatId: 'inactive-message', data: 'inactive edit' })
+        mocks.dirtyChats.push({ characterId: character.chaId, chatId: inactive.id })
+        await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
+        expect(mocks.savedChatSnapshots.at(-1)).toMatchObject({ id: inactive.id, message: inactive.message })
+        expect(mocks.patchEntities).not.toHaveBeenCalled()
+    })
+
+    it('skips the entity write when accepted metadata is unchanged', async () => {
         await requestImmediateSave({
             characterIds: ['character-1'],
             chatTargets: [{ characterId: 'character-1', chatId: 'chat-1' }],
             requireSuccess: true,
         })
 
-        expect(mocks.patchDatabase).not.toHaveBeenCalled()
+        expect(mocks.patchEntities).not.toHaveBeenCalled()
         expect(mocks.saveChatToServer).toHaveBeenCalledTimes(1)
     }, 3000)
 })

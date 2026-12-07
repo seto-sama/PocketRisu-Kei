@@ -2,13 +2,13 @@ import { isRetryableSaveError } from './storageRequest'
 import type { DeltaPatch } from './nodeStorage'
 
 /** Settle an uncertain write before advancing its baseline or sending newer edits. */
-export class DeltaSave<Snapshot, Result> {
-    private pending: { request: DeltaPatch, snapshot: Snapshot } | null = null
-    private send: (request: DeltaPatch, snapshot: Snapshot) => Promise<Result>
+export class DeltaSave<Snapshot, Result, Request = DeltaPatch> {
+    private pending: { request: Request, snapshot: Snapshot } | null = null
+    private send: (request: Request, snapshot: Snapshot) => Promise<Result>
     private acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>
 
     constructor(
-        send: (request: DeltaPatch, snapshot: Snapshot) => Promise<Result>,
+        send: (request: Request, snapshot: Snapshot) => Promise<Result>,
         acknowledge: (snapshot: Snapshot, result: Result) => void | Promise<void>,
     ) {
         this.send = send
@@ -34,7 +34,7 @@ export class DeltaSave<Snapshot, Result> {
         }
     }
 
-    async save(request: DeltaPatch, snapshot: Snapshot): Promise<Result | undefined> {
+    async save(request: Request, snapshot: Snapshot): Promise<Result | undefined> {
         if (this.pending) throw new Error('Pending delta must be settled before creating a new save')
         this.pending = { request, snapshot }
         return this.flush()

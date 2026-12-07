@@ -1,5 +1,8 @@
 import { createDelta, applyDelta } from './guardedDelta.mjs'
 
+/** @typedef {{ kind: string, field?: string, id?: string }} EntityTarget */
+/** @typedef {{ target: EntityTarget, value: any }} EntityEntry */
+
 export const collectionFields = {
     botPresets: ['presets', 'bot'], themePresets: ['presets', 'theme'],
     togglePresets: ['presets', 'toggle'], imageGenerationPresets: ['presets', 'image-generation'],
@@ -22,6 +25,7 @@ export function entityKey(target) {
     throw new TypeError('Invalid entity target')
 }
 
+/** @returns {EntityEntry[]} */
 export function databaseToEntities(database) {
     const { characters = [], pluginCustomStorage, ...fields } = database ?? {}
     const entries = []
@@ -37,6 +41,7 @@ export function databaseToEntities(database) {
     return entries
 }
 
+/** @param {EntityEntry[]} entries */
 export function entitiesToDatabase(entries) {
     const byKey = new Map(entries.map(entry => [entityKey(entry.target), entry.value]))
     const result = { ...(byKey.get('settings') ?? {}) }
@@ -59,6 +64,9 @@ export function applyEntityDelta(value, changes) {
     return applyDelta(value === undefined ? {} : { value }, changes).value
 }
 
+/** @param {EntityEntry[]} before
+ * @param {EntityEntry[]} after
+ */
 export function diffEntities(before, after) {
     const previous = new Map(before.map(entry => [entityKey(entry.target), entry]))
     const next = new Map(after.map(entry => [entityKey(entry.target), entry]))

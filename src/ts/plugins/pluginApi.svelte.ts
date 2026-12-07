@@ -1,4 +1,9 @@
 import { getCurrentCharacter, getDatabase, setDatabase, setDatabaseLite } from '../storage/database.svelte'
+import { mergeWithConflictChoices } from '../storage/patchRebase'
+import { createDelta } from '../../../shared/guardedDelta.mjs'
+import { chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
+import { markChatWorkingCopyDirty, cloneChatValue } from '../storage/chatWorkingCopy'
+import { getChatServerEtag, mergeHydratedChatWithMetadata } from '../storage/chatStorage'
 import { initializeChatSelection, withChatSelection } from '../storage/chatSelection.svelte'
 import { fetchNative, globalFetch, readImage, saveAsset } from '../globalApi.svelte'
 import { DBState, selIdState } from '../stores.svelte'
@@ -33,22 +38,64 @@ export const allowedDbKeys = [
     'characterOrder'
 ]
 
-function applyDatabaseWrite(newDb: Record<string, any>) {
+function mergePluginCharacters(baseline: any[] | null, incoming: any[], current: any[]) {
+    if (baseline) return mergeWithConflictChoices(baseline, incoming, current, () => 'server')
+    const byId = new Map(current.map(character => [character.chaId, character]))
+    return incoming.map(character => {
+        const live = byId.get(character.chaId)
+        if (!live) return character
+        const chats = new Map((live.chats ?? []).map((chat: any) => [chat.id, chat]))
+        return { ...character, chats: (character.chats ?? []).map((chat: any) => {
+            const hydrated: any = chats.get(chat.id)
+            return hydrated && !hydrated._placeholder ? mergeHydratedChatWithMetadata(hydrated, chat) : chat
+        }) }
+    })
+}
+
+function markPluginChatChanges(currentCharacters: Map<string, any>, nextCharacters: any[]) {
+    for (const character of nextCharacters) {
+        const previous: any = currentCharacters.get(character.chaId)
+        const chats = new Map((previous?.chats ?? []).map((chat: any) => [chat.id, chat]))
+        for (const chat of character.chats ?? []) {
+            if (chat._placeholder || !Array.isArray(chat.message)) continue
+            if (createDelta(chats.get(chat.id), cloneChatValue(chat), {
+                ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields],
+            }).length) markChatWorkingCopyDirty(character.chaId, chat.id, getChatServerEtag(character.chaId, chat.id))
+        }
+    }
+}
+
+function applyDatabaseWrite(newDb: Record<string, any>, baseline: any[] | null) {
     newDb.characters?.forEach(character => initializeChatSelection(character, true))
     const db = getDatabase()
     db.pluginCustomStorage ??= {}
+    const currentCharacters = new Map((db.characters ?? []).map(character => [character.chaId, character]))
     for (const key of Object.keys(newDb)) {
         if (allowedDbKeys.includes(key)) {
-            (db as any)[key] = newDb[key]
+            (db as any)[key] = key === 'characters'
+                ? mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters ?? [])) : newDb[key]
         } else {
             db.pluginCustomStorage[key] = newDb[key]
         }
     }
+    if (Object.hasOwn(newDb, 'characters')) markPluginChatChanges(currentCharacters, db.characters)
     return db
 }
 
 export const createPluginApis = (pluginName: string) => {
+    let characterSnapshot: any[] | null = null
+    const characterReads = new Map<string, any>()
     return {
+        getDatabaseSnapshot: (includeOnly: string[] | 'all' = 'all') => {
+            const result: Record<string, any> = {}
+            for (const key of allowedDbKeys) {
+                if (includeOnly !== 'all' && !includeOnly.includes(key)) continue
+                const value = $state.snapshot((getDatabase() as any)[key])
+                result[key] = key === 'characters' ? (value ?? []).map(withChatSelection) : value
+            }
+            if (result.characters) characterSnapshot = cloneChatValue(result.characters)
+            return result
+        },
         risuFetch: globalFetch,
         nativeFetch: fetchNative,
         getArg: (arg: string) => {
@@ -61,13 +108,18 @@ export const createPluginApis = (pluginName: string) => {
             }
         },
         getChar: () => {
-            return withChatSelection(getCurrentCharacter({ snapshot: true }))
+            const character = withChatSelection(getCurrentCharacter({ snapshot: true }))
+            characterReads.set(character.chaId, cloneChatValue(character))
+            return character
         },
         setChar: (char: any) => {
             initializeChatSelection(char, true)
             const db = getDatabase()
             const charid = selIdState.selId
-            db.characters[charid] = char
+            const current = cloneChatValue(db.characters[charid])
+            const baseline = characterReads.get(char.chaId)
+            db.characters[charid] = mergePluginCharacters(baseline ? [baseline] : null, [char], [current])[0]
+            markPluginChatChanges(new Map([[current.chaId, current]]), [db.characters[charid]])
             setDatabaseLite(db)
         },
         addRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
@@ -147,7 +199,7 @@ export const createPluginApis = (pluginName: string) => {
             }
         },
         setDatabaseLite: (newDb: any) => {
-            DBState.db = applyDatabaseWrite(newDb)
+            DBState.db = applyDatabaseWrite(newDb, characterSnapshot)
         },
         setDatabase: async (newDb: any) => {
             if (Object.hasOwn(newDb, 'plugins')) {
@@ -163,7 +215,7 @@ export const createPluginApis = (pluginName: string) => {
                 }
                 newDb.plugins = mergedPlugins
             }
-            setDatabase(applyDatabaseWrite(newDb))
+            setDatabase(applyDatabaseWrite(newDb, characterSnapshot))
         },
         loadPlugins: loadPlugins,
         readImage: (path:string) => {

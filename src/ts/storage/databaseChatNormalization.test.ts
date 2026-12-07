@@ -11,7 +11,7 @@ import {
     initializeToggleValues,
     applyToggleValues,
 } from './database.svelte'
-import { SaveBaseline } from './saveBaseline'
+import { EntityBaseline } from './entityBaseline'
 import { isChatStub } from './chatStub'
 import { DBState } from '../stores.svelte'
 import { setChatPage } from './chatSelection.svelte'
@@ -221,7 +221,7 @@ it('preserves legacy settings through database load and save', async () => {
     }
     try {
         setDatabase({ ...legacy, characters: [], botPresets: [{ id: 'preset', name: 'Preset', ...legacy }] } as any)
-        const baseline = new SaveBaseline()
+        const baseline = new EntityBaseline()
         await baseline.init(DBState.db)
         await baseline.set(DBState.db, {
             character: [], chat: [], root: true, botPreset: true,
