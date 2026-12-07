@@ -52,8 +52,8 @@ vi.mock('./storage/autoStorage', () => ({
     },
 }))
 
-vi.mock('./storage/risuSave', () => ({
-    RisuSavePatcher: class {
+vi.mock('./storage/saveBaseline', () => ({
+    SaveBaseline: class {
         private baseline: unknown
         private version = 0
         async init(database: unknown) { this.baseline = structuredClone(database) }

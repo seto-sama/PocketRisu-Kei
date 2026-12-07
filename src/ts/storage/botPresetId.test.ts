@@ -78,7 +78,7 @@ describe('empty database initialization', () => {
         expect(db.pluginCustomStorage).toEqual({})
     })
 
-    test('preserves legacy fields except the retired model-registry notice snapshot', () => {
+    test('preserves legacy fields', () => {
         const db: any = {
             additionalPrompt: { role: 'system', content: 'legacy prompt' },
             descriptionPrefix: 'legacy prefix',
@@ -105,7 +105,7 @@ describe('empty database initialization', () => {
         expect(db.promptPreprocess).toEqual({ mode: 'legacy' })
         expect(db.customModels).toEqual([{ id: 'xcustom:::legacy', opaque: true }])
         expect(db.modelPresetLocalRegistryOnly).toBe(true)
-        expect(db.modelRegistrySeen).toBeUndefined()
+        expect(db.modelRegistrySeen).toEqual({ legacy: 1 })
         expect(db.useCustomModelRegistry).toBe(true)
         expect(db.modelProfileRegistryBaseUrl).toBe('https://legacy.example')
         expect(db.aiModel).toBe('legacy-main')

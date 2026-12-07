@@ -1,10 +1,11 @@
+// RisuAI file exchange adapter; runtime storage and transport use native formats.
 import { Packr, Unpackr, decode } from 'msgpackr';
 import { createGzip, gunzip, inflate, inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
 import { ensureDatabasePresetIds } from '../../shared/entityIds.mjs';
 import { apiErrorMessage, codes } from './apiErrors.js';
 
-// Loaded on first use: the logger opens the log databases, which encode-only callers (the snapshot worker) never need.
+// Decode warnings load the logger only when needed.
 async function log(level, ...args) {
     const { logger } = await import('../logs/logs.js');
     logger[level](...args);

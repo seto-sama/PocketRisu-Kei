@@ -1,5 +1,7 @@
 import { describe, test, expect, vi } from 'vitest'
-import { normalizeJSON, RisuSavePatcher, decodeRisuSave } from './risuSave'
+import { SaveBaseline } from './saveBaseline'
+import { normalizeJSON } from './normalizeJSON'
+import { decodeRisuSave } from './risuSave'
 import { Packr } from 'msgpackr/index-no-eval'
 import { applyPatch } from 'fast-json-patch'
 
@@ -37,7 +39,7 @@ const emptyToSave = () => ({
     pluginCustomStorage: false,
 })
 
-describe('RisuSavePatcher.set — server-owned generation metadata', () => {
+describe('SaveBaseline.set — server-owned generation metadata', () => {
     test('does not emit root or character ops when only server-owned values change locally', async () => {
         const initial = {
             statics: { messages: 4, imports: 1 },
@@ -50,7 +52,7 @@ describe('RisuSavePatcher.set — server-owned generation metadata', () => {
             botPresets: [],
             modules: [],
         }
-        const patcher = new RisuSavePatcher()
+        const patcher = new SaveBaseline()
         await patcher.init(initial)
 
         const { patch } = await patcher.set({
@@ -81,7 +83,7 @@ describe('RisuSavePatcher.set — server-owned generation metadata', () => {
             botPresets: [],
             modules: [],
         }
-        const patcher = new RisuSavePatcher()
+        const patcher = new SaveBaseline()
         await patcher.init(initial)
 
         const { patch } = await patcher.set({
@@ -126,7 +128,7 @@ async function runRoundTrip(
     next: any,
     toSave: any,
 ) {
-    const patcher = new RisuSavePatcher()
+    const patcher = new SaveBaseline()
     await patcher.init(initial)
     const { patch } = await patcher.set(next, toSave)
     const serverBaseline = normalizeJSON(initial)
@@ -260,7 +262,7 @@ const clone = (o: any) => JSON.parse(JSON.stringify(o))
 describe('fast-path — no-op detection after each transition', () => {
     test('init → identical save is a no-op', async () => {
         const db = dbWith([chr('a'), chr('b')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
         const { patch } = await p.set(clone(db), emptyToSave())
         expect(patch).toEqual([])
@@ -268,7 +270,7 @@ describe('fast-path — no-op detection after each transition', () => {
 
     test('character field change → saved, then no-op (caught even with empty toSave.character)', async () => {
         const db = dbWith([chr('a'), chr('b')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const changed = clone(db); changed.characters[1].desc = 'edited B'
@@ -281,7 +283,7 @@ describe('fast-path — no-op detection after each transition', () => {
 
     test('character delete → saved, then no-op', async () => {
         const db = dbWith([chr('a'), chr('b'), chr('c')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const changed = clone(db); changed.characters.splice(1, 1) // remove b
@@ -294,7 +296,7 @@ describe('fast-path — no-op detection after each transition', () => {
 
     test('character reorder → saved, then no-op', async () => {
         const db = dbWith([chr('a'), chr('b'), chr('c')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const changed = clone(db); changed.characters = [changed.characters[2], changed.characters[0], changed.characters[1]]
@@ -309,7 +311,7 @@ describe('fast-path — no-op detection after each transition', () => {
 describe('fast-path — a skipped block still catches a later change', () => {
     test('no-op save (fast-path skip) does not blind the patcher to the next edit', async () => {
         const db = dbWith([chr('a'), chr('b')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         expect((await p.set(clone(db), emptyToSave())).patch).toEqual([])
@@ -321,7 +323,7 @@ describe('fast-path — a skipped block still catches a later change', () => {
 
     test('root no-op then root edit is caught', async () => {
         const db = dbWith([chr('a')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
         expect((await p.set(clone(db), emptyToSave())).patch).toEqual([])
 
@@ -335,7 +337,7 @@ describe('fast-path — shared (non-cyclic) references round-trip correctly', ()
     test('character with a shared ref: round-trips without null corruption, then no-op', async () => {
         const shared = { tag: 'v', n: 1 }
         const base = dbWith([chr('a')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(base)
 
         const withShared = dbWith([chr('a', { extA: shared, extB: shared })])
@@ -351,7 +353,7 @@ describe('fast-path — shared (non-cyclic) references round-trip correctly', ()
 
     test('a real content change under a shared ref is still caught', async () => {
         const shared = { tag: 'v', n: 1 }
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(dbWith([chr('a', { extA: shared, extB: shared })]))
 
         const changed = dbWith([chr('a', { extA: { tag: 'v', n: 1 }, extB: { tag: 'v', n: 2 } })])
@@ -362,7 +364,7 @@ describe('fast-path — shared (non-cyclic) references round-trip correctly', ()
     test('root-level shared ref round-trips and converges to a no-op', async () => {
         const shared = { theme: 'x' }
         const base = dbWith([chr('a')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(base)
 
         const withShared = dbWith([chr('a')], { sdProvider: shared, customCss: shared } as any)
@@ -379,7 +381,7 @@ describe('fast-path — shared (non-cyclic) references round-trip correctly', ()
 describe('fast-path — hash stays consistent with a fresh init', () => {
     test('hash after N mutating saves equals a fresh init of the same data', async () => {
         const db = dbWith([chr('a'), chr('b')])
-        const live = new RisuSavePatcher()
+        const live = new SaveBaseline()
         await live.init(db)
 
         const s1 = clone(db); s1.personaPrompt = 'x'; await live.set(clone(s1), { ...emptyToSave(), root: true })
@@ -389,7 +391,7 @@ describe('fast-path — hash stays consistent with a fresh init', () => {
 
         const liveHash = live.hash()
 
-        const fresh = new RisuSavePatcher()
+        const fresh = new SaveBaseline()
         await fresh.init(clone(s4))
         const freshHash = fresh.hash()
 
@@ -400,7 +402,7 @@ describe('fast-path — hash stays consistent with a fresh init', () => {
 describe('fast-path — per-root-key granularity', () => {
     test('personaPrompt edit emits ONLY /personaPrompt ops (other root keys untouched)', async () => {
         const db = dbWith([chr('a')], { customCSS: 'body{}'.repeat(100), loreBook: [{ key: 'x', content: 'y' }] } as any)
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const changed = clone(db); changed.personaPrompt = 'edited'
@@ -416,7 +418,7 @@ describe('fast-path — per-root-key granularity', () => {
 
     test('root key added → add op; root key deleted → remove op; then no-op', async () => {
         const db = dbWith([chr('a')])
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const added = clone(db); added.newSetting = { on: true }
@@ -436,7 +438,7 @@ describe('fast-path — per-root-key granularity', () => {
         Object.defineProperty(db, '__proto__', { value: { polluted: true }, enumerable: true, writable: true, configurable: true })
         expect(Object.keys(db)).toContain('__proto__')
 
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
         const changed = clone(db); changed.personaPrompt = 'edited'
         const { patch } = await p.set(clone(changed), { ...emptyToSave(), root: true })
@@ -452,33 +454,33 @@ describe('fast-path — per-root-key granularity', () => {
         // Persistence ignores toJSON; raw JSON.stringify must not decide key presence.
         const db: any = dbWith([chr('a')])
         db.weird = { x: 1, toJSON() { return undefined } }
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const { patch } = await p.set(db, { ...emptyToSave(), root: true })
         expect(patch).toEqual([])
 
         const liveHash = p.hash()
-        const fresh = new RisuSavePatcher(); await fresh.init(db)
+        const fresh = new SaveBaseline(); await fresh.init(db)
         expect(liveHash).toBe(fresh.hash())
     })
 
     test('a top-level bigint root value drops cleanly — no undefined baseline / hash stays consistent', async () => {
         const db: any = dbWith([chr('a')])
         db.bsig = 123n
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
         await p.set(db, { ...emptyToSave(), root: true })
 
         const liveHash = p.hash()
-        const fresh = new RisuSavePatcher(); await fresh.init(db)
+        const fresh = new SaveBaseline(); await fresh.init(db)
         const freshHash = fresh.hash()
         expect(liveHash).toBe(freshHash)
     })
 
     test('per-key ops reconstruct the same server state as a whole-root diff would', async () => {
         const db = dbWith([chr('a')], { sdProvider: { x: 1 }, themeList: ['a', 'b'] } as any)
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const changed = clone(db)
@@ -501,7 +503,7 @@ describe('fast-path — per-module granularity', () => {
     test('editing one module emits ops only under that module index; then no-op', async () => {
         const db = dbWith([chr('a')], { } as any)
         db.modules = [mod('m1', 'aaa'), mod('m2', 'bbb'), mod('m3', 'ccc')]
-        const p = new RisuSavePatcher()
+        const p = new SaveBaseline()
         await p.init(db)
 
         const changed = clone(db); changed.modules[1].lorebook[0].content = 'edited'
@@ -518,7 +520,7 @@ describe('fast-path — per-module granularity', () => {
     test('modules hash from cached item hashes equals a fresh full hash', async () => {
         const db = dbWith([chr('a')], { } as any)
         db.modules = [mod('m1', 'aaa'), mod('m2', 'bbb')]
-        const live = new RisuSavePatcher()
+        const live = new SaveBaseline()
         await live.init(db)
 
         const s1 = clone(db); s1.modules[0].lorebook[0].content = 'x1'
@@ -527,7 +529,7 @@ describe('fast-path — per-module granularity', () => {
         await live.set(clone(s2), { ...emptyToSave(), modules: true })
 
         const liveHash = live.hash()
-        const fresh = new RisuSavePatcher()
+        const fresh = new SaveBaseline()
         await fresh.init(clone(s2))
         const freshHash = fresh.hash()
         expect(liveHash).toBe(freshHash)
@@ -537,7 +539,7 @@ describe('fast-path — per-module granularity', () => {
         // IDs are user data and may match object prototype keys.
         const db = dbWith([chr('a')], { } as any)
         db.modules = [mod('__proto__', 'aaa'), mod('m2', 'bbb')]
-        const live = new RisuSavePatcher()
+        const live = new SaveBaseline()
         await live.init(db)
 
         const s1 = clone(db); s1.modules[0].lorebook[0].content = 'edited'
@@ -546,7 +548,7 @@ describe('fast-path — per-module granularity', () => {
         expect((await live.set(clone(s1), { ...emptyToSave(), modules: true })).patch).toEqual([])
 
         const liveHash = live.hash()
-        const fresh = new RisuSavePatcher()
+        const fresh = new SaveBaseline()
         await fresh.init(clone(s1))
         const freshHash = fresh.hash()
         expect(liveHash).toBe(freshHash)
@@ -555,7 +557,7 @@ describe('fast-path — per-module granularity', () => {
     test('non-string module ids (1 vs "1") force the structural path — no key collision', async () => {
         const db = dbWith([chr('a')], { } as any)
         db.modules = [{ ...mod('x'), id: 1 as any }, { ...mod('y'), id: '1' }]
-        const live = new RisuSavePatcher()
+        const live = new SaveBaseline()
         await live.init(db)
 
         const s1 = clone(db); s1.modules[0].lorebook[0].content = 'edited'
@@ -564,7 +566,7 @@ describe('fast-path — per-module granularity', () => {
         expect(r1.patch[0].path).toBe('/modules')
 
         const liveHash = live.hash()
-        const fresh = new RisuSavePatcher()
+        const fresh = new SaveBaseline()
         await fresh.init(clone(s1))
         const freshHash = fresh.hash()
         expect(liveHash).toBe(freshHash)

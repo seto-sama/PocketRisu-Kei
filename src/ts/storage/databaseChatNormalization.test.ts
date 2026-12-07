@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
     normalizePersonaSelection,
     normalizeSystemRoleReplacement,
+    setDatabase,
     setDatabaseLite,
     getCurrentChat,
     loadTogglesFromChat,
@@ -10,6 +11,7 @@ import {
     initializeToggleValues,
     applyToggleValues,
 } from './database.svelte'
+import { SaveBaseline } from './saveBaseline'
 import { isChatStub } from './chatStub'
 import { DBState } from '../stores.svelte'
 import { setChatPage } from './chatSelection.svelte'
@@ -207,4 +209,28 @@ describe('database settings normalization', () => {
         expect(normalizeSystemRoleReplacement('')).toBe('user')
         expect(normalizeSystemRoleReplacement('assistant')).toBe('assistant')
     })
+})
+
+it('preserves legacy settings through database load and save', async () => {
+    const previous = DBState.db
+    const legacy = {
+        modelRegistrySeen: ['synthetic-model'],
+        instructChatTemplate: 'synthetic-template',
+        JinjaTemplate: 'synthetic-jinja',
+        useInstructPrompt: true,
+    }
+    try {
+        setDatabase({ ...legacy, characters: [], botPresets: [{ id: 'preset', name: 'Preset', ...legacy }] } as any)
+        const baseline = new SaveBaseline()
+        await baseline.init(DBState.db)
+        await baseline.set(DBState.db, {
+            character: [], chat: [], root: true, botPreset: true,
+            modules: false, plugins: false, pluginCustomStorage: false,
+        })
+        const saved = baseline.getBaselineSnapshot()
+        expect(saved).toMatchObject(legacy)
+        expect(saved.botPresets[0]).toMatchObject(legacy)
+    } finally {
+        DBState.db = previous
+    }
 })

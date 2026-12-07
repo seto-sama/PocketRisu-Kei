@@ -1,9 +1,5 @@
-import { describe, expect, test, vi } from 'vitest';
-import { normalizeJSON } from './risuSave';
-
-// Avoid Svelte imports and module side effects from risuSave.ts.
-vi.mock('./database.svelte', () => ({}));
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }));
+import { describe, expect, test } from 'vitest';
+import { normalizeJSON } from './normalizeJSON';
 
 describe('normalizeJSON path-based cycle detection', () => {
     test('shared (non-circular) object appearing twice survives in both places', () => {

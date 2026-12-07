@@ -11,7 +11,7 @@ import { setDatabase, type Chat, type Database, type Message, type character, ge
 import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
 import { alertError, notifyError } from "./alert.svelte";
 import { sha256Hex } from "src/ts/hash";
-import { RisuSavePatcher, type toSaveType } from "./storage/risuSave";
+import { SaveBaseline, type SaveChanges } from "./storage/saveBaseline";
 import { findChatInternalFieldOps } from '../../shared/chatShape.mjs';
 import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, chatToStub, classifyChat, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
 import {
@@ -189,7 +189,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 new Set((character.chats ?? []).map(chat => chat?.id).filter(Boolean)),
             ])
     )
-    const changeTracker: toSaveType = {
+    const changeTracker: SaveChanges = {
         character: [],
         chat: [],
         root: false,
@@ -199,7 +199,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         pluginCustomStorage: false
     }
 
-    let patcher = new RisuSavePatcher()
+    let patcher = new SaveBaseline()
     let acceptedPatchBaseline: Database | null = null
     let acceptedPatchHash: string | null = null
     function acceptPatcherBaseline() {
@@ -207,9 +207,9 @@ export async function saveDb(onReady?: () => Promise<void>) {
         acceptedPatchHash = patcher.hash()
     }
     let acceptedProjectionRevision = forageStorage.getDbRevision()
-    type ProjectionSaveSnapshot = { base: Database, local: Database, tracked: toSaveType }
+    type ProjectionSaveSnapshot = { base: Database, local: Database, tracked: SaveChanges }
     async function readProjectionWorkingCopy(snapshot: ProjectionSaveSnapshot) {
-        const currentPatcher = new RisuSavePatcher()
+        const currentPatcher = new SaveBaseline()
         await currentPatcher.init(snapshot.base)
         mergeTrackedChanges(snapshot.tracked, changeTracker)
         await currentPatcher.set(getDatabase(), snapshot.tracked)
@@ -256,11 +256,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
     patchSyncBaseline = null
 
     async function resetPatcherToAcceptedBaseline() {
-        patcher = new RisuSavePatcher()
+        patcher = new SaveBaseline()
         await patcher.init(acceptedPatchBaseline)
     }
 
-    function hasTrackedChanges(toSave: toSaveType) {
+    function hasTrackedChanges(toSave: SaveChanges) {
         return !!(
             toSave.botPreset ||
             toSave.modules ||
@@ -549,7 +549,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         const pendingChanges = structuredClone(changeTracker)
         let nextBaseline = data
         if (acceptedPatchBaseline && !options?.authoritativeChatReset) {
-            const localPatcher = new RisuSavePatcher()
+            const localPatcher = new SaveBaseline()
             await localPatcher.init(acceptedPatchBaseline)
             await localPatcher.set(getDatabase(), pendingChanges)
             const reconciled = reconcilePendingChanges(acceptedPatchBaseline, localPatcher.getBaselineSnapshot(), data)
@@ -571,7 +571,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             updateTextThemeAndCSS()
             updateAnimationDurationMultiplier()
             updateGuisize()
-            patcher = new RisuSavePatcher()
+            patcher = new SaveBaseline()
             await patcher.init(nextBaseline)
             acceptPatcherBaseline()
             if (options?.revision !== undefined) acceptedProjectionRevision = options.revision
@@ -597,7 +597,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
     })
 
-    function mergeTrackedChanges(target: toSaveType, toSave: toSaveType) {
+    function mergeTrackedChanges(target: SaveChanges, toSave: SaveChanges) {
         target.character = [...new Set([...toSave.character, ...target.character])]
         const chatSeen = new Set<string>()
         target.chat = [...toSave.chat, ...target.chat].filter((chatPair) => {
@@ -615,11 +615,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
         target.root = target.root || toSave.root
     }
 
-    function requeueTrackedChanges(toSave: toSaveType) {
+    function requeueTrackedChanges(toSave: SaveChanges) {
         mergeTrackedChanges(changeTracker, toSave)
     }
 
-    function collectChatsToPersist(db: Database, toSave: toSaveType): [string, string][] {
+    function collectChatsToPersist(db: Database, toSave: SaveChanges): [string, string][] {
         const chatsToPersist: [string, string][] = []
         const seen = new Set<string>()
         const pushChat = (chaId: string, chatId: string) => {
@@ -649,7 +649,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         return chatsToPersist
     }
 
-    function updateKnownChatsAfterSuccessfulSave(db: Database, toSave: toSaveType) {
+    function updateKnownChatsAfterSuccessfulSave(db: Database, toSave: SaveChanges) {
         for (const chaId of toSave.character) {
             const char = db.characters.find(c => c?.chaId === chaId)
             if (!char) {
@@ -673,7 +673,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
     async function rebaseTrackedLocalChangesOnLatestServerDb(
         conflictEtag: string | null,
         db: Database,
-        toSave: toSaveType,
+        toSave: SaveChanges,
     ) {
         forageStorage.setDbEtag(conflictEtag ?? null)
         const latestDb = (await forageStorage.getDatabaseProjection<Database>()).database
@@ -745,7 +745,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 syncApplying = false
             }
 
-            patcher = new RisuSavePatcher()
+            patcher = new SaveBaseline()
             // Server-rejected changes stay live and dirty; diff from the server pre-image so the retry resends them.
             await patcher.init(serverBaseline)
             acceptPatcherBaseline()
@@ -755,7 +755,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
     }
 
     async function persistTrackedChanges(
-        toSave: toSaveType,
+        toSave: SaveChanges,
         options?: {
             forceFullWrite?: boolean
         }
