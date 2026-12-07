@@ -1144,7 +1144,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         withTransaction(db, () => {
             const prefix = 'cache/plugin-storage/';
             const read = key => sql.get`SELECT value FROM kv WHERE key = ${key}`?.value;
-            for (const { key } of sql.all`SELECT key FROM kv WHERE substr(key, 1, ${prefix.length}) = ${prefix}`) {
+            for (const { key } of sql.all`SELECT key FROM kv WHERE key GLOB ${`${prefix}*`}`) {
                 const encodedKey = key.slice(prefix.length, -'.json'.length);
                 const decodedKey = Buffer.from(encodedKey, 'base64url').toString('utf-8');
                 if (!key.endsWith('.json') || Buffer.from(decodedKey).toString('base64url') !== encodedKey) continue;

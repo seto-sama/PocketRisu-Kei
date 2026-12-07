@@ -175,7 +175,7 @@ function handleSyncMessage(message: SyncMessage) {
         return
     }
     if (message.type === 'privacy-guard-changed') {
-        // The visible database differs per guard state, so start over from the new projection.
+        // The visible entities differ per guard state, so reload with the new visibility.
         location.reload()
         return
     }

@@ -1245,7 +1245,7 @@ function installBackupRoutes(app, {
         if (!requireSyncClientId(req, res)) return;
         const filename = readManualSnapshotId(req, res, req.body?.filename);
         if (!filename) return;
-        await restoreDatabaseSnapshot(kvGet(manualSnapshotKey(filename)), { importBookmarkCompatibility: true });
+        await restoreDatabaseSnapshot(kvGet(manualSnapshotKey(filename)));
         broadcastDatabaseInvalidated(req, { allChats: true });
         broadcastBookmarksInvalidated(req);
         res.json({ ok: true });

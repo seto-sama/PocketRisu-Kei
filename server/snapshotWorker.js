@@ -76,9 +76,10 @@ function createRelationalSnapshot(options) {
     const bookmarkStore = createBookmarkStore(db);
     const chunkStore = createChunkStore(db);
     const snapshot = withTransaction(db, () => {
+        const record = captureSnapshot(appDataStore, bookmarkStore);
         return {
-            value: Buffer.from(encodeSnapshotRecord(captureSnapshot(appDataStore, bookmarkStore))),
-            bookmarkCatalog: bookmarkStore.catalog(),
+            value: Buffer.from(encodeSnapshotRecord(record)),
+            bookmarkCatalog: record.bookmarks,
         };
     });
 

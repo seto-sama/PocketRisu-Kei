@@ -13,6 +13,7 @@ vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }
 
 afterEach(() => {
     vi.unstubAllGlobals()
+    alertPassword.mockReset()
 })
 
 // Login state is page-wide, so auth tests start from a fresh module.
@@ -54,7 +55,7 @@ describe('NodeStorage entity transport', () => {
         expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('loads and caches the native entity bootstrap', async () => {
+    it('reads the native entity bootstrap and records its version', async () => {
         const storage = new NodeStorage()
         const pluginCustomStorage = { json: '{ "id": 9007199254740993, "text": "한글" }', count: 0, enabled: false, config: { theme: 'dark' } }
         const entries = [

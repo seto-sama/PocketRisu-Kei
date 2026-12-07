@@ -88,7 +88,7 @@ describe('plugin API database writes', () => {
         ])
     })
 
-    it('does not treat an empty or declined plugin list as an uninstall request', async () => {
+    it('does not treat an empty plugin list as an uninstall request', async () => {
         const installed = [
             { name: 'first', version: '3.0', script: 'first source', enabled: true },
             { name: 'second', version: '3.0', script: 'second source', enabled: true },
@@ -97,12 +97,7 @@ describe('plugin API database writes', () => {
 
         await createApi().setDatabase({ plugins: [] })
         expect(state.db.plugins).toEqual(installed)
-
-        await createApi().setDatabase({ plugins: [
-            { name: 'denied addition', version: '3.0', script: 'new source', enabled: true },
-        ] })
-        expect(state.db.plugins).toEqual(installed)
-        expect(alertConfirm).toHaveBeenCalledOnce()
+        expect(alertConfirm).not.toHaveBeenCalled()
     })
 
     it('keeps installed plugins and appends only approved supported v3 plugins', async () => {

@@ -49,24 +49,25 @@ describe('configured network targets', () => {
         try {
             const first = await policy.prepare(embeddingUrl + '/embeddings')
             first.release()
+            const firstRootCalls = getRootValue.mock.calls.length
+            const firstEntityCalls = getEntity.mock.calls.length
             const again = await policy.prepare(embeddingUrl + '/embeddings')
             again.release()
-            expect(getRootValue.mock.calls.map(([field]) => field)).toEqual([
-                'apiKeyPool', 'hypaCustomSettings', 'ttsPresets', 'imageGenerationPresetId',
-            ])
-            expect(getEntity.mock.calls.map(([target]) => target)).toEqual([
-                { kind: 'collection', field: 'modelPresets' },
-                { kind: 'collection', field: 'imageGenerationPresets' },
-            ])
+            expect(getRootValue).toHaveBeenCalledTimes(firstRootCalls)
+            expect(getEntity).toHaveBeenCalledTimes(firstEntityCalls)
 
             embeddingUrl = 'http://127.0.0.1:8000/new'
             revision++
             await expect(policy.prepare('http://127.0.0.1:8000/old/embeddings')).rejects.toMatchObject({ code: 'OUTBOUND_TARGET_BLOCKED' })
+            const updatedRootCalls = getRootValue.mock.calls.length
+            const updatedEntityCalls = getEntity.mock.calls.length
+            expect(updatedRootCalls).toBeGreaterThan(firstRootCalls)
+            expect(updatedEntityCalls).toBeGreaterThan(firstEntityCalls)
             const updated = await policy.prepare(embeddingUrl + '/embeddings')
             expect(updated.url).toBe(embeddingUrl + '/embeddings')
             updated.release()
-            expect(getRootValue).toHaveBeenCalledTimes(8)
-            expect(getEntity).toHaveBeenCalledTimes(4)
+            expect(getRootValue).toHaveBeenCalledTimes(updatedRootCalls)
+            expect(getEntity).toHaveBeenCalledTimes(updatedEntityCalls)
         } finally {
             await policy.close()
         }

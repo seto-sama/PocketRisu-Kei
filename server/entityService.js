@@ -48,7 +48,6 @@ function createEntityService({ appDataStore: store }) {
 
     function read(targets, options = {}) {
         return store.transaction(() => {
-            if (targets) targets.forEach(entityKey);
             const snapshot = store.readEntities(targets);
             const context = policyContext(options);
             return {
@@ -87,12 +86,11 @@ function createEntityService({ appDataStore: store }) {
                     const canonical = store.getEntity(target);
                     const visible = visibleValue(target, canonical, context, options);
                     if (target.kind === 'character' && canonical && !visible) throw new EntityServiceError('Character is hidden', 409);
-                    let value;
                     if (options.hideFolders && (target.kind === 'character' || target.kind === 'settings')) {
                         const prefix = target.kind === 'character' ? ['characters', { key: 'chaId', value: target.id }] : [];
                         guardHiddenDelta(context, changes.map(change => ({ ...change, path: [...prefix, ...change.path.slice(1)] })));
                     }
-                    value = applyEntityDelta(visible, changes);
+                    let value = applyEntityDelta(visible, changes);
                     if (target.kind === 'character' && value !== undefined) {
                         if ((value.chats ?? []).some(chat => Object.keys(chat).some(field => field !== '_stub' && !chatMetadataFields.includes(field)))) {
                             throw new EntityServiceError('Chat bodies use the chat content API', 409, { code: 'CHAT_GUARD_REJECTED' });

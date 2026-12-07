@@ -190,12 +190,12 @@ describe('relational app data projection', () => {
         save(chat => { chat.message.push({ chatId: 'message-3', role: 'user', data: 'new' }) })
         expect(writes()).toEqual([{ operation: 'INSERT', item_key: 'message-3' }])
         sqlite.exec('DELETE FROM writes')
-        save(chat => { chat.message[1].swipes.push('edited swipe') })
+        const swipeEdit = save(chat => { chat.message[1].swipes.push('edited swipe') })
         expect(writes()).toEqual([{ operation: 'UPDATE', item_key: 'message-2' }])
         sqlite.exec('DELETE FROM writes')
         save(chat => { chat.note = 'only content metadata changed' })
         expect(writes()).toEqual([])
-        save(chat => { chat.message.reverse() })
+        const reordered = save(chat => { chat.message.reverse() })
         expect(writes().every((row: any) => row.operation === 'UPDATE' && row.item_key !== 'message-2')).toBe(true)
         expect(store.getChatState('character-1', 'chat-1')?.chat.message.map((m: any) => m.chatId))
             .toEqual(['message-3', 'message-2', 'message-1'])
@@ -204,8 +204,8 @@ describe('relational app data projection', () => {
         expect(writes()).toEqual([{ operation: 'DELETE', item_key: 'message-1' }])
         const rows = sqlite.prepare('SELECT message_key, revision FROM messages ORDER BY position').all()
         expect(rows).toEqual([
-            { message_key: 'message-3', revision: 5 },
-            { message_key: 'message-2', revision: 3 },
+            { message_key: 'message-3', revision: reordered.revision },
+            { message_key: 'message-2', revision: swipeEdit.revision },
         ])
         sqlite.exec('DELETE FROM writes')
         save(chat => { chat.message = [] })
@@ -329,7 +329,7 @@ describe('relational app data projection', () => {
         })
     })
 
-    it('reports plugin storage size by known V3 owner without decoding all values', () => {
+    it('reports stored plugin bytes by V3 owner and separates unclassified values', () => {
         const { store } = createStore()
         const source:any = sampleDatabase()
         source.plugins.push(
@@ -384,21 +384,19 @@ describe('relational app data projection', () => {
         ])
     })
 
-    it('exports a startup projection containing chat stubs but no messages', () => {
+    it('exports a message-free compatibility projection containing chat stubs', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
 
-        const startup = store.exportProjection({ includeMessages: false })
+        const compatibilityExport = store.exportProjection({ includeMessages: false })
 
-        expect(startup.characters[0].chats[0]).toEqual({
+        expect(compatibilityExport.characters[0].chats[0]).toEqual({
             id: 'chat-1',
             name: '첫 채팅',
             folderId: null,
             modules: ['module-1'],
             _stub: true,
         })
-        expect(startup.characters[0].chats[0]).not.toHaveProperty('message')
-        expect(startup.characters[0].chats[0]).not.toHaveProperty('localLore')
     })
 
     it('rebuilds chat metadata from its fields even when the input claims to be a stub', () => {
@@ -412,7 +410,7 @@ describe('relational app data projection', () => {
             .toEqual({ id: 'chat-2', name: '스텁', _stub: true })
     })
 
-    it('reads one indexed chat without materializing the full projection', () => {
+    it('reads a chat stub by position and checks chat existence', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
 
@@ -428,7 +426,7 @@ describe('relational app data projection', () => {
         expect(store.getChatState('character-1', 'chat-1')?.chat?.message).toHaveLength(2)
     })
 
-    it('aggregates storage sizes without exporting chat messages', () => {
+    it('reports projection, character, and module storage sizes', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
 
@@ -681,7 +679,7 @@ describe('relational chat content CAS', () => {
         expect(store.getChatState('character-1', 'chat-2')?.chat.message.at(-1).data).toBe('two')
     })
 
-    it('advances the startup projection ETag for chat list changes but not body commits', () => {
+    it('advances the metadata ETag for chat list changes but not body commits', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
         const { chat, etag } = store.getChatState('character-1', 'chat-1')

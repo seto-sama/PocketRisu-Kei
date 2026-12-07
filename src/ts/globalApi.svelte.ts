@@ -222,10 +222,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
                     showChatGuardToastThrottled()
                 }
                 if (!result.conflict) throw error
-                const projection = await forageStorage.getBootstrapDatabase<Database>()
-                if (!projection.database) throw error
+                const latest = await forageStorage.getBootstrapDatabase<Database>()
+                if (!latest.database) throw error
                 snapshot.local = await readEntityWorkingCopy(snapshot)
-                const resolved = await chooseEntitySaveConflict(snapshot.base, snapshot.local, projection.database)
+                const resolved = await chooseEntitySaveConflict(snapshot.base, snapshot.local, latest.database)
                 const pendingChanges = structuredClone(changeTracker)
                 const runtime = reconcilePendingChanges(
                     snapshot.local, JSON.parse(JSON.stringify(getDatabase())), resolved,
@@ -234,10 +234,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 try { await replaceRuntimeDatabase(runtime) }
                 finally { syncApplying = false }
                 requeueTrackedChanges(pendingChanges)
-                snapshot.base = projection.database
+                snapshot.base = latest.database
                 snapshot.local = resolved
                 request.operations = diffEntities(databaseToEntities(snapshot.base), databaseToEntities(resolved))
-                if (request.operations.length === 0) return { success: true, etag: projection.etag, revision: projection.revision }
+                if (request.operations.length === 0) return { success: true, etag: latest.etag, revision: latest.revision }
             }
         },
         async (snapshot, result) => {
@@ -664,28 +664,20 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
     }
 
-    async function persistTrackedChanges(
-        toSave: SaveChanges,
-        options?: {
-            forceFullWrite?: boolean
-        }
-    ): Promise<SaveAttemptResult> {
+    async function persistTrackedChanges(toSave: SaveChanges): Promise<SaveAttemptResult> {
         const db = getDatabase()
         if (!db.characters) {
             await sleep(1000)
             return 'noop'
         }
 
-        // A new relational character has no chat rows until its projection is accepted,
-        // so its chat bodies wait until after the metadata phase.
+        // A new character's metadata must create the chat rows before saving their bodies.
         const newCharacterIds = new Set(
             db.characters.filter(character => !knownChatIdsByCharacter.has(character.chaId)).map(character => character.chaId)
         )
         const trackedChats = collectChatsToPersist(db, toSave)
         const deferredNewCharacterChats = trackedChats.filter(([chaId]) => newCharacterIds.has(chaId))
-        const chatsBeforeProjection = deferredNewCharacterChats.length > 0
-            ? trackedChats.filter(([chaId]) => !newCharacterIds.has(chaId))
-            : trackedChats
+        const existingCharacterChats = trackedChats.filter(([chaId]) => !newCharacterIds.has(chaId))
 
         const failedChats: [string, string][] = []
         const chatErrors: unknown[] = []
@@ -733,10 +725,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
             }
         }
 
-        for (const [chaId, chatId] of chatsBeforeProjection) {
+        for (const [chaId, chatId] of existingCharacterChats) {
             await persistChat(chaId, chatId)
         }
-        const hasIndependentProjectionChanges = !!(
+        const hasMetadataChanges = !!(
             toSave.root ||
             toSave.botPreset ||
             toSave.modules ||
@@ -744,47 +736,25 @@ export async function saveDb(onReady?: () => Promise<void>) {
             toSave.pluginCustomStorage ||
             toSave.character.length > 0
         )
-        if (failedChats.length > 0 && !hasIndependentProjectionChanges) {
+        if (failedChats.length > 0 && !hasMetadataChanges) {
             throw new ChatSaveError(failedChats, false, chatErrors)
         }
 
-        let saved = false
-        let projectionUnchanged = false
-        let newEtag: string | undefined
-
         await entityDeltaSave.flush()
         const patchData = await patcher.set(db)
-        if (patchData.operations.length === 0) {
-            // Hydration and selection alone do not create entity edits.
-            saved = true
-            projectionUnchanged = true
-        } else {
-            let patchResult
+        if (patchData.operations.length > 0) {
             try {
                 const baseline = patcher.getBaselineSnapshot()
-                patchResult = await entityDeltaSave.save({ operations: patchData.operations }, {
+                await entityDeltaSave.save({ operations: patchData.operations }, {
                     base: acceptedEntityBaseline,
                     local: baseline,
                 })
             } catch (error) {
-                // The patcher advances its baseline while building a patch; keep the last accepted one until acked,
-                // since DeltaSave replays an uncertain request first.
+                // An uncertain request must be replayed before advancing the accepted baseline.
                 await resetPatcherToAcceptedBaseline()
                 throw error
             }
-            saved = true
-            if (patchResult.etag) {
-                newEtag = patchResult.etag
-                forageStorage.setDbEtag(patchResult.etag)
-            }
         }
-        if (!saved) {
-            await resetPatcherToAcceptedBaseline()
-            throw new Error('Entity batch save failed')
-        }
-
-        // Acknowledged even if a deferred chat body fails later; imported chats already have stable ids.
-        if (!projectionUnchanged) acceptPatcherBaseline()
 
         for (const [chaId, chatId] of deferredNewCharacterChats) {
             await persistChat(chaId, chatId, { establishServerBaseline: true })
@@ -792,12 +762,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
         updateKnownChatsAfterSuccessfulSave()
 
-        if (newEtag) {
-            forageStorage.setDbEtag(newEtag)
-        }
-
-        // A stale or conflicting chat body must not roll back an unrelated
-        // settings/module projection that the server already accepted.
+        // Chat failures must not roll back metadata the server already accepted.
         if (failedChats.length > 0) {
             throw new ChatSaveError(failedChats, true, chatErrors)
         }
@@ -831,14 +796,14 @@ export async function saveDb(onReady?: () => Promise<void>) {
         saveInFlight = (async () => {
             saving.state = true
             try {
-                const result = await saveRetry.runAttempt(() => persistTrackedChanges(toSave, options))
+                const result = await saveRetry.runAttempt(() => persistTrackedChanges(toSave))
                 if (result === 'noop' && hasTrackedChanges(toSave)) {
                     if (options?.requireSuccess) throw new SaveConflictError()
                     requeueTrackedChanges(toSave)
                     changed = true
                 }
             } catch (error) {
-                if (error instanceof ChatSaveError && error.projectionSaved) {
+                if (error instanceof ChatSaveError && error.metadataSaved) {
                     const failedKeys = new Set(error.failedChats.map(([characterId, chatId]) => `${characterId}|${chatId}`))
                     changeTracker.chat = [
                         ...error.failedChats,

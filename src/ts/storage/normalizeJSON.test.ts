@@ -9,7 +9,6 @@ describe('normalizeJSON path-based cycle detection', () => {
             a: [{ key: 'apiKey', type: 'string' }],
             b: [{ key: 'apiKey', type: 'string' }],
         });
-        expect(result.b[0]).not.toBeNull();
     });
 
     test('real circular reference is replaced with null without infinite loop', () => {
@@ -18,5 +17,4 @@ describe('normalizeJSON path-based cycle detection', () => {
         const result = normalizeJSON(o);
         expect(result).toEqual({ self: null });
     });
-
 });

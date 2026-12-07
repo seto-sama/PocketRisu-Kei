@@ -78,7 +78,8 @@ function createChunkStore(db, opts = {}) {
             reclaimable_dirty INTEGER NOT NULL
         );
         INSERT OR IGNORE INTO ossuary_stats(id, chunk_bytes, reclaimable_bytes, reclaimable_dirty)
-            SELECT 1, COALESCE(SUM(LENGTH(data)), 0), 0, 1 FROM bones;
+            SELECT 1, (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM bones), 0, 1
+            WHERE NOT EXISTS (SELECT 1 FROM ossuary_stats WHERE id = 1);
     `);
 
     const sql = db.createTagStore();

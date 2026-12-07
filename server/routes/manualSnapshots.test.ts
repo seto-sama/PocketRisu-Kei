@@ -9,7 +9,7 @@ import { createAppDataStore } from '../appDataStore.js'
 import { createBookmarkStore } from '../bookmarkStore.js'
 import { createSnapshotService } from '../snapshots.js'
 import { decodeSnapshotRecord } from '../snapshotFormat.js'
-import { encodeRisuSave } from '../utils/risuSave.js'
+import { encodeRisuSave, encodeRisuSaveLegacy } from '../utils/risuSave.js'
 import { setBackupNote } from '../backupNotes.js'
 
 class CapturedResponse {
@@ -24,7 +24,7 @@ class CapturedResponse {
 
 let backupsDir: string
 
-function installRoutes(snapshotWriter = kvSetChunked) {
+function installRoutes(snapshotWriter = kvSetChunked, snapshotReader = kvGet) {
     const appDataStore = createAppDataStore(sqliteDb)
     const bookmarkStore = createBookmarkStore(sqliteDb)
     const logger = { warn: vi.fn() }
@@ -44,7 +44,7 @@ function installRoutes(snapshotWriter = kvSetChunked) {
     }
     const manualSnapshots = createManualSnapshotStore({
         sqliteDb,
-        kvGet,
+        kvGet: snapshotReader,
         kvSet,
         kvSetChunked: snapshotWriter,
         kvDel,
@@ -105,6 +105,7 @@ afterEach(() => {
         for (const key of kvList(prefix)) kvDel(key)
     }
     kvDel('test/backup-path')
+    kvDel('migration/snapshots-2.4.1')
     rmSync(backupsDir, { recursive: true, force: true })
 })
 
@@ -185,37 +186,44 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
     expect(sqliteDb.prepare('SELECT COUNT(*) AS n FROM bones').get().n).toBe(0)
 })
 
-it('retries an interrupted chunk migration without rewriting completed keys or losing snapshot metadata', async () => {
+it('retries failed snapshot conversions and skips stored bodies after a successful migration across restarts', async () => {
     const autoKey = 'database/dbbackup-101.bin'
-    const manualKey = 'database/manual-dbbackup-102.bin'
+    const completedKey = 'database/dbbackup-102.bin'
     const database = { ...syntheticDatabase('legacy'), botPresets: [{ id: 'preset' }], botPresetsId: 0 }
-    const legacy = await encodeRisuSave(database)
+    const legacy = Buffer.from(encodeRisuSaveLegacy(database))
     kvSetChunked(autoKey, legacy)
-    kvSetChunked(manualKey, legacy)
+    kvSetChunked(completedKey, legacy)
     const writer = vi.fn(kvSetChunked).mockImplementationOnce((key, value) => {
         kvSetChunked(key, value)
         throw new Error('interrupted write')
     })
     const routes = installRoutes(writer)
-    routes.manualSnapshots.writeManualNote('dbbackup-102.bin', 'keep note')
-    routes.bookmarkStore.saveSnapshot(autoKey)
+    routes.bookmarkStore.replaceDatabaseCompatibility({ characters: [] })
+    routes.bookmarkStore.saveCatalogSnapshot(autoKey, routes.bookmarkStore.catalog())
     await routes.importLegacy()
     expect(routes.logger.warn).toHaveBeenCalledOnce()
     expect(kvGet(autoKey)).toEqual(legacy)
-    routes.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(manualKey)))
+    routes.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(completedKey)))
     expect(routes.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
 
+    routes.snapshots.createBackupAndRotate()
+    const nativeKey = kvList('database/dbbackup-').find(key => key !== autoKey && key !== completedKey)!
+    const nativeBody = kvGet(nativeKey)
+    const reader = vi.fn(kvGet)
     writer.mockClear()
-    await routes.importLegacy()
+    await installRoutes(writer, reader).importLegacy()
     expect(writer).toHaveBeenCalledTimes(1)
     expect(writer.mock.calls[0][0]).toBe(autoKey)
+    expect(reader.mock.calls.some(([key]) => key === completedKey || key === nativeKey)).toBe(false)
+    expect(kvGet(nativeKey)).toEqual(nativeBody)
     routes.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(autoKey)))
     expect(routes.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
-    expect(routes.bookmarkStore.restoreSnapshot(autoKey)).toBe(true)
-    expect(await routes.list()).toMatchObject([{ filename: 'dbbackup-102.bin', timestamp: 10200, note: 'keep note' }])
+    expect(routes.bookmarkStore.getSnapshotCatalog(autoKey)).toBeDefined()
+
+    reader.mockClear()
+    await installRoutes(kvSetChunked, reader).importLegacy()
+    expect(reader.mock.calls.some(([key]) => key.startsWith('database/dbbackup-'))).toBe(false)
     kvDel(autoKey)
-    await routes.remove('dbbackup-102.bin')
     await routes.importLegacy()
     expect(kvGet(autoKey)).toBeNull()
-    expect(kvGet(manualKey)).toBeNull()
 })

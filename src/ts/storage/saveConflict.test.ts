@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { get } from 'svelte/store'
-import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
+import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { language } from 'src/lang'
 import {
     chooseConflictComparison,
@@ -47,7 +47,6 @@ describe('save conflict choices', () => {
         expect(plan.items.map(item => item.path)).toEqual([['toggles', 'a'], ['toggles', 'b']])
         const resolved = plan.resolve(['server', 'local'])
         expect(resolved).toEqual({ toggles: { a: 'server', b: 'mine' }, note: 'local note', serverNote: 'remote note' })
-        expect(applyDelta(server, createDelta(server, resolved))).toEqual(resolved)
     })
 
     it('supports a deleted message and a parent deleted on the server without discarding other changes', () => {

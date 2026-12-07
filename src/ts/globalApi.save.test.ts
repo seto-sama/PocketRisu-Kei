@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestImmediateSave, saveDb } from './globalApi.svelte'
 
 const mocks = vi.hoisted(() => {
@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
         plugins: [],
         pluginCustomStorage: {},
     }
-    const dbState: { db: any } = { db: database }
+    const dbState: { db: any } = { db: structuredClone(database) }
     const patchEntities = vi.fn(async () => ({ success: true, etag: 'etag-1', revision: 1 }))
     const fetchChatFromServer = vi.fn(async (_characterId: string, _index: number, id: string) => ({ id, message: [] }))
     const markBootstrapApplied = vi.fn()
@@ -59,14 +59,13 @@ vi.mock('./storage/autoStorage', () => ({
 
 vi.mock('./storage/chatSelection.svelte', () => ({ getChatPage: () => 0, setChatPage() {} }))
 vi.mock('./storage/chatStorage', () => ({
+    discardPendingChatSaves() {},
     saveChatToServer: mocks.saveChatToServer,
-    chatToStub: (chat: unknown) => chat,
     convertStubsToPlaceholders: (chats: unknown[]) => chats,
     fetchChatFromServer: mocks.fetchChatFromServer,
     getChatServerEtag: () => undefined,
     isHydrating: () => false,
     ensureChatHydrated: async () => {},
-    classifyChat: () => 'full',
     setChatServerEtag() {},
     mergeHydratedChatWithMetadata: (_local: unknown, remote: unknown) => remote,
 }))
@@ -104,6 +103,7 @@ vi.mock('./process/revenant/transport', () => ({ configureRevenantGenerationClie
 
 describe('saveDb immediate saves', () => {
     let startupError: unknown
+    let revision = 0
 
     beforeAll(async () => {
         void saveDb().catch(error => { startupError = error })
@@ -114,29 +114,32 @@ describe('saveDb immediate saves', () => {
         })
     })
 
-    afterEach(() => {
-        mocks.patchEntities.mockClear()
-        mocks.saveChatToServer.mockClear()
+    beforeEach(async () => {
+        revision++
+        mocks.patchEntities.mockReset().mockImplementation(async () => ({
+            success: true, etag: `etag-${++revision}`, revision,
+        }))
+        mocks.fetchChatFromServer.mockReset().mockImplementation(async (_characterId, _index, id) => ({ id, message: [] }))
+        mocks.saveChatToServer.mockReset().mockImplementation(async (_characterId, _index, _id, chat) => {
+            mocks.savedChatSnapshots.push(structuredClone(chat))
+        })
         mocks.savedChatSnapshots.length = 0
         mocks.dirtyChats.length = 0
+        await mocks.syncHandler!(structuredClone(mocks.database), 'initial', {
+            authoritativeChatReset: true, revision,
+        })
+        mocks.markBootstrapApplied.mockClear()
     })
 
     it('persists a chat edit submitted by an immediate save while another is in flight', async () => {
         mocks.dbState.db.characters[0].name = 'metadata edit before save'
         let finishFirstWrite: (() => void) | undefined
-        let writeCount = 0
         mocks.patchEntities
             .mockImplementationOnce(() => new Promise(resolve => {
                 finishFirstWrite = () => {
-                    writeCount += 1
-                    resolve({ success: true, etag: 'etag-1', revision: 1 })
+                    resolve({ success: true, etag: `etag-${++revision}`, revision })
                 }
             }))
-            .mockImplementation(async () => {
-                writeCount += 1
-                if (writeCount > 3) throw new Error('bounded regression writes exceeded')
-                return { success: true, etag: `etag-${writeCount}`, revision: writeCount }
-            })
 
         const firstSave = requestImmediateSave({
             characterIds: ['character-1'],
@@ -170,7 +173,7 @@ describe('saveDb immediate saves', () => {
         mocks.dbState.db.characters.push(imported)
         mocks.patchEntities.mockImplementationOnce(async () => {
             events.push('metadata')
-            return { success: true, etag: 'imported', revision: 3 }
+            return { success: true, etag: 'imported', revision: ++revision }
         })
         mocks.fetchChatFromServer.mockImplementationOnce(async (_characterId, _index, id) => {
             events.push('baseline')
@@ -216,6 +219,7 @@ describe('saveDb immediate saves', () => {
         expect(mocks.patchEntities).not.toHaveBeenCalled()
         expect(mocks.saveChatToServer).toHaveBeenCalledTimes(1)
     }, 3000)
+
     it('merges partial entity reads without reverting acknowledged settings or pending unrelated edits', async () => {
         const { EntityBaseline } = await import('./storage/entityBaseline')
         mocks.dbState.db.acknowledgedSetting = 'saved'
@@ -228,34 +232,31 @@ describe('saveDb immediate saves', () => {
         remote.acknowledgedSetting = 'stale response setting'
         mocks.dbState.db.pendingSetting = 'not saved yet'
         await mocks.syncHandler!(remote, 'remote-etag', {
-            revision: 100,
+            revision: ++revision,
             entityEntries: [{ target: { kind: 'character', id: character.chaId }, value: character }],
         })
         expect(mocks.dbState.db).toMatchObject({ acknowledgedSetting: 'saved', pendingSetting: 'not saved yet' })
         expect(mocks.dbState.db.characters[0].name).toBe('remote character name')
+        expect(mocks.markBootstrapApplied).not.toHaveBeenCalled()
     })
 
-    it('ignores an older entity response after a newer snapshot has been installed', async () => {
-        const stale = structuredClone(mocks.dbState.db)
-        stale.acknowledgedSetting = 'older server value'
+    it('advances the reconnect baseline only for accepted complete snapshots and rejects stale values', async () => {
+        const current = { ...structuredClone(mocks.dbState.db), acknowledgedSetting: 'newest server value' }
+        await mocks.syncHandler!(current, 'complete', { revision: ++revision })
+        expect(mocks.markBootstrapApplied).toHaveBeenCalledWith(revision)
+        mocks.markBootstrapApplied.mockClear()
+
+        const stale = { ...structuredClone(current), acknowledgedSetting: 'older server value' }
         const refresh = vi.fn()
         window.addEventListener('risu-sync-refresh-requested', refresh)
         try {
-            await mocks.syncHandler!(stale, 'old-etag', { revision: 99 })
-            expect(mocks.dbState.db.acknowledgedSetting).toBe('saved')
+            await mocks.syncHandler!(stale, 'old-etag', { revision: revision - 1 })
+            expect(mocks.dbState.db.acknowledgedSetting).toBe('newest server value')
+            expect(mocks.markBootstrapApplied).not.toHaveBeenCalled()
             expect(refresh).toHaveBeenCalledOnce()
         } finally {
             window.removeEventListener('risu-sync-refresh-requested', refresh)
         }
-    })
-
-    it('advances the reconnect baseline only after accepting a complete snapshot', async () => {
-        mocks.markBootstrapApplied.mockClear()
-        await mocks.syncHandler!(structuredClone(mocks.dbState.db), 'complete', { revision: 101 })
-        expect(mocks.markBootstrapApplied).toHaveBeenCalledWith(101)
-        mocks.markBootstrapApplied.mockClear()
-        await mocks.syncHandler!(structuredClone(mocks.dbState.db), 'stale', { revision: 100 })
-        expect(mocks.markBootstrapApplied).not.toHaveBeenCalled()
     })
 
 })

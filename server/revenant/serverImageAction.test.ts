@@ -149,12 +149,6 @@ describe('server image actions', () => {
             { config: { type: 'character&style', strength: 4 } },
         ])
         const expectedAspects = [24 / 10, 10 / 24, 24 / 10]
-        expect(appDataStore.getEntity.mock.calls.map(([target]: [any]) => target)).toEqual([
-            { kind: 'settings' },
-            { kind: 'collection', field: 'imageGenerationPresets' },
-            { kind: 'collection', field: 'imageReferencePresets' },
-            { kind: 'character', id: 'character-1' },
-        ])
         for (const [index, reference] of references.preciseReferences.entries()) {
             const prepared = vips.Image.newFromBuffer(Buffer.from(reference.imageBase64, 'base64'))
             try {

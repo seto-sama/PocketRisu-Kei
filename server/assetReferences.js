@@ -147,12 +147,6 @@ function collectPersistentPluginAssetBasenames(entries) {
     return references;
 }
 
-function collectProtectedAssetBasenames(dbObj, pluginStorage) {
-    const references = collectDatabaseAssetBasenames(dbObj);
-    for (const basename of collectPersistentPluginAssetBasenames(pluginStorage)) references.add(basename);
-    return references;
-}
-
 function findOrphanAssets(assetRows, protectedBasenames) {
     return assetRows.filter((asset) => !protectedBasenames.has(assetBasename(asset.key)));
 }
@@ -163,6 +157,5 @@ export {
     collectDatabaseAssetBasenames,
     collectStoredAssetBasenames,
     collectPersistentPluginAssetBasenames,
-    collectProtectedAssetBasenames,
     findOrphanAssets,
 };

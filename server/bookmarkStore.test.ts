@@ -51,7 +51,6 @@ describe('SQLite bookmark store', () => {
                 tagIds: [],
             })],
         }))
-
         store.removeBookmarkEntry({
             characterId: 'character-1', chatId: 'chat-1', messageId: 'message-1',
         })
@@ -82,7 +81,7 @@ describe('SQLite bookmark store', () => {
         })
     })
 
-    it('projects compatible fields for export and snapshots table state', () => {
+    it('projects compatible fields for file export', () => {
         const store = createStore()
         store.replaceDatabaseCompatibility(compatibleDatabase())
         const exported = {
@@ -100,25 +99,6 @@ describe('SQLite bookmark store', () => {
             bookmarks: ['message-1'],
             bookmarkNames: { 'message-1': 'Saved' },
         }))
-
-        store.saveSnapshot('database/dbbackup-1.bin')
-        store.removeBookmarkEntry({
-            characterId: 'character-1', chatId: 'chat-1', messageId: 'message-1',
-        })
-        const promoted = {
-            characters: [{
-                chaId: 'character-1',
-                chats: [{ id: 'chat-1', message: [{ chatId: 'message-1', data: 'Body' }] }],
-            }],
-        }
-        expect(store.projectSnapshotDatabaseCompatibility('database/dbbackup-1.bin', promoted)).toBe(true)
-        expect(promoted.characters[0].chats[0]).toEqual(expect.objectContaining({
-            bookmarks: ['message-1'],
-            bookmarkNames: { 'message-1': 'Saved' },
-        }))
-        expect(store.catalog().entries).toHaveLength(0)
-        expect(store.restoreSnapshot('database/dbbackup-1.bin')).toBe(true)
-        expect(store.catalog().entries).toHaveLength(1)
     })
 
     it('commits and rolls back snapshot bodies with bookmark catalogs in one outer transaction', () => {
@@ -134,17 +114,17 @@ describe('SQLite bookmark store', () => {
 
         const createSnapshot = (fail: boolean) => withTransaction(database, () => {
             insertBody.run(key, Buffer.from('snapshot'))
-            store.saveSnapshot(key)
+            store.saveCatalogSnapshot(key, store.catalog())
             if (fail) throw new Error('injected failure')
         })
 
         expect(() => createSnapshot(true)).toThrow('injected failure')
         expect(countBodies.get()).toEqual({ count: 0 })
-        expect(store.restoreSnapshot(key)).toBe(false)
+        expect(store.getSnapshotCatalog(key)).toBeUndefined()
 
         createSnapshot(false)
         expect(countBodies.get()).toEqual({ count: 1 })
-        expect(store.restoreSnapshot(key)).toBe(true)
+        expect(store.getSnapshotCatalog(key)?.entries).toHaveLength(1)
 
         const deleteSnapshot = (fail: boolean) => withTransaction(database, () => {
             deleteBody.run(key)
@@ -154,11 +134,11 @@ describe('SQLite bookmark store', () => {
 
         expect(() => deleteSnapshot(true)).toThrow('injected failure')
         expect(countBodies.get()).toEqual({ count: 1 })
-        expect(store.restoreSnapshot(key)).toBe(true)
+        expect(store.getSnapshotCatalog(key)?.entries).toHaveLength(1)
 
         deleteSnapshot(false)
         expect(countBodies.get()).toEqual({ count: 0 })
-        expect(store.restoreSnapshot(key)).toBe(false)
+        expect(store.getSnapshotCatalog(key)).toBeUndefined()
     })
 
     it('removes a tag binding when its tag is deleted', () => {

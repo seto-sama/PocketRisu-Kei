@@ -74,16 +74,11 @@ describe('backup round-trip', () => {
     const normA = normalizeBackup(exportA)
     const normB = normalizeBackup(exportB)
 
-    expect(normB.normalized.characterCount).toBe(normA.normalized.characterCount)
     expect(normB.normalized.characters).toEqual(normA.normalized.characters)
     expect(normB.normalized.personaCount).toBe(normA.normalized.personaCount)
     // Setting keys may gain defaults from the server, but seed keys must survive
     for (const key of normA.normalized.settingKeys) {
       expect(normB.normalized.settingKeys).toContain(key)
-    }
-    for (let i = 0; i < normA.normalized.characters.length; i++) {
-      expect(normB.normalized.characters[i].firstMessages)
-        .toEqual(normA.normalized.characters[i].firstMessages)
     }
   })
 
@@ -333,7 +328,6 @@ describe('content-type compatibility', () => {
 
     const exported = await client.exportBackup()
     const after = normalizeBackup(exported)
-    expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
     expect(after.normalized.characters).toEqual(before.normalized.characters)
   })
 })
@@ -391,7 +385,7 @@ async function importViaNdjson(
 }
 
 describe('ndjson streaming import', () => {
-  test('T1: round-trip database matches non-NDJSON path byte-for-byte (normalized)', async () => {
+  test('round-trips the same normalized database as the non-NDJSON path', async () => {
     const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4 })
 
     const srvBaseline = await spawnServer()
@@ -410,12 +404,11 @@ describe('ndjson streaming import', () => {
 
     const baseline = normalizeBackup(baselineExport)
     const fromNdjson = normalizeBackup(ndjsonExport)
-    expect(fromNdjson.normalized.characterCount).toBe(baseline.normalized.characterCount)
     expect(fromNdjson.normalized.characters).toEqual(baseline.normalized.characters)
     expect(fromNdjson.normalized.personaCount).toBe(baseline.normalized.personaCount)
   })
 
-  test('T2: assets survive the NDJSON path with identical fingerprints', async () => {
+  test('assets survive the NDJSON path with identical fingerprints', async () => {
     const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
     const seedFingerprints = fingerprintAssets(seed)
     expect(seedFingerprints.length).toBe(2)
@@ -433,7 +426,7 @@ describe('ndjson streaming import', () => {
   })
 
   // Cold-storage migration runs after upload, during the phase heartbeats must cover.
-  test('T3: cold-storage character is restored when imported via NDJSON', async () => {
+  test('cold-storage character is restored when imported via NDJSON', async () => {
     const fullCharData = {
       character: {
         name: 'NdjsonColdChar',
@@ -479,7 +472,7 @@ describe('ndjson streaming import', () => {
     expect(restored!.firstMessages[0]).toBe('Hello from NDJSON path!')
   })
 
-  test('T4: malformed backup emits error event, no done, prior data intact', async () => {
+  test('malformed backup emits an error event without completing or changing prior data', async () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
@@ -499,11 +492,10 @@ describe('ndjson streaming import', () => {
 
     const afterExport = await client.exportBackup()
     const after = normalizeBackup(afterExport)
-    expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
     expect(after.normalized.characters).toEqual(before.normalized.characters)
   })
 
-  test('T5: emits at least one progress event with monotonically increasing bytes', async () => {
+  test('emits progress events with monotonically increasing byte counts', async () => {
     const seed = createSeedBackup({ characterCount: 5, chatsPerCharacter: 3, messagesPerChat: 6, includeAssets: true })
 
     const srv = await spawnServer()
@@ -524,7 +516,7 @@ describe('ndjson streaming import', () => {
   })
 
   // A 100 ms heartbeat needs event-loop yields; 60 ms chunk gaps force them.
-  test('T6: heartbeats fire during processing when interval is tight', async () => {
+  test('emits heartbeats during processing when the interval is tight', async () => {
     const srv = await spawnServer({ env: { BACKUP_NDJSON_HEARTBEAT_MS: '100' } })
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
@@ -602,7 +594,6 @@ describe('malformed import safety', () => {
 
     const afterExport = await client.exportBackup()
     const after = normalizeBackup(afterExport)
-    expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
     expect(after.normalized.characters).toEqual(before.normalized.characters)
   })
 

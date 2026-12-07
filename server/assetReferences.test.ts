@@ -4,7 +4,7 @@ import { Packr } from 'msgpackr'
 import {
     collectDatabaseAssetBasenames,
     collectStoredAssetBasenames,
-    collectProtectedAssetBasenames,
+    collectPersistentPluginAssetBasenames,
     findOrphanAssets,
 } from './assetReferences.js'
 import { createAppDataStore } from './appDataStore.js'
@@ -25,7 +25,6 @@ describe('asset references', () => {
                 trashFolder: { id: 'F', name: 'Folder', color: '', imgFile: 'assets/trashed-folder.png' },
             }],
             personas: [{ image: 'assets/legacy-persona.png' }],
-            NAIImgConfig: { character_image: 'assets/legacy-nai.png' },
             imageReferencePresets: [{ preciseReferences: [{ image: 'assets/nai.png' }, {}] }],
             pluginCustomStorage: { nested: { path: 'assets/plugin-db.webp' } },
         })
@@ -90,7 +89,7 @@ describe('asset references', () => {
                 value: await encodeLocalPluginStorageValue({ nested: 'assets/localforage.webp' }),
             },
         ]
-        const protectedAssets = collectProtectedAssetBasenames({ characters: [] }, entries)
+        const protectedAssets = collectPersistentPluginAssetBasenames(entries)
         const orphans = findOrphanAssets([
             { key: 'assets/plugin-kv.mp3', size: 10 },
             { key: 'assets/key.png', size: 15 },
@@ -107,11 +106,10 @@ describe('asset references', () => {
             paths: ['assets/array.png'],
             map: new Map([['assets/map-key.webp', { path: 'assets/map-value.jpg' }]]),
             set: new Set(['assets/set.gif']),
-            bytes: new TextEncoder().encode('assets/binary.png'),
         }
         value.map.get('assets/map-key.webp').cycle = value
         value.set.add(value)
-        const protectedAssets = collectProtectedAssetBasenames({}, [{
+        const protectedAssets = collectPersistentPluginAssetBasenames([{
             namespace: 'localForage',
             key: 'plugin-rich-value',
             value: await encodeLocalPluginStorageValue(value),
@@ -121,9 +119,9 @@ describe('asset references', () => {
             'array.png', 'map-key.webp', 'map-value.jpg', 'object.png', 'set.gif',
         ])
         expect(findOrphanAssets(assetRows(
-            'object.png', 'array.png', 'map-key.webp', 'map-value.jpg', 'set.gif', 'binary.png', 'orphan.png',
+            'object.png', 'array.png', 'map-key.webp', 'map-value.jpg', 'set.gif', 'orphan.png',
         ), protectedAssets).map((asset: any) => asset.key)).toEqual([
-            'assets/binary.png', 'assets/orphan.png',
+            'assets/orphan.png',
         ])
     })
 
@@ -132,7 +130,7 @@ describe('asset references', () => {
             bytes: new TextEncoder().encode('assets/typed-array.png'),
             blob: new Blob(['assets/blob.png'], { type: 'text/plain' }),
         }
-        const protectedAssets = collectProtectedAssetBasenames({}, [{
+        const protectedAssets = collectPersistentPluginAssetBasenames([{
             namespace: 'localForage',
             key: 'plugin-rich-value',
             value: await encodeLocalPluginStorageValue(value),

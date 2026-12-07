@@ -81,8 +81,8 @@ describe('relational snapshot worker', () => {
         appDataStore.replaceFromProjection({ characters: [] })
         appDataStore.replaceSnapshot(decoded)
         expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
-        expect(bookmarkStore.restoreSnapshot(first.key)).toBe(false)
-        expect(bookmarkStore.restoreSnapshot(second.key)).toBe(true)
+        expect(bookmarkStore.getSnapshotCatalog(first.key)).toBeUndefined()
+        expect(bookmarkStore.getSnapshotCatalog(second.key)).toEqual(decoded.bookmarks)
         db.close()
     })
 
@@ -95,14 +95,7 @@ describe('relational snapshot worker', () => {
         // Uniform bytes produce repeated chunks, so physical cost is below logical size.
         const values = [Buffer.alloc(256 * 1024, 7), Buffer.alloc(5000, 3)]
         keys.forEach((key, index) => chunkStore.putValue(key, values[index]))
-        const markerAndRawBytes = db.prepare(
-            `SELECT SUM(LENGTH(value)) AS n FROM kv WHERE key IN (${keys.map(() => '?').join(', ')})`,
-        ).get(...keys).n
-        const uniqueChunkBytes = db.prepare(`
-            SELECT SUM(LENGTH(data)) AS n FROM bones
-            WHERE hash IN (SELECT hash FROM skeletons WHERE manifest_key IN (${keys.map(() => '?').join(', ')}))
-        `).get(...keys).n
-        const budget = markerAndRawBytes + uniqueChunkBytes
+        const budget = chunkStore.keySetUsage(keys).bytes
         expect(budget).toBeLessThan(values[0].length)
 
         trimSnapshots(db, chunkStore, 'database/dbbackup-', 10, budget)

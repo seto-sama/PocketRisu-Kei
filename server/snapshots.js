@@ -76,9 +76,9 @@ function createSnapshotService({
                 throw new Error('Cannot create snapshot: relational database is missing');
             }
             const backupKey = createSnapshotKey(sqliteDb, DB_BACKUP_PREFIX);
-            kvSetChunked(backupKey, Buffer.from(encodeSnapshotRecord(captureSnapshot(appDataStore, bookmarkStore))));
-            if (!kvGet(backupKey)) throw new Error('Cannot create snapshot: database blob is missing');
-            bookmarkStore.saveSnapshot(backupKey);
+            const record = captureSnapshot(appDataStore, bookmarkStore);
+            kvSetChunked(backupKey, Buffer.from(encodeSnapshotRecord(record)));
+            bookmarkStore.saveCatalogSnapshot(backupKey, record.bookmarks);
             trimSnapshotsToLimits();
         });
     }

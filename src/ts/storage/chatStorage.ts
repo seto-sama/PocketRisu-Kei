@@ -61,21 +61,6 @@ export function convertStubsToPlaceholders(chats: ChatOrStub[]): Chat[] {
     })
 }
 
-export type ChatShape = 'stub' | 'placeholder' | 'hybrid' | 'full' | 'empty' | 'neither'
-
-export function classifyChat(c: any): ChatShape {
-    if (!c) return 'empty'
-    const isStub = c._stub === true
-    const isPh = c._placeholder === true
-    const hasMessage = Array.isArray(c.message)
-    if (isStub && hasMessage) return 'hybrid'
-    if (isStub) return 'stub'
-    if (isPh) return 'placeholder'
-    if (hasMessage) return 'full'
-    return 'neither'
-}
-
-
 function chatKey(chaId: string, chatId: string): string {
     return `${chaId}/${chatId}`
 }

@@ -129,7 +129,7 @@ const snapshots = createSnapshotService({
     bookmarkStore,
     logger,
 });
-const { DB_BACKUP_PREFIX, createBackupAndRotate, scheduleBackupAndRotate } = snapshots;
+const { scheduleBackupAndRotate } = snapshots;
 
 const backupLocation = createBackupLocation({ kvGet });
 const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;

@@ -65,7 +65,7 @@ beforeEach(() => {
 })
 
 describe('empty database initialization', () => {
-    test('creates the root structures required by patch sync', () => {
+    test('creates the root structures required by entity saves', () => {
         const db: any = {}
 
         setDatabase(db)
@@ -79,7 +79,7 @@ describe('empty database initialization', () => {
     })
 
     test('preserves legacy fields', () => {
-        const db: any = {
+        const legacy = {
             additionalPrompt: { role: 'system', content: 'legacy prompt' },
             descriptionPrefix: 'legacy prefix',
             presetChain: ['legacy-preset'],
@@ -91,6 +91,9 @@ describe('empty database initialization', () => {
             modelProfileRegistryBaseUrl: 'https://legacy.example',
             aiModel: 'legacy-main',
             subModel: 'legacy-sub',
+        }
+        const db: any = {
+            ...structuredClone(legacy),
             botPresets: [{
                 ...makePreset('legacy-preset', 'Legacy'),
                 promptPreprocess: { nested: true },
@@ -99,17 +102,7 @@ describe('empty database initialization', () => {
 
         setDatabase(db)
 
-        expect(db.additionalPrompt).toEqual({ role: 'system', content: 'legacy prompt' })
-        expect(db.descriptionPrefix).toBe('legacy prefix')
-        expect(db.presetChain).toEqual(['legacy-preset'])
-        expect(db.promptPreprocess).toEqual({ mode: 'legacy' })
-        expect(db.customModels).toEqual([{ id: 'xcustom:::legacy', opaque: true }])
-        expect(db.modelPresetLocalRegistryOnly).toBe(true)
-        expect(db.modelRegistrySeen).toEqual({ legacy: 1 })
-        expect(db.useCustomModelRegistry).toBe(true)
-        expect(db.modelProfileRegistryBaseUrl).toBe('https://legacy.example')
-        expect(db.aiModel).toBe('legacy-main')
-        expect(db.subModel).toBe('legacy-sub')
+        expect(db).toMatchObject(legacy)
         expect(db.botPresets[0].promptPreprocess).toEqual({ nested: true })
     })
 })

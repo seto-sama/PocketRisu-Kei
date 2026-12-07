@@ -155,7 +155,6 @@ it('keeps a pushed compression status over an older status snapshot', async () =
         resolveStatus = resolve
     }))
     vi.stubGlobal('fetch', statusFetch)
-    const idle = { running: false, current: 0, total: 0, compressed: 0, skipped: 0, totalSaved: 0, error: null }
 
     const stop = startSyncReceiver()
     try {
@@ -164,12 +163,12 @@ it('keeps a pushed compression status over an older status snapshot', async () =
         socket.receive({ type: 'sync-ready', revision: state.bootstrapRevision! })
         await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/inlays/compress/status')
 
-        socket.receive({ type: 'inlay-compression-updated', ...idle, running: true, current: 3, total: 8 })
-        resolveStatus({ ok: true, status: 200, json: async () => idle } as Response)
+        socket.receive({ type: 'inlay-compression-updated', ...idleCompressionStatus, running: true, current: 3, total: 8 })
+        resolveStatus({ ok: true, status: 200, json: async () => idleCompressionStatus } as Response)
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(inlayCompressionState).toMatchObject({ running: true, current: 3, total: 8 })
 
-        socket.receive({ type: 'inlay-compression-updated', ...idle, current: 8, total: 8, compressed: 6 })
+        socket.receive({ type: 'inlay-compression-updated', ...idleCompressionStatus, current: 8, total: 8, compressed: 6 })
         expect(inlayCompressionState).toMatchObject({ running: false, compressed: 6 })
     } finally {
         stop()
