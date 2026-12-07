@@ -158,7 +158,7 @@ describe('NodeStorage entity transport', () => {
         const request = authFetch.mock.calls[0][1]
         expect(authFetch.mock.calls[0][0]).toBe('/api/entities/initialize')
         expect(request.method).toBe('POST')
-        expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), expectedRevision: 0 })
+        expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), chats: [], expectedRevision: 0 })
         expect(request.headers['content-type']).toBe('application/octet-stream')
     })
 })

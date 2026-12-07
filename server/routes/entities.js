@@ -10,7 +10,8 @@ function installEntityRoutes(app, {
     scheduleBackupAndRotate, broadcastDatabaseInvalidated,
 }) {
     const service = createEntityService({ appDataStore });
-    const body = [async (req, res, next) => { if (await checkAuth(req, res)) next(); }, binaryBodyParser('100mb'), (req, res, next) => {
+    const authenticated = async (req, res, next) => { if (await checkAuth(req, res)) next(); };
+    const body = [binaryBodyParser('100mb'), (req, res, next) => {
         if (req.is(BINARY_MESSAGE_CONTENT_TYPE)) {
             try { req.body = decode(req.body); }
             catch (error) { return res.status(400).json({ error: error.message }); }
@@ -32,7 +33,6 @@ function installEntityRoutes(app, {
         } catch { throw new EntityServiceError('Invalid plugin storage exclusion header'); }
     }
     const handler = (operation, write = false) => async (req, res, next) => {
-        if (!await checkAuth(req, res)) return;
         if (write && !requireSyncClientId(req, res)) return;
         try {
             const result = await queueStorageOperation(async () => {
@@ -47,6 +47,7 @@ function installEntityRoutes(app, {
                 }
                 return result;
             });
+            if (!write) res.vary('Accept');
             if (!write && req.accepts(['application/json', BINARY_MESSAGE_CONTENT_TYPE]) === BINARY_MESSAGE_CONTENT_TYPE) {
                 res.type(BINARY_MESSAGE_CONTENT_TYPE).send(encode(result));
             } else res.json(result);
@@ -60,13 +61,13 @@ function installEntityRoutes(app, {
             });
         }
     };
-    app.get('/api/entities/bootstrap', handler(req => service.read(undefined, options(req))));
-    app.post('/api/entities/read', ...body, handler(req => {
+    app.get('/api/entities/bootstrap', authenticated, handler(req => service.read(undefined, options(req))));
+    app.post('/api/entities/read', authenticated, ...body, handler(req => {
         if (!Array.isArray(req.body?.targets)) throw new EntityServiceError('targets must be an array');
         return service.read(req.body.targets, options(req));
     }));
-    app.patch('/api/entities/batch', ...body, handler(req => service.apply(req.body, options(req)), true));
-    app.post('/api/entities/initialize', ...body, handler(req => service.initialize(req.body?.entries, req.body?.expectedRevision), true));
+    app.patch('/api/entities/batch', authenticated, ...body, handler(req => service.apply(req.body, options(req)), true));
+    app.post('/api/entities/initialize', authenticated, ...body, handler(req => service.initialize(req.body?.entries, req.body?.expectedRevision, req.body?.chats), true));
 }
 
 export { installEntityRoutes };

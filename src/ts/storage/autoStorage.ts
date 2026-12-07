@@ -86,21 +86,22 @@ export class AutoStorage{
     }
 
     async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
-        await this.Init()
         const snapshot = await this.getEntitySnapshot()
         return { ...snapshot, database: snapshot.initialized ? entitiesToDatabase(snapshot.entries) as T : null }
     }
 
     async getEntitySnapshot(targets?: EntityTarget[]) {
         await this.Init()
-        const snapshot = await this.realStorage.getEntityBootstrap(targets)
-        if (!targets && (this.bootstrapRevision === null || snapshot.revision >= this.bootstrapRevision)) {
-            this.bootstrapRevision = snapshot.revision
-        }
-        return snapshot
+        return this.realStorage.getEntityBootstrap(targets)
     }
 
     getBootstrapRevision() { return this.bootstrapRevision }
+
+    markBootstrapApplied(revision: number) {
+        if (Number.isSafeInteger(revision) && (this.bootstrapRevision === null || revision >= this.bootstrapRevision)) {
+            this.bootstrapRevision = revision
+        }
+    }
 
     async getPluginStorageStartupStats() {
         await this.Init()

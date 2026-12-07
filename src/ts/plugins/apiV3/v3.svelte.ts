@@ -1,6 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
-import { allowedDbKeys, createPluginApis } from '../pluginApi.svelte'
+import { createPluginApis } from '../pluginApi.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type PluginProviderRequestContext, type PluginProviderArgument, type PluginProviderFunction } from '../pluginRuntime'
 import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from "./factory";
 import { getDatabase } from "src/ts/storage/database.svelte";

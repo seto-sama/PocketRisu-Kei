@@ -1,4 +1,5 @@
 import { createDelta, applyDelta } from './guardedDelta.mjs'
+import { chatToStub } from './chatShape.mjs'
 
 /** @typedef {{ kind: string, field?: string, id?: string }} EntityTarget */
 /** @typedef {{ target: EntityTarget, value: any }} EntityEntry */
@@ -9,8 +10,10 @@ export const collectionFields = {
     imageStylePresets: ['presets', 'image-style'], imageReferencePresets: ['presets', 'image-reference'],
     translatorPresets: ['presets', 'translator'], hypaV3Presets: ['presets', 'hypa-v3'],
     modelPresets: ['presets', 'model'], modules: ['modules'],
-    plugins: ['plugins', 'legacy'], pluginV2: ['plugins', 'v2'], personas: ['personas'],
+    plugins: ['plugins', 'legacy', 'name'], pluginV2: ['plugins', 'v2', 'name'], personas: ['personas'],
 }
+
+export function collectionIdentity(field) { return collectionFields[field]?.[2] ?? 'id' }
 
 export function entityKey(target) {
     if (!target || typeof target !== 'object') throw new TypeError('Invalid entity target')
@@ -41,6 +44,21 @@ export function databaseToEntities(database) {
     return entries
 }
 
+export function databaseToInitialEntities(database) {
+    const chats = []
+    const entries = databaseToEntities(database).map(entry => {
+        if (entry.target.kind !== 'character') return entry
+        const character = entry.value
+        for (const chat of character.chats ?? []) {
+            if (Array.isArray(chat.message)) chats.push({ characterId: character.chaId, chatId: chat.id, chat })
+        }
+        return { target: entry.target, value: { ...character,
+            chats: (character.chats ?? []).map(chat => chatToStub({ ...chat, _stub: false })),
+        } }
+    })
+    return { entries, chats }
+}
+
 /** @param {EntityEntry[]} entries */
 export function entitiesToDatabase(entries) {
     const byKey = new Map(entries.map(entry => [entityKey(entry.target), entry.value]))
@@ -56,7 +74,7 @@ export function entitiesToDatabase(entries) {
 
 export function createEntityDelta(before, after, target) {
     return createDelta(before === undefined ? {} : { value: before }, after === undefined ? {} : { value: after }, {
-        preferredIdentity: target?.kind === 'collection' && ['plugins', 'pluginV2'].includes(target.field) ? 'name' : undefined,
+        preferredIdentity: target?.kind === 'collection' ? collectionIdentity(target.field) : undefined,
     })
 }
 

@@ -4,7 +4,7 @@ import { filterHiddenFolders, guardHiddenDelta, mergeHiddenFolders } from './pri
 import { filterPluginStorage, restoreExcludedPluginStorage } from './pluginStorageProjection.js';
 import { characterToPersistentShape, serverOwnedCharacterFields, serverOwnedRootFields } from './persistenceShape.js';
 import { chatMetadataFields } from '../shared/chatShape.mjs';
-import { EntityIdValidationError } from '../shared/entityIds.mjs';
+import { EntityIdValidationError, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { AppDataConflictError } from './appDataStore.js';
 
 class EntityServiceError extends Error {
@@ -145,10 +145,27 @@ function createEntityService({ appDataStore: store }) {
         });
     }
 
-    function initialize(entries, expectedRevision = 0) {
+    function initialize(entries, expectedRevision = 0, chats = []) {
         if (expectedRevision !== 0 || !Array.isArray(entries)) throw new EntityServiceError('Invalid initialization');
-        const operations = entries.map(({ target, value }) => ({ target, changes: createEntityDelta(store.getEntity(target), value, target) }));
-        return apply({ operations }, { initialize: true, expectedRevision });
+        return store.transaction(() => {
+            if (!Array.isArray(chats)) throw new EntityServiceError('Invalid initial chats');
+            const operations = entries.map(({ target, value }) => ({ target, changes: createEntityDelta(store.getEntity(target), value, target) }));
+            const result = apply({ operations }, { initialize: true, expectedRevision });
+            const seen = new Set();
+            for (const { characterId, chatId, chat } of chats) {
+                const key = JSON.stringify([characterId, chatId]);
+                if (seen.has(key) || !store.hasChat(characterId, chatId)) throw new EntityServiceError('Invalid initial chat target');
+                seen.add(key);
+                try {
+                    ensureUniqueEntityIds(chat.message, undefined, 'chatId');
+                    store.commitChat(characterId, chatId, chat, store.getChatState(characterId, chatId).etag);
+                } catch (error) {
+                    if (error instanceof EntityIdValidationError) throw new EntityServiceError(error.message);
+                    throw error;
+                }
+            }
+            return { ...result, revision: store.getState().revision };
+        });
     }
 
     return { read, apply, initialize };

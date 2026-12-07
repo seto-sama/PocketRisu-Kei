@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from 'vitest'
+import { databaseToInitialEntities, entitiesToDatabase } from '../../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 
@@ -9,21 +10,21 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
   server = await spawnServer()
   const client = await createClient(server.port, server.password)
   const secret = 'Private chat text {{inlay::private-image}}'
-  const initialized = await client.fetch('/api/database', {
-    method: 'PUT',
+  const initialized = await client.fetch('/api/entities/initialize', {
+    method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ expectedRevision: 0, database: {
+    body: JSON.stringify({ ...databaseToInitialEntities({
       characterOrder: [{ name: 'Local', localOnly: true, data: ['private-character'] }],
       characters: [{ chaId: 'private-character', name: 'Private', chats: [{
         id: 'private-chat', message: [{ role: 'char', data: secret }],
       }] }],
-    } }),
+    }), expectedRevision: 0 }),
   })
   expect(initialized.status).toBe(200)
   expect((await client.fetch('/api/privacy-guard/enable', { method: 'POST' })).status).toBe(200)
   const headers = { 'content-type': 'application/json' }
-  const projection = await (await client.fetch('/api/database', { headers })).json() as any
-  expect(projection.database.characters).toEqual([])
+  const projection = await (await client.fetch('/api/entities/bootstrap', { headers })).json() as any
+  expect(entitiesToDatabase(projection.entries).characters).toEqual([])
 
   for (const [kind, candidate] of [['translation', secret], ['inlay', 'private-image']]) {
     const response = await client.fetch('/api/database/content-references', {

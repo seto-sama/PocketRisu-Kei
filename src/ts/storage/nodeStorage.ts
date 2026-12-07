@@ -3,7 +3,7 @@ import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
 import { bytesToHex, utf8ToBytes } from '../util/bytes'
-import { databaseToEntities, type diffEntities } from '../../../shared/entities.mjs'
+import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
@@ -659,7 +659,7 @@ export class NodeStorage{
     async initializeEntities<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
         const response = await this.authFetch('/api/entities/initialize', {
             method: 'POST',
-            body: encode({ entries: databaseToEntities(database), expectedRevision }),
+            body: encode({ ...databaseToInitialEntities(database), expectedRevision }),
             headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
         })
         if (!response.ok && response.status !== 409) throw await storageRequestError('initializeEntities', response)

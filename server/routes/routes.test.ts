@@ -8,7 +8,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
-import { createEntityDelta } from '../../shared/entities.mjs'
+import {
+    createEntityDelta,
+    databaseToEntities,
+    databaseToInitialEntities,
+    diffEntities,
+    entitiesToDatabase,
+} from '../../shared/entities.mjs'
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
@@ -91,22 +97,23 @@ describe('server route composition', () => {
         })
         expect(login.status).toBe(200)
         headers = { 'risu-auth': (await login.json()).token, 'x-sync-client-id': 'route-test' }
-        const initialized = await fetch(base + '/api/database', {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
-            body: encode({ database: {
-                characters: [{
-                    chaId: characterId,
-                    chats: [{ id: chatId, message: [
-                        { chatId: 'route-message-1', role: 'user', data: 'hello' },
-                        { chatId: 'route-message-2', role: 'char', data: 'answer' },
-                    ] }],
-                }],
-                pluginCustomStorage: {
-                    'transport-test/json-string': '{ "id": 9007199254740993, "prompt": "keep this JSON text" }\n',
-                    'transport-test/scalar': 17,
-                    'transport-test/object': { enabled: true, values: ['한글', 3] },
-                },
-            }, expectedRevision: 0 }),
+        const initialDatabase = {
+            characters: [{
+                chaId: characterId,
+                chats: [{ id: chatId, message: [
+                    { chatId: 'route-message-1', role: 'user', data: 'hello' },
+                    { chatId: 'route-message-2', role: 'char', data: 'answer' },
+                ] }],
+            }],
+            pluginCustomStorage: {
+                'transport-test/json-string': '{ "id": 9007199254740993, "prompt": "keep this JSON text" }\n',
+                'transport-test/scalar': 17,
+                'transport-test/object': { enabled: true, values: ['한글', 3] },
+            },
+        }
+        const initialized = await fetch(base + '/api/entities/initialize', {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: encode({ ...databaseToInitialEntities(initialDatabase), expectedRevision: 0 }),
         })
         expect(initialized.status, await initialized.text()).toBe(200)
     }, 30_000)
@@ -125,6 +132,46 @@ describe('server route composition', () => {
     const chatPath = () => `${base}/api/chat-content/${characterId}/0`
     const chatHeaders = () => ({ ...headers, 'x-chat-id': chatId })
 
+    async function readEntityBootstrap({ binary = false, extraHeaders = {} }: {
+        binary?: boolean
+        extraHeaders?: Record<string, string>
+    } = {}) {
+        const response = await fetch(base + '/api/entities/bootstrap', {
+            headers: {
+                ...headers,
+                ...extraHeaders,
+                ...(binary ? { accept: 'application/octet-stream' } : {}),
+            },
+        })
+        expect(response.status, await response.clone().text()).toBe(200)
+        if (binary) {
+            expect(response.headers.get('content-type')).toContain('application/octet-stream')
+            return decode(new Uint8Array(await response.arrayBuffer())) as any
+        }
+        return response.json() as Promise<any>
+    }
+
+    async function readEntityDatabase(extraHeaders: Record<string, string> = {}) {
+        return entitiesToDatabase((await readEntityBootstrap({ extraHeaders })).entries)
+    }
+
+    async function patchEntitySnapshot(before: any, after: any, {
+        binary = false,
+        extraHeaders = {},
+    }: { binary?: boolean; extraHeaders?: Record<string, string> } = {}) {
+        const operations = diffEntities(databaseToEntities(before), databaseToEntities(after))
+        const requestHeaders = {
+            ...headers,
+            ...extraHeaders,
+            'content-type': binary ? 'application/octet-stream' : 'application/json',
+        }
+        return fetch(base + '/api/entities/batch', {
+            method: 'PATCH',
+            headers: requestHeaders,
+            body: binary ? encode({ operations }) : JSON.stringify({ operations }),
+        })
+    }
+
     async function readChat() {
         const response = await fetch(chatPath(), { headers: chatHeaders() })
         expect(response.status).toBe(200)
@@ -132,11 +179,7 @@ describe('server route composition', () => {
     }
 
     it('serves native bootstrap and scoped guarded entity batches', async () => {
-        const initial = await fetch(base + '/api/entities/bootstrap', {
-            headers: { ...headers, accept: 'application/octet-stream' },
-        })
-        expect(initial.status).toBe(200)
-        const bootstrap = decode(new Uint8Array(await initial.arrayBuffer()))
+        const bootstrap = await readEntityBootstrap({ binary: true })
         const target = { kind: 'settings' }
         const settings = bootstrap.entries.find((entry: any) => entry.target.kind === 'settings').value
         const next = { ...settings, syntheticEntitySetting: 'saved' }
@@ -155,6 +198,14 @@ describe('server route composition', () => {
             body: encode({ operations: [{ target, changes: createEntityDelta(next, settings, target) }] }),
         })
         expect(cleanup.status).toBe(200)
+    })
+
+    it.each(['GET', 'PATCH', 'PUT'])('removes the legacy database %s endpoint', async method => {
+        const response = await fetch(base + '/api/database', {
+            method, headers: { ...headers, 'content-type': 'application/json' },
+            ...(method === 'GET' ? {} : { body: '{}' }),
+        })
+        expect(response.status).toBe(404)
     })
 
     it.each([
@@ -447,16 +498,13 @@ describe('server route composition', () => {
     }, 20_000)
 
     it('exports the numeric preset index and restores it as the canonical preset ID', async () => {
-        const initial = (await (await fetch(base + '/api/database', { headers })).json()).database
+        const initial = await readEntityDatabase()
         const withPresets = {
             ...initial,
             botPresets: [{ id: 'route-preset-a', name: 'A' }, { id: 'route-preset-b', name: 'B' }],
             activePromptPresetId: 'route-preset-b',
         }
-        const save = async (database: any) => fetch(base + '/api/database', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ changes: createDelta(initial, database) }),
-        })
+        const save = async (database: any) => patchEntitySnapshot(initial, database)
 
         expect((await save(withPresets)).status).toBe(200)
         const exported = await fetch(base + '/api/backup/export', { headers })
@@ -467,19 +515,16 @@ describe('server route composition', () => {
         expect(portable.botPresetsId).toBe(1)
         expect(portable).not.toHaveProperty('activePromptPresetId')
 
-        const changed = (await (await fetch(base + '/api/database', { headers })).json()).database
-        expect((await fetch(base + '/api/database', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ changes: createDelta(changed, {
-                ...changed, activePromptPresetId: 'route-preset-a',
-            }) }),
+        const changed = await readEntityDatabase()
+        expect((await patchEntitySnapshot(changed, {
+            ...changed, activePromptPresetId: 'route-preset-a',
         })).status).toBe(200)
 
         const restored = await fetch(base + '/api/backup/import', {
             method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: backup,
         })
         expect(restored.status, await restored.text()).toBe(200)
-        const installed = (await (await fetch(base + '/api/database', { headers })).json()).database
+        const installed = await readEntityDatabase()
         expect(installed.activePromptPresetId).toBe('route-preset-b')
         expect(installed).not.toHaveProperty('botPresetsId')
     })
@@ -585,12 +630,9 @@ describe('server route composition', () => {
 
     it('checkpoints and prepares a compressed snapshot with progress', async () => {
         await writeInlay('backup-size-test')
-        const before = (await (await fetch(base + '/api/database', { headers })).json()).database
+        const before = await readEntityDatabase()
         const globalNote = 'Latest committed value for export'
-        const saved = await fetch(base + '/api/database', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ changes: createDelta(before, { ...before, globalNote }) }),
-        })
+        const saved = await patchEntitySnapshot(before, { ...before, globalNote })
         expect(saved.status).toBe(200)
         const prepared = await fetch(base + '/api/backup/export/prepare', { method: 'POST', headers })
         expect(prepared.status, await prepared.clone().text()).toBe(200)
@@ -610,16 +652,13 @@ describe('server route composition', () => {
         const checkpointed = openDatabase(copyPath)
         try {
             const store = createAppDataStore(checkpointed)
-            expect(store.exportProjection({ includeMessages: false }).globalNote).toBe(globalNote)
+            expect(store.getRootValue('globalNote')).toBe(globalNote)
         } finally {
             checkpointed.close()
         }
 
-        const current = (await (await fetch(base + '/api/database', { headers })).json()).database
-        const updated = await fetch(base + '/api/database', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ changes: createDelta(current, { ...current, globalNote: 'Changed after preparation' }) }),
-        })
+        const current = await readEntityDatabase()
+        const updated = await patchEntitySnapshot(current, { ...current, globalNote: 'Changed after preparation' })
         expect(updated.status).toBe(200)
         const exported = await fetch(base + url, { headers })
         expect(exported.status).toBe(200)
@@ -632,50 +671,37 @@ describe('server route composition', () => {
         expect((await fetch(base + url, { headers })).status).toBe(404)
     })
 
-    it('merges independent database changes and rejects overlapping edits over HTTP', async () => {
-        const projection = await (await fetch(base + '/api/database', { headers })).json()
-        const db = projection.database
-        const patchDb = (after: any) => fetch(base + '/api/database', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ changes: createDelta(db, after) }),
-        })
+    it('merges independent settings changes and rejects overlapping edits over HTTP', async () => {
+        const db = await readEntityDatabase()
+        const patchDb = (after: any) => patchEntitySnapshot(db, after)
         expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'on' } })).status).toBe(200)
         expect((await patchDb({ ...db, globalChatVariables: { toggleB: 'on' } })).status).toBe(200)
         expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'off' } })).status).toBe(409)
-        const saved = await (await fetch(base + '/api/database', { headers })).json()
-        expect(saved.database.globalChatVariables).toEqual({ toggleA: 'on', toggleB: 'on' })
+        const saved = await readEntityDatabase()
+        expect(saved.globalChatVariables).toEqual({ toggleA: 'on', toggleB: 'on' })
     })
 
-    it('uses MessagePack for database reads and requests while keeping backups compatible', async () => {
-        const binaryHeaders = { ...headers, accept: 'application/octet-stream' }
-        const readBinaryProjection = async (extraHeaders: Record<string, string> = {}) => {
-            const response = await fetch(base + '/api/database', {
-                headers: { ...binaryHeaders, ...extraHeaders },
-            })
-            expect(response.status, await response.clone().text()).toBe(200)
-            expect(response.headers.get('content-type')).toContain('application/octet-stream')
-            return decode(new Uint8Array(await response.arrayBuffer())) as any
+    it('uses MessagePack for native entity reads and requests while keeping backups compatible', async () => {
+        const readBinaryEntities = async (extraHeaders: Record<string, string> = {}) => {
+            const bootstrap = await readEntityBootstrap({ binary: true, extraHeaders })
+            return { ...bootstrap, database: entitiesToDatabase(bootstrap.entries) }
         }
 
-        const initial = await readBinaryProjection()
+        const initial = await readBinaryEntities()
         expect(initial.database.pluginCustomStorage).toEqual({
             'transport-test/json-string': '{ "id": 9007199254740993, "prompt": "keep this JSON text" }\n',
             'transport-test/scalar': 17,
             'transport-test/object': { enabled: true, values: ['한글', 3] },
         })
 
-        const masked = await readBinaryProjection({ 'x-risu-plugin-storage-exclusion': 'all' })
+        const masked = await readBinaryEntities({ 'x-risu-plugin-storage-exclusion': 'all' })
         expect(masked.database.pluginCustomStorage).toEqual({})
 
-        const patchDatabase = (baseDatabase: any, afterDatabase: any, maskedWrite = false) => fetch(base + '/api/database', {
-            method: 'PATCH',
-            headers: {
-                ...headers,
-                'content-type': 'application/octet-stream',
-                ...(maskedWrite ? { 'x-risu-plugin-storage-exclusion': 'all' } : {}),
-            },
-            body: encode({ changes: createDelta(baseDatabase, afterDatabase) }),
-        })
+        const patchDatabase = (baseDatabase: any, afterDatabase: any, maskedWrite = false) =>
+            patchEntitySnapshot(baseDatabase, afterDatabase, {
+                binary: true,
+                extraHeaders: maskedWrite ? { 'x-risu-plugin-storage-exclusion': 'all' } : {},
+            })
 
         const firstChange = await patchDatabase(
             masked.database,
@@ -718,7 +744,7 @@ describe('server route composition', () => {
         )
         expect(overlappingChange.status).toBe(409)
         expect(await overlappingChange.json()).toMatchObject({
-            conflicts: [['globalChatVariables', 'binaryTransportFirst']],
+            conflicts: [['value', 'globalChatVariables', 'binaryTransportFirst']],
         })
 
         const pluginCustomStorage = {
@@ -730,7 +756,7 @@ describe('server route composition', () => {
         const pluginWrite = await patchDatabase(initial.database, { ...initial.database, pluginCustomStorage })
         expect(pluginWrite.status, await pluginWrite.clone().text()).toBe(200)
 
-        const current = await readBinaryProjection()
+        const current = await readBinaryEntities()
         expect(current.database).toMatchObject({
             globalChatVariables: {
                 binaryTransportFirst: 'first',
@@ -747,20 +773,20 @@ describe('server route composition', () => {
         expect(portable.pluginCustomStorage).toEqual(pluginCustomStorage)
     })
 
-    it('authenticates binary database requests and rejects malformed MessagePack without writing', async () => {
-        const before = await (await fetch(base + '/api/database', { headers })).json()
+    it('authenticates binary entity requests and rejects malformed MessagePack without writing', async () => {
+        const before = await readEntityBootstrap()
         const options = { method: 'PATCH', body: Uint8Array.of(0xc1) }
-        const unauthorized = await fetch(base + '/api/database', {
+        const unauthorized = await fetch(base + '/api/entities/batch', {
             ...options, headers: { 'content-type': 'application/octet-stream' },
         })
         expect(unauthorized.status).toBe(401)
-        const malformed = await fetch(base + '/api/database', {
+        const malformed = await fetch(base + '/api/entities/batch', {
             ...options, headers: { ...headers, 'content-type': 'application/octet-stream' },
         })
         expect(malformed.status).toBe(400)
-        const after = await (await fetch(base + '/api/database', { headers })).json()
+        const after = await readEntityBootstrap()
         expect(after.revision).toBe(before.revision)
-        expect(after.database).toEqual(before.database)
+        expect(after.entries).toEqual(before.entries)
     })
 
     it('persists plugin namespaces independently and authenticates binary storage operations', async () => {
@@ -772,7 +798,8 @@ describe('server route composition', () => {
             expect(response.status, await response.clone().text()).toBe(200)
             return decode(new Uint8Array(await response.arrayBuffer()))
         }
-        const before = await (await fetch(base + '/api/database', { headers })).json()
+        const before = await readEntityBootstrap()
+        const beforeDatabase = entitiesToDatabase(before.entries)
         for (const [namespace, value] of [['localStorage', 'string'], ['localForage', 'binary']]) {
             await call(namespace, { op: 'set', key: 'shared', value: Buffer.from(value), owner: namespace })
             expect((await call(namespace, { op: 'get', key: 'shared' })).value).toEqual(Uint8Array.from(Buffer.from(value)))
@@ -798,20 +825,18 @@ describe('server route composition', () => {
             })
             expect(invalid.status).toBe(400)
         }
-        const after = await (await fetch(base + '/api/database', { headers })).json()
+        const after = await readEntityBootstrap()
         expect(after.revision).toBe(before.revision)
-        expect(after.database).toEqual(before.database)
+        expect(entitiesToDatabase(after.entries)).toEqual(beforeDatabase)
     })
 
     // Runs last: it moves the route character into a hidden folder.
     it('privacy guard hides folders, their inlays and the private Drive folder, and asks for the password per session', async () => {
         const password = 'route-test-password'
         const json = { ...headers, 'content-type': 'application/json' }
-        const { database } = await (await fetch(base + '/api/database', { headers })).json()
+        const database = await readEntityDatabase()
         const hiddenOrder = { ...database, characterOrder: [{ id: 'guard-folder', name: 'Guard', color: '', localOnly: true, data: [characterId] }] }
-        expect((await fetch(base + '/api/database', {
-            method: 'PATCH', headers: json, body: JSON.stringify({ changes: createDelta(database, hiddenOrder) }),
-        })).status).toBe(200)
+        expect((await patchEntitySnapshot(database, hiddenOrder)).status).toBe(200)
         await writeInlay('guard-inlay')
         expect((await fetch(base + '/api/write', {
             method: 'POST', headers: {
@@ -823,7 +848,11 @@ describe('server route composition', () => {
         const session = await fetch(base + '/api/session', { method: 'POST', headers })
         const cookie = session.headers.get('set-cookie')!.split(';')[0]
         const listInlays = async () => (await (await fetch(base + '/api/list', { headers: { ...headers, 'key-prefix': 'inlay/' } })).json()).content
-        const visibleCharacters = async () => (await (await fetch(base + '/api/database', { headers })).json()).database.characters.map((char: any) => char.chaId)
+        const visibleCharacters = async () => {
+            const bootstrap = await readEntityBootstrap()
+            return bootstrap.entries.find((entry: any) => entry.target.kind === 'character-index')?.value
+                .map((character: any) => character.chaId) ?? []
+        }
         const cookieLogin = async () => (await (await fetch(base + '/api/test_auth', { headers: { cookie } })).json()).status
         const listPrivateDrive = async () => (await fetch(base + '/api/drive?path=private', { headers })).status
         const withPassword = (path: string, value: string) => fetch(base + path, {

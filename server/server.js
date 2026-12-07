@@ -66,7 +66,7 @@ import { installFileFormatRoutes } from './routes/fileFormats.js';
 import { installAssetRoutes } from './routes/assets/index.js';
 import { installPluginStorageRoutes } from './routes/pluginStorage.js';
 import { installEntityRoutes } from './routes/entities.js';
-import { installDatabaseRoutes } from './routes/database.js';
+import { installDatabaseSupportRoutes } from './routes/database.js';
 import { installLogsRoutes } from './routes/logs.js';
 import { installBackupRoutes } from './routes/backup.js';
 import { installBookmarksRoutes } from './routes/bookmarks.js';
@@ -529,16 +529,12 @@ installPluginStorageRoutes(app, {
     appDataStore, checkAuth, requireSyncClientId, queueStorageOperation, ensureCanonicalStorage,
 });
 
-installDatabaseRoutes(app, {
+installDatabaseSupportRoutes(app, {
     appDataStore,
     checkAuth,
     queueStorageOperation,
     ensureCanonicalStorage,
-    isPrivacyGuardActive,
     requireSyncClientId,
-    syncTrashRetention,
-    scheduleBackupAndRotate,
-    broadcastDatabaseInvalidated,
     sessionAuthMiddleware,
 });
 

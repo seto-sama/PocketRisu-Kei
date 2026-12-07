@@ -223,10 +223,7 @@ it('preserves legacy settings through database load and save', async () => {
         setDatabase({ ...legacy, characters: [], botPresets: [{ id: 'preset', name: 'Preset', ...legacy }] } as any)
         const baseline = new EntityBaseline()
         await baseline.init(DBState.db)
-        await baseline.set(DBState.db, {
-            character: [], chat: [], root: true, botPreset: true,
-            modules: false, plugins: false, pluginCustomStorage: false,
-        })
+        await baseline.set(DBState.db)
         const saved = baseline.getBaselineSnapshot()
         expect(saved).toMatchObject(legacy)
         expect(saved.botPresets[0]).toMatchObject(legacy)

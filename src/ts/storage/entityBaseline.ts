@@ -48,7 +48,7 @@ export class EntityBaseline {
 
     getBaselineSnapshot(): any { return structuredClone(entitiesToDatabase(this.entries)) }
 
-    async set(data: any, _tracked: SaveChanges) {
+    async set(data: any) {
         const next = this.persistentEntries(data, true)
         const operations = diffEntities(this.entries, next)
         this.install(next)

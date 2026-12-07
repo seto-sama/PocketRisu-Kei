@@ -2,7 +2,7 @@ import { describe, test, expect, afterAll } from 'vitest'
 import { encodeLocalPluginStorageValue } from '../../shared/localPluginStorageValue.mjs'
 import path from 'node:path'
 import { decode as decodeMessagePack, encode as encodeMessagePack } from 'msgpackr'
-import { createDelta } from '../../shared/guardedDelta.mjs'
+import { createEntityDelta } from '../../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
@@ -150,16 +150,18 @@ describe('upstream-compatible backup export', () => {
     ])
     expect((await source.importBackup(seeded)).ok).toBe(true)
 
-    const currentResponse = await source.fetch('/api/database')
+    const currentResponse = await source.fetch('/api/entities/bootstrap')
     expect(currentResponse.status).toBe(200)
-    const current = await currentResponse.json() as { database: Record<string, unknown>; revision: number }
-    const storedPluginDatabase = await source.fetch('/api/database', {
+    const current = await currentResponse.json() as { entries: Array<{ target: { kind: string }; value: any }> }
+    const pluginStorageTarget = { kind: 'plugin-storage' }
+    const currentPluginStorage = current.entries.find(entry => entry.target.kind === 'plugin-storage')?.value
+    const storedPluginDatabase = await source.fetch('/api/entities/batch', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ changes: createDelta(current.database, {
-        ...current.database,
-        pluginCustomStorage: includedPluginStorage,
-      }) }),
+      body: JSON.stringify({ operations: [{
+        target: pluginStorageTarget,
+        changes: createEntityDelta(currentPluginStorage, includedPluginStorage, pluginStorageTarget),
+      }] }),
     })
     expect(storedPluginDatabase.status, await storedPluginDatabase.text()).toBe(200)
 

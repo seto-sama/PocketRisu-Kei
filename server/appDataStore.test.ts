@@ -1,3 +1,5 @@
+import { databaseToEntities, entitiesToDatabase, diffEntities, createEntityDelta } from '../shared/entities.mjs'
+import { createEntityService } from './entityService.js'
 // @vitest-environment node
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
@@ -110,7 +112,7 @@ describe('plugin storage namespaces', () => {
 
         const changed = sampleDatabase()
         changed.pluginCustomStorage.zero = 7
-        store.syncStartupProjection(changed)
+        store.commitEntities([{ target: { kind: 'plugin-storage' }, value: changed.pluginCustomStorage }])
         store.replaceFromProjection(changed)
         expect(store.getPluginStorage('localStorage', 'zero')).toEqual(Buffer.from('string'))
         expect(store.getPluginStorage('localForage', 'zero')).toEqual(Buffer.from('binary'))
@@ -150,9 +152,11 @@ describe('relational app data projection', () => {
         const row = sqlite.prepare('SELECT payload FROM characters').get() as { payload: Buffer }
         const metadata = unpackr.unpack(row.payload)
         expect(metadata).not.toHaveProperty('chatPage')
-        const incoming = store.exportProjection({ includeMessages: false })
-        incoming.characters[0].chatPage = 2
-        expect(store.syncStartupProjection(incoming).changed).toBe(false)
+        const target = { kind: 'character', id: source.characters[0].chaId }
+        const before = store.getEntity(target)
+        expect(createEntityService({ appDataStore: store }).apply({ operations: [{
+            target, changes: createEntityDelta(before, { ...before, chatPage: 2 }, target),
+        }] }).changed).toBe(false)
 
         sqlite.prepare('UPDATE characters SET payload = ?').run(
             packr.pack({ ...metadata, chatPage: 2 }),
@@ -235,7 +239,7 @@ describe('relational app data projection', () => {
         expect(chat.message[0].chatId).toEqual(expect.any(String))
         expect(chat.message[0].chatId).not.toBe('')
 
-        store.syncStartupProjection(store.exportProjection({ includeMessages: false }))
+        store.commitEntities([])
         expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
     })
 
@@ -254,7 +258,10 @@ describe('relational app data projection', () => {
         const projection = store.exportProjection({ includeMessages: false })
         if (field === 'pluginCustomStorage') projection[field].b.name = 'changed'
         else projection[field][1].name = 'changed'
-        store.syncStartupProjection(projection)
+        store.commitEntities([{
+            target: field === 'pluginCustomStorage' ? { kind: 'plugin-storage' } : { kind: 'collection', field },
+            value: projection[field],
+        }])
         expect(writes()).toEqual([{ operation: 'UPDATE', item_key: 'b' }])
         sqlite.exec('DELETE FROM writes')
         if (field === 'pluginCustomStorage') {
@@ -263,7 +270,10 @@ describe('relational app data projection', () => {
         } else {
             projection[field] = [projection[field][1], { id: 'c', name: 'new' }, projection[field][0]]
         }
-        store.syncStartupProjection(projection)
+        store.commitEntities([{
+            target: field === 'pluginCustomStorage' ? { kind: 'plugin-storage' } : { kind: 'collection', field },
+            value: projection[field],
+        }])
         expect(store.exportProjection({ includeMessages: false })).toEqual(projection)
         expect(writes().filter((row: any) => row.operation === 'INSERT'))
             .toEqual([{ operation: 'INSERT', item_key: 'c' }])
@@ -479,183 +489,80 @@ describe('relational app data projection', () => {
     })
 })
 
-describe('startup metadata synchronization', () => {
-    it('merges changed root fields, deletes omitted fields, and leaves untouched rows alone', () => {
-        const { sqlite, store } = createStore()
-        store.replaceFromProjection(sampleDatabase())
-        const incoming = store.exportProjection({ includeMessages: false })
-        incoming.language = 'en'
-        delete incoming.unknownFutureRoot
-        incoming.compactMode = true
+describe('entity metadata synchronization', () => {
+    function editMetadata(store: ReturnType<typeof createAppDataStore>, edit: (database: any) => void) {
+        const before = store.readEntities().entries
+        const incoming = entitiesToDatabase(structuredClone(before))
+        edit(incoming)
+        return createEntityService({ appDataStore: store }).apply({ operations: diffEntities(before, databaseToEntities(incoming)) })
+    }
 
-        const result = store.syncStartupProjection(incoming, {
-            expectedEtag: store.getState().projectionEtag,
-        })
-        const exported = store.exportProjection()
-
-        expect(result).toMatchObject({ changed: true, revision: 2 })
-        expect(exported.language).toBe('en')
-        expect(exported.compactMode).toBe(true)
-        expect(exported).not.toHaveProperty('unknownFutureRoot')
-        expect(exported.characters[0].chats[0].message).toHaveLength(2)
-        const revisions = sqlite.prepare(`
-          SELECT field_key, revision FROM root_fields
-          WHERE field_key IN ('language', 'enabled', 'compactMode')
-          ORDER BY field_key
-        `).all()
-        expect(revisions).toEqual([
-            { field_key: 'compactMode', revision: 2 },
-            { field_key: 'enabled', revision: 1 },
-            { field_key: 'language', revision: 2 },
-        ])
-    })
-
-    it('reorders characters and chats while keeping bodies attached to their ids', () => {
-        const { sqlite, store } = createStore()
-        const source = sampleDatabase()
-        source.characters[0].chats.push({
-            id: 'chat-2',
-            name: '둘째 채팅',
-            folderId: null,
-            message: [{ chatId: 'message-3', role: 'user', data: '둘째 본문' }],
-        })
-        source.characters.push({
-            chaId: 'character-2',
-            name: '두 번째 캐릭터',
-            chats: [{
-                id: 'chat-3',
-                name: '셋째 채팅',
-                message: [{ chatId: 'message-4', role: 'user', data: '셋째 본문' }],
-            }],
-        })
-        store.replaceFromProjection(source)
-        const incoming = store.exportProjection({ includeMessages: false })
-        incoming.characters.reverse()
-        incoming.characters[1].chats.reverse()
-
-        store.syncStartupProjection(incoming, { expectedRevision: 1 })
-
-        const exported = store.exportProjection()
-        expect(exported.characters.map((character: any) => character.chaId)).toEqual([
-            'character-2',
-            'character-1',
-        ])
-        expect(exported.characters[1].chats.map((chat: any) => chat.id)).toEqual([
-            'chat-2',
-            'chat-1',
-        ])
-        expect(exported.characters[1].chats[0].message[0].data).toBe('둘째 본문')
-        expect(exported.characters[1].chats[1].message[1].data).toBe('안녕하세요 👋')
-        expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([])
-        expect(sqlite.prepare('PRAGMA integrity_check').get().integrity_check).toBe('ok')
-    })
-
-    it('adds and deletes chat metadata without treating stubs as chat bodies', () => {
-        const { sqlite, store } = createStore()
-        const source = sampleDatabase()
-        source.characters[0].chats.push({
-            id: 'chat-2',
-            name: '보존할 채팅',
-            message: [{ chatId: 'message-3', role: 'user', data: '보존됨' }],
-        })
-        store.replaceFromProjection(source)
-        const incoming = store.exportProjection({ includeMessages: false })
-        incoming.characters[0].chats = [
-            incoming.characters[0].chats[1],
-            { id: 'chat-3', name: '새 채팅', folderId: null, _stub: true },
-        ]
-
-        store.syncStartupProjection(incoming)
-
-        expect(store.getChatState('character-1', 'chat-1')?.chat).toBeUndefined()
-        expect(store.getChatState('character-1', 'chat-2')?.chat.message[0].data).toBe('보존됨')
-        expect(store.getChatState('character-1', 'chat-3')?.chat).toEqual({
-            id: 'chat-3',
-            message: [],
-            name: '새 채팅',
-            folderId: null,
-        })
-        const messages = sqlite.prepare(`
-          SELECT chat_id, COUNT(*) AS count FROM messages GROUP BY chat_id
-        `).all()
-        expect(messages).toEqual([{ chat_id: 'chat-2', count: 1 }])
-    })
-
-    it('reconciles stub metadata into the full chat and etag without replacing messages', () => {
-        const { sqlite, store } = createStore()
-        const source = sampleDatabase()
-        source.characters[0].chats[0].folderId = 'old-folder'
-        store.replaceFromProjection(source)
-        const before = store.getChatState('character-1', 'chat-1')?.chat
-        const beforeEtag = computeChatEtag(before)
-        const incoming = store.exportProjection({ includeMessages: false })
-        incoming.characters[0].chats[0].name = '이름 변경'
-        incoming.characters[0].chats[0].folderId = null
-
-        const result = store.syncStartupProjection(incoming, {
-            expectedEtag: store.getState().projectionEtag,
-        })
-        const after = store.getChatState('character-1', 'chat-1')?.chat
-
-        expect(after).toMatchObject({
-            id: 'chat-1',
-            name: '이름 변경',
-            folderId: null,
-            localLore: 'kept in full chat content',
-        })
-        expect(after.message).toEqual(before.message)
-        expect(computeChatEtag(after)).not.toBe(beforeEtag)
-        expect(result.etag).toBe(store.getState().projectionEtag)
-        expect((sqlite.prepare(`
-          SELECT content_etag AS etag FROM chats
-          WHERE character_id = 'character-1' AND chat_id = 'chat-1'
-        `).get() as any).etag).toBe(computeChatEtag(after))
-        expect((sqlite.prepare(`
-          SELECT MIN(revision) AS revision FROM messages
-          WHERE character_id = 'character-1' AND chat_id = 'chat-1'
-        `).get() as any).revision).toBe(1)
-    })
-
-    it('rejects stale startup hashes and revisions without changing rows', () => {
+    it('updates explicit root edits without changing unrelated fields or chat bodies', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
-        const staleProjection = store.exportProjection({ includeMessages: false })
-        const staleEtag = store.getState().projectionEtag
-        const first = structuredClone(staleProjection)
-        first.language = 'en'
-        store.syncStartupProjection(first, { expectedEtag: staleEtag })
-
-        expect(() => store.syncStartupProjection(staleProjection, {
-            expectedEtag: staleEtag,
-        })).toThrow(AppDataConflictError)
-        expect(() => store.syncStartupProjection(staleProjection, {
-            expectedRevision: 1,
-        })).toThrow(AppDataConflictError)
-        expect(store.exportProjection().language).toBe('en')
+        const before = store.getChatState('character-1', 'chat-1')
+        const result = editMetadata(store, incoming => {
+            incoming.language = 'en'
+            delete incoming.unknownFutureRoot
+            incoming.compactMode = true
+        })
+        expect(result).toMatchObject({ changed: true, revision: 2 })
+        expect(store.getEntity({ kind: 'settings' })).toMatchObject({ language: 'en', compactMode: true, enabled: false })
+        expect(store.getEntity({ kind: 'settings' })).not.toHaveProperty('unknownFutureRoot')
+        expect(store.getChatState('character-1', 'chat-1')).toEqual(before)
     })
 
-    it('is an idempotent no-op for an unchanged startup projection', () => {
-        const { sqlite, store } = createStore()
+    it('reorders characters and chats while keeping bodies attached to their IDs', () => {
+        const { store } = createStore()
+        const source = sampleDatabase()
+        source.characters[0].chats.push({ id: 'chat-2', name: 'Second', message: [{ chatId: 'message-3', role: 'user', data: 'second body' }] })
+        source.characters.push({ chaId: 'character-2', name: 'Second character', chats: [] })
+        store.replaceFromProjection(source)
+        const before = store.getChatState('character-1', 'chat-1')?.chat
+        editMetadata(store, incoming => {
+            incoming.characters.reverse()
+            incoming.characters[1].chats.reverse()
+        })
+        expect(store.getEntity({ kind: 'character-index' })).toEqual([{ chaId: 'character-2' }, { chaId: 'character-1' }])
+        expect(store.getEntity({ kind: 'character', id: 'character-1' }).chats.map((chat: any) => chat.id)).toEqual(['chat-2', 'chat-1'])
+        expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(before)
+        expect(store.getChatState('character-1', 'chat-2')?.chat.message[0].data).toBe('second body')
+    })
+
+    it('adds and deletes chat metadata without interpreting stubs as chat bodies', () => {
+        const { store } = createStore()
+        const source = sampleDatabase()
+        source.characters[0].chats.push({ id: 'chat-2', name: 'Kept', message: [{ chatId: 'message-3', role: 'user', data: 'kept body' }] })
+        store.replaceFromProjection(source)
+        editMetadata(store, incoming => {
+            incoming.characters[0].chats = [incoming.characters[0].chats[1], { id: 'chat-3', name: 'New', _stub: true }]
+        })
+        expect(store.getChatState('character-1', 'chat-1')).toBeUndefined()
+        expect(store.getChatState('character-1', 'chat-2')?.chat.message[0].data).toBe('kept body')
+        expect(store.getChatState('character-1', 'chat-3')?.chat).toMatchObject({ id: 'chat-3', name: 'New', message: [] })
+    })
+
+    it('reconciles metadata and ETags without replacing message content', () => {
+        const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
-        const incoming = store.exportProjection({ includeMessages: false })
+        const before = store.getChatState('character-1', 'chat-1')
+        editMetadata(store, incoming => {
+            incoming.characters[0].chats[0].name = 'Renamed'
+            incoming.characters[0].chats[0].folderId = null
+        })
+        const after = store.getChatState('character-1', 'chat-1')
+        expect(after.chat).toMatchObject({ name: 'Renamed', folderId: null, localLore: 'kept in full chat content' })
+        expect(after.chat.message).toEqual(before.chat.message)
+        expect(after.etag).not.toBe(before.etag)
+        expect(after.etag).toBe(computeChatEtag(after.chat))
+    })
+
+    it('keeps the durable state unchanged when an entity save has no edits', () => {
+        const { store } = createStore()
+        store.replaceFromProjection(sampleDatabase())
         const beforeState = store.getState()
-        const beforeChanges = (sqlite.prepare(
-            'SELECT total_changes() AS count',
-        ).get() as any).count
-
-        const result = store.syncStartupProjection(incoming, {
-            expectedEtag: store.getState().projectionEtag,
-        })
-
-        expect(result).toEqual({
-            changed: false,
-            revision: beforeState.revision,
-            updatedAt: beforeState.updatedAt,
-            etag: store.getState().projectionEtag,
-        })
+        expect(editMetadata(store, () => {})).toMatchObject({ changed: false, revision: beforeState.revision })
         expect(store.getState()).toEqual(beforeState)
-        expect((sqlite.prepare('SELECT total_changes() AS count').get() as any).count)
-            .toBe(beforeChanges)
     })
 })
 
@@ -719,7 +626,7 @@ describe('relational chat content CAS', () => {
         delete stub.folderId
         delete stub.modules
 
-        store.syncStartupProjection(startup)
+        store.commitEntities([{ target: { kind: 'character', id: 'character-1' }, value: startup.characters[0] }])
 
         const hydrated = store.getChatState('character-1', 'chat-1')?.chat
         expect(hydrated).not.toHaveProperty('lastDate')

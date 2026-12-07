@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, test } from 'vitest'
 import { createDelta } from '../shared/guardedDelta.mjs'
+import { decode as decodeMessagePack } from 'msgpackr'
+import { databaseToInitialEntities, entitiesToDatabase } from '../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from './testSupport/compat/spawnServer.js'
 import { createClient, type RisuClient } from './testSupport/compat/client.js'
-import { decodeRisuDat, normalizeBackup } from './testSupport/compat/normalize.js'
+import { normalizeBackup } from './testSupport/compat/normalize.js'
 
 const servers: ServerHandle[] = []
 afterAll(async () => {
@@ -39,10 +41,10 @@ function database(owner = 'initial') {
 }
 
 async function initialize(client: RisuClient, value = database()) {
-  return client.fetch('/api/database', {
-    method: 'PUT',
+  return client.fetch('/api/entities/initialize', {
+    method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ database: value, expectedRevision: 0 }),
+    body: JSON.stringify({ ...databaseToInitialEntities(value), expectedRevision: 0 }),
   })
 }
 
@@ -51,7 +53,7 @@ async function readChat(client: RisuClient, index: number, id: string) {
     headers: { 'x-chat-id': id },
   })
   expect(response.status).toBe(200)
-  return decodeRisuDat(Buffer.from(await response.arrayBuffer())) as any
+  return decodeMessagePack(Buffer.from(await response.arrayBuffer())) as any
 }
 
 async function writeChat(
@@ -74,10 +76,13 @@ async function writeChat(
 describe('relational projection boundary (real server)', () => {
   test('three first-run clients elect one initializer without losing its chat body', async () => {
     const { clients } = await bootClients(3)
-    const pristine = await clients[0].fetch('/api/database')
+    const pristine = await clients[0].fetch('/api/entities/bootstrap')
     expect(pristine.status).toBe(200)
     expect(await pristine.json()).toMatchObject({
-      database: null,
+      entries: [
+        { target: { kind: 'settings' }, value: {} },
+        { target: { kind: 'character-index' }, value: [] },
+      ],
       initialized: false,
       revision: 0,
     })
@@ -86,9 +91,10 @@ describe('relational projection boundary (real server)', () => {
       initialize(client, database(`client-${index + 1}`))))
     expect(responses.map(response => response.status).sort()).toEqual([200, 409, 409])
 
-    const projection = await (await clients[1].fetch('/api/database')).json() as any
-    expect(['client-1', 'client-2', 'client-3']).toContain(projection.database.owner)
-    expect(projection.database.characters[0].chats[0]).not.toHaveProperty('message')
+    const projection = await (await clients[1].fetch('/api/entities/bootstrap')).json() as any
+    const projectedDatabase = entitiesToDatabase(projection.entries)
+    expect(['client-1', 'client-2', 'client-3']).toContain(projectedDatabase.owner)
+    expect(projectedDatabase.characters[0].chats[0]).not.toHaveProperty('message')
 
     const hydrated = await readChat(clients[2], 0, 'chat-a')
     expect(hydrated.message).toMatchObject([

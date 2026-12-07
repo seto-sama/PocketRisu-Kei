@@ -141,7 +141,7 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
     }
 
     if (Array.isArray(before) && Array.isArray(after)) {
-        const identity = detectIdentity(before, after, path, context.preferredIdentity)
+        const identity = detectIdentity(before, after, path, path.length === 1 && path[0] === 'value' ? context.preferredIdentity : undefined)
         if (!identity) {
             addValueChange(changes, path, true, before, true, after)
             return

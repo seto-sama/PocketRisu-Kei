@@ -17,12 +17,13 @@ const mocks = vi.hoisted(() => {
     const dbState: { db: any } = { db: database }
     const patchEntities = vi.fn(async () => ({ success: true, etag: 'etag-1', revision: 1 }))
     const fetchChatFromServer = vi.fn(async (_characterId: string, _index: number, id: string) => ({ id, message: [] }))
+    const markBootstrapApplied = vi.fn()
     const dirtyChats: { characterId: string, chatId: string }[] = []
     const savedChatSnapshots: any[] = []
     const saveChatToServer = vi.fn(async (_characterId: string, _chatIndex: number, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
-    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
+    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, markBootstrapApplied, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
 })
 
 vi.mock('./stores.svelte', () => ({
@@ -51,6 +52,7 @@ vi.mock('./storage/autoStorage', () => ({
         getDbRevision: () => 0,
         getDbEtag: () => null,
         setDbEtag() {},
+        markBootstrapApplied: mocks.markBootstrapApplied,
         patchEntities: mocks.patchEntities,
     },
 }))
@@ -245,6 +247,15 @@ describe('saveDb immediate saves', () => {
         } finally {
             window.removeEventListener('risu-sync-refresh-requested', refresh)
         }
+    })
+
+    it('advances the reconnect baseline only after accepting a complete snapshot', async () => {
+        mocks.markBootstrapApplied.mockClear()
+        await mocks.syncHandler!(structuredClone(mocks.dbState.db), 'complete', { revision: 101 })
+        expect(mocks.markBootstrapApplied).toHaveBeenCalledWith(101)
+        mocks.markBootstrapApplied.mockClear()
+        await mocks.syncHandler!(structuredClone(mocks.dbState.db), 'stale', { revision: 100 })
+        expect(mocks.markBootstrapApplied).not.toHaveBeenCalled()
     })
 
 })

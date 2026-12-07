@@ -204,12 +204,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
         acceptedEntityBaseline = patcher.getBaselineSnapshot()
     }
     let acceptedEntityRevision = forageStorage.getDbRevision()
-    type EntitySaveSnapshot = { base: Database, local: Database, tracked: SaveChanges }
-    async function readProjectionWorkingCopy(snapshot: EntitySaveSnapshot) {
+    type EntitySaveSnapshot = { base: Database, local: Database }
+    async function readEntityWorkingCopy(snapshot: EntitySaveSnapshot) {
         const currentPatcher = new EntityBaseline()
         await currentPatcher.init(snapshot.base)
-        mergeTrackedChanges(snapshot.tracked, changeTracker)
-        await currentPatcher.set(getDatabase(), snapshot.tracked)
+        await currentPatcher.set(getDatabase())
         return currentPatcher.getBaselineSnapshot()
     }
     const entityDeltaSave = new DeltaSave<EntitySaveSnapshot, PatchItemResult, EntityPatch>(
@@ -225,7 +224,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 if (!result.conflict) throw error
                 const projection = await forageStorage.getBootstrapDatabase<Database>()
                 if (!projection.database) throw error
-                snapshot.local = await readProjectionWorkingCopy(snapshot)
+                snapshot.local = await readEntityWorkingCopy(snapshot)
                 const resolved = await chooseEntitySaveConflict(snapshot.base, snapshot.local, projection.database)
                 const pendingChanges = structuredClone(changeTracker)
                 const runtime = reconcilePendingChanges(
@@ -559,7 +558,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         if (acceptedEntityBaseline && !options?.authoritativeChatReset) {
             const localPatcher = new EntityBaseline()
             await localPatcher.init(acceptedEntityBaseline)
-            await localPatcher.set(getDatabase(), pendingChanges)
+            await localPatcher.set(getDatabase())
             const reconciled = reconcilePendingChanges(acceptedEntityBaseline, localPatcher.getBaselineSnapshot(), data)
             data = reconciled.mergedValue
             nextBaseline = reconciled.baseline
@@ -582,7 +581,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
             patcher = new EntityBaseline()
             await patcher.init(nextBaseline)
             acceptPatcherBaseline()
-            if (options?.revision !== undefined) acceptedEntityRevision = options.revision
+            if (options?.revision !== undefined) {
+                acceptedEntityRevision = options.revision
+                if (!options.entityEntries) forageStorage.markBootstrapApplied(options.revision)
+            }
             forageStorage.setDbEtag(etag)
             updateKnownChatsAfterSuccessfulSave()
             if (!options?.authoritativeChatReset) {
@@ -751,7 +753,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         let newEtag: string | undefined
 
         await entityDeltaSave.flush()
-        const patchData = await patcher.set(db, structuredClone(toSave))
+        const patchData = await patcher.set(db)
         if (patchData.operations.length === 0) {
             // Hydration and selection alone do not create entity edits.
             saved = true
@@ -763,7 +765,6 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 patchResult = await entityDeltaSave.save({ operations: patchData.operations }, {
                     base: acceptedEntityBaseline,
                     local: baseline,
-                    tracked: structuredClone(toSave),
                 })
             } catch (error) {
                 // The patcher advances its baseline while building a patch; keep the last accepted one until acked,

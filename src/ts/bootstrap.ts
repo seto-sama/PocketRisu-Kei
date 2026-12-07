@@ -74,6 +74,7 @@ export async function loadData() {
                 } else {
                     setEntitySyncBaseline(structuredClone(projection.database))
                     setDatabase(projection.database)
+                    forageStorage.markBootstrapApplied(projection.revision)
                 }
             }
             if (createdFreshDatabase) {
@@ -105,6 +106,7 @@ export async function loadData() {
                 }
                 setEntitySyncBaseline(structuredClone(persisted.database))
                 setDatabase(persisted.database)
+                forageStorage.markBootstrapApplied(persisted.revision)
             }
             startModuleSync()
             LoadingStatusState.text = "Loading Plugins..."

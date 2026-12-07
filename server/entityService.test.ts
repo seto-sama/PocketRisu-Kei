@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
-import { createEntityDelta } from '../shared/entities.mjs'
+import { createEntityDelta, databaseToInitialEntities } from '../shared/entities.mjs'
 import { createEntityService } from './entityService.js'
 import { createAppDataStore } from './appDataStore.js'
 import { openDatabase } from './sqlite.js'
@@ -276,7 +276,7 @@ describe('native entity service', () => {
         })
     })
 
-    it('creates a character and its first chat metadata atomically with collection edits', () => {
+    it('creates a character and its first chat metadata atomically', () => {
         const { store, service } = createHarness()
         const indexTarget = { kind: 'character-index' }
         const index = readValue(service, indexTarget)
@@ -288,6 +288,52 @@ describe('native entity service', () => {
         ] })
         expect(readValue(service, target)).toEqual(character)
         expect(store.getChatState(target.id, 'new-chat')?.chat).toMatchObject({ id: 'new-chat', message: [] })
+    })
+
+    it('initializes chat bodies atomically and rolls back invalid bodies with their parent metadata', () => {
+        const { store, service } = createHarness(false)
+        const initial = databaseToInitialEntities({ language: 'en', characters: [{
+            chaId: 'new', chats: [{ id: 'first', name: 'First', message: [{ chatId: 'm', data: 'initial body' }] }],
+        }] })
+        const invalid = structuredClone(initial)
+        invalid.chats[0].chat.message.push({ chatId: 'm', data: 'duplicate ID' })
+        expect(captureError(() => service.initialize(invalid.entries, 0, invalid.chats))).toMatchObject({ status: 400 })
+        expect(store.getState()).toMatchObject({ initialized: false, revision: 0 })
+        expect(store.getEntity({ kind: 'character', id: 'new' })).toBeUndefined()
+        service.initialize(initial.entries, 0, initial.chats)
+        expect(store.getChatState('new', 'first')?.chat.message).toEqual([{ chatId: 'm', data: 'initial body' }])
+    })
+
+    it('preserves generation-owned counters while applying unrelated client edits', () => {
+        const { store, service } = createHarness()
+        const settingsTarget = { kind: 'settings' }
+        const characterTarget = { kind: 'character', id: 'char-a' }
+        store.commitEntities([
+            { target: settingsTarget, value: { ...store.getEntity(settingsTarget), statics: { messages: 7, imports: 1 } } },
+            { target: characterTarget, value: { ...store.getEntity(characterTarget), lastInteraction: 123 } },
+        ])
+        const settings = readValue(service, settingsTarget)
+        const character = readValue(service, characterTarget)
+        service.apply({ operations: [
+            operation(settingsTarget, settings, { ...settings, statics: { messages: 999, imports: 2 } }),
+            operation(characterTarget, character, { ...character, name: 'Client name', lastInteraction: 999 }),
+        ] })
+        expect(store.getEntity(settingsTarget).statics).toEqual({ messages: 7, imports: 2 })
+        expect(store.getEntity(characterTarget)).toMatchObject({ name: 'Client name', lastInteraction: 123 })
+    })
+
+    it.each([
+        { excludeAllPluginStorage: true },
+        { excludeUnclassifiedPluginStorage: true },
+        { excludedPluginNames: ['large-memory'] },
+    ])('keeps excluded plugin values when visible storage is cleared: %j', options => {
+        const { store, service } = createHarness()
+        const target = { kind: 'plugin-storage' }
+        const full = store.getEntity(target)
+        const visible = readValue(service, target, options)
+        const expected = Object.fromEntries(Object.entries(full).filter(([key]) => !Object.hasOwn(visible, key)))
+        service.apply({ operations: [operation(target, visible, {})] }, options)
+        expect(store.getEntity(target)).toEqual(expected)
     })
 
     it('allows only one first client to initialize at revision zero', () => {
