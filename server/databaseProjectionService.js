@@ -5,10 +5,7 @@ import { AppDataConflictError } from './appDataStore.js';
 import { EntityIdValidationError } from '../shared/entityIds.mjs';
 import { findChatInternalFieldOps } from '../shared/chatShape.mjs';
 import { apiErrorMessage, codes } from './utils/apiErrors.js';
-import {
-    classifiedPluginOwner,
-    installedV3Plugins,
-} from './pluginStorageProjection.js';
+import { filterPluginStorage, restoreExcludedPluginStorage } from './pluginStorageProjection.js';
 
 const STARTUP_PROJECTION_OPTIONS = Object.freeze({ includeMessages: false });
 
@@ -74,54 +71,6 @@ function normalizeProjection(value) {
         );
     }
     return normalized;
-}
-
-function pluginStorageExclusion(database, requestOptions = {}) {
-    const names = requestOptions.excludedPluginNames ?? [];
-    if (!requestOptions.excludeAllPluginStorage
-        && !requestOptions.excludeUnclassifiedPluginStorage && names.length === 0) {
-        return null;
-    }
-    return {
-        all: requestOptions.excludeAllPluginStorage === true,
-        unclassified: requestOptions.excludeUnclassifiedPluginStorage === true,
-        names: new Set(names),
-        knownV3Names: installedV3Plugins(database?.plugins),
-    };
-}
-
-function pluginStorageKeyIsExcluded(database, key, exclusion) {
-    if (exclusion.all) return true;
-    const owner = classifiedPluginOwner(database?.pluginStorageMeta, key, exclusion.knownV3Names);
-    if (owner === null) return exclusion.unclassified;
-    return exclusion.names.has(owner);
-}
-
-const PLUGIN_STORAGE_FIELDS = ['pluginCustomStorage', 'pluginStorageMeta'];
-
-function filterPluginStorage(database, requestOptions = {}) {
-    const exclusion = pluginStorageExclusion(database, requestOptions);
-    if (!exclusion) return database;
-    const filtered = { ...database };
-    for (const field of PLUGIN_STORAGE_FIELDS) {
-        filtered[field] = Object.fromEntries(Object.entries(database?.[field] ?? {})
-            .filter(([key]) => !pluginStorageKeyIsExcluded(database, key, exclusion)));
-    }
-    return filtered;
-}
-
-function restoreExcludedPluginStorage(incoming, canonical, requestOptions = {}) {
-    const exclusion = pluginStorageExclusion(canonical, requestOptions);
-    if (!exclusion) return incoming;
-    const restored = { ...incoming };
-    for (const field of PLUGIN_STORAGE_FIELDS) {
-        restored[field] = {
-            ...(incoming?.[field] ?? {}),
-            ...Object.fromEntries(Object.entries(canonical?.[field] ?? {})
-                .filter(([key]) => pluginStorageKeyIsExcluded(canonical, key, exclusion))),
-        };
-    }
-    return restored;
 }
 
 function createDatabaseProjectionService(options = {}) {

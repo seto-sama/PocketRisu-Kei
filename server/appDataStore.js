@@ -3,6 +3,8 @@ import { PLUGIN_STORAGE_TABLE_SQL } from './mainDatabaseSchema.js';
 import crypto from 'node:crypto';
 import { createContentReferenceCollector, validateReferenceCandidates, matchContentReferences } from '../shared/contentReferences.mjs';
 import { Packr, Unpackr } from 'msgpackr';
+import { collectionFields, entityKey } from '../shared/entities.mjs';
+import { valuesEqual } from '../shared/guardedDelta.mjs';
 import { normalizeJSON } from './utils/json.js';
 import {
     computeChatEtag,
@@ -11,7 +13,7 @@ import {
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
 import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
-import { assertDatabaseIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
+import { assertDatabaseIds, assertUniqueEntityIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { migrateDatabaseTriggers } from '../src/ts/process/triggerDeprecatedV2Migration.ts';
 import {
@@ -25,28 +27,9 @@ const packr = new Packr({ useRecords: false });
 const unpackr = new Unpackr({ int64AsType: 'number', useRecords: false });
 
 // Large, independently edited collections get their own rows; the rest stay root settings.
-const PRESET_FIELDS = new Map([
-    ['botPresets', 'bot'],
-    ['themePresets', 'theme'],
-    ['togglePresets', 'toggle'],
-    ['imageGenerationPresets', 'image-generation'],
-    ['imageStylePresets', 'image-style'],
-    ['imageReferencePresets', 'image-reference'],
-    ['translatorPresets', 'translator'],
-    ['hypaV3Presets', 'hypa-v3'],
-    ['modelPresets', 'model'],
-]);
-
 const SPECIAL_ROOT_FIELDS = new Map([
     ['characters', { kind: 'characters' }],
-    ...Array.from(PRESET_FIELDS, ([field, collection]) => [field, {
-        kind: 'presets',
-        collection,
-    }]),
-    ['modules', { kind: 'modules' }],
-    ['plugins', { kind: 'plugins', collection: 'legacy' }],
-    ['pluginV2', { kind: 'plugins', collection: 'v2' }],
-    ['personas', { kind: 'personas' }],
+    ...Object.entries(collectionFields).map(([field, [kind, collection]]) => [field, { kind, collection }]),
     ['pluginCustomStorage', { kind: 'plugin-storage' }],
 ]);
 
@@ -100,7 +83,7 @@ function uniqueKey(candidate, position, used) {
 }
 
 function collectionItemKey(item, position, used) {
-    return uniqueKey(item?.id, position, used);
+    return uniqueKey(item?.id ?? item?.name, position, used);
 }
 
 // Rebuild list metadata from fields; an incoming `_stub` marker is never trusted.
@@ -829,6 +812,16 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         }
     }
 
+    function syncCharacterRow(character, position, revision, currentRow, orderChanged = false) {
+        const metadata = characterMetadata(character);
+        if (!currentRow) {
+            insertCharacter(character.chaId, position, encodeValue(metadata), revision);
+        } else if (orderChanged || currentRow.position !== position || !encodedEqual(decodeValue(currentRow.payload), metadata)) {
+            sql.run`UPDATE characters SET position = ${position}, payload = ${encodeValue(metadata)}, revision = ${revision}
+                WHERE character_id = ${character.chaId}`;
+        }
+    }
+
     function syncCharacterRows(desiredCharacters, revision) {
         const currentRows = sql.all`
             SELECT character_id, position, payload, revision
@@ -854,30 +847,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
 
         for (let position = 0; position < desiredCharacters.length; position++) {
             const character = desiredCharacters[position];
-            const metadata = characterMetadata(character);
-            const currentRow = currentById.get(character.chaId);
-            if (!currentRow) {
-                insertCharacter(
-                    character.chaId,
-                    position,
-                    encodeValue(metadata),
-                    revision,
-                );
-            } else {
-                const metadataChanged = !encodedEqual(
-                    decodeValue(currentRow.payload),
-                    metadata,
-                );
-                const positionChanged = currentRow.position !== position;
-                if (metadataChanged || positionChanged || orderChanged) {
-                    const rowRevision = metadataChanged || positionChanged ? revision : currentRow.revision;
-                    sql.run`
-                        UPDATE characters
-                        SET position = ${position}, payload = ${encodeValue(metadata)}, revision = ${rowRevision}
-                        WHERE character_id = ${character.chaId}
-                    `;
-                }
-            }
+            syncCharacterRow(character, position, revision, currentById.get(character.chaId), orderChanged);
             syncChatRows(character.chaId, character.chats, revision);
         }
     }
@@ -989,6 +959,132 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
             }
         }
 
+        const updatedAt = Date.now();
+        saveState(revision, updatedAt, true);
+        return { changed: true, revision, updatedAt, etag: getState().projectionEtag };
+    });
+
+    function getEntity(target) {
+        entityKey(target);
+        switch (target.kind) {
+            case 'settings': return Object.fromEntries(sql.all`
+                SELECT field_key, payload FROM root_fields WHERE field_kind = 'value' ORDER BY position
+            `.map(row => [row.field_key, decodeValue(row.payload)]));
+            case 'character-index': return sql.all`SELECT character_id AS chaId FROM characters ORDER BY position`;
+            case 'character': {
+                const row = sql.get`SELECT character_id, payload FROM characters WHERE character_id = ${target.id}`;
+                return row ? {
+                    ...characterMetadata(decodeValue(row.payload)), chaId: row.character_id,
+                    chats: Array.from(chatRows(row.character_id), chat => assembleChat(chat, row.character_id, false)),
+                } : undefined;
+            }
+            case 'collection': {
+                if (!sql.get`SELECT 1 FROM root_fields WHERE field_key = ${target.field}`) return undefined;
+                return readCollection(...collectionFields[target.field]);
+            }
+            case 'plugin-storage': return sql.get`SELECT 1 FROM root_fields WHERE field_key = 'pluginCustomStorage'`
+                ? readPluginStorage() : undefined;
+        }
+    }
+
+    function listEntityTargets() {
+        return [
+            { kind: 'settings' }, { kind: 'character-index' },
+            ...sql.all`SELECT field_key, field_kind FROM root_fields WHERE field_kind NOT IN ('value', 'characters') ORDER BY position`
+                .map(row => row.field_kind === 'plugin-storage' ? { kind: 'plugin-storage' } : { kind: 'collection', field: row.field_key }),
+            ...sql.all`SELECT character_id FROM characters ORDER BY position`.map(row => ({ kind: 'character', id: row.character_id })),
+        ];
+    }
+
+    const readEntities = targets => withTransaction(db, () => {
+        const characters = targets ? null : new Map(readCharacters(false).map(character => [character.chaId, character]));
+        return {
+            ...getState(), entries: (targets ?? listEntityTargets()).map(target => ({
+                target, value: characters && target.kind === 'character' ? characters.get(target.id) : getEntity(target),
+            })),
+        };
+    });
+
+    function writeRootEntity(field, value, revision) {
+        const special = SPECIAL_ROOT_FIELDS.get(field);
+        if (value === undefined) {
+            if (special) clearSpecialRows(special);
+            sql.run`DELETE FROM root_fields WHERE field_key = ${field}`;
+            return;
+        }
+        const row = sql.get`SELECT position FROM root_fields WHERE field_key = ${field}`;
+        const position = row?.position ?? sql.get`SELECT COALESCE(MAX(position) + 1, 0) AS n FROM root_fields`.n;
+        sql.run`DELETE FROM root_fields WHERE field_key = ${field}`;
+        insertRootField(field, position, special?.kind ?? 'value', special?.collection ?? null,
+            special ? null : encodeValue(value), revision);
+        if (special && special.kind !== 'characters') syncSpecialRows(special, value, revision);
+    }
+
+    const commitEntities = (updates, options = {}) => withTransaction(db, () => {
+        const state = getState();
+        if (options.initialize && (state.initialized || state.revision !== options.expectedRevision)) {
+            throw new AppDataConflictError('Database is already initialized or changed', {
+                currentRevision: state.revision, currentEtag: state.projectionEtag,
+            });
+        }
+        const changed = updates.filter(({ target, value }) => !valuesEqual(getEntity(target), value));
+        if (!changed.length && !options.initialize) return { ...state, changed: false, etag: state.projectionEtag };
+        const revision = state.revision + 1;
+        for (const { target, value: incoming } of changed) {
+            const value = incoming === undefined ? undefined : normalizeJSON(incoming);
+            switch (target.kind) {
+                case 'settings': {
+                    if (!value || typeof value !== 'object' || Array.isArray(value)
+                        || Object.keys(value).some(field => SPECIAL_ROOT_FIELDS.has(field))) throw new TypeError('Invalid settings entity');
+                    const previous = getEntity(target);
+                    for (const field of new Set([...Object.keys(previous), ...Object.keys(value)])) {
+                        if (!valuesEqual(previous[field], value[field])) writeRootEntity(field, value[field], revision);
+                    }
+                    break;
+                }
+                case 'collection': {
+                    if (value !== undefined) {
+                        if (!Array.isArray(value)) throw new TypeError('Expected a collection array');
+                        assertUniqueEntityIds(value, ['plugins', 'pluginV2'].includes(target.field) ? 'name' : 'id');
+                        for (const removed of migrateDatabaseTriggers({ [target.field]: value })) onTriggerCodeRemoved?.(removed);
+                    }
+                    writeRootEntity(target.field, value, revision);
+                    break;
+                }
+                case 'plugin-storage':
+                    if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) throw new TypeError('Invalid plugin storage');
+                    writeRootEntity('pluginCustomStorage', value, revision);
+                    break;
+                case 'character': {
+                    if (value === undefined) {
+                        sql.run`DELETE FROM characters WHERE character_id = ${target.id}`;
+                        break;
+                    }
+                    if (value.chaId !== target.id) throw new TypeError('Character must preserve its ID');
+                    assertDatabaseIds({ characters: [value] });
+                    for (const removed of migrateDatabaseTriggers({ characters: [value] })) onTriggerCodeRemoved?.(removed);
+                    const row = sql.get`SELECT position, payload FROM characters WHERE character_id = ${target.id}`;
+                    const position = row?.position ?? sql.get`SELECT COALESCE(MAX(position) + 1, 0) AS n FROM characters`.n;
+                    syncCharacterRow(value, position, revision, row);
+                    syncChatRows(target.id, (value.chats ?? []).map(chat => chatMetadata(chat, chat.id)), revision);
+                    if (!sql.get`SELECT 1 FROM root_fields WHERE field_key = 'characters'`) writeRootEntity('characters', [], revision);
+                    break;
+                }
+            }
+        }
+        const index = changed.find(({ target }) => target.kind === 'character-index');
+        if (index) {
+            const desired = index.value;
+            assertDatabaseIds({ characters: desired });
+            const current = getEntity(index.target);
+            if (desired.length !== current.length || desired.some(({ chaId }) => !current.some(row => row.chaId === chaId))) {
+                throw new TypeError('Character index must reference every existing character exactly once');
+            }
+            sql.run`UPDATE characters SET position = -position - 1`;
+            desired.forEach(({ chaId }, position) => {
+                sql.run`UPDATE characters SET position = ${position}, revision = ${revision} WHERE character_id = ${chaId}`;
+            });
+        }
         const updatedAt = Date.now();
         saveState(revision, updatedAt, true);
         return { changed: true, revision, updatedAt, etag: getState().projectionEtag };
@@ -1193,6 +1289,11 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     }
 
     return {
+        getEntity,
+        listEntityTargets,
+        readEntities,
+        commitEntities,
+        transaction: operation => withTransaction(db, operation),
         commitChat,
         estimateProjectionBytes,
         exportProjection,

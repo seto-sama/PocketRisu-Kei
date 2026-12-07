@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
+import { createEntityDelta } from '../../shared/entities.mjs'
 import { createDelta } from '../../shared/guardedDelta.mjs'
 import { PROXY_PATH, getRealmProxyUrl } from '../../shared/proxy.mjs'
 import { pocketKeiVer } from '../../src/ts/version'
@@ -129,6 +130,32 @@ describe('server route composition', () => {
         expect(response.status).toBe(200)
         return decode(new Uint8Array(await response.arrayBuffer()))
     }
+
+    it('serves native bootstrap and scoped guarded entity batches', async () => {
+        const initial = await fetch(base + '/api/entities/bootstrap', {
+            headers: { ...headers, accept: 'application/octet-stream' },
+        })
+        expect(initial.status).toBe(200)
+        const bootstrap = decode(new Uint8Array(await initial.arrayBuffer()))
+        const target = { kind: 'settings' }
+        const settings = bootstrap.entries.find((entry: any) => entry.target.kind === 'settings').value
+        const next = { ...settings, syntheticEntitySetting: 'saved' }
+        const write = await fetch(base + '/api/entities/batch', {
+            method: 'PATCH', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: encode({ operations: [{ target, changes: createEntityDelta(settings, next, target) }] }),
+        })
+        expect(write.status).toBe(200)
+        const read = await fetch(base + '/api/entities/read', {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify({ targets: [target] }),
+        })
+        expect((await read.json()).entries[0].value.syntheticEntitySetting).toBe('saved')
+        const cleanup = await fetch(base + '/api/entities/batch', {
+            method: 'PATCH', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: encode({ operations: [{ target, changes: createEntityDelta(next, settings, target) }] }),
+        })
+        expect(cleanup.status).toBe(200)
+    })
 
     it.each([
         ['GET', '/api/read'],

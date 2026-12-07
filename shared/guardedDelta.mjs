@@ -1,7 +1,7 @@
 const IDENTITY_KEYS = ['chaId', 'chatId', 'id']
 // characterOrder entries use bare character IDs or folder objects' IDs.
 const ENTRY_IDENTITY = '$entry'
-const SELECTOR_KEYS = [...IDENTITY_KEYS, ENTRY_IDENTITY]
+const SELECTOR_KEYS = [...IDENTITY_KEYS, 'name', ENTRY_IDENTITY]
 const UNSAFE_PATH_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
 export class DeltaConflictError extends Error {
@@ -79,12 +79,13 @@ function hasUniqueIdentity(items, key) {
 }
 
 function usesEntryIdentity(path) {
+    if (path[0] === 'value') path = path.slice(1)
     return path[0] === 'characterOrder' && (path.length === 1
         || (path.length === 3 && typeof path[1] === 'object' && path[2] === 'data'))
 }
 
-function detectIdentity(before, after, path = []) {
-    for (const key of usesEntryIdentity(path) ? [ENTRY_IDENTITY] : IDENTITY_KEYS) {
+function detectIdentity(before, after, path = [], preferredIdentity) {
+    for (const key of usesEntryIdentity(path) ? [ENTRY_IDENTITY] : preferredIdentity ? [preferredIdentity, ...IDENTITY_KEYS] : IDENTITY_KEYS) {
         if (hasUniqueIdentity(before, key) && hasUniqueIdentity(after, key)
             && (before.length > 0 || after.length > 0)) return key
     }
@@ -140,7 +141,7 @@ function diffValue(beforeExists, before, afterExists, after, path, changes, cont
     }
 
     if (Array.isArray(before) && Array.isArray(after)) {
-        const identity = detectIdentity(before, after, path)
+        const identity = detectIdentity(before, after, path, context.preferredIdentity)
         if (!identity) {
             addValueChange(changes, path, true, before, true, after)
             return
@@ -220,6 +221,7 @@ function diffAt(path, base, edited, options = {}) {
         {
             ignoredRootKeys: new Set(options.ignoredRootKeys ?? []),
             ignoredMessageIds: new Set(options.ignoredMessageIds ?? []),
+            preferredIdentity: options.preferredIdentity,
         },
     )
     return changes

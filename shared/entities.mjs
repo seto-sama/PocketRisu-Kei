@@ -1,0 +1,72 @@
+import { createDelta, applyDelta } from './guardedDelta.mjs'
+
+export const collectionFields = {
+    botPresets: ['presets', 'bot'], themePresets: ['presets', 'theme'],
+    togglePresets: ['presets', 'toggle'], imageGenerationPresets: ['presets', 'image-generation'],
+    imageStylePresets: ['presets', 'image-style'], imageReferencePresets: ['presets', 'image-reference'],
+    translatorPresets: ['presets', 'translator'], hypaV3Presets: ['presets', 'hypa-v3'],
+    modelPresets: ['presets', 'model'], modules: ['modules'],
+    plugins: ['plugins', 'legacy'], pluginV2: ['plugins', 'v2'], personas: ['personas'],
+}
+
+export function entityKey(target) {
+    if (!target || typeof target !== 'object') throw new TypeError('Invalid entity target')
+    switch (target.kind) {
+        case 'settings': case 'character-index': case 'plugin-storage': return target.kind
+        case 'collection':
+            if (Object.hasOwn(collectionFields, target.field)) return JSON.stringify([target.kind, target.field])
+            break
+        case 'character':
+            if (typeof target.id === 'string' && target.id) return JSON.stringify([target.kind, target.id])
+    }
+    throw new TypeError('Invalid entity target')
+}
+
+export function databaseToEntities(database) {
+    const { characters = [], pluginCustomStorage, ...fields } = database ?? {}
+    const entries = []
+    const settings = {}
+    for (const [field, value] of Object.entries(fields)) {
+        if (Object.hasOwn(collectionFields, field)) entries.push({ target: { kind: 'collection', field }, value })
+        else Object.defineProperty(settings, field, { value, enumerable: true, configurable: true, writable: true })
+    }
+    entries.unshift({ target: { kind: 'settings' }, value: settings })
+    entries.push({ target: { kind: 'character-index' }, value: characters.map(({ chaId }) => ({ chaId })) })
+    for (const character of characters) entries.push({ target: { kind: 'character', id: character.chaId }, value: character })
+    if (pluginCustomStorage !== undefined) entries.push({ target: { kind: 'plugin-storage' }, value: pluginCustomStorage })
+    return entries
+}
+
+export function entitiesToDatabase(entries) {
+    const byKey = new Map(entries.map(entry => [entityKey(entry.target), entry.value]))
+    const result = { ...(byKey.get('settings') ?? {}) }
+    for (const { target, value } of entries) {
+        if (target.kind === 'collection' && value !== undefined) result[target.field] = value
+    }
+    if (byKey.has('plugin-storage') && byKey.get('plugin-storage') !== undefined) result.pluginCustomStorage = byKey.get('plugin-storage')
+    result.characters = (byKey.get('character-index') ?? [])
+        .map(({ chaId }) => byKey.get(entityKey({ kind: 'character', id: chaId }))).filter(Boolean)
+    return result
+}
+
+export function createEntityDelta(before, after, target) {
+    return createDelta(before === undefined ? {} : { value: before }, after === undefined ? {} : { value: after }, {
+        preferredIdentity: target?.kind === 'collection' && ['plugins', 'pluginV2'].includes(target.field) ? 'name' : undefined,
+    })
+}
+
+export function applyEntityDelta(value, changes) {
+    return applyDelta(value === undefined ? {} : { value }, changes).value
+}
+
+export function diffEntities(before, after) {
+    const previous = new Map(before.map(entry => [entityKey(entry.target), entry]))
+    const next = new Map(after.map(entry => [entityKey(entry.target), entry]))
+    const operations = []
+    for (const key of new Set([...previous.keys(), ...next.keys()])) {
+        const old = previous.get(key), current = next.get(key)
+        const changes = createEntityDelta(old?.value, current?.value, (current ?? old).target)
+        if (changes.length) operations.push({ target: (current ?? old).target, changes })
+    }
+    return operations
+}
