@@ -36,11 +36,11 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
         const buf = randomBytes(200_000)
-        store.putValue('database/database.bin', buf)
-        const got = store.getValue('database/database.bin')
+        store.putValue('large-value', buf)
+        const got = store.getValue('large-value')
         expect(got).not.toBeNull()
         expect((got as Buffer).equals(buf)).toBe(true)
-        expect(countManifest(db, 'database/database.bin')).toBeGreaterThan(1)
+        expect(countManifest(db, 'large-value')).toBeGreaterThan(1)
     })
 
     it('stores compressible chunks compressed while sizes and reads stay logical', () => {
@@ -64,8 +64,8 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
         const db = freshDb()
         const store = createChunkStore(db, T)
         const legacy = randomBytes(50_000)
-        db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)').run('database/database.bin', legacy)
-        expect((store.getValue('database/database.bin') as Buffer).equals(legacy)).toBe(true)
+        db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)').run('legacy-raw-value', legacy)
+        expect((store.getValue('legacy-raw-value') as Buffer).equals(legacy)).toBe(true)
     })
 
     it('dedup — 유사 버퍼 2개는 chunks가 델타만큼만 증가', () => {

@@ -54,7 +54,6 @@ import {
 import { createServerImageActions } from './revenant/serverImageAction.js';
 import { createCanonicalChatService } from './chatStore.js';
 import { createPrivacyGuard } from './privacyGuard.js';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
 import { createOutboundPolicy } from './outboundPolicy.js';
 import { createServerProviderActionExecutor } from './revenant/providerActions.js';
 import { createGenerationJobCancellationService } from './revenant/generationWorkflowService.js';
@@ -102,16 +101,7 @@ const clipboardStore = createClipboardStore(sqliteDb);
 
 installProcessHandlers();
 
-const MISSING_DATABASE_ETAG = '__missing_database__';
 let driveRoutes;
-
-function computeBufferEtag(buffer) {
-    return nodeCrypto.createHash('md5').update(buffer).digest('hex');
-}
-
-function computeDatabaseEtagFromObject(databaseObject) {
-    return computeBufferEtag(Buffer.from(encodeRisuSaveLegacy(databaseObject)));
-}
 
 const databaseFiles = [
     { db: sqliteDb, schema: 'main' },
@@ -525,21 +515,13 @@ installFileFormatRoutes(app, {
 
 installAssetRoutes(app, {
     queueStorageOperation,
-    bookmarkStore,
     appDataStore,
     inlayService,
     sessionAuthMiddleware,
     checkAuth,
     ensureCanonicalStorage,
-    MISSING_DATABASE_ETAG,
     isPrivacyGuardActive,
-    computeBufferEtag,
     requireSyncClientId,
-    computeDatabaseEtagFromObject,
-    normalizeLegacyDatabaseProjection,
-    syncTrashRetention,
-    createBackupAndRotate,
-    broadcastDatabaseInvalidated,
 });
 
 installPluginStorageRoutes(app, {

@@ -381,10 +381,6 @@ export class NodeStorage{
         if(data.error){
             throw new StorageRequestError('setItem', da.status, String(data.error), data.code)
         }
-        const nextEtag = data.etag as string | undefined
-        if (key === 'database/database.bin' && nextEtag) {
-            this._lastDbEtag = nextEtag
-        }
     }
 
     async encodeInlayWebp(value: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {

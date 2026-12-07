@@ -61,11 +61,18 @@ describe('binary asset API', () => {
         ])
     })
 
-    it('rejects a database write before writing any assets', async () => {
-        const response = await upload(encodeAssetBatch([
+    it.each(['read', 'write'])('rejects a database %s before accessing any assets', async operation => {
+        const entries = [
             { key: 'assets/valid', value: Uint8Array.of(1) },
             { key: 'database/database.bin', value: Uint8Array.of(2) },
-        ]))
+        ]
+        values.set('database/database.bin', Uint8Array.of(2))
+        const response = operation === 'write'
+            ? await upload(encodeAssetBatch(entries))
+            : await fetch(base + '/api/assets/bulk-read', {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(entries.map(entry => entry.key)),
+            })
         expect(response.status).toBe(400)
         expect((await response.json()).code).toBe('DATABASE_BIN_PROJECTION_ONLY')
         expect(write).not.toHaveBeenCalled()

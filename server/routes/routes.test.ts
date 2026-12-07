@@ -130,6 +130,28 @@ describe('server route composition', () => {
         return decode(new Uint8Array(await response.arrayBuffer()))
     }
 
+    it.each([
+        ['GET', '/api/read'],
+        ['POST', '/api/write'],
+        ['GET', '/api/remove'],
+        ['GET', `/api/asset/${Buffer.from('database/database.bin').toString('hex')}`],
+    ])('rejects the retired database key through %s %s', async (method, path) => {
+        const session = await fetch(base + '/api/session', { method: 'POST', headers })
+        const cookie = session.headers.get('set-cookie')!.split(';')[0]
+        const response = await fetch(base + path, {
+            method,
+            headers: {
+                ...headers,
+                cookie,
+                'file-path': Buffer.from('database/database.bin').toString('hex'),
+                'content-type': 'application/octet-stream',
+            },
+            ...(method === 'POST' ? { body: Uint8Array.of(1) } : {}),
+        })
+        expect(response.status).toBe(400)
+        expect(await response.json()).toMatchObject({ code: 'DATABASE_BIN_PROJECTION_ONLY' })
+    })
+
     const patchChat = (before: any, after: any) => fetch(chatPath(), {
         method: 'PATCH', headers: { ...chatHeaders(), 'content-type': 'application/json' },
         body: JSON.stringify({ changes: createDelta(before, after) }),
