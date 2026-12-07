@@ -1,5 +1,5 @@
 import { isChatHidden } from '../privacyGuardFilter.js';
-import { encodeRisuSaveLegacy } from '../utils/risuSave.js';
+import { encode } from 'msgpackr';
 import { CanonicalChatCommitError } from '../chatStore.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
 
@@ -8,7 +8,6 @@ function installChatsRoutes(app, {
     ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
-    loadCanonicalChat,
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
@@ -27,16 +26,23 @@ function installChatsRoutes(app, {
 
         await ensureCanonicalStorage();
         if (isGuardedChat(chaId, chatIndex, expectedChatId)) return sendChatNotFound(res);
-        const indexedStub = appDataStore.getChatStubAt(chaId, chatIndex);
-        const resolvedChatId = expectedChatId || indexedStub?.id;
-        if (!resolvedChatId || !appDataStore.hasChat(chaId, resolvedChatId)) {
-            return sendChatNotFound(res);
-        }
-        const current = await loadCanonicalChat(chaId, resolvedChatId);
+        const resolvedChatId = expectedChatId || appDataStore.getChatStubAt(chaId, chatIndex)?.id;
+        if (!resolvedChatId) return sendChatNotFound(res);
+        const baseRevision = req.get('x-chat-base-revision');
+        const baseEpoch = req.get('x-chat-base-epoch');
+        const current = appDataStore.getChatRead(chaId, resolvedChatId,
+            baseRevision !== undefined && baseEpoch ? { revision: Number(baseRevision), epoch: baseEpoch } : undefined);
         if (!current) return sendChatNotFound(res);
-        const encoded = Buffer.from(encodeRisuSaveLegacy(current.chat));
+        const encoded = Buffer.from(encode(current.delta ? {
+            chat: current.chat, messages: current.messages,
+            ...(current.messageIds ? { messageIds: current.messageIds } : {}),
+        } : current.chat));
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('x-chat-etag', current.etag);
+        res.setHeader('x-chat-sync-revision', String(current.sync.revision));
+        res.setHeader('x-chat-sync-epoch', current.sync.epoch);
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (current.delta) res.setHeader('x-chat-delta', '1');
         res.send(encoded);
     });
 
@@ -61,10 +67,8 @@ function installChatsRoutes(app, {
                 changes,
                 originClientId: getSyncClientIdFromRequest(req),
             });
-            const validMessageIds = new Set(
-                (commit.chat.message ?? []).map(message => message?.chatId).filter(Boolean),
-            );
-            if (bookmarkStore.pruneChatMessages(chaId, expectedChatId, validMessageIds) > 0) {
+            if (bookmarkStore.pruneChatMessages(chaId, expectedChatId,
+                messageId => appDataStore.hasChatMessage(chaId, expectedChatId, messageId)) > 0) {
                 broadcastBookmarksInvalidated(req);
             }
             res.json({ success: true, etag: commit.etag });

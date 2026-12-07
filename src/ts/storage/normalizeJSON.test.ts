@@ -1,9 +1,5 @@
-import { describe, expect, test, vi } from 'vitest';
-import { normalizeJSON } from './risuSave';
-
-// Avoid Svelte imports and module side effects from risuSave.ts.
-vi.mock('./database.svelte', () => ({}));
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }));
+import { describe, expect, test } from 'vitest';
+import { normalizeJSON } from './normalizeJSON';
 
 describe('normalizeJSON path-based cycle detection', () => {
     test('shared (non-circular) object appearing twice survives in both places', () => {
@@ -13,7 +9,6 @@ describe('normalizeJSON path-based cycle detection', () => {
             a: [{ key: 'apiKey', type: 'string' }],
             b: [{ key: 'apiKey', type: 'string' }],
         });
-        expect(result.b[0]).not.toBeNull();
     });
 
     test('real circular reference is replaced with null without infinite loop', () => {
@@ -22,5 +17,4 @@ describe('normalizeJSON path-based cycle detection', () => {
         const result = normalizeJSON(o);
         expect(result).toEqual({ self: null });
     });
-
 });

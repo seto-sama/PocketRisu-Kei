@@ -22,7 +22,7 @@ function connectedDevice(userAgent = '') {
     return { name: 'Unknown device', type: 'desktop' }
 }
 
-function createSyncHub() {
+function createSyncHub({ getRevision = () => undefined } = {}) {
     const syncClients = new Map();
     const syncClientDevices = new Map();
 
@@ -77,6 +77,7 @@ function createSyncHub() {
             chats: [{ characterId: event.characterId, chatId: event.chatId }],
             chatEtag: event.etag,
             reason: event.reason,
+            ...(event.entities ? { entities: event.entities } : {}),
             timestamp: Date.now(),
         }, originClientId || null);
     }
@@ -106,7 +107,7 @@ function createSyncHub() {
                 device: connectedDevice(req.headers['user-agent'] || ''),
             });
         }
-        ws.send(JSON.stringify({ type: 'sync-ready', timestamp: Date.now() }));
+        ws.send(JSON.stringify({ type: 'sync-ready', revision: getRevision(), timestamp: Date.now() }));
 
         const pingTimer = setInterval(() => {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));

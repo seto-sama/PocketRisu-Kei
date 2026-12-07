@@ -1,8 +1,7 @@
 import { withTransaction } from './sqlite.js';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
-import { exportPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js';
 import { createSnapshotKey, trimSnapshots } from './snapshotWorker.js';
 
 const DB_BACKUP_PREFIX = 'database/dbbackup-';
@@ -77,13 +76,9 @@ function createSnapshotService({
                 throw new Error('Cannot create snapshot: relational database is missing');
             }
             const backupKey = createSnapshotKey(sqliteDb, DB_BACKUP_PREFIX);
-            const projection = appDataStore.exportProjection({ includeMessages: true });
-            bookmarkStore.projectDatabaseCompatibility(projection);
-            kvSetChunked(backupKey, Buffer.from(encodeRisuSaveLegacy(
-                exportPromptPresetSelection(projection),
-            )));
-            if (!kvGet(backupKey)) throw new Error('Cannot create snapshot: database blob is missing');
-            bookmarkStore.saveSnapshot(backupKey);
+            const record = captureSnapshot(appDataStore, bookmarkStore);
+            kvSetChunked(backupKey, Buffer.from(encodeSnapshotRecord(record)));
+            bookmarkStore.saveCatalogSnapshot(backupKey, record.bookmarks);
             trimSnapshotsToLimits();
         });
     }

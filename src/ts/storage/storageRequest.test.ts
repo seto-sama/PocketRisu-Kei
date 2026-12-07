@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ChatSaveError, SaveConflictError, SaveRetryPolicy, isRetryableSaveError, storageRequestError, StorageRequestError } from './storageRequest'
+import { ChatSaveError, SaveRetryPolicy, isRetryableSaveError, storageRequestError, StorageRequestError } from './storageRequest'
 
 describe('storage error details', () => {
     it('preserves server JSON and plain-text errors with bounded display text', async () => {
@@ -35,7 +35,7 @@ describe('storage error details', () => {
         const temporary = new StorageRequestError('patchChatContent', 503, 'unavailable')
         const oversized = new StorageRequestError('patchChatContent', 413)
         const error = new ChatSaveError([['a', '1'], ['a', '2']], true, [temporary, oversized])
-        expect(error).toMatchObject({ failedChats: [['a', '1'], ['a', '2']], projectionSaved: true, cause: oversized })
+        expect(error).toMatchObject({ failedChats: [['a', '1'], ['a', '2']], metadataSaved: true, cause: oversized })
         expect(error.message).toContain(oversized.message)
         expect(isRetryableSaveError(error)).toBe(false)
         expect(isRetryableSaveError(new ChatSaveError([['a', 'b']], false, [temporary, new TypeError('Failed to fetch')]))).toBe(true)
@@ -43,13 +43,10 @@ describe('storage error details', () => {
 })
 
 describe('automatic save retry policy', () => {
-    it('bounds repeated rebase outcomes and mixed transport failures in one budget', async () => {
+    it('bounds repeated transport failures in one budget', async () => {
         const policy = new SaveRetryPolicy()
-        const rebase = vi.fn(async () => 'retry' as const)
-        const send = vi.fn()
-            .mockImplementationOnce(rebase)
-            .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-            .mockImplementation(rebase)
+        const failure = new TypeError('Failed to fetch')
+        const send = vi.fn().mockRejectedValue(failure)
         let stopped: unknown
         for (let attempt = 0; attempt < 20; attempt++) {
             try {
@@ -61,8 +58,7 @@ describe('automatic save retry policy', () => {
             }
         }
         expect(send).toHaveBeenCalledTimes(5)
-        expect(rebase).toHaveBeenCalledTimes(4)
-        expect(stopped).toBeInstanceOf(SaveConflictError)
+        expect(stopped).toBe(failure)
     })
 
     it('resets after an acknowledged save or a new attempt after stopping, not a noop', async () => {
@@ -75,6 +71,6 @@ describe('automatic save retry policy', () => {
         expect(policy.recordFailure(failure).delayMs).toBe(500)
         await policy.runAttempt(async () => 'saved')
         expect(policy.recordFailure(failure).delayMs).toBe(500)
-        expect(policy.recordFailure(new StorageRequestError('patchDatabase', 413)).retry).toBe(false)
+        expect(policy.recordFailure(new StorageRequestError('patchEntities', 413)).retry).toBe(false)
     })
 })

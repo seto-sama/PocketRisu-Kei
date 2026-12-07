@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { entitiesToDatabase } from '../../shared/entities.mjs'
 import { spawnServer } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
@@ -23,9 +24,10 @@ test('backup endpoints serialize compatible active and saved colors without alte
         const client = await createClient(server.port, server.password)
         expect((await client.importBackup(encodeBackup(entries))).ok).toBe(true)
         const readStored = async () => {
-            const response = await client.fetch('/api/database')
+            const response = await client.fetch('/api/entities/bootstrap')
             expect(response.ok).toBe(true)
-            return response.json()
+            const projection = await response.json() as any
+            return entitiesToDatabase(projection.entries)
         }
         const before = await readStored()
         const check = (bytes: Buffer) => {

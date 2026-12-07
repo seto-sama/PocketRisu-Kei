@@ -6,7 +6,7 @@ import https from 'node:https';
 import path from 'node:path';
 import compression from 'compression';
 import { tokenizerAssetMiddleware } from './tokenizerAssets.js';
-import { migrateCertificates } from './ssl/migrateCertificates.js';
+import { migrateCertificates } from './migrations/migrateCertificates.js';
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js';
 import { createInlayService, installInlaysRoutes } from './inlay.js';
 import { createAuthService } from './auth.js';
@@ -20,7 +20,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -54,7 +54,6 @@ import {
 import { createServerImageActions } from './revenant/serverImageAction.js';
 import { createCanonicalChatService } from './chatStore.js';
 import { createPrivacyGuard } from './privacyGuard.js';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
 import { createOutboundPolicy } from './outboundPolicy.js';
 import { createServerProviderActionExecutor } from './revenant/providerActions.js';
 import { createGenerationJobCancellationService } from './revenant/generationWorkflowService.js';
@@ -66,7 +65,8 @@ import { installProxyRoutes } from './routes/proxy.js';
 import { installFileFormatRoutes } from './routes/fileFormats.js';
 import { installAssetRoutes } from './routes/assets/index.js';
 import { installPluginStorageRoutes } from './routes/pluginStorage.js';
-import { installDatabaseRoutes } from './routes/database.js';
+import { installEntityRoutes } from './routes/entities.js';
+import { installDatabaseSupportRoutes } from './routes/database.js';
 import { installLogsRoutes } from './routes/logs.js';
 import { installBackupRoutes } from './routes/backup.js';
 import { installBookmarksRoutes } from './routes/bookmarks.js';
@@ -102,16 +102,7 @@ const clipboardStore = createClipboardStore(sqliteDb);
 
 installProcessHandlers();
 
-const MISSING_DATABASE_ETAG = '__missing_database__';
 let driveRoutes;
-
-function computeBufferEtag(buffer) {
-    return nodeCrypto.createHash('md5').update(buffer).digest('hex');
-}
-
-function computeDatabaseEtagFromObject(databaseObject) {
-    return computeBufferEtag(Buffer.from(encodeRisuSaveLegacy(databaseObject)));
-}
 
 const databaseFiles = [
     { db: sqliteDb, schema: 'main' },
@@ -138,7 +129,7 @@ const snapshots = createSnapshotService({
     bookmarkStore,
     logger,
 });
-const { DB_BACKUP_PREFIX, createBackupAndRotate, scheduleBackupAndRotate } = snapshots;
+const { scheduleBackupAndRotate } = snapshots;
 
 const backupLocation = createBackupLocation({ kvGet });
 const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
@@ -149,6 +140,7 @@ const manualSnapshots = createManualSnapshotStore({
     kvSetChunked,
     kvDel,
     kvSize,
+    kvList,
     backupLocation,
     logger,
 });
@@ -263,7 +255,7 @@ const {
     sumInlayFsBytes,
 } = inlayService;
 
-const syncHub = createSyncHub();
+const syncHub = createSyncHub({ getRevision: () => appDataStore.getState().revision });
 const {
     syncClientDevices,
     isSyncClientConnected,
@@ -367,7 +359,7 @@ const executeServerProviderAction = createServerProviderActionExecutor({
     repository: generationDb,
     scheduleGenerationDispatch,
     sanitizeGenerationTargetUrl,
-    getDatabase: () => appDataStore.exportProjection({ includeMessages: false }),
+    getSettings: () => appDataStore.getEntity({ kind: 'settings' }),
     readInlay: async id => {
         const file = await readInlayFile(id);
         if (!file) return {};
@@ -524,28 +516,29 @@ installFileFormatRoutes(app, {
 
 installAssetRoutes(app, {
     queueStorageOperation,
-    bookmarkStore,
     appDataStore,
     inlayService,
     sessionAuthMiddleware,
     checkAuth,
     ensureCanonicalStorage,
-    MISSING_DATABASE_ETAG,
     isPrivacyGuardActive,
-    computeBufferEtag,
     requireSyncClientId,
-    computeDatabaseEtagFromObject,
-    normalizeLegacyDatabaseProjection,
-    syncTrashRetention,
-    createBackupAndRotate,
-    broadcastDatabaseInvalidated,
 });
 
 installPluginStorageRoutes(app, {
     appDataStore, checkAuth, requireSyncClientId, queueStorageOperation, ensureCanonicalStorage,
 });
 
-installDatabaseRoutes(app, {
+installDatabaseSupportRoutes(app, {
+    appDataStore,
+    checkAuth,
+    queueStorageOperation,
+    ensureCanonicalStorage,
+    requireSyncClientId,
+    sessionAuthMiddleware,
+});
+
+installEntityRoutes(app, {
     appDataStore,
     checkAuth,
     queueStorageOperation,
@@ -614,7 +607,6 @@ installChatsRoutes(app, {
     ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
-    loadCanonicalChat,
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
@@ -760,6 +752,8 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
 }
 
 (async () => {
+    const storageStartedAt = Date.now();
+    console.log('[Startup] Checking storage migrations...');
     try {
         await ensureCanonicalStorage();
     } catch (error) {
@@ -767,6 +761,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
         process.exitCode = 1;
         return;
     }
+    console.log(`[Startup] Storage ready (${((Date.now() - storageStartedAt) / 1000).toFixed(1)}s).`);
     try { await providerJobs.rebuildMissingGenerationProjections(); }
     catch (error) { logger.error('[GenerationJob] Initial projection rebuild failed:', error); }
     try { pruneRetainedGenerationJobs(); }

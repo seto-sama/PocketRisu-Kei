@@ -27,13 +27,6 @@ function installAssetBatchRoutes(app, {
         if (!requireSyncClientId(req, res)) return;
         const entries = decodeBinaryRequest(req, res, decodeAssetBatch);
         if (!entries) return;
-        if (entries.some(entry => entry.key === 'database/database.bin')) {
-            res.status(400).json({
-                error: 'database.bin cannot be written through the asset API',
-                code: 'DATABASE_BIN_PROJECTION_ONLY',
-            });
-            return;
-        }
         await queueStorageOperation(() => transaction(() => {
             for (const { key, value } of entries) kvSet(key, value);
         }));

@@ -1,5 +1,4 @@
 export { globalFetch } from './network/globalFetch';
-import { isDebugEnabled } from './debug'
 import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from "./util"
@@ -11,9 +10,10 @@ import { setDatabase, type Chat, type Database, type Message, type character, ge
 import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
 import { alertError, notifyError } from "./alert.svelte";
 import { sha256Hex } from "src/ts/hash";
-import { RisuSavePatcher, type toSaveType } from "./storage/risuSave";
-import { findChatInternalFieldOps } from '../../shared/chatShape.mjs';
-import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, chatToStub, classifyChat, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
+import { EntityBaseline, type SaveChanges } from "./storage/entityBaseline";
+import { databaseToEntities, diffEntities, entitiesToDatabase, mergeEntityEntries } from '../../shared/entities.mjs';
+import type { EntityPatch } from './storage/nodeStorage';
+import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
 import {
     acknowledgeProjectionOnlyChatConflict,
     cloneChatValue,
@@ -29,8 +29,7 @@ import {
 } from './storage/chatWorkingCopy';
 import { reissueChatIds } from './chatClone';
 import { reconcilePendingChanges } from "./storage/patchRebase";
-import { createDelta } from '../../shared/guardedDelta.mjs';
-import { chooseSaveConflict } from './storage/saveConflict';
+import { chooseEntitySaveConflict } from './storage/saveConflict';
 import { DeltaSave } from './storage/deltaSave';
 import type { PatchItemResult } from './storage/nodeStorage';
 import {
@@ -152,18 +151,18 @@ interface ImmediateSaveOptions {
 }
 
 let requestImmediateSaveImpl: ((options?: ImmediateSaveOptions) => Promise<void> | void) = () => {}
-let patchSyncBaseline: Database | null = null
+let entitySyncBaseline: Database | null = null
 
-// The guard can trip on every 5s save; both guards rebase and retry, so the toast is informational only.
+// Repeated server rejections should not flood the notification tray.
 const CHAT_GUARD_TOAST_INTERVAL_MS = 5 * 60 * 1000
 let lastChatGuardToastTs = 0
 
-function showChatGuardToastThrottled(source: 'client' | 'server') {
+function showChatGuardToastThrottled() {
     const now = Date.now()
     if (now - lastChatGuardToastTs < CHAT_GUARD_TOAST_INTERVAL_MS) return
     lastChatGuardToastTs = now
     notifyError(language.errors.chatGuardTitle, {
-        description: `${language.errors.chatGuardDesc} [${source}]`,
+        description: `${language.errors.chatGuardDesc}`,
         source: 'chat-guard',
     })
 }
@@ -172,8 +171,8 @@ export function requestImmediateSave(options?: ImmediateSaveOptions) {
     return requestImmediateSaveImpl(options)
 }
 
-export function setPatchSyncBaseline(data: Database | null) {
-    patchSyncBaseline = data ? structuredClone(data) as Database : null
+export function setEntitySyncBaseline(data: Database | null) {
+    entitySyncBaseline = data ? structuredClone(data) as Database : null
 }
 
 export async function saveDb(onReady?: () => Promise<void>) {
@@ -189,7 +188,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 new Set((character.chats ?? []).map(chat => chat?.id).filter(Boolean)),
             ])
     )
-    const changeTracker: toSaveType = {
+    const changeTracker: SaveChanges = {
         character: [],
         chat: [],
         root: false,
@@ -199,38 +198,34 @@ export async function saveDb(onReady?: () => Promise<void>) {
         pluginCustomStorage: false
     }
 
-    let patcher = new RisuSavePatcher()
-    let acceptedPatchBaseline: Database | null = null
-    let acceptedPatchHash: string | null = null
+    let patcher = new EntityBaseline()
+    let acceptedEntityBaseline: Database | null = null
     function acceptPatcherBaseline() {
-        acceptedPatchBaseline = patcher.getBaselineSnapshot()
-        acceptedPatchHash = patcher.hash()
+        acceptedEntityBaseline = patcher.getBaselineSnapshot()
     }
-    let acceptedProjectionRevision = forageStorage.getDbRevision()
-    type ProjectionSaveSnapshot = { base: Database, local: Database, tracked: toSaveType }
-    async function readProjectionWorkingCopy(snapshot: ProjectionSaveSnapshot) {
-        const currentPatcher = new RisuSavePatcher()
+    let acceptedEntityRevision = forageStorage.getDbRevision()
+    type EntitySaveSnapshot = { base: Database, local: Database }
+    async function readEntityWorkingCopy(snapshot: EntitySaveSnapshot) {
+        const currentPatcher = new EntityBaseline()
         await currentPatcher.init(snapshot.base)
-        mergeTrackedChanges(snapshot.tracked, changeTracker)
-        await currentPatcher.set(getDatabase(), snapshot.tracked)
+        await currentPatcher.set(getDatabase())
         return currentPatcher.getBaselineSnapshot()
     }
-    const projectionDeltaSave = new DeltaSave<ProjectionSaveSnapshot, PatchItemResult>(
+    const entityDeltaSave = new DeltaSave<EntitySaveSnapshot, PatchItemResult, EntityPatch>(
         async (request, snapshot) => {
             while (true) {
-                const result = await forageStorage.patchDatabase(request)
+                const result = await forageStorage.patchEntities(request)
                 if (result.success) return result
                 const error = new ConflictError('Database fields changed concurrently', result.etag ?? '', result.conflictCode)
                 if (result.chatGuardRejected) {
                     console.error('[Save] Server rejected patch — chat-internal field ops detected server-side')
-                    showChatGuardToastThrottled('server')
+                    showChatGuardToastThrottled()
                 }
                 if (!result.conflict) throw error
-                const projection = await forageStorage.getDatabaseProjection<Database>()
-                if (!projection.database) throw error
-                snapshot.local = await readProjectionWorkingCopy(snapshot)
-                const changes = createDelta(snapshot.base, snapshot.local)
-                const resolved = await chooseSaveConflict(snapshot.base, changes, projection.database)
+                const latest = await forageStorage.getBootstrapDatabase<Database>()
+                if (!latest.database) throw error
+                snapshot.local = await readEntityWorkingCopy(snapshot)
+                const resolved = await chooseEntitySaveConflict(snapshot.base, snapshot.local, latest.database)
                 const pendingChanges = structuredClone(changeTracker)
                 const runtime = reconcilePendingChanges(
                     snapshot.local, JSON.parse(JSON.stringify(getDatabase())), resolved,
@@ -239,28 +234,28 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 try { await replaceRuntimeDatabase(runtime) }
                 finally { syncApplying = false }
                 requeueTrackedChanges(pendingChanges)
-                snapshot.base = projection.database
+                snapshot.base = latest.database
                 snapshot.local = resolved
-                request.changes = createDelta(snapshot.base, resolved)
-                if (request.changes.length === 0) return { success: true, etag: projection.etag, revision: projection.revision }
+                request.operations = diffEntities(databaseToEntities(snapshot.base), databaseToEntities(resolved))
+                if (request.operations.length === 0) return { success: true, etag: latest.etag, revision: latest.revision }
             }
         },
         async (snapshot, result) => {
             await patcher.init(snapshot.local)
             acceptPatcherBaseline()
-            if (result.revision !== undefined) acceptedProjectionRevision = result.revision
+            if (result.revision !== undefined) acceptedEntityRevision = result.revision
         },
     )
-    await patcher.init(patchSyncBaseline ?? getDatabase())
+    await patcher.init(entitySyncBaseline ?? getDatabase())
     acceptPatcherBaseline()
-    patchSyncBaseline = null
+    entitySyncBaseline = null
 
     async function resetPatcherToAcceptedBaseline() {
-        patcher = new RisuSavePatcher()
-        await patcher.init(acceptedPatchBaseline)
+        patcher = new EntityBaseline()
+        await patcher.init(acceptedEntityBaseline)
     }
 
-    function hasTrackedChanges(toSave: toSaveType) {
+    function hasTrackedChanges(toSave: SaveChanges) {
         return !!(
             toSave.botPreset ||
             toSave.modules ||
@@ -453,7 +448,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             if (DBState?.db?.characters?.[selIdState.selId]) {
                 const activeCharacter = DBState.db.characters[selIdState.selId]
                 for (const key in DBState.db.characters[selIdState.selId]) {
-                    // Chats save through the chat-specific route, not database.bin.
+                    // Chat bodies use their own save queue.
                     if (key !== 'chats' && isClientWritableCharacterField(key)) {
                         deepTouch(DBState.db.characters[selIdState.selId][key])
                     }
@@ -541,18 +536,30 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
     registerSyncedDatabaseHandler(async (data, etag, options) => {
         if (saveInFlight) await saveInFlight
-        if (!options?.authoritativeChatReset && options?.revision !== undefined
-            && acceptedProjectionRevision !== null && options.revision < acceptedProjectionRevision) {
-            window.dispatchEvent(new Event('risu-sync-refresh-requested'))
+        if (options?.revision !== undefined
+            && acceptedEntityRevision !== null && options.revision < acceptedEntityRevision) {
+            window.dispatchEvent(new CustomEvent('risu-sync-refresh-requested', { detail: { allChats: options.authoritativeChatReset } }))
             return
         }
         const pendingChanges = structuredClone(changeTracker)
+        if (options?.entityEntries && acceptedEntityBaseline) {
+            const fetched = new Map(data.characters.map(character => [character.chaId, character]))
+            const canonical = entitiesToDatabase(structuredClone(mergeEntityEntries(databaseToEntities(acceptedEntityBaseline), options.entityEntries))) as Database
+            for (const character of canonical.characters) {
+                const bodies = new Map((fetched.get(character.chaId)?.chats ?? []).map(chat => [chat.id, chat]))
+                character.chats = convertStubsToPlaceholders(character.chats).map(stub => {
+                    const body = bodies.get(stub.id)
+                    return body && !body._placeholder ? mergeHydratedChatWithMetadata(body, stub) : stub
+                })
+            }
+            data = canonical
+        }
         let nextBaseline = data
-        if (acceptedPatchBaseline && !options?.authoritativeChatReset) {
-            const localPatcher = new RisuSavePatcher()
-            await localPatcher.init(acceptedPatchBaseline)
-            await localPatcher.set(getDatabase(), pendingChanges)
-            const reconciled = reconcilePendingChanges(acceptedPatchBaseline, localPatcher.getBaselineSnapshot(), data)
+        if (acceptedEntityBaseline && !options?.authoritativeChatReset) {
+            const localPatcher = new EntityBaseline()
+            await localPatcher.init(acceptedEntityBaseline)
+            await localPatcher.set(getDatabase())
+            const reconciled = reconcilePendingChanges(acceptedEntityBaseline, localPatcher.getBaselineSnapshot(), data)
             data = reconciled.mergedValue
             nextBaseline = reconciled.baseline
         }
@@ -564,26 +571,22 @@ export async function saveDb(onReady?: () => Promise<void>) {
                 discardAllChatWorkingCopies()
                 discardAllChatGenerationProjections()
                 discardPendingChatSaves()
-                projectionDeltaSave.clear()
+                entityDeltaSave.clear()
             }
             await replaceRuntimeDatabase(data, options?.serverAppliedChats)
             updateColorScheme()
             updateTextThemeAndCSS()
             updateAnimationDurationMultiplier()
             updateGuisize()
-            patcher = new RisuSavePatcher()
+            patcher = new EntityBaseline()
             await patcher.init(nextBaseline)
             acceptPatcherBaseline()
-            if (options?.revision !== undefined) acceptedProjectionRevision = options.revision
-            forageStorage.setDbEtag(etag)
-            knownChatIdsByCharacter.clear()
-            for (const character of data.characters ?? []) {
-                if (!character?.chaId) continue
-                knownChatIdsByCharacter.set(
-                    character.chaId,
-                    new Set((character.chats ?? []).map(chat => chat?.id).filter(Boolean)),
-                )
+            if (options?.revision !== undefined) {
+                acceptedEntityRevision = options.revision
+                if (!options.entityEntries) forageStorage.markBootstrapApplied(options.revision)
             }
+            forageStorage.setDbEtag(etag)
+            updateKnownChatsAfterSuccessfulSave()
             if (!options?.authoritativeChatReset) {
                 requeueTrackedChanges(pendingChanges)
                 changeTracker.chat = listDirtyChatWorkingCopies().map(chat => [
@@ -597,7 +600,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
         }
     })
 
-    function mergeTrackedChanges(target: toSaveType, toSave: toSaveType) {
+    function mergeTrackedChanges(target: SaveChanges, toSave: SaveChanges) {
         target.character = [...new Set([...toSave.character, ...target.character])]
         const chatSeen = new Set<string>()
         target.chat = [...toSave.chat, ...target.chat].filter((chatPair) => {
@@ -615,11 +618,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
         target.root = target.root || toSave.root
     }
 
-    function requeueTrackedChanges(toSave: toSaveType) {
+    function requeueTrackedChanges(toSave: SaveChanges) {
         mergeTrackedChanges(changeTracker, toSave)
     }
 
-    function collectChatsToPersist(db: Database, toSave: toSaveType): [string, string][] {
+    function collectChatsToPersist(db: Database, toSave: SaveChanges): [string, string][] {
         const chatsToPersist: [string, string][] = []
         const seen = new Set<string>()
         const pushChat = (chaId: string, chatId: string) => {
@@ -630,8 +633,13 @@ export async function saveDb(onReady?: () => Promise<void>) {
             chatsToPersist.push([chaId, chatId])
         }
 
-        for (const [chaId, chatId] of toSave.chat) {
-            pushChat(chaId, chatId)
+        for (const [chaId, chatId] of toSave.chat) pushChat(chaId, chatId)
+        for (const target of listDirtyChatWorkingCopies()) pushChat(target.characterId, target.chatId)
+        for (const character of db.characters) {
+            if (knownChatIdsByCharacter.has(character.chaId)) continue
+            for (const chat of character.chats ?? []) {
+                if (chat?.id && !chat._placeholder) pushChat(character.chaId, chat.id)
+            }
         }
 
         for (const chaId of toSave.character) {
@@ -649,136 +657,27 @@ export async function saveDb(onReady?: () => Promise<void>) {
         return chatsToPersist
     }
 
-    function updateKnownChatsAfterSuccessfulSave(db: Database, toSave: toSaveType) {
-        for (const chaId of toSave.character) {
-            const char = db.characters.find(c => c?.chaId === chaId)
-            if (!char) {
-                knownChatIdsByCharacter.delete(chaId)
-                continue
-            }
-            knownChatIdsByCharacter.set(
-                chaId,
-                new Set((char.chats ?? []).map(chat => chat?.id).filter(Boolean))
-            )
-        }
-
-        for (const [chaId, chatId] of toSave.chat) {
-            if (!chaId || !chatId) continue
-            const knownChatIds = knownChatIdsByCharacter.get(chaId) ?? new Set<string>()
-            knownChatIds.add(chatId)
-            knownChatIdsByCharacter.set(chaId, knownChatIds)
+    function updateKnownChatsAfterSuccessfulSave() {
+        knownChatIdsByCharacter.clear()
+        for (const character of acceptedEntityBaseline?.characters ?? []) {
+            knownChatIdsByCharacter.set(character.chaId, new Set((character.chats ?? []).map(chat => chat.id)))
         }
     }
 
-    async function rebaseTrackedLocalChangesOnLatestServerDb(
-        conflictEtag: string | null,
-        db: Database,
-        toSave: toSaveType,
-    ) {
-        forageStorage.setDbEtag(conflictEtag ?? null)
-        const latestDb = (await forageStorage.getDatabaseProjection<Database>()).database
-        if (latestDb) {
-            const mergedDb = structuredClone(latestDb)
-            const serverBaseline = structuredClone(latestDb)
-            const localDb = structuredClone(db) as Database
-
-            // Copy only the blocks the save tracker observed, not every stale root block.
-            if (toSave.root) {
-                for (const key in localDb) {
-                    if (
-                        key !== 'characters' && key !== 'botPresets' && key !== 'activePromptPresetId' && key !== 'modules' &&
-                        key !== 'plugins' && key !== 'pluginCustomStorage'
-                    ) {
-                        mergedDb[key] = structuredClone(localDb[key])
-                    }
-                }
-            }
-
-            if (toSave.botPreset) {
-                mergedDb.botPresets = structuredClone(localDb.botPresets)
-                mergedDb.activePromptPresetId = localDb.activePromptPresetId
-            }
-            if (toSave.modules) mergedDb.modules = structuredClone(localDb.modules)
-            if (toSave.plugins) mergedDb.plugins = structuredClone(localDb.plugins)
-            if (toSave.pluginCustomStorage) {
-                mergedDb.pluginCustomStorage = structuredClone(localDb.pluginCustomStorage)
-            }
-
-            const trackedCharIds = new Set<string>(toSave.character.filter(Boolean))
-            for (const trackedChat of toSave.chat) {
-                if (trackedChat?.[0]) trackedCharIds.add(trackedChat[0])
-            }
-            const mergedCharacters = Array.isArray(mergedDb.characters) ? mergedDb.characters : []
-            const localCharacters = new Map(
-                (localDb.characters ?? []).map(character => [character?.chaId, character] as const),
-            )
-
-            for (const charId of trackedCharIds) {
-                const localChar = localCharacters.get(charId)
-                const mergedIndex = mergedCharacters.findIndex((char) => char?.chaId === charId)
-                if (localChar) {
-                    const clonedLocalChar = structuredClone(localChar)
-                    if (mergedIndex >= 0) mergedCharacters[mergedIndex] = clonedLocalChar
-                    else mergedCharacters.push(clonedLocalChar)
-                }
-                else if (mergedIndex >= 0) mergedCharacters.splice(mergedIndex, 1)
-            }
-            mergedDb.characters = mergedCharacters
-
-            // The save baseline stays stub-only, but already hydrated local chat
-            // bodies must survive in the live runtime DB.
-            for (const character of mergedDb.characters ?? []) {
-                const localCharacter = localCharacters.get(character.chaId)
-                const localChats = new Map((localCharacter?.chats ?? []).map(chat => [chat?.id, chat]))
-                character.chats = convertStubsToPlaceholders(character.chats ?? []).map(remoteChat => {
-                    const localChat = localChats.get(remoteChat?.id)
-                    return localChat && !localChat._placeholder
-                        ? mergeHydratedChatWithMetadata(localChat, remoteChat)
-                        : remoteChat
-                })
-            }
-            // Outside the sync guard, the preserved hydrated body would count as a fresh client edit.
-            syncApplying = true
-            try {
-                await replaceRuntimeDatabase(mergedDb)
-            } finally {
-                syncApplying = false
-            }
-
-            patcher = new RisuSavePatcher()
-            // Server-rejected changes stay live and dirty; diff from the server pre-image so the retry resends them.
-            await patcher.init(serverBaseline)
-            acceptPatcherBaseline()
-        }
-        requeueTrackedChanges(toSave)
-        changed = true
-    }
-
-    async function persistTrackedChanges(
-        toSave: toSaveType,
-        options?: {
-            forceFullWrite?: boolean
-        }
-    ): Promise<SaveAttemptResult> {
+    async function persistTrackedChanges(toSave: SaveChanges, forceFullWrite = false): Promise<SaveAttemptResult> {
         const db = getDatabase()
         if (!db.characters) {
             await sleep(1000)
             return 'noop'
         }
 
-        // A new relational character has no chat rows until its projection is accepted,
-        // so its chat bodies wait until after the metadata phase.
+        // A new character's metadata must create the chat rows before saving their bodies.
         const newCharacterIds = new Set(
-            toSave.character.filter(chaId =>
-                db.characters.some(character => character?.chaId === chaId)
-                && !knownChatIdsByCharacter.has(chaId)
-            )
+            db.characters.filter(character => !knownChatIdsByCharacter.has(character.chaId)).map(character => character.chaId)
         )
         const trackedChats = collectChatsToPersist(db, toSave)
         const deferredNewCharacterChats = trackedChats.filter(([chaId]) => newCharacterIds.has(chaId))
-        const chatsBeforeProjection = deferredNewCharacterChats.length > 0
-            ? trackedChats.filter(([chaId]) => !newCharacterIds.has(chaId))
-            : trackedChats
+        const existingCharacterChats = trackedChats.filter(([chaId]) => !newCharacterIds.has(chaId))
 
         const failedChats: [string, string][] = []
         const chatErrors: unknown[] = []
@@ -826,10 +725,10 @@ export async function saveDb(onReady?: () => Promise<void>) {
             }
         }
 
-        for (const [chaId, chatId] of chatsBeforeProjection) {
+        for (const [chaId, chatId] of existingCharacterChats) {
             await persistChat(chaId, chatId)
         }
-        const hasIndependentProjectionChanges = !!(
+        const hasMetadataChanges = !!(
             toSave.root ||
             toSave.botPreset ||
             toSave.modules ||
@@ -837,192 +736,33 @@ export async function saveDb(onReady?: () => Promise<void>) {
             toSave.pluginCustomStorage ||
             toSave.character.length > 0
         )
-        if (failedChats.length > 0 && !hasIndependentProjectionChanges) {
+        if (failedChats.length > 0 && !hasMetadataChanges) {
             throw new ChatSaveError(failedChats, false, chatErrors)
         }
 
-        let saved = false
-        let projectionUnchanged = false
-        let newEtag: string | undefined
-
-        await projectionDeltaSave.flush()
-        const patchData = await patcher.set(db, structuredClone(toSave))
-        // chatToStub strips chat bodies before diffing, so these ops mean a baseline desync the server would reject.
-        const dangerous = findChatInternalFieldOps(patchData.patch)
-        if (dangerous.length > 0) {
-            const sampleOps = dangerous.slice(0, 3).map(d => `${d.op} ${d.path}`).join(', ')
-            console.error(
-                `[Save] Patcher emitted ${dangerous.length} chat-internal field op(s) — `
-                + `refreshing projection baseline. sample: ${sampleOps}`
-                + ' (verbose dump: restart with pnpm debug and reload the page)'
-            )
-            showChatGuardToastThrottled('client')
-
-            if (isDebugEnabled()) {
-                const affectedChats: Record<string, any> = {}
-                const seen = new Set<string>()
-                const baselineCharsLen = (patcher as any).lastSyncedDb?.characters?.length ?? -1
-                const currentCharsLen = db.characters?.length ?? -1
-
-                const summarize = (c: any) => {
-                    if (c == null) return null
-                    const keys = Object.keys(c)
-                    const keyShapes: Record<string, string> = {}
-                    for (const k of keys) {
-                        const v = c[k]
-                        if (v === null) keyShapes[k] = 'null'
-                        else if (Array.isArray(v)) keyShapes[k] = `Array(${v.length})`
-                        else if (typeof v === 'object') keyShapes[k] = `Object(${Object.keys(v).length})`
-                        else keyShapes[k] = `${typeof v}=${typeof v === 'string' && v.length > 30 ? v.slice(0, 30) + '…' : JSON.stringify(v)}`
-                    }
-                    return {
-                        keys,
-                        keyShapes,
-                        classification: classifyChat(c),
-                        _stub: c._stub,
-                        _placeholder: c._placeholder,
-                        hasMessage: Array.isArray(c.message),
-                        messageLen: Array.isArray(c.message) ? c.message.length : null,
-                        id: c.id,
-                        name: c.name,
-                        ctor: c?.constructor?.name,
-                        isFrozen: Object.isFrozen(c),
-                        isProxy: typeof c === 'object' && c !== null && (c as any)?.[Symbol.toStringTag] !== undefined,
-                    }
-                }
-
-                const stubReplay = (c: any) => {
-                    if (c == null) return null
-                    try {
-                        const result = chatToStub(c)
-                        return summarize(result)
-                    } catch (e) {
-                        return { error: String(e) }
-                    }
-                }
-
-                for (const op of dangerous) {
-                    const m = op.path.match(/^\/characters\/(\d+)\/chats\/(\d+)\//)
-                    if (!m) continue
-                    const key = `${m[1]}/${m[2]}`
-                    if (seen.has(key)) continue
-                    seen.add(key)
-                    if (seen.size > 5) break
-                    const ci = +m[1], chi = +m[2]
-                    const baselineChar = (patcher as any).lastSyncedDb?.characters?.[ci]
-                    const currentChar = db.characters?.[ci]
-                    const baselineChat = baselineChar?.chats?.[chi]
-                    const currentChat = currentChar?.chats?.[chi]
-                    const opsForThisChat = dangerous.filter(d => d.path.startsWith(`/characters/${ci}/chats/${chi}/`))
-                    const refIdentity = {
-                        sameCharacter: baselineChar === currentChar,
-                        sameChatsArray: baselineChar?.chats === currentChar?.chats,
-                        sameChatSlot: baselineChat === currentChat,
-                    }
-                    affectedChats[key] = {
-                        characterContext: {
-                            baselineChaId: baselineChar?.chaId,
-                            currentChaId: currentChar?.chaId,
-                            chaIdsMatch: baselineChar?.chaId === currentChar?.chaId,
-                            baselineChatsLen: baselineChar?.chats?.length ?? -1,
-                            currentChatsLen: currentChar?.chats?.length ?? -1,
-                            refIdentity,
-                        },
-                        baselineChat: summarize(baselineChat),
-                        currentChat: summarize(currentChat),
-                        currentAfterChatToStub: stubReplay(currentChat),
-                        baselineAfterChatToStub: stubReplay(baselineChat),
-                        opsForThisChat,
-                    }
-                }
-
-                const charsDistribution: Record<string, any> = {}
-                for (const k of Array.from(seen).slice(0, 3)) {
-                    const ci = +k.split('/')[0]
-                    const baselineChats = (patcher as any).lastSyncedDb?.characters?.[ci]?.chats ?? []
-                    const currentChats = db.characters?.[ci]?.chats ?? []
-                    const tally = (chats: any[]) => {
-                        const t = { total: chats.length, stub: 0, placeholder: 0, hybrid: 0, full: 0, neither: 0 }
-                        for (const c of chats) {
-                            if (!c) continue
-                            const isStub = c._stub === true
-                            const isPh = c._placeholder === true
-                            const hasMsg = Array.isArray(c.message)
-                            if (isStub && hasMsg) t.hybrid++
-                            else if (isStub) t.stub++
-                            else if (isPh) t.placeholder++
-                            else if (hasMsg) t.full++
-                            else t.neither++
-                        }
-                        return t
-                    }
-                    charsDistribution[`character[${ci}]`] = {
-                        baseline: tally(baselineChats),
-                        current: tally(currentChats),
-                    }
-                }
-
-                console.debug('[Save:guard-debug] context:', {
-                    baselineCharsLen,
-                    currentCharsLen,
-                    selectedCharID: selIdState.selId,
-                    totalDangerousOps: dangerous.length,
-                    uniqueAffectedChats: seen.size,
-                })
-                console.debug('[Save:guard-debug] all dangerous ops:', dangerous)
-                console.debug('[Save:guard-debug] affected chats (baseline / current / stubReplay):', affectedChats)
-                console.debug('[Save:guard-debug] chats[] distribution per affected character:', charsDistribution)
-            }
-            await rebaseTrackedLocalChangesOnLatestServerDb(null, db, toSave)
-            return 'retry'
-        } else if (
-            patchData.patch.length === 0
-            && patcher.hash() === acceptedPatchHash
-        ) {
-            // Saves start from the accepted projection, so this skips cloning it for selection-only runs (e.g. opening a chat).
-            saved = true
-            projectionUnchanged = true
-        } else {
-            let patchResult
+        await entityDeltaSave.flush()
+        const patchData = await patcher.set(db, forceFullWrite ? undefined : toSave)
+        if (patchData.operations.length > 0) {
             try {
                 const baseline = patcher.getBaselineSnapshot()
-                patchResult = await projectionDeltaSave.save({ changes: createDelta(acceptedPatchBaseline, baseline) }, {
-                    base: acceptedPatchBaseline,
+                await entityDeltaSave.save({ operations: patchData.operations }, {
+                    base: acceptedEntityBaseline,
                     local: baseline,
-                    tracked: structuredClone(toSave),
                 })
             } catch (error) {
-                // The patcher advances its baseline while building a patch; keep the last accepted one until acked,
-                // since DeltaSave replays an uncertain request first.
+                // An uncertain request must be replayed before advancing the accepted baseline.
                 await resetPatcherToAcceptedBaseline()
                 throw error
             }
-            saved = true
-            if (patchResult.etag) {
-                newEtag = patchResult.etag
-                forageStorage.setDbEtag(patchResult.etag)
-            }
         }
-        if (!saved) {
-            await resetPatcherToAcceptedBaseline()
-            throw new Error('Database projection patch failed')
-        }
-
-        // Acknowledged even if a deferred chat body fails later; imported chats already have stable ids.
-        if (!projectionUnchanged) acceptPatcherBaseline()
 
         for (const [chaId, chatId] of deferredNewCharacterChats) {
             await persistChat(chaId, chatId, { establishServerBaseline: true })
         }
 
-        updateKnownChatsAfterSuccessfulSave(db, toSave)
+        updateKnownChatsAfterSuccessfulSave()
 
-        if (newEtag) {
-            forageStorage.setDbEtag(newEtag)
-        }
-
-        // A stale or conflicting chat body must not roll back an unrelated
-        // settings/module projection that the server already accepted.
+        // Chat failures must not roll back metadata the server already accepted.
         if (failedChats.length > 0) {
             throw new ChatSaveError(failedChats, true, chatErrors)
         }
@@ -1056,14 +796,14 @@ export async function saveDb(onReady?: () => Promise<void>) {
         saveInFlight = (async () => {
             saving.state = true
             try {
-                const result = await saveRetry.runAttempt(() => persistTrackedChanges(toSave, options))
+                const result = await saveRetry.runAttempt(() => persistTrackedChanges(toSave, options?.forceFullWrite))
                 if (result === 'noop' && hasTrackedChanges(toSave)) {
                     if (options?.requireSuccess) throw new SaveConflictError()
                     requeueTrackedChanges(toSave)
                     changed = true
                 }
             } catch (error) {
-                if (error instanceof ChatSaveError && error.projectionSaved) {
+                if (error instanceof ChatSaveError && error.metadataSaved) {
                     const failedKeys = new Set(error.failedChats.map(([characterId, chatId]) => `${characterId}|${chatId}`))
                     changeTracker.chat = [
                         ...error.failedChats,

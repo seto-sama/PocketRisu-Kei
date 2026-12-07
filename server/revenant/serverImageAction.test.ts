@@ -7,6 +7,16 @@ type PreciseReferencePayload = {
     imageBase64: string
 }
 
+function createEntityStore({ settings = {}, collections = {}, characters = [] }: any) {
+    const getEntity = vi.fn((target: any) => {
+        if (target.kind === 'settings') return settings
+        if (target.kind === 'collection') return collections[target.field]
+        if (target.kind === 'character') return characters.find((character: any) => character.chaId === target.id)
+        return undefined
+    })
+    return { getEntity }
+}
+
 describe('server image actions', () => {
     it('forwards structured image options and stores the named inlay result', async () => {
         const writeInlayFile = vi.fn()
@@ -15,15 +25,16 @@ describe('server image actions', () => {
             executeImageGeneration: vi.fn(async () => ({ image: Buffer.from('image') })),
             releaseResult: vi.fn(),
         }
+        const appDataStore = createEntityStore({
+            settings: { apiKeyPool: {}, imageGenerationPresetId: 0, imageReferencePresetIds: [] },
+            collections: {
+                imageGenerationPresets: [{ name: 'NovelAI', settings: { sdProvider: 'novelai' } }],
+                imageReferencePresets: [],
+            },
+        })
         const { executeServerImageAction } = createServerImageActions({
             repository: {},
-            appDataStore: {
-                exportProjection: () => ({
-                    imageGenerationPresets: [{ name: 'NovelAI', settings: { sdProvider: 'novelai' } }],
-                    imageGenerationPresetId: 0,
-                    apiKeyPool: {},
-                }),
-            },
+            appDataStore,
             canonicalChatService: { commitServerMutation: vi.fn() },
             imageGenerationJobService,
             inlayService: {
@@ -89,31 +100,32 @@ describe('server image actions', () => {
             'assets/retained.png': portrait,
         }
         const generate = vi.fn(async (_input: { references: { preciseReferences: PreciseReferencePayload[] } }) => ({ image: landscape }))
+        const appDataStore = createEntityStore({
+            settings: { apiKeyPool: {}, imageGenerationPresetId: 0, imageReferencePresetIds: ['global'] },
+            collections: {
+                imageGenerationPresets: [{ settings: {
+                    sdProvider: 'novelai', NAIImgModel: 'nai-diffusion-5-curated',
+                } }],
+                imageReferencePresets: [
+                    { id: 'global', mode: 'reference', preciseReferences: [
+                        { id: 'default', useCharacterImage: true, type: 'character', strength: 1, fidelity: 1 },
+                    ] },
+                    { id: 'chat', mode: 'reference', preciseReferences: [
+                        { id: 'a', image: 'assets/uploaded.png', type: 'style', strength: 3, fidelity: 0.2 },
+                        { id: 'b', type: 'character', strength: 1, fidelity: 1 },
+                        { id: 'c', image: 'assets/missing.png', type: 'outfit', strength: 2, fidelity: 0.4 },
+                        { id: 'd', image: 'assets/retained.png', useCharacterImage: true, type: 'character&style', strength: 4, fidelity: 0.7 },
+                    ] },
+                ],
+            },
+            characters: [{
+                chaId: 'character-1', image: 'assets/default.png',
+                chats: [{ id: 'room-1', imageReferencePresetIds: ['chat'] }],
+            }],
+        })
         const { executeServerImageAction } = createServerImageActions({
             repository: {},
-            appDataStore: {
-                exportProjection: () => ({
-                    characters: [{
-                        chaId: 'character-1', image: 'assets/default.png',
-                        chats: [{ id: 'room-1', imageReferencePresetIds: ['chat'] }],
-                    }],
-                    imageGenerationPresets: [{ settings: {
-                        sdProvider: 'novelai', NAIImgModel: 'nai-diffusion-5-curated',
-                    } }],
-                    imageReferencePresets: [
-                        { id: 'global', mode: 'reference', preciseReferences: [
-                            { id: 'default', useCharacterImage: true, type: 'character', strength: 1, fidelity: 1 },
-                        ] },
-                        { id: 'chat', mode: 'reference', preciseReferences: [
-                            { id: 'a', image: 'assets/uploaded.png', type: 'style', strength: 3, fidelity: 0.2 },
-                            { id: 'b', type: 'character', strength: 1, fidelity: 1 },
-                            { id: 'c', image: 'assets/missing.png', type: 'outfit', strength: 2, fidelity: 0.4 },
-                            { id: 'd', image: 'assets/retained.png', useCharacterImage: true, type: 'character&style', strength: 4, fidelity: 0.7 },
-                        ] },
-                    ],
-                    imageReferencePresetIds: ['global'],
-                }),
-            },
+            appDataStore,
             imageGenerationJobService: { executeImageGeneration: generate, releaseResult: vi.fn() },
             inlayService: {
                 encodeInlayImageBuffer: async () => ({ ext: 'png', buffer: landscape, width: 24, height: 10 }),

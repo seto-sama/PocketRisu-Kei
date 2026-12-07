@@ -1,3 +1,5 @@
+import { entityKey } from '../../shared/entities.mjs'
+import type { EntityTarget } from './storage/nodeStorage'
 import { awaitChatGenerationCanonical } from './storage/chatWorkingCopy'
 import { forageStorage } from './storage/autoStorage'
 import { getSyncClientId } from './storage/nodeStorage'
@@ -22,6 +24,8 @@ import {
 type SyncMessage = {
     type: string
     etag?: string
+    revision?: number
+    entities?: EntityTarget[]
     chatEtag?: string
     chats?: SyncChatTarget[]
     allChats?: boolean
@@ -74,6 +78,9 @@ let refreshInFlight: Promise<void> | null = null
 const pendingChats = new Set<string>()
 const pendingTerminalCanonicalChats = new Set<string>()
 let pendingAllChats = false
+let pendingAllEntities = false
+let pendingReconnect = false
+const pendingEntities = new Map<string, EntityTarget>()
 
 function isTerminalCanonicalReason(reason?: string) {
     return reason === 'generation-result'
@@ -86,6 +93,11 @@ async function refreshFromServer() {
     const changedChats = new Set(pendingChats)
     const terminalCanonicalChats = new Set(pendingTerminalCanonicalChats)
     const refreshAllChats = pendingAllChats
+    const entities = pendingAllEntities ? undefined : [...pendingEntities.values()]
+    const reconnect = pendingReconnect
+    pendingEntities.clear()
+    pendingAllEntities = false
+    pendingReconnect = false
     pendingChats.clear()
     pendingTerminalCanonicalChats.clear()
     pendingAllChats = false
@@ -94,10 +106,11 @@ async function refreshFromServer() {
         changedChats,
         refreshAllChats,
         terminalCanonicalChats,
+        { entities, reconnect },
     )
         .finally(() => {
             refreshInFlight = null
-            if (pendingChats.size > 0 || pendingAllChats) scheduleRefresh()
+            if (pendingChats.size > 0 || pendingAllChats || pendingAllEntities || pendingEntities.size > 0 || pendingReconnect) scheduleRefresh()
         })
     return refreshInFlight
 }
@@ -142,6 +155,11 @@ function handleWorkflowUpdate(message: SyncMessage) {
 
 function handleSyncMessage(message: SyncMessage) {
     if (message.type === 'sync-ready') {
+        if (!Number.isSafeInteger(message.revision) || message.revision !== forageStorage.getBootstrapRevision()) {
+            pendingAllEntities = true
+            pendingReconnect = true
+            scheduleRefresh()
+        }
         emitRevenantWorkflowSyncReady()
         void refreshInlayCompressionStatus().catch(error => {
             console.error('[Sync] Failed to refresh inlay compression status:', error)
@@ -157,7 +175,7 @@ function handleSyncMessage(message: SyncMessage) {
         return
     }
     if (message.type === 'privacy-guard-changed') {
-        // The visible database differs per guard state, so start over from the new projection.
+        // The visible entities differ per guard state, so reload with the new visibility.
         location.reload()
         return
     }
@@ -179,7 +197,10 @@ function handleSyncMessage(message: SyncMessage) {
     }
     if (message.type !== 'database-invalidated') return
 
-    if (message.allChats === true) pendingAllChats = true
+    if (Array.isArray(message.entities)) {
+        for (const target of message.entities) pendingEntities.set(entityKey(target), target)
+    } else if (!message.chats?.length) pendingAllEntities = true
+    if (message.allChats === true) { pendingAllChats = true; pendingAllEntities = true }
     for (const chat of message.chats ?? []) {
         if (chat.characterId && chat.chatId) {
             const key = syncChatKey(chat.characterId, chat.chatId)
@@ -198,6 +219,8 @@ export function startSyncReceiver() {
     const stopTransport = startSyncTransport(handleSyncMessage)
     const refreshRequested = (event: Event) => {
         const target = (event as CustomEvent).detail
+        if (target?.allChats) { pendingAllChats = true; pendingAllEntities = true }
+        if (!target?.characterId) pendingAllEntities = true
         if (target?.characterId && target?.chatId) {
             const key = syncChatKey(target.characterId, target.chatId)
             pendingChats.add(key)
@@ -209,6 +232,10 @@ export function startSyncReceiver() {
     return () => {
         window.removeEventListener('risu-sync-refresh-requested', refreshRequested)
         if (refreshTimer) clearTimeout(refreshTimer)
+        pendingChats.clear()
+        pendingTerminalCanonicalChats.clear()
+        pendingEntities.clear()
+        pendingAllChats = pendingAllEntities = pendingReconnect = false
         stopTransport()
     }
 }

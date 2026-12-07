@@ -6,17 +6,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Packr } from 'msgpackr'
 import type { DatabaseSync } from 'node:sqlite'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase } from './sqlite.js'
 import { createChunkStore } from './chunkStore.js'
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
-import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
-import { runOnce } from './appDataMigration.js'
+import { encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { runOnce } from './migrations/appDataMigration.js'
+import { decodeSnapshotRecord } from './snapshotFormat.js'
 import { createManualSnapshotStore } from './manualSnapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
+
+afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+})
 
 function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() {} }, backupsDir?: string) {
     db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
@@ -29,9 +35,10 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
         kvSetChunked: kv.putValue,
         kvDel: kv.dropValue,
         kvSize: kv.sizeValue,
+        kvList: (prefix: string) => db.prepare('SELECT key FROM kv WHERE key LIKE ?').all(`${prefix}%`).map((row: any) => row.key),
         backupLocation: { backupState: { backupsDir } },
         logger,
-    }) : { importManualSnapshotFiles: async () => {} }
+    }) : { migrateLegacySnapshots: async () => {} }
     const storage = createCanonicalStorage({
         sqliteDb: db,
         kvGet: kv.getValue,
@@ -109,6 +116,8 @@ it('converts legacy blob triggers before verification and logs retired code once
 })
 
 it('upgrades existing relational triggers once after earlier migrations, preserving chat bodies and malformed records', async () => {
+    vi.stubEnv('TERM', 'dumb')
+    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     using db = openDatabase(':memory:')
     const { appDataStore, storage } = openStorage(db)
     const character = { name: 'Synthetic', triggerscript: [{
@@ -136,6 +145,8 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
 
     await storage.ensureCanonicalStorage()
 
+    expect(output).toHaveBeenCalledWith(expect.stringMatching(/Trigger scripts: 0\/3 processed/))
+    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/Trigger scripts: 3\/3 processed.*complete/))
     const stored = appDataStore.exportProjection({ includeMessages: false })
     expect(stored.characters[0]).toMatchObject({ customField: 'kept', triggerscript: [
         { effect: [{ type: 'v2Header' }] }, { effect: [{ type: 'v2SetVar', var: 'counter' }] },
@@ -144,8 +155,10 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
     expect(stored.modules[0].trigger[1].effect[0].type).toBe('v2GetLorebookCountNew')
     expect(appDataStore.getChatState('c1', 'chat')).toEqual(chatBefore)
     const revision = appDataStore.getState().revision
+    output.mockClear()
     await openStorage(db).storage.ensureCanonicalStorage()
     expect(appDataStore.getState().revision).toBe(revision)
+    expect(output).not.toHaveBeenCalled()
 })
 
 it('retries failed snapshot directory reads and imports legacy files during startup', async () => {
@@ -158,7 +171,7 @@ it('retries failed snapshot directory reads and imports legacy files during star
         const file = join(directory, filename)
         const database = { characters: [{ chaId: 'synthetic-character', chats: [] }] }
         writeFileSync(file, encodeRisuSaveLegacy(database))
-        const { storage, kv } = openStorage(db, undefined, backupsDir)
+        const { storage, kv, appDataStore } = openStorage(db, undefined, backupsDir)
 
         const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
         try {
@@ -168,7 +181,8 @@ it('retries failed snapshot directory reads and imports legacy files during star
         }
         await storage.ensureCanonicalStorage()
 
-        expect(await decodeRisuSave(kv.getValue(`database/manual-${filename}`))).toEqual(database)
+        appDataStore.replaceSnapshot(decodeSnapshotRecord(kv.getValue(`database/manual-${filename}`)))
+        expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(database)
         expect(existsSync(file)).toBe(true)
     } finally {
         rmSync(backupsDir, { recursive: true, force: true })

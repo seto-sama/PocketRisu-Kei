@@ -47,24 +47,6 @@ function withTransaction(db, fn, mode = 'DEFERRED') {
     }
 }
 
-function columnNames(db, table, schema = 'main') {
-    return new Set(db.prepare('SELECT name FROM pragma_table_info(?, ?)').all(table, schema).map(column => column.name));
-}
-
-function tableExists(db, table, schema = 'main') {
-    return Boolean(db.prepare(`SELECT 1 FROM ${schema}.sqlite_schema WHERE type = 'table' AND name = ?`).get(table));
-}
-
-function renameTable(db, from, to, schema = 'main') {
-    if (tableExists(db, from, schema)) db.exec(`ALTER TABLE ${schema}."${from}" RENAME TO "${to}"`);
-}
-
-function renameColumn(db, table, from, to, schema = 'main') {
-    if (columnNames(db, table, schema).has(from)) {
-        db.exec(`ALTER TABLE ${schema}."${table}" RENAME COLUMN "${from}" TO "${to}"`);
-    }
-}
-
 function checkpointDatabase(db, mode, schema = 'main') {
     return db.prepare(`PRAGMA ${schema}.wal_checkpoint(${mode})`).get();
 }
@@ -90,17 +72,6 @@ function vacuumDatabase(db, schema = 'main') {
     finally { db.exec(`PRAGMA temp_store = ${previous}`); }
 }
 
-// migrations[i] upgrades user_version i to i + 1; steps must tolerate a fresh file.
-function migrateSchema(db, migrations, schema = 'main') {
-    const current = db.prepare(`PRAGMA ${schema}.user_version`).get().user_version;
-    for (let version = current; version < migrations.length; version++) {
-        withTransaction(db, () => {
-            migrations[version](db);
-            db.exec(`PRAGMA ${schema}.user_version = ${version + 1}`);
-        }, 'IMMEDIATE');
-    }
-}
-
 function toBuffer(value) {
     return value instanceof Uint8Array && !Buffer.isBuffer(value)
         ? Buffer.from(value.buffer, value.byteOffset, value.byteLength)
@@ -117,6 +88,6 @@ function isUniqueConstraintError(error) {
 }
 
 export {
-    openDatabase, textSearchNeedle, textSearchCondition, walPragmas, checkpointDatabase, checkpointDatabases, vacuumDatabase, withTransaction, columnNames, tableExists, renameTable, renameColumn, migrateSchema,
+    openDatabase, textSearchNeedle, textSearchCondition, walPragmas, checkpointDatabase, checkpointDatabases, vacuumDatabase, withTransaction,
     toBuffer, isBusyError, isUniqueConstraintError,
 };

@@ -3,9 +3,8 @@ import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createAppDataStore } from './appDataStore.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createChunkStore, CHUNK_MARKER } from './chunkStore.js';
-import { migrateMainDatabase } from './mainDatabaseSchema.js';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
-import { exportPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js';
+import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js';
 
 function createSnapshotKey(db, prefix) {
     const sql = db.createTagStore();
@@ -77,13 +76,10 @@ function createRelationalSnapshot(options) {
     const bookmarkStore = createBookmarkStore(db);
     const chunkStore = createChunkStore(db);
     const snapshot = withTransaction(db, () => {
-        const projection = appDataStore.exportProjection({ includeMessages: true });
-        bookmarkStore.projectDatabaseCompatibility(projection);
+        const record = captureSnapshot(appDataStore, bookmarkStore);
         return {
-            value: Buffer.from(encodeRisuSaveLegacy(
-                exportPromptPresetSelection(projection),
-            )),
-            bookmarkCatalog: bookmarkStore.catalog(),
+            value: Buffer.from(encodeSnapshotRecord(record)),
+            bookmarkCatalog: record.bookmarks,
         };
     });
 

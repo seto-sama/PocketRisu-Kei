@@ -1,6 +1,7 @@
+import { databaseToEntities, diffEntities, entitiesToDatabase, entityKey, entityToFields } from '../../../shared/entities.mjs'
 import { writable } from 'svelte/store'
 import { language } from 'src/lang'
-import { applyDelta } from '../../../shared/guardedDelta.mjs'
+import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 import { mergeWithConflictChoices, type ConflictChoice, type MergeConflict } from './patchRebase'
 import type { DeltaPatch } from './nodeStorage'
 import { presentSaveConflict, type ConflictPresentation } from '../gui/saveConflictPresentation'
@@ -94,4 +95,32 @@ export async function chooseSaveConflict<T>(base: T | undefined, changes: DeltaP
         throw new Error('Exclusive save conflict choices must select one side')
     })
     return plan.resolve(exclusiveChoices)
+}
+
+export async function chooseEntitySaveConflict<T>(base: T, local: T, server: T): Promise<T> {
+    const previous = new Map(databaseToEntities(base).map(entry => [entityKey(entry.target), entry]))
+    const edited = new Map(databaseToEntities(local).map(entry => [entityKey(entry.target), entry]))
+    const latest = new Map(databaseToEntities(server).map(entry => [entityKey(entry.target), entry]))
+    for (const { target } of diffEntities([...previous.values()], [...edited.values()])) {
+        const key = entityKey(target)
+        const before = entityToFields(target, previous.get(key)?.value)
+        const after = entityToFields(target, edited.get(key)?.value)
+        const current = entityToFields(target, latest.get(key)?.value)
+        const resolved = await chooseSaveConflict(before, createDelta(before, after), current)
+        const value = target.kind === 'settings' ? resolved
+            : target.kind === 'character' ? resolved.characters[0]
+            : target.kind === 'character-index' ? resolved.characters
+            : resolved[target.kind === 'collection' ? target.field : 'pluginCustomStorage']
+        latest.set(key, { target, value })
+    }
+    const index = latest.get('character-index')
+    if (index) {
+        const characters = [...latest.values()].filter(entry => entry.target.kind === 'character' && entry.value !== undefined)
+        const ids = new Set(characters.map(entry => entry.target.id))
+        index.value = (index.value ?? []).filter(({ chaId }: any) => ids.has(chaId))
+        for (const { target } of characters) {
+            if (!index.value.some(({ chaId }: any) => chaId === target.id)) index.value.push({ chaId: target.id })
+        }
+    }
+    return entitiesToDatabase([...latest.values()]) as T
 }

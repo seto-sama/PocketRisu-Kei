@@ -114,7 +114,7 @@ function mergeVisibleCharacter(originalChar, visibleChar) {
     };
 }
 
-// The full-database import replaces everything, so hidden entries the guarded client never had come back from the original.
+// Restore hidden entries omitted from the client's visible edits.
 function mergeHiddenFolders(original, visible) {
     if (!original?.characters || !visible?.characters) return visible;
     const hiddenCharacterIds = collectHiddenCharacterIds(original);

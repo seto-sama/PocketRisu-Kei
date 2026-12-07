@@ -1,19 +1,10 @@
+import { PLUGIN_STORAGE_TABLE_SQL } from '../appDataSchema.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { columnNames, migrateSchema, renameTable, tableExists, toBuffer } from './sqlite.js';
-import { encodeChunk } from './chunkStore.js';
-
-// The 2.1.x upgrade also builds this table, so later columns must be added only when missing.
-const PLUGIN_STORAGE_TABLE_SQL = `
-  CREATE TABLE IF NOT EXISTS plugin_storage (
-    namespace TEXT NOT NULL CHECK (namespace IN ('includedInSave', 'localStorage', 'localForage')),
-    storage_key TEXT NOT NULL,
-    payload BLOB NOT NULL,
-    revision INTEGER NOT NULL,
-    owner TEXT,
-    PRIMARY KEY (namespace, storage_key)
-  )
-`;
+import { toBuffer } from '../sqlite.js';
+import { encodeChunk } from '../chunkStore.js';
+import { columnNames, migrateSchema, renameTable, tableExists } from './schema.js';
+import { createMigrationProgress } from './migrationProgress.js';
 
 const TABLE_RENAMES = [
     ['chunks', 'bones'],
@@ -92,22 +83,26 @@ function compressStoredChunks(db) {
     // Process chunks in bounded batches to limit migration memory use.
     const page = db.prepare('SELECT rowid, data FROM bones WHERE codec = 0 AND rowid > ? ORDER BY rowid LIMIT 256');
     const write = db.prepare('UPDATE bones SET data = ?, codec = ? WHERE rowid = ?');
+    const progress = createMigrationProgress('Stored chunk compression',
+        db.prepare('SELECT COUNT(*) AS n FROM bones WHERE codec = 0').get().n);
     for (let after = 0, rows; (rows = page.all(after)).length > 0; after = rows.at(-1).rowid) {
         for (const row of rows) {
             const { data, codec } = encodeChunk(toBuffer(row.data));
             if (codec) write.run(data, codec, row.rowid);
         }
+        progress.advance({ count: rows.length });
     }
     if (tableExists(db, 'ossuary_stats')) {
         db.exec(`UPDATE ossuary_stats
           SET chunk_bytes = (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM bones), reclaimable_dirty = 1 WHERE id = 1`);
     }
+    progress.finish();
 }
 
 const MAIN_DATABASE_MIGRATIONS = [convergeReleasedSchema];
 
 function migrateMainDatabase(db) {
-    migrateSchema(db, MAIN_DATABASE_MIGRATIONS);
+    migrateSchema(db, MAIN_DATABASE_MIGRATIONS, 'main', 'Application schema');
 }
 
-export { migrateMainDatabase, PLUGIN_STORAGE_TABLE_SQL };
+export { migrateMainDatabase };

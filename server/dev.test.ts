@@ -29,9 +29,9 @@ it('serves Vite modules and backend startup APIs from the same origin without a 
     const auth = await client.fetch('/api/test_auth')
     expect(auth.headers.get('content-type')).toContain('application/json')
     expect(await auth.json()).toMatchObject({ status: 'success' })
-    const database = await client.fetch('/api/database')
+    const database = await client.fetch('/api/entities/bootstrap')
     expect(database.status).toBe(200)
-    expect(await database.json()).toHaveProperty('database')
+    expect(await database.json()).toHaveProperty('entries')
 
     for (const path of ['/src/main.ts', '/src/start.ts', '/src/App.svelte']) {
         const module = await fetch(base + path)

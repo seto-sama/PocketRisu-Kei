@@ -1,6 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { handlePluginInstallViaPlugin, type RisuPlugin } from '../plugins.svelte'
-import { allowedDbKeys, createPluginApis } from '../pluginApi.svelte'
+import { createPluginApis } from '../pluginApi.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type PluginProviderRequestContext, type PluginProviderArgument, type PluginProviderFunction } from '../pluginRuntime'
 import { getRpcAbortSignalMetadata, SandboxHost, setRpcAbortSignalMetadata } from "./factory";
 import { getDatabase } from "src/ts/storage/database.svelte";
@@ -913,16 +913,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
             if(!conf){
                 return null;
             }
-            const db = DBState.db
-            let liteDB = {}
-            for(const key of allowedDbKeys){
-                if(includeOnly !== 'all' && !includeOnly.includes(key)){
-                    continue;
-                }
-                const value = $state.snapshot((db as any)[key]);
-                (liteDB as any)[key] = key === 'characters' ? value.map(withChatSelection) : value;
-            }
-            return liteDB;
+            return apis.getDatabaseSnapshot(includeOnly);
         },
 
         installPlugin: handlePluginInstallViaPlugin,

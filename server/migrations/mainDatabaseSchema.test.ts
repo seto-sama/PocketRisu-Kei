@@ -1,11 +1,18 @@
 // @vitest-environment node
-import { expect, it } from 'vitest'
-import { openDatabase } from './sqlite.js'
+import { afterEach, expect, it, vi } from 'vitest'
+import { openDatabase } from '../sqlite.js'
 import { migrateMainDatabase } from './mainDatabaseSchema.js'
-import { createAppDataStore } from './appDataStore.js'
-import { CHUNK_MARKER, createChunkStore } from './chunkStore.js'
+import { createAppDataStore } from '../appDataStore.js'
+import { CHUNK_MARKER, createChunkStore } from '../chunkStore.js'
+
+afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+})
 
 it('renames a released layout in place, drops duplicate indexes, and compresses chunks', () => {
+    vi.stubEnv('TERM', 'dumb')
+    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     using db = openDatabase(':memory:')
     db.exec(`
       CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0);
@@ -33,6 +40,11 @@ it('renames a released layout in place, drops duplicate indexes, and compresses 
     db.prepare("INSERT INTO kv (key, value) VALUES ('backup', ?)").run(CHUNK_MARKER)
 
     migrateMainDatabase(db)
+    expect(output).toHaveBeenCalledWith(expect.stringMatching(/Stored chunk compression: 3\/3 processed.*complete/))
+    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/Application schema: 1\/1 processed.*complete/))
+    output.mockClear()
+    migrateMainDatabase(db)
+    expect(output).not.toHaveBeenCalled()
     const chunkStore = createChunkStore(db)
     const store = createAppDataStore(db)
 

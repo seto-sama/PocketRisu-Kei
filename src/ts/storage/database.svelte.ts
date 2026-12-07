@@ -257,25 +257,6 @@ export function setDatabase(data:Database){
     ensureDatabaseIds(data)
     data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays);
     normalizePresetTagState(data)
-    delete (data as Database & { modelRegistrySeen?: unknown }).modelRegistrySeen
-    const legacyInstructData = data as Database & {
-        instructChatTemplate?: unknown
-        JinjaTemplate?: unknown
-        useInstructPrompt?: unknown
-    }
-    delete legacyInstructData.instructChatTemplate
-    delete legacyInstructData.JinjaTemplate
-    delete legacyInstructData.useInstructPrompt
-    for (const preset of data.botPresets ?? []) {
-        const legacyPreset = preset as botPreset & {
-            instructChatTemplate?: unknown
-            JinjaTemplate?: unknown
-            useInstructPrompt?: unknown
-        }
-        delete legacyPreset.instructChatTemplate
-        delete legacyPreset.JinjaTemplate
-        delete legacyPreset.useInstructPrompt
-    }
     data.promptTemplate = normalizePromptTemplate(data.promptTemplate, data)
     fillPromptPresetDefaults(data)
     if(checkNullish(data.characters)){

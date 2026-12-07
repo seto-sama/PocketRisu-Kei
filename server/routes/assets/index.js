@@ -3,32 +3,22 @@ import { installAssetBatchRoutes } from './batch.js';
 import { binaryBodyParser } from '../../utils/binaryHttp.js';
 
 import { logger } from '../../logs/logs.js';
-import { encodeRisuSaveLegacy, decodeRisuSave } from '../../utils/risuSave.js';
 import { kvSet, kvGetUpdatedAt, kvGet, kvDel, kvList, kvSearchJson, kvCount, kvBytes, db as sqliteDb } from '../../db.js';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { createHiddenInlayFilter, filterHiddenFolders, mergeHiddenFolders } from '../../privacyGuardFilter.js';
-import { restoreGenerationOwnedMetadata } from '../../revenant/generationInputMetadata.js';
+import { createHiddenInlayFilter } from '../../privacyGuardFilter.js';
 import { codes, sendApiError } from '../../utils/apiErrors.js';
 import { getMimeFromExt } from '../../utils/mime.js';
 
 function installAssetRoutes(app, {
     queueStorageOperation,
-    bookmarkStore,
     appDataStore,
     inlayService,
     sessionAuthMiddleware,
     checkAuth,
     ensureCanonicalStorage,
-    MISSING_DATABASE_ETAG,
     isPrivacyGuardActive,
-    computeBufferEtag,
     requireSyncClientId,
-    computeDatabaseEtagFromObject,
-    normalizeLegacyDatabaseProjection,
-    syncTrashRetention,
-    createBackupAndRotate,
-    broadcastDatabaseInvalidated,
 }) {
     const {
         deleteInlayFile,
@@ -228,16 +218,6 @@ function installAssetRoutes(app, {
         return Buffer.from(filePath, 'hex').toString('utf-8');
     }
 
-    function exportCompatibilityDatabase() {
-        const database = appDataStore.exportProjection({ includeMessages: true });
-        bookmarkStore.projectDatabaseCompatibility(database);
-        return database;
-    }
-
-    function visibleDatabase(database) {
-        return isPrivacyGuardActive() ? filterHiddenFolders(database) : database;
-    }
-
     app.get('/api/plugin-storage/startup-stats', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         await ensureCanonicalStorage();
@@ -250,22 +230,6 @@ function installAssetRoutes(app, {
         }
         const key = headerAssetKey(req, res);
         if (key === null) return;
-        // database.bin is a compatibility projection of canonical storage.
-        if (key === 'database/database.bin') {
-            await ensureCanonicalStorage();
-            if (!appDataStore.getState().initialized) {
-                res.setHeader('x-db-etag', MISSING_DATABASE_ETAG);
-                return res.send();
-            }
-            const value = Buffer.from(encodeRisuSaveLegacy(visibleDatabase(exportCompatibilityDatabase())));
-            const etag = computeBufferEtag(value);
-            if (req.headers['if-none-match'] === etag) {
-                return res.status(304).end();
-            }
-            res.setHeader('x-db-etag', etag);
-            res.setHeader('Content-Type', 'application/octet-stream');
-            return res.send(value);
-        }
         let value = null;
         if (key.startsWith('inlay/')) {
             value = await readInlayAssetPayload(key.slice('inlay/'.length));
@@ -285,12 +249,6 @@ function installAssetRoutes(app, {
         }
         const key = headerAssetKey(req, res);
         if (key === null) return;
-        if (key === 'database/database.bin') {
-            return res.status(410).json({
-                error: 'database.bin is a virtual import/export projection and cannot be removed',
-                code: 'DATABASE_BIN_PROJECTION_ONLY',
-            });
-        }
         await queueStorageOperation(async () => {
             if (key.startsWith('inlay/')) {
                 await deleteInlayFile(key.slice('inlay/'.length));
@@ -378,32 +336,6 @@ function installAssetRoutes(app, {
         const key = headerAssetKey(req, res);
         if (key === null) return;
         await queueStorageOperation(async () => {
-            let databaseForEtag = null;
-
-            if (key === 'database/database.bin') {
-                const ifMatch = req.headers['x-if-match'];
-                await ensureCanonicalStorage();
-                let currentEtag = MISSING_DATABASE_ETAG;
-                if (appDataStore.getState().initialized) {
-                    currentEtag = computeDatabaseEtagFromObject(visibleDatabase(exportCompatibilityDatabase()));
-                }
-                if (appDataStore.getState().initialized && !ifMatch) {
-                    res.status(428).send({
-                        error: 'x-if-match is required for compatibility database import',
-                        code: 'DATABASE_IMPORT_PRECONDITION_REQUIRED',
-                        currentEtag,
-                    });
-                    return;
-                }
-                if (ifMatch && ifMatch !== currentEtag) {
-                    res.status(409).send({
-                        error: 'ETag mismatch - concurrent modification detected',
-                        currentEtag
-                    });
-                    return;
-                }
-            }
-
             if (key.startsWith('inlay/')) {
                 const id = key.slice('inlay/'.length)
                 let decoded;
@@ -426,68 +358,11 @@ function installAssetRoutes(app, {
                 const id = key.slice('inlay_info/'.length)
                 const parsed = JSON.parse(Buffer.from(fileContent).toString('utf-8'));
                 await writeInlaySidecar(id, parsed);
-            } else if (key === 'database/database.bin') {
-                // Compatibility import; ordinary saves use PATCH /api/database.
-                try {
-                    let incomingDb = normalizeLegacyDatabaseProjection(
-                        await decodeRisuSave(fileContent),
-                    ).database;
-                    const currentDb = appDataStore.getState().initialized
-                        ? appDataStore.exportProjection({ includeMessages: true })
-                        : { characters: [] };
-                    if (isPrivacyGuardActive()) {
-                        incomingDb = mergeHiddenFolders(currentDb, incomingDb);
-                        restoreGenerationOwnedMetadata(incomingDb, currentDb);
-                    }
-                    // A chat without a message list would replace the stored body with an empty one.
-                    const withoutBody = [];
-                    for (const character of incomingDb.characters ?? []) {
-                        for (const chat of character?.chats ?? []) {
-                            if (!Array.isArray(chat?.message)) {
-                                withoutBody.push(`${character.chaId}/${chat?.id}`);
-                            }
-                        }
-                    }
-                    if (withoutBody.length > 0) {
-                        return res.status(400).json({
-                            error: 'Compatibility import requires full chat content',
-                            chats: withoutBody.slice(0, 5),
-                        });
-                    }
-                    withTransaction(sqliteDb, () => {
-                        if (isPrivacyGuardActive()) {
-                            // The import cannot see bookmarks on hidden chats, so it must not replace them.
-                            bookmarkStore.stripDatabaseCompatibility(incomingDb);
-                        } else {
-                            bookmarkStore.replaceDatabaseCompatibility(incomingDb);
-                        }
-                        appDataStore.replaceFromProjection(incomingDb, {
-                            expectedRevision: appDataStore.getState().revision,
-                        });
-                    });
-                    databaseForEtag = exportCompatibilityDatabase();
-                } catch (e) {
-                    logger.error('[Write] Compatibility database import failed:', e);
-                    if (e?.code === codes.UNSUPPORTED_REMOTE_SAVE) {
-                        res.status(400).json({ error: e.message, code: e.code });
-                    } else {
-                        res.status(500).json({ error: 'Database import failed' });
-                    }
-                    return;
-                }
             } else {
                 kvSet(key, fileContent);
             }
 
-            let etag;
-            if (key === 'database/database.bin') {
-                syncTrashRetention();
-                etag = computeDatabaseEtagFromObject(visibleDatabase(databaseForEtag));
-                createBackupAndRotate();
-                broadcastDatabaseInvalidated(req);
-            }
-
-            res.send({ success: true, etag });
+            res.send({ success: true });
         });
     });
 

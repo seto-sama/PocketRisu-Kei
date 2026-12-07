@@ -107,6 +107,11 @@ describe('server native file formats', () => {
         expect(imported).not.toHaveProperty('botPresetsId')
         expect(database.activePromptPresetId).toBe('preset-b')
         expect(database).not.toHaveProperty('botPresetsId')
+
+        imported.botPresets.reverse()
+        const reordered = await decodeFile('save', await encodeFile('save', imported))
+        expect(reordered.activePromptPresetId).toBe('preset-b')
+        expect(reordered.botPresets.map((preset: any) => preset.id)).toEqual(['preset-b', 'preset-a'])
     })
 
     it('preserves the selected preset when an old backup has no preset IDs', async () => {

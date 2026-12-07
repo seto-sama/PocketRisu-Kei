@@ -1,5 +1,6 @@
-import { withTransaction } from './sqlite.js';
+import { withTransaction } from '../sqlite.js';
 import crypto from 'node:crypto';
+import { createMigrationProgress } from './migrationProgress.js';
 
 const LEGACY_DATABASE_KEY = 'database/database.bin';
 
@@ -7,34 +8,15 @@ function sha256(value) {
     return crypto.createHash('sha256').update(value).digest('hex');
 }
 
-function sortedJsonValue(value, ancestors = new Set()) {
+function sortedJsonValue(value) {
     if (value === null || typeof value !== 'object') return value;
-    if (ancestors.has(value)) {
-        throw new TypeError('Database projection contains a circular reference');
-    }
-
-    ancestors.add(value);
-    try {
-        if (Array.isArray(value)) {
-            return value.map(item => sortedJsonValue(item, ancestors));
-        }
-        const result = {};
-        for (const key of Object.keys(value).sort()) {
-            result[key] = sortedJsonValue(value[key], ancestors);
-        }
-        return result;
-    } finally {
-        ancestors.delete(value);
-    }
+    if (Array.isArray(value)) return value.map(sortedJsonValue);
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, sortedJsonValue(value[key])]));
 }
 
 // Ignores object key order but keeps array order and missing/null/false/0/'' distinctions.
 function semanticProjectionHash(value) {
-    const serialized = JSON.stringify(sortedJsonValue(value));
-    if (serialized === undefined) {
-        throw new TypeError('Database projection is not JSON serializable');
-    }
-    return sha256(Buffer.from(serialized));
+    return sha256(JSON.stringify(sortedJsonValue(value)));
 }
 
 // 2.0.2 kept the whole database as one kv blob; relational rows always win over a leftover copy.
@@ -50,6 +32,7 @@ async function migrateLegacyDatabaseBlob({
     const stored = kvGet(LEGACY_DATABASE_KEY);
     if (!stored) return;
     if (!appDataStore.getState().initialized) {
+        const progress = createMigrationProgress('Legacy database', 1);
         const blob = Buffer.from(stored);
         // Keep the exact pre-relational bytes for recovery.
         const backupKey = `migration-backup/pre-relational-${sha256(blob).slice(0, 16)}.bin`;
@@ -66,6 +49,8 @@ async function migrateLegacyDatabaseBlob({
                 throw new Error('Relational app data did not match the legacy database blob');
             }
         });
+        progress.advance();
+        progress.finish();
     }
     kvDel(LEGACY_DATABASE_KEY);
 }

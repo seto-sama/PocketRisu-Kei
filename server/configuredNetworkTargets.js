@@ -106,13 +106,26 @@ function getConfiguredLocalUrls(database) {
     return [...targets];
 }
 
+function configuredLocalUrlInputs(appDataStore) {
+    const database = {};
+    for (const field of ['apiKeyPool', 'hypaCustomSettings', 'ttsPresets', 'imageGenerationPresetId']) {
+        const value = appDataStore.getRootValue(field);
+        if (value !== undefined) database[field] = value;
+    }
+    for (const field of ['modelPresets', 'imageGenerationPresets']) {
+        const value = appDataStore.getEntity({ kind: 'collection', field });
+        if (value !== undefined) database[field] = value;
+    }
+    return database;
+}
+
 function createConfiguredLocalUrlProvider(appDataStore) {
     let revision;
     let urls;
     return () => {
         const currentRevision = appDataStore.getState().revision;
         if (currentRevision !== revision) {
-            urls = getConfiguredLocalUrls(appDataStore.exportProjection({ includeMessages: false }));
+            urls = getConfiguredLocalUrls(configuredLocalUrlInputs(appDataStore));
             revision = currentRevision;
         }
         return urls;

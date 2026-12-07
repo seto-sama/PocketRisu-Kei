@@ -148,18 +148,24 @@ function createServerImageActions(options) {
                 roomId: workflow.roomId,
             });
         if (!target?.characterId || !target?.roomId) throw new Error('Image generation target is missing');
-        const database = appDataStore.exportProjection({ includeMessages: false });
-        const config = currentServerImageGenerationSettings(database);
+        const settings = appDataStore.getEntity({ kind: 'settings' });
+        const imageGenerationPresets = appDataStore.getEntity({
+            kind: 'collection', field: 'imageGenerationPresets',
+        });
+        const config = currentServerImageGenerationSettings({ ...settings, imageGenerationPresets });
         const provider = config.settings.sdProvider;
         const seed = imageGenerationSeed(provider, payload.seed);
         const jobId = `${workflow.workflowId}:${action.actionId}`;
         let references;
         if (provider === 'novelai') {
-            const character = database.characters?.find(item => item?.chaId === target.characterId);
+            const imageReferencePresets = appDataStore.getEntity({
+                kind: 'collection', field: 'imageReferencePresets',
+            });
+            const character = appDataStore.getEntity({ kind: 'character', id: target.characterId });
             const chat = character?.chats?.find(item => item?.id === target.roomId);
             const model = config.settings.NAIImgModel;
-            const resolved = resolveNAIReferencePresets(database.imageReferencePresets, getEnabledNAIReferencePresetIds(
-                database.imageReferencePresetIds, chat?.imageReferencePresetIds,
+            const resolved = resolveNAIReferencePresets(imageReferencePresets, getEnabledNAIReferencePresetIds(
+                settings.imageReferencePresetIds, chat?.imageReferencePresetIds,
             ), model);
             const referenceVersion = getNAIPreciseReferenceVersion(model);
             const fallbackImage = character?.image;

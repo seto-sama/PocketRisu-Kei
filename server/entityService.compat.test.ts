@@ -1,8 +1,11 @@
 import { afterAll, describe, expect, test } from 'vitest'
 import { createDelta } from '../shared/guardedDelta.mjs'
+import { applyChatReadDelta, readChatSyncCursor, type ChatSyncCursor } from '../src/ts/storage/chatReadDelta'
+import { decode as decodeMessagePack } from 'msgpackr'
+import { databaseToInitialEntities, entitiesToDatabase } from '../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from './testSupport/compat/spawnServer.js'
 import { createClient, type RisuClient } from './testSupport/compat/client.js'
-import { decodeRisuDat, normalizeBackup } from './testSupport/compat/normalize.js'
+import { normalizeBackup } from './testSupport/compat/normalize.js'
 
 const servers: ServerHandle[] = []
 afterAll(async () => {
@@ -39,10 +42,10 @@ function database(owner = 'initial') {
 }
 
 async function initialize(client: RisuClient, value = database()) {
-  return client.fetch('/api/database', {
-    method: 'PUT',
+  return client.fetch('/api/entities/initialize', {
+    method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ database: value, expectedRevision: 0 }),
+    body: JSON.stringify({ ...databaseToInitialEntities(value), expectedRevision: 0 }),
   })
 }
 
@@ -51,7 +54,7 @@ async function readChat(client: RisuClient, index: number, id: string) {
     headers: { 'x-chat-id': id },
   })
   expect(response.status).toBe(200)
-  return decodeRisuDat(Buffer.from(await response.arrayBuffer())) as any
+  return decodeMessagePack(Buffer.from(await response.arrayBuffer())) as any
 }
 
 async function writeChat(
@@ -74,10 +77,13 @@ async function writeChat(
 describe('relational projection boundary (real server)', () => {
   test('three first-run clients elect one initializer without losing its chat body', async () => {
     const { clients } = await bootClients(3)
-    const pristine = await clients[0].fetch('/api/database')
+    const pristine = await clients[0].fetch('/api/entities/bootstrap')
     expect(pristine.status).toBe(200)
     expect(await pristine.json()).toMatchObject({
-      database: null,
+      entries: [
+        { target: { kind: 'settings' }, value: {} },
+        { target: { kind: 'character-index' }, value: [] },
+      ],
       initialized: false,
       revision: 0,
     })
@@ -86,9 +92,10 @@ describe('relational projection boundary (real server)', () => {
       initialize(client, database(`client-${index + 1}`))))
     expect(responses.map(response => response.status).sort()).toEqual([200, 409, 409])
 
-    const projection = await (await clients[1].fetch('/api/database')).json() as any
-    expect(['client-1', 'client-2', 'client-3']).toContain(projection.database.owner)
-    expect(projection.database.characters[0].chats[0]).not.toHaveProperty('message')
+    const projection = await (await clients[1].fetch('/api/entities/bootstrap')).json() as any
+    const projectedDatabase = entitiesToDatabase(projection.entries)
+    expect(['client-1', 'client-2', 'client-3']).toContain(projectedDatabase.owner)
+    expect(projectedDatabase.characters[0].chats[0]).not.toHaveProperty('message')
 
     const hydrated = await readChat(clients[2], 0, 'chat-a')
     expect(hydrated.message).toMatchObject([
@@ -155,5 +162,73 @@ describe('relational projection boundary (real server)', () => {
       expect.arrayContaining(['from-client-3']),
     )
     expect(['race-one', 'race-two']).toContain(chats[0].message[0].data)
+  })
+
+  test('chat HTTP deltas reconstruct canonical edits and prune deleted bookmarks', async () => {
+    const { clients: [client] } = await bootClients(1)
+    const source = {
+        id: 'synthetic-chat', name: 'Synthetic chat', note: 'before',
+        message: Array.from({ length: 4 }, (_, i) => ({ chatId: `synthetic-${i}`, role: 'user', data: `message-${i}` })),
+    }
+    const initial = database()
+    initial.characters[0].chats[0] = source
+    expect((await initialize(client, initial)).status).toBe(200)
+    const path = '/api/chat-content/character-1/0'
+    const read = (sync?: ChatSyncCursor) => client.fetch(path, { headers: {
+      'x-chat-id': source.id,
+      ...(sync ? { 'x-chat-base-revision': String(sync.revision), 'x-chat-base-epoch': sync.epoch } : {}),
+    } })
+    const first = await read()
+    expect(first.status).toBe(200)
+    const base = { chat: decodeMessagePack(new Uint8Array(await first.arrayBuffer())), sync: readChatSyncCursor(first.headers) }
+    expect(base.sync).toBeDefined()
+    expect(base.chat).toEqual(source)
+    expect((await client.fetch('/api/bookmarks', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ characterId: 'character-1', chatId: source.id, messageId: 'synthetic-1' }),
+    })).status).toBe(200)
+
+    const edited = structuredClone(source)
+    edited.note = 'edited note'
+    edited.message.splice(1, 1)
+    edited.message[1].data = 'edited message'
+    edited.message.reverse()
+    edited.message.push({ chatId: 'synthetic-new', role: 'char', data: 'new message' })
+    const saved = await writeChat(client, 0, source.id, source, edited)
+    expect(saved.status).toBe(200)
+    const received = await read(base.sync)
+    expect(received.headers.get('x-chat-delta')).toBe('1')
+    expect(received.headers.get('cache-control')).toBe('private, no-store')
+    const bytes = new Uint8Array(await received.arrayBuffer())
+    const delta = decodeMessagePack(bytes)
+    expect(delta.messages.map(message => message.chatId).sort()).toEqual(['synthetic-2', 'synthetic-new'])
+    const sync = readChatSyncCursor(received.headers)
+    expect(applyChatReadDelta(base, delta)).toEqual(edited)
+    expect((await (await client.fetch('/api/bookmarks')).json() as any).entries).toEqual([])
+
+    const unchanged = await read(sync)
+    expect(unchanged.headers.get('x-chat-delta')).toBe('1')
+    expect(decodeMessagePack(new Uint8Array(await unchanged.arrayBuffer()))).toEqual({
+        chat: { id: source.id, name: source.name, note: edited.note }, messages: [],
+    })
+    const reset = await read({ ...sync, epoch: 'previous-server-session' })
+    expect(reset.headers.has('x-chat-delta')).toBe(false)
+    expect(decodeMessagePack(new Uint8Array(await reset.arrayBuffer()))).toEqual(edited)
+
+    const nested = await client.fetch(path, {
+        method: 'PATCH', headers: { 'content-type': 'application/json', 'x-chat-id': source.id },
+        body: JSON.stringify({ changes: [{
+            kind: 'value', path: ['message', { key: 'chatId', value: 'synthetic-0' }, 'data'],
+            before: { exists: true, value: source.message[0].data },
+            after: { exists: true, value: 'nested edit' },
+        }] }),
+    })
+    expect(nested.status).toBe(200)
+    const afterFallback = await read(sync)
+    const fallbackDelta = decodeMessagePack(new Uint8Array(await afterFallback.arrayBuffer()))
+    expect(fallbackDelta.messages).toEqual([{ ...source.message[0], data: 'nested edit' }])
+    const afterNestedEdit = structuredClone(edited)
+    afterNestedEdit.message.find(message => message.chatId === 'synthetic-0').data = 'nested edit'
+    expect(applyChatReadDelta({ chat: edited, sync }, fallbackDelta)).toEqual(afterNestedEdit)
   })
 })

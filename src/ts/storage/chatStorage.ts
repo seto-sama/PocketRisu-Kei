@@ -61,21 +61,6 @@ export function convertStubsToPlaceholders(chats: ChatOrStub[]): Chat[] {
     })
 }
 
-export type ChatShape = 'stub' | 'placeholder' | 'hybrid' | 'full' | 'empty' | 'neither'
-
-export function classifyChat(c: any): ChatShape {
-    if (!c) return 'empty'
-    const isStub = c._stub === true
-    const isPh = c._placeholder === true
-    const hasMessage = Array.isArray(c.message)
-    if (isStub && hasMessage) return 'hybrid'
-    if (isStub) return 'stub'
-    if (isPh) return 'placeholder'
-    if (hasMessage) return 'full'
-    return 'neither'
-}
-
-
 function chatKey(chaId: string, chatId: string): string {
     return `${chaId}/${chatId}`
 }
@@ -161,11 +146,11 @@ export async function fetchChatFromServer(
     chaId: string, chatIndex: number, chatId: string, options?: { trackBaseline?: boolean },
 ): Promise<Chat | null> {
     let baseline = getChatServerState(chaId, chatId)
-    const state = await forageStorage.realStorage.fetchChatState(chaId, chatIndex, chatId)
+    const state = await forageStorage.realStorage.fetchChatState(chaId, chatIndex, chatId, baseline)
     if (state) {
         // Keep a newer baseline accepted from a save or another read.
         if (options?.trackBaseline !== false && baseline === getChatServerState(chaId, chatId)) {
-            baseline = recordChatServerState(chaId, state.baseline ?? state.chat, state.etag)
+            baseline = recordChatServerState(chaId, state.baseline ?? state.chat, state.etag, state.sync)
         }
         fetchedChats.set(state.chat, {
             etag: state.etag,
@@ -212,7 +197,7 @@ export async function saveChatToServer(
                 const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
                 const live = getChat()
                 if (!live || live._placeholder) return
-                recordChatServerState(chaId, canonical, fetched.etag)
+                recordChatServerState(chaId, canonical, fetched.etag, fetched.sync)
                 rebaseChatWorkingCopy(chaId, chatId, fetched.etag)
                 const excluded = new Set([...chatMetadataFields, ...runtimeOnlyChatFields])
                 for (const field of new Set([...Object.keys(live), ...Object.keys(resolved)])) {

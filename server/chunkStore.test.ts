@@ -33,18 +33,18 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
     const T = { threshold: 1024 } // small threshold so test buffers exercise chunking
 
     it('putValue(big) → getValue 바이트 동일 (라운드트립)', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         const buf = randomBytes(200_000)
-        store.putValue('database/database.bin', buf)
-        const got = store.getValue('database/database.bin')
+        store.putValue('large-value', buf)
+        const got = store.getValue('large-value')
         expect(got).not.toBeNull()
         expect((got as Buffer).equals(buf)).toBe(true)
-        expect(countManifest(db, 'database/database.bin')).toBeGreaterThan(1)
+        expect(countManifest(db, 'large-value')).toBeGreaterThan(1)
     })
 
     it('stores compressible chunks compressed while sizes and reads stay logical', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         const text = Buffer.from('채팅 메시지 '.repeat(20_000))
         store.putValue('snap', text)
@@ -61,15 +61,15 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
     })
 
     it('레거시 raw BLOB(마커 없음)은 그대로 반환', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         const legacy = randomBytes(50_000)
-        db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)').run('database/database.bin', legacy)
-        expect((store.getValue('database/database.bin') as Buffer).equals(legacy)).toBe(true)
+        db.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)').run('legacy-raw-value', legacy)
+        expect((store.getValue('legacy-raw-value') as Buffer).equals(legacy)).toBe(true)
     })
 
     it('dedup — 유사 버퍼 2개는 chunks가 델타만큼만 증가', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         const buf1 = seededBytes(200_000, 17)
         store.putValue('k', buf1)
@@ -81,7 +81,7 @@ describe('createChunkStore — chunk-aware kv (injected :memory: db)', () => {
     })
 
     it('축소/덮어쓰기 — big→small이면 manifest 비워지고 정확 반환', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         store.putValue('k', randomBytes(200_000))
         expect(countManifest(db, 'k')).toBeGreaterThan(1)
@@ -97,7 +97,7 @@ describe('keySetUsage — 공유 데이터를 중복 없이 합산', () => {
     const T = { threshold: 1024 }
 
     it('counts each unique chunk once across partially shared snapshots', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         const before = seededBytes(300_000, 47)
         const after = Buffer.concat([before.subarray(0, 150_000), seededBytes(120, 53), before.subarray(150_000)])
@@ -132,7 +132,7 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
     const T = { threshold: 1024 }
 
     it('keeps chunks referenced only by a snapshot and reclaims them after rotation', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         const v0 = randomBytes(200_000)
         store.putValue('live', v0)
@@ -159,7 +159,7 @@ describe('gc — mark-sweep (참조 없는 조각만 삭제)', () => {
     })
 
     it('sweeps manifests whose kv row is gone or no longer the marker', () => {
-        const db = freshDb()
+        using db = freshDb()
         const store = createChunkStore(db, T)
         store.putValue('deleted', randomBytes(200_000))
         store.putValue('overwritten', randomBytes(200_000))
