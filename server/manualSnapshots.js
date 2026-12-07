@@ -1,8 +1,9 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { withTransaction } from './sqlite.js';
-import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js';
-import { exportPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { decodeRisuSave } from './utils/risuSave.js';
+import { encodeSnapshot, decodeSnapshot } from './snapshotFormat.js';
+import { importPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { normalizeBackupNote, readBackupNotes, getBackupNote } from './backupNotes.js';
 
 const MANUAL_SNAPSHOT_FILENAME_REGEX = /^dbbackup-\d+\.bin$/;
@@ -17,6 +18,7 @@ function createManualSnapshotStore({
     kvSetChunked,
     kvDel,
     kvSize,
+    kvList,
     backupLocation,
     logger,
 }) {
@@ -35,7 +37,7 @@ function createManualSnapshotStore({
     }
 
     function saveManualSnapshot(database, note, timestamp = Date.now()) {
-        const blob = encodeRisuSaveLegacy(exportPromptPresetSelection(database));
+        const blob = encodeSnapshot(database);
         let tick = Math.round(timestamp / 100);
         while (kvSize(manualSnapshotKey(`dbbackup-${tick}.bin`)) != null) tick += 1;
         const filename = `dbbackup-${tick}.bin`;
@@ -45,8 +47,26 @@ function createManualSnapshotStore({
         });
     }
 
-    // Keep legacy files; per-file markers allow retries without resurrecting deleted snapshots.
-    async function importManualSnapshotFiles() {
+    async function migrateLegacySnapshots() {
+        for (const key of [...kvList('database/dbbackup-'), ...kvList(MANUAL_SNAPSHOT_PREFIX)]) {
+            try {
+                const raw = kvGet(key);
+                if (!raw) continue;
+                // A versioned body is the per-key completion marker, installed atomically with its chunks.
+                try { decodeSnapshot(raw); continue; } catch {}
+                const database = importPromptPresetSelection(await decodeRisuSave(raw));
+                withTransaction(sqliteDb, () => {
+                    // Do not resurrect a snapshot deleted while its legacy body was decoding.
+                    const current = kvGet(key);
+                    if (current && Buffer.from(current).equals(raw)) {
+                        kvSetChunked(key, Buffer.from(encodeSnapshot(database)));
+                    }
+                });
+            } catch (error) {
+                logger.warn(`[Snapshot] Could not migrate ${key}:`, error?.message || error);
+            }
+        }
+        // Keep files; per-file markers prevent deleted snapshots from being imported again.
         const dir = path.join(backupLocation.backupState.backupsDir, 'snapshot');
         const names = await fs.readdir(dir).catch(error => {
             if (error.code === 'ENOENT') return [];
@@ -61,7 +81,7 @@ function createManualSnapshotStore({
                     // Recheck after I/O in case another request imported and then deleted this snapshot.
                     if (kvGet(MANUAL_IMPORTED_PREFIX + filename)) return;
                     if (kvSize(manualSnapshotKey(filename)) == null) {
-                        kvSetChunked(manualSnapshotKey(filename), Buffer.from(encodeRisuSaveLegacy(database)));
+                        kvSetChunked(manualSnapshotKey(filename), Buffer.from(encodeSnapshot(importPromptPresetSelection(database))));
                         writeManualNote(filename, getBackupNote(notes, 'manual', filename));
                     }
                     kvSet(MANUAL_IMPORTED_PREFIX + filename, Buffer.from('1'));
@@ -80,7 +100,7 @@ function createManualSnapshotStore({
         readManualNote,
         writeManualNote,
         saveManualSnapshot,
-        importManualSnapshotFiles,
+        migrateLegacySnapshots,
     };
 }
 

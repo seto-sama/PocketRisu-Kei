@@ -12,8 +12,9 @@ import { createChunkStore } from './chunkStore.js'
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
-import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { encodeRisuSaveLegacy } from './utils/risuSave.js'
 import { runOnce } from './appDataMigration.js'
+import { decodeSnapshot } from './snapshotFormat.js'
 import { createManualSnapshotStore } from './manualSnapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
@@ -29,9 +30,10 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
         kvSetChunked: kv.putValue,
         kvDel: kv.dropValue,
         kvSize: kv.sizeValue,
+        kvList: (prefix: string) => db.prepare('SELECT key FROM kv WHERE key LIKE ?').all(`${prefix}%`).map((row: any) => row.key),
         backupLocation: { backupState: { backupsDir } },
         logger,
-    }) : { importManualSnapshotFiles: async () => {} }
+    }) : { migrateLegacySnapshots: async () => {} }
     const storage = createCanonicalStorage({
         sqliteDb: db,
         kvGet: kv.getValue,
@@ -168,7 +170,7 @@ it('retries failed snapshot directory reads and imports legacy files during star
         }
         await storage.ensureCanonicalStorage()
 
-        expect(await decodeRisuSave(kv.getValue(`database/manual-${filename}`))).toEqual(database)
+        expect(decodeSnapshot(kv.getValue(`database/manual-${filename}`))).toEqual(database)
         expect(existsSync(file)).toBe(true)
     } finally {
         rmSync(backupsDir, { recursive: true, force: true })

@@ -128,7 +128,7 @@ function createCanonicalStorage({
                 // Reuse write normalization without loading or replacing chat bodies.
                 appDataStore.syncStartupProjection(appDataStore.exportProjection({ includeMessages: false }));
             });
-            await manualSnapshots.importManualSnapshotFiles();
+            await manualSnapshots.migrateLegacySnapshots();
             syncTrashRetention();
         })().catch(error => {
             appDataReadyPromise = null;

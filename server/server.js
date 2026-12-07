@@ -20,7 +20,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -149,6 +149,7 @@ const manualSnapshots = createManualSnapshotStore({
     kvSetChunked,
     kvDel,
     kvSize,
+    kvList,
     backupLocation,
     logger,
 });

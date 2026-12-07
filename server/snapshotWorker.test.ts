@@ -10,7 +10,7 @@ import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createChunkStore } from './chunkStore.js'
 import { createRelationalSnapshot, trimSnapshots } from './snapshotWorker.js'
-import { decodeRisuSave } from './utils/risuSave.js'
+import { decodeSnapshot } from './snapshotFormat.js'
 
 const directories: string[] = []
 
@@ -54,7 +54,7 @@ afterEach(async () => {
 })
 
 describe('relational snapshot worker', () => {
-    it('creates a compatible snapshot and rotates it by count', async () => {
+    it('creates an internal snapshot and rotates it by count', async () => {
         const dbPath = await createFixture()
         const options = {
             dbPath,
@@ -74,9 +74,14 @@ describe('relational snapshot worker', () => {
         expect(rows).toHaveLength(1)
         expect(rows[0].key).toBe(second.key)
         expect(second.trim.removed).toBe(1)
-        const decoded = await decodeRisuSave(chunkStore.getValue(second.key))
-        expect(decoded.characters[0].chats[0].message).toHaveLength(20)
+        const decoded = decodeSnapshot(chunkStore.getValue(second.key))
         const bookmarkStore = createBookmarkStore(db)
+        const appDataStore = createAppDataStore(db)
+        const expected = appDataStore.exportProjection({ includeMessages: true })
+        appDataStore.replaceFromProjection({ characters: [] })
+        bookmarkStore.stripDatabaseCompatibility(decoded)
+        appDataStore.replaceFromProjection(decoded)
+        expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
         expect(bookmarkStore.restoreSnapshot(first.key)).toBe(false)
         expect(bookmarkStore.restoreSnapshot(second.key)).toBe(true)
         db.close()

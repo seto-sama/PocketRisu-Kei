@@ -4,8 +4,7 @@ import { createAppDataStore } from './appDataStore.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createChunkStore, CHUNK_MARKER } from './chunkStore.js';
 import { migrateMainDatabase } from './mainDatabaseSchema.js';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
-import { exportPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { encodeSnapshot } from './snapshotFormat.js';
 
 function createSnapshotKey(db, prefix) {
     const sql = db.createTagStore();
@@ -80,9 +79,7 @@ function createRelationalSnapshot(options) {
         const projection = appDataStore.exportProjection({ includeMessages: true });
         bookmarkStore.projectDatabaseCompatibility(projection);
         return {
-            value: Buffer.from(encodeRisuSaveLegacy(
-                exportPromptPresetSelection(projection),
-            )),
+            value: Buffer.from(encodeSnapshot(projection)),
             bookmarkCatalog: bookmarkStore.catalog(),
         };
     });

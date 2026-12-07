@@ -1,10 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installBackupRoutes } from './backup.js'
 import { createManualSnapshotStore } from '../manualSnapshots.js'
-import { db as sqliteDb, kvDel, kvGet, kvList, kvSet, kvSetChunked, kvSize, snapshotSetUsage } from '../db.js'
+import { db as sqliteDb, kvDel, kvGet, kvList, kvSet, kvSetChunked, kvSize, snapshotSetUsage, chunkStore, gcChunks } from '../db.js'
+import { createAppDataStore } from '../appDataStore.js'
+import { createBookmarkStore } from '../bookmarkStore.js'
+import { createSnapshotService } from '../snapshots.js'
+import { decodeSnapshot } from '../snapshotFormat.js'
 import { encodeRisuSave } from '../utils/risuSave.js'
 import { setBackupNote } from '../backupNotes.js'
 
@@ -18,10 +22,13 @@ class CapturedResponse {
     setHeader(name: string, value: string) { this.headers[name.toLowerCase()] = value; return this }
 }
 
-let database: any
 let backupsDir: string
 
-function installRoutes() {
+function installRoutes(snapshotWriter = kvSetChunked) {
+    const appDataStore = createAppDataStore(sqliteDb)
+    const bookmarkStore = createBookmarkStore(sqliteDb)
+    const logger = { warn: vi.fn() }
+    const snapshots = createSnapshotService({ sqliteDb, chunkStore, kvGet, kvSetChunked, kvDel, appDataStore, bookmarkStore, logger })
     const routes = new Map<string, (req: any, res: CapturedResponse) => Promise<unknown>>()
     const app: any = new Proxy({}, {
         get: (_target, method: string) => (path: string, ...callbacks: any[]) => {
@@ -39,18 +46,23 @@ function installRoutes() {
         sqliteDb,
         kvGet,
         kvSet,
-        kvSetChunked,
+        kvSetChunked: snapshotWriter,
         kvDel,
         kvSize,
+        kvList,
         backupLocation,
-        logger: { warn() {} },
+        logger,
     })
     installBackupRoutes(app, {
-        snapshots: { DB_BACKUP_PREFIX: 'database/dbbackup-', deleteSnapshotStateRows() {}, getSnapshotLimits: () => ({}) },
+        snapshots,
         backupLocation,
         manualSnapshots,
-        appDataStore: { getState: () => ({ initialized: true }), exportProjection: () => structuredClone(database) },
-        bookmarkStore: { projectDatabaseCompatibility() {} },
+        appDataStore,
+        bookmarkStore,
+        normalizeLegacyDatabaseProjection: (value: any) => ({ database: value }),
+        syncTrashRetention() {},
+        broadcastDatabaseInvalidated() {},
+        broadcastBookmarksInvalidated() {},
         prepareDatabaseExport: async () => {},
         queueStorageOperation: async (operation: () => unknown) => operation(),
         checkAuth: async () => true,
@@ -64,11 +76,16 @@ function installRoutes() {
         return res.jsonValue
     }
     return {
+        appDataStore, bookmarkStore, logger, manualSnapshots, snapshots,
+        setDatabase: (value: any) => appDataStore.replaceFromProjection(value),
+        promote: (key: string) => call('POST /api/db/snapshots/promote', { body: { key, note: 'preserved' } }),
+        restoreAuto: (key: string) => call('POST /api/db/snapshots/restore', { body: { key } }),
+        restoreManual: (filename: string) => call('POST /api/db/manual-snapshots/restore', { body: { filename } }),
         create: (note = '') => call('POST /api/db/manual-snapshots', { body: { note } }),
         list: async () => (await call('GET /api/db/manual-snapshots')).snapshots,
         remove: (filename: string) => call('DELETE /api/db/manual-snapshots', { query: { filename } }),
         updateNote: (filename: string, note: string) => call('PUT /api/backup/notes', { body: { kind: 'manual', id: filename, note } }),
-        importLegacy: () => manualSnapshots.importManualSnapshotFiles(),
+        importLegacy: () => manualSnapshots.migrateLegacySnapshots(),
         setPath: (path: string) => call('PUT /api/backup/server/path', { body: { path } }),
     }
 }
@@ -84,7 +101,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-    for (const prefix of ['database/manual-', 'manual-snapshot-note/', 'manual-snapshot-imported/']) {
+    for (const prefix of ['database/manual-', 'database/dbbackup-', 'manual-snapshot-note/', 'manual-snapshot-imported/']) {
         for (const key of kvList(prefix)) kvDel(key)
     }
     kvDel('test/backup-path')
@@ -93,9 +110,9 @@ afterEach(() => {
 
 it('stores manual snapshots as chunks shared with earlier snapshots', async () => {
     const routes = installRoutes()
-    database = syntheticDatabase('first')
+    routes.setDatabase(syntheticDatabase('first'))
     const first = (await routes.create()).snapshot
-    database = syntheticDatabase('second')
+    routes.setDatabase(syntheticDatabase('second'))
     const second = (await routes.create('kept')).snapshot
     expect(await routes.updateNote(second.filename, 'updated')).toMatchObject({ note: 'updated' })
 
@@ -118,6 +135,7 @@ it('imports each legacy snapshot file once, retrying failures and keeping files 
     writeFileSync(file, await encodeRisuSave(syntheticDatabase('legacy', 1)))
     await routes.importLegacy()
     expect(await routes.list()).toMatchObject([{ filename: 'dbbackup-123.bin', note: 'legacy note', timestamp: 12300 }])
+    expect(decodeSnapshot(kvGet('database/manual-dbbackup-123.bin'))).toMatchObject(syntheticDatabase('legacy', 1))
     expect(existsSync(file)).toBe(true)
 
     const nextDirectory = mkdtempSync(join(tmpdir(), 'manual-snapshots-moved-'))
@@ -134,4 +152,67 @@ it('imports each legacy snapshot file once, retrying failures and keeping files 
     await routes.remove('dbbackup-123.bin')
     await routes.importLegacy()
     expect((await routes.list()).map((snapshot: any) => snapshot.filename)).toEqual(['dbbackup-234.bin'])
+})
+
+it('restores automatic and promoted snapshots with their captured bookmarks and reclaims deleted chunks', async () => {
+    const routes = installRoutes()
+    routes.setDatabase(syntheticDatabase('original'))
+    const target = { characterId: 'c', chatId: 'chat', messageId: 'last' }
+    routes.bookmarkStore.replaceDatabaseCompatibility({ characters: [] })
+    routes.bookmarkStore.upsertBookmarkEntry({ ...target, name: 'captured bookmark' })
+    const expected = routes.appDataStore.exportProjection({ includeMessages: true })
+    routes.snapshots.createBackupAndRotate()
+    const [key] = kvList('database/dbbackup-')
+    routes.setDatabase(syntheticDatabase('changed'))
+    routes.bookmarkStore.removeBookmarkEntry(target)
+
+    await routes.restoreAuto(key)
+    expect(routes.appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
+    expect(routes.bookmarkStore.catalog().entries).toMatchObject([{ ...target, name: 'captured bookmark' }])
+
+    routes.bookmarkStore.removeBookmarkEntry(target)
+    const { snapshot } = await routes.promote(key)
+    expect(kvGet(key)).toBeNull()
+    routes.setDatabase(syntheticDatabase('changed again'))
+    await routes.restoreManual(snapshot.filename)
+    expect(routes.appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
+    expect(routes.bookmarkStore.catalog().entries).toMatchObject([{ ...target, name: 'captured bookmark' }])
+
+    await routes.remove(snapshot.filename)
+    gcChunks()
+    expect(snapshotSetUsage([key, `database/manual-${snapshot.filename}`]).bytes).toBe(0)
+    expect(sqliteDb.prepare('SELECT COUNT(*) AS n FROM bones').get().n).toBe(0)
+})
+
+it('retries an interrupted chunk migration without rewriting completed keys or losing snapshot metadata', async () => {
+    const autoKey = 'database/dbbackup-101.bin'
+    const manualKey = 'database/manual-dbbackup-102.bin'
+    const database = { ...syntheticDatabase('legacy'), botPresets: [{ id: 'preset' }], botPresetsId: 0 }
+    const legacy = await encodeRisuSave(database)
+    kvSetChunked(autoKey, legacy)
+    kvSetChunked(manualKey, legacy)
+    const writer = vi.fn(kvSetChunked).mockImplementationOnce((key, value) => {
+        kvSetChunked(key, value)
+        throw new Error('interrupted write')
+    })
+    const routes = installRoutes(writer)
+    routes.manualSnapshots.writeManualNote('dbbackup-102.bin', 'keep note')
+    routes.bookmarkStore.saveSnapshot(autoKey)
+    await routes.importLegacy()
+    expect(routes.logger.warn).toHaveBeenCalledOnce()
+    expect(kvGet(autoKey)).toEqual(legacy)
+    expect(decodeSnapshot(kvGet(manualKey))).toMatchObject({ activePromptPresetId: 'preset' })
+
+    writer.mockClear()
+    await routes.importLegacy()
+    expect(writer).toHaveBeenCalledTimes(1)
+    expect(writer.mock.calls[0][0]).toBe(autoKey)
+    expect(decodeSnapshot(kvGet(autoKey))).toMatchObject({ activePromptPresetId: 'preset' })
+    expect(routes.bookmarkStore.restoreSnapshot(autoKey)).toBe(true)
+    expect(await routes.list()).toMatchObject([{ filename: 'dbbackup-102.bin', timestamp: 10200, note: 'keep note' }])
+    kvDel(autoKey)
+    await routes.remove('dbbackup-102.bin')
+    await routes.importLegacy()
+    expect(kvGet(autoKey)).toBeNull()
+    expect(kvGet(manualKey)).toBeNull()
 })

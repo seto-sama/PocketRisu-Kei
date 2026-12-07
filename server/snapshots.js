@@ -1,8 +1,7 @@
 import { withTransaction } from './sqlite.js';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
-import { exportPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { encodeSnapshot } from './snapshotFormat.js';
 import { createSnapshotKey, trimSnapshots } from './snapshotWorker.js';
 
 const DB_BACKUP_PREFIX = 'database/dbbackup-';
@@ -79,9 +78,7 @@ function createSnapshotService({
             const backupKey = createSnapshotKey(sqliteDb, DB_BACKUP_PREFIX);
             const projection = appDataStore.exportProjection({ includeMessages: true });
             bookmarkStore.projectDatabaseCompatibility(projection);
-            kvSetChunked(backupKey, Buffer.from(encodeRisuSaveLegacy(
-                exportPromptPresetSelection(projection),
-            )));
+            kvSetChunked(backupKey, Buffer.from(encodeSnapshot(projection)));
             if (!kvGet(backupKey)) throw new Error('Cannot create snapshot: database blob is missing');
             bookmarkStore.saveSnapshot(backupKey);
             trimSnapshotsToLimits();

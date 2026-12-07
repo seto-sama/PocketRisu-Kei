@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { encode as encodeMessagePack } from 'msgpackr';
 import { decodeRisuSave, encodeRisuSave } from '../utils/risuSave.js';
 import { normalizeJSON } from '../utils/json.js';
+import { decodeSnapshot } from '../snapshotFormat.js';
 import { createBackupRestoreService, restoreMissingAssetsFromBackupFile } from '../dataRestore/index.js';
 import { logger } from '../logs/logs.js';
 import { buildSettingsBackupPlan } from '../settingsBackup.js';
@@ -97,7 +98,7 @@ function installBackupRoutes(app, {
         readManualNote,
         writeManualNote,
         saveManualSnapshot,
-        importManualSnapshotFiles,
+        migrateLegacySnapshots,
     } = manualSnapshots;
     const deleteSnapshotState = key => withTransaction(sqliteDb, () => deleteSnapshotStateRows(key));
 
@@ -1127,9 +1128,9 @@ function installBackupRoutes(app, {
         const raw = kvGet(key);
         if (!raw) return sendApiError(res, 404, API_ERROR_CODES.SNAPSHOT_NOT_FOUND);
 
-        const database = normalizeJSON(await decodeRisuSave(raw));
+        const database = decodeSnapshot(raw);
         importPromptPresetSelection(database);
-        // Legacy snapshots already carry bookmark fields in the blob; newer ones keep them in a side table.
+        // Prefer the catalog captured with the automatic snapshot.
         bookmarkStore.projectSnapshotDatabaseCompatibility(key, database);
         const tick = parseInt(key.slice(DB_BACKUP_PREFIX.length, -4), 10);
         const snapshot = withTransaction(sqliteDb, () => {
@@ -1140,9 +1141,9 @@ function installBackupRoutes(app, {
         res.json({ ok: true, snapshot });
     });
 
-    async function restoreDatabaseBlob(blob, options = {}) {
+    async function restoreDatabaseSnapshot(blob, options = {}) {
         await queueStorageOperation(async () => {
-            const decoded = await decodeRisuSave(Buffer.from(blob));
+            const decoded = decodeSnapshot(Buffer.from(blob));
             const { database } = normalizeLegacyDatabaseProjection(decoded);
             withTransaction(sqliteDb, () => {
                 const restoredBookmarkSnapshot = options.bookmarkSnapshotKey
@@ -1154,7 +1155,7 @@ function installBackupRoutes(app, {
                 } else {
                     bookmarkStore.migrateLegacyDatabase(database);
                 }
-                // Snapshot blobs embed bookmark fields by design; strip them before installing chat rows.
+                // Bookmark fields belong to the catalog, not canonical chat rows.
                 bookmarkStore.stripDatabaseCompatibility(database);
                 appDataStore.replaceFromProjection(database, {
                     expectedRevision: appDataStore.getState().revision,
@@ -1175,7 +1176,7 @@ function installBackupRoutes(app, {
         if (!blob) {
             return sendApiError(res, 404, API_ERROR_CODES.SNAPSHOT_NOT_FOUND);
         }
-        await restoreDatabaseBlob(blob, { bookmarkSnapshotKey: key });
+        await restoreDatabaseSnapshot(blob, { bookmarkSnapshotKey: key });
         broadcastDatabaseInvalidated(req, { allChats: true });
         broadcastBookmarksInvalidated(req);
         res.json({ ok: true });
@@ -1245,7 +1246,7 @@ function installBackupRoutes(app, {
         if (!requireSyncClientId(req, res)) return;
         const filename = readManualSnapshotId(req, res, req.body?.filename);
         if (!filename) return;
-        await restoreDatabaseBlob(kvGet(manualSnapshotKey(filename)), { importBookmarkCompatibility: true });
+        await restoreDatabaseSnapshot(kvGet(manualSnapshotKey(filename)), { importBookmarkCompatibility: true });
         broadcastDatabaseInvalidated(req, { allChats: true });
         broadcastBookmarksInvalidated(req);
         res.json({ ok: true });
@@ -1322,7 +1323,7 @@ function installBackupRoutes(app, {
         const previous = backupState.backupsDir;
         backupState.backupsDir = resolved;
         kvSet(BACKUP_PATH_CONFIG_KEY, Buffer.from(resolved, 'utf-8'));
-        await importManualSnapshotFiles();
+        await migrateLegacySnapshots();
         res.json({
             path: backupState.backupsDir,
             previous,
