@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import API_ERROR_CODES from '../shared/apiErrorCodes.json' with { type: 'json' };
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
 import { normalizeJSON } from './utils/json.js';
 import { assertChatIdentity, optionalChatMetadataFields, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { EntityIdValidationError } from '../shared/entityIds.mjs';
@@ -16,7 +15,7 @@ const MISSING_CHAT_ETAG = 'missing';
 
 function computeChatEtag(chat) {
     if (!chat) return MISSING_CHAT_ETAG;
-    const encoded = Buffer.from(encodeRisuSaveLegacy(normalizeJSON(chat)));
+    const encoded = JSON.stringify(normalizeJSON(chat));
     return crypto.createHash('sha256').update(encoded).digest('hex');
 }
 

@@ -9,9 +9,6 @@ vi.mock('../alert.svelte', () => ({
     alertInput: vi.fn(),
     alertPassword,
 }))
-vi.mock('./risuSave', () => ({
-    decodeRisuSave: vi.fn(),
-}))
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 afterEach(() => {

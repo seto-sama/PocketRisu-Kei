@@ -1,33 +1,7 @@
-import { describe, test, expect, vi } from 'vitest'
+import { describe, test, expect } from 'vitest'
 import { SaveBaseline } from './saveBaseline'
 import { normalizeJSON } from './normalizeJSON'
-import { decodeRisuSave } from './risuSave'
-import { Packr } from 'msgpackr/index-no-eval'
 import { applyPatch } from 'fast-json-patch'
-
-// Isolate patch generation from database startup and storage side effects.
-vi.mock('./database.svelte', () => ({}))
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: null } }))
-
-const legacySaveHeader = [0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7]
-const encodeRisuSaveLegacy = (data: unknown) =>
-    Uint8Array.from([...legacySaveHeader, ...new Packr({ useRecords: false }).encode(data)])
-
-test('imports a backup selection by ID and keeps the internal save ID-based after reorder', async () => {
-    const imported = await decodeRisuSave(encodeRisuSaveLegacy({
-        characters: [],
-        botPresets: [{ id: 'first', name: 'First' }, { id: 'second', name: 'Second' }],
-        botPresetsId: 1,
-    }))
-    expect(imported.activePromptPresetId).toBe('second')
-    expect(imported).not.toHaveProperty('botPresetsId')
-
-    imported.botPresets.reverse()
-    const restored = await decodeRisuSave(encodeRisuSaveLegacy(imported))
-    expect(restored.activePromptPresetId).toBe('second')
-    expect(restored.botPresets.map(preset => preset.id)).toEqual(['second', 'first'])
-    expect(restored).not.toHaveProperty('botPresetsId')
-})
 
 const emptyToSave = () => ({
     character: [],

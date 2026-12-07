@@ -1,5 +1,5 @@
 import { isChatHidden } from '../privacyGuardFilter.js';
-import { encodeRisuSaveLegacy } from '../utils/risuSave.js';
+import { encode } from 'msgpackr';
 import { CanonicalChatCommitError } from '../chatStore.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
 
@@ -34,7 +34,7 @@ function installChatsRoutes(app, {
         }
         const current = await loadCanonicalChat(chaId, resolvedChatId);
         if (!current) return sendChatNotFound(res);
-        const encoded = Buffer.from(encodeRisuSaveLegacy(current.chat));
+        const encoded = Buffer.from(encode(current.chat));
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('x-chat-etag', current.etag);
         res.send(encoded);

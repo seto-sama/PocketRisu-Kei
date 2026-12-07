@@ -127,7 +127,7 @@ describe('server route composition', () => {
     async function readChat() {
         const response = await fetch(chatPath(), { headers: chatHeaders() })
         expect(response.status).toBe(200)
-        return decodeRisuSave(new Uint8Array(await response.arrayBuffer()))
+        return decode(new Uint8Array(await response.arrayBuffer()))
     }
 
     const patchChat = (before: any, after: any) => fetch(chatPath(), {

@@ -7,7 +7,6 @@ import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
-import { decodeRisuSave } from "./risuSave"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { readNdjson, readProgressiveJson } from '../network/ndjson'
@@ -1198,7 +1197,7 @@ export class NodeStorage{
         if (da.status < 200 || da.status >= 300) throw await storageRequestError('fetchChatState', da)
         const etag = da.headers.get('x-chat-etag')
         const buffer = new Uint8Array(await da.arrayBuffer())
-        const decoded = await decodeRisuSave(buffer)
+        const decoded = decode(buffer)
         const baseline = JSON.parse(JSON.stringify(decoded))
         const chat = normalizeChat(decoded)
         if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)

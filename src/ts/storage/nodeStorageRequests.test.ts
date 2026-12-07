@@ -3,14 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 
 vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() }))
-vi.mock('./risuSave', () => ({
-    decodeRisuSave: vi.fn(),
-}))
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
 import { decodeAssetBatch, encodeAssetBatch } from './assetTransport'
-import { decodeRisuSave } from './risuSave'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 
 const bytes = new Uint8Array([1, 2, 3])
@@ -215,20 +211,19 @@ describe('storage request integration', () => {
         expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-chat-id')).toBe('stable-chat')
     })
 
-    it('pairs each fetched body with its own ETag when decoding completes out of order', async () => {
-        let release!: (chat: object) => void
-        vi.mocked(decodeRisuSave)
-            .mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
-            .mockResolvedValueOnce({ id: 'chat', note: 'new' })
+    it('pairs each fetched body with its own ETag when body reads complete out of order', async () => {
+        let release!: (body: ArrayBuffer) => void
+        const oldResponse = new Response(null, { headers: { 'x-chat-etag': 'old-etag' } })
+        vi.spyOn(oldResponse, 'arrayBuffer').mockImplementation(() => new Promise(resolve => { release = resolve }))
         fetchMock
-            .mockResolvedValueOnce(new Response(bytes, { headers: { 'x-chat-etag': 'old-etag' } }))
-            .mockResolvedValueOnce(new Response(bytes, { headers: { 'x-chat-etag': 'new-etag' } }))
+            .mockResolvedValueOnce(oldResponse)
+            .mockResolvedValueOnce(new Response(encode({ id: 'chat', note: 'new' }), { headers: { 'x-chat-etag': 'new-etag' } }))
         const old = storage.fetchChatState('c', 0, 'chat')
         await expect.poll(() => release).toBeDefined()
         expect(await storage.fetchChatState('c', 0, 'chat')).toMatchObject({
             chat: { note: 'new' }, baseline: { note: 'new' }, etag: 'new-etag',
         })
-        release({ id: 'chat', note: 'old' })
+        release(Uint8Array.from(encode({ id: 'chat', note: 'old' })).buffer)
         expect(await old).toMatchObject({ chat: { note: 'old' }, baseline: { note: 'old' }, etag: 'old-etag' })
     })
 
