@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { openDatabase } from './sqlite.js'
+import { openDatabase } from '../sqlite.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DatabaseSync } from 'node:sqlite'
 import { migrateLegacyDatabaseBlob, runOnce } from './appDataMigration.js'
-import { createAppDataStore } from './appDataStore.js'
+import { createAppDataStore } from '../appDataStore.js'
 
 const LEGACY_KEY = 'database/database.bin'
 const openDatabases: DatabaseSync[] = []

@@ -1,7 +1,6 @@
 import { binaryBodyParser, decodeBinaryRequest } from '../../utils/binaryHttp.js';
 import { encodeAssetBatch, decodeAssetBatch, MAX_ASSET_BATCH_BYTES } from '../../../src/ts/storage/assetTransport.ts';
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../../../src/ts/network/binaryMessage.ts';
-import { rejectDatabaseBinKey } from './keys.js';
 
 function installAssetBatchRoutes(app, {
     checkAuth, requireSyncClientId, readInlayInfoPayload, kvGet, kvSet, transaction, queueStorageOperation,
@@ -12,7 +11,6 @@ function installAssetBatchRoutes(app, {
             res.status(400).send({ error: 'Body must be a JSON array of keys' });
             return;
         }
-        if (req.body.some(key => rejectDatabaseBinKey(key, res))) return;
         const entries = [];
         for (const key of req.body) {
             let value = key.startsWith('inlay_info/')
@@ -29,7 +27,6 @@ function installAssetBatchRoutes(app, {
         if (!requireSyncClientId(req, res)) return;
         const entries = decodeBinaryRequest(req, res, decodeAssetBatch);
         if (!entries) return;
-        if (entries.some(entry => rejectDatabaseBinKey(entry.key, res))) return;
         await queueStorageOperation(() => transaction(() => {
             for (const { key, value } of entries) kvSet(key, value);
         }));

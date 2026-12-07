@@ -6,7 +6,7 @@ import https from 'node:https';
 import path from 'node:path';
 import compression from 'compression';
 import { tokenizerAssetMiddleware } from './tokenizerAssets.js';
-import { migrateCertificates } from './ssl/migrateCertificates.js';
+import { migrateCertificates } from './migrations/migrateCertificates.js';
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js';
 import { createInlayService, installInlaysRoutes } from './inlay.js';
 import { createAuthService } from './auth.js';
@@ -753,6 +753,8 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
 }
 
 (async () => {
+    const storageStartedAt = Date.now();
+    console.log('[Startup] Checking storage migrations...');
     try {
         await ensureCanonicalStorage();
     } catch (error) {
@@ -760,6 +762,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
         process.exitCode = 1;
         return;
     }
+    console.log(`[Startup] Storage ready (${((Date.now() - storageStartedAt) / 1000).toFixed(1)}s).`);
     try { await providerJobs.rebuildMissingGenerationProjections(); }
     catch (error) { logger.error('[GenerationJob] Initial projection rebuild failed:', error); }
     try { pruneRetainedGenerationJobs(); }

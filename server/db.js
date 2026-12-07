@@ -2,7 +2,7 @@ import { checkpointDatabase, openDatabase, walPragmas } from './sqlite.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createChunkStore } from './chunkStore.js';
-import { migrateMainDatabase } from './mainDatabaseSchema.js';
+import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js';
 import { getSaveDir } from './saveDir.js';
 
 const saveDir = getSaveDir();

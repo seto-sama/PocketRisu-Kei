@@ -101,6 +101,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     for (const prefix of ['database/manual-', 'database/dbbackup-', 'manual-snapshot-note/', 'manual-snapshot-imported/']) {
         for (const key of kvList(prefix)) kvDel(key)
     }
@@ -187,6 +189,8 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
 })
 
 it('retries failed snapshot conversions and skips stored bodies after a successful migration across restarts', async () => {
+    vi.stubEnv('TERM', 'dumb')
+    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     const autoKey = 'database/dbbackup-101.bin'
     const completedKey = 'database/dbbackup-102.bin'
     const database = { ...syntheticDatabase('legacy'), botPresets: [{ id: 'preset' }], botPresetsId: 0 }
@@ -202,6 +206,8 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     routes.bookmarkStore.saveCatalogSnapshot(autoKey, routes.bookmarkStore.catalog())
     await routes.importLegacy()
     expect(routes.logger.warn).toHaveBeenCalledOnce()
+    expect(output).toHaveBeenCalledWith(expect.stringContaining('0/2 processed'))
+    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/2\/2 processed.*1 failed/))
     expect(kvGet(autoKey)).toEqual(legacy)
     routes.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(completedKey)))
     expect(routes.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
@@ -211,7 +217,9 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     const nativeBody = kvGet(nativeKey)
     const reader = vi.fn(kvGet)
     writer.mockClear()
+    output.mockClear()
     await installRoutes(writer, reader).importLegacy()
+    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/1\/1 processed.*complete/))
     expect(writer).toHaveBeenCalledTimes(1)
     expect(writer.mock.calls[0][0]).toBe(autoKey)
     expect(reader.mock.calls.some(([key]) => key === completedKey || key === nativeKey)).toBe(false)
@@ -221,7 +229,9 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     expect(routes.bookmarkStore.getSnapshotCatalog(autoKey)).toBeDefined()
 
     reader.mockClear()
+    output.mockClear()
     await installRoutes(kvSetChunked, reader).importLegacy()
+    expect(output).not.toHaveBeenCalled()
     expect(reader.mock.calls.some(([key]) => key.startsWith('database/dbbackup-'))).toBe(false)
     kvDel(autoKey)
     await routes.importLegacy()

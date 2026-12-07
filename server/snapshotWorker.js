@@ -3,7 +3,7 @@ import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createAppDataStore } from './appDataStore.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createChunkStore, CHUNK_MARKER } from './chunkStore.js';
-import { migrateMainDatabase } from './mainDatabaseSchema.js';
+import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js';
 import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js';
 
 function createSnapshotKey(db, prefix) {

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Packr, Unpackr } from 'msgpackr'
 import { AppDataConflictError, createAppDataStore } from './appDataStore.js'
 import { computeChatEtag } from './chatStore.js'
-import { migrateMainDatabase } from './mainDatabaseSchema.js'
+import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js'
 
 
 const openDatabases: DatabaseSync[] = []

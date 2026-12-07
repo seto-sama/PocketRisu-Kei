@@ -1,6 +1,5 @@
 import { withTransaction } from '../../sqlite.js';
 import { installAssetBatchRoutes } from './batch.js';
-import { rejectDatabaseBinKey } from './keys.js';
 import { binaryBodyParser } from '../../utils/binaryHttp.js';
 
 import { logger } from '../../logs/logs.js';
@@ -103,7 +102,6 @@ function installAssetRoutes(app, {
     app.get('/api/asset/:hexKey', sessionAuthMiddleware, async (req, res) => {
         try {
             const key = Buffer.from(req.params.hexKey, 'hex').toString('utf-8')
-            if (rejectDatabaseBinKey(key, res)) return;
             const download = req.query.download === '1'
             const filename = typeof req.query.filename === 'string' ? req.query.filename : ''
 
@@ -217,8 +215,7 @@ function installAssetRoutes(app, {
             sendApiError(res, 400, codes.INVALID_FILE_PATH);
             return null;
         }
-        const key = Buffer.from(filePath, 'hex').toString('utf-8');
-        return rejectDatabaseBinKey(key, res) ? null : key;
+        return Buffer.from(filePath, 'hex').toString('utf-8');
     }
 
     app.get('/api/plugin-storage/startup-stats', async (req, res) => {

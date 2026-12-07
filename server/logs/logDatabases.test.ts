@@ -320,7 +320,7 @@ describe('log database migration', () => {
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
             fs.writeFileSync(path.join(save, 'legacy.db'), 'original');
-            const migration = require(path.join(base, '../fileMigration.js'));
+            const migration = require(path.join(base, '../migrations/fileMigration.js'));
             migration.runFileMigration({
                 saveDir: save, name: 'retention', sources: ['legacy.db'], targets: ['current.db'],
                 build(tmp) { fs.writeFileSync(path.join(tmp, 'current.db'), 'migrated'); },
@@ -399,7 +399,7 @@ describe('log database migration', () => {
                 'request-metadata.db': 'old metadata', 'request-metadata.db-wal': 'old metadata wal',
                 'request-script.db': 'old script', 'request-script.db-shm': 'old script shm',
             })) fs.writeFileSync(path.join(save, filename), value);
-            const migration = require(path.join(base, '../fileMigration.js'));
+            const migration = require(path.join(base, '../migrations/fileMigration.js'));
             const originalRename = fs.renameSync;
             let injectedFailure = false;
             fs.renameSync = (source, target) => {
@@ -459,7 +459,7 @@ describe('log database migration', () => {
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
             fs.mkdirSync(save, { recursive: true });
-            const migration = require(path.join(base, '../fileMigration.js'));
+            const migration = require(path.join(base, '../migrations/fileMigration.js'));
             fs.writeFileSync(path.join(save, 'logs.db'), 'legacy logs');
             migration.runFileMigration({
                 saveDir: save, name: 'system-logs', sources: ['logs.db'], targets: ['system-logs.db'],
@@ -491,7 +491,7 @@ describe('log database migration', () => {
             const path = require('node:path');
             const base = process.argv[1];
             const save = path.join(process.cwd(), 'save');
-            require(path.join(base, '../fileMigration.js')).recoverFileMigrations(save);
+            require(path.join(base, '../migrations/fileMigration.js')).recoverFileMigrations(save);
             const read = filename => fs.readFileSync(path.join(save, filename), 'utf8');
             const exists = filename => fs.existsSync(path.join(save, filename));
             const systemState = JSON.parse(fs.readFileSync(path.join(save, 'migration', 'system-logs.json'), 'utf8'));
