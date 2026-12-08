@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 import { NodeStorage } from './nodeStorage'
+import { sha256Hex } from '../hash'
 
 vi.mock('src/lang', () => ({ language: {} }))
 const alertPassword = vi.hoisted(() => vi.fn())
@@ -26,9 +27,8 @@ it('shares one login across storage instances, so a retry after a wrong password
     const logins = ['wrong', 'right']
     const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
         if (url === '/api/auth/test') return Response.json({ status: 'incorrect' })
-        if (url === '/api/auth/crypto') return new Response(`digest:${JSON.parse(String(init.body)).data}`)
         if (url === '/api/auth/login') {
-            return JSON.parse(String(init.body)).password === 'digest:right'
+            return JSON.parse(String(init.body)).password === await sha256Hex('right')
                 ? Response.json({ status: 'success', token: 'jwt' })
                 : Response.json({ code: 'AUTH_INVALID_PASSWORD' }, { status: 401 })
         }

@@ -62,7 +62,7 @@
                         if (!chatSlot.id) {
                             throw new Error(`Missing chat id while overwriting ${character.chaId} #${chatIndex}`);
                         }
-                        const fullChat = await fetchChatFromServer(character.chaId, chatIndex, chatSlot.id);
+                        const fullChat = await fetchChatFromServer(character.chaId, chatSlot.id);
                         if (!fullChat) {
                             throw new Error(`Failed to load chat while overwriting ${character.chaId}/${chatSlot.id}`);
                         }
@@ -77,7 +77,7 @@
                         chat.modelBinding.aux = structuredClone(source.aux);
                     }
                     if (chatSlot._placeholder) {
-                        await saveChatToServer(character.chaId, chatIndex, chatSlot.id!, chat);
+                        await saveChatToServer(character.chaId, chatSlot.id!, chat);
                     }
                     count += 1;
                     updateProgress();

@@ -27,9 +27,8 @@ async function saveInlayImageAsset(
 
     const bytes = new Uint8Array(await inlay.data.arrayBuffer())
     const extension = inlay.ext || 'png'
-    // Match saveAsset's hash so known images skip upload; let saveAsset choose an ID if crypto.subtle is unavailable.
-    const hash = await sha256Hex(bytes).catch(() => '')
-    if (hash && isExistingAsset(`assets/${hash}.${extension}`)) return null
+    const hash = await sha256Hex(bytes)
+    if (isExistingAsset(`assets/${hash}.${extension}`)) return null
     const path = await saveAsset(bytes, hash, extension)
     const preset = (await getInlayMeta(inlayId))?.imageGeneration?.preset
     const name = preset?.tagBundleNames.length && preset.sceneName

@@ -75,7 +75,7 @@ it('hands existing backups and assets to the browser after refreshing only the s
     await storage.downloadAsset('inlay/image', '한글.png')
     await storage.downloadDriveFile('자료/한글 &.bin')
     expect(downloads).toEqual([
-        { url: '/api/backup/server/download/risu-backup-1.bin', name: '' },
+        { url: '/api/backup/server/risu-backup-1.bin', name: '' },
         { url: `/api/assets/${Buffer.from('inlay/image').toString('hex')}?download=1&filename=${encodeURIComponent('한글.png')}`, name: '' },
         { url: `/api/drive/download?${new URLSearchParams({ path: '자료/한글 &.bin' })}`, name: '' },
     ])
@@ -219,7 +219,7 @@ it('streams server backup entries as they arrive', async () => {
     const encoder = new TextEncoder()
     controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
     await expect.poll(() => entries).toEqual([first])
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server/list')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
     expect(finished).toBe(false)
 
@@ -239,14 +239,14 @@ describe('storage request integration', () => {
         expect(storage._lastDbRevision).toBe(5)
         expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/batch')
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, etag: 'chat' })))
-        expect(await storage.patchChatContent('character', 99, 'stable-chat', patch)).toEqual({ etag: 'chat' })
+        expect(await storage.patchChatContent('character', 'stable-chat', patch)).toEqual({ etag: 'chat' })
         for (const [index, [, request]] of fetchMock.mock.calls.entries()) {
             expect(request.method).toBe('PATCH')
             expect(index === 0 ? decode(request.body) : JSON.parse(request.body))
                 .toEqual(index === 0 ? entityPatch : patch)
             expect(new Headers(request.headers).get('content-type')).toBe(index === 0 ? 'application/octet-stream' : 'application/json')
         }
-        expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-chat-id')).toBe('stable-chat')
+        expect(fetchMock.mock.calls[1][0]).toBe('/api/chat-content/character/stable-chat')
     })
 
     it('pairs each fetched body with its own ETag when body reads complete out of order', async () => {
@@ -256,9 +256,9 @@ describe('storage request integration', () => {
         fetchMock
             .mockResolvedValueOnce(oldResponse)
             .mockResolvedValueOnce(new Response(encode({ id: 'chat', note: 'new' }), { headers: { 'x-chat-etag': 'new-etag' } }))
-        const old = storage.fetchChatState('c', 0, 'chat')
+        const old = storage.fetchChatState('c', 'chat')
         await expect.poll(() => release).toBeDefined()
-        expect(await storage.fetchChatState('c', 0, 'chat')).toMatchObject({
+        expect(await storage.fetchChatState('c', 'chat')).toMatchObject({
             chat: { note: 'new' }, baseline: { note: 'new' }, etag: 'new-etag',
         })
         release(Uint8Array.from(encode({ id: 'chat', note: 'old' })).buffer)
@@ -282,8 +282,8 @@ describe('storage request integration', () => {
                 chat: { id: 'chat', name: 'renamed', note: 'before' }, messages: [],
             }), { headers: cursorHeaders(3, true) }))
 
-        const first = await storage.fetchChatState('character', 0, 'chat')
-        const updated = await storage.fetchChatState('character', 0, 'chat', { chat: first!.baseline, sync: first!.sync })
+        const first = await storage.fetchChatState('character', 'chat')
+        const updated = await storage.fetchChatState('character', 'chat', { chat: first!.baseline, sync: first!.sync })
         expect(first!.baseline).toEqual(original)
         expect(updated).toMatchObject({
             baseline: { id: 'chat', name: 'renamed', note: 'before', message: [message('d'), message('c', 'edited'), message('a')] },
@@ -293,7 +293,7 @@ describe('storage request integration', () => {
         expect(new Headers(request.headers).get('x-chat-base-revision')).toBe('1')
         expect(new Headers(request.headers).get('x-chat-base-epoch')).toBe('server-session')
 
-        const unchanged = await storage.fetchChatState('character', 0, 'chat', { chat: updated!.baseline, sync: updated!.sync })
+        const unchanged = await storage.fetchChatState('character', 'chat', { chat: updated!.baseline, sync: updated!.sync })
         expect(unchanged!.baseline).toEqual(updated!.baseline)
         expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
     })
@@ -313,15 +313,15 @@ describe('storage request integration', () => {
             .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
             .mockResolvedValueOnce(new Response('missing', { status: 404 }))
         await expect(storage.patchEntities(entityPatch)).rejects.toMatchObject({ status: 413 })
-        await expect(storage.fetchChatState('c', 0, 'chat')).rejects.toMatchObject({ status: 503 })
-        expect(await storage.fetchChatState('c', 0, 'chat')).toBeNull()
+        await expect(storage.fetchChatState('c', 'chat')).rejects.toMatchObject({ status: 503 })
+        expect(await storage.fetchChatState('c', 'chat')).toBeNull()
         expect(fetchMock).toHaveBeenCalledTimes(3)
     })
 
     it('preserves field conflicts instead of retrying or turning them into generic failures', async () => {
         fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: 'conflict', currentEtag: 'server' }), { status: 409 }))
         await expect(storage.patchEntities(entityPatch)).resolves.toMatchObject({ conflict: true, etag: 'server' })
-        await expect(storage.patchChatContent('character', 0, 'chat', { changes: [] })).rejects.toBeInstanceOf(ConflictError)
+        await expect(storage.patchChatContent('character', 'chat', { changes: [] })).rejects.toBeInstanceOf(ConflictError)
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
@@ -386,7 +386,7 @@ it('bounds auth preflight without dispatching a late chat request', async () => 
     try {
         let finishAuth: () => void
         vi.mocked((storage as any).checkAuth).mockImplementation(() => new Promise<void>(resolve => { finishAuth = resolve }))
-        const failed = expect(storage.fetchChatState('c', 0, 'chat')).rejects.toMatchObject({ name: 'TimeoutError' })
+        const failed = expect(storage.fetchChatState('c', 'chat')).rejects.toMatchObject({ name: 'TimeoutError' })
         await vi.advanceTimersByTimeAsync(30_000)
         await failed
         finishAuth!()
@@ -400,7 +400,7 @@ it('fails stalled save writes and response bodies so the save loop can retry the
     vi.useFakeTimers()
     try {
         fetchMock.mockImplementationOnce(() => new Promise(() => {}))
-        const write = expect(storage.patchChatContent('c', 0, 'chat', patch)).rejects.toMatchObject({ name: 'TimeoutError' })
+        const write = expect(storage.patchChatContent('c', 'chat', patch)).rejects.toMatchObject({ name: 'TimeoutError' })
         await vi.advanceTimersByTimeAsync(121_000)
         await write
         fetchMock.mockResolvedValueOnce(new Response(new ReadableStream()))

@@ -196,7 +196,7 @@ function isDue(latestTimestamp: number | null, days: number) {
 }
 
 async function fetchLatestServerBackupTimestamp(auth: string): Promise<number | null> {
-    const res = await fetchWithTimeout('/api/backup/server/list', { headers: { 'risu-auth': auth } })
+    const res = await fetchWithTimeout('/api/backup/server', { headers: { 'risu-auth': auth } })
     if (!res.ok) return null
     const json = await res.json()
     const backups = Array.isArray(json?.backups) ? json.backups : []
@@ -435,7 +435,7 @@ async function saveCreatedChats(characterIds: string[]): Promise<void> {
     for (const character of characters) {
         const chat = character.chats[0];
         markChatWorkingCopyDirty(character.chaId, chat.id);
-        await saveChatToServer(character.chaId, 0, chat.id, chat);
+        await saveChatToServer(character.chaId, chat.id, chat);
     }
     if (characters.length) {
         await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true });

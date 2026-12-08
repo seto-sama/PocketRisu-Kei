@@ -169,7 +169,6 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         const maxAge = 7 * 24 * 60 * 60 // seconds
         const expiresAt = now + maxAge * 1000
         sessions.set(token, expiresAt)
-        // Session count is small enough for inline pruning.
         for (const [t, sessionExpiresAt] of sessions) {
             if (sessionExpiresAt <= now) sessions.delete(t)
         }
@@ -191,16 +190,6 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
                 current: clientId === currentClientId,
             })).sort((a, b) => Number(b.current) - Number(a.current) || b.connectedAt - a.connectedAt),
         })
-    })
-
-    app.post('/api/auth/crypto', parseAuthBody, async (req, res) => {
-        try {
-            const hash = nodeCrypto.createHash('sha256')
-            hash.update(Buffer.from(req.body.data, 'utf-8'))
-            res.send(hash.digest('hex'))
-        } catch (error) {
-            sendApiError(res, 500, API_ERROR_CODES.AUTH_CRYPTO_FAILED);
-        }
     })
 
     app.post('/api/auth/set-password', (req, res, next) => {

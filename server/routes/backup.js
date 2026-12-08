@@ -587,7 +587,7 @@ function installBackupRoutes(app, {
         }
     });
 
-    app.post('/api/backup/server/save', async (req, res, next) => {
+    app.post('/api/backup/server', async (req, res, next) => {
         if (!await checkAuth(req, res)) { return; }
         if (!requireSyncClientId(req, res)) return;
 
@@ -670,7 +670,7 @@ function installBackupRoutes(app, {
         }
     });
 
-    app.get('/api/backup/server/list', async (req, res) => {
+    app.get('/api/backup/server', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const output = createProgressiveJson(req, res);
         try {
@@ -701,160 +701,131 @@ function installBackupRoutes(app, {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         if (typeof req.body?.note !== 'string') return res.status(400).json({ error: 'A note is required' });
-        const { filename } = req.params;
-        if (!BACKUP_FILENAME_REGEX.test(filename)) return sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-        try { await fs.access(path.join(backupState.backupsDir, filename)); }
+        const filePath = serverBackupPath(req, res);
+        if (!filePath) return;
+        try { await fs.access(filePath); }
         catch { return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND); }
-        res.json({ note: setBackupNote(backupState.backupsDir, 'server', filename, req.body?.note) });
+        res.json({ note: setBackupNote(backupState.backupsDir, 'server', req.params.filename, req.body.note) });
     });
 
-    app.post('/api/backup/server/restore', async (req, res, next) => {
-        if (!await checkAuth(req, res)) { return; }
-        if (!requireSyncClientId(req, res)) return;
-
-        if (importInProgress) {
-            return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS);
+    function serverBackupPath(req, res) {
+        if (BACKUP_FILENAME_REGEX.test(req.params.filename)) {
+            return path.join(backupState.backupsDir, req.params.filename);
         }
-        importInProgress = true;
+        sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
+    }
 
-        try {
-            const filename = req.body?.filename;
-            if (!filename || !BACKUP_FILENAME_REGEX.test(filename)) {
-                sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-                return;
+    function restoreFromServerBackup(restore) {
+        return async (req, res, next) => {
+            if (!await checkAuth(req, res)) return;
+            if (!requireSyncClientId(req, res)) return;
+            if (importInProgress) {
+                return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS);
             }
-            const filePath = path.join(backupState.backupsDir, filename);
-            let fileStat;
+            importInProgress = true;
             try {
-                fileStat = await fs.stat(filePath);
-            } catch {
-                return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND);
+                const filePath = serverBackupPath(req, res);
+                if (!filePath) return;
+                const fileStat = await fs.stat(filePath).catch(() => undefined);
+                if (!fileStat) return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND);
+                await restore(req, res, filePath, fileStat);
+            } catch (error) {
+                if (!res.headersSent) next(error);
+                else endStreamWithError(res, error);
+            } finally {
+                importInProgress = false;
             }
+        };
+    }
 
-            const disk = await checkDiskSpace(fileStat.size * BACKUP_DISK_HEADROOM);
-            if (!disk.ok) {
-                return sendApiError(res, 507, API_ERROR_CODES.INSUFFICIENT_STORAGE, {
-                    available: disk.available,
-                    required: fileStat.size * BACKUP_DISK_HEADROOM,
-                });
-            }
-
-            res.setHeader('content-type', 'application/x-ndjson');
-            res.flushHeaders();
-
-            let lastProgressWrite = 0;
-            const stream = createReadStream(filePath, { highWaterMark: 256 * 1024 });
-            const result = await queueStorageOperation(() => importBackupFromSource(stream, {
-                totalBytes: fileStat.size,
-                onProgress: (received, total) => {
-                    const now = Date.now();
-                    if (now - lastProgressWrite < 200) return;
-                    lastProgressWrite = now;
-                    res.write(JSON.stringify({ type: 'progress', bytes: received, totalBytes: total }) + '\n');
-                },
-            }));
-            broadcastDatabaseInvalidated(req, { allChats: true });
-            broadcastBookmarksInvalidated(req);
-            res.write(JSON.stringify({ type: 'done', ...restoreResultBody(result) }) + '\n');
-            res.end();
-        } catch (error) {
-            if (!res.headersSent) next(error);
-            else endStreamWithError(res, error);
-        } finally {
-            importInProgress = false;
-        }
-    });
-
-    app.post('/api/backup/server/restore-assets', async (req, res, next) => {
-        if (!await checkAuth(req, res)) { return; }
-        if (!requireSyncClientId(req, res)) return;
-
-        if (importInProgress) {
-            return sendApiError(res, 409, API_ERROR_CODES.BACKUP_IMPORT_IN_PROGRESS);
-        }
-        importInProgress = true;
-
-        try {
-            const filename = req.body?.filename;
-            if (!filename || !BACKUP_FILENAME_REGEX.test(filename)) {
-                sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-                return;
-            }
-            const filePath = path.join(backupState.backupsDir, filename);
-            try {
-                await fs.access(filePath);
-            } catch {
-                return sendApiError(res, 404, API_ERROR_CODES.BACKUP_NOT_FOUND);
-            }
-
-            if (!appDataStore.getState().initialized) {
-                sendApiError(res, 409, API_ERROR_CODES.DATABASE_NOT_FOUND);
-                return;
-            }
-            const referencedBasenames = collectStoredAssetBasenames(appDataStore, { assetsOnly: true });
-            for (const basename of collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())) {
-                referencedBasenames.add(basename);
-            }
-            const currentBasenames = new Set(
-                kvList('assets/').map((key) => statsBasename(key)),
-            );
-            const missingBasenames = new Set(
-                Array.from(referencedBasenames).filter((name) => !currentBasenames.has(name)),
-            );
-
-            res.setHeader('content-type', 'application/x-ndjson');
-            res.flushHeaders();
-
-            let lastProgressWrite = 0;
-            const result = await restoreMissingAssetsFromBackupFile({
-                db: sqliteDb,
-                filePath,
-                missingBasenames,
-                maxEntryNameBytes: BACKUP_ENTRY_NAME_MAX_BYTES,
-                onProgress: (bytes, totalBytes) => {
-                    const now = Date.now();
-                    if (now - lastProgressWrite < 200 && bytes < totalBytes) return;
-                    lastProgressWrite = now;
-                    res.write(JSON.stringify({ type: 'progress', bytes, totalBytes }) + '\n');
-                },
-                beforeRestore: async (restoreBytes) => {
-                    const required = restoreBytes * BACKUP_DISK_HEADROOM;
-                    const disk = await checkDiskSpace(required);
-                    if (!disk.ok) {
-                        throw createApiError(
-                            API_ERROR_CODES.INSUFFICIENT_STORAGE,
-                            507,
-                            { available: disk.available, required },
-                        );
-                    }
-                },
+    app.post('/api/backup/server/:filename/restore', restoreFromServerBackup(async (req, res, filePath, fileStat) => {
+        const disk = await checkDiskSpace(fileStat.size * BACKUP_DISK_HEADROOM);
+        if (!disk.ok) {
+            return sendApiError(res, 507, API_ERROR_CODES.INSUFFICIENT_STORAGE, {
+                available: disk.available,
+                required: fileStat.size * BACKUP_DISK_HEADROOM,
             });
-
-            res.write(JSON.stringify({
-                type: 'done',
-                ok: true,
-                referencedAssets: referencedBasenames.size,
-                missingAssets: missingBasenames.size,
-                ...result,
-            }) + '\n');
-            res.end();
-        } catch (error) {
-            if (!res.headersSent) next(error);
-            else endStreamWithError(res, error);
-        } finally {
-            importInProgress = false;
         }
-    });
+
+        res.setHeader('content-type', 'application/x-ndjson');
+        res.flushHeaders();
+
+        let lastProgressWrite = 0;
+        const stream = createReadStream(filePath, { highWaterMark: 256 * 1024 });
+        const result = await queueStorageOperation(() => importBackupFromSource(stream, {
+            totalBytes: fileStat.size,
+            onProgress: (received, total) => {
+                const now = Date.now();
+                if (now - lastProgressWrite < 200) return;
+                lastProgressWrite = now;
+                res.write(JSON.stringify({ type: 'progress', bytes: received, totalBytes: total }) + '\n');
+            },
+        }));
+        broadcastDatabaseInvalidated(req, { allChats: true });
+        broadcastBookmarksInvalidated(req);
+        res.write(JSON.stringify({ type: 'done', ...restoreResultBody(result) }) + '\n');
+        res.end();
+    }));
+
+    app.post('/api/backup/server/:filename/restore-assets', restoreFromServerBackup(async (req, res, filePath) => {
+        if (!appDataStore.getState().initialized) {
+            sendApiError(res, 409, API_ERROR_CODES.DATABASE_NOT_FOUND);
+            return;
+        }
+        const referencedBasenames = collectStoredAssetBasenames(appDataStore, { assetsOnly: true });
+        for (const basename of collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())) {
+            referencedBasenames.add(basename);
+        }
+        const currentBasenames = new Set(
+            kvList('assets/').map((key) => statsBasename(key)),
+        );
+        const missingBasenames = new Set(
+            Array.from(referencedBasenames).filter((name) => !currentBasenames.has(name)),
+        );
+
+        res.setHeader('content-type', 'application/x-ndjson');
+        res.flushHeaders();
+
+        let lastProgressWrite = 0;
+        const result = await restoreMissingAssetsFromBackupFile({
+            db: sqliteDb,
+            filePath,
+            missingBasenames,
+            maxEntryNameBytes: BACKUP_ENTRY_NAME_MAX_BYTES,
+            onProgress: (bytes, totalBytes) => {
+                const now = Date.now();
+                if (now - lastProgressWrite < 200 && bytes < totalBytes) return;
+                lastProgressWrite = now;
+                res.write(JSON.stringify({ type: 'progress', bytes, totalBytes }) + '\n');
+            },
+            beforeRestore: async (restoreBytes) => {
+                const required = restoreBytes * BACKUP_DISK_HEADROOM;
+                const disk = await checkDiskSpace(required);
+                if (!disk.ok) {
+                    throw createApiError(
+                        API_ERROR_CODES.INSUFFICIENT_STORAGE,
+                        507,
+                        { available: disk.available, required },
+                    );
+                }
+            },
+        });
+
+        res.write(JSON.stringify({
+            type: 'done',
+            ok: true,
+            referencedAssets: referencedBasenames.size,
+            missingAssets: missingBasenames.size,
+            ...result,
+        }) + '\n');
+        res.end();
+    }));
 
     app.delete('/api/backup/server/:filename', async (req, res) => {
         if (!await checkAuth(req, res)) { return; }
         if (!requireSyncClientId(req, res)) return;
-        const filename = req.params.filename;
-        if (!BACKUP_FILENAME_REGEX.test(filename)) {
-            sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-            return;
-        }
-        const filePath = path.join(backupState.backupsDir, filename);
+        const filePath = serverBackupPath(req, res);
+        if (!filePath) return;
         try {
             await fs.unlink(filePath);
         } catch (err) {
@@ -863,18 +834,16 @@ function installBackupRoutes(app, {
             }
             throw err;
         }
-        deleteBackupNote(backupState.backupsDir, 'server', filename);
+        deleteBackupNote(backupState.backupsDir, 'server', req.params.filename);
         res.json({ ok: true });
     });
 
-    app.get('/api/backup/server/download/:filename', async (req, res, next) => {
+    app.get('/api/backup/server/:filename', async (req, res, next) => {
         if (!await checkDownloadAuth(req, res)) { return; }
-        const filename = req.params.filename;
-        if (!BACKUP_FILENAME_REGEX.test(filename)) {
-            sendApiError(res, 400, API_ERROR_CODES.INVALID_BACKUP_FILENAME);
-            return;
-        }
-        const filePath = path.join(backupState.backupsDir, filename);
+        const filePath = serverBackupPath(req, res);
+        if (!filePath) return;
+        const { filename } = req.params;
+        res.locals.skipCompression = true;
         let stat;
         try {
             stat = await fs.stat(filePath);

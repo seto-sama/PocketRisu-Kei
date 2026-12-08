@@ -113,9 +113,9 @@ describe('generation job cancellation route', () => {
         const routes = new Map<string, Function>()
         const app = {
             get: vi.fn(),
-            post: vi.fn(),
+            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
             put: vi.fn(),
-            delete: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
+            delete: vi.fn(),
         }
         repository.getGenerationJob.mockReturnValue({
             jobId: 'job-1',
@@ -147,7 +147,7 @@ describe('generation job cancellation route', () => {
 
         const send = vi.fn()
         const next = vi.fn()
-        await routes.get('/api/generation/kometes/:jobId')?.(
+        await routes.get('/api/generation/kometes/:jobId/cancel')?.(
             { params: { jobId: 'job-1' } },
             { send },
             next,
@@ -168,9 +168,9 @@ describe('generation job cancellation route', () => {
         const routes = new Map<string, Function>()
         const app = {
             get: vi.fn(),
-            post: vi.fn(),
+            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
             put: vi.fn(),
-            delete: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
+            delete: vi.fn(),
         }
         repository.getGenerationJob.mockReturnValue({
             jobId: 'job-1',
@@ -200,7 +200,7 @@ describe('generation job cancellation route', () => {
             markGenerationMaterialized: repository.markGenerationMaterialized,
         })
 
-        const request = routes.get('/api/generation/kometes/:jobId')?.(
+        const request = routes.get('/api/generation/kometes/:jobId/cancel')?.(
             { params: { jobId: 'job-1' } },
             { send: vi.fn() },
             vi.fn(),

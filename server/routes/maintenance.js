@@ -63,7 +63,7 @@ function installMaintenanceRoutes(app, {
     const saveEntries = (saveDir, files) => [...new Set(files.map(({ db, schema }) =>
         path.relative(saveDir, db.location(schema)).split(path.sep)[0]))];
 
-    // Mirrors the enumeration in /api/backup/server/save without writing anything.
+    // Keep this estimate in sync with server backup entries.
     function estimateServerBackupSize(inlayFsBytes) {
         const projectionBytes = appDataStore.getState().initialized
             ? appDataStore.estimateProjectionBytes()

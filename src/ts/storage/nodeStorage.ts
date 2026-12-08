@@ -9,6 +9,7 @@ import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
 import { normalizeChat } from "./database.svelte"
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
+import { sha256Hex } from '../hash'
 import { readNdjson, readProgressiveJson } from '../network/ndjson'
 import { CHAT_CONTENT_READ_POLICY, ConflictError, saveRequestPolicy, storageRequestError, StorageRequestError } from './storageRequest'
 export { ConflictError } from './storageRequest'
@@ -217,7 +218,7 @@ export class NodeStorage{
     _lastDbEtag: string | null = null
     _lastDbRevision: number | null = null
     private chatEtags = new Map<string, string>()
-    // Share auth across inlay stores to avoid repeated privacy-guard password prompts.
+    // Page-wide authentication avoids duplicate password prompts.
     private static authChecked = false
     private static cachedJwt: { token: string; expiresAt: number } | null = null
     private static sessionInitialized = false
@@ -959,7 +960,7 @@ export class NodeStorage{
         onProgress?: (progress: BackupProgress) => void
     ): Promise<{ok: boolean, filename: string, size: number}> {
         await ensurePluginStorageMigration()
-        const da = await this.authFetch('/api/backup/server/save', {
+        const da = await this.authFetch('/api/backup/server', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
@@ -975,7 +976,7 @@ export class NodeStorage{
     }
 
     async listServerBackups(onEntry: (entry: ServerBackupEntry) => void, signal?: AbortSignal): Promise<void> {
-        const response = await this.authFetch('/api/backup/server/list', {
+        const response = await this.authFetch('/api/backup/server', {
             signal,
             headers: { accept: 'application/x-ndjson' },
         })
@@ -988,13 +989,9 @@ export class NodeStorage{
         filename: string,
         onProgress?: (bytes: number, totalBytes: number) => void
     ): Promise<BackupRestoreResult> {
-        const da = await this.authFetch('/api/backup/server/restore', {
+        const da = await this.authFetch(`${serverBackupPath(filename)}/restore`, {
             method: 'POST',
-            headers: {
-                'content-type': 'application/json',
-                'x-sync-client-id': NodeStorage.sessionId,
-            },
-            body: JSON.stringify({ filename }),
+            headers: { 'x-sync-client-id': NodeStorage.sessionId },
         })
         if (da.status < 200 || da.status >= 300) {
             throw await storageRequestError('restoreServerBackup', da)
@@ -1016,13 +1013,9 @@ export class NodeStorage{
         restoredBytes: number
         skippedExisting: number
     }> {
-        const da = await this.authFetch('/api/backup/server/restore-assets', {
+        const da = await this.authFetch(`${serverBackupPath(filename)}/restore-assets`, {
             method: 'POST',
-            headers: {
-                'content-type': 'application/json',
-                'x-sync-client-id': NodeStorage.sessionId,
-            },
-            body: JSON.stringify({ filename }),
+            headers: { 'x-sync-client-id': NodeStorage.sessionId },
         })
         if (da.status < 200 || da.status >= 300) {
             throw await storageRequestError('restoreMissingServerBackupAssets', da)
@@ -1032,14 +1025,14 @@ export class NodeStorage{
     }
 
     async deleteServerBackup(filename: string): Promise<void> {
-        const da = await this.authFetch(`/api/backup/server/${encodeURIComponent(filename)}`, {
+        const da = await this.authFetch(serverBackupPath(filename), {
             method: 'DELETE',
         })
         if (!da.ok) throw await storageRequestError('deleteServerBackup', da)
     }
 
     async downloadServerBackup(filename: string): Promise<void> {
-        await this.startCookieDownload(`/api/backup/server/download/${encodeURIComponent(filename)}`)
+        await this.startCookieDownload(serverBackupPath(filename))
     }
 
     async fetchBookmarkCatalog(): Promise<BookmarkCatalog> {
@@ -1148,13 +1141,13 @@ export class NodeStorage{
         return await da.json() as KeiClipboardCatalog
     }
 
-    async fetchChatState(chaId: string, chatIndex: number, chatId: string, base?: ChatReadBaseline): Promise<{ chat: any, baseline: any, etag?: string, sync?: ChatSyncCursor } | null> {
-        const headers: Record<string, string> = { 'x-chat-id': chatId }
+    async fetchChatState(chaId: string, chatId: string, base?: ChatReadBaseline): Promise<{ chat: any, baseline: any, etag?: string, sync?: ChatSyncCursor } | null> {
+        const headers: Record<string, string> = {}
         if (base?.sync) {
             headers['x-chat-base-revision'] = String(base.sync.revision)
             headers['x-chat-base-epoch'] = base.sync.epoch
         }
-        const da = await this.authFetch(`/api/chat-content/${encodeURIComponent(chaId)}/${chatIndex}`, {
+        const da = await this.authFetch(chatContentPath(chaId, chatId), {
             headers,
         }, CHAT_CONTENT_READ_POLICY)
         if (da.status === 404) return null
@@ -1170,11 +1163,11 @@ export class NodeStorage{
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
     }
 
-    async patchChatContent(chaId: string, chatIndex: number, chatId: string, patch: DeltaPatch): Promise<{ etag: string }> {
+    async patchChatContent(chaId: string, chatId: string, patch: DeltaPatch): Promise<{ etag: string }> {
         const body = JSON.stringify(patch)
-        const response = await this.authFetch(`/api/chat-content/${encodeURIComponent(chaId)}/${chatIndex}`, {
+        const response = await this.authFetch(chatContentPath(chaId, chatId), {
             method: 'PATCH',
-            headers: { 'content-type': 'application/json', 'x-chat-id': chatId },
+            headers: { 'content-type': 'application/json' },
             body,
         }, saveRequestPolicy(body.length))
         if (response.status === 409) {
@@ -1199,18 +1192,12 @@ export class NodeStorage{
 
 }
 
-async function digestPassword(message:string) {
-    const res = await authRequest('/api/auth/crypto', {
-        body: JSON.stringify({
-            data: message
-        }),
-        headers: {
-            'content-type': 'application/json'
-        },
-        method: "POST"
-    })
-    if(res.status < 200 || res.status >= 300){
-        throw await apiRequestError(res, 'Password hashing failed')
-    }
-    return await res.text()
+function serverBackupPath(filename: string) {
+    return `/api/backup/server/${encodeURIComponent(filename)}`
 }
+
+function chatContentPath(chaId: string, chatId: string) {
+    return `/api/chat-content/${encodeURIComponent(chaId)}/${encodeURIComponent(chatId)}`
+}
+
+const digestPassword = (message: string) => sha256Hex(message)

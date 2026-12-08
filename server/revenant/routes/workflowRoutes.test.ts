@@ -9,7 +9,7 @@ describe('workflow request status snapshot', () => {
     it('includes consumed jobs from only the requested workflow without provider payloads', async () => {
         const routes = new Map<string, Function>()
         const app = { get: (path: string, handler: Function) => routes.set(path, handler),
-            post: vi.fn(), put: vi.fn(), delete: vi.fn() }
+            post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }
         installRevenantWorkflowRoutes(app, { checkProxyAuth: async () => true,
             getWorkflowRequestStatusWorkflow: repository.getGenerationWorkflow,
             getWorkflowRequestStatusJobs: repository.listGenerationWorkflowJobs })

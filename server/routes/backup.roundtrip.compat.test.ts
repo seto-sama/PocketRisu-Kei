@@ -171,18 +171,14 @@ describe('upstream-compatible backup export', () => {
     expect(decodeRisuDat(upstreamEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage)
       .toEqual(includedPluginStorage)
 
-    const saved = await source.fetch('/api/backup/server/save', { method: 'POST' })
+    const saved = await source.fetch('/api/backup/server', { method: 'POST' })
     expect(saved.status).toBe(200)
     const saveEvents = (await saved.text()).trim().split('\n').map(line => JSON.parse(line))
     const savedFilename = saveEvents.find(event => event.type === 'done')?.filename
     expect(savedFilename).toBeTruthy()
     const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}`, { method: 'DELETE' })
     expect(removed.status).toBe(200)
-    const restoredAssets = await source.fetch('/api/backup/server/restore-assets', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ filename: savedFilename }),
-    })
+    const restoredAssets = await source.fetch(`/api/backup/server/${savedFilename}/restore-assets`, { method: 'POST' })
     expect(restoredAssets.status).toBe(200)
     const restoreEvents = (await restoredAssets.text()).trim().split('\n').map(line => JSON.parse(line))
     expect(restoreEvents.find(event => event.type === 'done')).toMatchObject({ assetsRestored: 1 })

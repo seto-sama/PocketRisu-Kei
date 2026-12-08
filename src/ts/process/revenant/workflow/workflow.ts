@@ -332,7 +332,7 @@ export async function updateRevenantWorkflowStep(
     const response = await fetch(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}`,
         {
-            method: 'PUT',
+            method: 'PATCH',
             headers: await createRevenantGenerationHeaders(true),
             body: JSON.stringify({ status, metadata }),
         },

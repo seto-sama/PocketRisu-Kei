@@ -1,9 +1,9 @@
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeGenerationRequest } from './protocol'
 import {
-    createRevenantGenerationHeaders,
     createRevenantGenerationAuth,
     getRevenantGenerationMetadata,
     getRevenantGenerationSyncClientId,
+    requestRevenantJobCancel,
     setRevenantGenerationLocallyObserved,
     trackRevenantGenerationJob,
 } from './client'
@@ -79,7 +79,6 @@ export function subscribeRecoverableGeneration(
                 if (next.value.content) handlers.onContent(next.value.content)
             }
         } catch (error) {
-            // A failing handler ends the subscription and its journal stream.
             if (controller.signal.aborted) return
             controller.abort()
             handlers.onError?.(error)
@@ -312,13 +311,6 @@ export async function fetchViaGenerationJob(url: string, arg: {
     )
 }
 
-async function deleteGenerationJob(jobId: string): Promise<void> {
-    return fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
-        method: 'DELETE',
-        headers: await createRevenantGenerationHeaders(),
-    }).then(() => {}, () => {})
-}
-
 function openGenerationJobResponse(
     jobId: string,
     auth: string,
@@ -375,7 +367,7 @@ function openGenerationJobResponse(
                 setRevenantGenerationLocallyObserved(jobId, false)
             },
             onCancelRequested() {
-                if (cancelJobOnAbort) void deleteGenerationJob(jobId)
+                if (cancelJobOnAbort) void requestRevenantJobCancel(jobId).catch(() => {})
             },
         })
     })

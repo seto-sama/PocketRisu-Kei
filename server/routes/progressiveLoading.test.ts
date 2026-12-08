@@ -224,7 +224,7 @@ describe('progressive stats and backup lists', () => {
         })
 
         const routes = makeBackupRouteCapture(layout.backupsDir)
-        const handler = routes.get('/api/backup/server/list')!
+        const handler = routes.get('/api/backup/server')!
         const streamed = new CapturedResponse()
         const pending = handler(request(), streamed)
 

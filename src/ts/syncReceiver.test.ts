@@ -85,7 +85,7 @@ beforeEach(() => {
         etag: `etag-${state.etag}`,
     }))
     state.getChatEtag.mockReset().mockImplementation(() => `etag-${state.etag}`)
-    state.patchChatContent.mockReset().mockImplementation(async (_characterId, _index, _chatId, request) => {
+    state.patchChatContent.mockReset().mockImplementation(async (_characterId, _chatId, request) => {
         state.chat = applyDelta(state.chat, request.changes)
         state.etag++
         return { etag: `etag-${state.etag}` }
@@ -121,12 +121,12 @@ it('saves lorebook edits without reconciling, while external invalidations still
     const stop = startSyncReceiver()
     try {
         await expect.poll(() => state.socketInstances).toHaveLength(1)
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         expect(live).not.toBeNull()
 
         const lore = live!.localLore[0]
         lore.content = 'after'
-        await saveChatToServer('character', 0, 'room', live!)
+        await saveChatToServer('character', 'room', live!)
 
         expect(state.chat.localLore[0].content).toBe('after')
         expect(state.fetchChatState).toHaveBeenCalledTimes(1)

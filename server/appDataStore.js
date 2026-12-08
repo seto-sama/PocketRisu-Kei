@@ -457,7 +457,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         return result;
     }
 
-    // Reads payload lengths only, so the browser can decide before requesting the full DB.
+    // Count plugin payload bytes without loading their values.
     function pluginStorageFootprint() {
         const ownerPayload = rootPayload('pluginStorageMeta');
         const ownerMeta = decodeValue(ownerPayload) ?? {};
@@ -1125,14 +1125,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         };
     });
 
-    function getChatStubAt(characterId, position) {
-        const row = sql.get`
-            SELECT chat_id, stub_payload
-            FROM chats WHERE character_id = ${characterId} AND position = ${position}
-        `;
-        return row ? decodeValue(row.stub_payload) : undefined;
-    }
-
     function hasChat(characterId, chatId) {
         return Boolean(chatRow(characterId, chatId));
     }
@@ -1334,7 +1326,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         getChatState,
         getChatRead,
         hasChatMessage,
-        getChatStubAt,
         getRootValue,
         getState,
         hasChat,

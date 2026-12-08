@@ -17,11 +17,11 @@ const mocks = vi.hoisted(() => {
     }
     const dbState: { db: any } = { db: structuredClone(database) }
     const patchEntities = vi.fn(async (_patch: EntityPatch) => ({ success: true, etag: 'etag-1', revision: 1 }))
-    const fetchChatFromServer = vi.fn(async (_characterId: string, _index: number, id: string) => ({ id, message: [] }))
+    const fetchChatFromServer = vi.fn(async (_characterId: string, id: string) => ({ id, message: [] }))
     const markBootstrapApplied = vi.fn()
     const dirtyChats: { characterId: string, chatId: string }[] = []
     const savedChatSnapshots: any[] = []
-    const saveChatToServer = vi.fn(async (_characterId: string, _chatIndex: number, _chatId: string, chat: any) => {
+    const saveChatToServer = vi.fn(async (_characterId: string, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
     return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, markBootstrapApplied, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
@@ -108,7 +108,6 @@ describe('saveDb immediate saves', () => {
 
     beforeAll(async () => {
         void saveDb().catch(error => { startupError = error })
-        // Let saveDb install requestImmediateSave and enter its idle loop.
         await vi.waitFor(() => {
             if (startupError) throw startupError
             expect(mocks.saveLoopReady).toBe(true)
@@ -120,8 +119,8 @@ describe('saveDb immediate saves', () => {
         mocks.patchEntities.mockReset().mockImplementation(async () => ({
             success: true, etag: `etag-${++revision}`, revision,
         }))
-        mocks.fetchChatFromServer.mockReset().mockImplementation(async (_characterId, _index, id) => ({ id, message: [] }))
-        mocks.saveChatToServer.mockReset().mockImplementation(async (_characterId, _index, _id, chat) => {
+        mocks.fetchChatFromServer.mockReset().mockImplementation(async (_characterId, id) => ({ id, message: [] }))
+        mocks.saveChatToServer.mockReset().mockImplementation(async (_characterId, _id, chat) => {
             mocks.savedChatSnapshots.push(structuredClone(chat))
         })
         mocks.savedChatSnapshots.length = 0
@@ -176,7 +175,7 @@ describe('saveDb immediate saves', () => {
             events.push('metadata')
             return { success: true, etag: 'imported', revision: ++revision }
         })
-        mocks.fetchChatFromServer.mockImplementationOnce(async (_characterId, _index, id) => {
+        mocks.fetchChatFromServer.mockImplementationOnce(async (_characterId, id) => {
             events.push('baseline')
             return { id, message: [] }
         })

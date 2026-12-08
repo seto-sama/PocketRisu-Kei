@@ -245,7 +245,6 @@ describe('relational app data projection', () => {
         expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
     })
 
-    // Array and keyed collections take different adapters into the same writer.
     it.each([
         ['botPresets', 'presets', 'item_key'],
         ['pluginCustomStorage', 'plugin_storage', 'storage_key'],
@@ -412,17 +411,10 @@ describe('relational app data projection', () => {
             .toEqual({ id: 'chat-2', name: '스텁', _stub: true })
     })
 
-    it('reads a chat stub by position and checks chat existence', () => {
+    it('checks chat existence', () => {
         const { store } = createStore()
         store.replaceFromProjection(sampleDatabase())
 
-        expect(store.getChatStubAt('character-1', 0)).toEqual({
-            id: 'chat-1',
-            name: '첫 채팅',
-            folderId: null,
-            modules: ['module-1'],
-            _stub: true,
-        })
         expect(store.hasChat('character-1', 'chat-1')).toBe(true)
         expect(store.hasChat('character-1', 'missing')).toBe(false)
         expect(store.getChatState('character-1', 'chat-1')?.chat?.message).toHaveLength(2)

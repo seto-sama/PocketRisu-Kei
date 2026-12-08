@@ -78,7 +78,6 @@ function installRevenantJobRoutes(app, deps) {
     const routeCreateGenerationJob = deps.createGenerationJob ?? createGenerationJob;
     const sendJobNotFound = res => sendApiError(res, 404, codes.REVENANT_JOB_NOT_FOUND);
 
-    // Provider bytes are appended to save/revenant/<workflowId>/<jobId>.journal; metadata lives in revenant.db.
     app.get('/api/generation/kometes/:jobId/journal/snapshot', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const job = routeGetGenerationJob(req.params.jobId, false);
@@ -395,7 +394,7 @@ function installRevenantJobRoutes(app, deps) {
         res.send(job);
     });
 
-    app.delete('/api/generation/kometes/:jobId', async (req, res) => {
+    app.post('/api/generation/kometes/:jobId/cancel', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send(await cancellationService.cancel(req.params.jobId));

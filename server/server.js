@@ -162,7 +162,7 @@ const {
 
 function shouldCompress(req, res) {
     const url = req.originalUrl || req.url;
-    if (res.locals.skipCompression || url.startsWith('/api/backup/export') || url.startsWith('/api/backup/server/download/')) {
+    if (res.locals.skipCompression || url.startsWith('/api/backup/export')) {
         return false;
     }
 

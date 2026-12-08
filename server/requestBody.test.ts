@@ -147,7 +147,6 @@ describe('authenticated request body parsing', () => {
         })
 
         expect((await postJson('/api/auth/login', oversized)).status).toBe(413)
-        expect((await postJson('/api/auth/crypto', JSON.stringify({ data: 'x'.repeat(20_000) }))).status).toBe(413)
         expect((await postJson('/api/auth/set-password', oversized)).status).toBe(413)
         expect((await postJson('/api/auth/set-password', JSON.stringify({ password: 'chosen-password', setupToken: fixture.setupToken }))).status).toBe(200)
         expect((await postJson('/api/auth/login', JSON.stringify({ password: 'chosen-password' }))).status).toBe(200)

@@ -49,27 +49,21 @@ async function initialize(client: RisuClient, value = database()) {
   })
 }
 
-async function readChat(client: RisuClient, index: number, id: string) {
-  const response = await client.fetch(`/api/chat-content/character-1/${index}`, {
-    headers: { 'x-chat-id': id },
-  })
+async function readChat(client: RisuClient, id: string) {
+  const response = await client.fetch(`/api/chat-content/character-1/${id}`)
   expect(response.status).toBe(200)
   return decodeMessagePack(Buffer.from(await response.arrayBuffer())) as any
 }
 
 async function writeChat(
   client: RisuClient,
-  index: number,
   id: string,
   before: unknown,
   after: unknown,
 ) {
-  return client.fetch(`/api/chat-content/character-1/${index}`, {
+  return client.fetch(`/api/chat-content/character-1/${id}`, {
     method: 'PATCH',
-    headers: {
-      'content-type': 'application/json',
-      'x-chat-id': id,
-    },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ changes: createDelta(before, after) }),
   })
 }
@@ -97,7 +91,7 @@ describe('relational projection boundary (real server)', () => {
     expect(['client-1', 'client-2', 'client-3']).toContain(projectedDatabase.owner)
     expect(projectedDatabase.characters[0].chats[0]).not.toHaveProperty('message')
 
-    const hydrated = await readChat(clients[2], 0, 'chat-a')
+    const hydrated = await readChat(clients[2], 'chat-a')
     expect(hydrated.message).toMatchObject([
       { chatId: 'chat-a-message-0', role: 'char', data: 'A0' },
     ])
@@ -116,10 +110,9 @@ describe('relational projection boundary (real server)', () => {
 
     const ids = ['chat-a', 'chat-b', 'chat-c']
     const current = await Promise.all(ids.map((id, index) =>
-      readChat(clients[index], index, id)))
+      readChat(clients[index], id)))
     const writes = await Promise.all(ids.map((id, index) => writeChat(
       clients[index],
-      index,
       id,
       current[index],
       {
@@ -133,16 +126,16 @@ describe('relational projection boundary (real server)', () => {
     expect(writes.map(response => response.status)).toEqual([200, 200, 200])
 
     const sharedA = await Promise.all([
-      readChat(clients[0], 0, 'chat-a'),
-      readChat(clients[1], 0, 'chat-a'),
+      readChat(clients[0], 'chat-a'),
+      readChat(clients[1], 'chat-a'),
     ])
     const conflicting = await Promise.all([
-      writeChat(clients[0], 0, 'chat-a', sharedA[0], {
+      writeChat(clients[0], 'chat-a', sharedA[0], {
         ...sharedA[0],
         message: sharedA[0].message.map((message: any, index: number) =>
           index === 0 ? { ...message, data: 'race-one' } : message),
       }),
-      writeChat(clients[1], 0, 'chat-a', sharedA[1], {
+      writeChat(clients[1], 'chat-a', sharedA[1], {
         ...sharedA[1],
         message: sharedA[1].message.map((message: any, index: number) =>
           index === 0 ? { ...message, data: 'race-two' } : message),
@@ -173,11 +166,10 @@ describe('relational projection boundary (real server)', () => {
     const initial = database()
     initial.characters[0].chats[0] = source
     expect((await initialize(client, initial)).status).toBe(200)
-    const path = '/api/chat-content/character-1/0'
-    const read = (sync?: ChatSyncCursor) => client.fetch(path, { headers: {
-      'x-chat-id': source.id,
-      ...(sync ? { 'x-chat-base-revision': String(sync.revision), 'x-chat-base-epoch': sync.epoch } : {}),
-    } })
+    const path = `/api/chat-content/character-1/${source.id}`
+    const read = (sync?: ChatSyncCursor) => client.fetch(path, { headers: sync
+      ? { 'x-chat-base-revision': String(sync.revision), 'x-chat-base-epoch': sync.epoch }
+      : {} })
     const first = await read()
     expect(first.status).toBe(200)
     const base = { chat: decodeMessagePack(new Uint8Array(await first.arrayBuffer())), sync: readChatSyncCursor(first.headers) }
@@ -194,7 +186,7 @@ describe('relational projection boundary (real server)', () => {
     edited.message[1].data = 'edited message'
     edited.message.reverse()
     edited.message.push({ chatId: 'synthetic-new', role: 'char', data: 'new message' })
-    const saved = await writeChat(client, 0, source.id, source, edited)
+    const saved = await writeChat(client, source.id, source, edited)
     expect(saved.status).toBe(200)
     const received = await read(base.sync)
     expect(received.headers.get('x-chat-delta')).toBe('1')
@@ -216,7 +208,7 @@ describe('relational projection boundary (real server)', () => {
     expect(decodeMessagePack(new Uint8Array(await reset.arrayBuffer()))).toEqual(edited)
 
     const nested = await client.fetch(path, {
-        method: 'PATCH', headers: { 'content-type': 'application/json', 'x-chat-id': source.id },
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ changes: [{
             kind: 'value', path: ['message', { key: 'chatId', value: 'synthetic-0' }, 'data'],
             before: { exists: true, value: source.message[0].data },

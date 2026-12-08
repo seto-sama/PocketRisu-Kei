@@ -82,7 +82,6 @@ export const languageEnglish = {
         insufficientStorage: apiErrorMessages.INSUFFICIENT_STORAGE,
         authRateLimited: apiErrorMessages.AUTH_RATE_LIMITED,
         authPasswordNotSet: apiErrorMessages.AUTH_PASSWORD_NOT_SET,
-        authCryptoFailed: apiErrorMessages.AUTH_CRYPTO_FAILED,
         authPasswordAlreadySet: apiErrorMessages.AUTH_PASSWORD_ALREADY_SET,
         authSetupTokenInvalid: apiErrorMessages.AUTH_SETUP_TOKEN_INVALID,
         authPasswordSaveFailed: apiErrorMessages.AUTH_PASSWORD_SAVE_FAILED,

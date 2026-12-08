@@ -130,8 +130,7 @@ describe('server route composition', () => {
         if (directory) rmSync(directory, { recursive: true, force: true })
     })
 
-    const chatPath = () => `${base}/api/chat-content/${characterId}/0`
-    const chatHeaders = () => ({ ...headers, 'x-chat-id': chatId })
+    const chatPath = () => `${base}/api/chat-content/${characterId}/${chatId}`
 
     async function readEntityBootstrap({ binary = false, extraHeaders = {} }: {
         binary?: boolean
@@ -174,7 +173,7 @@ describe('server route composition', () => {
     }
 
     async function readChat() {
-        const response = await fetch(chatPath(), { headers: chatHeaders() })
+        const response = await fetch(chatPath(), { headers })
         expect(response.status).toBe(200)
         return decode(new Uint8Array(await response.arrayBuffer()))
     }
@@ -210,7 +209,7 @@ describe('server route composition', () => {
     })
 
     const patchChat = (before: any, after: any) => fetch(chatPath(), {
-        method: 'PATCH', headers: { ...chatHeaders(), 'content-type': 'application/json' },
+        method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ changes: createDelta(before, after) }),
     })
 
@@ -328,7 +327,7 @@ describe('server route composition', () => {
         expect(updated.status, await updated.clone().text()).toBe(200)
         expect(await updated.json()).toEqual({ note: 'saved note' })
         expect((await patch({})).status).toBe(400)
-        const list = await fetch(base + '/api/backup/server/list', { headers })
+        const list = await fetch(base + '/api/backup/server', { headers })
         expect((await list.json()).backups).toContainEqual(expect.objectContaining({ filename, note: 'saved note' }))
         expect((await fetch(target, { method: 'DELETE', headers })).status).toBe(200)
         expect((await patch({ note: 'gone' })).status).toBe(404)
@@ -668,7 +667,7 @@ describe('server route composition', () => {
         const name = 'risu-backup-1700000000000.bin'
         mkdirSync(join(directory, 'backups'), { recursive: true })
         writeFileSync(join(directory, 'backups', name), Uint8Array.of(0, 128, 255))
-        const paths = ['/api/backup/export', `/api/backup/server/download/${name}`]
+        const paths = ['/api/backup/export', `/api/backup/server/${name}`]
         for (const path of paths) {
             const response = await fetch(base + path, { headers: { cookie } })
             expect(response.status, path).toBe(200)
@@ -718,10 +717,7 @@ describe('server route composition', () => {
             error: 'Wrong password.',
         })
 
-        const restore = await fetch(base + '/api/backup/server/restore', {
-            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ filename: 'risu-backup-1.bin' }),
-        })
+        const restore = await fetch(base + '/api/backup/server/risu-backup-1.bin/restore', { method: 'POST', headers })
         expect(restore.status).toBe(404)
         expect(await restore.json()).toMatchObject({
             code: 'BACKUP_NOT_FOUND',

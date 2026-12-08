@@ -78,7 +78,7 @@ function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | nu
     else hydrationFailures.delete(key)
 }
 
-/** Hydration in progress, through the Svelte update after apply — suppress dirty tracking */
+// Suppress dirty tracking until hydration and its reactive updates finish.
 const hydrationInFlight = new Set<string>()
 
 const hydrationPromises = new Map<string, Promise<Chat | null>>()
@@ -91,12 +91,12 @@ const fetchedChats = new WeakMap<Chat, FetchedChatState>()
 const chatSaveQueues = new Map<string, Promise<unknown>>()
 const chatDeltaSaves = new Map<string, DeltaSave<ChatCommitSnapshot, { etag: string }>>()
 
-function chatDeltaSave(chaId: string, chatIndex: number, chatId: string) {
+function chatDeltaSave(chaId: string, chatId: string) {
     const key = chatKey(chaId, chatId)
     let save = chatDeltaSaves.get(key)
     if (!save) {
         save = new DeltaSave(
-            request => forageStorage.realStorage.patchChatContent(chaId, chatIndex, chatId, request),
+            request => forageStorage.realStorage.patchChatContent(chaId, chatId, request),
             (snapshot, result) => acknowledgeChatCommit(snapshot, result.etag),
         )
         chatDeltaSaves.set(key, save)
@@ -125,21 +125,20 @@ async function queueChatSave<T>(key: string, save: () => Promise<T>): Promise<T>
 
 export function withChatCommitQueue<T>(
     chaId: string,
-    chatIndex: number,
     chatId: string,
     commit: () => Promise<T>,
 ): Promise<T> {
     return queueChatSave(chatKey(chaId, chatId), async () => {
-        await chatDeltaSave(chaId, chatIndex, chatId).flush()
+        await chatDeltaSave(chaId, chatId).flush()
         return commit()
     })
 }
 
 export async function fetchChatFromServer(
-    chaId: string, chatIndex: number, chatId: string, options?: { trackBaseline?: boolean },
+    chaId: string, chatId: string, options?: { trackBaseline?: boolean },
 ): Promise<Chat | null> {
     let baseline = getChatServerState(chaId, chatId)
-    const state = await forageStorage.realStorage.fetchChatState(chaId, chatIndex, chatId, baseline)
+    const state = await forageStorage.realStorage.fetchChatState(chaId, chatId, baseline)
     if (state) {
         // Keep a newer baseline accepted from a save or another read.
         if (options?.trackBaseline !== false && baseline === getChatServerState(chaId, chatId)) {
@@ -157,7 +156,6 @@ export function getFetchedChatState(chat: Chat) { return fetchedChats.get(chat) 
 
 export async function saveChatToServer(
     chaId: string,
-    chatIndex: number,
     chatId: string,
     chat: Chat,
     options?: { getChat?: () => Chat | undefined, tracked?: boolean },
@@ -172,19 +170,19 @@ export async function saveChatToServer(
             const current = getChat()
             if (!current || current._placeholder) return
             try {
-                await chatDeltaSave(chaId, chatIndex, chatId).flush()
+                await chatDeltaSave(chaId, chatId).flush()
                 const latest = getChat()
                 if (!latest || latest._placeholder) return
                 if (latest.id !== chatId) throw new Error('Chat save target does not match the payload id')
                 if (options?.tracked && !shouldPersistTrackedChat(chaId, latest)) return
-                await saveChatCommitToServer(chatIndex, createChatCommitSnapshot(chaId, latest))
+                await saveChatCommitToServer(createChatCommitSnapshot(chaId, latest))
                 return
             } catch (error) {
                 if (!(error instanceof ConflictError)) throw error
                 const local = getChat()
                 if (!local || local._placeholder) throw error
                 const snapshot = createChatCommitSnapshot(chaId, local)
-                const fetched = await forageStorage.realStorage.fetchChatState(chaId, chatIndex, chatId)
+                const fetched = await forageStorage.realStorage.fetchChatState(chaId, chatId)
                 if (!fetched) throw error
                 const canonical = fetched.baseline ?? fetched.chat
                 const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
@@ -208,11 +206,10 @@ export async function saveChatToServer(
 // Flush before replacing the live chat with the temporary reroll branch.
 export async function flushDirtyChatToServer(
     chaId: string,
-    chatIndex: number,
     chat: Chat,
 ): Promise<boolean> {
     if (!isChatWorkingCopyDirty(chaId, chat.id)) return false
-    await saveChatToServer(chaId, chatIndex, chat.id, chat)
+    await saveChatToServer(chaId, chat.id, chat)
     return true
 }
 
@@ -221,7 +218,6 @@ export function createChatCommitSnapshot(chaId: string, chat: Chat): ChatCommitS
 }
 
 async function saveChatCommitToServer(
-    chatIndex: number,
     snapshot: ChatCommitSnapshot,
 ): Promise<void> {
     if (!snapshot.changes) throw new Error('Chat commit has no delta baseline')
@@ -229,7 +225,7 @@ async function saveChatCommitToServer(
         acknowledgeChatCommit(snapshot, snapshot.expectedEtag)
         return
     }
-    await chatDeltaSave(snapshot.characterId, chatIndex, snapshot.chatId)
+    await chatDeltaSave(snapshot.characterId, snapshot.chatId)
         .save({ changes: snapshot.changes }, snapshot)
 }
 
@@ -269,7 +265,7 @@ export async function ensureChatHydrated(
     const promise = (async () => {
         hydrationInFlight.add(key)
         try {
-            const full = await fetchChatFromServer(chaId, index, chatId).catch(error => {
+            const full = await fetchChatFromServer(chaId, chatId).catch(error => {
                 setChatHydrationFailure(key, 'error')
                 throw error
             })
