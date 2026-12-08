@@ -8,12 +8,18 @@
         onDelete = (_index: number) => {},
         onDuplicate = (_index: number) => {},
         names = $bindable(['First preset', 'Second preset']),
+        selectedItemIndex = -1,
+        noneSelected = true,
+        configure,
     }: {
         onSelect?: (index: number) => void;
         onSelectNone?: () => void;
         onDelete?: (index: number) => void;
         onDuplicate?: (index: number) => void;
         names?: string[];
+        selectedItemIndex?: number;
+        noneSelected?: boolean;
+        configure?: () => void;
     } = $props();
 </script>
 
@@ -26,7 +32,9 @@
     onSelectItem={onSelect}
     {onSelectNone}
     noneLabel="바인딩 안 함"
-    noneSelected
+    {noneSelected}
+    {selectedItemIndex}
+    {configure}
     onDeleteItem={onDelete}
     onDuplicateItem={onDuplicate}
     onExportItem={() => {}}

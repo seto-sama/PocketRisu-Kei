@@ -8,7 +8,7 @@
     src: string|Promise<string>;
     name: string;
     size?: string;
-    onClick?: any;
+    onClick?: () => void;
     bordered?: boolean;
     color?: string;
     backgroundimg?: string|Promise<string>;
@@ -73,6 +73,11 @@
       style:--risu-folder-color={folderColorStyle.accent}
       oncontextmenu={handleContextMenu}
       onclick={interactive ? onClick : undefined}
+      onkeydown={interactive ? (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        onClick()
+      } : undefined}
       role={interactive ? "button" : undefined}
       tabindex={interactive ? 0 : undefined}
       data-char-id={chaId}

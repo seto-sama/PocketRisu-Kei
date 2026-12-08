@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusAdjacentRow } from 'src/lib/utils';
   import FolderAvatar from './FolderAvatar.svelte';
   import type { folder as CharacterFolder } from 'src/ts/storage/database.svelte';
 
@@ -572,6 +573,7 @@
       class:max-md:hidden={uiState.leftBarCollapsed}
       role="list"
       inert={editMode}
+      onkeydown={(event) => focusAdjacentRow(event, '.avatar[role="button"]')}
     >
     <SortableList
       bind:element={sidebarSortElement}
@@ -593,24 +595,11 @@
       <div class="group relative flex items-center"
         role="listitem"
       >
-        <div
-            role="button" tabindex="0"
-            onclick={() => {
-              if(suppressNextClick) return
-              if(char.type === "normal"){
-                changeChar(char.chaId, {reseter});
-              }
-            }}
-            onkeydown={(e) => {
-              if (e.key === "Enter") {
-                if(char.type === "normal"){
-                  changeChar(char.chaId, {reseter});
-                }
-              }
-            }}
-          >
           {#if char.type === 'normal'}
             <SidebarAvatar 
+              onClick={() => {
+                if(!suppressNextClick) changeChar(char.chaId, {reseter})
+              }}
               src={char.img ? getCharImage(char.img, "plain") : ""}
               size={String(SIDEBAR_ROOT_ITEM_SIZE)}
               name={char.name}
@@ -630,9 +619,6 @@
               }}
               onClick={() => {
                 if(suppressNextClick) return
-                if(char.type !== 'folder'){
-                  return
-                }
                 if(openFolders.includes(char.id)){
                   openFolders.splice(openFolders.indexOf(char.id), 1)
                 }
@@ -644,7 +630,6 @@
             {/key}
             {/key}
           {/if}
-        </div>
       </div>
       {#if char.type === 'folder' && openFolders.includes(char.id)}
         {#key char.color}
@@ -666,30 +651,16 @@
               data-sidebar-kind="character"
               data-sortable-no-scale
             >
-              <div
-                  role="button" tabindex="0"
-                  onclick={() => {
-                    if(suppressNextClick) return
-                    if(char2.type === "normal"){
-                      changeChar(char2.chaId, {reseter});
-                    }
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter") {
-                      if(char2.type === "normal"){
-                        changeChar(char2.chaId, {reseter});
-                      }
-                    }
-                  }}
-                >
                 <SidebarAvatar 
+                  onClick={() => {
+                    if(!suppressNextClick && char2.type === "normal") changeChar(char2.chaId, {reseter})
+                  }}
                   src={char2.img ? getCharImage(char2.img, "plain") : ""}
                   size={String(SIDEBAR_FOLDER_ITEM_SIZE)}
                   name={char2.name}
                   chaId={char2.chaId}
                   selected={selectedCharacterId === char2.chaId && sideBarMode !== 1}
                 />
-              </div>
             </div>
           {/each}
           </SortableList>

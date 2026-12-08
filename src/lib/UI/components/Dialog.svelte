@@ -100,7 +100,8 @@
         const focusFirst = () => {
             const root = contentRef;
             if (!root) return false;
-            const first = dialogFocusOrder(root)[0];
+            const order = dialogFocusOrder(root);
+            const first = order.find(element => element.hasAttribute('data-risu-dialog-autofocus')) ?? order[0];
             (first ?? root).focus();
             return true;
         };

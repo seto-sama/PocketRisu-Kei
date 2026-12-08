@@ -71,6 +71,35 @@ describe('preset picker binding choice', () => {
         expect(document.querySelector('[data-slot="empty-state"]')).toBeTruthy();
     });
 
+    it('focuses the selected preset, not the header actions, when opened', async () => {
+        mounted.push(mount(Harness, { target: document.body, props: {
+            selectedItemIndex: 1, noneSelected: false, configure: () => {},
+        } }));
+        await expect.poll(() => document.activeElement?.textContent).toContain('Second preset');
+    });
+
+    it('moves between preset rows with arrow keys, also from row buttons, but leaves the search field alone', async () => {
+        mounted.push(mount(Harness, { target: document.body, props: { names: ['A', 'B', 'C'], noneSelected: false } }));
+        await tick();
+        const rows = Array.from(document.querySelectorAll<HTMLElement>('.preset-picker-item'));
+        const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+        rows[0].focus();
+        press(rows[0], 'ArrowDown');
+        expect(document.activeElement).toBe(rows[1]);
+        press(rows[1], 'ArrowUp');
+        expect(document.activeElement).toBe(rows[0]);
+        const rowButton = rows[1].querySelector<HTMLButtonElement>('button')!;
+        rowButton.focus();
+        press(rowButton, 'ArrowDown');
+        expect(document.activeElement).toBe(rows[2]);
+
+        const input = document.querySelector<HTMLInputElement>('section input')!;
+        input.focus();
+        press(input, 'ArrowDown');
+        expect(document.activeElement).toBe(input);
+    });
+
     it('shows only none when no presets exist', async () => {
         mounted.push(mount(Harness, { target: document.body, props: { names: [], onSelectNone: vi.fn() } }));
         await tick();

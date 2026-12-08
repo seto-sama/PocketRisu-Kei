@@ -30,6 +30,22 @@ export function isEventFromInteractiveChild(event: Event): boolean {
 		&& currentTarget.contains(interactiveElement);
 }
 
+export function focusAdjacentRow(event: KeyboardEvent, rowSelector: string): void {
+	const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+	const { currentTarget, target } = event;
+	if (!step || !(currentTarget instanceof Element) || !(target instanceof Element)) return;
+	if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+	const row = target.closest<HTMLElement>(rowSelector);
+	if (!row || !currentTarget.contains(row)) return;
+	// Folded folder rows stay in the DOM but can't take focus.
+	const rows = Array.from(currentTarget.querySelectorAll<HTMLElement>(rowSelector))
+		.filter(candidate => candidate === row || candidate.checkVisibility?.() !== false);
+	const next = rows[rows.indexOf(row) + step];
+	if (!next) return;
+	event.preventDefault();
+	next.focus();
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WithoutChild<T> = T extends { child?: any } ? Omit<T, "child"> : T;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

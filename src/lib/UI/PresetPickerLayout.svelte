@@ -28,7 +28,7 @@
     import { Item as DropdownMenuItem } from "./components/dropdown-menu";
     import { mdViewport } from "src/ts/gui/breakpoints";
     import { InlineEditableNameController } from "./components/InlineEditableNameController.svelte";
-    import { isEventFromInteractiveChild } from "src/lib/utils";
+    import { focusAdjacentRow, isEventFromInteractiveChild } from "src/lib/utils";
     import type { Database } from "src/ts/storage/database.svelte";
     import { withPresetUndo } from "src/ts/preset/undo";
 
@@ -191,6 +191,9 @@
         }
         return counts;
     });
+
+    const autofocusIndex = $derived(noneSelected ? -1
+        : visibleItemIndexes.includes(selectedItemIndex) ? selectedItemIndex : visibleItemIndexes[0]);
 
     // Update indexes before rendering so deleted items cannot leave stale rows.
     $effect.pre(() => {
@@ -397,6 +400,7 @@
     <div class="flex min-h-0 grow border-t border-darkborderc max-sm:flex-col">
         <aside
             class="w-48 shrink-0 border-r border-darkborderc px-2 py-3 flex flex-col min-h-0 max-sm:w-full max-sm:h-44 max-sm:border-r-0 max-sm:border-b"
+            onkeydown={(e) => focusAdjacentRow(e, '[data-preset-folder-drop]')}
             ondragover={() => {
                 if (!draggingFolderId) restoreItemDragPosition();
             }}
@@ -461,7 +465,9 @@
                         ondrop={(e) => { if (!draggingFolderId) dropOnFolder(folder.id, e) }}
                         onclick={() => selectedFolder = folder.id}
                         onkeydown={(e) => {
-                            if (!isEventFromInteractiveChild(e) && e.key === 'Enter') selectedFolder = folder.id
+                            if (isEventFromInteractiveChild(e) || (e.key !== 'Enter' && e.key !== ' ')) return
+                            e.preventDefault()
+                            selectedFolder = folder.id
                         }}>
                         {#if folder.kind === 'module'}
                             <PackageIcon size={18} class="shrink-0"/>
@@ -512,7 +518,8 @@
                 </ActionBar>
             {/if}
         </aside>
-        <section class="min-w-0 min-h-0 grow flex flex-col px-2 py-3">
+        <section class="min-w-0 min-h-0 grow flex flex-col px-2 py-3"
+            onkeydown={(e) => focusAdjacentRow(e, '.preset-picker-item, [data-preset-select-none]')}>
             <SettingLayout variant="search" className="mb-2">
                 <div class="risu-field-border flex items-center gap-2 rounded-md px-2.5">
                     <SearchIcon size={18} class="text-subtext shrink-0"/>
@@ -558,6 +565,7 @@
                             data-inline-rename-row={itemRenameable ? '' : undefined}
                             class="risu-interactive-surface preset-picker-item w-full h-9 min-w-0 flex items-center rounded-md text-left text-maintext px-2"
                             data-selected={index === selectedItemIndex}
+                            data-risu-dialog-autofocus={index === autofocusIndex || undefined}
                             class:cursor-grab={!!onMoveItem || allowFolderAssignmentDrag}
                             onclick={() => onSelectItem(index)}
                             onkeydown={(e) => {
@@ -570,7 +578,6 @@
                                 <IconButtonGroup
                                     className="ml-3 self-stretch shrink-0"
                                     onclick={(e) => e.stopPropagation()}
-                                    onkeydown={(e) => e.stopPropagation()}
                                 >
                                     {#if !mdViewport.current && actions.length + (itemRenameable ? 1 : 0) > 1}
                                         <PopupButton>
@@ -614,6 +621,7 @@
                             type="button"
                             class="risu-interactive-surface w-full h-9 flex items-center rounded-md text-left px-2 text-sm text-subtext"
                             data-selected={noneSelected}
+                            data-risu-dialog-autofocus={noneSelected || undefined}
                             data-preset-select-none
                             onclick={onSelectNone}
                         >
