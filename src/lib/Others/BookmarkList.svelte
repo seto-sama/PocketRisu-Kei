@@ -11,8 +11,8 @@
         bookmarkState,
         deleteBookmark,
         ensureBookmarkCatalog,
+        forgetBookmarkTag,
         renameBookmark,
-        replaceBookmarkTags,
     } from 'src/ts/bookmarks/bookmarkService.svelte'
     import { navigateToBookmark } from 'src/ts/bookmarks/bookmarkNavigation'
     import type { GlobalBookmarkEntry } from 'src/ts/bookmarks/bookmarkTypes'
@@ -26,7 +26,7 @@
     let searchQuery = $state('')
     let busyKey = $state('')
 
-    const tags = $derived(bookmarkState.catalog.tags)
+    const tags = $derived(DBState.db.bookmarkTags ?? [])
     const bookmarks = $derived(collectGlobalBookmarks(DBState.db, bookmarkState.catalog))
 
     async function runBookmarkMutation(
@@ -114,14 +114,9 @@
     folderEmptyMessage={language.noBookmarks}
     allowFolderAssignmentDrag
     bind:open={overlayState.bookmarkListOpen}
-    onFoldersChange={(next) => {
-        void replaceBookmarkTags(next).catch(error => {
-            console.error('[bookmarks] Tag update failed', error)
-            alertError(language.bookmarkOperationFailed)
-        })
-    }}
+    onFoldersChange={(next) => { DBState.db.bookmarkTags = next }}
     onAssignItem={assignToTag}
-    onDeleteFolder={() => {}}
+    onDeleteFolder={forgetBookmarkTag}
     onSelectItem={(index) => { void goToBookmark(index) }}
     onDeleteItem={deleteBookmarkAt}
     itemDeleteLabel={language.bookmarkDeleteAction}

@@ -85,7 +85,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         return `${headerB64}.${payloadB64}.${sig}`
     }
 
-    app.get('/api/test_auth', async(req, res) => {
+    app.get('/api/auth/test', async(req, res) => {
 
         if(!authState.password){
             res.send({status: 'unset'})
@@ -118,7 +118,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         sendApiError(res, 401, API_ERROR_CODES.AUTH_INVALID_PASSWORD)
     }
 
-    app.post('/api/login', rejectBlockedLogin, loginRouteLimiter, parseAuthBody, async (req, res) => {
+    app.post('/api/auth/login', rejectBlockedLogin, loginRouteLimiter, parseAuthBody, async (req, res) => {
         if(authState.password === ''){
             sendApiError(res, 400, API_ERROR_CODES.AUTH_PASSWORD_NOT_SET)
             return;
@@ -131,37 +131,31 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         }
     })
 
-    // Re-entering the password shares the login rate limit, so it is no brute-force side door.
-    const requirePassword = [
-        async (req, res, next) => {
-            if (await checkAuth(req, res)) next()
-        },
-        rejectBlockedLogin,
-        loginRouteLimiter,
-        parseAuthBody,
-        (req, res, next) => {
-            if (passwordMatches(req.body?.password)) next()
-            else rejectInvalidPassword(req, res)
-        },
-    ]
-
     function switchPrivacyGuard(req, res, enabled) {
         if (privacyGuard.setEnabled(enabled)) broadcastPrivacyGuardChanged(req)
         res.json({ enabled })
     }
 
-    app.post('/api/privacy-guard/enable', async (req, res) => {
-        if (await checkAuth(req, res)) switchPrivacyGuard(req, res, true)
+    app.patch('/api/privacy-guard', async (req, res, next) => {
+        if (await checkAuth(req, res)) next()
+    }, parseAuthBody, (req, res, next) => {
+        const enabled = req.body?.enabled
+        if (typeof enabled !== 'boolean') res.status(400).json({ error: 'enabled must be a boolean' })
+        else if (enabled) switchPrivacyGuard(req, res, true)
+        else next()
+    },
+    // Disabling re-checks the password under the login rate limit, so it is no brute-force side door.
+    rejectBlockedLogin, loginRouteLimiter, (req, res) => {
+        if (passwordMatches(req.body?.password)) switchPrivacyGuard(req, res, false)
+        else rejectInvalidPassword(req, res)
     })
 
-    app.post('/api/privacy-guard/disable', requirePassword, (req, res) => switchPrivacyGuard(req, res, false))
-
-    app.post('/api/token/refresh', async (req, res) => {
+    app.post('/api/auth/token/refresh', async (req, res) => {
         if (!await checkAuth(req, res, false, {allowExpired: true})) return
         res.json({ token: createServerJwt() })
     })
 
-    app.post('/api/session', async (req, res) => {
+    app.post('/api/auth/session', async (req, res) => {
         if (!await checkAuth(req, res)) return
         const clientSessionId = getSyncClientIdFromRequest(req)
         if (clientSessionId) {
@@ -175,7 +169,6 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         const maxAge = 7 * 24 * 60 * 60 // seconds
         const expiresAt = now + maxAge * 1000
         sessions.set(token, expiresAt)
-        // Session count is small enough for inline pruning.
         for (const [t, sessionExpiresAt] of sessions) {
             if (sessionExpiresAt <= now) sessions.delete(t)
         }
@@ -186,7 +179,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         })
     })
 
-    app.get('/api/active-devices', async (req, res) => {
+    app.get('/api/auth/active-devices', async (req, res) => {
         if (!await checkAuth(req, res)) return
         const currentClientId = String(getSyncClientIdFromRequest(req))
         res.json({
@@ -199,17 +192,7 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         })
     })
 
-    app.post('/api/crypto', parseAuthBody, async (req, res) => {
-        try {
-            const hash = nodeCrypto.createHash('sha256')
-            hash.update(Buffer.from(req.body.data, 'utf-8'))
-            res.send(hash.digest('hex'))
-        } catch (error) {
-            sendApiError(res, 500, API_ERROR_CODES.AUTH_CRYPTO_FAILED);
-        }
-    })
-
-    app.post('/api/set_password', (req, res, next) => {
+    app.post('/api/auth/set-password', (req, res, next) => {
         if (authState.password !== '') {
             sendApiError(res, 409, API_ERROR_CODES.AUTH_PASSWORD_ALREADY_SET);
             return;

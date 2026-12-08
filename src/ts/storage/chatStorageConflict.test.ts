@@ -57,7 +57,7 @@ beforeEach(() => {
         return { chat: structuredClone(backend.chat), etag: `etag-${backend.version}` }
     })
     backend.realStorage.patchChatContent.mockReset().mockImplementation(async (
-        _characterId, _index, _chatId, request,
+        _characterId, _chatId, request,
     ) => {
         await backend.beforeSave?.()
         try {
@@ -74,18 +74,18 @@ beforeEach(() => {
 
 describe('guarded chat saves', () => {
     it('saves the final toggle value when edits arrive during an earlier save', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         for (const value of ['B', 'C']) {
             live.savedToggleValues.toggle_prompt = value
             markChatWorkingCopyDirty('character', 'room', 'etag-0')
         }
         const gate = deferred()
         backend.beforeSave = () => gate.promise
-        const first = saveChatToServer('character', 0, 'room', live)
+        const first = saveChatToServer('character', 'room', live)
         await expect.poll(() => backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
         live.savedToggleValues.toggle_prompt = 'B'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
-        const last = saveChatToServer('character', 0, 'room', live)
+        const last = saveChatToServer('character', 'room', live)
         gate.resolve()
         await Promise.all([first, last])
 
@@ -96,7 +96,7 @@ describe('guarded chat saves', () => {
     })
 
     it('keeps a deletion alongside an image committed immediately before the patch', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         live.message.shift()
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         backend.beforeSave = async () => {
@@ -104,20 +104,20 @@ describe('guarded chat saves', () => {
             backend.version++
             backend.beforeSave = undefined
         }
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.message.map(message => message.chatId)).toEqual(['keep', 'image'])
         expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(1)
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
 
         live.note = 'another edit'
         markChatWorkingCopyDirty('character', 'room', `etag-${backend.version}`)
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.note).toBe('another edit')
         expect(backend.chat.message.map(message => message.chatId)).toEqual(['keep', 'image'])
     })
 
     it('settles a lost acknowledgement before sending the next toggle value', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         live.savedToggleValues.toggle_prompt = 'C'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         const send = backend.realStorage.patchChatContent.getMockImplementation()!
@@ -125,31 +125,31 @@ describe('guarded chat saves', () => {
             await send(...args)
             throw new TypeError('Failed to fetch')
         })
-        await expect(saveChatToServer('character', 0, 'room', live)).rejects.toThrow('Failed to fetch')
+        await expect(saveChatToServer('character', 'room', live)).rejects.toThrow('Failed to fetch')
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('C')
 
         live.savedToggleValues.toggle_prompt = 'B'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('B')
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
     })
 
     it('does not adopt an older fetch baseline after a save has acknowledged', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
         const gate = deferred()
         backend.realStorage.fetchChatState.mockImplementationOnce(async () => { await gate.promise; return old })
-        const fetching = fetchChatFromServer('character', 0, 'room')
+        const fetching = fetchChatFromServer('character', 'room')
         live.savedToggleValues.toggle_prompt = 'B'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         gate.resolve()
         await fetching
 
         live.savedToggleValues.toggle_prompt = 'C'
         markChatWorkingCopyDirty('character', 'room', `etag-${backend.version}`)
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('C')
     })
 
@@ -157,11 +157,11 @@ describe('guarded chat saves', () => {
         const gate = deferred()
         const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
         backend.realStorage.fetchChatState.mockImplementationOnce(async () => { await gate.promise; return old })
-        const first = fetchChatFromServer('character', 0, 'room')
+        const first = fetchChatFromServer('character', 'room')
         await expect.poll(() => backend.realStorage.fetchChatState).toHaveBeenCalledOnce()
         backend.chat.savedToggleValues.toggle_prompt = 'C'
         backend.version++
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(2)
         gate.resolve()
         const older = await first
@@ -169,39 +169,39 @@ describe('guarded chat saves', () => {
         expect(getFetchedChatState(live).isCurrent()).toBe(true)
         live.savedToggleValues.toggle_prompt = 'B'
         markChatWorkingCopyDirty('character', 'room', 'etag-1')
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('B')
     })
 
     it('saves the final bound toggle value alongside an unrelated server edit', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         for (const value of ['B', 'C', 'B']) {
             live.savedToggleValues.toggle_prompt = value
             markChatWorkingCopyDirty('character', 'room', 'etag-0')
         }
         backend.chat.note = 'server update'
         backend.version++
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('B')
         expect(backend.chat.note).toBe('server update')
 
         live.savedToggleValues.toggle_prompt = 'D'
         markChatWorkingCopyDirty('character', 'room', `etag-${backend.version}`)
-        await saveChatToServer('character', 0, 'room', live)
+        await saveChatToServer('character', 'room', live)
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('D')
         expect(backend.chat.note).toBe('server update')
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
     })
 
     it('rechecks the current chat after waiting in the save queue', async () => {
-        let live = await fetchChatFromServer('character', 0, 'room')
+        let live = await fetchChatFromServer('character', 'room')
         live.note = 'user edit'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         const gate = deferred()
         backend.beforeSave = () => gate.promise
-        const first = saveChatToServer('character', 0, 'room', live)
+        const first = saveChatToServer('character', 'room', live)
         await expect.poll(() => backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
-        const queued = saveChatToServer('character', 0, 'room', live, {
+        const queued = saveChatToServer('character', 'room', live, {
             tracked: true, getChat: () => live,
         })
         live = { ...structuredClone(live), message: [], isStreaming: true }
@@ -213,13 +213,13 @@ describe('guarded chat saves', () => {
     })
 
     it('keeps both versions and the local dirty state when conflict resolution is cancelled', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         live.message[0].data = 'local edit'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         backend.chat.message[0].data = 'remote edit'
         backend.version++
 
-        const saving = saveChatToServer('character', 0, 'room', live)
+        const saving = saveChatToServer('character', 'room', live)
         await expect.poll(() => saveConflictState.current).not.toBeNull()
         const dialog = saveConflictState.current!
         expect(dialog.items[0].blocks[0].local.text).toBe('local edit')
@@ -234,13 +234,13 @@ describe('guarded chat saves', () => {
     })
 
     it('uses the selected server message while saving unrelated local edits and retaining server additions', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         live.message[0].data = 'my edit'
         live.note = 'my note'
         markChatWorkingCopyDirty('character', 'room')
         backend.chat.message[0].data = 'server edit'
         backend.chat.message.push({ chatId: 'image', role: 'char', data: 'generated image' })
-        const saving = saveChatToServer('character', 0, 'room', live)
+        const saving = saveChatToServer('character', 'room', live)
         await expect.poll(() => saveConflictState.current).not.toBeNull()
         saveConflictState.current!.complete(['server'])
         await saving
@@ -252,11 +252,11 @@ describe('guarded chat saves', () => {
     })
 
     it('compares again if the server changes while the dialog is open', async () => {
-        const live = await fetchChatFromServer('character', 0, 'room')
+        const live = await fetchChatFromServer('character', 'room')
         live.message[0].data = 'my edit'
         markChatWorkingCopyDirty('character', 'room')
         backend.chat.message[0].data = 'first server edit'
-        const saving = saveChatToServer('character', 0, 'room', live)
+        const saving = saveChatToServer('character', 'room', live)
         await expect.poll(() => saveConflictState.current).not.toBeNull()
         const first = saveConflictState.current!
         backend.chat.message[0].data = 'second server edit'

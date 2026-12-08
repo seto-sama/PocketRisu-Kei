@@ -58,7 +58,7 @@ describe('database backup round-trip and save-folder migration', () => {
     expect(r2.ok).toBe(true)
 
     expectNoLiveDatabaseBlob(srv2)
-    const charRes = await client2.fetch('/api/db/stats/characters')
+    const charRes = await client2.fetch('/api/database/stats/characters')
     expect(charRes.status).toBe(200)
     const chars = await charRes.json()
     expect(chars.characters.length).toBeGreaterThanOrEqual(5)

@@ -7,12 +7,15 @@ import path from 'node:path';
 import compression from 'compression';
 import { tokenizerAssetMiddleware } from './tokenizerAssets.js';
 import { migrateCertificates } from './migrations/migrateCertificates.js';
+import { migrateInlayInfo } from './migrations/inlayInfo.js';
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js';
-import { createInlayService, installInlaysRoutes } from './inlay.js';
+import { createInlayService } from './inlay.js';
+import { createAssetStore } from './assetStore.js';
 import { createAuthService } from './auth.js';
 import { createSnapshotService } from './snapshots.js';
 import { createBackupLocation } from './backupLocation.js';
-import { createManualSnapshotStore } from './manualSnapshots.js';
+import { createBackupSettings } from './backupSettings.js';
+import { installBackupStateRoutes } from './routes/backupState.js';
 import { createCanonicalStorage } from './canonicalStorage.js';
 import { createSyncHub, getSyncClientIdFromRequest, requireSyncClientId } from './syncHub.js';
 import { getMimeFromExt } from './utils/mime.js';
@@ -20,7 +23,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, kvSearchJson, kvCount, kvBytes, snapshotSetUsage, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -119,31 +122,16 @@ function queueStorageOperation(operation) {
     return operationRun;
 }
 
-const snapshots = createSnapshotService({
-    sqliteDb,
-    chunkStore,
-    kvGet,
-    kvSetChunked,
-    kvDel,
-    appDataStore,
-    bookmarkStore,
-    logger,
-});
-const { scheduleBackupAndRotate } = snapshots;
-
 const backupLocation = createBackupLocation({ kvGet });
 const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
-const manualSnapshots = createManualSnapshotStore({
-    sqliteDb,
-    kvGet,
-    kvSet,
-    kvSetChunked,
-    kvDel,
-    kvSize,
-    kvList,
-    backupLocation,
-    logger,
+const snapshots = createSnapshotService({
+    sqliteDb, chunkStore, kvGet, kvSet, kvSetChunked, kvDel, kvSize, kvList, snapshotSetUsage,
+    appDataStore, bookmarkStore, logger, backupLocation, queueStorageOperation,
+    prepareDatabaseExport: () => canonicalStorage.prepareDatabaseExport(),
+    normalizeLegacyDatabaseProjection: (...args) => canonicalStorage.normalizeLegacyDatabaseProjection(...args),
+    syncTrashRetention: () => canonicalStorage.syncTrashRetention(),
 });
+const { scheduleBackupAndRotate } = snapshots;
 
 const canonicalStorage = createCanonicalStorage({
     sqliteDb,
@@ -154,7 +142,7 @@ const canonicalStorage = createCanonicalStorage({
     checkpointWal,
     appDataStore,
     bookmarkStore,
-    manualSnapshots,
+    snapshots,
     logger,
     scheduleBackupAndRotate,
     // Drive routes are installed later; trash cleanup re-arms once they exist.
@@ -174,7 +162,7 @@ const {
 
 function shouldCompress(req, res) {
     const url = req.originalUrl || req.url;
-    if (res.locals.skipCompression || url.startsWith('/api/backup/export') || url.startsWith('/api/backup/server/download/')) {
+    if (res.locals.skipCompression || url.startsWith('/api/backup/export')) {
         return false;
     }
 
@@ -243,6 +231,7 @@ const inlayService = createInlayService({
     getMimeFromExt,
     onCompressionUpdate: status => syncHub.broadcastInlayCompressionUpdated(status),
 });
+migrateInlayInfo({ sqliteDb, kvList, kvGet, kvDel, inlayService });
 const {
     inlayDir,
     isSafeInlayId,
@@ -327,7 +316,6 @@ const {
     inlayService,
     getVips,
     kvGet,
-    kvSet,
     onWorkflowUpdated: broadcastRevenantWorkflowUpdated,
 });
 const revenantMaterializer = createRevenantMaterializer({
@@ -515,13 +503,13 @@ installFileFormatRoutes(app, {
 });
 
 installAssetRoutes(app, {
-    queueStorageOperation,
-    appDataStore,
+    assetStore: createAssetStore({
+        kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
+        inlayService, queueStorageOperation, appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
+    }),
     inlayService,
     sessionAuthMiddleware,
     checkAuth,
-    ensureCanonicalStorage,
-    isPrivacyGuardActive,
     requireSyncClientId,
 });
 
@@ -548,7 +536,7 @@ installEntityRoutes(app, {
     syncTrashRetention,
     scheduleBackupAndRotate,
     broadcastDatabaseInvalidated,
-    sessionAuthMiddleware,
+    broadcastBookmarksInvalidated,
 });
 
 installLogsRoutes(app, {
@@ -556,10 +544,15 @@ installLogsRoutes(app, {
     requireSyncClientId,
 });
 
+installBackupStateRoutes(app, {
+    snapshots,
+    backupSettings: createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocation, queueStorageOperation }),
+    checkAuth, requireSyncClientId, broadcastDatabaseInvalidated, broadcastBookmarksInvalidated,
+});
+
 installBackupRoutes(app, {
     snapshots,
     backupLocation,
-    manualSnapshots,
     checkDownloadAuth,
     normalizeLegacyDatabaseProjection,
     bookmarkStore,
@@ -610,8 +603,6 @@ installChatsRoutes(app, {
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
-    bookmarkStore,
-    broadcastBookmarksInvalidated,
 });
 
 installMaintenanceRoutes(app, {
@@ -625,12 +616,6 @@ installMaintenanceRoutes(app, {
     requireSyncClientId,
     queueStorageOperation,
     databaseFiles,
-});
-
-installInlaysRoutes(app, {
-    sessionAuthMiddleware,
-    requireSyncClientId,
-    inlayService,
 });
 
 installSystemRoutes(app);

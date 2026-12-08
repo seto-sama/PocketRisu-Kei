@@ -73,6 +73,9 @@ function createSyncHub({ getRevision = () => undefined } = {}) {
     }
 
     function publishChatCommitted(event, originClientId) {
+        if (event.bookmarksChanged) {
+            broadcastSync('bookmarks-invalidated', { timestamp: Date.now() }, originClientId || null);
+        }
         broadcastSync('database-invalidated', {
             chats: [{ characterId: event.characterId, chatId: event.chatId }],
             chatEtag: event.etag,

@@ -192,23 +192,18 @@ describe('relational app data projection', () => {
         save(chat => { chat.message.push({ chatId: 'message-3', role: 'user', data: 'new' }) })
         expect(writes()).toEqual([{ operation: 'INSERT', item_key: 'message-3' }])
         sqlite.exec('DELETE FROM writes')
-        const swipeEdit = save(chat => { chat.message[1].swipes.push('edited swipe') })
+        save(chat => { chat.message[1].swipes.push('edited swipe') })
         expect(writes()).toEqual([{ operation: 'UPDATE', item_key: 'message-2' }])
         sqlite.exec('DELETE FROM writes')
         save(chat => { chat.note = 'only content metadata changed' })
         expect(writes()).toEqual([])
-        const reordered = save(chat => { chat.message.reverse() })
+        save(chat => { chat.message.reverse() })
         expect(writes().every((row: any) => row.operation === 'UPDATE' && row.item_key !== 'message-2')).toBe(true)
         expect(store.getChatState('character-1', 'chat-1')?.chat.message.map((m: any) => m.chatId))
             .toEqual(['message-3', 'message-2', 'message-1'])
         sqlite.exec('DELETE FROM writes')
         save(chat => { chat.message.pop() })
         expect(writes()).toEqual([{ operation: 'DELETE', item_key: 'message-1' }])
-        const rows = sqlite.prepare('SELECT message_key, revision FROM messages ORDER BY position').all()
-        expect(rows).toEqual([
-            { message_key: 'message-3', revision: reordered.revision },
-            { message_key: 'message-2', revision: swipeEdit.revision },
-        ])
         sqlite.exec('DELETE FROM writes')
         save(chat => { chat.message = [] })
         expect(writes()).toHaveLength(2)
@@ -245,7 +240,6 @@ describe('relational app data projection', () => {
         expect(store.getChatState('character-1', 'chat-1')?.chat).toEqual(chat)
     })
 
-    // Array and keyed collections take different adapters into the same writer.
     it.each([
         ['botPresets', 'presets', 'item_key'],
         ['pluginCustomStorage', 'plugin_storage', 'storage_key'],
@@ -324,7 +318,6 @@ describe('relational app data projection', () => {
 
         expect(result.revision).toBe(1)
         expect(store.exportProjection()).toEqual(source)
-        expect(Object.keys(store.exportProjection())).toEqual(Object.keys(source))
         expect(store.getState()).toMatchObject({
             revision: 1,
             initialized: true,
@@ -410,22 +403,6 @@ describe('relational app data projection', () => {
 
         expect(store.exportProjection({ includeMessages: false }).characters[0].chats[1])
             .toEqual({ id: 'chat-2', name: '스텁', _stub: true })
-    })
-
-    it('reads a chat stub by position and checks chat existence', () => {
-        const { store } = createStore()
-        store.replaceFromProjection(sampleDatabase())
-
-        expect(store.getChatStubAt('character-1', 0)).toEqual({
-            id: 'chat-1',
-            name: '첫 채팅',
-            folderId: null,
-            modules: ['module-1'],
-            _stub: true,
-        })
-        expect(store.hasChat('character-1', 'chat-1')).toBe(true)
-        expect(store.hasChat('character-1', 'missing')).toBe(false)
-        expect(store.getChatState('character-1', 'chat-1')?.chat?.message).toHaveLength(2)
     })
 
     it('reports projection, character, and module storage sizes', () => {

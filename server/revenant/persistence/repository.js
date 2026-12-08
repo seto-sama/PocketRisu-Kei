@@ -143,6 +143,10 @@ function getActiveGenerationWorkflow(characterId, roomId, includeSteps = true) {
     );
 }
 
+function listActiveGenerationWorkflows() {
+    return sql.all`SELECT * FROM zodiacs WHERE status = 'active'`.map(row => rowToWorkflow(row, false));
+}
+
 function listReadyChatWorkflowJobs(limit = 20) {
     return sql.all`
         SELECT komet_id
@@ -1135,6 +1139,7 @@ export {
     getGenerationWorkflow,
     getGenerationWorkflowInputChat,
     getActiveGenerationWorkflow,
+    listActiveGenerationWorkflows,
     listReadyChatWorkflowJobs,
     claimGenerationWorkflowStep,
     claimGenerationWorkflowClientAction,

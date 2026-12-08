@@ -42,7 +42,6 @@ const storage = vi.hoisted(() => {
         realStorage: {
             patchChatContent: async (
                 _characterId: string,
-                _chatIndex: number,
                 _chatId: string,
                 request: { changes: any[] },
             ) => {
@@ -71,10 +70,10 @@ describe('chat save serialization', () => {
             scriptstate: { $state: 'intermediate' },
         } as any
         const gate = storage.pauseNextSave()
-        const autosave = saveChatToServer('character', 0, chat.id, chat)
+        const autosave = saveChatToServer('character', chat.id, chat)
         await gate.started
         const prepared = { ...structuredClone(chat), scriptstate: { $state: 'prepared' } }
-        const generation = withChatCommitQueue('character', 0, chat.id, async () => {
+        const generation = withChatCommitQueue('character', chat.id, async () => {
             const input = createChatCommitSnapshot('character', prepared)
             acknowledgeChatCommit(input, storage.commit(input.changes))
         })
@@ -92,10 +91,10 @@ describe('chat save serialization', () => {
             message: [{ chatId: 'copied-message', role: 'user', data: 'before' }],
         } as any
         const gate = storage.pauseNextSave()
-        const creation = saveChatToServer('character', 0, chat.id, chat)
+        const creation = saveChatToServer('character', chat.id, chat)
         await gate.started
         chat.message[0].data = 'after'
-        const edit = saveChatToServer('character', 0, chat.id, chat)
+        const edit = saveChatToServer('character', chat.id, chat)
 
         gate.release()
         await Promise.all([creation, edit])
@@ -110,11 +109,11 @@ describe('chat save serialization', () => {
         } as any
         const edited = structuredClone(chat)
         markChatWorkingCopyDirty('character', chat.id)
-        await flushDirtyChatToServer('character', 0, chat)
+        await flushDirtyChatToServer('character', chat)
 
         chat.isStreaming = true
         chat.message[0].data = ''
-        await flushDirtyChatToServer('character', 0, chat)
+        await flushDirtyChatToServer('character', chat)
 
         expect(storage.chat).toEqual(edited)
     })

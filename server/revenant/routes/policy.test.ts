@@ -45,12 +45,12 @@ describe('generation route main-job race recovery', () => {
         const createdAt = 10_000
         expect(hasRegisteredMainJob([])).toBe(false)
         expect(isUnregisteredWorkflowExpired(
-            { createdAt },
+            { createdAt, context: { kind: 'chat-generation' } },
             [],
             createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS - 1,
         )).toBe(false)
         expect(isUnregisteredWorkflowExpired(
-            { createdAt },
+            { createdAt, context: { kind: 'chat-generation' } },
             [],
             createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS,
         )).toBe(true)
@@ -58,17 +58,17 @@ describe('generation route main-job race recovery', () => {
         const registered = [{ jobType: 'model' }]
         expect(hasRegisteredMainJob(registered)).toBe(true)
         expect(isUnregisteredWorkflowExpired(
-            { createdAt },
+            { createdAt, context: { kind: 'chat-generation' } },
             registered,
             createdAt + UNREGISTERED_WORKFLOW_TIMEOUT_MS,
         )).toBe(false)
         expect(getUnregisteredWorkflowRetryAfterMs(
-            { createdAt },
+            { createdAt, context: { kind: 'chat-generation' } },
             [],
             createdAt + 12_250,
         )).toBe(17_750)
         expect(getUnregisteredWorkflowRetryAfterMs(
-            { createdAt },
+            { createdAt, context: { kind: 'chat-generation' } },
             registered,
             createdAt + 12_250,
         )).toBeUndefined()

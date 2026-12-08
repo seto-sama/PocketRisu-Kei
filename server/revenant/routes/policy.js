@@ -4,9 +4,8 @@ function hasRegisteredMainJob(jobs) {
     return jobs.some(job => job?.jobType === 'model');
 }
 
-// Image workflows run without a model job, so they never wait for one to register.
 function isAwaitingMainJob(workflow, jobs) {
-    return !hasRegisteredMainJob(jobs) && workflow.context?.kind !== 'image-generation';
+    return workflow.context?.kind === 'chat-generation' && !hasRegisteredMainJob(jobs);
 }
 
 function isUnregisteredWorkflowExpired(workflow, jobs, now = Date.now()) {

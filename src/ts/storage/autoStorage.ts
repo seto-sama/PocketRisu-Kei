@@ -20,8 +20,8 @@ export class AutoStorage{
     realStorage:NodeStorage
     private bootstrapRevision: number | null = null
 
-    async setItem(key:string, value:Uint8Array, etag?:string):Promise<string|null> {
-        await this.realStorage.setItem(key, value, etag)
+    async setItem(key:string, value:Uint8Array):Promise<string|null> {
+        await this.realStorage.setItem(key, value)
         return null
     }
     async getItem(key:string):Promise<Uint8Array> {
@@ -140,7 +140,6 @@ export class AutoStorage{
     }
 
     async getItems(keys: string[]) { return this.realStorage.getItems(keys) }
-    async setItems(entries: {key: string, value: Uint8Array}[]) { return this.realStorage.setItems(entries) }
 
     async saveServerBackup(note = '', onProgress?: (progress: BackupProgress) => void) {
         await this.Init()

@@ -40,7 +40,7 @@ export async function queryRevenantProviderContexts(
     responseIds: string[], adapterKind: string, model: string,
 ): Promise<ProviderContextRecord[]> {
     if (responseIds.length === 0) return []
-    const response = await fetch('/api/provider-contexts/query', {
+    const response = await fetch('/api/generation/provider-contexts/query', {
         method: 'POST',
         headers: {
             'content-type': 'application/json',
@@ -73,7 +73,7 @@ export async function reportRevenantGenerationUsage(arg: {
     serviceTier?: string
     usage: unknown
 }): Promise<void> {
-    const response = await fetch(`/api/usage/${encodeURIComponent(arg.jobId)}`, {
+    const response = await fetch(`/api/logs/usage/${encodeURIComponent(arg.jobId)}`, {
         method: 'POST',
         headers: await createRevenantGenerationHeaders(true),
         body: JSON.stringify(arg),
@@ -149,14 +149,18 @@ export async function submitRevenantProviderResult(
     }
 }
 
-export async function cancelRevenantGeneration(messageChatId: string): Promise<void> {
-    const jobId = revenantJobIds.get(messageChatId)
-    if (!jobId) return
-    const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
-        method: 'DELETE',
+export async function requestRevenantJobCancel(jobId: string): Promise<Response> {
+    return fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/cancel`, {
+        method: 'POST',
         headers: await createRevenantGenerationHeaders(),
         keepalive: true,
     })
+}
+
+export async function cancelRevenantGeneration(messageChatId: string): Promise<void> {
+    const jobId = revenantJobIds.get(messageChatId)
+    if (!jobId) return
+    const response = await requestRevenantJobCancel(jobId)
     if (!response.ok) {
         throw new Error(`Failed to cancel generation job: ${response.status}`)
     }
@@ -187,7 +191,7 @@ export async function listRecoverableGenerations(): Promise<RecoverableGeneratio
         })
         if (pruned.ok) revenantRetentionPruned = true
     }
-    const response = await fetch('/api/generation/kometes/recoverable?limit=200', {
+    const response = await fetch('/api/generation/kometes?recoverable=main&limit=200', {
         headers: { 'risu-auth': auth },
     })
     if (!response.ok) {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     alertConfirm: vi.fn(async (_message: string, _description?: string) => true),
@@ -11,10 +11,9 @@ vi.mock('../alert.svelte', () => ({
     alertWait: vi.fn(),
 }))
 vi.mock('../globalApi.svelte', () => ({
-    forageStorage: { createAuth: async () => 'auth' },
+    forageStorage: { realStorage: { authFetch: (input: RequestInfo | URL, init: RequestInit) => fetch(input, init) } },
     requestImmediateSave: mocks.requestImmediateSave,
 }))
-vi.mock('../storage/nodeStorage', () => ({ getSyncClientId: () => 'client' }))
 vi.mock('../util', () => ({ selectFileByDom: vi.fn() }))
 
 import { language } from 'src/lang'
@@ -23,19 +22,19 @@ import { confirmRestore } from './backuplocal'
 const fetchMock = vi.fn()
 beforeEach(() => {
     vi.clearAllMocks()
-    fetchMock.mockReset()
+    fetchMock.mockReset().mockImplementation(async () => Response.json({ snapshot: { id: 'dbbackup-1.bin', kind: 'manual' } }))
     vi.stubGlobal('fetch', fetchMock)
 })
 
-it('keeps the flushed current data as a manual snapshot before a restore', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('{"ok":true}'))
+afterEach(() => vi.unstubAllGlobals())
 
+it('keeps the flushed current data as a manual snapshot before a restore', async () => {
     await expect(confirmRestore('backup.bin')).resolves.toBe(true)
 
     expect(mocks.requestImmediateSave.mock.invocationCallOrder[0])
         .toBeLessThan(fetchMock.mock.invocationCallOrder[0])
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/db/manual-snapshots')
+    expect(url).toBe('/api/backup/snapshots')
     expect(JSON.parse(init.body)).toEqual({ note: language.preRestoreSnapshotNote('backup.bin') })
 })
 
@@ -49,8 +48,6 @@ it('lets the user decide whether to restore without a snapshot', async () => {
 })
 
 it('restores an automatic snapshot without the save that could rotate it away', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('{"ok":true}'))
-
     await expect(confirmRestore('snapshot', { flush: false })).resolves.toBe(true)
 
     expect(mocks.requestImmediateSave).not.toHaveBeenCalled()

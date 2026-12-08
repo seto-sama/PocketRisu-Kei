@@ -1,5 +1,6 @@
 import { decodeBinaryMessage, encodeBinaryMessage } from '../network/binaryMessage.ts'
 import { isInlayMediaType } from '../../../shared/inlayTypes.mjs'
+import type { InlayAssetMeta } from './inlayInfo'
 
 export interface InlayMetadata {
     ext: string
@@ -8,6 +9,7 @@ export interface InlayMetadata {
     height?: number
     width?: number
     mime: string
+    meta?: InlayAssetMeta
 }
 
 export function encodeInlayAsset(metadata: InlayMetadata, bytes: Uint8Array) {

@@ -50,8 +50,8 @@ it('preserves pending edits and their original conflict guards when installing a
     state.database = database(live)
     markChatWorkingCopyDirty('character', 'room', 'base')
     state.fetchChatState.mockResolvedValueOnce({ chat: remote, etag: 'remote', sync: { ...sync, revision: 2 } })
-    const fetched = await fetchChatFromServer('character', 0, 'room')
-    expect(state.fetchChatState.mock.calls[0][3]).toMatchObject({ chat: base, sync })
+    const fetched = await fetchChatFromServer('character', 'room')
+    expect(state.fetchChatState.mock.calls[0][2]).toMatchObject({ chat: base, sync })
 
     const incoming = database(fetched)
     reconcileHydratedChats(incoming, [{ characterId: 'character', chatId: 'room', read: getFetchedChatState(fetched) }])
@@ -66,7 +66,7 @@ it('keeps a newer acknowledged save when an older fetched body arrives', async (
     const sync = { revision: 1, epoch: 'session' }
     recordChatServerState('character', base, 'base', sync)
     state.fetchChatState.mockResolvedValueOnce({ chat: base, etag: 'base', sync })
-    const fetched = await fetchChatFromServer('character', 0, 'room')
+    const fetched = await fetchChatFromServer('character', 'room')
     const read = getFetchedChatState(fetched)
     const live = { ...base, note: 'saved while fetching' }
     state.database = database(live)
@@ -81,8 +81,8 @@ it('keeps a newer acknowledged save when an older fetched body arrives', async (
         expect(refresh).toHaveBeenCalledOnce()
         expect(refresh.mock.calls[0][0].detail.terminalCanonical).toBe(true)
         state.fetchChatState.mockResolvedValueOnce({ chat: live, etag: 'saved' })
-        await fetchChatFromServer('character', 0, 'room')
-        expect(state.fetchChatState.mock.calls[1][3].sync).toBeUndefined()
+        await fetchChatFromServer('character', 'room')
+        expect(state.fetchChatState.mock.calls[1][2].sync).toBeUndefined()
     } finally {
         window.removeEventListener('risu-sync-refresh-requested', refresh)
     }

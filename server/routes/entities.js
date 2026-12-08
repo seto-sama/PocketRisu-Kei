@@ -8,6 +8,7 @@ function installEntityRoutes(app, {
     appDataStore, checkAuth, queueStorageOperation, ensureCanonicalStorage,
     isPrivacyGuardActive, requireSyncClientId, syncTrashRetention,
     scheduleBackupAndRotate, broadcastDatabaseInvalidated,
+    broadcastBookmarksInvalidated,
 }) {
     const service = createEntityService({ appDataStore });
     const authenticated = async (req, res, next) => { if (await checkAuth(req, res)) next(); };
@@ -43,6 +44,7 @@ function installEntityRoutes(app, {
                     if (result.changed) {
                         scheduleBackupAndRotate();
                         broadcastDatabaseInvalidated(req, { entities: result.entities });
+                        if (result.bookmarksChanged) broadcastBookmarksInvalidated(req);
                     }
                 }
                 return result;
@@ -61,13 +63,13 @@ function installEntityRoutes(app, {
             });
         }
     };
-    app.get('/api/entities/bootstrap', authenticated, handler(req => service.read(undefined, options(req))));
-    app.post('/api/entities/read', authenticated, ...body, handler(req => {
+    app.get('/api/cosmos/bootstrap', authenticated, handler(req => service.read(undefined, options(req))));
+    app.post('/api/cosmos/read', authenticated, ...body, handler(req => {
         if (!Array.isArray(req.body?.targets)) throw new EntityServiceError('targets must be an array');
         return service.read(req.body.targets, options(req));
     }));
-    app.patch('/api/entities/batch', authenticated, ...body, handler(req => service.apply(req.body, options(req)), true));
-    app.post('/api/entities/initialize', authenticated, ...body, handler(req => service.initialize(req.body?.entries, req.body?.expectedRevision, req.body?.chats), true));
+    app.patch('/api/cosmos/batch', authenticated, ...body, handler(req => service.apply(req.body, options(req)), true));
+    app.post('/api/cosmos/initialize', authenticated, ...body, handler(req => service.initialize(req.body?.entries, req.body?.expectedRevision, req.body?.chats), true));
 }
 
 export { installEntityRoutes };

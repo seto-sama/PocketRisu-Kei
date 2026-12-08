@@ -15,7 +15,8 @@ const execFileAsync = promisify(actualChildProcess.execFile)
 describe('tunnel installation', () => {
     let directory: string
     let state: any
-    let handlers: Record<string, (req: any, res: any) => Promise<unknown>>
+    let setTunnel: (req: any, res: any) => Promise<unknown>
+    const start = (res = response()) => setTunnel({ body: { active: true } }, res)
     const spawn = childProcess.spawn
 
     const response = () => {
@@ -42,10 +43,9 @@ describe('tunnel installation', () => {
             return child
         })
         state = { tunnelStatus: 'off', tunnelUrl: null, tunnelError: null }
-        handlers = {}
         installTunnelRoutes({
             get: () => {},
-            post: (url: string, handler: any) => { handlers[url] = handler },
+            put: (_url: string, handler: any) => { setTunnel = handler },
         }, {
             checkAuth: async () => true,
             tunnelState: state,
@@ -82,7 +82,7 @@ describe('tunnel installation', () => {
         }
         vi.stubGlobal('fetch', vi.fn(async () => new Response(artifact)))
         const res = response()
-        await handlers['/api/tunnel/start']({}, res)
+        await start(res)
         const binaryName = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared'
         const binaryPath = path.join(directory, 'bin', binaryName)
         expect(res.json).toHaveBeenCalledWith({ status: 'downloading' })
@@ -98,7 +98,7 @@ describe('tunnel installation', () => {
             start(controller) { controller.enqueue(Uint8Array.of(1, 2, 3)) },
             pull(controller) { controller.error(new Error('connection reset')) },
         }))))
-        await handlers['/api/tunnel/start']({}, response())
+        await start()
         expect(state.tunnelStatus).toBe('error')
         expect(state.tunnelError).toContain('connection reset')
         expect(await readdir(path.join(directory, 'bin'))).toEqual([])
@@ -108,10 +108,10 @@ describe('tunnel installation', () => {
     it('rejects another start request while binary lookup is pending', async () => {
         const lookup = Promise.withResolvers<(...args: any[]) => void>()
         childProcess.execFile.mockImplementation((...args: any[]) => lookup.resolve(args.at(-1)))
-        const starting = handlers['/api/tunnel/start']({}, response())
+        const starting = start()
         const finishLookup = await lookup.promise
         const duplicate = response()
-        await handlers['/api/tunnel/start']({}, duplicate)
+        await start(duplicate)
         expect(duplicate.status).toHaveBeenCalledWith(409)
         finishLookup(null, '', '')
         await starting
@@ -123,13 +123,13 @@ describe('tunnel installation', () => {
         const binDir = path.join(directory, 'bin')
         await mkdir(binDir)
         await writeFile(path.join(binDir, process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared'), '')
-        await handlers['/api/tunnel/start']({}, response())
+        await start()
         const first = state.tunnelProcess
         first.stderr.emit('data', Buffer.from('https://first.trycloudflare.com'))
         expect(state.tunnelStatus).toBe('running')
 
-        await handlers['/api/tunnel/stop']({}, response())
-        await handlers['/api/tunnel/start']({}, response())
+        await setTunnel({ body: { active: false } }, response())
+        await start()
         const second = state.tunnelProcess
         const timer = state.tunnelStartTimeout
         first.stderr.emit('data', Buffer.from('https://first.trycloudflare.com'))

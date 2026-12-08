@@ -31,12 +31,12 @@ describe('inlay asset byte ranges', () => {
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
     const assetKey = Buffer.from('inlay/range-test', 'utf8').toString('hex')
-    const sessionResponse = await client.fetch('/api/session', { method: 'POST' })
+    const sessionResponse = await client.fetch('/api/auth/session', { method: 'POST' })
     expect(sessionResponse.status).toBe(200)
     const sessionCookie = sessionResponse.headers.get('set-cookie')?.split(';', 1)[0]
     expect(sessionCookie).toBeTruthy()
     const fetchAsset = (headers?: HeadersInit) => fetch(
-      `http://127.0.0.1:${srv.port}/api/asset/${assetKey}`,
+      `http://127.0.0.1:${srv.port}/api/assets/${assetKey}`,
       { headers: { cookie: sessionCookie!, ...headers } },
     )
 
@@ -55,7 +55,7 @@ describe('inlay asset byte ranges', () => {
 
     const thumbnailKey = Buffer.from('inlay_video_thumb/range-test', 'utf8').toString('hex')
     const thumbnailResponse = await fetch(
-      `http://127.0.0.1:${srv.port}/api/asset/${thumbnailKey}`,
+      `http://127.0.0.1:${srv.port}/api/assets/${thumbnailKey}`,
       { headers: { cookie: sessionCookie! } },
     )
     expect(thumbnailResponse.status).toBe(200)
@@ -73,24 +73,24 @@ describe('inlay asset byte ranges', () => {
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
     const hex = (key: string) => Buffer.from(key, 'utf8').toString('hex')
-    const session = await client.fetch('/api/session', { method: 'POST' })
+    const session = await client.fetch('/api/auth/session', { method: 'POST' })
     const cookie = session.headers.get('set-cookie')!.split(';', 1)[0]
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
       'base64',
     )
-    const upload = await client.fetch('/api/write', {
-      method: 'POST',
-      headers: { 'file-path': hex('inlay/video-upload'), 'content-type': 'application/octet-stream' },
+    const upload = await client.fetch(`/api/assets/${hex('inlay/video-upload')}/data`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
       body: encodeInlayAsset({ type: 'video', ext: 'mp4', name: 'clip.mp4', mime: 'video/mp4' }, Buffer.from('original-video')),
     })
     expect(upload.status).toBe(200)
-    const url = `/api/asset/${hex('inlay_video_thumb/video-upload')}`
+    const url = `/api/assets/${hex('inlay_video_thumb/video-upload')}`
     const fetchThumbnail = (headers?: HeadersInit) => client.fetch(url, { headers: { cookie, ...headers } })
     expect((await fetchThumbnail()).status).toBe(404)
 
-    const saveThumbnail = (id: string, body: Buffer) => client.fetch(`/api/inlays/${id}/video-thumbnail`, {
-      method: 'POST', headers: { cookie, 'content-type': 'application/octet-stream' }, body,
+    const saveThumbnail = (id: string, body: Buffer) => client.fetch(`/api/assets/inlays/${id}/video-thumbnail`, {
+      method: 'PUT', headers: { cookie, 'content-type': 'application/octet-stream' }, body,
     })
     expect((await saveThumbnail('missing-video', png)).status).toBe(400)
     expect((await saveThumbnail('video-upload', Buffer.from('invalid-image'))).status).toBe(400)
@@ -105,7 +105,7 @@ describe('inlay asset byte ranges', () => {
     expect((await fetchThumbnail({ 'if-none-match': etag })).status).toBe(304)
     expect(Buffer.from(await (await fetchThumbnail()).arrayBuffer())).toEqual(preview)
 
-    expect((await client.fetch('/api/remove', { headers: { 'file-path': hex('inlay/video-upload') } })).status).toBe(200)
+    expect((await client.fetch(`/api/assets/${hex('inlay/video-upload')}`, { method: 'DELETE' })).status).toBe(200)
     expect((await fetchThumbnail()).status).toBe(404)
     expect((await saveThumbnail('video-upload', png)).status).toBe(400)
   })

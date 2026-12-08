@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import { createDelta } from '../shared/guardedDelta.mjs'
 import { applyChatReadDelta, readChatSyncCursor, type ChatSyncCursor } from '../src/ts/storage/chatReadDelta'
 import { decode as decodeMessagePack } from 'msgpackr'
-import { databaseToInitialEntities, entitiesToDatabase } from '../shared/entities.mjs'
+import { databaseToEntities, databaseToInitialEntities, diffEntities, entitiesToDatabase } from '../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from './testSupport/compat/spawnServer.js'
 import { createClient, type RisuClient } from './testSupport/compat/client.js'
 import { normalizeBackup } from './testSupport/compat/normalize.js'
@@ -42,34 +42,28 @@ function database(owner = 'initial') {
 }
 
 async function initialize(client: RisuClient, value = database()) {
-  return client.fetch('/api/entities/initialize', {
+  return client.fetch('/api/cosmos/initialize', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...databaseToInitialEntities(value), expectedRevision: 0 }),
   })
 }
 
-async function readChat(client: RisuClient, index: number, id: string) {
-  const response = await client.fetch(`/api/chat-content/character-1/${index}`, {
-    headers: { 'x-chat-id': id },
-  })
+async function readChat(client: RisuClient, id: string) {
+  const response = await client.fetch(`/api/chat-content/character-1/${id}`)
   expect(response.status).toBe(200)
   return decodeMessagePack(Buffer.from(await response.arrayBuffer())) as any
 }
 
 async function writeChat(
   client: RisuClient,
-  index: number,
   id: string,
   before: unknown,
   after: unknown,
 ) {
-  return client.fetch(`/api/chat-content/character-1/${index}`, {
+  return client.fetch(`/api/chat-content/character-1/${id}`, {
     method: 'PATCH',
-    headers: {
-      'content-type': 'application/json',
-      'x-chat-id': id,
-    },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ changes: createDelta(before, after) }),
   })
 }
@@ -77,7 +71,7 @@ async function writeChat(
 describe('relational projection boundary (real server)', () => {
   test('three first-run clients elect one initializer without losing its chat body', async () => {
     const { clients } = await bootClients(3)
-    const pristine = await clients[0].fetch('/api/entities/bootstrap')
+    const pristine = await clients[0].fetch('/api/cosmos/bootstrap')
     expect(pristine.status).toBe(200)
     expect(await pristine.json()).toMatchObject({
       entries: [
@@ -92,17 +86,17 @@ describe('relational projection boundary (real server)', () => {
       initialize(client, database(`client-${index + 1}`))))
     expect(responses.map(response => response.status).sort()).toEqual([200, 409, 409])
 
-    const projection = await (await clients[1].fetch('/api/entities/bootstrap')).json() as any
+    const projection = await (await clients[1].fetch('/api/cosmos/bootstrap')).json() as any
     const projectedDatabase = entitiesToDatabase(projection.entries)
     expect(['client-1', 'client-2', 'client-3']).toContain(projectedDatabase.owner)
     expect(projectedDatabase.characters[0].chats[0]).not.toHaveProperty('message')
 
-    const hydrated = await readChat(clients[2], 0, 'chat-a')
+    const hydrated = await readChat(clients[2], 'chat-a')
     expect(hydrated.message).toMatchObject([
       { chatId: 'chat-a-message-0', role: 'char', data: 'A0' },
     ])
     const characterStats = await (
-      await clients[0].fetch('/api/db/stats/characters')
+      await clients[0].fetch('/api/database/stats/characters')
     ).json() as any
     expect(characterStats.characters).toEqual(expect.arrayContaining([
       expect.objectContaining({ chaId: 'character-1', chatBytes: expect.any(Number) }),
@@ -116,10 +110,9 @@ describe('relational projection boundary (real server)', () => {
 
     const ids = ['chat-a', 'chat-b', 'chat-c']
     const current = await Promise.all(ids.map((id, index) =>
-      readChat(clients[index], index, id)))
+      readChat(clients[index], id)))
     const writes = await Promise.all(ids.map((id, index) => writeChat(
       clients[index],
-      index,
       id,
       current[index],
       {
@@ -133,16 +126,16 @@ describe('relational projection boundary (real server)', () => {
     expect(writes.map(response => response.status)).toEqual([200, 200, 200])
 
     const sharedA = await Promise.all([
-      readChat(clients[0], 0, 'chat-a'),
-      readChat(clients[1], 0, 'chat-a'),
+      readChat(clients[0], 'chat-a'),
+      readChat(clients[1], 'chat-a'),
     ])
     const conflicting = await Promise.all([
-      writeChat(clients[0], 0, 'chat-a', sharedA[0], {
+      writeChat(clients[0], 'chat-a', sharedA[0], {
         ...sharedA[0],
         message: sharedA[0].message.map((message: any, index: number) =>
           index === 0 ? { ...message, data: 'race-one' } : message),
       }),
-      writeChat(clients[1], 0, 'chat-a', sharedA[1], {
+      writeChat(clients[1], 'chat-a', sharedA[1], {
         ...sharedA[1],
         message: sharedA[1].message.map((message: any, index: number) =>
           index === 0 ? { ...message, data: 'race-two' } : message),
@@ -164,7 +157,35 @@ describe('relational projection boundary (real server)', () => {
     expect(['race-one', 'race-two']).toContain(chats[0].message[0].data)
   })
 
-  test('chat HTTP deltas reconstruct canonical edits and prune deleted bookmarks', async () => {
+  test('chat commits store carried bookmarks and settings drop bindings of removed bookmark tags', async () => {
+    const { clients: [client] } = await bootClients(1)
+    const initial = { ...database(), bookmarkTags: [{ id: 'tag-1', name: 'Tag' }, { id: 'tag-2', name: 'Kept' }] }
+    expect((await initialize(client, initial)).status).toBe(200)
+    const before = await readChat(client, 'chat-b')
+    const saved = await writeChat(client, 'chat-b', before, {
+      ...before,
+      bookmarks: ['chat-b-message-0', 'missing-message'],
+      bookmarkNames: { 'chat-b-message-0': 'Imported' },
+      bookmarkTagIds: { 'chat-b-message-0': ['tag-1', 'tag-2', 'pending-tag'] },
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    expect(await readChat(client, 'chat-b')).toEqual(before)
+    const bookmarks = async () => (await (await client.fetch('/api/bookmarks')).json() as any).entries
+    expect(await bookmarks()).toEqual([expect.objectContaining({
+      chatId: 'chat-b', messageId: 'chat-b-message-0', name: 'Imported', preview: 'B0', tagIds: ['tag-1', 'tag-2', 'pending-tag'],
+    })])
+
+    const current = entitiesToDatabase((await (await client.fetch('/api/cosmos/bootstrap')).json() as any).entries)
+    const next = { ...current, bookmarkTags: [{ id: 'tag-2', name: 'Kept' }] }
+    const removed = await client.fetch('/api/cosmos/batch', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ operations: diffEntities(databaseToEntities(current), databaseToEntities(next)) }),
+    })
+    expect(removed.status, await removed.clone().text()).toBe(200)
+    expect((await bookmarks())[0].tagIds).toEqual(['tag-2', 'pending-tag'])
+  })
+
+  test('chat HTTP deltas reconstruct canonical edits and prune bookmarks of deleted messages and chats', async () => {
     const { clients: [client] } = await bootClients(1)
     const source = {
         id: 'synthetic-chat', name: 'Synthetic chat', note: 'before',
@@ -173,11 +194,10 @@ describe('relational projection boundary (real server)', () => {
     const initial = database()
     initial.characters[0].chats[0] = source
     expect((await initialize(client, initial)).status).toBe(200)
-    const path = '/api/chat-content/character-1/0'
-    const read = (sync?: ChatSyncCursor) => client.fetch(path, { headers: {
-      'x-chat-id': source.id,
-      ...(sync ? { 'x-chat-base-revision': String(sync.revision), 'x-chat-base-epoch': sync.epoch } : {}),
-    } })
+    const path = `/api/chat-content/character-1/${source.id}`
+    const read = (sync?: ChatSyncCursor) => client.fetch(path, { headers: sync
+      ? { 'x-chat-base-revision': String(sync.revision), 'x-chat-base-epoch': sync.epoch }
+      : {} })
     const first = await read()
     expect(first.status).toBe(200)
     const base = { chat: decodeMessagePack(new Uint8Array(await first.arrayBuffer())), sync: readChatSyncCursor(first.headers) }
@@ -194,7 +214,7 @@ describe('relational projection boundary (real server)', () => {
     edited.message[1].data = 'edited message'
     edited.message.reverse()
     edited.message.push({ chatId: 'synthetic-new', role: 'char', data: 'new message' })
-    const saved = await writeChat(client, 0, source.id, source, edited)
+    const saved = await writeChat(client, source.id, source, edited)
     expect(saved.status).toBe(200)
     const received = await read(base.sync)
     expect(received.headers.get('x-chat-delta')).toBe('1')
@@ -216,7 +236,7 @@ describe('relational projection boundary (real server)', () => {
     expect(decodeMessagePack(new Uint8Array(await reset.arrayBuffer()))).toEqual(edited)
 
     const nested = await client.fetch(path, {
-        method: 'PATCH', headers: { 'content-type': 'application/json', 'x-chat-id': source.id },
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ changes: [{
             kind: 'value', path: ['message', { key: 'chatId', value: 'synthetic-0' }, 'data'],
             before: { exists: true, value: source.message[0].data },
@@ -230,5 +250,19 @@ describe('relational projection boundary (real server)', () => {
     const afterNestedEdit = structuredClone(edited)
     afterNestedEdit.message.find(message => message.chatId === 'synthetic-0').data = 'nested edit'
     expect(applyChatReadDelta({ chat: edited, sync }, fallbackDelta)).toEqual(afterNestedEdit)
+
+    expect((await client.fetch('/api/bookmarks', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ characterId: 'character-1', chatId: 'chat-b', messageId: 'chat-b-message-0' }),
+    })).status).toBe(200)
+    const current = entitiesToDatabase((await (await client.fetch('/api/cosmos/bootstrap')).json() as any).entries)
+    const withoutChat = structuredClone(current)
+    withoutChat.characters[0].chats = withoutChat.characters[0].chats.filter((value: any) => value.id !== 'chat-b')
+    const deleted = await client.fetch('/api/cosmos/batch', {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ operations: diffEntities(databaseToEntities(current), databaseToEntities(withoutChat)) }),
+    })
+    expect(deleted.status, await deleted.clone().text()).toBe(200)
+    expect((await (await client.fetch('/api/bookmarks')).json() as any).entries).toEqual([])
   })
 })

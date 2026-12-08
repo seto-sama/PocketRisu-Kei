@@ -38,7 +38,7 @@ import {
 import {
     beginRevenantWorkflow,
     prepareRevenantHypaExecution,
-    cancelRevenantWorkflow,
+    finishRevenantWorkflow,
     completeChatGenerationPreModelPlan,
     coordinateRevenantGeneration,
     createChatGenerationWorkflowPlan,
@@ -273,7 +273,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             if(abortSignal.aborted){
                 updateWaiter.cancel()
                 awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
-                await cancelRevenantWorkflow(workflowId).catch(() => {})
+                await finishRevenantWorkflow(workflowId, 'cancelled').catch(() => {})
                 workflowSession.clear()
                 finishStreamingDisplay()
                 chatProcessState.busy = false
@@ -291,11 +291,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                     let runtimeChatIndex = runtimeCharacter?.chats.findIndex(chat =>
                         chat?.id === outgoingChat.id) ?? -1
                     const canonicalChat = runtimeChatIndex >= 0
-                        ? await fetchChatFromServer(
-                            nowChatroom.chaId,
-                            runtimeChatIndex,
-                            outgoingChat.id,
-                        )
+                        ? await fetchChatFromServer(nowChatroom.chaId, outgoingChat.id)
                         : null
                     runtimeCharacter = DBState.db.characters.find(character => character?.chaId === nowChatroom.chaId)
                     runtimeChatIndex = runtimeCharacter?.chats.findIndex(chat => chat?.id === outgoingChat.id) ?? -1
@@ -1404,7 +1400,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 // Keep dispatch on the page that built this prompt; plugin requests register through the shared transport.
                 pluginProvider: false,
             }), !!plannedHypaExecution)
-            const workflow = await withChatCommitQueue(nowChatroom.chaId, selectedChat, outgoingChat.id, async () => {
+            const workflow = await withChatCommitQueue(nowChatroom.chaId, outgoingChat.id, async () => {
                 currentChat = DBState.db.characters[selectedChar].chats[selectedChat]
                 const postprocessChat = structuredClone(currentChat)
                 const preparedInputChat = prepareChatGenerationInput(durableInputChat, postprocessChat, {

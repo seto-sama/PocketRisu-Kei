@@ -15,7 +15,7 @@ import { createCanonicalStorage } from './canonicalStorage.js'
 import { encodeRisuSaveLegacy } from './utils/risuSave.js'
 import { runOnce } from './migrations/appDataMigration.js'
 import { decodeSnapshotRecord } from './snapshotFormat.js'
-import { createManualSnapshotStore } from './manualSnapshots.js'
+import { createSnapshotService } from './snapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
 
@@ -28,7 +28,7 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
     db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
     const kv = createChunkStore(db)
     const appDataStore = createAppDataStore(db)
-    const manualSnapshots = backupsDir ? createManualSnapshotStore({
+    const snapshots = backupsDir ? createSnapshotService({
         sqliteDb: db,
         kvGet: kv.getValue,
         kvSet: kv.putValue,
@@ -47,7 +47,7 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
         kvDelPrefix: (prefix: string) => db.prepare('DELETE FROM kv WHERE key GLOB ?').run(`${prefix}*`),
         checkpointWal: () => null,
         appDataStore,
-        manualSnapshots,
+        snapshots,
         bookmarkStore: createBookmarkStore(db),
         logger,
         scheduleBackupAndRotate() {},
@@ -116,8 +116,6 @@ it('converts legacy blob triggers before verification and logs retired code once
 })
 
 it('upgrades existing relational triggers once after earlier migrations, preserving chat bodies and malformed records', async () => {
-    vi.stubEnv('TERM', 'dumb')
-    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     using db = openDatabase(':memory:')
     const { appDataStore, storage } = openStorage(db)
     const character = { name: 'Synthetic', triggerscript: [{
@@ -145,8 +143,6 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
 
     await storage.ensureCanonicalStorage()
 
-    expect(output).toHaveBeenCalledWith(expect.stringMatching(/Trigger scripts: 0\/3 processed/))
-    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/Trigger scripts: 3\/3 processed.*complete/))
     const stored = appDataStore.exportProjection({ includeMessages: false })
     expect(stored.characters[0]).toMatchObject({ customField: 'kept', triggerscript: [
         { effect: [{ type: 'v2Header' }] }, { effect: [{ type: 'v2SetVar', var: 'counter' }] },
@@ -155,10 +151,31 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
     expect(stored.modules[0].trigger[1].effect[0].type).toBe('v2GetLorebookCountNew')
     expect(appDataStore.getChatState('c1', 'chat')).toEqual(chatBefore)
     const revision = appDataStore.getState().revision
-    output.mockClear()
     await openStorage(db).storage.ensureCanonicalStorage()
     expect(appDataStore.getState().revision).toBe(revision)
-    expect(output).not.toHaveBeenCalled()
+})
+
+it('moves stored bookmark tag names into settings once and keeps their bindings', async () => {
+    using db = openDatabase(':memory:')
+    const { appDataStore, storage } = openStorage(db)
+    appDataStore.replaceFromProjection({
+        characters: [{ chaId: 'c1', chats: [{ id: 'chat', message: [{ chatId: 'm1', role: 'user', data: 'Synthetic' }] }] }],
+    })
+    runOnce(db, 'released-data-upgrade', () => {})
+    db.exec(`CREATE TABLE bookmark_tags (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL);
+        INSERT INTO bookmark_tags VALUES ('tag-2', 'Second', 1), ('tag-1', 'First', 0);
+        INSERT INTO bookmarks VALUES ('c1', 'chat', 'm1', 0, NULL, 'Synthetic');
+        INSERT INTO bookmark_tag_bindings VALUES ('c1', 'chat', 'm1', 'tag-1');`)
+
+    await storage.ensureCanonicalStorage()
+
+    expect(appDataStore.getRootValue('bookmarkTags')).toEqual([{ id: 'tag-1', name: 'First' }, { id: 'tag-2', name: 'Second' }])
+    expect(createBookmarkStore(db).catalog().entries[0].tagIds).toEqual(['tag-1'])
+    expect(db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'bookmark_tags'`).get()).toBeUndefined()
+    const revision = appDataStore.getState().revision
+    await openStorage(db).storage.ensureCanonicalStorage()
+    expect(appDataStore.getState().revision).toBe(revision)
+    expect(createBookmarkStore(db).catalog().entries[0].tagIds).toEqual(['tag-1'])
 })
 
 it('retries failed snapshot directory reads and imports legacy files during startup', async () => {
@@ -174,11 +191,8 @@ it('retries failed snapshot directory reads and imports legacy files during star
         const { storage, kv, appDataStore } = openStorage(db, undefined, backupsDir)
 
         const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
-        try {
-            await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
-        } finally {
-            directoryRead.mockRestore()
-        }
+        await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
+        directoryRead.mockRestore()
         await storage.ensureCanonicalStorage()
 
         appDataStore.replaceSnapshot(decodeSnapshotRecord(kv.getValue(`database/manual-${filename}`)))

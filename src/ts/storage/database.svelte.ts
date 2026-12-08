@@ -822,6 +822,7 @@ export interface Database{
     waifuWidth:number
     botPresets:botPreset[]
     promptPresetTags?:PresetTag[]
+    bookmarkTags?: PresetTag[]
     activePromptPresetId:string
     themePresets:themePreset[]
     themePresetTags?:PresetTag[]
@@ -1473,7 +1474,6 @@ export interface CharacterOnboarding{
     floatingButton?:boolean
 }
 
-// Keep chat-stub helpers testable without Svelte while preserving existing imports.
 export type { ChatStub } from './chatStub'
 export { isChatStub }
 

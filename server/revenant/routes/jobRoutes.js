@@ -35,6 +35,7 @@ import { codes, sendApiError } from '../../utils/apiErrors.js';
 import { createProviderCapacityError } from '../capacity.js';
 import { findReusableActiveMainJob } from './policy.js';
 import { isUniqueConstraintError } from '../../sqlite.js';
+import { queryProviderContexts } from '../../logs/providerContexts.js';
 import {
     createGenerationJobCancellationService,
 } from '../generationWorkflowService.js';
@@ -78,7 +79,6 @@ function installRevenantJobRoutes(app, deps) {
     const routeCreateGenerationJob = deps.createGenerationJob ?? createGenerationJob;
     const sendJobNotFound = res => sendApiError(res, 404, codes.REVENANT_JOB_NOT_FOUND);
 
-    // Provider bytes are appended to save/revenant/<workflowId>/<jobId>.journal; metadata lives in revenant.db.
     app.get('/api/generation/kometes/:jobId/journal/snapshot', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         const job = routeGetGenerationJob(req.params.jobId, false);
@@ -300,7 +300,7 @@ function installRevenantJobRoutes(app, deps) {
                 return;
             }
             if (isUniqueConstraintError(error)) {
-                // Another browser can race into pre-model recovery for the same step; attach it instead of failing the workflow.
+                // Concurrent browser recovery can create the same step; reuse its active job.
                 const reusableJob = workflowId
                     ? findReusableActiveMainJob(
                         listGenerationWorkflowJobs(workflowId),
@@ -362,20 +362,38 @@ function installRevenantJobRoutes(app, deps) {
         });
     });
 
-    app.get('/api/generation/kometes/recoverable', async (req, res) => {
-        if (!await checkProxyAuth(req, res)) return;
-        res.send({ jobs: listRecoverableGenerationJobs(req.query?.limit) });
-    });
+    const listRecoverableJobs = {
+        main: listRecoverableGenerationJobs,
+        auxiliary: listRecoverableAuxiliaryJobs,
+    };
 
-    app.get('/api/generation/kometes/auxiliary-recoverable', async (req, res) => {
+    app.get('/api/generation/kometes', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
-        res.send({ jobs: listRecoverableAuxiliaryJobs(req.query?.limit) });
+        const list = Object.hasOwn(listRecoverableJobs, req.query?.recoverable)
+            ? listRecoverableJobs[req.query.recoverable]
+            : undefined;
+        if (!list) {
+            res.status(400).send({ error: 'recoverable must be main or auxiliary' });
+            return;
+        }
+        res.send({ jobs: list(req.query.limit) });
     });
 
     app.post('/api/generation/kometes/prune-retained', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send(pruneRetainedGenerationJobs());
+    });
+
+    app.post('/api/generation/provider-contexts/query', async (req, res) => {
+        if (!await checkProxyAuth(req, res)) return;
+        const { responseIds, adapterKind, model } = req.body || {};
+        if (!Array.isArray(responseIds) || !responseIds.every(id => typeof id === 'string')
+            || typeof adapterKind !== 'string' || !adapterKind || typeof model !== 'string' || !model) {
+            res.status(400).send({ error: 'responseIds, adapterKind and model are required' });
+            return;
+        }
+        res.send({ records: queryProviderContexts(responseIds, adapterKind, model) });
     });
 
     app.get('/api/generation/kometes/:jobId', async (req, res) => {
@@ -388,7 +406,7 @@ function installRevenantJobRoutes(app, deps) {
         res.send(job);
     });
 
-    app.delete('/api/generation/kometes/:jobId', async (req, res) => {
+    app.post('/api/generation/kometes/:jobId/cancel', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         res.send(await cancellationService.cancel(req.params.jobId));
@@ -404,7 +422,7 @@ function installRevenantJobRoutes(app, deps) {
         }
         if (job.jobType === 'model' && job.workflowId) {
             const workflow = cancellationRepository.getGenerationWorkflow(job.workflowId, false);
-            // A cancelled or failed workflow can no longer materialize, so recovery acknowledges its abandoned job.
+            // Recovery may acknowledge jobs abandoned by cancelled or failed workflows.
             if (!['cancelled', 'failed'].includes(workflow?.status)) {
                 res.status(400).send({ error: 'Workflow main generation jobs must be materialized' });
                 return;

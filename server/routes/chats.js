@@ -11,26 +11,20 @@ function installChatsRoutes(app, {
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
-    bookmarkStore,
-    broadcastBookmarksInvalidated,
 }) {
     const sendChatNotFound = res => sendApiError(res, 404, codes.CHAT_NOT_FOUND);
-    const isGuardedChat = (chaId, chatIndex, chatId) => isPrivacyGuardActive()
-        && isChatHidden(appDataStore.exportFolderProjection(), chaId, chatIndex, chatId);
+    const isGuardedChat = (chaId, chatId) => isPrivacyGuardActive()
+        && isChatHidden(appDataStore.exportFolderProjection(), chaId, chatId);
 
-    app.get('/api/chat-content/:chaId/:chatIndex', async (req, res) => {
+    app.get('/api/chat-content/:chaId/:chatId', async (req, res) => {
         if (!await checkAuth(req, res)) { return; }
-        const chaId = req.params.chaId;
-        const chatIndex = parseInt(req.params.chatIndex, 10);
-        const expectedChatId = req.headers['x-chat-id'];
+        const { chaId, chatId } = req.params;
 
         await ensureCanonicalStorage();
-        if (isGuardedChat(chaId, chatIndex, expectedChatId)) return sendChatNotFound(res);
-        const resolvedChatId = expectedChatId || appDataStore.getChatStubAt(chaId, chatIndex)?.id;
-        if (!resolvedChatId) return sendChatNotFound(res);
+        if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
         const baseRevision = req.get('x-chat-base-revision');
         const baseEpoch = req.get('x-chat-base-epoch');
-        const current = appDataStore.getChatRead(chaId, resolvedChatId,
+        const current = appDataStore.getChatRead(chaId, chatId,
             baseRevision !== undefined && baseEpoch ? { revision: Number(baseRevision), epoch: baseEpoch } : undefined);
         if (!current) return sendChatNotFound(res);
         const encoded = Buffer.from(encode(current.delta ? {
@@ -46,31 +40,25 @@ function installChatsRoutes(app, {
         res.send(encoded);
     });
 
-    app.patch('/api/chat-content/:chaId/:chatIndex', async (req, res, next) => {
+    app.patch('/api/chat-content/:chaId/:chatId', async (req, res, next) => {
         if (!await checkAuth(req, res)) { return; }
         if (!requireSyncClientId(req, res)) return;
         try {
-            const chaId = req.params.chaId;
-            const chatIndex = parseInt(req.params.chatIndex, 10);
-            const expectedChatId = req.headers['x-chat-id'];
+            const { chaId, chatId } = req.params;
             const changes = req.body?.changes;
 
-            if (!Array.isArray(changes) || typeof expectedChatId !== 'string' || !expectedChatId) {
-                return res.status(400).json({ error: 'Chat changes and x-chat-id required' });
+            if (!Array.isArray(changes)) {
+                return res.status(400).json({ error: 'Chat changes required' });
             }
 
-            if (isGuardedChat(chaId, chatIndex, expectedChatId)) return sendChatNotFound(res);
+            if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
 
             const commit = await canonicalChatService.commitUserDelta({
                 characterId: chaId,
-                chatId: expectedChatId,
+                chatId,
                 changes,
                 originClientId: getSyncClientIdFromRequest(req),
             });
-            if (bookmarkStore.pruneChatMessages(chaId, expectedChatId,
-                messageId => appDataStore.hasChatMessage(chaId, expectedChatId, messageId)) > 0) {
-                broadcastBookmarksInvalidated(req);
-            }
             res.json({ success: true, etag: commit.etag });
         } catch (error) {
             if (error instanceof CanonicalChatCommitError) {

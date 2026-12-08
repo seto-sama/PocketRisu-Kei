@@ -51,7 +51,7 @@
     let totalCount = $state(0)
     let loading = $state(false)
     let loadingMore = $state(false)
-    // Client-side filters can hide an entire page while the server still has more rows.
+    // Track server pagination independently of client-side filters.
     let hasMore = $state(false)
     let loadError = $state<string | null>(null)
 
@@ -144,7 +144,7 @@
             if (f.excludeBackground) params.set('exclude_background', '1')
             if (f.search) params.set('q', f.search)
         }
-        const res = await fetch(`/api/logs?${params.toString()}`, {
+        const res = await fetch(`/api/logs/system?${params.toString()}`, {
             headers: { 'risu-auth': auth },
         })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -157,7 +157,7 @@
         if (!ok) return
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/logs', {
+            const res = await fetch('/api/logs/system', {
                 method: 'DELETE',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() },
             })
@@ -179,7 +179,7 @@
         if (!ok) return
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch(`/api/logs/${entry.id}`, {
+            const res = await fetch(`/api/logs/system/${entry.id}`, {
                 method: 'DELETE',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() },
             })
@@ -401,7 +401,6 @@
 
                         <Tooltip className="max-w-none max-h-none overflow-visible break-normal px-2 py-1 leading-normal">
                             {#snippet trigger(props)}
-                                <!-- A span, since the row is already a button. -->
                                 <span {...props} class="text-subtext text-xs shrink-0 tabular-nums cursor-help">{formatRelative(entry.timestamp)}</span>
                             {/snippet}
                             {formatLogTimestamp(entry.timestamp)}

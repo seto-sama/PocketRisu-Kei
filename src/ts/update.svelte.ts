@@ -12,7 +12,7 @@ export const updateState = $state({
 
 export async function checkRisuUpdate(): Promise<void> {
     try {
-        const res = await fetch('/api/update-check')
+        const res = await fetch('/api/system/update-check')
         if (!res.ok) return
         const data: UpdateInfo = await res.json()
         updateState.info = data

@@ -37,7 +37,7 @@ beforeEach(() => {
     storage.fetchChatState.mockImplementation(async () => ({
         chat: structuredClone(serverChat), etag: 'base',
     }))
-    storage.patchChatContent.mockImplementation(async (_characterId, _index, _chatId, request) => {
+    storage.patchChatContent.mockImplementation(async (_characterId, _chatId, request) => {
         serverChat = applyDelta(serverChat, request.changes) as Chat
         return { etag: 'saved' }
     })
@@ -81,7 +81,7 @@ describe('V3 plugin chat access', () => {
         full.message[0].data = 'Plugin edit'
         let release!: () => void
         const gate = new Promise<void>(resolve => { release = resolve })
-        storage.patchChatContent.mockImplementationOnce(async (characterId, _index, chatId, request) => {
+        storage.patchChatContent.mockImplementationOnce(async (characterId, chatId, request) => {
             expect(characterId).toBe('character')
             expect(chatId).toBe('unopened')
             await gate

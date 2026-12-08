@@ -62,7 +62,7 @@ import { isMobile } from 'src/ts/platform'
     import {
         getLocalRevenantWorkflow,
         beginImageGenerationWorkflow,
-        cancelRevenantWorkflow,
+        finishRevenantWorkflow,
         getActiveRevenantWorkflow,
         subscribeRevenantWorkflowSyncReady,
         subscribeRevenantWorkflowUpdates,
@@ -1094,15 +1094,10 @@ import { isMobile } from 'src/ts/platform'
         const rerollCharacter = DBState.db.characters[selectedChar]
         const rerollChat = rerollCharacter?.chats?.[getChatPage(rerollCharacter)]
         if (!rerollCharacter?.chaId || !rerollChat?.id) return failedGenerationAttempt()
-        // Flush the canonical edit before swapping in a reroll placeholder; otherwise autosave can persist
-        // the projection and make input.commit reject the original body with a misleading 409.
+        // Save the real edit before a reroll preview can enter autosave.
         await tick()
         try {
-            await flushDirtyChatToServer(
-                rerollCharacter.chaId,
-                getChatPage(rerollCharacter),
-                rerollChat,
-            )
+            await flushDirtyChatToServer(rerollCharacter.chaId, rerollChat)
         } catch (error) {
             alertError(error)
             return failedGenerationAttempt()
@@ -1276,7 +1271,7 @@ import { isMobile } from 'src/ts/platform'
             currentCharacter?.chaId === workflow.characterId
             && currentChatSlot?.id === workflow.roomId
         try{
-            await cancelRevenantWorkflow(workflow.workflowId)
+            await finishRevenantWorkflow(workflow.workflowId, 'cancelled')
         }
         catch(error){
             console.error('[GenerationWorkflow] Failed to cancel workflow:', error)

@@ -3,7 +3,7 @@ import API_ERROR_CODES from '../shared/apiErrorCodes.json' with { type: 'json' }
 import { normalizeJSON } from './utils/json.js';
 import { assertChatIdentity, optionalChatMetadataFields, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { EntityIdValidationError } from '../shared/entityIds.mjs';
-import { stripChatCompatibility } from './bookmarkStore.js';
+import { readChatCompatibility, stripChatCompatibility } from './bookmarkStore.js';
 import {
     ChatResultMergeConflict,
     mergeGenerationChatResult,
@@ -29,10 +29,12 @@ function mergeChatMetadata(metadata, content) {
     return merged;
 }
 
-function prepareChatCommit(chat, chatId) {
+function prepareChatCommit(chat, chatId, options) {
     assertChatIdentity(chat, chatId);
     for (const field of runtimeOnlyChatFields) delete chat[field];
+    const bookmarks = readChatCompatibility(chat, options);
     stripChatCompatibility(chat);
+    return bookmarks;
 }
 
 function applyChatChanges(chat, changes, etag) {
@@ -105,30 +107,24 @@ function createCanonicalChatService(options) {
             chatId,
             etag: result.etag,
             reason,
+            ...(result.bookmarksChanged ? { bookmarksChanged: true } : {}),
             ...(result.entities ? { entities: result.entities } : {}),
         }, originClientId);
         return result;
     }
 
-    function commitCandidate({ candidate, expectedEtag, persist, ...options }) {
-        try { prepareChatCommit(candidate, options.chatId); }
-        catch (error) { throwCommitError(error); }
-        return commit({ ...options, persist: () => persist(candidate, expectedEtag) });
-    }
-
     async function commitGenerationInput({ characterId, chatId, changes }) {
         return queueStorageOperation(async () => {
             const input = await applyChatDelta(characterId, chatId, changes);
-            return commitCandidate({
+            return commit({
                 characterId,
                 chatId,
-                ...input,
                 reason: 'generation-input',
-                persist: (chat, expectedEtag) => persistChat({
+                persist: () => persistChat({
                     characterId,
                     chatId,
-                    chat,
-                    expectedEtag,
+                    chat: input.candidate,
+                    expectedEtag: input.expectedEtag,
                     generationInput: true,
                 }),
             });
@@ -172,17 +168,15 @@ function createCanonicalChatService(options) {
                         : undefined,
                 );
             }
-            return commitCandidate({
+            return commit({
                 characterId: job.characterId,
                 chatId: job.roomId,
-                candidate,
-                expectedEtag: current.etag,
                 reason: 'generation-result',
-                persist: (committedChat, expectedEtag) => persistChat({
+                persist: () => persistChat({
                     characterId: job.characterId,
                     chatId: job.roomId,
-                    chat: committedChat,
-                    expectedEtag,
+                    chat: candidate,
+                    expectedEtag: current.etag,
                     mutationPatch,
                 }),
                 finalize,
@@ -219,17 +213,15 @@ function createCanonicalChatService(options) {
             const current = await loadExistingChat(characterId, chatId);
             const candidate = current.chat;
             const mutated = await mutate(candidate);
-            return commitCandidate({
+            return commit({
                 characterId,
                 chatId,
-                candidate: mutated || candidate,
-                expectedEtag: current.etag,
                 reason,
-                persist: (committedChat, expectedEtag) => persistChat({
+                persist: () => persistChat({
                     characterId,
                     chatId,
-                    chat: committedChat,
-                    expectedEtag,
+                    chat: mutated || candidate,
+                    expectedEtag: current.etag,
                 }),
             });
         });

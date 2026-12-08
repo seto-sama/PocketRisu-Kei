@@ -1,5 +1,4 @@
 import { withTransaction } from './sqlite.js';
-import { randomUUID } from 'node:crypto';
 const LEGACY_MIGRATION_KEY = 'legacy-chat-bookmarks-v1';
 
 function normalizePreview(value, messageId) {
@@ -21,16 +20,18 @@ function readChatCompatibility(chat, options = {}) {
     const messages = new Map((Array.isArray(chat.message) ? chat.message : [])
         .filter(message => typeof message?.chatId === 'string' && message.chatId)
         .map(message => [message.chatId, message]));
+    const getMessage = options.getMessage ?? (messageId => messages.get(messageId));
     const seen = new Set();
     return (Array.isArray(chat.bookmarks) ? chat.bookmarks : []).flatMap(messageId => {
-        if (typeof messageId !== 'string' || !messageId || seen.has(messageId)
-            || !messages.has(messageId)) return [];
+        if (typeof messageId !== 'string' || !messageId || seen.has(messageId)) return [];
+        const message = getMessage(messageId);
+        if (!message) return [];
         seen.add(messageId);
         return [{
             messageId,
             customName: typeof chat.bookmarkNames?.[messageId] === 'string'
                 && chat.bookmarkNames[messageId] ? chat.bookmarkNames[messageId] : null,
-            preview: normalizePreview(messages.get(messageId).data, messageId),
+            preview: normalizePreview(message.data, messageId),
             tagIds: includeTagData ? normalizeTagIds(chat.bookmarkTagIds?.[messageId]) : [],
         }];
     });
@@ -50,9 +51,6 @@ function stripChatCompatibility(chat) {
 function createBookmarkStore(db) {
     db.exec(`
         CREATE TABLE IF NOT EXISTS bookmark_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS bookmark_tags (
-            id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL
-        );
         CREATE TABLE IF NOT EXISTS bookmarks (
             character_id TEXT NOT NULL, chat_id TEXT NOT NULL, message_id TEXT NOT NULL,
             sort_order INTEGER NOT NULL, custom_name TEXT, preview TEXT NOT NULL,
@@ -80,12 +78,6 @@ function createBookmarkStore(db) {
     const setMeta = (name, value) => sql.run`
         INSERT INTO bookmark_meta(key, value) VALUES (${name}, ${value})
         ON CONFLICT(key) DO UPDATE SET value = excluded.value`;
-    const tagRows = () => sql.all`SELECT id, name FROM bookmark_tags ORDER BY sort_order, rowid`;
-    const putTag = (tag, order) => sql.run`
-        INSERT INTO bookmark_tags(id, name, sort_order) VALUES (${tag.id}, ${tag.name}, ${order})
-        ON CONFLICT(id) DO UPDATE SET name = excluded.name, sort_order = excluded.sort_order`;
-    const insertTag = (tag, order) =>
-        sql.run`INSERT INTO bookmark_tags(id, name, sort_order) VALUES (${tag.id}, ${tag.name}, ${order})`;
     const getEntry = ({ characterId, chatId, messageId }) => toEntry(sql.get`
         SELECT * FROM bookmarks
         WHERE character_id = ${characterId} AND chat_id = ${chatId} AND message_id = ${messageId}`);
@@ -103,25 +95,13 @@ function createBookmarkStore(db) {
             DELETE FROM bookmarks WHERE character_id = ${entry.characterId}
                 AND chat_id = ${entry.chatId} AND message_id = ${entry.messageId}`.changes;
     }
-    const clearAll = () => db.exec('DELETE FROM bookmark_tag_bindings; DELETE FROM bookmarks; DELETE FROM bookmark_tags');
+    const clearAll = () => db.exec('DELETE FROM bookmark_tag_bindings; DELETE FROM bookmarks');
     const snapshotCatalog = snapshotKey =>
         sql.get`SELECT catalog_json FROM bookmark_snapshots WHERE snapshot_key = ${snapshotKey}`?.catalog_json;
 
     const key = row => `${row.characterId}\0${row.chatId}\0${row.messageId}`;
     const revision = () => Number(meta('revision') ?? 0) || 0;
     const bump = () => setMeta('revision', String(revision() + 1));
-    function normalizeTags(value) {
-        const seen = new Set();
-        return (Array.isArray(value) ? value : []).flatMap(tag => {
-            const id = typeof tag?.id === 'string' ? tag.id.trim() : '';
-            const name = typeof tag?.name === 'string' ? tag.name.trim() : '';
-            if (!id || !name || seen.has(id)) return [];
-            seen.add(id);
-            return [{ id, name }];
-        });
-    }
-    const validTagIds = ids => normalizeTagIds(ids)
-        .filter(id => sql.get`SELECT 1 FROM bookmark_tags WHERE id = ${id}`);
     function withTags(rows, bindings) {
         const entries = rows.map(row => ({ ...toEntry(row), tagIds: [] }));
         const map = new Map(entries.map(entry => [key(entry), entry]));
@@ -141,7 +121,6 @@ function createBookmarkStore(db) {
     function catalog() {
         return {
             revision: revision(),
-            tags: tagRows(),
             entries: allRows().map(row => ({
                 ...row, name: row.customName || row.preview || row.messageId,
             })),
@@ -149,7 +128,7 @@ function createBookmarkStore(db) {
     }
     function replaceBindings(entry, ids) {
         deleteBindings(entry);
-        validTagIds(ids).forEach(id => sql.run`
+        normalizeTagIds(ids).forEach(id => sql.run`
             INSERT OR IGNORE INTO bookmark_tag_bindings (character_id, chat_id, message_id, tag_id)
             VALUES (${entry.characterId}, ${entry.chatId}, ${entry.messageId}, ${id})`);
     }
@@ -179,45 +158,16 @@ function createBookmarkStore(db) {
             if (changed) bump();
             return changed;
         }));
-    function replaceTags(input) {
-        const tags = normalizeTags(input);
-        withTransaction(db, () => {
-            const current = tagRows();
-            if (JSON.stringify(current) === JSON.stringify(tags)) return;
-            const ids = new Set(tags.map(tag => tag.id));
-            current.filter(tag => !ids.has(tag.id)).forEach(tag => {
-                sql.run`DELETE FROM bookmark_tag_bindings WHERE tag_id = ${tag.id}`;
-                sql.run`DELETE FROM bookmark_tags WHERE id = ${tag.id}`;
-            });
-            tags.forEach(putTag);
-            bump();
-        });
-        return tags;
-    }
-    const mergeTags = incoming => withTransaction(db, () => {
-        const existing = tagRows();
-        const byId = new Map(existing.map(tag => [tag.id, tag]));
-        const idMap = {};
-        let order = existing.length;
-        let changed = false;
-        normalizeTags(incoming).forEach(tag => {
-            let id = tag.id;
-            if (byId.has(id) && byId.get(id).name !== tag.name) {
-                id = randomUUID();
-            }
-            if (!byId.has(id)) {
-                insertTag({ id, name: tag.name }, order++);
-                byId.set(id, { id, name: tag.name });
-                changed = true;
-            }
-            idMap[tag.id] = id;
-        });
-        if (changed) bump();
-        return idMap;
+    const removeTagBindings = tagIds => withTransaction(db, () => {
+        let removed = 0;
+        for (const id of tagIds) {
+            removed += sql.run`DELETE FROM bookmark_tag_bindings WHERE tag_id = ${id}`.changes;
+        }
+        if (removed) bump();
+        return removed;
     });
     function compatibilityForTargets(targets) {
         const entries = [];
-        const used = new Set();
         (Array.isArray(targets) ? targets : []).forEach(target => {
             if (!target?.characterId || !target.chatId) return;
             const rows = chatRows(target.characterId, target.chatId);
@@ -225,10 +175,7 @@ function createBookmarkStore(db) {
             const bookmarkTagIds = {};
             rows.forEach(row => {
                 if (row.customName) bookmarkNames[row.messageId] = row.customName;
-                if (row.tagIds.length) {
-                    bookmarkTagIds[row.messageId] = row.tagIds;
-                    row.tagIds.forEach(id => used.add(id));
-                }
+                if (row.tagIds.length) bookmarkTagIds[row.messageId] = row.tagIds;
             });
             entries.push({ characterId: target.characterId, chatId: target.chatId, data: {
                 bookmarks: rows.map(row => row.messageId),
@@ -236,14 +183,12 @@ function createBookmarkStore(db) {
                 ...(Object.keys(bookmarkTagIds).length ? { bookmarkTagIds } : {}),
             } });
         });
-        return { entries, tags: tagRows().filter(tag => used.has(tag.id)) };
+        return { entries };
     }
-    function projectCatalogCompatibility(database, value) {
+    function projectDatabaseCompatibility(database) {
         if (!database || typeof database !== 'object') return database;
-        database.bookmarkTags = normalizeTags(value?.tags);
         const byChat = new Map();
-        (Array.isArray(value?.entries) ? value.entries : []).forEach(row => {
-            if (!row?.characterId || !row.chatId || !row.messageId) return;
+        allRows().forEach(row => {
             const id = `${row.characterId}\0${row.chatId}`;
             byChat.set(id, [...(byChat.get(id) ?? []), row]);
         });
@@ -264,50 +209,51 @@ function createBookmarkStore(db) {
             }));
         return database;
     }
-    const projectDatabaseCompatibility = database => projectCatalogCompatibility(database, catalog());
-    const pruneInvalid = isValid => typeof isValid !== 'function' ? 0 : withTransaction(db, () => {
-        let removed = 0;
-        sql.all`SELECT * FROM bookmarks ORDER BY rowid`.map(toEntry).forEach(row => {
-            if (!isValid(row)) removed += removeEntry(row);
-        });
-        if (removed) bump();
+    const pruneEntries = remove => withTransaction(db, () => {
+        const removed = remove().changes;
+        if (removed) {
+            sql.run`DELETE FROM bookmark_tag_bindings AS binding WHERE NOT EXISTS (
+                SELECT 1 FROM bookmarks WHERE character_id = binding.character_id
+                    AND chat_id = binding.chat_id AND message_id = binding.message_id)`;
+            bump();
+        }
         return removed;
     });
-    const pruneChatMessages = (characterId, chatId, hasMessage) => withTransaction(db, () => {
-        let removed = 0;
-        chatRows(characterId, chatId).forEach(row => {
-            if (!hasMessage(row.messageId)) removed += removeEntry(row);
-        });
-        if (removed) bump();
-        return removed;
-    });
+    const pruneMissingChats = () => pruneEntries(() => sql.run`
+        DELETE FROM bookmarks WHERE NOT EXISTS (
+            SELECT 1 FROM chats WHERE character_id = bookmarks.character_id AND chat_id = bookmarks.chat_id)`);
+    const pruneChatMessages = (characterId, chatId) => pruneEntries(() => sql.run`
+        DELETE FROM bookmarks WHERE character_id = ${characterId} AND chat_id = ${chatId} AND NOT EXISTS (
+            SELECT 1 FROM messages WHERE character_id = bookmarks.character_id
+                AND chat_id = bookmarks.chat_id AND message_key = bookmarks.message_id)`);
     function stripDatabaseCompatibility(database) {
         let changed = false;
-        if (Object.hasOwn(database ?? {}, 'bookmarkTags')) {
-            delete database.bookmarkTags; changed = true;
-        }
         (Array.isArray(database?.characters) ? database.characters : []).forEach(character =>
             (Array.isArray(character?.chats) ? character.chats : []).forEach(chat => {
                 changed = stripChatCompatibility(chat) || changed;
             }));
         return changed;
     }
+    function putChatEntries(characterId, chatId, rows) {
+        sql.run`DELETE FROM bookmark_tag_bindings WHERE character_id = ${characterId} AND chat_id = ${chatId}`;
+        sql.run`DELETE FROM bookmarks WHERE character_id = ${characterId} AND chat_id = ${chatId}`;
+        rows.forEach((row, i) => {
+            const entry = { characterId, chatId, messageId: row.messageId };
+            putEntry(entry, i, row.customName, row.preview);
+            replaceBindings(entry, row.tagIds);
+        });
+    }
+    const replaceChatEntries = (characterId, chatId, rows) => withTransaction(db, () => {
+        putChatEntries(characterId, chatId, rows);
+        bump();
+    });
     function ingest(database, { includeTagData = false } = {}) {
-        if (includeTagData && !tagRows().length) {
-            normalizeTags(database?.bookmarkTags).forEach(putTag);
-        }
         let importedChats = 0;
         (Array.isArray(database?.characters) ? database.characters : []).forEach(character =>
             (Array.isArray(character?.chats) ? character.chats : []).forEach(chat => {
                 const rows = readChatCompatibility(chat, { includeTagData });
                 if (!character?.chaId || !chat?.id || !rows) return;
-                sql.run`DELETE FROM bookmark_tag_bindings WHERE character_id = ${character.chaId} AND chat_id = ${chat.id}`;
-                sql.run`DELETE FROM bookmarks WHERE character_id = ${character.chaId} AND chat_id = ${chat.id}`;
-                rows.forEach((row, i) => {
-                    const entry = { characterId: character.chaId, chatId: chat.id, messageId: row.messageId };
-                    putEntry(entry, i, row.customName, row.preview);
-                    replaceBindings(entry, row.tagIds);
-                });
+                putChatEntries(character.chaId, chat.id, rows);
                 importedChats++;
             }));
         return importedChats;
@@ -325,7 +271,6 @@ function createBookmarkStore(db) {
         }
         return { changed, migrated: !complete };
     });
-    const migrateLegacyDatabase = database => migrateLegacyRecords([database]);
     const replaceDatabaseRecords = records => withTransaction(db, () => {
         clearAll();
         let importedChats = 0;
@@ -340,7 +285,6 @@ function createBookmarkStore(db) {
     const replaceDatabaseCompatibility = database => replaceDatabaseRecords([database]);
     const replaceCatalog = value => withTransaction(db, () => {
         clearAll();
-        normalizeTags(value?.tags).forEach(insertTag);
         (Array.isArray(value?.entries) ? value.entries : []).forEach((row, i) => {
             if (!row?.characterId || !row.chatId || !row.messageId) return;
             putEntry(row, Number.isFinite(row.sortOrder) ? row.sortOrder : i,
@@ -350,20 +294,24 @@ function createBookmarkStore(db) {
         });
         bump();
     });
-    const saveCatalogSnapshot = (key, value) => sql.run`
-        INSERT INTO bookmark_snapshots(snapshot_key, catalog_json) VALUES (${key}, ${JSON.stringify(value)})
-        ON CONFLICT(snapshot_key) DO UPDATE SET catalog_json = excluded.catalog_json`;
+    // Tag names moved to the database root; the startup migration takes the old table's rows once.
+    function takeLegacyTags() {
+        if (!sql.get`SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'bookmark_tags'`) return [];
+        const tags = sql.all`SELECT id, name FROM bookmark_tags ORDER BY sort_order, rowid`;
+        db.exec('DROP TABLE bookmark_tags');
+        return tags;
+    }
     function getSnapshotCatalog(key) {
         const value = snapshotCatalog(key);
         try { return value ? JSON.parse(value) : undefined; } catch { return undefined; }
     }
     const deleteSnapshot = key => sql.run`DELETE FROM bookmark_snapshots WHERE snapshot_key = ${key}`.changes > 0;
     return { catalog, upsertBookmarkEntry, patchBookmarkEntry, removeBookmarkEntry,
-        replaceTags, mergeTags, compatibilityForTargets,
-        projectDatabaseCompatibility, pruneInvalid,
-        pruneChatMessages, stripDatabaseCompatibility,
-        migrateLegacyDatabase, migrateLegacyRecords, replaceDatabaseCompatibility, replaceDatabaseRecords,
-        saveCatalogSnapshot, getSnapshotCatalog, replaceCatalog,
+        removeTagBindings, compatibilityForTargets,
+        projectDatabaseCompatibility, pruneMissingChats,
+        pruneChatMessages, stripDatabaseCompatibility, replaceChatEntries,
+        migrateLegacyRecords, replaceDatabaseCompatibility, replaceDatabaseRecords,
+        getSnapshotCatalog, replaceCatalog, takeLegacyTags,
         deleteSnapshot };
 }
 
@@ -371,5 +319,6 @@ export {
     createBookmarkStore,
     normalizePreview,
     normalizeTagIds,
+    readChatCompatibility,
     stripChatCompatibility,
 };

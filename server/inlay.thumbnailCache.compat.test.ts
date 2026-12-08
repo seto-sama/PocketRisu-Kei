@@ -12,7 +12,7 @@ afterAll(async () => { await server?.cleanup() })
 test('preserves the cached image preview through compression and removes it with the original', async () => {
   server = await spawnServer()
   const client = await createClient(server.port, server.password)
-  const session = await client.fetch('/api/session', { method: 'POST' })
+  const session = await client.fetch('/api/auth/session', { method: 'POST' })
   const cookie = session.headers.get('set-cookie')!.split(';', 1)[0]
   const id = 'cached-image'
   const hex = (key: string) => Buffer.from(key, 'utf8').toString('hex')
@@ -21,18 +21,18 @@ test('preserves the cached image preview through compression and removes it with
     'base64',
   )
   for (const imageId of [id, 'second-image']) {
-    const upload = await client.fetch('/api/write', {
-      method: 'POST',
-      headers: { 'file-path': hex(`inlay/${imageId}`), 'content-type': 'application/octet-stream' },
+    const upload = await client.fetch(`/api/assets/${hex(`inlay/${imageId}`)}/data`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
       body: encodeInlayAsset({ type: 'image', ext: 'png', name: 'image.png', mime: 'image/png' }, image),
     })
     expect(upload.status).toBe(200)
   }
 
-  const status = () => client.fetch('/api/inlays/compress/status', { headers: { cookie } }).then(res => res.json())
+  const status = () => client.fetch('/api/assets/inlays/compression', { headers: { cookie } }).then(res => res.json())
   expect(await status()).toMatchObject({ running: false })
 
-  const thumbnailUrl = `/api/asset/${hex(`inlay_thumb/${id}`)}`
+  const thumbnailUrl = `/api/assets/${hex(`inlay_thumb/${id}`)}`
   const first = await client.fetch(thumbnailUrl, { headers: { cookie } })
   expect(first.status).toBe(200)
   expect(first.headers.get('content-type')).toBe('image/webp')
@@ -42,7 +42,7 @@ test('preserves the cached image preview through compression and removes it with
   const cachePath = path.join(server.cwd, 'save', 'inlays', '.image-thumbnails', `${id}.webp`)
   const before = (await stat(cachePath)).mtimeMs
 
-  const compression = await client.fetch('/api/inlays/compress', {
+  const compression = await client.fetch('/api/assets/inlays/compression', {
     method: 'POST',
     headers: { cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ format: 'webp', size: 'original', lossy: false }),
@@ -58,7 +58,7 @@ test('preserves the cached image preview through compression and removes it with
   expect(Buffer.from(await repeat.arrayBuffer())).toEqual(preview)
   expect((await stat(cachePath)).mtimeMs).toBe(before)
 
-  expect((await client.fetch('/api/remove', { headers: { 'file-path': hex(`inlay/${id}`) } })).status).toBe(200)
+  expect((await client.fetch(`/api/assets/${hex(`inlay/${id}`)}`, { method: 'DELETE' })).status).toBe(200)
   await expect(access(cachePath)).rejects.toThrow()
   expect((await client.fetch(thumbnailUrl, { headers: { cookie } })).status).toBe(404)
 })

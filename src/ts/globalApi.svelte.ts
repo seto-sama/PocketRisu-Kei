@@ -2,7 +2,6 @@ export { globalFetch } from './network/globalFetch';
 import { clearUndoHistory } from './undo'
 import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from "./util"
-import { createEntityId } from 'src/ts/id';
 import { tick } from "svelte";
 import streamSaver from 'streamsaver';
 import { setDatabase, type Chat, type Database, type Message, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
@@ -27,6 +26,7 @@ import {
     pruneChatServerStates,
 } from './storage/chatWorkingCopy';
 import { reissueChatIds } from './chatClone';
+import { finalizeImportedBookmarks, prepareBookmarkCompatibleChats } from './bookmarks/bookmarkService.svelte';
 import { reconcilePendingChanges } from "./storage/patchRebase";
 import { chooseEntitySaveConflict } from './storage/saveConflict.svelte';
 import { DeltaSave } from './storage/deltaSave';
@@ -55,7 +55,6 @@ import {
     setServerFetchLogLimit as setServerFetchLogLimitRequest,
     deleteServerFetchLog as deleteServerFetchLogRequest,
     formatFetchLogValue,
-    getServerFetchLogByChatId as getServerFetchLogByChatIdRequest,
     getServerFetchLogById as getServerFetchLogByIdRequest,
     getServerFetchLogs as getServerFetchLogsRequest,
     type FetchLog,
@@ -105,7 +104,6 @@ configureNativeFetchLogging({
 
 export { downloadFile } from './download'
 
-// The server serves assets directly, so the browser caches them through HTTP headers.
 export async function getFileSrc(loc: string) {
     return getAssetUrl(loc)
 }
@@ -120,11 +118,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
         id = customId
     }
     else {
-        try {
-            id = await sha256Hex(data)
-        } catch (error) {
-            id = createEntityId()
-        }
+        id = await sha256Hex(data)
     }
     let fileExtension: string = 'png'
     if (fileName) {
@@ -316,7 +310,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
 
     async function flushServerDbKeepalive() {
         try {
-            fetch('/api/db/flush', {
+            fetch('/api/database/flush', {
                 method: 'POST',
                 keepalive: true,
                 credentials: 'same-origin',
@@ -687,13 +681,11 @@ export async function saveDb(onReady?: () => Promise<void>) {
         ) => {
             const char = db.characters.find(c => c.chaId === chaId)
             if (!char) return
-            const chatIndex = char.chats.findIndex(c => c.id === chatId)
-            if (chatIndex === -1) return
-            const chat = char.chats[chatIndex]
-            if (chat._placeholder) return
+            const chat = char.chats.find(c => c.id === chatId)
+            if (!chat || chat._placeholder) return
             try {
                 if (options?.establishServerBaseline) {
-                    const serverChat = await fetchChatFromServer(chaId, chatIndex, chatId)
+                    const serverChat = await fetchChatFromServer(chaId, chatId)
                     if (!serverChat) {
                         throw new Error(`New chat metadata was not created for ${chaId}/${chatId}`)
                     }
@@ -703,7 +695,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
                         getChatServerEtag(chaId, chatId),
                     )
                 }
-                await saveChatToServer(chaId, chatIndex, chatId, chat, {
+                await saveChatToServer(chaId, chatId, chat, {
                     tracked: true,
                     getChat: () => getDatabase().characters
                         .find(character => character.chaId === chaId)?.chats
@@ -889,16 +881,15 @@ export async function saveDb(onReady?: () => Promise<void>) {
 }
 
 export async function getFetchData(id: string): Promise<FetchLog | null> {
+    if (!id) return null;
     for (const log of fetchLog) {
         if (log.chatId === id) {
             return log;
         }
     }
     try {
-        return await getServerFetchLogByChatIdRequest(
-            id,
-            () => forageStorage.createAuth(),
-        );
+        const [latest] = (await getServerFetchLogs({ chatId: id, limit: 1 })).content;
+        return latest ? await getServerFetchLogById(latest.id) : null;
     } catch {
         return null;
     }
@@ -1045,7 +1036,6 @@ export class VirtualWriter {
         this.buf.append(data)
     }
 
-    /** Closing is a no-op so this matches the writer interface. */
     close(): void {
     }
 }
@@ -1118,12 +1108,10 @@ export function getVersionString(): string {
 }
 
 export function aiLawApplies(): boolean {
-    // No jurisdiction check: assuming it applies avoids legal exposure.
     return true
 }
 
 export function aiWatermarkingLawApplies(): boolean {
-    // No jurisdiction check: very few countries require watermarking.
     return false
 }
 
@@ -1264,13 +1252,16 @@ export async function createPersistedChatCopy(
     type: 'Copy' | 'Branch',
     prepare?: (copy: Chat) => void,
 ): Promise<Chat> {
-    const sourceMessageIds = source.message.map(message => message.chatId)
-    const copy = normalizeChat(cloneChatValue(source))
+    const compatible = await prepareBookmarkCompatibleChats(character.chaId, [source])
+    const copy = normalizeChat(compatible.chats[0])
+    const sourceMessageIds = copy.message.map(message => message.chatId)
     copy.name = createChatCopyName(copy.name, type, character.chats)
     prepare?.(copy)
     reissueChatIds(copy, sourceMessageIds)
 
-    return createPersistedChat(character, copy)
+    await createPersistedChat(character, copy)
+    await finalizeImportedBookmarks([copy])
+    return copy
 }
 
 export async function createPersistedChat(
@@ -1283,7 +1274,7 @@ export async function createPersistedChat(
     changeChatTo(chat.id)
 
     markChatWorkingCopyDirty(character.chaId, chat.id)
-    await saveChatToServer(character.chaId, index, chat.id, chat)
+    await saveChatToServer(character.chaId, chat.id, chat)
     await requestImmediateSave({ characterIds: [character.chaId] })
     return chat
 }

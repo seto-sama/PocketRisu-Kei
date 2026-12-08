@@ -7,7 +7,6 @@ import {
 } from '../../storage/chatWorkingCopy'
 import type { RevenantRerollSnapshot, RevenantWorkflowStepStatus } from './types'
 import {
-    cancelRevenantWorkflow,
     finishRevenantWorkflow,
     updateRevenantWorkflowStep,
 } from './workflow'
@@ -51,8 +50,7 @@ export function createChatGenerationSession(
                 awaitChatGenerationCanonical(target.characterId, target.roomId)
             }
             try {
-                if (status === 'cancelled') await cancelRevenantWorkflow(terminalWorkflowId)
-                else await finishRevenantWorkflow(terminalWorkflowId, status)
+                await finishRevenantWorkflow(terminalWorkflowId, status)
                 workflowId = undefined
                 if (status === 'completed') {
                     endChatGenerationProjection(target.characterId, target.roomId)

@@ -20,7 +20,6 @@ function createEntityStore({ settings = {}, collections = {}, characters = [] }:
 describe('server image actions', () => {
     it('forwards structured image options and stores the named inlay result', async () => {
         const writeInlayFile = vi.fn()
-        const kvSet = vi.fn()
         const imageGenerationJobService = {
             executeImageGeneration: vi.fn(async () => ({ image: Buffer.from('image') })),
             releaseResult: vi.fn(),
@@ -47,7 +46,6 @@ describe('server image actions', () => {
             },
             getVips: vi.fn(),
             kvGet: vi.fn(),
-            kvSet,
             onWorkflowUpdated: vi.fn(),
         })
 
@@ -65,14 +63,13 @@ describe('server image actions', () => {
 
         expect(writeInlayFile).toHaveBeenCalledWith(
             expect.any(String), 'webp', Buffer.from('encoded'),
-            expect.objectContaining({ name: 'Scene sketch', type: 'image', width: 320, height: 400 }),
+            expect.objectContaining({ name: 'Scene sketch', type: 'image', width: 320, height: 400,
+                meta: expect.objectContaining({
+                    charId: 'character-1', chatId: 'room-1',
+                    imageGeneration: { prompt: expect.any(String), negativePrompt: '', seed: expect.any(Number) },
+                }),
+            }),
         )
-        const [metadataKey, metadataBytes] = kvSet.mock.calls[0]
-        expect(metadataKey).toMatch(/^inlay_meta\//)
-        expect(JSON.parse(metadataBytes.toString())).toMatchObject({
-            charId: 'character-1', chatId: 'room-1',
-            imageGeneration: { prompt: expect.any(String), negativePrompt: '', seed: expect.any(Number) },
-        })
         expect(result.reference).toMatch(/^\{\{inlayed::.+\}\}$/)
         expect(imageGenerationJobService.releaseResult).toHaveBeenCalledWith(result.jobId)
         expect(imageGenerationJobService.executeImageGeneration).toHaveBeenCalledWith(expect.objectContaining({
@@ -134,7 +131,6 @@ describe('server image actions', () => {
             },
             getVips: async () => vips,
             kvGet: (key: string) => assets[key],
-            kvSet: vi.fn(),
         })
 
         await executeServerImageAction({

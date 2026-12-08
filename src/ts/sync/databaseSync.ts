@@ -90,7 +90,6 @@ export function reconcileHydratedChats(remote: Database, targets: SyncChatTarget
     }
 }
 
-/** Reconcile one database stub snapshot with page-local hydrated chat bodies. */
 export async function reconcileServerDatabase(
     changedChats: ReadonlySet<string>,
     refreshAllChats: boolean,
@@ -139,7 +138,7 @@ export async function reconcileServerDatabase(
             ) || ((refreshAllChats || refresh.reconnect) && localChat && !localChat._placeholder)
 
             if (shouldHydrate) {
-                const full = await fetchChatFromServer(character.chaId, index, remoteChat.id)
+                const full = await fetchChatFromServer(character.chaId, remoteChat.id)
                 if (full) {
                     character.chats[index] = full
                     serverAppliedChats.push({

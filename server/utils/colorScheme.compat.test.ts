@@ -24,7 +24,7 @@ test('backup endpoints serialize compatible active and saved colors without alte
         const client = await createClient(server.port, server.password)
         expect((await client.importBackup(encodeBackup(entries))).ok).toBe(true)
         const readStored = async () => {
-            const response = await client.fetch('/api/entities/bootstrap')
+            const response = await client.fetch('/api/cosmos/bootstrap')
             expect(response.ok).toBe(true)
             const projection = await response.json() as any
             return entitiesToDatabase(projection.entries)
@@ -44,11 +44,11 @@ test('backup endpoints serialize compatible active and saved colors without alte
             expect(response.ok).toBe(true)
             check(Buffer.from(await response.arrayBuffer()))
         }
-        const save = await client.fetch('/api/backup/server/save', { method: 'POST' })
+        const save = await client.fetch('/api/backup/server', { method: 'POST' })
         expect(save.ok).toBe(true)
         const done = (await save.text()).trim().split('\n').map(line => JSON.parse(line)).find(event => event.type === 'done')
         expect(done?.ok).toBe(true)
-        const download = await client.fetch(`/api/backup/server/download/${done.filename}`)
+        const download = await client.fetch(`/api/backup/server/${done.filename}`)
         expect(download.ok).toBe(true)
         check(Buffer.from(await download.arrayBuffer()))
         expect(await readStored()).toEqual(before)

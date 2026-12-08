@@ -22,8 +22,7 @@
             // Save under the current projection before the server switches what this client may see.
             await requestImmediateSave({ requireSuccess: true });
             await forageStorage.Init();
-            if (enable) await forageStorage.realStorage.enablePrivacyGuard();
-            else await forageStorage.realStorage.disablePrivacyGuard(password);
+            await forageStorage.realStorage.setPrivacyGuard(enable, enable ? undefined : password);
             switched = true;
             location.reload();
         } catch (error) {

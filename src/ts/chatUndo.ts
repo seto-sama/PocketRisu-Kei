@@ -92,7 +92,7 @@ export async function deleteChat(characterId: string, chatId: string): Promise<v
             selectCharacter(DBState.db.characters.indexOf(character))
             await createPersistedChat(character, chat, Math.min(index, character.chats.length))
         } else {
-            await saveChatToServer(characterId, character.chats.indexOf(chat), chatId, chat)
+            await saveChatToServer(characterId, chatId, chat)
         }
         await requestImmediateSave({ characterIds: [characterId], requireSuccess: true })
         showChat(target)

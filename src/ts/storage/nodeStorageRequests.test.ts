@@ -6,9 +6,9 @@ vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() 
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
-import { decodeAssetBatch, encodeAssetBatch } from './assetTransport'
+import { encodeAssetBatch } from './assetTransport'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
-import { createEntityDelta } from '../../../shared/entities.mjs'
+import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 
 const bytes = new Uint8Array([1, 2, 3])
 const settingsTarget = { kind: 'settings' }
@@ -34,6 +34,37 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
+it('uses resource URLs for stored asset reads, writes and deletion with auth and sync identity', async () => {
+    const key = 'assets/한글 &.png'
+    const path = `/api/assets/${Buffer.from(key).toString('hex')}`
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
+    await storage.setItem(key, bytes)
+    expect(fetchMock.mock.calls[0][1].body).toEqual(bytes)
+    fetchMock.mockResolvedValueOnce(new Response(bytes))
+    expect(await storage.getItem(key)).toEqual(bytes)
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
+    await storage.removeItem(key)
+    expect(fetchMock.mock.calls.map(([url, request]) => [url, request.method ?? 'GET'])).toEqual([
+        [path + '/data', 'PUT'], [path + '/data', 'GET'], [path, 'DELETE'],
+    ])
+    for (const [, request] of fetchMock.mock.calls) {
+        const headers = new Headers(request.headers)
+        expect(headers.get('risu-auth')).toBe('auth-token')
+        expect(headers.get('x-sync-client-id')).toBeTruthy()
+        expect(headers.has('file-path')).toBe(false)
+    }
+})
+
+it('encodes list filters as URL queries including Unicode search and preserves an empty total', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ content: [], total: 0, matched: 0, bytes: 0 }))
+    expect(await storage.keyPage('자료/', { order: 'updated-desc', limit: 10, offset: 2, withBytes: true,
+        search: { query: '한글 &', field: 'name', caseSensitive: true } })).toEqual({ keys: [], total: 0, matched: 0, bytes: 0 })
+    const url = new URL(fetchMock.mock.calls[0][0], 'https://example.test')
+    expect(url.pathname).toBe('/api/assets')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ prefix: '자료/', order: 'updated-desc', limit: '10', offset: '2',
+        withBytes: '1', q: '한글 &', field: 'name', caseSensitive: '1' })
+})
+
 it('hands existing backups and assets to the browser after refreshing only the session cookie', async () => {
     const downloads: { url: string, name: string }[] = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
@@ -44,13 +75,13 @@ it('hands existing backups and assets to the browser after refreshing only the s
     await storage.downloadAsset('inlay/image', '한글.png')
     await storage.downloadDriveFile('자료/한글 &.bin')
     expect(downloads).toEqual([
-        { url: '/api/backup/server/download/risu-backup-1.bin', name: '' },
-        { url: `/api/asset/${Buffer.from('inlay/image').toString('hex')}?download=1&filename=${encodeURIComponent('한글.png')}`, name: '' },
+        { url: '/api/backup/server/risu-backup-1.bin', name: '' },
+        { url: `/api/assets/${Buffer.from('inlay/image').toString('hex')}?download=1&filename=${encodeURIComponent('한글.png')}`, name: '' },
         { url: `/api/drive/download?${new URLSearchParams({ path: '자료/한글 &.bin' })}`, name: '' },
     ])
     expect(fetchMock).toHaveBeenCalledTimes(downloads.length)
     for (const [url, request] of fetchMock.mock.calls) {
-        expect(url).toBe('/api/session')
+        expect(url).toBe('/api/auth/session')
         expect(request.method).toBe('POST')
         const authHeaders = new Headers(request.headers)
         expect(authHeaders.get('risu-auth')).toBe('auth-token')
@@ -188,7 +219,7 @@ it('streams server backup entries as they arrive', async () => {
     const encoder = new TextEncoder()
     controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'update', data: { backups: [first] } })}\n`))
     await expect.poll(() => entries).toEqual([first])
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server/list')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/backup/server')
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/x-ndjson')
     expect(finished).toBe(false)
 
@@ -206,16 +237,16 @@ describe('storage request integration', () => {
         await expect(storage.patchEntities(entityPatch)).resolves.toEqual({ success: true, etag: 'db', revision: 5 })
         expect(storage._lastDbEtag).toBe('db')
         expect(storage._lastDbRevision).toBe(5)
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/entities/batch')
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/batch')
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, etag: 'chat' })))
-        expect(await storage.patchChatContent('character', 99, 'stable-chat', patch)).toEqual({ etag: 'chat' })
+        expect(await storage.patchChatContent('character', 'stable-chat', patch)).toEqual({ etag: 'chat' })
         for (const [index, [, request]] of fetchMock.mock.calls.entries()) {
             expect(request.method).toBe('PATCH')
             expect(index === 0 ? decode(request.body) : JSON.parse(request.body))
                 .toEqual(index === 0 ? entityPatch : patch)
             expect(new Headers(request.headers).get('content-type')).toBe(index === 0 ? 'application/octet-stream' : 'application/json')
         }
-        expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-chat-id')).toBe('stable-chat')
+        expect(fetchMock.mock.calls[1][0]).toBe('/api/chat-content/character/stable-chat')
     })
 
     it('pairs each fetched body with its own ETag when body reads complete out of order', async () => {
@@ -225,9 +256,9 @@ describe('storage request integration', () => {
         fetchMock
             .mockResolvedValueOnce(oldResponse)
             .mockResolvedValueOnce(new Response(encode({ id: 'chat', note: 'new' }), { headers: { 'x-chat-etag': 'new-etag' } }))
-        const old = storage.fetchChatState('c', 0, 'chat')
+        const old = storage.fetchChatState('c', 'chat')
         await expect.poll(() => release).toBeDefined()
-        expect(await storage.fetchChatState('c', 0, 'chat')).toMatchObject({
+        expect(await storage.fetchChatState('c', 'chat')).toMatchObject({
             chat: { note: 'new' }, baseline: { note: 'new' }, etag: 'new-etag',
         })
         release(Uint8Array.from(encode({ id: 'chat', note: 'old' })).buffer)
@@ -251,8 +282,8 @@ describe('storage request integration', () => {
                 chat: { id: 'chat', name: 'renamed', note: 'before' }, messages: [],
             }), { headers: cursorHeaders(3, true) }))
 
-        const first = await storage.fetchChatState('character', 0, 'chat')
-        const updated = await storage.fetchChatState('character', 0, 'chat', { chat: first!.baseline, sync: first!.sync })
+        const first = await storage.fetchChatState('character', 'chat')
+        const updated = await storage.fetchChatState('character', 'chat', { chat: first!.baseline, sync: first!.sync })
         expect(first!.baseline).toEqual(original)
         expect(updated).toMatchObject({
             baseline: { id: 'chat', name: 'renamed', note: 'before', message: [message('d'), message('c', 'edited'), message('a')] },
@@ -262,21 +293,17 @@ describe('storage request integration', () => {
         expect(new Headers(request.headers).get('x-chat-base-revision')).toBe('1')
         expect(new Headers(request.headers).get('x-chat-base-epoch')).toBe('server-session')
 
-        const unchanged = await storage.fetchChatState('character', 0, 'chat', { chat: updated!.baseline, sync: updated!.sync })
+        const unchanged = await storage.fetchChatState('character', 'chat', { chat: updated!.baseline, sync: updated!.sync })
         expect(unchanged!.baseline).toEqual(updated!.baseline)
         expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
     })
 
-    it('uses the binary asset protocol for reads and writes', async () => {
+    it('reads batches of stored assets through the binary asset protocol', async () => {
         const entries = [{ key: 'assets/한글.png', value: Uint8Array.of(0, 128, 255) }]
-        fetchMock.mockResolvedValueOnce(new Response('{}'))
-        await storage.setItems(entries)
-        const upload = fetchMock.mock.calls[0][1] as RequestInit
-        expect(new Headers(upload.headers).get('content-type')).toBe('application/octet-stream')
-        expect(decodeAssetBatch(upload.body as Uint8Array)).toEqual(entries)
-
         fetchMock.mockResolvedValueOnce(new Response(encodeAssetBatch(entries)))
         const downloaded = await storage.getItems(entries.map(entry => entry.key))
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/assets/batch')
+        expect(fetchMock.mock.calls[0][1].method).toBe('POST')
         expect(downloaded.map(entry => ({ key: entry.key, value: [...entry.value] })))
             .toEqual([{ key: 'assets/한글.png', value: [0, 128, 255] }])
     })
@@ -286,15 +313,19 @@ describe('storage request integration', () => {
             .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
             .mockResolvedValueOnce(new Response('missing', { status: 404 }))
         await expect(storage.patchEntities(entityPatch)).rejects.toMatchObject({ status: 413 })
-        await expect(storage.fetchChatState('c', 0, 'chat')).rejects.toMatchObject({ status: 503 })
-        expect(await storage.fetchChatState('c', 0, 'chat')).toBeNull()
+        await expect(storage.fetchChatState('c', 'chat')).rejects.toMatchObject({ status: 503 })
+        expect(await storage.fetchChatState('c', 'chat')).toBeNull()
         expect(fetchMock).toHaveBeenCalledTimes(3)
+        for (const request of [() => storage.fetchBookmarkCatalog(), () => storage.fetchKeiClipboard(), () => storage.listDrive()]) {
+            fetchMock.mockResolvedValueOnce(Response.json({ code: 'DATABASE_LOCKED', details: { busy: 1 } }, { status: 503 }))
+            await expect(request()).rejects.toMatchObject({ status: 503, code: 'DATABASE_LOCKED', details: { busy: 1 } })
+        }
     })
 
     it('preserves field conflicts instead of retrying or turning them into generic failures', async () => {
         fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: 'conflict', currentEtag: 'server' }), { status: 409 }))
         await expect(storage.patchEntities(entityPatch)).resolves.toMatchObject({ conflict: true, etag: 'server' })
-        await expect(storage.patchChatContent('character', 0, 'chat', { changes: [] })).rejects.toBeInstanceOf(ConflictError)
+        await expect(storage.patchChatContent('character', 'chat', { changes: [] })).rejects.toBeInstanceOf(ConflictError)
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
@@ -359,7 +390,7 @@ it('bounds auth preflight without dispatching a late chat request', async () => 
     try {
         let finishAuth: () => void
         vi.mocked((storage as any).checkAuth).mockImplementation(() => new Promise<void>(resolve => { finishAuth = resolve }))
-        const failed = expect(storage.fetchChatState('c', 0, 'chat')).rejects.toMatchObject({ name: 'TimeoutError' })
+        const failed = expect(storage.fetchChatState('c', 'chat')).rejects.toMatchObject({ name: 'TimeoutError' })
         await vi.advanceTimersByTimeAsync(30_000)
         await failed
         finishAuth!()
@@ -373,7 +404,7 @@ it('fails stalled save writes and response bodies so the save loop can retry the
     vi.useFakeTimers()
     try {
         fetchMock.mockImplementationOnce(() => new Promise(() => {}))
-        const write = expect(storage.patchChatContent('c', 0, 'chat', patch)).rejects.toMatchObject({ name: 'TimeoutError' })
+        const write = expect(storage.patchChatContent('c', 'chat', patch)).rejects.toMatchObject({ name: 'TimeoutError' })
         await vi.advanceTimersByTimeAsync(121_000)
         await write
         fetchMock.mockResolvedValueOnce(new Response(new ReadableStream()))
@@ -408,4 +439,104 @@ it('shares coded errors between uploaded and server-file backup restores', async
     await expect(storage.importBackup(new Blob(['fixture']))).rejects.toThrow(message)
     fetchMock.mockResolvedValueOnce(new Response(event))
     await expect(storage.restoreServerBackup('fixture.bin')).rejects.toThrow(message)
+})
+
+describe('NodeStorage entity transport', () => {
+    it('does not send an empty entity patch', async () => {
+        await expect(storage.patchEntities({ operations: [] })).resolves.toEqual({ success: true })
+        expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('reads the native entity bootstrap and records its version', async () => {
+        const pluginCustomStorage = { json: '{ "id": 9007199254740993, "text": "한글" }', count: 0, enabled: false, config: { theme: 'dark' } }
+        const entries = [
+            { target: { kind: 'settings' }, value: { language: 'ko' } },
+            { target: { kind: 'plugin-storage' }, value: pluginCustomStorage },
+        ]
+        fetchMock.mockResolvedValue(new Response(encode({
+            entries,
+            initialized: true,
+            etag: 'db-etag-4',
+            revision: 4,
+            updatedAt: 100,
+        }), {
+            status: 200,
+            headers: { 'content-type': 'application/octet-stream' },
+        }))
+
+        await expect(storage.getEntityBootstrap()).resolves.toEqual({
+            entries,
+            initialized: true,
+            etag: 'db-etag-4',
+            revision: 4,
+            updatedAt: 100,
+        })
+        expect(storage._lastDbEtag).toBe('db-etag-4')
+        expect(storage._lastDbRevision).toBe(4)
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
+        expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/octet-stream')
+    })
+
+    it('keeps the same plugin-storage projection mask for reads and patches', async () => {
+        fetchMock
+            .mockResolvedValueOnce(new Response(encode({
+                entries: [
+                    { target: { kind: 'settings' }, value: { language: 'en' } },
+                    { target: { kind: 'plugin-storage' }, value: {} },
+                ],
+                initialized: true,
+                etag: 'masked-etag',
+                revision: 2,
+            }), { status: 200 }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({
+                etag: 'next-etag',
+                revision: 3,
+            }), { status: 200 }))
+        storage.setPluginStorageExclusion({
+            pluginNames: ['메모리 플러그인'],
+            unclassified: true,
+        })
+        const target = { kind: 'settings' }
+
+        await storage.getEntityBootstrap()
+        await storage.patchEntities({ operations: [
+            { target, changes: createEntityDelta({ language: 'en' }, { language: 'ko' }, target) },
+        ] })
+
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
+        expect(fetchMock.mock.calls[1][0]).toBe('/api/cosmos/batch')
+        const readHeader = new Headers(fetchMock.mock.calls[0][1].headers).get('x-risu-plugin-storage-exclusion')!
+        const patchHeader = new Headers(fetchMock.mock.calls[1][1].headers).get('x-risu-plugin-storage-exclusion')
+        expect(patchHeader).toBe(readHeader)
+        expect(readHeader).toMatch(/^[\x20-\x7e]+$/)
+        expect(JSON.parse(readHeader)).toEqual({
+            plugins: ['메모리 플러그인'],
+            unclassified: true,
+        })
+    })
+
+    it('reports a first-run initialization race without overwriting it', async () => {
+        fetchMock.mockResolvedValue(new Response(JSON.stringify({
+            currentEtag: 'winner-etag',
+            currentRevision: 1,
+        }), {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+        }))
+
+        const database = { language: 'en', characters: [] }
+        await expect(storage.initializeEntities(database, 0)).resolves.toEqual({
+            success: false,
+            conflict: true,
+            etag: 'winner-etag',
+            revision: 1,
+        })
+        expect(storage._lastDbEtag).toBe('winner-etag')
+        expect(storage._lastDbRevision).toBe(1)
+        const request = fetchMock.mock.calls[0][1]
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/initialize')
+        expect(request.method).toBe('POST')
+        expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), chats: [], expectedRevision: 0 })
+        expect(new Headers(request.headers).get('content-type')).toBe('application/octet-stream')
+    })
 })

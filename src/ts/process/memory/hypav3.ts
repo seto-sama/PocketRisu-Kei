@@ -408,9 +408,8 @@ export async function recoverHypaV3SummaryJobs(
             consumedJobIds.push(job.jobId);
         }
         if (shouldPersist) {
-            const chatIndex = char.chats.findIndex(chat => chat?.id === room.id);
-            if (chatIndex < 0) throw new Error(`HypaV3 recovery target chat not found: ${room.id}`);
-            await saveChatToServer(char.chaId, chatIndex, room.id, room);
+            if (!char.chats.some(chat => chat?.id === room.id)) throw new Error(`HypaV3 recovery target chat not found: ${room.id}`);
+            await saveChatToServer(char.chaId, room.id, room);
         }
         for (const jobId of consumedJobIds) {
             await consumeRecoverableAuxiliaryGeneration(jobId);

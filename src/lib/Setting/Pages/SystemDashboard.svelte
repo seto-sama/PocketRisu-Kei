@@ -108,7 +108,7 @@
         loadError = null
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/stats', {
+            const res = await fetch('/api/database/stats', {
                 headers: { 'risu-auth': auth },
                 signal: request.signal,
             })
@@ -130,7 +130,7 @@
         const t0 = Date.now()
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/stats/characters', { headers: { 'risu-auth': auth } })
+            const res = await fetch('/api/database/stats/characters', { headers: { 'risu-auth': auth } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             characters = await res.json()
             charElapsed = Date.now() - t0
@@ -148,7 +148,7 @@
         const t0 = Date.now()
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/stats/modules', { headers: { 'risu-auth': auth } })
+            const res = await fetch('/api/database/stats/modules', { headers: { 'risu-auth': auth } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             modules = await res.json()
             modElapsed = Date.now() - t0
@@ -166,7 +166,7 @@
         walCleanupOpen = true
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/wal-checkpoint', {
+            const res = await fetch('/api/database/wal-checkpoint', {
                 method: 'POST',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() },
             })
@@ -200,7 +200,7 @@
             const getFullChat = async (chat: Chat, charId: string, chatIndex: number) => {
                 if (!chat._placeholder) return chat
                 if (!chat.id) throw new Error(`Missing chat id while scanning ${charId} #${chatIndex}`)
-                const fullChat = await fetchChatFromServer(charId, chatIndex, chat.id, { trackBaseline: false })
+                const fullChat = await fetchChatFromServer(charId, chat.id, { trackBaseline: false })
                 if (!fullChat) throw new Error(`Failed to load chat while scanning ${charId}/${chat.id}`)
                 return fullChat
             }
@@ -265,7 +265,7 @@
         optimizeOpen = true
         try {
             const auth = await forageStorage.createAuth()
-            const res = await fetch('/api/db/optimize', {
+            const res = await fetch('/api/database/optimize', {
                 method: 'POST',
                 headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId() },
             })

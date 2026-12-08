@@ -66,7 +66,6 @@ function createServerImageActions(options) {
         inlayService,
         getVips,
         kvGet,
-        kvSet,
         onWorkflowUpdated,
     } = options;
     const {
@@ -222,20 +221,18 @@ function createServerImageActions(options) {
         }
         const inlayId = imageInlayId(jobId);
         const requestedName = payload.name ?? imageContext?.name;
+        const now = Date.now();
         await writeInlayFile(inlayId, encoded.ext, encoded.buffer, {
             name: typeof requestedName === 'string' && requestedName ? requestedName : inlayId,
             type: 'image',
             width: encoded.width,
             height: encoded.height,
+            meta: {
+                createdAt: now, updatedAt: now,
+                charId: target.characterId, chatId: target.roomId,
+                imageGeneration: { prompt: requestPrompt, negativePrompt, seed, preset: imageContext?.preset },
+            },
         });
-        const now = Date.now();
-        kvSet(`inlay_meta/${inlayId}`, Buffer.from(JSON.stringify({
-            createdAt: now,
-            updatedAt: now,
-            charId: target.characterId,
-            chatId: target.roomId,
-            imageGeneration: { prompt: requestPrompt, negativePrompt, seed, preset: imageContext?.preset },
-        })));
         const reference = `{{inlayed::${inlayId}}}`;
         const projection = imageContext
             ? imageContext.projection || 'append'

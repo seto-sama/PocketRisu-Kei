@@ -15,7 +15,7 @@ import { CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch } from './process/files/inlays'
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
-import { getInlayMeta, setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
+import { setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
 import { PngChunk } from './pngChunk'
 import { reencodeImage } from './process/files/inlays'
 import {
@@ -276,7 +276,7 @@ async function importChatsToCharacter(
     if (chatsJson.type !== 'risuAllChats' || chatsJson.ver !== 2 || !Array.isArray(chatsJson.data)) return []
 
     const importedChats: Chat[] = chatsJson.data
-    const bookmarkTagIdMap = await mergeBookmarkTagsForImport(chatsJson.bookmarkTags)
+    const bookmarkTagIdMap = mergeBookmarkTagsForImport(chatsJson.bookmarkTags)
 
     for (const chat of importedChats) {
         if (chat.bindedPersona && personaIdMap[chat.bindedPersona]) {
@@ -413,7 +413,7 @@ export async function exportCharacterPackage(
         for (let i = 0; i < char.chats.length; i++) {
             const chat = char.chats[i]
             if (chat._placeholder && chat.id) {
-                const full = await fetchChatFromServer(char.chaId, i, chat.id, { trackBaseline: false })
+                const full = await fetchChatFromServer(char.chaId, chat.id, { trackBaseline: false })
                 if (full) {
                     char.chats[i] = full as Chat
                 } else {
@@ -541,12 +541,7 @@ export async function exportCharacterPackage(
             const inlayFiles: string[] = []
             let processed = 0
 
-            const [infos, metas] = await Promise.all([
-                getInlayInfosBatch(ids),
-                Promise.all(ids.map(async id => [id, await getInlayMeta(id)] as const)).then(
-                    entries => Object.fromEntries(entries.filter(([, v]) => v !== null)) as Record<string, InlayAssetMeta>
-                )
-            ])
+            const infos = await getInlayInfosBatch(ids)
 
             for (const id of ids) {
                 processed++
@@ -568,7 +563,7 @@ export async function exportCharacterPackage(
                 inlayFiles.push(filePath)
 
                 const info = infos[id]
-                const meta = metas[id]
+                const meta = info?.meta
                 metaMap[id] = {
                     name: asset.name || id,
                     ext,
