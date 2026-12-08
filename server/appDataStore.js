@@ -57,6 +57,25 @@ function decodeValue(value) {
     return unpackr.unpack(value);
 }
 
+// Stored payloads use this packr format, so they are spliced in without decoding.
+function encodeWithMessagePayloads(value, messagePayloads) {
+    const prefix = packr.pack(value).subarray(0, -1);
+    const count = messagePayloads.length;
+    let header;
+    if (count < 16) {
+        header = Buffer.from([0x90 | count]);
+    } else if (count < 0x10000) {
+        header = Buffer.allocUnsafe(3);
+        header[0] = 0xdc;
+        header.writeUInt16BE(count, 1);
+    } else {
+        header = Buffer.allocUnsafe(5);
+        header[0] = 0xdd;
+        header.writeUInt32BE(count, 1);
+    }
+    return Buffer.concat([prefix, header, ...messagePayloads]);
+}
+
 function withoutKeys(value, keys) {
     const result = { ...(value ?? {}) };
     for (const key of keys) delete result[key];
@@ -459,7 +478,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         return result;
     }
 
-    // Count plugin payload bytes without loading their values.
     function pluginStorageFootprint() {
         const ownerPayload = rootPayload('pluginStorageMeta');
         const ownerMeta = decodeValue(ownerPayload) ?? {};
@@ -501,12 +519,20 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         return decodeValue(rootPayload(field));
     }
 
-    function readMessages(characterId, chatId) {
-        return sql.all`
+    function readMessagePayloads(characterId, chatId, baseRevision) {
+        const rows = baseRevision === undefined ? sql.all`
             SELECT payload FROM messages
             WHERE character_id = ${characterId} AND chat_id = ${chatId} ORDER BY position
-        `
-            .map(row => decodeValue(row.payload));
+        ` : sql.all`
+            SELECT payload FROM messages
+            WHERE character_id = ${characterId} AND chat_id = ${chatId} AND payload_revision > ${baseRevision}
+            ORDER BY position
+        `;
+        return rows.map(row => toBuffer(row.payload));
+    }
+
+    function readMessages(characterId, chatId) {
+        return readMessagePayloads(characterId, chatId).map(decodeValue);
     }
 
     function assembleChat(row, characterId, includeMessages) {
@@ -983,34 +1009,38 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     `;
 
     function getChatState(characterId, chatId) {
-        return getChatRead(characterId, chatId);
+        const read = readChat(characterId, chatId);
+        if (!read) return undefined;
+        const { messagePayloads, ...result } = read;
+        result.chat.message = messagePayloads.map(decodeValue);
+        return result;
     }
 
-    function getChatRead(characterId, chatId, base) {
+    function getChatReadBody(characterId, chatId, base) {
+        const read = readChat(characterId, chatId, base);
+        if (!read) return undefined;
+        const { chat, messageIds, messagePayloads, ...result } = read;
+        const wire = result.delta
+            ? { chat, ...(messageIds ? { messageIds } : {}), messages: [] }
+            : { ...chat, message: [] };
+        return { ...result, body: encodeWithMessagePayloads(wire, messagePayloads) };
+    }
+
+    function readChat(characterId, chatId, base) {
         const row = chatRow(characterId, chatId);
         if (!row) return undefined;
         const baseRevision = base?.revision;
         const canDelta = base?.epoch === syncEpoch
             && Number.isSafeInteger(baseRevision)
             && baseRevision >= 0 && baseRevision <= row.revision;
-        if (!canDelta) return {
-            chat: assembleChat(row, characterId, true), etag: row.content_etag,
-            sync: chatSync(row.revision),
-        };
-
-        const messages = sql.all`
-            SELECT payload FROM messages
-            WHERE character_id = ${characterId} AND chat_id = ${chatId} AND payload_revision > ${baseRevision}
-            ORDER BY position
-        `.map(message => decodeValue(message.payload));
         const result = {
             chat: assembleChatBody(row),
             etag: row.content_etag,
             sync: chatSync(row.revision),
-            delta: true,
-            messages,
+            ...(canDelta ? { delta: true } : {}),
+            messagePayloads: readMessagePayloads(characterId, chatId, canDelta ? baseRevision : undefined),
         };
-        if (baseRevision !== row.revision) {
+        if (canDelta && baseRevision !== row.revision) {
             result.messageIds = sql.all`
                 SELECT message_key FROM messages
                 WHERE character_id = ${characterId} AND chat_id = ${chatId}
@@ -1120,7 +1150,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
             ? orderedRows.map(row => ({ item_key: row.message_key, position: row.position,
                 payload: currentMessageRows.get(row.message_key)?.payload }))
             : Array.from(currentMessageRows, ([item_key, row]) => ({ item_key, ...row }));
-        // Unchanged messages need only their identity and position.
         const items = candidate.message.map((item, index) => ({
             key: item.chatId,
             position: plan.needsMessageOrder ? index : currentMessageRows.get(item.chatId).position,
@@ -1349,7 +1378,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         exportProjection,
         exportFolderProjection,
         getChatState,
-        getChatRead,
+        getChatReadBody,
         hasChatMessage,
         getRootValue,
         getState,

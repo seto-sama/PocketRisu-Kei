@@ -283,6 +283,7 @@ describe('storage request integration', () => {
             }), { headers: cursorHeaders(3, true) }))
 
         const first = await storage.fetchChatState('character', 'chat')
+        first!.chat.message[0].data = 'local edit'
         const updated = await storage.fetchChatState('character', 'chat', { chat: first!.baseline, sync: first!.sync })
         expect(first!.baseline).toEqual(original)
         expect(updated).toMatchObject({

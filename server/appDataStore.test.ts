@@ -542,7 +542,23 @@ describe('entity metadata synchronization', () => {
     })
 })
 
+function readChatBody(store: ReturnType<typeof createAppDataStore>, base?: { revision: number, epoch: string }) {
+    const read = store.getChatReadBody('character-1', 'chat-1', base)!
+    return { delta: read.delta, sync: read.sync, value: new Unpackr({ useRecords: false }).unpack(read.body) }
+}
+
 describe('relational chat content CAS', () => {
+    it.each([0, 15, 16, 65535, 65536])('splices %i stored messages across MessagePack array sizes', count => {
+        const { store } = createStore()
+        const chat = {
+            id: 'chat-1', name: 'Synthetic room', message: Array.from({ length: count }, (_, index) => ({
+                chatId: `message-${index}`, data: `Synthetic ${index} 한글 日本語`,
+            })),
+        }
+        store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [chat] }] })
+        expect(readChatBody(store).value).toEqual(chat)
+    })
+
     it('returns only changed message payloads for incremental reads across order and delete changes', () => {
         const { sqlite, store } = createStore()
         const initial = {
@@ -554,6 +570,7 @@ describe('relational chat content CAS', () => {
         }
         store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [initial] }] })
         const base = store.getChatState('character-1', 'chat-1')
+        expect(readChatBody(store).value).toEqual(initial)
         const changed = structuredClone(initial)
         changed.message[1].data = 'two edited'
         store.commitChatDelta('character-1', 'chat-1', createDelta(initial, changed))
@@ -565,21 +582,23 @@ describe('relational chat content CAS', () => {
         }
         store.commitChatDelta('character-1', 'chat-1', createDelta(changed, reordered))
 
-        const delta = store.getChatRead('character-1', 'chat-1', base?.sync)
+        const delta = readChatBody(store, base?.sync)
         expect(delta).toMatchObject({
             delta: true,
             sync: { epoch: base?.sync.epoch },
-            messageIds: ['message-3', 'message-2', 'message-4'],
-            messages: [{ chatId: 'message-2', data: 'two edited' }, { chatId: 'message-4', data: 'four' }],
+            value: {
+                messageIds: ['message-3', 'message-2', 'message-4'],
+                messages: [{ chatId: 'message-2', data: 'two edited' }, { chatId: 'message-4', data: 'four' }],
+            },
         })
-        expect(delta?.chat).not.toHaveProperty('message')
-        const current = store.getChatRead('character-1', 'chat-1', editedBase?.sync)
-        expect(current?.messages).toEqual([{ chatId: 'message-4', data: 'four' }])
+        expect(delta.value.chat).not.toHaveProperty('message')
+        expect(readChatBody(store, editedBase?.sync).value.messages).toEqual([{ chatId: 'message-4', data: 'four' }])
+        const latest = store.getChatState('character-1', 'chat-1')
+        expect(readChatBody(store, latest?.sync).value).toEqual({ chat: delta.value.chat, messages: [] })
 
-        const restarted = createAppDataStore(sqlite)
-        const afterRestart = restarted.getChatRead('character-1', 'chat-1', base?.sync)
-        expect(afterRestart?.delta).toBeUndefined()
-        expect(afterRestart?.chat.message).toEqual(reordered.message)
+        const afterRestart = readChatBody(createAppDataStore(sqlite), base?.sync)
+        expect(afterRestart.delta).toBeUndefined()
+        expect(afterRestart.value.message).toEqual(reordered.message)
     })
 
     it('backfills incremental payload revisions when opening a pre-delta schema', () => {
@@ -596,13 +615,10 @@ describe('relational chat content CAS', () => {
 
         const migrated = createAppDataStore(sqlite)
         const after = migrated.getChatState('character-1', 'chat-1')
-        const delta = migrated.getChatRead('character-1', 'chat-1', {
-            revision: 0,
-            epoch: after?.sync.epoch,
-        })
+        const delta = readChatBody(migrated, { revision: 0, epoch: after!.sync.epoch })
         expect(after?.sync.revision).toBe(before?.sync.revision)
-        expect(delta?.delta).toBe(true)
-        expect(delta?.messages).toEqual(initial.message)
+        expect(delta.delta).toBe(true)
+        expect(delta.value.messages).toEqual(initial.message)
     })
 
     it('does not advance revision when an acknowledged chat body is retried unchanged', () => {

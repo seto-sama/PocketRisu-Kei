@@ -12,6 +12,7 @@ import { renderHighlightableMarkdown } from './markdownRender'
 import type { MarkdownRenderMode, simpleCharacterArgument } from './types'
 
 function parseThoughtsAndTools(data:string, inlineThoughts = false){
+    if (!data.includes('<Thoughts>') && !data.includes('<tool_call>')) return data
     let result = '', i = 0
     const renderInlineThoughts = (thoughts:string) =>
         `<div class="x-risu-streaming-thoughts"><div><strong>${language.cot}</strong></div>${thoughts}</div>`

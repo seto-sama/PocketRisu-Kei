@@ -1,5 +1,4 @@
 import { isChatHidden } from '../privacyGuardFilter.js';
-import { encode } from 'msgpackr';
 import { CanonicalChatCommitError } from '../chatStore.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
 
@@ -24,20 +23,16 @@ function installChatsRoutes(app, {
         if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
         const baseRevision = req.get('x-chat-base-revision');
         const baseEpoch = req.get('x-chat-base-epoch');
-        const current = appDataStore.getChatRead(chaId, chatId,
+        const current = appDataStore.getChatReadBody(chaId, chatId,
             baseRevision !== undefined && baseEpoch ? { revision: Number(baseRevision), epoch: baseEpoch } : undefined);
         if (!current) return sendChatNotFound(res);
-        const encoded = Buffer.from(encode(current.delta ? {
-            chat: current.chat, messages: current.messages,
-            ...(current.messageIds ? { messageIds: current.messageIds } : {}),
-        } : current.chat));
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('x-chat-etag', current.etag);
         res.setHeader('x-chat-sync-revision', String(current.sync.revision));
         res.setHeader('x-chat-sync-epoch', current.sync.epoch);
         res.setHeader('Cache-Control', 'private, no-store');
         if (current.delta) res.setHeader('x-chat-delta', '1');
-        res.send(encoded);
+        res.send(current.body);
     });
 
     app.patch('/api/chat-content/:chaId/:chatId', async (req, res, next) => {

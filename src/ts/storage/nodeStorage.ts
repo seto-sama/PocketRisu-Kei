@@ -8,6 +8,7 @@ import { validateContentReferences, type ContentReferenceKind } from '../../../s
 import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
 import { normalizeChat } from "./database.svelte"
+import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
 import { readNdjson, readProgressiveJson } from '../network/ndjson'
@@ -1120,7 +1121,7 @@ export class NodeStorage{
         let decoded = decode(buffer)
         const sync = readChatSyncCursor(da.headers)
         if (da.headers.get('x-chat-delta') === '1') decoded = applyChatReadDelta(base, decoded)
-        const baseline = JSON.parse(JSON.stringify(decoded))
+        const baseline = cloneChatValue(decoded)
         const chat = normalizeChat(decoded)
         if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }

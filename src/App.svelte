@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DynamicGUI, LoadingStatusState, popupStore, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
+    import { DynamicGUI, LoadingStatusState, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
     import Sidebar from './lib/SideBars/Sidebar.svelte';
     import { DBState } from './ts/stores.svelte';
     import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
@@ -32,7 +32,7 @@
     import UpdatePopup from './lib/Others/UpdatePopup.svelte';
     import BootBackupPrompt from './lib/Others/BootBackupPrompt.svelte';
     import PluginMemoryPrompt from './lib/Others/PluginMemoryPrompt.svelte';
-    import PopupList from './lib/UI/PopupList.svelte';
+    import PopupMenuHost from './lib/UI/PopupMenuHost.svelte';
     import LoadingOverlay from './lib/Others/LoadingOverlay.svelte';
     import Toaster from './lib/UI/components/Toaster.svelte';
     import RequestStatusToaster from './lib/UI/components/RequestStatusToaster.svelte';
@@ -283,12 +283,10 @@
     <UpdatePopup />
     <BootBackupPrompt />
     <PluginMemoryPrompt />
-    {#if popupStore.children}
-        <PopupList />
-    {/if}
     {#if popUpEditorStore.open}
         <PopupEditor />
     {/if}
+    <PopupMenuHost />
     <Toaster />
     <RequestStatusToaster />
 </main>

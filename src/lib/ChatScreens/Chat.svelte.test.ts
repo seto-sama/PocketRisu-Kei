@@ -146,6 +146,7 @@ vi.mock('src/ts/process/revenant/recovery/translationRecovery', () => ({
 import { flushSync, mount, tick, unmount, type ComponentProps } from 'svelte'
 import Chat from './Chat.svelte'
 import Chats from './Chats.svelte'
+import PopupMenuHost from '../UI/PopupMenuHost.svelte'
 import { createSimpleCharacter, DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
 import type { character, Message } from 'src/ts/storage/database.svelte'
 
@@ -301,6 +302,54 @@ async function waitForText(target: Element, text: string, hidden?: string) {
 }
 
 describe('Chat and Chats', () => {
+    it('opens the shared message menu from the keyboard and returns focus on Escape or Tab', async () => {
+        const host = mount(PopupMenuHost, { target: document.body })
+        componentCleanups.push(() => unmount(host))
+        const { target } = mountChat()
+        await waitForText(target, 'User message')
+        const trigger = () => target.querySelector<HTMLButtonElement>('.button-icon-menu')!
+        const open = async () => {
+            trigger().focus()
+            // happy-dom does not click on Enter.
+            trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+            trigger().click()
+            await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
+            expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0)
+            await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('menuitem')
+        }
+        await open()
+        document.querySelector('[role="menu"]')!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        )
+        await expect.poll(() => trigger().getAttribute('aria-expanded')).toBe('false')
+        await expect.poll(() => document.activeElement).toBe(trigger())
+        await open()
+        expect(trigger().getAttribute('aria-expanded')).toBe('true')
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+        await expect.poll(() => trigger().getAttribute('aria-expanded')).toBe('false')
+        await expect.poll(() => document.activeElement).toBe(trigger())
+    })
+
+    it('toggles the shared menu from its button and closes it when the message unmounts', async () => {
+        const host = mount(PopupMenuHost, { target: document.body })
+        componentCleanups.push(() => unmount(host))
+        const { target, component } = mountChat()
+        await waitForText(target, 'User message')
+        const trigger = target.querySelector<HTMLButtonElement>('.button-icon-menu')!
+        const press = () => {
+            trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
+            trigger.click()
+        }
+        press()
+        await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
+        press()
+        await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+        press()
+        await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
+        unmount(component)
+        await expect.poll(() => document.querySelector('[role="menuitem"]')).toBeNull()
+    })
+
     it('refreshes greeting CBS after messages are added and deleted beyond the recent-message window', async () => {
         const { risuChatParser } = await import('../../ts/parser/cbsParser')
         const messages = $state<Message[]>([])

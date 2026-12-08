@@ -10,7 +10,6 @@ type ChatBodyRenderCacheEntry = {
 const MAX_ENTRIES = 256
 const MAX_HTML_CHARACTERS = 12_000_000
 const MAX_COMMIT_CHARACTERS_PER_FRAME = 50_000
-const MAX_COMMITS_PER_FRAME = 3
 const cache = new Map<string, ChatBodyRenderCacheEntry>()
 let cachedHtmlCharacters = 0
 const pendingCommits: Array<{ characters: number; resolve: () => void }> = []
@@ -27,10 +26,7 @@ function scheduleCommitFrame(): void {
             const next = pendingCommits[0]
             if (
                 committedEntries > 0
-                && (
-                    committedEntries >= MAX_COMMITS_PER_FRAME
-                    || committedCharacters + next.characters > MAX_COMMIT_CHARACTERS_PER_FRAME
-                )
+                && committedCharacters + next.characters > MAX_COMMIT_CHARACTERS_PER_FRAME
             ) break
             pendingCommits.shift()
             committedCharacters += next.characters

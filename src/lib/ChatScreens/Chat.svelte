@@ -1,6 +1,4 @@
 <script lang="ts" module>
-    import { snapCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel'
-
     type StickyAnchorCallback = (stuck: boolean) => void
 
     interface StickyAnchorObserverRecord {
@@ -9,44 +7,6 @@
     }
 
     const stickyAnchorObservers = new WeakMap<HTMLElement, StickyAnchorObserverRecord>()
-    let stickyFooterResizeObserver: ResizeObserver | undefined
-
-    function updateStickyFooterMetrics(node: Element, height?: number) {
-        const shell = node.parentElement
-        if (!shell) return
-        const contentStyle = getComputedStyle(node.querySelector('.chat-toolbar-sticky-footer-content')!)
-        const groupStyle = getComputedStyle(node.querySelector('[data-icon-button-group]')!)
-        const iconOffset = parseFloat(contentStyle.borderTopWidth) + parseFloat(contentStyle.paddingTop)
-            + (parseFloat(groupStyle.getPropertyValue('--icon-cell-size'))
-                - parseFloat(groupStyle.getPropertyValue('--icon-size'))) / 2
-        const footerHeight = height ?? node.getBoundingClientRect().height
-        const rowOffset = iconOffset - footerHeight
-        const phase = snapCssLengthToPhysicalPixel(rowOffset, globalThis.devicePixelRatio) - rowOffset
-        shell.style.setProperty('--chat-toolbar-footer-height', `${footerHeight}px`)
-        shell.style.setProperty('--chat-toolbar-footer-phase', `${phase}px`)
-    }
-
-    function trackStickyFooterHeight(node: HTMLElement) {
-        const shell = node.parentElement
-        if (!shell) return
-
-        if (typeof ResizeObserver !== 'undefined') {
-            stickyFooterResizeObserver ??= new ResizeObserver((entries) => {
-                for (const entry of entries) {
-                    const height = entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height
-                    updateStickyFooterMetrics(entry.target, height)
-                }
-            })
-            stickyFooterResizeObserver.observe(node, { box: 'border-box' })
-        }
-        updateStickyFooterMetrics(node)
-
-        return () => {
-            stickyFooterResizeObserver?.unobserve(node)
-            shell.style.removeProperty('--chat-toolbar-footer-height')
-            shell.style.removeProperty('--chat-toolbar-footer-phase')
-        }
-    }
 
     function observeStickyAnchor(
         root: HTMLElement,
@@ -96,6 +56,8 @@
     import { sayTTS } from "src/ts/process/tts"
     import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, selIdState, uiState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'
+    import { devicePixelRatio } from 'svelte/reactivity/window'
+    import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
 
     import { getUserIcon, getUserName, sleep } from "src/ts/util"
     import { onMount, tick, untrack } from "svelte"
@@ -115,10 +77,11 @@
     import { observeWithinChatViewport } from 'src/ts/chatViewportObserver'
     import { isMobile } from 'src/ts/platform'
     import PopupButton from "../UI/PopupButton.svelte";
+    import { closePopupMenu } from "../UI/PopupMenuHost.svelte";
     import { createRevenantChatTranslationRecovery, type RevenantChatTranslationRecoveryContext, type RevenantChatTranslationRecoveryScope } from "src/ts/process/revenant/recovery";
     import { resolveRequestDiagnosticContext } from "src/ts/requestDiagnostics";
     import type { RevenantChatMessageTranslationTarget } from "src/ts/process/revenant";
-    import IconButton, { iconButtonSizeValues } from "../UI/components/IconButton.svelte";
+    import IconButton, { iconButtonEdgeInset, iconButtonSizeValues } from "../UI/components/IconButton.svelte";
     import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
     import { PRODUCT_NAME } from "src/ts/branding";
     import { copyText, keiClipboardEnabled, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
@@ -277,12 +240,10 @@
         }
     }
 
-    let minorMenuOpen = $state(false)
-
     async function addChatImagesToAssets(event: MouseEvent) {
         event.preventDefault()
         // Right-click does not trigger the item's select, so the menu has to be closed by hand.
-        minorMenuOpen = false
+        closePopupMenu()
         if (addingImageGenerationAsset) return
         const currentCharacter = DBState.db.characters[selIdState.selId]
         if (currentCharacter?.type !== 'character') return
@@ -1055,7 +1016,7 @@
 {#snippet genInfo()}
     <IconButtonGroup
         size="lg"
-        className={`chat-generation-info flex-wrap gap-1 ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
+        className={`chat-generation-info gap-1 ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
         style="min-height:var(--icon-cell-size)"
     >
         {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
@@ -1078,7 +1039,7 @@
                 }}
             >
                 <BotIcon />
-                <span class="hidden max-w-[288px] truncate sm:inline">
+                <span class="chat-toolbar-label max-w-[288px] truncate">
                     {modelLabel}
                 </span>
             </IconButton>
@@ -1095,7 +1056,7 @@
                     onclick={() => { editTranslationKeyMode = !editTranslationKeyMode }}
                 >
                     <LinkIcon />
-                    <span>{language.keepTranslation}</span>
+                    <span class="chat-toolbar-label">{language.keepTranslation}</span>
                 </IconButton>
             {:else if translated}
                 <IconButton
@@ -1106,7 +1067,7 @@
                     onclick={requestRetranslation}
                 >
                     <RefreshCcwIcon />
-                    <span>{language.retranslate}</span>
+                    <span class="chat-toolbar-label">{language.retranslate}</span>
                 </IconButton>
             {/if}
         {/if}
@@ -1119,7 +1080,7 @@
         class:chat-toolbar-is-stuck={floatingToolbarStuck}
         {@attach trackFloatingToolbar}
     >
-        <div class="chat-toolbar-floating-card" style:--chat-toolbar-floating-bg={floatingToolbarBackground}>
+        <div class="chat-toolbar-floating-card chat-toolbar-row" style:--chat-toolbar-floating-bg={floatingToolbarBackground}>
             <div class="chat-message-actions chat-toolbar-actions">
                 {@render iconButtons()}
             </div>
@@ -1140,10 +1101,9 @@
             // Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
             !isMobile
         }
-        {@attach trackStickyFooterHeight}
     >
         <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
-            <div class="chat-toolbar-sticky-footer-content">
+            <div class="chat-toolbar-sticky-footer-content chat-toolbar-row chat-toolbar-container">
                 <div class="chat-toolbar-generation-info">
                     {@render genInfo()}
                 </div>
@@ -1269,21 +1229,21 @@
             </IconButton>
         {:else}
             <span class="text-xs">{statusMessage}</span>
-            <IconButtonGroup size="lg" className="ml-2 flex-wrap justify-end">
+            <IconButtonGroup size="lg" className="ml-2 justify-end">
                 {#if mdViewport.current}
                     {@render ttsButton(false)}
                     {@render translationButton()}
                     {@render copyButton(false)}
                     {@render deleteButton(false)}
                     {#if DBState.db.characters[selIdState.selId] && idx > -1}
-                        <PopupButton bind:open={minorMenuOpen}>
+                        <PopupButton>
                             {@render minorMenuItems()}
                         </PopupButton>
                     {/if}
                 {:else}
                     {@render translationButton()}
                     {#if DBState.db.characters[selIdState.selId] && idx > -1}
-                        <PopupButton bind:open={minorMenuOpen}>
+                        <PopupButton>
                             {@render copyButton(true)}
                             {@render ttsButton(true)}
                             {@render deleteButton(true)}
@@ -1821,6 +1781,9 @@
             <div
                 class="chat-message-shell flex flex-col w-full min-w-0 {chatWidthClass} mx-auto bg-lightbg sm:rounded-lg md:[--chat-shell-inline-padding:2rem]"
                 class:chat-message-shell-sticky={DBState.db.stickyChatToolbar}
+                style:--chat-toolbar-row-height={chatToolbarRowHeight}
+                style:--chat-toolbar-icon-inset={`${iconButtonEdgeInset('lg')}px`}
+                style:--chat-toolbar-pixel={`${getPhysicalPixelQuantum(devicePixelRatio.current ?? 1)}px`}
             >
                 {#if !hideSender}
                     <div class="flex items-center gap-3 mb-4">
@@ -1836,8 +1799,8 @@
                 {#if DBState.db.stickyChatToolbar}
                     {@render stickyChatFooter()}
                 {:else}
-                    <div class="flex flex-wrap items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2">
-                        <div class="min-w-0">
+                    <div class="chat-toolbar-row chat-toolbar-container flex items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2">
+                        <div class="chat-toolbar-generation-info">
                             {@render genInfo()}
                         </div>
                         <div class="chat-message-actions w-auto ml-auto">
@@ -1906,7 +1869,7 @@
         {:else if stickyChatToolbarVariant === 'floating' && !blankMessage}
             {@render senderIcon()}
             <span
-                class="chat-toolbar-message flex flex-col ml-4 w-full max-w-full min-w-0"
+                class="chat-toolbar-message chat-toolbar-container flex flex-col ml-4 w-full max-w-full min-w-0"
                 style:--chat-toolbar-row-height={chatToolbarRowHeight}
             >
                 <div class="chat-message-title flexium items-center chat-width">
@@ -1961,6 +1924,25 @@
 {/if}
 
 <style>
+    .chat-toolbar-container {
+        container: chat-message / inline-size;
+    }
+
+    .chat-toolbar-row {
+        white-space: nowrap;
+    }
+
+    .risu-chat :global(.chat-generation-info) {
+        height: var(--icon-cell-size);
+        white-space: nowrap;
+    }
+
+    @container chat-message (width < 40rem) {
+        .chat-toolbar-label {
+            display: none;
+        }
+    }
+
     .chat-toolbar-sticky-layer {
         position: sticky;
         top: var(--chat-toolbar-sticky-top);
@@ -2038,8 +2020,8 @@
         position: relative;
         z-index: 0;
         display: flex;
-        flex-direction: column;
-        align-items: stretch;
+        flex-direction: row;
+        align-items: center;
         gap: 0.125rem;
         width: fit-content;
         max-width: 100%;
@@ -2061,7 +2043,7 @@
     }
 
     .chat-toolbar-floating-card .chat-toolbar-generation-info {
-        width: 100%;
+        order: -1;
     }
 
     .chat-toolbar-floating-card .chat-toolbar-actions {
@@ -2070,7 +2052,7 @@
     }
 
     .chat-toolbar-floating-card .chat-toolbar-generation-info :global(.chat-generation-info) {
-        width: 100%;
+        width: auto;
     }
 
     .chat-toolbar-sticky-footer {
@@ -2084,7 +2066,6 @@
 
     .chat-toolbar-sticky-footer-content {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
@@ -2097,6 +2078,9 @@
     .chat-message-shell {
         --chat-shell-inline-padding: 1rem;
         --chat-shell-block-padding: 1.5rem;
+        --chat-toolbar-footer-height: calc(var(--chat-toolbar-row-height) + 0.5rem + 1px + var(--chat-shell-block-padding));
+        --chat-toolbar-footer-row-offset: calc(var(--chat-toolbar-icon-inset) - var(--chat-toolbar-row-height) - var(--chat-shell-block-padding));
+        --chat-toolbar-footer-phase: calc(round(nearest, var(--chat-toolbar-footer-row-offset), var(--chat-toolbar-pixel)) - var(--chat-toolbar-footer-row-offset));
         padding: var(--chat-shell-block-padding) var(--chat-shell-inline-padding);
     }
 

@@ -265,18 +265,6 @@ export const bodyIntercepterStore = $state([] as {
     id: string,
     callback: (body: any, type: string) => Promise<any>
 }[])
-export const popupStore = $state({
-    children: null as null | import("svelte").Snippet,
-    mouseX: 0,
-    mouseY: 0,
-    openId: 0,
-})
-
-export function closePopup() {
-    popupStore.children = null
-    popupStore.openId = 0
-}
-
 export interface PopupEditorMetadata {
     label: string
     value: string
