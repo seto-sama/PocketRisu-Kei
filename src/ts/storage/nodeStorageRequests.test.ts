@@ -8,7 +8,7 @@ vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }
 import { ConflictError, NodeStorage } from './nodeStorage'
 import { encodeAssetBatch } from './assetTransport'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
-import { createEntityDelta } from '../../../shared/entities.mjs'
+import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 
 const bytes = new Uint8Array([1, 2, 3])
 const settingsTarget = { kind: 'settings' }
@@ -316,6 +316,10 @@ describe('storage request integration', () => {
         await expect(storage.fetchChatState('c', 'chat')).rejects.toMatchObject({ status: 503 })
         expect(await storage.fetchChatState('c', 'chat')).toBeNull()
         expect(fetchMock).toHaveBeenCalledTimes(3)
+        for (const request of [() => storage.fetchBookmarkCatalog(), () => storage.fetchKeiClipboard(), () => storage.listDrive()]) {
+            fetchMock.mockResolvedValueOnce(Response.json({ code: 'DATABASE_LOCKED', details: { busy: 1 } }, { status: 503 }))
+            await expect(request()).rejects.toMatchObject({ status: 503, code: 'DATABASE_LOCKED', details: { busy: 1 } })
+        }
     })
 
     it('preserves field conflicts instead of retrying or turning them into generic failures', async () => {
@@ -435,4 +439,104 @@ it('shares coded errors between uploaded and server-file backup restores', async
     await expect(storage.importBackup(new Blob(['fixture']))).rejects.toThrow(message)
     fetchMock.mockResolvedValueOnce(new Response(event))
     await expect(storage.restoreServerBackup('fixture.bin')).rejects.toThrow(message)
+})
+
+describe('NodeStorage entity transport', () => {
+    it('does not send an empty entity patch', async () => {
+        await expect(storage.patchEntities({ operations: [] })).resolves.toEqual({ success: true })
+        expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('reads the native entity bootstrap and records its version', async () => {
+        const pluginCustomStorage = { json: '{ "id": 9007199254740993, "text": "한글" }', count: 0, enabled: false, config: { theme: 'dark' } }
+        const entries = [
+            { target: { kind: 'settings' }, value: { language: 'ko' } },
+            { target: { kind: 'plugin-storage' }, value: pluginCustomStorage },
+        ]
+        fetchMock.mockResolvedValue(new Response(encode({
+            entries,
+            initialized: true,
+            etag: 'db-etag-4',
+            revision: 4,
+            updatedAt: 100,
+        }), {
+            status: 200,
+            headers: { 'content-type': 'application/octet-stream' },
+        }))
+
+        await expect(storage.getEntityBootstrap()).resolves.toEqual({
+            entries,
+            initialized: true,
+            etag: 'db-etag-4',
+            revision: 4,
+            updatedAt: 100,
+        })
+        expect(storage._lastDbEtag).toBe('db-etag-4')
+        expect(storage._lastDbRevision).toBe(4)
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
+        expect(new Headers(fetchMock.mock.calls[0][1].headers).get('accept')).toBe('application/octet-stream')
+    })
+
+    it('keeps the same plugin-storage projection mask for reads and patches', async () => {
+        fetchMock
+            .mockResolvedValueOnce(new Response(encode({
+                entries: [
+                    { target: { kind: 'settings' }, value: { language: 'en' } },
+                    { target: { kind: 'plugin-storage' }, value: {} },
+                ],
+                initialized: true,
+                etag: 'masked-etag',
+                revision: 2,
+            }), { status: 200 }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({
+                etag: 'next-etag',
+                revision: 3,
+            }), { status: 200 }))
+        storage.setPluginStorageExclusion({
+            pluginNames: ['메모리 플러그인'],
+            unclassified: true,
+        })
+        const target = { kind: 'settings' }
+
+        await storage.getEntityBootstrap()
+        await storage.patchEntities({ operations: [
+            { target, changes: createEntityDelta({ language: 'en' }, { language: 'ko' }, target) },
+        ] })
+
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/bootstrap')
+        expect(fetchMock.mock.calls[1][0]).toBe('/api/cosmos/batch')
+        const readHeader = new Headers(fetchMock.mock.calls[0][1].headers).get('x-risu-plugin-storage-exclusion')!
+        const patchHeader = new Headers(fetchMock.mock.calls[1][1].headers).get('x-risu-plugin-storage-exclusion')
+        expect(patchHeader).toBe(readHeader)
+        expect(readHeader).toMatch(/^[\x20-\x7e]+$/)
+        expect(JSON.parse(readHeader)).toEqual({
+            plugins: ['메모리 플러그인'],
+            unclassified: true,
+        })
+    })
+
+    it('reports a first-run initialization race without overwriting it', async () => {
+        fetchMock.mockResolvedValue(new Response(JSON.stringify({
+            currentEtag: 'winner-etag',
+            currentRevision: 1,
+        }), {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+        }))
+
+        const database = { language: 'en', characters: [] }
+        await expect(storage.initializeEntities(database, 0)).resolves.toEqual({
+            success: false,
+            conflict: true,
+            etag: 'winner-etag',
+            revision: 1,
+        })
+        expect(storage._lastDbEtag).toBe('winner-etag')
+        expect(storage._lastDbRevision).toBe(1)
+        const request = fetchMock.mock.calls[0][1]
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/cosmos/initialize')
+        expect(request.method).toBe('POST')
+        expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), chats: [], expectedRevision: 0 })
+        expect(new Headers(request.headers).get('content-type')).toBe('application/octet-stream')
+    })
 })

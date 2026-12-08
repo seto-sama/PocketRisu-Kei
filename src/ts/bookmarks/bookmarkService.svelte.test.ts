@@ -91,8 +91,14 @@ describe('server bookmark client', () => {
         ])
         expect(result.chats[0].bookmarks).toEqual(['message-1'])
         expect(result.chats[0].bookmarkNames).toEqual({ 'message-1': 'Saved' })
+        expect(result.chats[0].bookmarkTagIds).toEqual({ 'message-1': ['tag-1'] })
         expect(result.tags).toEqual([{ id: 'tag-1', name: 'Tag' }])
         expect(source.bookmarks).toBeUndefined()
+        mocks.fetchBookmarkCatalog.mockResolvedValue(catalog)
+        await service.finalizeImportedBookmarks(result.chats)
+        for (const key of ['bookmarks', 'bookmarkNames', 'bookmarkTagIds']) {
+            expect(result.chats[0]).not.toHaveProperty(key)
+        }
     })
 
     it('merges imported tags by id and re-issues ids whose name differs', () => {

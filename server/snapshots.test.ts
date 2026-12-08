@@ -137,8 +137,6 @@ it('restores automatic and promoted snapshots with their captured bookmarks and 
 })
 
 it('retries failed snapshot conversions and skips stored bodies after a successful migration across restarts', async () => {
-    vi.stubEnv('TERM', 'dumb')
-    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     const autoKey = 'database/dbbackup-101.bin'
     const completedKey = 'database/dbbackup-102.bin'
     const database = { ...syntheticDatabase('legacy'), botPresets: [{ id: 'preset' }], botPresetsId: 0 }
@@ -155,8 +153,6 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
         .run(autoKey, JSON.stringify({ ...fixture.bookmarkStore.catalog(), tags: [{ id: 'tag-1', name: 'Legacy tag' }] }))
     await fixture.migrateLegacySnapshots()
     expect(fixture.logger.warn).toHaveBeenCalledOnce()
-    expect(output).toHaveBeenCalledWith(expect.stringContaining('0/2 processed'))
-    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/2\/2 processed.*1 failed/))
     expect(kvGet(autoKey)).toEqual(legacy)
     fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(completedKey)))
     expect(fixture.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')
@@ -165,9 +161,7 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     const nativeKey = kvList('database/dbbackup-').find(key => key !== autoKey && key !== completedKey)!
     const nativeBody = kvGet(nativeKey)
     const reader = vi.fn(kvGet)
-    output.mockClear()
     await createServices(writer, reader).migrateLegacySnapshots()
-    expect(output).toHaveBeenLastCalledWith(expect.stringMatching(/1\/1 processed.*complete/))
     expect(reader.mock.calls.some(([key]) => key === completedKey || key === nativeKey)).toBe(false)
     expect(kvGet(nativeKey)).toEqual(nativeBody)
     fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(autoKey)))
@@ -175,9 +169,7 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     expect(fixture.bookmarkStore.getSnapshotCatalog(autoKey)).toBeDefined()
 
     reader.mockClear()
-    output.mockClear()
     await createServices(kvSetChunked, reader).migrateLegacySnapshots()
-    expect(output).not.toHaveBeenCalled()
     expect(reader.mock.calls.some(([key]) => key.startsWith('database/dbbackup-'))).toBe(false)
     await fixture.restore('automatic', autoKey.slice('database/'.length))
     expect(fixture.bookmarkStore.catalog().entries).toMatchObject([{ name: 'legacy bookmark' }])

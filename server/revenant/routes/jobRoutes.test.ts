@@ -2,6 +2,7 @@
 import { encodeGenerationRequest } from '../../../src/ts/process/revenant/transport/protocol'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRevenantJobRoutes } from './jobRoutes.js'
+import { captureRoutes } from '../../testSupport/captureRoutes'
 
 const repository = {
     getGenerationWorkflow: vi.fn(),
@@ -12,43 +13,42 @@ const repository = {
     markGenerationMaterialized: vi.fn(),
 }
 
-describe('generation job creation route', () => {
-    beforeEach(() => vi.clearAllMocks())
+function installRoutes(overrides: Record<string, any> = {}) {
+    return captureRoutes(app => installRevenantJobRoutes(app, {
+        checkProxyAuth: async () => true,
+        requireSyncClientId: () => true,
+        generationRuntimeJobs: new Map(),
+        terminateGenerationWorkflow: vi.fn(),
+        ...repository,
+        ...overrides,
+    }))
+}
 
+beforeEach(() => vi.resetAllMocks())
+
+describe('generation job creation route', () => {
     it('returns the durable creation time used by client timers', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(),
-            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            put: vi.fn(),
-            delete: vi.fn(),
-        }
         repository.createGenerationJob.mockReturnValue({
             jobId: 'job-1',
             createdAt: 1234,
         })
         const runGenerationProviderJob = vi.fn().mockResolvedValue(undefined)
 
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
+        const route = installRoutes({
             sanitizeGenerationTargetUrl: vi.fn((url: string) => url),
             normalizeForwardHeaders: vi.fn(() => ({})),
             createGenerationRuntimeJob: vi.fn(() => ({ heartbeatSec: 30 })),
             runGenerationProviderJob,
             scheduleGenerationDispatch: vi.fn(),
             scheduleHypaWorkflowExecution: vi.fn(),
-            generationRuntimeJobs: new Map(),
             countActiveProviderJobs: vi.fn(() => 0),
             capacity: { maxActiveWorkflows: 5, maxActiveProviderJobs: 10 },
             randomUUID: vi.fn(() => 'job-1'),
-            terminateGenerationWorkflow: vi.fn(),
-            createGenerationJob: repository.createGenerationJob,
             createSingleGenerationJob: repository.createGenerationJob,
         })
         const send = vi.fn()
 
-        await routes.get('/api/generation/kometes')?.(
+        await route('POST', '/api/generation/kometes')(
             {
                 body: Buffer.from(encodeGenerationRequest({
                     url: 'https://provider.example/v1beta/models/gemini-test:generateContent',
@@ -71,31 +71,19 @@ describe('generation job creation route', () => {
 })
 
 describe('generation journal snapshot route', () => {
-    beforeEach(() => vi.clearAllMocks())
-
     it('returns one immutable journal snapshot with its live-tail offset', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            post: vi.fn(), put: vi.fn(), delete: vi.fn(),
-        }
         const bytes = Buffer.from('already received')
         repository.getGenerationJob.mockReturnValue({
             jobId: 'job-1', workflowId: 'workflow-1', status: 'generating',
         })
         const readAll = vi.fn(() => bytes)
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
-            generationRuntimeJobs: new Map(),
-            terminateGenerationWorkflow: vi.fn(),
-            getGenerationJob: repository.getGenerationJob,
+        const route = installRoutes({
             generationJournalStore: { readAll },
         })
         const set = vi.fn()
         const send = vi.fn()
 
-        await routes.get('/api/generation/kometes/:jobId/journal/snapshot')?.(
+        await route('GET', '/api/generation/kometes/:jobId/journal/snapshot')(
             { params: { jobId: 'job-1' }, query: { format: 'events' } },
             { set, send, status: vi.fn() },
         )
@@ -107,71 +95,7 @@ describe('generation journal snapshot route', () => {
 })
 
 describe('generation job cancellation route', () => {
-    beforeEach(() => vi.clearAllMocks())
-
-    it('delegates a workflow model job to workflow cancellation without pre-acknowledging it', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(),
-            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            put: vi.fn(),
-            delete: vi.fn(),
-        }
-        repository.getGenerationJob.mockReturnValue({
-            jobId: 'job-1',
-            jobType: 'model',
-            workflowId: 'workflow-1',
-            status: 'generating',
-        })
-        repository.getGenerationWorkflow.mockReturnValue({
-            workflowId: 'workflow-1',
-            status: 'cancelled',
-        })
-        const terminateGenerationWorkflow = vi.fn().mockResolvedValue({
-            changed: true,
-            jobs: [{ jobId: 'job-1' }],
-        })
-        const notifyRevenantWorkflowUpdated = vi.fn()
-
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
-            generationRuntimeJobs: new Map(),
-            terminateGenerationWorkflow,
-            notifyRevenantWorkflowUpdated,
-            getGenerationJob: repository.getGenerationJob,
-            getGenerationWorkflow: repository.getGenerationWorkflow,
-            finishGenerationJob: repository.finishGenerationJob,
-            markGenerationMaterialized: repository.markGenerationMaterialized,
-        })
-
-        const send = vi.fn()
-        const next = vi.fn()
-        await routes.get('/api/generation/kometes/:jobId/cancel')?.(
-            { params: { jobId: 'job-1' } },
-            { send },
-            next,
-        )
-
-        expect(terminateGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'cancelled')
-        expect(repository.markGenerationMaterialized).not.toHaveBeenCalled()
-        expect(repository.finishGenerationJob).not.toHaveBeenCalled()
-        expect(notifyRevenantWorkflowUpdated).toHaveBeenCalledWith({
-            workflowId: 'workflow-1',
-            status: 'cancelled',
-        })
-        expect(send).toHaveBeenCalledWith({ success: true, workflowId: 'workflow-1' })
-        expect(next).not.toHaveBeenCalled()
-    })
-
     it('publishes terminal workflow state only after server cancellation settles', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(),
-            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            put: vi.fn(),
-            delete: vi.fn(),
-        }
         repository.getGenerationJob.mockReturnValue({
             jobId: 'job-1',
             jobType: 'model',
@@ -188,73 +112,45 @@ describe('generation job cancellation route', () => {
         }))
         const notifyRevenantWorkflowUpdated = vi.fn()
 
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
-            generationRuntimeJobs: new Map(),
+        const route = installRoutes({
             terminateGenerationWorkflow,
             notifyRevenantWorkflowUpdated,
-            getGenerationJob: repository.getGenerationJob,
-            getGenerationWorkflow: repository.getGenerationWorkflow,
-            finishGenerationJob: repository.finishGenerationJob,
-            markGenerationMaterialized: repository.markGenerationMaterialized,
         })
 
-        const request = routes.get('/api/generation/kometes/:jobId/cancel')?.(
+        const send = vi.fn()
+        const request = route('POST', '/api/generation/kometes/:jobId/cancel')(
             { params: { jobId: 'job-1' } },
-            { send: vi.fn() },
-            vi.fn(),
+            { send },
         )
         await Promise.resolve()
         expect(notifyRevenantWorkflowUpdated).not.toHaveBeenCalled()
 
         settleCancellation()
         await request
-        expect(notifyRevenantWorkflowUpdated).toHaveBeenCalledOnce()
+        expect(terminateGenerationWorkflow).toHaveBeenCalledWith('workflow-1', 'cancelled')
+        expect(repository.markGenerationMaterialized).not.toHaveBeenCalled()
+        expect(repository.finishGenerationJob).not.toHaveBeenCalled()
+        expect(notifyRevenantWorkflowUpdated).toHaveBeenCalledExactlyOnceWith({ workflowId: 'workflow-1', status: 'cancelled' })
+        expect(send).toHaveBeenCalledWith({ success: true, workflowId: 'workflow-1' })
     })
 
-    it('allows a caller-owned standalone main job to be consumed', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(),
-            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            put: vi.fn(),
-            delete: vi.fn(),
-        }
+    it.each([undefined, 'cancelled'])('acknowledges standalone or abandoned terminal jobs (workflow=%s)', async status => {
         repository.getGenerationJob.mockReturnValue({
-            jobId: 'job-1',
-            jobType: 'model',
-            status: 'generated',
+            jobId: 'job-1', jobType: 'model', status: 'generated',
+            workflowId: status ? 'workflow-1' : undefined,
         })
+        repository.getGenerationWorkflow.mockReturnValue({ workflowId: 'workflow-1', status })
         repository.markGenerationMaterialized.mockReturnValue(true)
-
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
-            generationRuntimeJobs: new Map(),
-            terminateGenerationWorkflow: vi.fn(),
-            getGenerationJob: repository.getGenerationJob,
-            markGenerationMaterialized: repository.markGenerationMaterialized,
-        })
-
+        const route = installRoutes()
         const send = vi.fn()
-        await routes.get('/api/generation/kometes/:jobId/consume')?.(
-            { params: { jobId: 'job-1' } },
-            { send, status: vi.fn() },
+        await route('POST', '/api/generation/kometes/:jobId/consume')(
+            { params: { jobId: 'job-1' } }, { send, status: vi.fn() },
         )
-
         expect(repository.markGenerationMaterialized).toHaveBeenCalledWith('job-1')
         expect(send).toHaveBeenCalledWith({ success: true })
     })
 
     it('keeps workflow-owned main jobs behind canonical materialization', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(),
-            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            put: vi.fn(),
-            delete: vi.fn(),
-        }
         repository.getGenerationJob.mockReturnValue({
             jobId: 'job-1',
             jobType: 'model',
@@ -266,18 +162,11 @@ describe('generation job cancellation route', () => {
             status: 'active',
         })
 
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
-            generationRuntimeJobs: new Map(),
-            terminateGenerationWorkflow: vi.fn(),
-            getGenerationJob: repository.getGenerationJob,
-            markGenerationMaterialized: repository.markGenerationMaterialized,
-        })
+        const route = installRoutes()
 
         const send = vi.fn()
         const status = vi.fn(() => ({ send }))
-        await routes.get('/api/generation/kometes/:jobId/consume')?.(
+        await route('POST', '/api/generation/kometes/:jobId/consume')(
             { params: { jobId: 'job-1' } },
             { send, status },
         )
@@ -286,71 +175,19 @@ describe('generation job cancellation route', () => {
         expect(repository.markGenerationMaterialized).not.toHaveBeenCalled()
     })
 
-    it('allows an abandoned job from a terminal failed workflow to be acknowledged', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(),
-            post: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            put: vi.fn(),
-            delete: vi.fn(),
-        }
-        repository.getGenerationJob.mockReturnValue({
-            jobId: 'job-1',
-            jobType: 'model',
-            workflowId: 'workflow-1',
-            status: 'generated',
-        })
-        repository.getGenerationWorkflow.mockReturnValue({
-            workflowId: 'workflow-1',
-            status: 'cancelled',
-        })
-        repository.markGenerationMaterialized.mockReturnValue(true)
 
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
-            generationRuntimeJobs: new Map(),
-            terminateGenerationWorkflow: vi.fn(),
-            getGenerationJob: repository.getGenerationJob,
-            getGenerationWorkflow: repository.getGenerationWorkflow,
-            markGenerationMaterialized: repository.markGenerationMaterialized,
-        })
-
-        const send = vi.fn()
-        await routes.get('/api/generation/kometes/:jobId/consume')?.(
-            { params: { jobId: 'job-1' } },
-            { send, status: vi.fn() },
-        )
-
-        expect(repository.markGenerationMaterialized).toHaveBeenCalledWith('job-1')
-        expect(send).toHaveBeenCalledWith({ success: true })
-    })
 })
 
 describe('provider result route', () => {
-    beforeEach(() => vi.clearAllMocks())
-
     function installProjectionRoute(job: any, workflow: any, generationRuntimeJobs = new Map()) {
-        const routes = new Map<string, Function>()
-        const app = {
-            get: vi.fn(), post: vi.fn(),
-            put: vi.fn((path: string, ...handlers: Function[]) => routes.set(path, handlers.at(-1)!)),
-            delete: vi.fn(),
-        }
         repository.getGenerationJob.mockReturnValue(job)
         repository.getGenerationWorkflow.mockReturnValue(workflow)
         const scheduleRevenantPostprocess = vi.fn()
-        installRevenantJobRoutes(app, {
-            checkProxyAuth: vi.fn().mockResolvedValue(true),
-            requireSyncClientId: vi.fn(() => true),
+        const route = installRoutes({
             generationRuntimeJobs,
-            terminateGenerationWorkflow: vi.fn(),
-            getGenerationJob: repository.getGenerationJob,
-            getGenerationWorkflow: repository.getGenerationWorkflow,
-            setGenerationJobProviderResult: repository.setGenerationJobProviderResult,
             scheduleRevenantPostprocess,
         })
-        return { handler: routes.get('/api/generation/kometes/:jobId/provider-result'), scheduleRevenantPostprocess }
+        return { handler: route('PUT', '/api/generation/kometes/:jobId/provider-result'), scheduleRevenantPostprocess }
     }
 
     const pendingJob = {
@@ -390,7 +227,7 @@ describe('provider result route', () => {
         const send = vi.fn()
         const response: any = { send, status: vi.fn(() => response) }
 
-        const completion = handler?.(
+        const completion = handler(
             { params: { jobId: 'job-1' }, body: { content: 'final provider text' } },
             response,
         )
@@ -425,7 +262,7 @@ describe('provider result route', () => {
         const send = vi.fn()
         const response: any = { send, status: vi.fn(() => response) }
 
-        await handler?.(
+        await handler(
             { params: { jobId: 'job-1' }, body: { content: 'late provider text' } },
             response,
         )
@@ -435,49 +272,17 @@ describe('provider result route', () => {
         expect(send).toHaveBeenCalledWith({ success: true, ignored: true })
     })
 
-    it('rejects blank pending results, wrong workflows, and finalized pending workflows', async () => {
-        const blank = installProjectionRoute(pendingJob, providerWorkflow)
-        const blankStatus = vi.fn()
-        const blankResponse: any = {
-            send: vi.fn(),
-            status: vi.fn((code: number) => { blankStatus(code); return blankResponse }),
+    it('rejects blank results, finalized pending workflows, and the wrong workflow kind', async () => {
+        for (const [content, workflow, expected] of [
+            ['  ', providerWorkflow, 400],
+            ['late text', { ...providerWorkflow, status: 'completed' }, 409],
+            ['text', { ...providerWorkflow, context: { kind: 'llm-request', postprocess: { providerBackend: 'http' } } }, 409],
+        ] as const) {
+            const { handler } = installProjectionRoute(pendingJob, workflow)
+            const response: any = { send: vi.fn(), status: vi.fn(() => response) }
+            await handler({ params: { jobId: 'job-1' }, body: { content } }, response)
+            expect(response.status).toHaveBeenCalledWith(expected)
+            expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
         }
-        await blank.handler?.(
-            { params: { jobId: 'job-1' }, body: { content: '  ' } },
-            blankResponse,
-        )
-        expect(blankStatus).toHaveBeenCalledWith(400)
-
-        const finalized = installProjectionRoute(pendingJob, { ...providerWorkflow, status: 'completed' })
-        const finalStatus = vi.fn()
-        const finalResponse: any = {
-            send: vi.fn(),
-            status: vi.fn((code: number) => { finalStatus(code); return finalResponse }),
-        }
-        await finalized.handler?.(
-            { params: { jobId: 'job-1' }, body: { content: 'late text' } },
-            finalResponse,
-        )
-        expect(finalStatus).toHaveBeenCalledWith(409)
-        expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
-
-        const wrongWorkflow = installProjectionRoute(pendingJob, {
-            ...providerWorkflow,
-            context: { kind: 'llm-request', postprocess: { providerBackend: 'http' } },
-        })
-        const wrongWorkflowStatus = vi.fn()
-        const wrongWorkflowResponse: any = {
-            send: vi.fn(),
-            status: vi.fn((code: number) => {
-                wrongWorkflowStatus(code)
-                return wrongWorkflowResponse
-            }),
-        }
-        await wrongWorkflow.handler?.(
-            { params: { jobId: 'job-1' }, body: { content: 'text' } },
-            wrongWorkflowResponse,
-        )
-        expect(wrongWorkflowStatus).toHaveBeenCalledWith(409)
-        expect(repository.setGenerationJobProviderResult).not.toHaveBeenCalled()
     })
 })

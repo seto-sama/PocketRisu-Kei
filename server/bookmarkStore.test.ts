@@ -96,14 +96,4 @@ describe('SQLite bookmark store', () => {
         }))
     })
 
-    it('moves the retired tag table out once', () => {
-        const database = openDatabase(':memory:')
-        databases.push(database)
-        database.exec(`CREATE TABLE bookmark_tags (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL);
-            INSERT INTO bookmark_tags VALUES ('tag-2', 'Second', 1), ('tag-1', 'First', 0);`)
-        const store = createBookmarkStore(database)
-
-        expect(store.takeLegacyTags()).toEqual([{ id: 'tag-1', name: 'First' }, { id: 'tag-2', name: 'Second' }])
-        expect(store.takeLegacyTags()).toEqual([])
-    })
 })

@@ -8,6 +8,7 @@ import { installBackupRoutes } from './backup.js'
 import { kvSet, kvDel, kvGet, kvSize, kvList } from '../db.js'
 import { createSnapshotService } from '../snapshots.js'
 import { installBackupStateRoutes } from './backupState.js'
+import { captureRoutes } from '../testSupport/captureRoutes'
 
 type Deferred<T> = { promise: Promise<T>, resolve: (value: T) => void }
 
@@ -55,21 +56,6 @@ class CapturedResponse {
 
 }
 
-function captureRoutes(register: (app: any) => void) {
-    const routes = new Map<string, (req: any, res: CapturedResponse) => Promise<unknown>>()
-    let app: any
-    app = new Proxy({}, {
-        get(_target, method: string) {
-            return (path: string, ...callbacks: any[]) => {
-                if (method === 'get') routes.set(path, callbacks.at(-1))
-                return app
-            }
-        },
-    })
-    register(app)
-    return routes
-}
-
 function request(accept = 'application/x-ndjson', query: Record<string, string> = {}) {
     return { headers: { accept }, query }
 }
@@ -111,7 +97,7 @@ describe('progressive stats and backup lists', () => {
         kvSet(newest, Buffer.from('new snapshot'))
         kvSet(older, Buffer.from('old snapshot'))
         try {
-            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/backup/snapshots')!
+            const handler = makeBackupRouteCapture(layout.backupsDir)('GET', '/api/backup/snapshots')
             const response = new CapturedResponse()
             response.onWrite = () => {
                 if (response.records().some(record => record.type === 'update')) kvDel(older)
@@ -134,7 +120,7 @@ describe('progressive stats and backup lists', () => {
         keys.forEach(key => kvSet(key, Buffer.from('snapshot')))
         kvSet('manual-snapshot-note/dbbackup-43.bin', Buffer.from('preserved'))
         try {
-            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/backup/snapshots')!
+            const handler = makeBackupRouteCapture(layout.backupsDir)('GET', '/api/backup/snapshots')
             const json = new CapturedResponse()
             await handler(request(''), json)
             const expected = [
@@ -178,7 +164,7 @@ describe('progressive stats and backup lists', () => {
             requireSyncClientId: () => true,
             queueStorageOperation: async (operation: () => unknown) => operation(),
         }))
-        const handler = routes.get('/api/database/stats')!
+        const handler = routes('GET', '/api/database/stats')
         const streamed = new CapturedResponse()
         const pending = handler(request('application/x-ndjson', { scope: 'backup' }), streamed)
 
@@ -224,7 +210,7 @@ describe('progressive stats and backup lists', () => {
         })
 
         const routes = makeBackupRouteCapture(layout.backupsDir)
-        const handler = routes.get('/api/backup/server')!
+        const handler = routes('GET', '/api/backup/server')
         const streamed = new CapturedResponse()
         const pending = handler(request(), streamed)
 

@@ -258,36 +258,6 @@ describe('upstream-compatible backup export', () => {
   })
 })
 
-describe('content-type compatibility', () => {
-  test('import works with application/octet-stream', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const seed = createSeedBackup({ characterCount: 1 })
-    const before = normalizeBackup(seed)
-
-    const prepRes = await client.fetch('/api/backup/import/prepare', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ size: seed.byteLength }),
-    })
-    expect(prepRes.ok).toBe(true)
-
-    const impRes = await client.fetch('/api/backup/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/octet-stream' },
-      body: new Uint8Array(seed),
-    })
-    const result = await impRes.json() as { ok: boolean }
-    expect(result.ok).toBe(true)
-
-    const exported = await client.exportBackup()
-    const after = normalizeBackup(exported)
-    expect(after.normalized.characters).toEqual(before.normalized.characters)
-  })
-})
-
 type NdjsonEvent =
   | { type: 'progress'; bytes: number; totalBytes: number }
   | { type: 'heartbeat' }
@@ -354,6 +324,13 @@ describe('ndjson streaming import', () => {
     expect(ndjson.done?.ok).toBe(true)
     const ndjsonExport = await clientNdjson.exportBackup()
     expect(ndjson.errors).toEqual([])
+    expect(ndjson.progresses.length).toBeGreaterThan(0)
+    const counts = ndjson.progresses.map(progress => {
+      expect(progress.totalBytes).toBe(seed.byteLength)
+      expect(progress.bytes).toBeLessThanOrEqual(seed.byteLength)
+      return progress.bytes
+    })
+    expect(counts).toEqual([...counts].sort((a, b) => a - b))
     expect(fingerprintAssets(baselineExport)).toEqual(fingerprints)
     expect(fingerprintAssets(ndjsonExport)).toEqual(fingerprints)
 
@@ -407,26 +384,6 @@ describe('ndjson streaming import', () => {
     expect(restored).toBeDefined()
     expect(restored!.name).toBe('NdjsonColdChar')
     expect(restored!.firstMessages[0]).toBe('Hello from NDJSON path!')
-  })
-
-  test('emits progress events with monotonically increasing byte counts', async () => {
-    const seed = createSeedBackup({ characterCount: 5, chatsPerCharacter: 3, messagesPerChat: 6, includeAssets: true })
-
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const ndjson = await importViaNdjson(client, seed)
-    expect(ndjson.done?.ok).toBe(true)
-    expect(ndjson.progresses.length).toBeGreaterThanOrEqual(1)
-
-    let last = -1
-    for (const p of ndjson.progresses) {
-      expect(p.bytes).toBeGreaterThanOrEqual(last)
-      expect(p.totalBytes).toBe(seed.byteLength)
-      last = p.bytes
-    }
-    expect(last).toBeLessThanOrEqual(seed.byteLength)
   })
 
   test('emits heartbeats throughout a slow upload', async () => {

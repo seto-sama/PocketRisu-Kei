@@ -794,14 +794,20 @@ describe('server route composition', () => {
         expect((await fetch(base + url, { headers })).status).toBe(404)
     })
 
-    it('merges independent settings changes and rejects overlapping edits over HTTP', async () => {
+    it.each([false, true])('merges independent settings changes and rejects overlaps (binary=%s)', async binary => {
+        const original = await readEntityDatabase()
+        expect((await patchEntitySnapshot(original, { ...original, globalChatVariables: {} })).status).toBe(200)
         const db = await readEntityDatabase()
-        const patchDb = (after: any) => patchEntitySnapshot(db, after)
-        expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'on' } })).status).toBe(200)
-        expect((await patchDb({ ...db, globalChatVariables: { toggleB: 'on' } })).status).toBe(200)
-        expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'off' } })).status).toBe(409)
-        const saved = await readEntityDatabase()
-        expect(saved.globalChatVariables).toEqual({ toggleA: 'on', toggleB: 'on' })
+        const patchDb = (after: any) => patchEntitySnapshot(db, after, { binary,
+            extraHeaders: { 'x-risu-plugin-storage-exclusion': 'all' } })
+        try {
+            expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'on' } })).status).toBe(200)
+            expect((await patchDb({ ...db, globalChatVariables: { toggleB: 'on' } })).status).toBe(200)
+            expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'off' } })).status).toBe(409)
+            expect((await readEntityDatabase()).globalChatVariables).toEqual({ toggleA: 'on', toggleB: 'on' })
+        } finally {
+            expect((await patchEntitySnapshot(await readEntityDatabase(), original)).status).toBe(200)
+        }
     })
 
     it('uses MessagePack for native entity reads and requests while keeping backups compatible', async () => {
@@ -826,49 +832,10 @@ describe('server route composition', () => {
                 extraHeaders: maskedWrite ? { 'x-risu-plugin-storage-exclusion': 'all' } : {},
             })
 
-        const firstChange = await patchDatabase(
-            masked.database,
-            {
-                ...masked.database,
-                globalChatVariables: {
-                    ...(masked.database.globalChatVariables ?? {}),
-                    binaryTransportFirst: 'first',
-                },
-            },
-            true,
-        )
-        expect(firstChange.status, await firstChange.clone().text()).toBe(200)
-        expect(await firstChange.json()).toMatchObject({ success: true })
-
-        const independentChange = await patchDatabase(
-            masked.database,
-            {
-                ...masked.database,
-                globalChatVariables: {
-                    ...(masked.database.globalChatVariables ?? {}),
-                    binaryTransportSecond: 'independent',
-                },
-            },
-            true,
-        )
-        expect(independentChange.status, await independentChange.clone().text()).toBe(200)
-        expect(await independentChange.json()).toMatchObject({ success: true })
-
-        const overlappingChange = await patchDatabase(
-            masked.database,
-            {
-                ...masked.database,
-                globalChatVariables: {
-                    ...(masked.database.globalChatVariables ?? {}),
-                    binaryTransportFirst: 'conflicting',
-                },
-            },
-            true,
-        )
-        expect(overlappingChange.status).toBe(409)
-        expect(await overlappingChange.json()).toMatchObject({
-            conflicts: [['value', 'globalChatVariables', 'binaryTransportFirst']],
-        })
+        const maskedWrite = await patchDatabase(masked.database, {
+            ...masked.database, binaryTransportSetting: 'saved',
+        }, true)
+        expect(maskedWrite.status, await maskedWrite.clone().text()).toBe(200)
 
         const pluginCustomStorage = {
             ...initial.database.pluginCustomStorage,
@@ -881,10 +848,7 @@ describe('server route composition', () => {
 
         const current = await readBinaryEntities()
         expect(current.database).toMatchObject({
-            globalChatVariables: {
-                binaryTransportFirst: 'first',
-                binaryTransportSecond: 'independent',
-            },
+            binaryTransportSetting: 'saved',
             pluginCustomStorage,
         })
 
