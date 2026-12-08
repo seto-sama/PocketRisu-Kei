@@ -982,20 +982,22 @@ describe('server route composition', () => {
         }
         const cookieLogin = async () => (await (await fetch(base + '/api/auth/test', { headers: { cookie } })).json()).status
         const listPrivateDrive = async () => (await fetch(base + '/api/drive?path=private', { headers })).status
-        const withPassword = (path: string, value: string) => fetch(base + path, {
-            method: 'POST', headers: { ...json, cookie }, body: JSON.stringify({ password: value }),
+        const disableGuard = (password: string) => fetch(base + '/api/privacy-guard', {
+            method: 'PATCH', headers: { ...json, cookie }, body: JSON.stringify({ enabled: false, password }),
         })
         expect(await listInlays()).toContain('inlay/guard-inlay')
 
-        expect((await fetch(base + '/api/privacy-guard/enable', { method: 'POST', headers })).status).toBe(200)
+        expect((await fetch(base + '/api/privacy-guard', {
+            method: 'PATCH', headers: json, body: JSON.stringify({ enabled: true }),
+        })).status).toBe(200)
         expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
         expect(await visibleCharacters()).toEqual([])
         expect(await listInlays()).not.toContain('inlay/guard-inlay')
         expect(await cookieLogin()).toBe('incorrect')
         expect(await listPrivateDrive()).toBe(404)
 
-        expect((await withPassword('/api/privacy-guard/disable', 'wrong')).status).toBe(401)
-        expect((await withPassword('/api/privacy-guard/disable', password)).status).toBe(200)
+        expect((await disableGuard('wrong')).status).toBe(401)
+        expect((await disableGuard(password)).status).toBe(200)
         expect(await visibleCharacters()).toEqual([characterId])
         expect(await listInlays()).toContain('inlay/guard-inlay')
         expect(await cookieLogin()).toBe('success')

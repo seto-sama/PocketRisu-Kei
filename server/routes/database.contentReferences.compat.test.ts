@@ -21,8 +21,10 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
     }), expectedRevision: 0 }),
   })
   expect(initialized.status).toBe(200)
-  expect((await client.fetch('/api/privacy-guard/enable', { method: 'POST' })).status).toBe(200)
   const headers = { 'content-type': 'application/json' }
+  expect((await client.fetch('/api/privacy-guard', {
+    method: 'PATCH', headers, body: JSON.stringify({ enabled: true }),
+  })).status).toBe(200)
   const projection = await (await client.fetch('/api/cosmos/bootstrap', { headers })).json() as any
   expect(entitiesToDatabase(projection.entries).characters).toEqual([])
 

@@ -131,30 +131,24 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         }
     })
 
-    // Re-entering the password shares the login rate limit, so it is no brute-force side door.
-    const requirePassword = [
-        async (req, res, next) => {
-            if (await checkAuth(req, res)) next()
-        },
-        rejectBlockedLogin,
-        loginRouteLimiter,
-        parseAuthBody,
-        (req, res, next) => {
-            if (passwordMatches(req.body?.password)) next()
-            else rejectInvalidPassword(req, res)
-        },
-    ]
-
     function switchPrivacyGuard(req, res, enabled) {
         if (privacyGuard.setEnabled(enabled)) broadcastPrivacyGuardChanged(req)
         res.json({ enabled })
     }
 
-    app.post('/api/privacy-guard/enable', async (req, res) => {
-        if (await checkAuth(req, res)) switchPrivacyGuard(req, res, true)
+    app.patch('/api/privacy-guard', async (req, res, next) => {
+        if (await checkAuth(req, res)) next()
+    }, parseAuthBody, (req, res, next) => {
+        const enabled = req.body?.enabled
+        if (typeof enabled !== 'boolean') res.status(400).json({ error: 'enabled must be a boolean' })
+        else if (enabled) switchPrivacyGuard(req, res, true)
+        else next()
+    },
+    // Disabling re-checks the password under the login rate limit, so it is no brute-force side door.
+    rejectBlockedLogin, loginRouteLimiter, (req, res) => {
+        if (passwordMatches(req.body?.password)) switchPrivacyGuard(req, res, false)
+        else rejectInvalidPassword(req, res)
     })
-
-    app.post('/api/privacy-guard/disable', requirePassword, (req, res) => switchPrivacyGuard(req, res, false))
 
     app.post('/api/auth/token/refresh', async (req, res) => {
         if (!await checkAuth(req, res, false, {allowExpired: true})) return

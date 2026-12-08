@@ -71,7 +71,7 @@ export function formatFetchLogValue(value: any): string {
 
 type CreateAuth = () => Promise<string | undefined>
 
-export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string }
+export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string; chatId?: string }
 
 export async function getServerFetchLogs(
     createAuth: CreateAuth,
@@ -83,6 +83,7 @@ export async function getServerFetchLogs(
     if (options.limit) params.set('limit', String(options.limit))
     if (options.beforeId) params.set('before_id', options.beforeId)
     if (options.search) params.set('q', options.search)
+    if (options.chatId) params.set('chat_id', options.chatId)
     const res = await fetch(`/api/logs/requests?${params.toString()}`, {
         headers: { 'risu-auth': auth },
     })
@@ -123,20 +124,6 @@ export async function getServerFetchLogById(
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const json = await res.json()
     return json.content as FetchLog
-}
-
-export async function getServerFetchLogByChatId(
-    chatId: string,
-    createAuth: CreateAuth,
-): Promise<FetchLog | null> {
-    const auth = await createAuth()
-    if (!auth || !chatId) return null
-    const res = await fetch(`/api/logs/requests/chat/${encodeURIComponent(chatId)}`, {
-        headers: { 'risu-auth': auth },
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const json = await res.json()
-    return (json.content ?? null) as FetchLog | null
 }
 
 export async function clearServerFetchLogs(createAuth: CreateAuth, scope: RequestLogClearScope) {

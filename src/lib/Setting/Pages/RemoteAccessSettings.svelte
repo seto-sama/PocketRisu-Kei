@@ -87,14 +87,19 @@
         return language.sessionLastSeen(seconds);
     }
 
+    async function setTunnelActive(active: boolean) {
+        return fetch('/api/tunnel/status', {
+            method: 'PUT',
+            headers: { ...await authHeaders(), 'content-type': 'application/json' },
+            body: JSON.stringify({ active }),
+        });
+    }
+
     async function startTunnel() {
         status = 'starting';
         tunnelError = null;
         try {
-            const res = await fetch('/api/tunnel/start', {
-                method: 'POST',
-                headers: await authHeaders(),
-            });
+            const res = await setTunnelActive(true);
             if (!res.ok) {
                 const data = await res.json().catch(() => ({ error: 'Unknown error' }));
                 throw new Error(data.error);
@@ -112,10 +117,7 @@
     async function stopTunnel() {
         if (!await alertConfirm(language.remoteAccessCloseConfirm)) return;
         try {
-            await fetch('/api/tunnel/stop', {
-                method: 'POST',
-                headers: await authHeaders(),
-            });
+            await setTunnelActive(false);
         } catch {}
         status = 'off';
         tunnelUrl = null;

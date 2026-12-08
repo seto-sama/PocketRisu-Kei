@@ -55,7 +55,6 @@ import {
     setServerFetchLogLimit as setServerFetchLogLimitRequest,
     deleteServerFetchLog as deleteServerFetchLogRequest,
     formatFetchLogValue,
-    getServerFetchLogByChatId as getServerFetchLogByChatIdRequest,
     getServerFetchLogById as getServerFetchLogByIdRequest,
     getServerFetchLogs as getServerFetchLogsRequest,
     type FetchLog,
@@ -889,16 +888,15 @@ export async function saveDb(onReady?: () => Promise<void>) {
 }
 
 export async function getFetchData(id: string): Promise<FetchLog | null> {
+    if (!id) return null;
     for (const log of fetchLog) {
         if (log.chatId === id) {
             return log;
         }
     }
     try {
-        return await getServerFetchLogByChatIdRequest(
-            id,
-            () => forageStorage.createAuth(),
-        );
+        const [latest] = (await getServerFetchLogs({ chatId: id, limit: 1 })).content;
+        return latest ? await getServerFetchLogById(latest.id) : null;
     } catch {
         return null;
     }

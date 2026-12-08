@@ -4,7 +4,6 @@ import { createDelta } from '../../../../shared/guardedDelta.mjs'
 const mocks = vi.hoisted(() => ({
     awaitCanonical: vi.fn(),
     endProjection: vi.fn(),
-    cancel: vi.fn(async () => {}),
     finish: vi.fn(async () => {}),
     updateStep: vi.fn(async () => {}),
 }))
@@ -23,7 +22,6 @@ vi.mock('../../storage/chatStorage', () => ({
     }),
 }))
 vi.mock('./workflow', () => ({
-    cancelRevenantWorkflow: mocks.cancel,
     finishRevenantWorkflow: mocks.finish,
     updateRevenantWorkflowStep: mocks.updateStep,
 }))
@@ -53,7 +51,7 @@ describe('chat generation session', () => {
             'workflow-1', 'model.main', 'running', undefined,
         )
         expect(mocks.awaitCanonical).toHaveBeenCalledWith('character-1', 'room-1')
-        expect(mocks.cancel).toHaveBeenCalledWith('workflow-1')
+        expect(mocks.finish).toHaveBeenCalledWith('workflow-1', 'cancelled')
         expect(session.workflowId).toBeUndefined()
     })
 })

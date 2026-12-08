@@ -1,6 +1,6 @@
 import { addLogBatch, queryLogs, countLogs, clearLogs, deleteLog } from '../logs/logs.js';
 
-import { queryRequestLogs, queryRequestLogByChatId, queryRequestLogById, countRequestLogs, clearRequestLogs, deleteRequestLog, enrichRequestLogs, getRequestLogStorage, setRequestLogMaxBytes } from '../logs/requestLogs.js';
+import { queryRequestLogs, queryRequestLogById, countRequestLogs, clearRequestLogs, deleteRequestLog, enrichRequestLogs, getRequestLogStorage, setRequestLogMaxBytes } from '../logs/requestLogs.js';
 
 import { listUsage, countUsage, summarizeUsage, clearUsage, deleteUsage, recordReportedUsage, getUsageByJobIds } from '../logs/usageDb.js';
 import { queryProviderContexts } from '../logs/providerContexts.js';
@@ -79,14 +79,15 @@ function installLogsRoutes(app, {
 
     app.get('/api/logs/requests', async (req, res) => {
         if (!await checkAuth(req, res)) return;
+        const filter = { search: req.query.q, chatId: req.query.chat_id };
         res.send({
             success: true,
             content: enrichRequestLogs(queryRequestLogs({
+                ...filter,
                 limit: req.query.limit,
                 beforeId: req.query.before_id,
-                search: req.query.q,
             }), getUsageByJobIds),
-            total: countRequestLogs(req.query.q),
+            total: countRequestLogs(filter),
             storage: getRequestLogStorage(),
         });
     });
@@ -100,14 +101,6 @@ function installLogsRoutes(app, {
             if (error instanceof RangeError) return res.status(400).send({ success: false });
             next(error);
         }
-    });
-
-    app.get('/api/logs/requests/chat/:chatId', async (req, res) => {
-        if (!await checkAuth(req, res)) return;
-        res.send({
-            success: true,
-            content: queryRequestLogByChatId(req.params.chatId),
-        });
     });
 
     app.get('/api/logs/requests/:id', async (req, res) => {

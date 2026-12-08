@@ -362,14 +362,21 @@ function installRevenantJobRoutes(app, deps) {
         });
     });
 
-    app.get('/api/generation/kometes/recoverable', async (req, res) => {
-        if (!await checkProxyAuth(req, res)) return;
-        res.send({ jobs: listRecoverableGenerationJobs(req.query?.limit) });
-    });
+    const listRecoverableJobs = {
+        main: listRecoverableGenerationJobs,
+        auxiliary: listRecoverableAuxiliaryJobs,
+    };
 
-    app.get('/api/generation/kometes/auxiliary-recoverable', async (req, res) => {
+    app.get('/api/generation/kometes', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
-        res.send({ jobs: listRecoverableAuxiliaryJobs(req.query?.limit) });
+        const list = Object.hasOwn(listRecoverableJobs, req.query?.recoverable)
+            ? listRecoverableJobs[req.query.recoverable]
+            : undefined;
+        if (!list) {
+            res.status(400).send({ error: 'recoverable must be main or auxiliary' });
+            return;
+        }
+        res.send({ jobs: list(req.query.limit) });
     });
 
     app.post('/api/generation/kometes/prune-retained', async (req, res) => {

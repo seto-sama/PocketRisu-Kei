@@ -193,7 +193,7 @@ export async function listRecoverableAuxiliaryGenerations(
     const requestId = ++auxiliaryGenerationListRequestId
     const request = (async () => {
         const auth = await createRevenantGenerationAuth()
-        const response = await fetch('/api/generation/kometes/auxiliary-recoverable?limit=500', {
+        const response = await fetch('/api/generation/kometes?recoverable=auxiliary&limit=500', {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) {

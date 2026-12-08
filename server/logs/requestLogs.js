@@ -119,39 +119,37 @@ function mapRequestLog(row) {
 const REQUEST_SEARCH = `(${textSearchCondition(['url', 'status', 'client_id', 'platform', 'chat_id', 'response_type', 'model', 'date'])}
     OR EXISTS (SELECT 1 FROM usage WHERE usage.komet_id = requests.id
         AND ${textSearchCondition(['usage.provider', 'usage.model'])}))`;
-const REQUEST_CURSOR = '(timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ?)';
-const REQUEST_ORDER = 'ORDER BY timestamp DESC, rowid DESC LIMIT ?';
-const searchRequests = db.prepare(`SELECT * FROM requests WHERE ${REQUEST_SEARCH} ${REQUEST_ORDER}`);
-const searchRequestsBefore = db.prepare(`SELECT * FROM requests WHERE ${REQUEST_SEARCH} AND ${REQUEST_CURSOR} ${REQUEST_ORDER}`);
-const countSearchedRequests = db.prepare(`SELECT COUNT(*) AS total FROM requests WHERE ${REQUEST_SEARCH}`);
 
-function queryRequestLogs(options = {}) {
-    if (typeof options === 'number') options = { limit: options };
-    const safeLimit = Math.min(Math.max(Number(options.limit) || REQUEST_LOG_LIST_LIMIT, 1), REQUEST_LOG_LIST_LIMIT);
-    const beforeId = options.beforeId ? String(options.beforeId).slice(0, 128) : null;
-    const needle = textSearchNeedle(options.search);
-    let rows;
+function requestLogFilter({ search, chatId, beforeId }) {
+    const needle = textSearchNeedle(search);
+    const conditions = [];
+    const params = [];
     if (needle) {
-        rows = beforeId
-            ? searchRequestsBefore.all(needle, needle, beforeId, safeLimit)
-            : searchRequests.all(needle, needle, safeLimit);
-    } else {
-        rows = beforeId
-            ? sql.all`
-                SELECT * FROM requests
-                WHERE (timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ${beforeId})
-                ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}
-            `
-            : sql.all`SELECT * FROM requests ORDER BY timestamp DESC, rowid DESC LIMIT ${safeLimit}`;
+        conditions.push(REQUEST_SEARCH);
+        params.push(needle, needle);
     }
-    return rows.map(mapRequestLog);
+    if (chatId) {
+        conditions.push('chat_id = ?');
+        params.push(String(chatId).slice(0, 128));
+    }
+    if (beforeId) {
+        conditions.push('(timestamp, rowid) < (SELECT timestamp, rowid FROM requests WHERE id = ?)');
+        params.push(String(beforeId).slice(0, 128));
+    }
+    return { where: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '', params };
 }
 
-function countRequestLogs(search) {
-    const needle = textSearchNeedle(search);
-    return needle
-        ? countSearchedRequests.get(needle, needle).total
-        : sql.get`SELECT COUNT(*) AS total FROM requests`.total;
+function queryRequestLogs(options = {}) {
+    const safeLimit = Math.min(Math.max(Number(options.limit) || REQUEST_LOG_LIST_LIMIT, 1), REQUEST_LOG_LIST_LIMIT);
+    const { where, params } = requestLogFilter(options);
+    return db.prepare(`SELECT * FROM requests ${where} ORDER BY timestamp DESC, rowid DESC LIMIT ?`)
+        .all(...params, safeLimit)
+        .map(mapRequestLog);
+}
+
+function countRequestLogs({ search, chatId } = {}) {
+    const { where, params } = requestLogFilter({ search, chatId });
+    return db.prepare(`SELECT COUNT(*) AS total FROM requests ${where}`).get(...params).total;
 }
 
 function queryRequestLogById(id) {
@@ -167,17 +165,6 @@ function queryRequestLogById(id) {
 function queryRequestLogMetadataById(id) {
     if (!id) return null;
     return mapRequestLog(sql.get`SELECT * FROM requests WHERE id = ${String(id).slice(0, 128)}`);
-}
-
-function queryRequestLogByChatId(chatId) {
-    if (!chatId) return null;
-    return mapRequestLog(sql.get`
-        SELECT log.*, COALESCE(payload.body, '') AS body, COALESCE(payload.header, '') AS header,
-            COALESCE(payload.response, '') AS response, payload.id IS NOT NULL AS payloadAvailable
-        FROM requests AS log LEFT JOIN request_script.request_payloads AS payload ON payload.id = log.id
-        WHERE log.chat_id = ${String(chatId).slice(0, 128)}
-        ORDER BY log.timestamp DESC, log.rowid DESC LIMIT 1
-    `);
 }
 
 function enrichRequestLogs(logs, getUsageByJobIds) {
@@ -204,7 +191,6 @@ export {
     queryRequestLogs,
     queryRequestLogById,
     queryRequestLogMetadataById,
-    queryRequestLogByChatId,
     countRequestLogs,
     clearRequestLogs,
     deleteRequestLog,

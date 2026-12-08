@@ -766,22 +766,17 @@ export class NodeStorage{
         await this.startCookieDownload(`${getAssetUrl(key)}?${params}`)
     }
 
-    private async privacyGuardRequest(url: string, password?: string): Promise<void> {
-        const response = await this.authFetch(`/api/privacy-guard${url}`, {
-            method: 'POST',
+    async setPrivacyGuard(enabled: boolean, password?: string): Promise<void> {
+        const response = await this.authFetch('/api/privacy-guard', {
+            method: 'PATCH',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(password === undefined ? {} : { password: await digestPassword(password) }),
+            body: JSON.stringify({
+                enabled,
+                ...(password === undefined ? {} : { password: await digestPassword(password) }),
+            }),
         })
         if (!response.ok) throw await apiRequestError(response)
         await response.arrayBuffer()
-    }
-
-    enablePrivacyGuard() {
-        return this.privacyGuardRequest('/enable')
-    }
-
-    disablePrivacyGuard(password: string) {
-        return this.privacyGuardRequest('/disable', password)
     }
 
     private async driveRequest<T>(url: string, init?: RequestInit): Promise<T> {

@@ -395,43 +395,28 @@ export async function finishRevenantWorkflow(
     workflowId: string,
     status: Exclude<RevenantWorkflowStatus, 'active'>,
 ): Promise<void> {
-    const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/finish`, {
-        method: 'POST',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify({ status }),
-        keepalive: true,
-    })
-    if (!response.ok) {
-        throw new Error(`Failed to finish generation workflow: ${response.status}`)
-    }
-    forgetWorkflow(workflowId)
-}
-
-export async function cancelRevenantWorkflow(workflowId: string): Promise<void> {
     let failure: unknown
     try {
-        const response = await fetch(
-            `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/cancel`,
-            {
-                method: 'POST',
-                headers: await createRevenantGenerationHeaders(),
-                keepalive: true,
-            },
-        )
+        const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/finish`, {
+            method: 'POST',
+            headers: await createRevenantGenerationHeaders(true),
+            body: JSON.stringify({ status }),
+            keepalive: true,
+        })
         if (response.ok) {
             forgetWorkflow(workflowId)
             return
         }
         const body = await response.json().catch(() => ({})) as { error?: string }
-        failure = new Error(body.error || `Failed to cancel generation workflow: ${response.status}`)
+        failure = new Error(body.error || `Failed to finish generation workflow: ${response.status}`)
     } catch (error) {
         failure = error
     }
 
-    // A proxy can lose the response after the command committed; trust the durable workflow.
+    // A proxy can lose the response after the command committed; the server accepts any terminal workflow.
     try {
         const workflow = await getRevenantWorkflow(workflowId)
-        if (workflow.status === 'cancelled') {
+        if (workflow.status !== 'active') {
             forgetWorkflow(workflowId)
             return
         }

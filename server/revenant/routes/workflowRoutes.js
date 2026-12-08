@@ -206,23 +206,6 @@ function installRevenantWorkflowRoutes(app, deps) {
             roomId: workflow.context?.target?.roomId || workflow.roomId, status: workflow.status, jobs });
     });
 
-    // Execution is server-owned, so any reconnected browser may cancel it.
-    app.post('/api/generation/zodiacs/:workflowId/cancel', async (req, res) => {
-        if (!await checkProxyAuth(req, res)) return;
-        if (!requireSyncClientId(req, res)) return;
-        const workflow = getGenerationWorkflow(req.params.workflowId, false);
-        if (!workflow) {
-            sendWorkflowNotFound(res);
-            return;
-        }
-        const result = await terminateGenerationWorkflow(req.params.workflowId, 'cancelled');
-        notifyRevenantWorkflowUpdated(getGenerationWorkflow(req.params.workflowId));
-        res.send({
-            success: true,
-            ...(result.changed ? {} : { alreadyFinished: true }),
-        });
-    });
-
     app.put('/api/generation/zodiacs/:workflowId/steps/:stepKey', async (req, res, next) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
@@ -332,6 +315,7 @@ function installRevenantWorkflowRoutes(app, deps) {
         res.send({ success: true, ...result });
     });
 
+    // Execution is server-owned, so any reconnected browser may finish or cancel it.
     app.post('/api/generation/zodiacs/:workflowId/finish', async (req, res) => {
         if (!await checkProxyAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
@@ -340,18 +324,13 @@ function installRevenantWorkflowRoutes(app, deps) {
             res.status(400).send({ error: 'Invalid terminal workflow status' });
             return;
         }
-        const result = await terminateGenerationWorkflow(req.params.workflowId, status);
-        notifyRevenantWorkflowUpdated(getGenerationWorkflow(req.params.workflowId));
-        if (!result.changed) {
-            const existing = getGenerationWorkflow(req.params.workflowId, false);
-            if (!existing) {
-                sendWorkflowNotFound(res);
-                return;
-            }
-            res.send({ success: true, alreadyFinished: true });
+        if (!getGenerationWorkflow(req.params.workflowId, false)) {
+            sendWorkflowNotFound(res);
             return;
         }
-        res.send({ success: true });
+        const result = await terminateGenerationWorkflow(req.params.workflowId, status);
+        notifyRevenantWorkflowUpdated(getGenerationWorkflow(req.params.workflowId));
+        res.send({ success: true, ...(result.changed ? {} : { alreadyFinished: true }) });
     });
 
     app.put('/api/generation/zodiacs/:workflowId/hypav3-execution', async (req, res) => {

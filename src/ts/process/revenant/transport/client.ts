@@ -187,7 +187,7 @@ export async function listRecoverableGenerations(): Promise<RecoverableGeneratio
         })
         if (pruned.ok) revenantRetentionPruned = true
     }
-    const response = await fetch('/api/generation/kometes/recoverable?limit=200', {
+    const response = await fetch('/api/generation/kometes?recoverable=main&limit=200', {
         headers: { 'risu-auth': auth },
     })
     if (!response.ok) {

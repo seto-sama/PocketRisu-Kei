@@ -4,10 +4,10 @@ import {
     getLocalRevenantWorkflow,
     beginImageGenerationWorkflow,
     beginRevenantWorkflow,
-    cancelRevenantWorkflow,
     completeChatGenerationPreModelPlan,
     createChatGenerationWorkflowPlan,
     createRevenantWorkflowResumeMetadata,
+    finishRevenantWorkflow,
     getActiveRevenantWorkflow,
     getRevenantWorkflow,
     getRevenantWorkflowResumeContext,
@@ -201,9 +201,9 @@ describe('active workflow client state', () => {
             if (String(input).includes('/active?')) {
                 return Response.json({ workflow })
             }
-            expect(String(input)).toBe('/api/generation/zodiacs/workflow-1/cancel')
+            expect(String(input)).toBe('/api/generation/zodiacs/workflow-1/finish')
             expect(init?.method).toBe('POST')
-            expect(init?.body).toBeUndefined()
+            expect(JSON.parse(String(init?.body))).toEqual({ status: 'cancelled' })
             expect(new Headers(init?.headers).get('risu-auth')).toBe('auth')
             expect(new Headers(init?.headers).get('x-sync-client-id')).toBe('client-1')
             return Response.json({ success: true })
@@ -211,19 +211,19 @@ describe('active workflow client state', () => {
         vi.stubGlobal('fetch', fetchMock)
 
         await getActiveRevenantWorkflow('character-1', 'room-1')
-        await cancelRevenantWorkflow('workflow-1')
+        await finishRevenantWorkflow('workflow-1', 'cancelled')
 
         expect(getLocalRevenantWorkflow('character-1', 'room-1')).toBeUndefined()
     })
 
-    it('accepts a lost cancel response when the durable workflow is cancelled', async () => {
+    it('accepts a lost finish response when the durable workflow is terminal', async () => {
         const cancelled = { ...workflowWithMetadata(), status: 'cancelled' as const }
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
             .mockResolvedValueOnce(Response.json({ workflow: cancelled }))
         vi.stubGlobal('fetch', fetchMock)
 
-        await expect(cancelRevenantWorkflow('workflow-1')).resolves.toBeUndefined()
+        await expect(finishRevenantWorkflow('workflow-1', 'cancelled')).resolves.toBeUndefined()
         expect(fetchMock).toHaveBeenNthCalledWith(
             2,
             '/api/generation/zodiacs/workflow-1',
@@ -231,7 +231,7 @@ describe('active workflow client state', () => {
         )
     })
 
-    it('keeps the cancel error when the durable workflow is still active', async () => {
+    it('keeps the finish error when the durable workflow is still active', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
             .mockResolvedValueOnce(new Response(JSON.stringify({
@@ -239,8 +239,8 @@ describe('active workflow client state', () => {
             }), { status: 200 }))
         vi.stubGlobal('fetch', fetchMock)
 
-        await expect(cancelRevenantWorkflow('workflow-1')).rejects.toThrow(
-            'Failed to cancel generation workflow: 502',
+        await expect(finishRevenantWorkflow('workflow-1', 'cancelled')).rejects.toThrow(
+            'Failed to finish generation workflow: 502',
         )
     })
 

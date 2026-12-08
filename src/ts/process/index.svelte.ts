@@ -38,7 +38,7 @@ import {
 import {
     beginRevenantWorkflow,
     prepareRevenantHypaExecution,
-    cancelRevenantWorkflow,
+    finishRevenantWorkflow,
     completeChatGenerationPreModelPlan,
     coordinateRevenantGeneration,
     createChatGenerationWorkflowPlan,
@@ -273,7 +273,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             if(abortSignal.aborted){
                 updateWaiter.cancel()
                 awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
-                await cancelRevenantWorkflow(workflowId).catch(() => {})
+                await finishRevenantWorkflow(workflowId, 'cancelled').catch(() => {})
                 workflowSession.clear()
                 finishStreamingDisplay()
                 chatProcessState.busy = false

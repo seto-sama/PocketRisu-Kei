@@ -62,7 +62,7 @@ import { isMobile } from 'src/ts/platform'
     import {
         getLocalRevenantWorkflow,
         beginImageGenerationWorkflow,
-        cancelRevenantWorkflow,
+        finishRevenantWorkflow,
         getActiveRevenantWorkflow,
         subscribeRevenantWorkflowSyncReady,
         subscribeRevenantWorkflowUpdates,
@@ -1276,7 +1276,7 @@ import { isMobile } from 'src/ts/platform'
             currentCharacter?.chaId === workflow.characterId
             && currentChatSlot?.id === workflow.roomId
         try{
-            await cancelRevenantWorkflow(workflow.workflowId)
+            await finishRevenantWorkflow(workflow.workflowId, 'cancelled')
         }
         catch(error){
             console.error('[GenerationWorkflow] Failed to cancel workflow:', error)
