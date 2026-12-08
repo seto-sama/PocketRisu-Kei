@@ -231,7 +231,7 @@ describe('server route composition', () => {
         expect(pageHtml).toContain('globalThis.__NODE__ = true')
         expect(pageHtml).toContain('globalThis.__PRIVACY_GUARD__ = false')
         expect(page.headers.get('cache-control')).toContain('no-store')
-        for (const path of ['/api/auth/active-devices', '/api/logs', '/api/logs/requests', '/api/logs/usage', '/api/backup/schedule', '/api/bookmarks', '/api/database/snapshots/limits', '/api/tunnel/status', '/api/system/update-check']) {
+        for (const path of ['/api/auth/active-devices', '/api/logs', '/api/logs/requests', '/api/logs/usage', '/api/backup/settings', '/api/bookmarks', '/api/tunnel/status', '/api/system/update-check']) {
             const response = await fetch(base + path, { headers })
             expect(response.status, path + ': ' + await response.text()).toBe(200)
         }
@@ -245,6 +245,111 @@ describe('server route composition', () => {
         expect(session.status).toBe(200)
         const restored = await fetch(base + '/api/auth/test', { headers: { cookie: session.headers.get('set-cookie')!.split(';')[0] } })
         expect((await restored.json()).status).toBe('success')
+    })
+
+    it('patches backup settings independently and rejects invalid patches without partial writes', async () => {
+        const request = (patch: object) => fetch(base + '/api/backup/settings', {
+            method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(patch),
+        })
+        const read = async () => (await fetch(base + '/api/backup/settings', { headers })).json()
+        const configuration = ({ snapshots, ...settings }: any) => ({ ...settings,
+            snapshots: { maxCount: snapshots.maxCount, maxBytes: snapshots.maxBytes },
+        })
+        const original = await read()
+        try {
+            const changed = await request({ bootReminder: true, schedule: { enabled: true, serverDays: 7, snapshotDays: 3 } })
+            expect(changed.status, await changed.clone().text()).toBe(200)
+            const independent = await Promise.all([
+                request({ schedule: { serverDays: 14 } }), request({ schedule: { snapshotDays: 5 } }),
+            ])
+            expect(independent.map(response => response.status)).toEqual([200, 200])
+            const expected = await read()
+            expect(configuration(expected)).toEqual(configuration({ ...original, bootReminder: true,
+                schedule: { enabled: true, serverDays: 14, snapshotDays: 5 } }))
+            for (const invalid of [
+                { schedule: { serverDays: 1.5 } }, { snapshots: { maxCount: 0 } },
+                { directory: { path: join(directory, 'server', 'forbidden') } }, { unknown: true },
+            ]) {
+                const rejected = await request({ bootReminder: false, ...invalid })
+                expect(rejected.status, await rejected.text()).toBe(400)
+                expect(configuration(await read())).toEqual(configuration(expected))
+            }
+            const limited = await request({ snapshots: { maxCount: 10 } })
+            expect(limited.status).toBe(200)
+            expect(await limited.json()).toMatchObject({ removed: expect.any(Number), snapshots: {
+                maxCount: 10, maxBytes: original.snapshots.maxBytes, bounds: original.snapshots.bounds,
+            } })
+            const customDirectory = { path: join(directory, 'data', 'backups') }
+            const moved = await request({ directory: customDirectory })
+            expect(moved.status, await moved.clone().text()).toBe(200)
+            const expectedDirectory = { ...customDirectory, default: original.directory.default, isDefault: false }
+            expect((await moved.json()).directory).toEqual(expectedDirectory)
+            expect((await read()).directory).toEqual(expectedDirectory)
+        } finally {
+            const restored = await request({ bootReminder: original.bootReminder, schedule: original.schedule,
+                directory: { path: original.directory.path },
+                snapshots: { maxCount: original.snapshots.maxCount, maxBytes: original.snapshots.maxBytes } })
+            expect(restored.status, await restored.text()).toBe(200)
+        }
+    })
+
+    it('uses one snapshot resource for creation, notes, listing, restoration and deletion', async () => {
+        const call = (path = '', method = 'GET', body?: object) => fetch(base + '/api/backup/snapshots' + path, {
+            method, headers: { ...headers, 'content-type': 'application/json' },
+            ...(body ? { body: JSON.stringify(body) } : {}),
+        })
+        const before = await readEntityDatabase()
+        const created = await call('', 'POST', { note: 'captured' })
+        expect(created.status, await created.clone().text()).toBe(200)
+        const { snapshot } = await created.json()
+        expect(snapshot).toMatchObject({ kind: 'manual', id: expect.stringMatching(/^dbbackup-\d+\.bin$/), note: 'captured' })
+        const target = '/' + snapshot.kind + '/' + snapshot.id
+        expect((await (await call('?kind=manual')).json()).snapshots).toContainEqual(snapshot)
+        const updated = await call(target, 'PATCH', { note: ' updated ' })
+        expect(await updated.json()).toMatchObject({ snapshot: { ...snapshot, note: 'updated' } })
+        expect((await call(target, 'PATCH', {})).status).toBe(400)
+        expect((await call('/unsupported/' + snapshot.id, 'DELETE')).status).toBe(400)
+        const changed = await patchEntitySnapshot(before, { ...before, globalNote: 'after snapshot' })
+        expect(changed.status).toBe(200)
+        expect((await call(target + '/restore', 'POST')).status).toBe(200)
+        expect(await readEntityDatabase()).toEqual(before)
+        expect((await call(target, 'DELETE')).status).toBe(200)
+        expect((await (await call('?kind=manual')).json()).snapshots).not.toContainEqual(expect.objectContaining({ id: snapshot.id }))
+        expect((await call(target + '/restore', 'POST')).status).toBe(404)
+    })
+
+    it('updates server backup notes on the file resource and removes them with the file', async () => {
+        const filename = 'risu-backup-123.bin'
+        writeFileSync(join(directory, 'backups', filename), Buffer.from('synthetic backup'))
+        const target = base + '/api/backup/server/' + filename
+        const patch = (body: object) => fetch(target, { method: 'PATCH',
+            headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        const updated = await patch({ note: ' saved note ' })
+        expect(updated.status, await updated.clone().text()).toBe(200)
+        expect(await updated.json()).toEqual({ note: 'saved note' })
+        expect((await patch({})).status).toBe(400)
+        const list = await fetch(base + '/api/backup/server/list', { headers })
+        expect((await list.json()).backups).toContainEqual(expect.objectContaining({ filename, note: 'saved note' }))
+        expect((await fetch(target, { method: 'DELETE', headers })).status).toBe(200)
+        expect((await patch({ note: 'gone' })).status).toBe(404)
+    })
+
+    it('requires authentication for backup reads and a sync identity for all backup state writes', async () => {
+        for (const path of ['/api/backup/settings', '/api/backup/snapshots']) {
+            expect((await fetch(base + path)).status).toBe(401)
+        }
+        for (const [method, path] of [
+            ['PATCH', '/api/backup/settings'], ['POST', '/api/backup/snapshots'],
+            ['PATCH', '/api/backup/server/risu-backup-1.bin'],
+            ['DELETE', '/api/backup/snapshots/manual/dbbackup-1.bin'],
+            ['PATCH', '/api/backup/snapshots/manual/dbbackup-1.bin'],
+            ['POST', '/api/backup/snapshots/manual/dbbackup-1.bin/restore'],
+        ]) {
+            expect((await fetch(base + path, { method })).status).toBe(401)
+            const noIdentity = await fetch(base + path, { method, headers: { 'risu-auth': headers['risu-auth'] } })
+            expect(noIdentity.status).toBe(400)
+            expect(await noIdentity.json()).toMatchObject({ code: 'SYNC_CLIENT_ID_REQUIRED' })
+        }
     })
 
     it('mounts anonymous Realm paths without compressing proxied responses and keeps general requests authenticated', async () => {
@@ -673,12 +778,10 @@ describe('server route composition', () => {
 
         const copyPath = join(directory, 'checkpointed.db')
         copyFileSync(join(directory, 'save/risuai.db'), copyPath)
-        const checkpointed = openDatabase(copyPath)
-        try {
+        {
+            using checkpointed = openDatabase(copyPath)
             const store = createAppDataStore(checkpointed)
             expect(store.getRootValue('globalNote')).toBe(globalNote)
-        } finally {
-            checkpointed.close()
         }
 
         const current = await readEntityDatabase()

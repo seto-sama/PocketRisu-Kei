@@ -15,7 +15,7 @@ import { createCanonicalStorage } from './canonicalStorage.js'
 import { encodeRisuSaveLegacy } from './utils/risuSave.js'
 import { runOnce } from './migrations/appDataMigration.js'
 import { decodeSnapshotRecord } from './snapshotFormat.js'
-import { createManualSnapshotStore } from './manualSnapshots.js'
+import { createSnapshotService } from './snapshots.js'
 
 const coldStub = (key: string) => [{ role: 'char', data: `\uEF01COLDSTORAGE\uEF01${key}` }]
 
@@ -28,7 +28,7 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
     db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')
     const kv = createChunkStore(db)
     const appDataStore = createAppDataStore(db)
-    const manualSnapshots = backupsDir ? createManualSnapshotStore({
+    const snapshots = backupsDir ? createSnapshotService({
         sqliteDb: db,
         kvGet: kv.getValue,
         kvSet: kv.putValue,
@@ -47,7 +47,7 @@ function openStorage(db: DatabaseSync, logger = { info() {}, warn() {}, error() 
         kvDelPrefix: (prefix: string) => db.prepare('DELETE FROM kv WHERE key GLOB ?').run(`${prefix}*`),
         checkpointWal: () => null,
         appDataStore,
-        manualSnapshots,
+        snapshots,
         bookmarkStore: createBookmarkStore(db),
         logger,
         scheduleBackupAndRotate() {},
@@ -174,11 +174,8 @@ it('retries failed snapshot directory reads and imports legacy files during star
         const { storage, kv, appDataStore } = openStorage(db, undefined, backupsDir)
 
         const directoryRead = vi.spyOn(fs, 'readdir').mockRejectedValueOnce(new Error('Synthetic directory read failure'))
-        try {
-            await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
-        } finally {
-            directoryRead.mockRestore()
-        }
+        await expect(storage.ensureCanonicalStorage()).rejects.toThrow('Synthetic directory read failure')
+        directoryRead.mockRestore()
         await storage.ensureCanonicalStorage()
 
         appDataStore.replaceSnapshot(decodeSnapshotRecord(kv.getValue(`database/manual-${filename}`)))

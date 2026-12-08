@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installMaintenanceRoutes } from './maintenance.js'
 import { installBackupRoutes } from './backup.js'
-import { db as sqliteDb, kvSet, kvDel, kvGet, kvSetChunked, kvSize, kvList } from '../db.js'
-import { createManualSnapshotStore } from '../manualSnapshots.js'
+import { kvSet, kvDel, kvGet, kvSize, kvList } from '../db.js'
+import { createSnapshotService } from '../snapshots.js'
+import { installBackupStateRoutes } from './backupState.js'
 
 type Deferred<T> = { promise: Promise<T>, resolve: (value: T) => void }
 
@@ -20,7 +21,6 @@ class CapturedResponse {
     chunks: string[] = []
     jsonValue: unknown
     ended = false
-    headers: Record<string, string> = {}
     onWrite?: () => void
 
     get writableEnded() { return this.ended }
@@ -43,10 +43,7 @@ class CapturedResponse {
         return this
     }
 
-    setHeader(name: string, value: string) {
-        this.headers[name.toLowerCase()] = value
-        return this
-    }
+    setHeader() { return this }
 
     flushHeaders() {
         return this
@@ -74,69 +71,26 @@ function captureRoutes(register: (app: any) => void) {
 }
 
 function request(accept = 'application/x-ndjson', query: Record<string, string> = {}) {
-    return { headers: { accept }, query, body: {} }
+    return { headers: { accept }, query }
 }
 
 function createTempLayout() {
     const root = mkdtempSync(join(tmpdir(), 'progressive-routes-'))
-    const saveDir = join(root, 'save')
     const backupsDir = join(root, 'backups')
-    mkdirSync(saveDir)
     mkdirSync(backupsDir)
-    return { root, saveDir, backupsDir }
+    return { root, backupsDir }
 }
 
 function makeBackupRouteCapture(backupsDir: string) {
-    const snapshotConfig = {
-        deleteSnapshotStateRows() {},
-        DB_BACKUP_PREFIX: 'database/dbbackup-',
-        createBackupAndRotate() {},
-        getSnapshotLimits: () => ({}),
-        SNAPSHOT_LIMIT_MIN_COUNT: 0,
-        SNAPSHOT_LIMIT_MAX_COUNT: 10,
-        SNAPSHOT_LIMIT_MIN_BYTES: 0,
-        SNAPSHOT_LIMIT_MAX_BYTES: 1024,
-        SNAPSHOT_LIMIT_DEFAULT_COUNT: 3,
-        SNAPSHOT_LIMIT_DEFAULT_BYTES: 1024,
-        SNAPSHOT_LIMIT_COUNT_KEY: 'test/count',
-        SNAPSHOT_LIMIT_BYTES_KEY: 'test/bytes',
-        trimSnapshotsToLimits() {},
-    }
-    const backupLocation = {
-        backupState: { backupsDir },
-        BACKUP_FILENAME_REGEX: /^risu-backup-\d+\.bin$/,
-        DEFAULT_BACKUPS_DIR: backupsDir,
-        BACKUP_PATH_CONFIG_KEY: 'test/backup-path',
-    }
-    return captureRoutes(app => installBackupRoutes(app, {
-        snapshots: snapshotConfig,
-        backupLocation,
-        manualSnapshots: createManualSnapshotStore({
-            sqliteDb, kvGet, kvList, kvSet, kvSetChunked, kvDel, kvSize, backupLocation, logger: { warn() {} },
-        }),
-        checkDownloadAuth: async () => true,
-        normalizeLegacyDatabaseProjection() {},
-        bookmarkStore: {},
-        appDataStore: {},
-        savePath: join(backupsDir, 'save'),
-        inlayDir: join(backupsDir, 'inlay'),
-        inlayMigrationMarker: 'test/inlay-migrated',
-        prepareDatabaseExport() {},
-        normalizeInlayExt() {},
-        isSafeInlayId: () => true,
-        decodeDataUri() {},
-        ensureInlayDir() {},
-        normalizeColdStorageStorageKey() {},
-        normalizeColdStorageBackupBuffer() {},
-        checkAuth: async () => true,
-        listInlayFiles: async () => [],
-        getInlaySidecarPath: () => undefined,
-        requireSyncClientId: () => true,
-        queueStorageOperation: async (operation: () => unknown) => operation(),
-        broadcastDatabaseInvalidated() {},
-        broadcastBookmarksInvalidated() {},
-        syncTrashRetention() {},
-    }))
+    const snapshots = createSnapshotService({ kvGet, kvList, kvSize })
+    return captureRoutes(app => {
+        installBackupStateRoutes(app, { snapshots })
+        installBackupRoutes(app, {
+            snapshots,
+            backupLocation: { backupState: { backupsDir }, BACKUP_FILENAME_REGEX: /^risu-backup-\d+\.bin$/ },
+            checkAuth: async () => true,
+        })
+    })
 }
 
 describe('progressive stats and backup lists', () => {
@@ -157,7 +111,7 @@ describe('progressive stats and backup lists', () => {
         kvSet(newest, Buffer.from('new snapshot'))
         kvSet(older, Buffer.from('old snapshot'))
         try {
-            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/database/snapshots')!
+            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/backup/snapshots')!
             const response = new CapturedResponse()
             response.onWrite = () => {
                 if (response.records().some(record => record.type === 'update')) kvDel(older)
@@ -166,12 +120,41 @@ describe('progressive stats and backup lists', () => {
             const snapshots = response.records().filter(record => record.type === 'update')
                 .flatMap(record => record.data.snapshots)
             expect(snapshots).toEqual([{
-                key: newest, size: Buffer.byteLength('new snapshot'), timestamp: 999999999999200,
+                kind: 'automatic', id: newest.slice('database/'.length), note: '', size: Buffer.byteLength('new snapshot'), timestamp: 999999999999200,
             }])
             expect(response.records().at(-1)).toEqual({ type: 'done' })
         } finally {
             kvDel(newest)
             kvDel(older)
+        }
+    })
+
+    it('lists both snapshot kinds in time order with the same IDs and filters without changing the response shape', async () => {
+        const keys = ['database/dbbackup-42.bin', 'database/manual-dbbackup-43.bin', 'database/manual-dbbackup-42.bin']
+        keys.forEach(key => kvSet(key, Buffer.from('snapshot')))
+        kvSet('manual-snapshot-note/dbbackup-43.bin', Buffer.from('preserved'))
+        try {
+            const handler = makeBackupRouteCapture(layout.backupsDir).get('/api/backup/snapshots')!
+            const json = new CapturedResponse()
+            await handler(request(''), json)
+            const expected = [
+                { kind: 'manual', id: 'dbbackup-43.bin', timestamp: 4300, size: 8, note: 'preserved' },
+                { kind: 'automatic', id: 'dbbackup-42.bin', timestamp: 4200, size: 8, note: '' },
+                { kind: 'manual', id: 'dbbackup-42.bin', timestamp: 4200, size: 8, note: '' },
+            ]
+            const snapshots = (json.jsonValue as { snapshots: typeof expected }).snapshots
+            expect(snapshots).toHaveLength(expected.length)
+            expect(snapshots).toEqual(expect.arrayContaining(expected))
+            expect(snapshots.map(snapshot => snapshot.timestamp)).toEqual(expected.map(snapshot => snapshot.timestamp))
+            const streamed = new CapturedResponse()
+            await handler(request(), streamed)
+            expect({ snapshots: streamed.records().filter(record => record.type === 'update').flatMap(record => record.data.snapshots) }).toEqual(json.jsonValue)
+            const filtered = new CapturedResponse()
+            await handler(request('', { kind: 'manual' }), filtered)
+            expect(filtered.jsonValue).toEqual({ snapshots: expected.filter(snapshot => snapshot.kind === 'manual') })
+            await expect(handler(request('', { kind: 'invalid' }), new CapturedResponse())).rejects.toMatchObject({ statusCode: 400 })
+        } finally {
+            for (const key of [...keys, 'manual-snapshot-note/dbbackup-43.bin']) kvDel(key)
         }
     })
 

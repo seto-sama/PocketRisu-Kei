@@ -350,9 +350,6 @@ function createBookmarkStore(db) {
         });
         bump();
     });
-    const saveCatalogSnapshot = (key, value) => sql.run`
-        INSERT INTO bookmark_snapshots(snapshot_key, catalog_json) VALUES (${key}, ${JSON.stringify(value)})
-        ON CONFLICT(snapshot_key) DO UPDATE SET catalog_json = excluded.catalog_json`;
     function getSnapshotCatalog(key) {
         const value = snapshotCatalog(key);
         try { return value ? JSON.parse(value) : undefined; } catch { return undefined; }
@@ -363,7 +360,7 @@ function createBookmarkStore(db) {
         projectDatabaseCompatibility, pruneInvalid,
         pruneChatMessages, stripDatabaseCompatibility,
         migrateLegacyDatabase, migrateLegacyRecords, replaceDatabaseCompatibility, replaceDatabaseRecords,
-        saveCatalogSnapshot, getSnapshotCatalog, replaceCatalog,
+        getSnapshotCatalog, replaceCatalog,
         deleteSnapshot };
 }
 

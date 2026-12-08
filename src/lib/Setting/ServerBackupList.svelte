@@ -12,7 +12,7 @@
     import InlineRenameAction from "../UI/components/InlineRenameAction.svelte";
     import Button from "../UI/components/Button.svelte";
     import BackupNoteEditor from "src/lib/Setting/BackupNoteEditor.svelte";
-    import { updateBackupNote } from "src/ts/drive/backupNotes";
+    import { updateServerBackupNote } from "src/ts/drive/backupSettings";
     import { confirmRestore, finishBackupRestore } from "src/ts/drive/backuplocal";
     import type { ServerBackupEntry } from "src/ts/storage/nodeStorage";
 
@@ -146,7 +146,7 @@
 
     async function saveNote(value: string) {
         if (!noteEditorBackup) return;
-        noteEditorBackup.note = await updateBackupNote('server', noteEditorBackup.filename, value);
+        noteEditorBackup.note = await updateServerBackupNote(noteEditorBackup.filename, value);
         backups = [...backups];
     }
 

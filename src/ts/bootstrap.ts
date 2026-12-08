@@ -35,7 +35,7 @@ import { startSyncReceiver } from "./syncReceiver.svelte";
 import { purgeOrphanAssets } from './storage/orphanAssets';
 import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
-import { lastBackupSettings, type BackupSchedule } from './drive/backupSettings';
+import { getBackupSettings, listSnapshots, type BackupSchedule } from './drive/backupSettings';
 import { startIdleLock } from './privacyGuardIdleLock';
 import { chatProcessState } from './process/index.svelte';
 import { migrateRealmMutes } from './realmMute';
@@ -135,19 +135,14 @@ export async function loadData() {
             if (db.botSettingAtStart) {
                 uiState.botMakerMode = true
             }
-            let scheduledBackupRan = false
             try {
-                scheduledBackupRan = await maybeRunScheduledBackups()
+                const settings = await getBackupSettings()
+                let scheduledBackupRan = false
+                try { scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule) }
+                catch (err) { console.warn('[bootstrap] scheduled backup failed:', err) }
+                if (!scheduledBackupRan && settings.bootReminder) await maybeRunBootBackupReminder()
             } catch (err) {
-                console.warn('[bootstrap] scheduled backup failed:', err)
-            }
-            // The optional reminder blocks startup for its prompt; failures stay non-fatal.
-            try {
-                if (!scheduledBackupRan) {
-                    await maybeRunBootBackupReminder()
-                }
-            } catch (err) {
-                console.warn('[bootstrap] boot backup reminder failed:', err)
+                console.warn('[bootstrap] startup backup check failed:', err)
             }
             uiState.loaded = true
             selectCharacter(-1)
@@ -213,28 +208,10 @@ async function fetchLatestServerBackupTimestamp(auth: string): Promise<number | 
     return latest
 }
 
-async function fetchLatestManualSnapshotTimestamp(auth: string): Promise<number | null> {
-    const res = await fetchWithTimeout('/api/database/manual-snapshots', { headers: { 'risu-auth': auth } })
-    if (!res.ok) return null
-    const json = await res.json()
-    const snapshots = Array.isArray(json?.snapshots) ? json.snapshots : []
-    let latest: number | null = null
-    for (const snapshot of snapshots) {
-        if (typeof snapshot?.timestamp !== 'number') continue
-        if (latest == null || snapshot.timestamp > latest) latest = snapshot.timestamp
-    }
-    return latest
-}
-
-async function maybeRunScheduledBackups(): Promise<boolean> {
-    const auth = await forageStorage.createAuth()
-    const res = await fetchWithTimeout('/api/backup/schedule', { headers: { 'risu-auth': auth } })
-    if (!res.ok) return false
-    const schedule = await res.json() as BackupSchedule
-    lastBackupSettings.schedule = schedule
-    if (!schedule?.enabled) return false
-    const snapshotDays = Number(schedule?.snapshotDays)
-    const serverDays = Number(schedule?.serverDays)
+async function maybeRunScheduledBackups(schedule: BackupSchedule): Promise<boolean> {
+    if (!schedule.enabled) return false
+    const snapshotDays = schedule.snapshotDays
+    const serverDays = schedule.serverDays
     const snapshotEnabled = Number.isFinite(snapshotDays) && snapshotDays > 0
     const serverEnabled = Number.isFinite(serverDays) && serverDays > 0
     if (!snapshotEnabled && !serverEnabled) return false
@@ -243,7 +220,7 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     let ran = false
 
     if (snapshotEnabled) {
-        const latestSnapshot = await fetchLatestManualSnapshotTimestamp(auth)
+        const latestSnapshot = (await listSnapshots({ kind: 'manual' }))[0]?.timestamp ?? null
         if (isDue(latestSnapshot, snapshotDays)) {
             const result = await SaveManualSnapshot(language.backupCreatedAutomatically)
             ran = !!result || ran
@@ -251,7 +228,7 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     }
 
     if (serverEnabled) {
-        const latestBackup = await fetchLatestServerBackupTimestamp(auth)
+        const latestBackup = await fetchLatestServerBackupTimestamp(await forageStorage.createAuth())
         if (isDue(latestBackup, serverDays)) {
             const result = await SaveServerBackup(language.backupCreatedAutomatically)
             ran = !!result || ran
@@ -262,19 +239,6 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
 }
 
 async function maybeRunBootBackupReminder() {
-    let enabled = false
-    try {
-        const auth = await forageStorage.createAuth()
-        const res = await fetchWithTimeout('/api/backup/boot-reminder', { headers: { 'risu-auth': auth } })
-        if (!res.ok) return
-        const json = await res.json()
-        enabled = !!json.enabled
-        lastBackupSettings.bootReminder = enabled
-    } catch {
-        return
-    }
-    if (!enabled) return
-
     // Use backupDisk, the actual destination, so free-space warnings target the right mount.
     let estimate: number | null = null
     let free: number | null = null

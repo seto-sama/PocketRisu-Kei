@@ -44,7 +44,7 @@ function createCanonicalStorage({
     checkpointWal,
     appDataStore,
     bookmarkStore,
-    manualSnapshots,
+    snapshots,
     logger,
     scheduleBackupAndRotate,
     refreshTrashRetention,
@@ -96,7 +96,7 @@ function createCanonicalStorage({
                 sqliteDb, kvGet, kvSetChunked, kvDel, kvDelPrefix, appDataStore, bookmarkStore,
                 normalizeLegacyDatabaseProjection, restoreColdStorageInDb, logRemovedTriggerCode,
             });
-            await manualSnapshots.migrateLegacySnapshots();
+            await snapshots.migrateLegacySnapshots();
             syncTrashRetention();
         })().catch(error => {
             appDataReadyPromise = null;

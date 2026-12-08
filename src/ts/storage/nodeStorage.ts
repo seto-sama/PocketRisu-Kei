@@ -340,7 +340,7 @@ export class NodeStorage{
         }
     }
 
-    private async authFetch(input: RequestInfo | URL, init: RequestInit = {}, policy: {
+    async authFetch(input: RequestInfo | URL, init: RequestInit = {}, policy: {
         retryAuth?: boolean
         firstResponseTimeoutMs?: number
         idleTimeoutMs?: number

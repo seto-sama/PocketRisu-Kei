@@ -1,6 +1,5 @@
-import { describe, test, expect, afterAll } from 'vitest'
+import { describe, test, expect, afterEach } from 'vitest'
 import { encodeLocalPluginStorageValue } from '../../shared/localPluginStorageValue.mjs'
-import path from 'node:path'
 import { decode as decodeMessagePack, encode as encodeMessagePack } from 'msgpackr'
 import { createEntityDelta } from '../../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
@@ -11,42 +10,8 @@ import { encodeBackup } from '../testSupport/compat/encode.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
 
 const servers: ServerHandle[] = []
-afterAll(async () => {
-  await Promise.allSettled(servers.map(s => s.cleanup()))
-})
-
-describe('server smoke', () => {
-  test('backup path config rejects app-managed dirs and records safe custom dirs', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const pathInfoRes = await client.fetch('/api/backup/server/path')
-    expect(pathInfoRes.status).toBe(200)
-    const pathInfo = await pathInfoRes.json() as { default: string }
-    const serverRoot = path.dirname(pathInfo.default)
-
-    const managedPath = path.join(serverRoot, 'server', 'backups')
-    const managedRes = await client.fetch('/api/backup/server/path', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: managedPath }),
-    })
-    expect(managedRes.status).toBe(400)
-    const managedBody = await managedRes.json() as { error?: string }
-    expect(managedBody.error).toContain('PocketRisu Kei app files')
-
-    const safePath = path.join(serverRoot, 'data', 'backups')
-    const safeRes = await client.fetch('/api/backup/server/path', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: safePath }),
-    })
-    expect(safeRes.status).toBe(200)
-    const safeBody = await safeRes.json() as { path: string; isDefault: boolean }
-    expect(safeBody.path).toBe(safePath)
-    expect(safeBody.isDefault).toBe(false)
-  })
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map(s => s.cleanup()))
 })
 
 describe('backup round-trip', () => {
@@ -327,8 +292,6 @@ describe('content-type compatibility', () => {
   })
 })
 
-// Heartbeats prevent proxy timeouts during long post-upload work.
-
 type NdjsonEvent =
   | { type: 'progress'; bytes: number; totalBytes: number }
   | { type: 'heartbeat' }
@@ -337,11 +300,9 @@ type NdjsonEvent =
 
 interface NdjsonImportResult {
   response: Response
-  events: NdjsonEvent[]
   done?: Extract<NdjsonEvent, { type: 'done' }>
   errors: Array<Extract<NdjsonEvent, { type: 'error' }>>
   progresses: Array<Extract<NdjsonEvent, { type: 'progress' }>>
-  heartbeats: Array<Extract<NdjsonEvent, { type: 'heartbeat' }>>
 }
 
 async function importViaNdjson(
@@ -371,11 +332,9 @@ async function importViaNdjson(
 
   return {
     response,
-    events,
     done: events.find((e): e is Extract<NdjsonEvent, { type: 'done' }> => e.type === 'done'),
     errors: events.filter((e): e is Extract<NdjsonEvent, { type: 'error' }> => e.type === 'error'),
     progresses: events.filter((e): e is Extract<NdjsonEvent, { type: 'progress' }> => e.type === 'progress'),
-    heartbeats: events.filter((e): e is Extract<NdjsonEvent, { type: 'heartbeat' }> => e.type === 'heartbeat'),
   }
 }
 
@@ -408,7 +367,6 @@ describe('ndjson streaming import', () => {
     expect(fromNdjson.normalized.personaCount).toBe(baseline.normalized.personaCount)
   })
 
-  // Cold-storage migration runs after upload, during the phase heartbeats must cover.
   test('cold-storage character is restored when imported via NDJSON', async () => {
     const fullCharData = {
       character: {
@@ -453,29 +411,6 @@ describe('ndjson streaming import', () => {
     expect(restored).toBeDefined()
     expect(restored!.name).toBe('NdjsonColdChar')
     expect(restored!.firstMessages[0]).toBe('Hello from NDJSON path!')
-  })
-
-  test('malformed backup emits an error event without completing or changing prior data', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const goodSeed = createSeedBackup({ characterCount: 1 })
-    await client.importBackup(goodSeed)
-    const beforeExport = await client.exportBackup()
-    const before = normalizeBackup(beforeExport)
-
-    const badBackup = encodeBackup([
-      { name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') },
-    ])
-
-    const ndjson = await importViaNdjson(client, badBackup)
-    expect(ndjson.errors.length).toBeGreaterThanOrEqual(1)
-    expect(ndjson.done).toBeUndefined()
-
-    const afterExport = await client.exportBackup()
-    const after = normalizeBackup(afterExport)
-    expect(after.normalized.characters).toEqual(before.normalized.characters)
   })
 
   test('emits progress events with monotonically increasing byte counts', async () => {
@@ -551,56 +486,31 @@ describe('ndjson streaming import', () => {
 })
 
 describe('malformed import safety', () => {
-  test('import rejects backup missing database.risudat without wiping existing data', async () => {
+  test.each([
+    { kind: 'missing database', format: 'json' },
+    { kind: 'missing database', format: 'ndjson' },
+    { kind: 'truncated', format: 'json' },
+  ])('rejects $kind backup without changing stored data ($format)', async ({ kind, format }) => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
+    await client.importBackup(createSeedBackup({ characterCount: 1 }))
+    const before = normalizeBackup(await client.exportBackup())
+    const valid = createSeedBackup({ characterCount: 2 })
+    const invalid = kind === 'truncated' ? valid.subarray(0, Math.floor(valid.length / 2))
+      : encodeBackup([{ name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') }])
 
-    const seed = createSeedBackup({ characterCount: 1 })
-    await client.importBackup(seed)
-    const beforeExport = await client.exportBackup()
-    const before = normalizeBackup(beforeExport)
-
-    const badBackup = encodeBackup([
-      { name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') },
-    ])
-
-    const res = await client.fetch('/api/backup/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-risu-backup' },
-      body: new Uint8Array(badBackup),
-    })
-    const body = await res.json().catch(() => ({ error: res.statusText })) as Record<string, unknown>
-    const rejected = !res.ok || body.error || !body.ok
-    expect(rejected).toBe(true)
-
-    const afterExport = await client.exportBackup()
-    const after = normalizeBackup(afterExport)
-    expect(after.normalized.characters).toEqual(before.normalized.characters)
-  })
-
-  test('import rejects truncated backup', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const seed = createSeedBackup()
-    await client.importBackup(seed)
-
-    const validBackup = createSeedBackup({ characterCount: 2 })
-    const truncated = validBackup.subarray(0, Math.floor(validBackup.length / 2))
-
-    const res = await client.fetch('/api/backup/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-risu-backup' },
-      body: new Uint8Array(truncated),
-    })
-    const body = await res.json().catch(() => ({})) as Record<string, unknown>
-    const rejected = !res.ok || body.error || !body.ok
-    expect(rejected).toBe(true)
-
-    const afterExport = await client.exportBackup()
-    const after = normalizeBackup(afterExport)
-    expect(after.normalized.characterCount).toBe(1)
+    if (format === 'ndjson') {
+      const result = await importViaNdjson(client, invalid)
+      expect(result.errors.length).toBeGreaterThanOrEqual(1)
+      expect(result.done).toBeUndefined()
+    } else {
+      const response = await client.fetch('/api/backup/import', {
+        method: 'POST', headers: { 'content-type': 'application/x-risu-backup' }, body: new Uint8Array(invalid),
+      })
+      expect(response.ok).toBe(false)
+      expect(await response.json()).toMatchObject({ error: expect.any(String) })
+    }
+    expect(normalizeBackup(await client.exportBackup()).normalized.characters).toEqual(before.normalized.characters)
   })
 })

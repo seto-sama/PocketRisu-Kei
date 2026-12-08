@@ -24,8 +24,8 @@ vi.mock('src/ts/alert.svelte', () => ({
     notifySuccess: vi.fn(),
     notifyError: vi.fn(),
 }))
-vi.mock('src/ts/drive/backupNotes', () => ({ updateBackupNote: vi.fn() }))
-vi.mock('src/ts/drive/backuplocal', () => ({ finishBackupRestore: vi.fn() }))
+vi.mock('src/ts/drive/backupSettings', () => ({ updateServerBackupNote: vi.fn() }))
+vi.mock('src/ts/drive/backuplocal', () => ({ confirmRestore: vi.fn(), finishBackupRestore: vi.fn() }))
 
 const mounted: ReturnType<typeof mount>[] = []
 
@@ -63,7 +63,9 @@ describe('ServerBackupList progressive loading', () => {
         expect(target.textContent).toContain(entry.note)
         expect(summary?.getAttribute('aria-busy')).toBe('true')
         expect(target.textContent).not.toContain(language.serverBackupEmpty)
-        expect(target.querySelector(`[aria-label="${language.serverBackupDownload}"]`)).not.toBeNull()
+        const download = target.querySelector(`[aria-label="${language.serverBackupDownload}"]`) as HTMLButtonElement
+        download.click()
+        await expect.poll(() => vi.mocked(forageStorage.downloadServerBackup).mock.calls).toEqual([[entry.filename]])
         expect(target.querySelector(`[aria-label="${language.serverBackupRestore}"]`)).not.toBeNull()
 
         resolveListing()

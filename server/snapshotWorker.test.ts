@@ -18,7 +18,7 @@ async function createFixture() {
     const directory = await mkdtemp(path.join(tmpdir(), 'snapshot-worker-'))
     directories.push(directory)
     const dbPath = path.join(directory, 'risuai.db')
-    const db = openDatabase(dbPath)
+    using db = openDatabase(dbPath)
     db.exec('PRAGMA journal_mode = WAL')
     db.exec(`
       CREATE TABLE kv (
@@ -44,7 +44,9 @@ async function createFixture() {
             }],
         }],
     })
-    db.close()
+    createBookmarkStore(db).upsertBookmarkEntry({
+        characterId: 'character-1', chatId: 'chat-1', messageId: 'message-1', name: 'captured by worker',
+    })
     return dbPath
 }
 
@@ -63,16 +65,15 @@ describe('relational snapshot worker', () => {
             maxBytes: 1024 * 1024,
         }
 
-        const first = createRelationalSnapshot(options)
+        createRelationalSnapshot(options)
         const second = createRelationalSnapshot(options)
 
-        const db = openDatabase(dbPath)
+        using db = openDatabase(dbPath)
         const chunkStore = createChunkStore(db)
         const rows = db.prepare(`
           SELECT key FROM kv WHERE key LIKE 'database/dbbackup-%'
         `).all() as Array<{ key: string }>
-        expect(rows).toHaveLength(1)
-        expect(rows[0].key).toBe(second.key)
+        expect(rows.map(row => row.key)).toEqual([second.key])
         expect(second.trim.removed).toBe(1)
         const decoded = decodeSnapshotRecord(chunkStore.getValue(second.key))
         const bookmarkStore = createBookmarkStore(db)
@@ -81,16 +82,14 @@ describe('relational snapshot worker', () => {
         appDataStore.replaceFromProjection({ characters: [] })
         appDataStore.replaceSnapshot(decoded)
         expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
-        expect(bookmarkStore.getSnapshotCatalog(first.key)).toBeUndefined()
-        expect(bookmarkStore.getSnapshotCatalog(second.key)).toEqual(decoded.bookmarks)
-        db.close()
+        expect(decoded.bookmarks.entries).toMatchObject([{ characterId: 'character-1', messageId: 'message-1', name: 'captured by worker' }])
+        expect(bookmarkStore.getSnapshotCatalog(second.key)).toBeUndefined()
     })
 
     it('counts a chunk repeated within one snapshot once against the byte limit', async () => {
         const dbPath = await createFixture()
-        const db = openDatabase(dbPath)
+        using db = openDatabase(dbPath)
         const chunkStore = createChunkStore(db, { threshold: 256 })
-        createBookmarkStore(db)
         const keys = ['database/dbbackup-2.bin', 'database/dbbackup-1.bin']
         // Uniform bytes produce repeated chunks, so physical cost is below logical size.
         const values = [Buffer.alloc(256 * 1024, 7), Buffer.alloc(5000, 3)]
@@ -101,7 +100,6 @@ describe('relational snapshot worker', () => {
         trimSnapshots(db, chunkStore, 'database/dbbackup-', 10, budget)
 
         keys.forEach((key, index) => expect(chunkStore.getValue(key)).toEqual(values[index]))
-        db.close()
     })
 
     it('runs in its own thread', async () => {

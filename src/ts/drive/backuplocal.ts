@@ -1,12 +1,10 @@
 import { formatBytes } from '../util/bytes'
 import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertProgress, alertWait, waitAlert, notifySuccess } from "../alert.svelte";
 import { forageStorage, requestImmediateSave } from "../globalApi.svelte";
-import { getSyncClientId, type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from "../storage/nodeStorage";
+import { type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from "../storage/nodeStorage";
 import { language } from "src/lang";
-import { apiRequestError } from "../network/apiError";
 import { selectFileByDom } from "../util";
-import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
-import { saveRequestPolicy } from '../storage/storageRequest'
+import { createSnapshot } from './backupSettings'
 
 async function flushClientDatabaseChanges() {
     await requestImmediateSave({ requireSuccess: true });
@@ -176,17 +174,7 @@ export async function SaveServerBackup(note = '') {
 async function createManualSnapshot(note: string, flush = true) {
     if (flush) await flushClientDatabaseChanges();
     alertWait(language.manualSnapshotSaving, language.manualSnapshotCreate)
-    const auth = await forageStorage.createAuth()
-    const res = await fetchWithRequestTimeout(signal => fetch('/api/database/manual-snapshots', {
-        method: 'POST',
-        headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId(), 'content-type': 'application/json' },
-        body: JSON.stringify({ note }),
-        signal,
-    }), saveRequestPolicy())
-    if (!res.ok) {
-        throw await apiRequestError(res, 'Manual snapshot failed')
-    }
-    return await res.json()
+    return createSnapshot(note)
 }
 
 export async function confirmRestore(source: string, options: { description?: string, flush?: boolean } = {}): Promise<boolean> {
@@ -204,9 +192,9 @@ export async function confirmRestore(source: string, options: { description?: st
 
 export async function SaveManualSnapshot(note = '') {
     try {
-        const json = await createManualSnapshot(note)
-        notifySuccess(language.manualSnapshotSaveSuccess(json?.snapshot?.filename ?? 'snapshot'))
-        return json
+        const snapshot = await createManualSnapshot(note)
+        notifySuccess(language.manualSnapshotSaveSuccess(snapshot.id))
+        return snapshot
     } catch (error) {
         console.error(error)
         alertError(error instanceof Error ? error.message : 'Manual snapshot failed')

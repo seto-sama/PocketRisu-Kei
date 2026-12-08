@@ -14,7 +14,8 @@ import { createAssetStore } from './assetStore.js';
 import { createAuthService } from './auth.js';
 import { createSnapshotService } from './snapshots.js';
 import { createBackupLocation } from './backupLocation.js';
-import { createManualSnapshotStore } from './manualSnapshots.js';
+import { createBackupSettings } from './backupSettings.js';
+import { installBackupStateRoutes } from './routes/backupState.js';
 import { createCanonicalStorage } from './canonicalStorage.js';
 import { createSyncHub, getSyncClientIdFromRequest, requireSyncClientId } from './syncHub.js';
 import { getMimeFromExt } from './utils/mime.js';
@@ -22,7 +23,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, kvSearchJson, kvCount, kvBytes, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, kvSearchJson, kvCount, kvBytes, snapshotSetUsage, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -121,31 +122,16 @@ function queueStorageOperation(operation) {
     return operationRun;
 }
 
-const snapshots = createSnapshotService({
-    sqliteDb,
-    chunkStore,
-    kvGet,
-    kvSetChunked,
-    kvDel,
-    appDataStore,
-    bookmarkStore,
-    logger,
-});
-const { scheduleBackupAndRotate } = snapshots;
-
 const backupLocation = createBackupLocation({ kvGet });
 const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
-const manualSnapshots = createManualSnapshotStore({
-    sqliteDb,
-    kvGet,
-    kvSet,
-    kvSetChunked,
-    kvDel,
-    kvSize,
-    kvList,
-    backupLocation,
-    logger,
+const snapshots = createSnapshotService({
+    sqliteDb, chunkStore, kvGet, kvSet, kvSetChunked, kvDel, kvSize, kvList, snapshotSetUsage,
+    appDataStore, bookmarkStore, logger, backupLocation, queueStorageOperation,
+    prepareDatabaseExport: () => canonicalStorage.prepareDatabaseExport(),
+    normalizeLegacyDatabaseProjection: (...args) => canonicalStorage.normalizeLegacyDatabaseProjection(...args),
+    syncTrashRetention: () => canonicalStorage.syncTrashRetention(),
 });
+const { scheduleBackupAndRotate } = snapshots;
 
 const canonicalStorage = createCanonicalStorage({
     sqliteDb,
@@ -156,7 +142,7 @@ const canonicalStorage = createCanonicalStorage({
     checkpointWal,
     appDataStore,
     bookmarkStore,
-    manualSnapshots,
+    snapshots,
     logger,
     scheduleBackupAndRotate,
     // Drive routes are installed later; trash cleanup re-arms once they exist.
@@ -558,10 +544,15 @@ installLogsRoutes(app, {
     requireSyncClientId,
 });
 
+installBackupStateRoutes(app, {
+    snapshots,
+    backupSettings: createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocation, queueStorageOperation }),
+    checkAuth, requireSyncClientId, broadcastDatabaseInvalidated, broadcastBookmarksInvalidated,
+});
+
 installBackupRoutes(app, {
     snapshots,
     backupLocation,
-    manualSnapshots,
     checkDownloadAuth,
     normalizeLegacyDatabaseProjection,
     bookmarkStore,

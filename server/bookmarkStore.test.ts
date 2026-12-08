@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { openDatabase, withTransaction } from './sqlite.js'
+import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createBookmarkStore } from './bookmarkStore.js'
@@ -99,46 +99,6 @@ describe('SQLite bookmark store', () => {
             bookmarks: ['message-1'],
             bookmarkNames: { 'message-1': 'Saved' },
         }))
-    })
-
-    it('commits and rolls back snapshot bodies with bookmark catalogs in one outer transaction', () => {
-        const database = openDatabase(':memory:')
-        databases.push(database)
-        database.exec('CREATE TABLE snapshot_bodies (key TEXT PRIMARY KEY, value BLOB NOT NULL)')
-        const store = createBookmarkStore(database)
-        store.replaceDatabaseCompatibility(compatibleDatabase())
-        const insertBody = database.prepare('INSERT INTO snapshot_bodies(key, value) VALUES (?, ?)')
-        const deleteBody = database.prepare('DELETE FROM snapshot_bodies WHERE key = ?')
-        const countBodies = database.prepare('SELECT COUNT(*) AS count FROM snapshot_bodies')
-        const key = 'database/dbbackup-atomic.bin'
-
-        const createSnapshot = (fail: boolean) => withTransaction(database, () => {
-            insertBody.run(key, Buffer.from('snapshot'))
-            store.saveCatalogSnapshot(key, store.catalog())
-            if (fail) throw new Error('injected failure')
-        })
-
-        expect(() => createSnapshot(true)).toThrow('injected failure')
-        expect(countBodies.get()).toEqual({ count: 0 })
-        expect(store.getSnapshotCatalog(key)).toBeUndefined()
-
-        createSnapshot(false)
-        expect(countBodies.get()).toEqual({ count: 1 })
-        expect(store.getSnapshotCatalog(key)?.entries).toHaveLength(1)
-
-        const deleteSnapshot = (fail: boolean) => withTransaction(database, () => {
-            deleteBody.run(key)
-            store.deleteSnapshot(key)
-            if (fail) throw new Error('injected failure')
-        })
-
-        expect(() => deleteSnapshot(true)).toThrow('injected failure')
-        expect(countBodies.get()).toEqual({ count: 1 })
-        expect(store.getSnapshotCatalog(key)?.entries).toHaveLength(1)
-
-        deleteSnapshot(false)
-        expect(countBodies.get()).toEqual({ count: 0 })
-        expect(store.getSnapshotCatalog(key)).toBeUndefined()
     })
 
     it('removes a tag binding when its tag is deleted', () => {
