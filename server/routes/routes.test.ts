@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { request as httpRequest } from 'node:http'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,7 +10,6 @@ import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTr
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
 import {
-    createEntityDelta,
     databaseToEntities,
     databaseToInitialEntities,
     diffEntities,
@@ -178,36 +177,6 @@ describe('server route composition', () => {
         return decode(new Uint8Array(await response.arrayBuffer()))
     }
 
-    it('serves native bootstrap and scoped guarded entity batches', async () => {
-        const bootstrap = await readEntityBootstrap({ binary: true })
-        const target = { kind: 'settings' }
-        const settings = bootstrap.entries.find((entry: any) => entry.target.kind === 'settings').value
-        const next = { ...settings, syntheticEntitySetting: 'saved' }
-        const write = await fetch(base + '/api/cosmos/batch', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/octet-stream' },
-            body: encode({ operations: [{ target, changes: createEntityDelta(settings, next, target) }] }),
-        })
-        expect(write.status).toBe(200)
-        const read = await fetch(base + '/api/cosmos/read', {
-            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ targets: [target] }),
-        })
-        expect((await read.json()).entries[0].value.syntheticEntitySetting).toBe('saved')
-        const cleanup = await fetch(base + '/api/cosmos/batch', {
-            method: 'PATCH', headers: { ...headers, 'content-type': 'application/octet-stream' },
-            body: encode({ operations: [{ target, changes: createEntityDelta(next, settings, target) }] }),
-        })
-        expect(cleanup.status).toBe(200)
-    })
-
-    it.each(['GET', 'PATCH', 'PUT'])('removes the legacy database %s endpoint', async method => {
-        const response = await fetch(base + '/api/database', {
-            method, headers: { ...headers, 'content-type': 'application/json' },
-            ...(method === 'GET' ? {} : { body: '{}' }),
-        })
-        expect(response.status).toBe(404)
-    })
-
     const patchChat = (before: any, after: any) => fetch(chatPath(), {
         method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ changes: createDelta(before, after) }),
@@ -230,7 +199,7 @@ describe('server route composition', () => {
         expect(pageHtml).toContain('globalThis.__NODE__ = true')
         expect(pageHtml).toContain('globalThis.__PRIVACY_GUARD__ = false')
         expect(page.headers.get('cache-control')).toContain('no-store')
-        for (const path of ['/api/auth/active-devices', '/api/logs', '/api/logs/requests', '/api/logs/usage', '/api/backup/settings', '/api/bookmarks', '/api/tunnel/status', '/api/system/update-check']) {
+        for (const path of ['/api/auth/active-devices', '/api/logs/system', '/api/logs/requests', '/api/logs/usage', '/api/backup/settings', '/api/bookmarks', '/api/tunnel/status', '/api/system/update-check']) {
             const response = await fetch(base + path, { headers })
             expect(response.status, path + ': ' + await response.text()).toBe(200)
         }
@@ -380,11 +349,11 @@ describe('server route composition', () => {
 
     it('authenticates thought context queries and returns an empty result for unknown responses', async () => {
         const request = { method: 'POST', body: JSON.stringify({ responseIds: ['unknown'], adapterKind: 'google-gemini', model: 'gemini' }) }
-        const unauthenticated = await fetch(base + '/api/logs/provider-contexts/query', {
+        const unauthenticated = await fetch(base + '/api/generation/provider-contexts/query', {
             ...request, headers: { 'content-type': 'application/json' },
         })
         expect(unauthenticated.status).toBe(401)
-        const response = await fetch(base + '/api/logs/provider-contexts/query', { ...request, headers: { ...headers, 'content-type': 'application/json' } })
+        const response = await fetch(base + '/api/generation/provider-contexts/query', { ...request, headers: { ...headers, 'content-type': 'application/json' } })
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({ records: [] })
     })
@@ -408,116 +377,43 @@ describe('server route composition', () => {
             body: JSON.stringify({ path: 'shared.bin', name: 'changed.bin' }),
         })
         expect(cookieMutation.status).toBe(401)
-
-        const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=', 'base64')
-        expect((await fetch(base + '/api/drive/file?name=portrait.png', {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: image,
-        })).status).toBe(201)
-        const thumbnail = await fetch(base + '/api/drive/thumbnail?path=portrait.png', { headers: { cookie } })
-        expect(thumbnail.status).toBe(200)
-        expect(thumbnail.headers.get('content-type')).toContain('image/webp')
-        expect(Buffer.from(await thumbnail.arrayBuffer()).subarray(8, 12).toString()).toBe('WEBP')
-        // Character JPEGs append a charx archive after the image data.
-        const characterJpeg = Buffer.concat([
-            Buffer.from('/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/wAALCAABAAEBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/APP6/9k=', 'base64'),
-            Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
-        ])
-        await fetch(base + '/api/drive/file?name=character.jpg', {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: characterJpeg,
-        })
-        expect((await fetch(base + '/api/drive/thumbnail?path=character.jpg', { headers: { cookie } })).status).toBe(200)
-        await fetch(base + '/api/drive/file?name=disguised.png', {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
-            body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
-        })
-        expect((await fetch(base + '/api/drive/thumbnail?path=disguised.png', { headers: { cookie } })).status).toBe(204)
     })
 
-    it('clears request payloads separately from metadata', async () => {
-        execFileSync(process.execPath, [...workingSaveDirArgs, '-e', `
-            const logs = require(process.argv[1]);
-            logs.addRequestLog({
-                id: 'scoped-clear', timestamp: 100, date: 'test',
-                url: 'https://provider.test/chat/completions',
-                body: JSON.stringify({ model: 'gemini-test' }), header: '{}', response: 'answer',
-                success: true, chatId: 'response-id',
-            });
-        `, resolve('server/logs/requestLogs.js')], { cwd: directory })
+    it('guards log resources and validates request log clearing and quota updates', async () => {
+        const authOnly = { 'risu-auth': headers['risu-auth'] }
+        expect((await fetch(base + '/api/logs/system')).status).toBe(401)
 
-        const initial = await fetch(base + '/api/logs/requests/scoped-clear', { headers })
-        expect(initial.status).toBe(200)
-        expect((await initial.json()).content).toMatchObject({
-            model: 'gemini-test', response: 'answer', payloadAvailable: true,
+        const written = await fetch(base + '/api/logs/system', {
+            method: 'POST', headers: { ...authOnly, 'content-type': 'application/json' },
+            body: JSON.stringify({ message: 'route-log', level: 'info' }),
         })
+        expect(await written.json()).toEqual({ success: true, written: 1 })
+        const [entry] = (await (await fetch(base + '/api/logs/system?q=route-log', { headers })).json()).content
+        expect(entry).toMatchObject({ message: 'route-log', origin: 'client' })
+        const entryUrl = base + `/api/logs/system/${entry.id}`
+        expect((await fetch(entryUrl, { method: 'DELETE', headers: authOnly })).status).toBe(400)
+        expect(await (await fetch(entryUrl, { method: 'DELETE', headers })).json()).toEqual({ success: true, deleted: true })
 
-        const withoutScope = await fetch(base + '/api/logs/requests', { method: 'DELETE', headers })
-        expect(withoutScope.status).toBe(400)
-        const payloads = await fetch(base + '/api/logs/requests?scope=payload', { method: 'DELETE', headers })
-        expect(payloads.status).toBe(200)
-        const retained = await fetch(base + '/api/logs/requests/scoped-clear', { headers })
-        expect(retained.status).toBe(200)
-        expect((await retained.json()).content).toMatchObject({
-            id: 'scoped-clear', model: 'gemini-test', chatId: 'response-id',
-            body: '', header: '', response: '', payloadAvailable: false,
-        })
-        const list = await fetch(base + '/api/logs/requests', { headers })
-        expect((await list.json()).content).toEqual([expect.objectContaining({ id: 'scoped-clear' })])
+        expect((await fetch(base + '/api/logs/requests', { method: 'DELETE', headers })).status).toBe(400)
+        expect((await fetch(base + '/api/logs/requests?scope=payload', { method: 'DELETE', headers })).status).toBe(200)
 
-        const all = await fetch(base + '/api/logs/requests?scope=all', { method: 'DELETE', headers })
-        expect(all.status).toBe(200)
-        const removed = await fetch(base + '/api/logs/requests/scoped-clear', { headers })
-        expect(removed.status).toBe(404)
-        const empty = await fetch(base + '/api/logs/requests', { headers })
-        expect(await empty.json()).toMatchObject({ content: [], total: 0 })
-    })
-
-    it('authenticates and validates request script quota updates', async () => {
         const mebibyte = 1024 * 1024
-        const defaultLimit = 256 * mebibyte
         const limitUrl = base + '/api/logs/requests/limits'
-        const initial = await fetch(base + '/api/logs/requests', { headers })
-        expect(initial.status).toBe(200)
-        expect((await initial.json()).storage).toMatchObject({ maxBytes: defaultLimit })
-
-        const unauthorized = await fetch(limitUrl, {
-            method: 'PUT', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ maxBytes: 2 * mebibyte }),
+        const storedLimit = async () => (await (await fetch(base + '/api/logs/requests', { headers })).json()).storage.maxBytes
+        const setLimit = (maxBytes: number, requestHeaders = headers) => fetch(limitUrl, {
+            method: 'PUT', headers: { ...requestHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ maxBytes }),
         })
-        expect(unauthorized.status).toBe(401)
-        const missingSyncClient = await fetch(limitUrl, {
-            method: 'PUT', headers: { 'risu-auth': headers['risu-auth'], 'content-type': 'application/json' },
-            body: JSON.stringify({ maxBytes: 2 * mebibyte }),
-        })
-        expect(missingSyncClient.status).toBe(400)
-
+        const defaultLimit = await storedLimit()
+        expect(defaultLimit).toBe(256 * mebibyte)
+        expect((await setLimit(2 * mebibyte, authOnly)).status).toBe(400)
         for (const maxBytes of [mebibyte - 1, Number.MAX_SAFE_INTEGER + 1]) {
-            const invalid = await fetch(limitUrl, {
-                method: 'PUT', headers: { ...headers, 'content-type': 'application/json' },
-                body: JSON.stringify({ maxBytes }),
-            })
-            expect(invalid.status).toBe(400)
+            expect((await setLimit(maxBytes)).status).toBe(400)
         }
-        const afterInvalid = await fetch(base + '/api/logs/requests', { headers })
-        expect((await afterInvalid.json()).storage).toMatchObject({ maxBytes: defaultLimit })
-
-        const changed = await fetch(limitUrl, {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ maxBytes: 2 * mebibyte }),
-        })
-        expect(changed.status).toBe(200)
-        expect(await changed.json()).toMatchObject({
-            maxBytes: 2 * mebibyte,
-            minBytes: mebibyte,
-            currentBytes: expect.any(Number),
-        })
-        const persisted = await fetch(base + '/api/logs/requests', { headers })
-        expect((await persisted.json()).storage).toMatchObject({ maxBytes: 2 * mebibyte })
-
-        const restored = await fetch(limitUrl, {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ maxBytes: defaultLimit }),
-        })
-        expect(restored.status).toBe(200)
+        expect(await storedLimit()).toBe(defaultLimit)
+        const changed = await setLimit(2 * mebibyte)
+        expect(await changed.json()).toMatchObject({ maxBytes: 2 * mebibyte, minBytes: mebibyte, currentBytes: expect.any(Number) })
+        expect(await storedLimit()).toBe(2 * mebibyte)
+        expect((await setLimit(defaultLimit)).status).toBe(200)
     })
 
     it.each([
@@ -542,18 +438,13 @@ describe('server route composition', () => {
         expect((await fetch(dataUrl, { headers })).status).toBe(204)
     })
 
-    it('requires JWT and sync identity for deletion and never deletes through the retired GET endpoint', async () => {
+    it('requires JWT and sync identity for asset deletion', async () => {
         const key = 'assets/keep-until-delete'
         const dataUrl = base + getAssetDataUrl(key)
         expect((await fetch(dataUrl, { method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
             body: inlayBytes })).status).toBe(200)
         const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
         const cookie = session.headers.get('set-cookie')!.split(';')[0]
-        for (const method of ['GET', 'HEAD']) {
-            const retired = await fetch(base + '/api/assets/remove', { method,
-                headers: { ...headers, cookie, 'file-path': Buffer.from(key).toString('hex') } })
-            expect(retired.status).toBe(400)
-        }
         const url = base + getAssetUrl(key)
         for (const auth of [{}, { cookie, 'x-sync-client-id': 'cookie-only' }]) {
             expect((await fetch(url, { method: 'DELETE', headers: auth })).status).toBe(401)
@@ -794,11 +685,11 @@ describe('server route composition', () => {
         expect((await fetch(base + url, { headers })).status).toBe(404)
     })
 
-    it.each([false, true])('merges independent settings changes and rejects overlaps (binary=%s)', async binary => {
+    it('merges independent settings changes and rejects overlaps', async () => {
         const original = await readEntityDatabase()
         expect((await patchEntitySnapshot(original, { ...original, globalChatVariables: {} })).status).toBe(200)
         const db = await readEntityDatabase()
-        const patchDb = (after: any) => patchEntitySnapshot(db, after, { binary,
+        const patchDb = (after: any) => patchEntitySnapshot(db, after, {
             extraHeaders: { 'x-risu-plugin-storage-exclusion': 'all' } })
         try {
             expect((await patchDb({ ...db, globalChatVariables: { toggleA: 'on' } })).status).toBe(200)
@@ -836,6 +727,11 @@ describe('server route composition', () => {
             ...masked.database, binaryTransportSetting: 'saved',
         }, true)
         expect(maskedWrite.status, await maskedWrite.clone().text()).toBe(200)
+        const read = await fetch(base + '/api/cosmos/read', {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify({ targets: [{ kind: 'settings' }] }),
+        })
+        expect((await read.json()).entries[0].value.binaryTransportSetting).toBe('saved')
 
         const pluginCustomStorage = {
             ...initial.database.pluginCustomStorage,

@@ -40,7 +40,7 @@ export async function queryRevenantProviderContexts(
     responseIds: string[], adapterKind: string, model: string,
 ): Promise<ProviderContextRecord[]> {
     if (responseIds.length === 0) return []
-    const response = await fetch('/api/logs/provider-contexts/query', {
+    const response = await fetch('/api/generation/provider-contexts/query', {
         method: 'POST',
         headers: {
             'content-type': 'application/json',
