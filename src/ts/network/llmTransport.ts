@@ -9,7 +9,7 @@ import {
 } from './transportTypes'
 
 export interface LLMTransportFetchOptions {
-    interceptor: string
+    interceptor?: string
     /** Resolve at dispatch time so streaming/workflow metadata is not stale. */
     getGenerationRequest: () => RevenantGenerationRequest | undefined
     /** Resolve at dispatch time so a request cannot silently change durability. */

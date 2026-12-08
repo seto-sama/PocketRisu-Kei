@@ -403,7 +403,11 @@ export interface GeminiCacheClientResult {
 export interface GeminiCacheCreateResult extends GeminiCacheClientResult {
     name?: string
     expireTimeMs?: number
+    /** The model cannot use cachedContents at all. */
+    unsupported?: boolean
 }
+
+const UNSUPPORTED_CACHE_MODEL = /does not support explicit context caching/i
 
 export interface GeminiCachedContentsClient {
     create(body: Record<string, unknown>): Promise<GeminiCacheCreateResult>
@@ -439,7 +443,11 @@ export function createGeminiCachedContentsClient(opts: {
         async create(body) {
             const response = await call(opts.cachedContentsUrl, 'POST', body)
             if (!response) return { ok: false }
-            if (!response.ok) return { ok: false, status: response.status }
+            if (!response.ok) {
+                const unsupported = response.status === 400
+                    && UNSUPPORTED_CACHE_MODEL.test(await response.text().catch(() => ''))
+                return { ok: false, status: response.status, ...(unsupported ? { unsupported } : {}) }
+            }
             let raw: unknown
             try {
                 raw = await response.json()

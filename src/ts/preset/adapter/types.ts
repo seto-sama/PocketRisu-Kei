@@ -155,6 +155,8 @@ export interface AdapterCacheContext {
     task: string
     presetId: string
     generationId?: string
+    /** Never the chat's job fetch: a cache call registered as a job would take over the chat's generation. */
+    fetchImpl: typeof fetch
 }
 
 export interface AdapterChatOptions {

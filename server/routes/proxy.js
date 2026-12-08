@@ -4,6 +4,7 @@ import { PROXY_PATH, REALM_PROXY_PATH, REALM_ORIGIN } from '../../shared/proxy.m
 import { requestIdleTimeoutMs } from '../../shared/requestTimeout.mjs';
 import { pipeline } from 'node:stream/promises';
 import { logger } from '../logs/logs.js';
+import { createServerProviderAuthResolver } from '../googleServiceAccount.js';
 
 const REALM_REQUEST_HEADERS = ['accept', 'accept-language', 'content-type', 'x-risuai-info'];
 // Every Charon target shares one URL, so no cache may reuse a response; Realm's path is its target.
@@ -55,7 +56,15 @@ function executeRealmRequest(path, req, signal) {
     });
 }
 
-function installProxyRoutes(app, { checkAuth, outboundPolicy }) {
+function parseHeaderJson(header) {
+    return header ? JSON.parse(decodeURIComponent(header)) : undefined;
+}
+
+function installProxyRoutes(app, {
+    checkAuth,
+    outboundPolicy,
+    resolveProviderAuth = createServerProviderAuthResolver(),
+}) {
     const parseBody = express.raw({ type: () => true, limit: '2gb' });
 
     async function prepareRequest(req, res, next) {
@@ -86,10 +95,21 @@ function installProxyRoutes(app, { checkAuth, outboundPolicy }) {
             } else {
                 if (req.headers['risu-url']) url = decodeURIComponent(url);
                 if (!url) return res.status(400).json({ error: 'URL has no param' });
+                const headers = parseHeaderJson(req.headers['risu-header']) ?? {};
+                try {
+                    await resolveProviderAuth(
+                        parseHeaderJson(req.headers['risu-provider-auth']),
+                        headers,
+                        controller.signal,
+                    );
+                } catch (error) {
+                    if (controller.signal.aborted) throw error;
+                    return res.status(401).json({ error: error?.message || 'Provider authentication failed' });
+                }
                 response = await executeUpstreamRequest({
                     url,
                     method: req.method,
-                    headers: req.headers['risu-header'] ? JSON.parse(decodeURIComponent(req.headers['risu-header'])) : {},
+                    headers,
                     body: req.method === 'GET' || req.method === 'HEAD' ? undefined : req.body,
                     signal: controller.signal,
                     idleTimeoutMs: requestIdleTimeoutMs(timeoutMs),

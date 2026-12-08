@@ -860,8 +860,8 @@ describe('context caching wiring', () => {
         vi.restoreAllMocks()
     })
 
-    function makeCacheContext(): AdapterCacheContext {
-        return { promptCaching: { enabled: true }, chatKey: 'chat-1', task: 'model', presetId: 'preset-google' }
+    function makeCacheContext(fetchImpl: typeof fetch): AdapterCacheContext {
+        return { promptCaching: { enabled: true }, chatKey: 'chat-1', task: 'model', presetId: 'preset-google', fetchImpl }
     }
 
     function routedFetch(chatResponse: () => Response): {
@@ -904,27 +904,60 @@ describe('context caching wiring', () => {
         { role: 'user', content: 'turn 2' },
     ]
 
-    test('first turn sends uncached, then creates the cache for the boundary prefix in the background', async () => {
-        const { fetchImpl, calls } = routedFetch(chatJson(10_000))
+    test('first turn sends uncached, then creates the cache through the cache fetch in the background', async () => {
+        const chat = routedFetch(chatJson(10_000))
+        const cache = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl: chat.fetchImpl, cache: makeCacheContext(cache.fetchImpl) },
             { apiKey: 'k' },
         )
-        expect(calls[0].body.cachedContent).toBeUndefined()
-        expect(calls[0].body.contents).toHaveLength(3)
-        expect(calls[0].body.systemInstruction).toBeDefined()
+        expect(chat.calls[0].body.cachedContent).toBeUndefined()
+        expect(chat.calls[0].body.contents).toHaveLength(3)
+        expect(chat.calls[0].body.systemInstruction).toBeDefined()
         await settleGeminiCacheTasks()
-        expect(calls).toHaveLength(2)
-        expect(calls[1].method).toBe('POST')
-        expect(calls[1].url).toBe('https://demo.test/v1beta/cachedContents')
-        expect(calls[1].headers['x-goog-api-key']).toBe('k')
-        expect(calls[1].body).toEqual({
+        expect(chat.calls).toHaveLength(1)
+        expect(cache.calls).toHaveLength(1)
+        expect(cache.calls[0].method).toBe('POST')
+        expect(cache.calls[0].url).toBe('https://demo.test/v1beta/cachedContents')
+        expect(cache.calls[0].headers['x-goog-api-key']).toBe('k')
+        expect(cache.calls[0].body).toEqual({
             model: 'models/gemini-demo',
             ttl: '600s',
             systemInstruction: { parts: [{ text: 'You are factual.' }] },
             contents: [{ role: 'user', parts: [{ text: 'turn 1' }] }],
         })
+    })
+
+    test('a model without explicit caching stops cache creation until the preset switches models', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const { fetchImpl } = routedFetch(chatJson(10_000))
+        let creates = 0
+        const unsupported: typeof fetch = async () => {
+            creates++
+            return jsonResponse({ error: {
+                code: 400, status: 'INVALID_ARGUMENT',
+                message: 'Model `gemini-demo` does not support explicit context caching.',
+            } }, { status: 400 })
+        }
+        const send = async (messages: AdapterChatMessage[], modelId = 'gemini-demo') => {
+            await sendGoogleChatRequest(
+                makePreset({ userValues: { modelId } }),
+                { messages, fetchImpl, cache: makeCacheContext(unsupported) },
+                { apiKey: 'k' },
+            )
+            await settleGeminiCacheTasks()
+        }
+        const turnTwoMessages: AdapterChatMessage[] = [
+            ...turnOneMessages,
+            { role: 'assistant', content: 'reply 2' },
+            { role: 'user', content: 'turn 3' },
+        ]
+        await send(turnOneMessages)
+        await send(turnTwoMessages)
+        expect(creates).toBe(1)
+        await send(turnTwoMessages, 'gemini-other')
+        expect(creates).toBe(2)
     })
 
     function makeVertexPreset(): ModelPreset {
@@ -944,7 +977,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makeVertexPreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: VERTEX_SA_JSON },
         )
         expect(calls[0].url).toBe(
@@ -971,7 +1004,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makeVertexPreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: VERTEX_SA_JSON },
         )
         await settleGeminiCacheTasks()
@@ -983,7 +1016,7 @@ describe('context caching wiring', () => {
         ]
         await sendGoogleChatRequest(
             makeVertexPreset(),
-            { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: VERTEX_SA_JSON },
         )
         expect(calls[2].body.cachedContent).toBe('cachedContents/created-1')
@@ -995,7 +1028,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         await settleGeminiCacheTasks()
@@ -1007,7 +1040,7 @@ describe('context caching wiring', () => {
         ]
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         expect(calls[2].body.cachedContent).toBe('cachedContents/created-1')
@@ -1026,7 +1059,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         await settleGeminiCacheTasks()
@@ -1039,7 +1072,7 @@ describe('context caching wiring', () => {
         ]
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: editedMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: editedMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         await settleGeminiCacheTasks()
@@ -1063,7 +1096,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages, fetchImpl, cache: makeCacheContext() },
+            { messages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         await settleGeminiCacheTasks()
@@ -1071,7 +1104,7 @@ describe('context caching wiring', () => {
         // An end-of-prompt boundary leaves no suffix to send.
         await sendGoogleChatRequest(
             makePreset(),
-            { messages, fetchImpl, cache: makeCacheContext() },
+            { messages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         expect(calls[2].body.cachedContent).toBeUndefined()
@@ -1084,7 +1117,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: messagesWithSystem, fetchImpl, cache: makeCacheContext() },
+            { messages: messagesWithSystem, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         await settleGeminiCacheTasks()
@@ -1097,36 +1130,21 @@ describe('context caching wiring', () => {
         { role: 'user', content: 'turn 1' },
     ]
 
-    test('a system-only cachePoint caches the systemInstruction (boundary 0)', async () => {
+    test('a system-only cachePoint caches the systemInstruction, then applies it with full contents', async () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: systemOnlyCachePoint, fetchImpl, cache: makeCacheContext() },
+            { messages: systemOnlyCachePoint, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
-        expect(calls[0].body.cachedContent).toBeUndefined()
-        expect(calls[0].body.systemInstruction).toBeDefined()
         await settleGeminiCacheTasks()
         expect(calls).toHaveLength(2)
-        expect(calls[1].method).toBe('POST')
-        expect(calls[1].url).toBe('https://demo.test/v1beta/cachedContents')
         expect(calls[1].body).toEqual({
             model: 'models/gemini-demo',
             ttl: '600s',
             systemInstruction: { parts: [{ text: 'You are factual.' }] },
             contents: [],
         })
-    })
-
-    test('second turn applies the systemInstruction-only cache: cachedContent + full contents, systemInstruction stripped', async () => {
-        const { fetchImpl, calls } = routedFetch(chatJson(10_000))
-        await sendGoogleChatRequest(
-            makePreset(),
-            { messages: systemOnlyCachePoint, fetchImpl, cache: makeCacheContext() },
-            { apiKey: 'k' },
-        )
-        await settleGeminiCacheTasks()
-        expect(calls).toHaveLength(2)
         const turnTwo: AdapterChatMessage[] = [
             { role: 'system', content: 'You are factual.', cachePoint: true },
             { role: 'user', content: 'turn 1' },
@@ -1135,7 +1153,7 @@ describe('context caching wiring', () => {
         ]
         await sendGoogleChatRequest(
             makePreset(),
-            { messages: turnTwo, fetchImpl, cache: makeCacheContext() },
+            { messages: turnTwo, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         expect(calls[2].body.cachedContent).toBe('cachedContents/created-1')
@@ -1157,7 +1175,7 @@ describe('context caching wiring', () => {
         const { fetchImpl, calls } = routedFetch(chatJson(10_000))
         await sendGoogleChatRequest(
             makePreset(),
-            { messages, fetchImpl, cache: makeCacheContext() },
+            { messages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         await settleGeminiCacheTasks()
@@ -1178,7 +1196,7 @@ describe('context caching wiring', () => {
         ]))
         for await (const _ of streamGoogleChatRequest(
             makePreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )) {}
         await settleGeminiCacheTasks()
@@ -1202,7 +1220,7 @@ describe('context caching wiring', () => {
         })
         const result = await sendGoogleChatRequest(
             makePreset(),
-            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+            { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )
         expect(result.text).toBe('ok')
@@ -1232,7 +1250,7 @@ describe('context caching wiring', () => {
             })
             await sendGoogleChatRequest(
                 makePreset(),
-                { messages: turnOneMessages, fetchImpl, cache: makeCacheContext() },
+                { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
                 { apiKey: 'k' },
             )
             await settleGeminiCacheTasks()
@@ -1244,7 +1262,7 @@ describe('context caching wiring', () => {
             ]
             const result = await sendGoogleChatRequest(
                 makePreset(),
-                { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext() },
+                { messages: turnTwoMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
                 { apiKey: 'k' },
             )
             expect(result.text).toBe('ok')

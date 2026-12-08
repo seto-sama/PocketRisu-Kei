@@ -894,6 +894,11 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                 task: mode,
                 presetId: preset.id,
                 generationId: genId,
+                fetchImpl: createLLMTransportFetch({
+                    chatId: arg.chatId,
+                    getGenerationRequest: () => undefined,
+                    getExecutionPolicy: () => EPHEMERAL_SERVER_LLM_EXECUTION,
+                }),
             }
         }
     }

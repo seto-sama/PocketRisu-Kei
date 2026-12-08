@@ -63,7 +63,7 @@ function beginCacheTurn(
         modelId: prepared.modelId,
         credentialKey: credential?.apiKey,
         boundaryIndex: prepared.cacheBoundary,
-        fetchImpl: preparedRequestFetch(prepared, options),
+        fetchImpl: preparedRequestFetch(prepared, { fetchImpl: options.cache.fetchImpl }),
     })
 }
 

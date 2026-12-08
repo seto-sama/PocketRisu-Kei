@@ -825,7 +825,7 @@ describe('beginGeminiCacheTurn — stale-write race (generation guard)', () => {
     const sys = { parts: [{ text: 'sys' }] }
 
     function makeCache(chatKey: string): AdapterCacheContext {
-        return { promptCaching: { enabled: true, ttlSec: 600 }, chatKey, task: 'model', presetId: 'preset-1' }
+        return { promptCaching: { enabled: true, ttlSec: 600 }, chatKey, task: 'model', presetId: 'preset-1', fetchImpl: fetch }
     }
     function startTurn(chatKey: string, contents: unknown[], fetchImpl: typeof fetch) {
         return beginGeminiCacheTurn({
