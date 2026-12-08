@@ -8,6 +8,7 @@ function installEntityRoutes(app, {
     appDataStore, checkAuth, queueStorageOperation, ensureCanonicalStorage,
     isPrivacyGuardActive, requireSyncClientId, syncTrashRetention,
     scheduleBackupAndRotate, broadcastDatabaseInvalidated,
+    broadcastBookmarksInvalidated,
 }) {
     const service = createEntityService({ appDataStore });
     const authenticated = async (req, res, next) => { if (await checkAuth(req, res)) next(); };
@@ -43,6 +44,7 @@ function installEntityRoutes(app, {
                     if (result.changed) {
                         scheduleBackupAndRotate();
                         broadcastDatabaseInvalidated(req, { entities: result.entities });
+                        if (result.bookmarksChanged) broadcastBookmarksInvalidated(req);
                     }
                 }
                 return result;

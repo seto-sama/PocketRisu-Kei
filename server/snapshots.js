@@ -191,6 +191,10 @@ function createSnapshotService({
             const record = read(kind, id);
             record.root = normalizeLegacyDatabaseProjection(record.root).database;
             record.characters = record.characters.map(character => normalizeLegacyDatabaseProjection({ characters: [character] }).database.characters[0]);
+            // Snapshots taken before tag names moved to the root keep them in the bookmark catalog.
+            if (!Array.isArray(record.root.bookmarkTags) && Array.isArray(record.bookmarks?.tags)) {
+                record.root.bookmarkTags = record.bookmarks.tags;
+            }
             withTransaction(sqliteDb, () => {
                 if (record.bookmarks) bookmarkStore.replaceCatalog(record.bookmarks);
                 else bookmarkStore.replaceDatabaseRecords([record.root, ...record.characters.map(character => ({ characters: [character] }))]);

@@ -111,7 +111,6 @@ export function localizedApiErrorMessage(payload: {
         case apiErrorCodes.INVALID_BACKUP_FILENAME: return language.errors.invalidBackupFilename
         case apiErrorCodes.INVALID_SNAPSHOT_KEY: return language.errors.invalidSnapshotKey
         case apiErrorCodes.DATABASE_NOT_FOUND: return language.errors.databaseNotFound
-        case apiErrorCodes.BOOKMARK_TAGS_LOCAL_ONLY: return language.errors.bookmarkTagsLocalOnly
         case apiErrorCodes.REVENANT_JOB_NOT_FOUND: return language.errors.revenantJobNotFound
         case apiErrorCodes.REVENANT_WORKFLOW_NOT_FOUND: return language.errors.revenantWorkflowNotFound
         case apiErrorCodes.REVENANT_CLIENT_ACTION_NOT_FOUND: return language.errors.revenantClientActionNotFound

@@ -161,6 +161,25 @@ it('upgrades existing relational triggers once after earlier migrations, preserv
     expect(output).not.toHaveBeenCalled()
 })
 
+it('moves stored bookmark tag names into settings once and keeps their bindings', async () => {
+    using db = openDatabase(':memory:')
+    const { appDataStore, storage } = openStorage(db)
+    appDataStore.replaceFromProjection({
+        characters: [{ chaId: 'c1', chats: [{ id: 'chat', message: [{ chatId: 'm1', role: 'user', data: 'Synthetic' }] }] }],
+    })
+    runOnce(db, 'released-data-upgrade', () => {})
+    db.exec(`CREATE TABLE bookmark_tags (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL);
+        INSERT INTO bookmark_tags VALUES ('tag-1', 'Synthetic tag', 0);
+        INSERT INTO bookmarks VALUES ('c1', 'chat', 'm1', 0, NULL, 'Synthetic');
+        INSERT INTO bookmark_tag_bindings VALUES ('c1', 'chat', 'm1', 'tag-1');`)
+
+    await storage.ensureCanonicalStorage()
+
+    expect(appDataStore.getRootValue('bookmarkTags')).toEqual([{ id: 'tag-1', name: 'Synthetic tag' }])
+    expect(createBookmarkStore(db).catalog().entries[0].tagIds).toEqual(['tag-1'])
+    expect(db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'bookmark_tags'`).get()).toBeUndefined()
+})
+
 it('retries failed snapshot directory reads and imports legacy files during startup', async () => {
     using db = openDatabase(':memory:')
     const backupsDir = mkdtempSync(join(tmpdir(), 'snapshot-startup-'))

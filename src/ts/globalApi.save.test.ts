@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { requestImmediateSave, saveDb } from './globalApi.svelte'
+import { createPersistedChatCopy, requestImmediateSave, saveDb } from './globalApi.svelte'
 import type { EntityPatch } from './storage/nodeStorage'
 
 const mocks = vi.hoisted(() => {
@@ -19,12 +19,14 @@ const mocks = vi.hoisted(() => {
     const patchEntities = vi.fn(async (_patch: EntityPatch) => ({ success: true, etag: 'etag-1', revision: 1 }))
     const fetchChatFromServer = vi.fn(async (_characterId: string, id: string) => ({ id, message: [] }))
     const markBootstrapApplied = vi.fn()
+    const fetchBookmarkCompatibility = vi.fn()
+    const fetchBookmarkCatalog = vi.fn()
     const dirtyChats: { characterId: string, chatId: string }[] = []
     const savedChatSnapshots: any[] = []
     const saveChatToServer = vi.fn(async (_characterId: string, _chatId: string, chat: any) => {
         savedChatSnapshots.push(structuredClone(chat))
     })
-    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, markBootstrapApplied, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
+    return { database, dbState, patchEntities, fetchChatFromServer, saveChatToServer, savedChatSnapshots, dirtyChats, markBootstrapApplied, fetchBookmarkCompatibility, fetchBookmarkCatalog, saveLoopReady: false, syncHandler: null as ((data: any, etag: string | null, options?: any) => Promise<void>) | null }
 })
 
 vi.mock('./stores.svelte', () => ({
@@ -55,6 +57,8 @@ vi.mock('./storage/autoStorage', () => ({
         setDbEtag() {},
         markBootstrapApplied: mocks.markBootstrapApplied,
         patchEntities: mocks.patchEntities,
+        realStorage: { fetchBookmarkCompatibility: mocks.fetchBookmarkCompatibility,
+            fetchBookmarkCatalog: mocks.fetchBookmarkCatalog },
     },
 }))
 
@@ -124,11 +128,36 @@ describe('saveDb immediate saves', () => {
             mocks.savedChatSnapshots.push(structuredClone(chat))
         })
         mocks.savedChatSnapshots.length = 0
+        mocks.fetchBookmarkCatalog.mockReset().mockResolvedValue({ revision: 0, entries: [] })
+        mocks.fetchBookmarkCompatibility.mockReset()
         mocks.dirtyChats.length = 0
         await mocks.syncHandler!(structuredClone(mocks.database), 'initial', {
             authoritativeChatReset: true, revision,
         })
         mocks.markBootstrapApplied.mockClear()
+    })
+
+    it('copies server bookmarks into independent chats and drops references beyond a branch cut', async () => {
+        const character = mocks.dbState.db.characters[0]
+        const source = character.chats[0]
+        source.message = [{ chatId: 'one', data: 'First' }, { chatId: 'two', data: 'Second' }]
+        mocks.fetchBookmarkCompatibility.mockResolvedValue({ entries: [{ chatId: source.id, data: {
+            bookmarks: ['one', 'two'], bookmarkNames: { one: 'Saved' }, bookmarkTagIds: { one: ['tag'] },
+        } }] })
+
+        for (const type of ['Copy', 'Branch'] as const) {
+            const copy = await createPersistedChatCopy(character, source, type,
+                type === 'Branch' ? chat => { chat.message = chat.message.slice(0, 1) } : undefined)
+            const saved = mocks.savedChatSnapshots.find(chat => chat.id === copy.id)
+            expect(saved.bookmarks).toEqual(saved.message.map((message: any) => message.chatId))
+            expect(saved.message).toHaveLength(type === 'Copy' ? 2 : 1)
+            expect(saved.bookmarkNames).toEqual({ [copy.message[0].chatId]: 'Saved' })
+            expect(saved.bookmarkTagIds).toEqual({ [copy.message[0].chatId]: ['tag'] })
+            expect(saved.message[0].chatId).not.toBe('one')
+            expect(copy).not.toHaveProperty('bookmarks')
+        }
+        expect(source.message.map((message: any) => message.chatId)).toEqual(['one', 'two'])
+        expect(source).not.toHaveProperty('bookmarks')
     })
 
     it('persists a chat edit submitted by an immediate save while another is in flight', async () => {

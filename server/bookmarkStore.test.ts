@@ -37,11 +37,10 @@ describe('SQLite bookmark store', () => {
         const store = createStore()
         const database = compatibleDatabase()
 
-        expect(store.migrateLegacyDatabase(database)).toEqual({ changed: true, migrated: true })
-        expect(database).not.toHaveProperty('bookmarkTags')
+        expect(store.migrateLegacyRecords([database])).toEqual({ changed: true, migrated: true })
+        expect(database.bookmarkTags).toEqual([{ id: 'tag-1', name: 'Favorites' }])
         expect(database.characters[0].chats[0]).not.toHaveProperty('bookmarks')
         expect(store.catalog()).toEqual(expect.objectContaining({
-            tags: [],
             entries: [expect.objectContaining({
                 characterId: 'character-1',
                 chatId: 'chat-1',
@@ -55,13 +54,13 @@ describe('SQLite bookmark store', () => {
             characterId: 'character-1', chatId: 'chat-1', messageId: 'message-1',
         })
         const staleCompatibleCopy = compatibleDatabase()
-        expect(store.migrateLegacyDatabase(staleCompatibleCopy).migrated).toBe(false)
+        expect(store.migrateLegacyRecords([staleCompatibleCopy]).migrated).toBe(false)
         expect(store.catalog().entries).toEqual([])
     })
 
     it('replaces canonical rows when a full compatible backup is imported', () => {
         const store = createStore()
-        store.migrateLegacyDatabase({ characters: [] })
+        store.migrateLegacyRecords([{ characters: [] }])
 
         const imported = compatibleDatabase()
         expect(store.replaceDatabaseCompatibility(imported).importedChats).toBe(1)
@@ -77,7 +76,6 @@ describe('SQLite bookmark store', () => {
                     bookmarkTagIds: { 'message-1': ['tag-1'] },
                 },
             }],
-            tags: [{ id: 'tag-1', name: 'Favorites' }],
         })
     })
 
@@ -92,19 +90,20 @@ describe('SQLite bookmark store', () => {
         }
 
         store.projectDatabaseCompatibility(exported)
-        expect(exported).toEqual(expect.objectContaining({
-            bookmarkTags: [{ id: 'tag-1', name: 'Favorites' }],
-        }))
         expect(exported.characters[0].chats[0]).toEqual(expect.objectContaining({
             bookmarks: ['message-1'],
             bookmarkNames: { 'message-1': 'Saved' },
         }))
     })
 
-    it('removes a tag binding when its tag is deleted', () => {
-        const store = createStore()
-        store.replaceDatabaseCompatibility(compatibleDatabase())
-        store.replaceTags([])
-        expect(store.catalog().entries[0].tagIds).toEqual([])
+    it('moves the retired tag table out once', () => {
+        const database = openDatabase(':memory:')
+        databases.push(database)
+        database.exec(`CREATE TABLE bookmark_tags (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL);
+            INSERT INTO bookmark_tags VALUES ('tag-2', 'Second', 1), ('tag-1', 'First', 0);`)
+        const store = createBookmarkStore(database)
+
+        expect(store.takeLegacyTags()).toEqual([{ id: 'tag-1', name: 'First' }, { id: 'tag-2', name: 'Second' }])
+        expect(store.takeLegacyTags()).toEqual([])
     })
 })

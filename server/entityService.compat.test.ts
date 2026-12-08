@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import { createDelta } from '../shared/guardedDelta.mjs'
 import { applyChatReadDelta, readChatSyncCursor, type ChatSyncCursor } from '../src/ts/storage/chatReadDelta'
 import { decode as decodeMessagePack } from 'msgpackr'
-import { databaseToInitialEntities, entitiesToDatabase } from '../shared/entities.mjs'
+import { databaseToEntities, databaseToInitialEntities, diffEntities, entitiesToDatabase } from '../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from './testSupport/compat/spawnServer.js'
 import { createClient, type RisuClient } from './testSupport/compat/client.js'
 import { normalizeBackup } from './testSupport/compat/normalize.js'
@@ -157,7 +157,35 @@ describe('relational projection boundary (real server)', () => {
     expect(['race-one', 'race-two']).toContain(chats[0].message[0].data)
   })
 
-  test('chat HTTP deltas reconstruct canonical edits and prune deleted bookmarks', async () => {
+  test('chat commits store carried bookmarks and settings drop bindings of removed bookmark tags', async () => {
+    const { clients: [client] } = await bootClients(1)
+    const initial = { ...database(), bookmarkTags: [{ id: 'tag-1', name: 'Tag' }, { id: 'tag-2', name: 'Kept' }] }
+    expect((await initialize(client, initial)).status).toBe(200)
+    const before = await readChat(client, 'chat-b')
+    const saved = await writeChat(client, 'chat-b', before, {
+      ...before,
+      bookmarks: ['chat-b-message-0', 'missing-message'],
+      bookmarkNames: { 'chat-b-message-0': 'Imported' },
+      bookmarkTagIds: { 'chat-b-message-0': ['tag-1', 'tag-2', 'pending-tag'] },
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    expect(await readChat(client, 'chat-b')).toEqual(before)
+    const bookmarks = async () => (await (await client.fetch('/api/bookmarks')).json() as any).entries
+    expect(await bookmarks()).toEqual([expect.objectContaining({
+      chatId: 'chat-b', messageId: 'chat-b-message-0', name: 'Imported', preview: 'B0', tagIds: ['tag-1', 'tag-2', 'pending-tag'],
+    })])
+
+    const current = entitiesToDatabase((await (await client.fetch('/api/cosmos/bootstrap')).json() as any).entries)
+    const next = { ...current, bookmarkTags: [{ id: 'tag-2', name: 'Kept' }] }
+    const removed = await client.fetch('/api/cosmos/batch', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ operations: diffEntities(databaseToEntities(current), databaseToEntities(next)) }),
+    })
+    expect(removed.status, await removed.clone().text()).toBe(200)
+    expect((await bookmarks())[0].tagIds).toEqual(['tag-2', 'pending-tag'])
+  })
+
+  test('chat HTTP deltas reconstruct canonical edits and prune bookmarks of deleted messages and chats', async () => {
     const { clients: [client] } = await bootClients(1)
     const source = {
         id: 'synthetic-chat', name: 'Synthetic chat', note: 'before',
@@ -222,5 +250,19 @@ describe('relational projection boundary (real server)', () => {
     const afterNestedEdit = structuredClone(edited)
     afterNestedEdit.message.find(message => message.chatId === 'synthetic-0').data = 'nested edit'
     expect(applyChatReadDelta({ chat: edited, sync }, fallbackDelta)).toEqual(afterNestedEdit)
+
+    expect((await client.fetch('/api/bookmarks', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ characterId: 'character-1', chatId: 'chat-b', messageId: 'chat-b-message-0' }),
+    })).status).toBe(200)
+    const current = entitiesToDatabase((await (await client.fetch('/api/cosmos/bootstrap')).json() as any).entries)
+    const withoutChat = structuredClone(current)
+    withoutChat.characters[0].chats = withoutChat.characters[0].chats.filter((value: any) => value.id !== 'chat-b')
+    const deleted = await client.fetch('/api/cosmos/batch', {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ operations: diffEntities(databaseToEntities(current), databaseToEntities(withoutChat)) }),
+    })
+    expect(deleted.status, await deleted.clone().text()).toBe(200)
+    expect((await (await client.fetch('/api/bookmarks')).json() as any).entries).toEqual([])
   })
 })

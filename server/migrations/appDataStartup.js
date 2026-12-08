@@ -61,6 +61,15 @@ export async function migrateAppData({
         normalizeProjection: normalizeJSON,
     });
     runOnce(sqliteDb, 'released-data-upgrade', upgradeReleasedData);
+    runOnce(sqliteDb, 'bookmark-tags-to-settings', () => {
+        const legacyTags = bookmarkStore.takeLegacyTags();
+        if (!legacyTags.length || !appDataStore.getState().initialized) return;
+        const settings = appDataStore.getEntity({ kind: 'settings' });
+        const current = Array.isArray(settings.bookmarkTags) ? settings.bookmarkTags : [];
+        const known = new Set(current.map(tag => tag?.id));
+        settings.bookmarkTags = [...current, ...legacyTags.filter(tag => !known.has(tag.id))];
+        appDataStore.commitEntities([{ target: { kind: 'settings' }, value: settings }]);
+    });
     runOnce(sqliteDb, 'stored-trigger-v2', () => {
         if (!appDataStore.getState().initialized) return;
         const targets = appDataStore.listEntityTargets().filter(target =>

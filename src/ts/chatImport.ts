@@ -32,9 +32,7 @@ export async function importRisuChats(data: unknown, target: character | undefin
         target.chatFolders.push(...folders)
     }
 
-    const tagIdMap = json.bookmarkTags?.length
-        ? await mergeBookmarkTagsForImport(json.bookmarkTags)
-        : {}
+    const tagIdMap = mergeBookmarkTagsForImport(json.bookmarkTags)
     const importedChats = (chats as Chat[]).map(chat => {
         chat.fmIndex ??= -1
         if (chat.folderId) chat.folderId = folderIdMap.get(chat.folderId) ?? chat.folderId

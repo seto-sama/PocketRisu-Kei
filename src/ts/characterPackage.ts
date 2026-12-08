@@ -276,7 +276,7 @@ async function importChatsToCharacter(
     if (chatsJson.type !== 'risuAllChats' || chatsJson.ver !== 2 || !Array.isArray(chatsJson.data)) return []
 
     const importedChats: Chat[] = chatsJson.data
-    const bookmarkTagIdMap = await mergeBookmarkTagsForImport(chatsJson.bookmarkTags)
+    const bookmarkTagIdMap = mergeBookmarkTagsForImport(chatsJson.bookmarkTags)
 
     for (const chat of importedChats) {
         if (chat.bindedPersona && personaIdMap[chat.bindedPersona]) {
@@ -413,7 +413,7 @@ export async function exportCharacterPackage(
         for (let i = 0; i < char.chats.length; i++) {
             const chat = char.chats[i]
             if (chat._placeholder && chat.id) {
-                const full = await fetchChatFromServer(char.chaId, i, chat.id, { trackBaseline: false })
+                const full = await fetchChatFromServer(char.chaId, chat.id, { trackBaseline: false })
                 if (full) {
                     char.chats[i] = full as Chat
                 } else {

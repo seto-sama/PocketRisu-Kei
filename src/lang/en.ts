@@ -99,7 +99,6 @@ export const languageEnglish = {
         invalidBackupFilename: apiErrorMessages.INVALID_BACKUP_FILENAME,
         invalidSnapshotKey: apiErrorMessages.INVALID_SNAPSHOT_KEY,
         databaseNotFound: apiErrorMessages.DATABASE_NOT_FOUND,
-        bookmarkTagsLocalOnly: apiErrorMessages.BOOKMARK_TAGS_LOCAL_ONLY,
         revenantJobNotFound: apiErrorMessages.REVENANT_JOB_NOT_FOUND,
         revenantWorkflowNotFound: apiErrorMessages.REVENANT_WORKFLOW_NOT_FOUND,
         revenantClientActionNotFound: apiErrorMessages.REVENANT_CLIENT_ACTION_NOT_FOUND,

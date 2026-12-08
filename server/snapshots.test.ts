@@ -46,7 +46,7 @@ function syntheticDatabase(lastMessage: string, count = 400) {
 beforeEach(() => {
     backupsDir = mkdtempSync(join(tmpdir(), 'manual-snapshots-'))
     createAppDataStore(sqliteDb).replaceFromProjection({ characters: [] })
-    createBookmarkStore(sqliteDb).replaceCatalog({ tags: [], entries: [] })
+    createBookmarkStore(sqliteDb).replaceCatalog({ entries: [] })
 })
 
 afterEach(() => {
@@ -152,7 +152,7 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     const fixture = createServices(writer)
     fixture.bookmarkStore.upsertBookmarkEntry({ characterId: 'c', chatId: 'chat', messageId: 'last', name: 'legacy bookmark' })
     sqliteDb.prepare('INSERT INTO bookmark_snapshots(snapshot_key, catalog_json) VALUES (?, ?)')
-        .run(autoKey, JSON.stringify(fixture.bookmarkStore.catalog()))
+        .run(autoKey, JSON.stringify({ ...fixture.bookmarkStore.catalog(), tags: [{ id: 'tag-1', name: 'Legacy tag' }] }))
     await fixture.migrateLegacySnapshots()
     expect(fixture.logger.warn).toHaveBeenCalledOnce()
     expect(output).toHaveBeenCalledWith(expect.stringContaining('0/2 processed'))
@@ -181,6 +181,7 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     expect(reader.mock.calls.some(([key]) => key.startsWith('database/dbbackup-'))).toBe(false)
     await fixture.restore('automatic', autoKey.slice('database/'.length))
     expect(fixture.bookmarkStore.catalog().entries).toMatchObject([{ name: 'legacy bookmark' }])
+    expect(fixture.appDataStore.getRootValue('bookmarkTags')).toEqual([{ id: 'tag-1', name: 'Legacy tag' }])
     await fixture.remove('automatic', autoKey.slice('database/'.length))
     expect(fixture.bookmarkStore.getSnapshotCatalog(autoKey)).toBeUndefined()
     await fixture.migrateLegacySnapshots()

@@ -26,6 +26,7 @@ import {
     pruneChatServerStates,
 } from './storage/chatWorkingCopy';
 import { reissueChatIds } from './chatClone';
+import { finalizeImportedBookmarks, prepareBookmarkCompatibleChats } from './bookmarks/bookmarkService.svelte';
 import { reconcilePendingChanges } from "./storage/patchRebase";
 import { chooseEntitySaveConflict } from './storage/saveConflict.svelte';
 import { DeltaSave } from './storage/deltaSave';
@@ -1251,13 +1252,16 @@ export async function createPersistedChatCopy(
     type: 'Copy' | 'Branch',
     prepare?: (copy: Chat) => void,
 ): Promise<Chat> {
-    const sourceMessageIds = source.message.map(message => message.chatId)
-    const copy = normalizeChat(cloneChatValue(source))
+    const compatible = await prepareBookmarkCompatibleChats(character.chaId, [source])
+    const copy = normalizeChat(compatible.chats[0])
+    const sourceMessageIds = copy.message.map(message => message.chatId)
     copy.name = createChatCopyName(copy.name, type, character.chats)
     prepare?.(copy)
     reissueChatIds(copy, sourceMessageIds)
 
-    return createPersistedChat(character, copy)
+    await createPersistedChat(character, copy)
+    await finalizeImportedBookmarks([copy])
+    return copy
 }
 
 export async function createPersistedChat(

@@ -536,7 +536,7 @@ installEntityRoutes(app, {
     syncTrashRetention,
     scheduleBackupAndRotate,
     broadcastDatabaseInvalidated,
-    sessionAuthMiddleware,
+    broadcastBookmarksInvalidated,
 });
 
 installLogsRoutes(app, {
@@ -603,8 +603,6 @@ installChatsRoutes(app, {
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
-    bookmarkStore,
-    broadcastBookmarksInvalidated,
 });
 
 installMaintenanceRoutes(app, {

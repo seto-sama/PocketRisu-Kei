@@ -13,8 +13,6 @@ function installBookmarksRoutes(app, {
     broadcastBookmarksInvalidated,
 }) {
     const BOOKMARKS_API_PATH = '/api/bookmarks';
-
-    const BOOKMARK_TAGS_API_PATH = `${BOOKMARKS_API_PATH}/tags`;
     const sendBookmarkNotFound = res => sendApiError(res, 404, codes.BOOKMARK_NOT_FOUND);
 
     async function visibleBookmarkChatKeys() {
@@ -37,21 +35,16 @@ function installBookmarksRoutes(app, {
 
     function filterBookmarkCatalogForVisibleChats(catalog, visible) {
         if (!visible) return catalog;
-        const entries = catalog.entries.filter(entry =>
-            isVisibleBookmarkTarget(visible, entry.characterId, entry.chatId));
-        const tagIds = new Set(entries.flatMap(entry => entry.tagIds));
         return {
             ...catalog,
-            entries,
-            tags: catalog.tags.filter(tag => tagIds.has(tag.id)),
+            entries: catalog.entries.filter(entry =>
+                isVisibleBookmarkTarget(visible, entry.characterId, entry.chatId)),
         };
     }
 
     app.get(BOOKMARKS_API_PATH, async (req, res) => {
         if (!await checkAuth(req, res)) return;
         await ensureCanonicalStorage();
-        bookmarkStore.pruneInvalid((entry) =>
-            appDataStore.hasChat(entry.characterId, entry.chatId));
         const visible = await visibleBookmarkChatKeys();
         res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible));
     });
@@ -116,30 +109,6 @@ function installBookmarksRoutes(app, {
         }
         broadcastBookmarksInvalidated(req);
         res.json(filterBookmarkCatalogForVisibleChats(bookmarkStore.catalog(), visible));
-    });
-
-    app.put(BOOKMARK_TAGS_API_PATH, async (req, res) => {
-        if (!await checkAuth(req, res)) return;
-        if (!requireSyncClientId(req, res)) return;
-        if (isPrivacyGuardActive()) {
-            return sendApiError(res, 403, codes.BOOKMARK_TAGS_LOCAL_ONLY);
-        }
-        await ensureCanonicalStorage();
-        bookmarkStore.replaceTags(req.body?.tags);
-        broadcastBookmarksInvalidated(req);
-        res.json(bookmarkStore.catalog());
-    });
-
-    app.post(`${BOOKMARK_TAGS_API_PATH}/merge`, async (req, res) => {
-        if (!await checkAuth(req, res)) return;
-        if (!requireSyncClientId(req, res)) return;
-        if (isPrivacyGuardActive()) {
-            return sendApiError(res, 403, codes.BOOKMARK_TAGS_LOCAL_ONLY);
-        }
-        await ensureCanonicalStorage();
-        const idMap = bookmarkStore.mergeTags(req.body?.tags);
-        broadcastBookmarksInvalidated(req);
-        res.json({ idMap, catalog: bookmarkStore.catalog() });
     });
 
     app.post(`${BOOKMARKS_API_PATH}/compatibility`, async (req, res) => {

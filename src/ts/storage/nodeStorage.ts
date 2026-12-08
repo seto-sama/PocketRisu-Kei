@@ -26,7 +26,6 @@ import type {
 import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 
 const BOOKMARKS_API_PATH = '/api/bookmarks'
-const BOOKMARK_TAGS_API_PATH = `${BOOKMARKS_API_PATH}/tags`
 const CLIPBOARD_API_PATH = '/api/clipboard'
 
 function readSetupToken(): string {
@@ -781,8 +780,12 @@ export class NodeStorage{
     }
 
     private async driveRequest<T>(url: string, init?: RequestInit): Promise<T> {
-        const response = await this.authFetch(`/api/drive${url}`, init)
-        if (!response.ok) throw await apiRequestError(response)
+        return this.jsonRequest('drive', `/api/drive${url}`, init)
+    }
+
+    private async jsonRequest<T>(operation: string, path: string, init?: RequestInit): Promise<T> {
+        const response = await this.authFetch(path, init)
+        if (!response.ok) throw await storageRequestError(operation, response)
         return response.json()
     }
 
@@ -1036,86 +1039,52 @@ export class NodeStorage{
     }
 
     async fetchBookmarkCatalog(): Promise<BookmarkCatalog> {
-        const da = await this.authFetch(BOOKMARKS_API_PATH)
-        if (da.status < 200 || da.status >= 300) {
-            throw new Error(`fetchBookmarks error: ${da.status}`)
-        }
-        return await da.json() as BookmarkCatalog
+        return this.jsonRequest('fetchBookmarks', BOOKMARKS_API_PATH)
     }
 
     async putBookmark(entry: BookmarkTarget & { name: string, tagIds?: string[] }): Promise<BookmarkCatalog> {
-        const da = await this.authFetch(BOOKMARKS_API_PATH, {
+        return this.jsonRequest('putBookmark', BOOKMARKS_API_PATH, {
             method: 'PUT',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(entry),
         })
-        if (da.status < 200 || da.status >= 300) throw new Error(`putBookmark error: ${da.status}`)
-        return await da.json() as BookmarkCatalog
     }
 
     async patchBookmark(
         target: BookmarkTarget,
         patch: { name?: string, tagIds?: string[] },
     ): Promise<BookmarkCatalog> {
-        const da = await this.authFetch(BOOKMARKS_API_PATH, {
+        return this.jsonRequest('patchBookmark', BOOKMARKS_API_PATH, {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ ...target, ...patch }),
         })
-        if (da.status < 200 || da.status >= 300) throw new Error(`patchBookmark error: ${da.status}`)
-        return await da.json() as BookmarkCatalog
     }
 
     async deleteBookmark(target: BookmarkTarget): Promise<BookmarkCatalog> {
-        const da = await this.authFetch(BOOKMARKS_API_PATH, {
+        return this.jsonRequest('deleteBookmark', BOOKMARKS_API_PATH, {
             method: 'DELETE',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(target),
         })
-        if (da.status < 200 || da.status >= 300) throw new Error(`deleteBookmark error: ${da.status}`)
-        return await da.json() as BookmarkCatalog
-    }
-
-    async replaceBookmarkTags(tags: { id: string, name: string }[]): Promise<BookmarkCatalog> {
-        const da = await this.authFetch(BOOKMARK_TAGS_API_PATH, {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ tags }),
-        })
-        if (da.status < 200 || da.status >= 300) throw new Error(`bookmarkTags error: ${da.status}`)
-        return await da.json() as BookmarkCatalog
-    }
-
-    async mergeBookmarkTags(tags: unknown): Promise<{ idMap: Record<string, string>, catalog: BookmarkCatalog }> {
-        const da = await this.authFetch(`${BOOKMARK_TAGS_API_PATH}/merge`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ tags }),
-        })
-        if (da.status < 200 || da.status >= 300) throw new Error(`mergeBookmarkTags error: ${da.status}`)
-        return await da.json()
     }
 
     async fetchBookmarkCompatibility(
         targets: Array<{ characterId: string, chatId: string }>,
     ): Promise<BookmarkCompatibilityResult> {
-        const da = await this.authFetch(`${BOOKMARKS_API_PATH}/compatibility`, {
+        return this.jsonRequest('bookmarkCompatibility', `${BOOKMARKS_API_PATH}/compatibility`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ targets }),
         })
-        if (da.status < 200 || da.status >= 300) {
-            throw new Error(`bookmarkCompatibility error: ${da.status}`)
-        }
-        return await da.json() as BookmarkCompatibilityResult
     }
 
     async fetchKeiClipboard(): Promise<KeiClipboardCatalog> {
-        return this.keiClipboardRequest(CLIPBOARD_API_PATH, { method: 'GET' })
+        return this.jsonRequest('keiClipboard', CLIPBOARD_API_PATH)
     }
 
     async addKeiClipboardEntry(text: string, copiedUnderGuard: boolean): Promise<KeiClipboardCatalog> {
-        return this.keiClipboardRequest(CLIPBOARD_API_PATH, {
+        return this.jsonRequest('keiClipboard', CLIPBOARD_API_PATH, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ text, copiedUnderGuard }),
@@ -1123,7 +1092,7 @@ export class NodeStorage{
     }
 
     async pinKeiClipboardEntry(id: string, pinned: boolean): Promise<KeiClipboardCatalog> {
-        return this.keiClipboardRequest(`${CLIPBOARD_API_PATH}/${encodeURIComponent(id)}`, {
+        return this.jsonRequest('keiClipboard', `${CLIPBOARD_API_PATH}/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ pinned }),
@@ -1132,13 +1101,7 @@ export class NodeStorage{
 
     async deleteKeiClipboardEntry(id?: string): Promise<KeiClipboardCatalog> {
         const path = id ? `${CLIPBOARD_API_PATH}/${encodeURIComponent(id)}` : CLIPBOARD_API_PATH
-        return this.keiClipboardRequest(path, { method: 'DELETE' })
-    }
-
-    private async keiClipboardRequest(path: string, init: RequestInit): Promise<KeiClipboardCatalog> {
-        const da = await this.authFetch(path, init)
-        if (!da.ok) throw await storageRequestError('keiClipboard', da)
-        return await da.json() as KeiClipboardCatalog
+        return this.jsonRequest('keiClipboard', path, { method: 'DELETE' })
     }
 
     async fetchChatState(chaId: string, chatId: string, base?: ChatReadBaseline): Promise<{ chat: any, baseline: any, etag?: string, sync?: ChatSyncCursor } | null> {

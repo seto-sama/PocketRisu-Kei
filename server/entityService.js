@@ -156,7 +156,8 @@ function createEntityService({ appDataStore: store }) {
                 seen.add(key);
                 try {
                     ensureUniqueEntityIds(chat.message, undefined, 'chatId');
-                    store.commitChat(characterId, chatId, chat, store.getChatState(characterId, chatId).etag);
+                    const committed = store.commitChat(characterId, chatId, chat, store.getChatState(characterId, chatId).etag);
+                    if (committed.bookmarksChanged) result.bookmarksChanged = true;
                 } catch (error) {
                     if (error instanceof EntityIdValidationError) throw new EntityServiceError(error.message);
                     throw error;

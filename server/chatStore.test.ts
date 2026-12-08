@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCanonicalChatService } from './chatStore.js'
 import { createAppDataStore } from './appDataStore.js'
+import { createBookmarkStore } from './bookmarkStore.js'
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { createDelta } from '../shared/guardedDelta.mjs'
@@ -33,6 +34,7 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
     const stored = () => store.getChatState('character-1', initialChat.id)
     return {
         store,
+        bookmarks: createBookmarkStore(sqlite),
         stored: () => stored()?.chat,
         replaceStored: (chat: any) => store.commitChat('character-1', chat.id, chat, stored()?.etag),
         service,
@@ -40,6 +42,26 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
 }
 
 describe('canonical chat service', () => {
+    it('ingests carried bookmarks and prunes server-deleted messages through the shared commit boundary', async () => {
+        const initial = room({ message: [{ chatId: 'one', data: 'Synthetic body' }] })
+        const publishChatCommitted = vi.fn()
+        const harness = createServiceHarness(initial, { publishChatCommitted })
+        await harness.service.commitServerMutation({
+            characterId: 'character-1', chatId: initial.id,
+            mutate: (chat: any) => ({ ...chat, bookmarks: ['one', 'missing'], bookmarkTagIds: { one: ['tag'] } }),
+        })
+        expect(harness.stored()).toEqual(initial)
+        expect(harness.bookmarks.catalog().entries).toMatchObject([
+            { messageId: 'one', preview: 'Synthetic body', tagIds: ['tag'] },
+        ])
+        await harness.service.commitServerMutation({
+            characterId: 'character-1', chatId: initial.id,
+            mutate: (chat: any) => ({ ...chat, message: [] }),
+        })
+        expect(harness.bookmarks.catalog().entries).toEqual([])
+        expect(publishChatCommitted.mock.calls.map(([event]) => event.bookmarksChanged)).toEqual([true, true])
+    })
+
     it('rejects duplicate message IDs from server mutations as bad requests', async () => {
         const initial = room({ message: [{ chatId: 'message-1', role: 'user', data: 'hello' }] })
         const duplicate = { ...initial, message: [...initial.message, { ...initial.message[0], data: 'duplicate' }] }

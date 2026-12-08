@@ -26,7 +26,6 @@ describe('server bookmark catalog projection', () => {
         } as unknown as Database
         const catalog: BookmarkCatalog = {
             revision: 1,
-            tags: [],
             entries: [{
                 characterId: 'character-1', chatId: 'room-1', messageId: 'message-1',
                 name: 'Saved', preview: 'Body', sortOrder: 0, tagIds: [],

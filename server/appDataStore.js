@@ -8,6 +8,7 @@ import { Packr, Unpackr } from 'msgpackr';
 import { collectionFields, collectionIdentity, entityKey, databaseToEntities } from '../shared/entities.mjs';
 import { valuesEqual } from '../shared/guardedDelta.mjs';
 import { normalizeJSON } from './utils/json.js';
+import { createBookmarkStore } from './bookmarkStore.js';
 import {
     computeChatEtag,
     MISSING_CHAT_ETAG,
@@ -17,7 +18,7 @@ import {
     CanonicalChatCommitError,
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
-import { assertChatIdentity, chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
+import { chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { assertDatabaseIds, assertUniqueEntityIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
 import { migrateDatabaseTriggers } from '../src/ts/process/triggerDeprecatedV2Migration.ts';
@@ -116,6 +117,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         throw new TypeError('createAppDataStore requires a SQLite database');
     }
     const sql = db.createTagStore();
+    const bookmarkStore = createBookmarkStore(db);
     const syncEpoch = crypto.randomUUID();
 
     db.exec(`
@@ -904,6 +906,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         const changed = updates.filter(({ target, value }) => !valuesEqual(getEntity(target), value));
         if (!changed.length && !options.initialize) return { ...state, changed: false, etag: state.projectionEtag };
         const revision = state.revision + 1;
+        let bookmarksChanged = false;
         for (const { target, value: incoming } of changed) {
             const value = incoming === undefined ? undefined : normalizeJSON(incoming);
             switch (target.kind) {
@@ -911,6 +914,12 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                     if (!value || typeof value !== 'object' || Array.isArray(value)
                         || Object.keys(value).some(field => SPECIAL_ROOT_FIELDS.has(field))) throw new TypeError('Invalid settings entity');
                     const previous = getEntity(target);
+                    if (!valuesEqual(previous.bookmarkTags, value.bookmarkTags)) {
+                        const ids = tags => new Set((Array.isArray(tags) ? tags : []).map(tag => tag?.id));
+                        const nextIds = ids(value.bookmarkTags);
+                        bookmarksChanged = bookmarkStore.removeTagBindings(
+                            [...ids(previous.bookmarkTags)].filter(id => typeof id === 'string' && !nextIds.has(id))) > 0;
+                    }
                     for (const field of new Set([...Object.keys(previous), ...Object.keys(value)])) {
                         if (!valuesEqual(previous[field], value[field])) writeRootEntity(field, value[field], revision);
                     }
@@ -961,7 +970,11 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         }
         const updatedAt = Date.now();
         saveState(revision, updatedAt, true);
-        return { changed: true, revision, updatedAt, etag: getState().projectionEtag };
+        if (changed.some(({ target }) => target.kind === 'character')) {
+            bookmarksChanged = bookmarkStore.pruneMissingChats() > 0 || bookmarksChanged;
+        }
+        return { changed: true, revision, updatedAt, etag: getState().projectionEtag,
+            ...(bookmarksChanged ? { bookmarksChanged: true } : {}) };
     });
 
     const chatRow = (characterId, chatId) => sql.get`
@@ -1014,6 +1027,12 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         `);
     }
 
+    function finishChatCommit(characterId, chatId, result, bookmarks) {
+        if (bookmarks) bookmarkStore.replaceChatEntries(characterId, chatId, bookmarks);
+        const pruned = bookmarkStore.pruneChatMessages(characterId, chatId);
+        return { ...result, ...(bookmarks || pruned ? { bookmarksChanged: true } : {}) };
+    }
+
     function sparseDeltaPlan(changes) {
         if (!Array.isArray(changes)) return undefined;
         const messageIds = new Set();
@@ -1048,7 +1067,6 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
             const current = currentRow ? assembleChat(currentRow, characterId, true) : undefined;
             const etag = currentRow?.content_etag ?? MISSING_CHAT_ETAG;
             const candidate = applyChatChanges(current, changes, etag);
-            prepareChatCommit(candidate, chatId);
             return commitChat(characterId, chatId, candidate, etag);
         }
         if (!currentRow) {
@@ -1085,7 +1103,14 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
                 .sort((left, right) => left.position - right.position)
                 .map(row => row.value);
         const candidate = normalizeJSON(applyChatChanges({ ...currentMetadata, message }, changes, currentRow.content_etag));
-        prepareChatCommit(candidate, chatId);
+        const bookmarks = prepareChatCommit(candidate, chatId, {
+            getMessage: messageId => {
+                if (plan.messageIds.has(messageId)) return candidate.message.find(message => message.chatId === messageId);
+                const row = sql.get`SELECT payload FROM messages WHERE character_id = ${characterId}
+                    AND chat_id = ${chatId} AND message_key = ${messageId}`;
+                return row ? decodeValue(row.payload) : undefined;
+            },
+        });
 
         const nextContent = chatContent(candidate);
         const currentContent = chatContent(decodeValue(currentRow.content_payload));
@@ -1103,13 +1128,13 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         }));
         const messagesChanged = payloadRowSync.messages([characterId, chatId], items, revision, rows);
         if (!contentChanged && !messagesChanged) {
-            return {
+            return finishChatCommit(characterId, chatId, {
                 etag: currentRow.content_etag,
                 revision: state.revision,
                 updatedAt: state.updatedAt,
                 changed: false,
                 projectionChanged: false,
-            };
+            }, bookmarks);
         }
 
         const etag = `r${revision}-${crypto.randomUUID()}`;
@@ -1120,9 +1145,9 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         `;
         const updatedAt = Date.now();
         saveState(revision, updatedAt, false);
-        return {
+        return finishChatCommit(characterId, chatId, {
             etag, revision, updatedAt, changed: true, projectionChanged: false,
-        };
+        }, bookmarks);
     });
 
     function hasChat(characterId, chatId) {
@@ -1148,7 +1173,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
 
         const revision = state.revision + 1;
         const normalized = normalizeJSON(incoming ?? {});
-        assertChatIdentity(normalized, chatId);
+        const bookmarks = prepareChatCommit(normalized, chatId);
         const messages = normalized.message;
         let stub;
         if (currentRow) {
@@ -1161,14 +1186,14 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         const etag = computeChatEtag(canonical);
 
         if (currentRow && encodedEqual(assembleChat(currentRow, characterId, true), canonical)) {
-            return {
+            return finishChatCommit(characterId, chatId, {
                 chat: canonical,
                 etag: currentEtag,
                 revision: state.revision,
                 updatedAt: state.updatedAt,
                 changed: false,
                 projectionChanged: false,
-            };
+            }, bookmarks);
         }
 
         if (currentRow) {
@@ -1198,10 +1223,10 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         );
         const updatedAt = Date.now();
         saveState(revision, updatedAt, !currentRow);
-        return {
+        return finishChatCommit(characterId, chatId, {
             chat: canonical, etag, revision, updatedAt, changed: true,
             projectionChanged: !currentRow,
-        };
+        }, bookmarks);
     });
 
     const replaceSnapshot = snapshot => withTransaction(db, () => {

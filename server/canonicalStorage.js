@@ -97,6 +97,7 @@ function createCanonicalStorage({
                 normalizeLegacyDatabaseProjection, restoreColdStorageInDb, logRemovedTriggerCode,
             });
             await snapshots.migrateLegacySnapshots();
+            bookmarkStore.pruneMissingChats();
             syncTrashRetention();
         })().catch(error => {
             appDataReadyPromise = null;

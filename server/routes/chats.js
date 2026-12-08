@@ -11,8 +11,6 @@ function installChatsRoutes(app, {
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
-    bookmarkStore,
-    broadcastBookmarksInvalidated,
 }) {
     const sendChatNotFound = res => sendApiError(res, 404, codes.CHAT_NOT_FOUND);
     const isGuardedChat = (chaId, chatId) => isPrivacyGuardActive()
@@ -61,9 +59,6 @@ function installChatsRoutes(app, {
                 changes,
                 originClientId: getSyncClientIdFromRequest(req),
             });
-            const pruned = bookmarkStore.pruneChatMessages(chaId, chatId,
-                messageId => appDataStore.hasChatMessage(chaId, chatId, messageId)) > 0;
-            if (pruned) broadcastBookmarksInvalidated(req);
             res.json({ success: true, etag: commit.etag });
         } catch (error) {
             if (error instanceof CanonicalChatCommitError) {
