@@ -7,8 +7,10 @@ import path from 'node:path';
 import compression from 'compression';
 import { tokenizerAssetMiddleware } from './tokenizerAssets.js';
 import { migrateCertificates } from './migrations/migrateCertificates.js';
+import { migrateInlayInfo } from './migrations/inlayInfo.js';
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js';
-import { createInlayService, installInlaysRoutes } from './inlay.js';
+import { createInlayService } from './inlay.js';
+import { createAssetStore } from './assetStore.js';
 import { createAuthService } from './auth.js';
 import { createSnapshotService } from './snapshots.js';
 import { createBackupLocation } from './backupLocation.js';
@@ -20,7 +22,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, kvSearchJson, kvCount, kvBytes, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -243,6 +245,7 @@ const inlayService = createInlayService({
     getMimeFromExt,
     onCompressionUpdate: status => syncHub.broadcastInlayCompressionUpdated(status),
 });
+migrateInlayInfo({ sqliteDb, kvList, kvGet, kvDel, inlayService });
 const {
     inlayDir,
     isSafeInlayId,
@@ -327,7 +330,6 @@ const {
     inlayService,
     getVips,
     kvGet,
-    kvSet,
     onWorkflowUpdated: broadcastRevenantWorkflowUpdated,
 });
 const revenantMaterializer = createRevenantMaterializer({
@@ -515,13 +517,13 @@ installFileFormatRoutes(app, {
 });
 
 installAssetRoutes(app, {
-    queueStorageOperation,
-    appDataStore,
+    assetStore: createAssetStore({
+        kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
+        inlayService, queueStorageOperation, appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
+    }),
     inlayService,
     sessionAuthMiddleware,
     checkAuth,
-    ensureCanonicalStorage,
-    isPrivacyGuardActive,
     requireSyncClientId,
 });
 
@@ -625,12 +627,6 @@ installMaintenanceRoutes(app, {
     requireSyncClientId,
     queueStorageOperation,
     databaseFiles,
-});
-
-installInlaysRoutes(app, {
-    sessionAuthMiddleware,
-    requireSyncClientId,
-    inlayService,
 });
 
 installSystemRoutes(app);

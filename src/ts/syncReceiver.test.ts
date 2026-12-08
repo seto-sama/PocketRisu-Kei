@@ -161,7 +161,7 @@ it('keeps a pushed compression status over an older status snapshot', async () =
         await expect.poll(() => state.socketInstances).toHaveLength(1)
         const socket = state.socketInstances[0]
         socket.receive({ type: 'sync-ready', revision: state.bootstrapRevision! })
-        await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compress/status')
+        await expect.poll(() => statusFetch).toHaveBeenCalledWith('/api/assets/inlays/compression')
 
         socket.receive({ type: 'inlay-compression-updated', ...idleCompressionStatus, running: true, current: 3, total: 8 })
         resolveStatus({ ok: true, status: 200, json: async () => idleCompressionStatus } as Response)
@@ -175,33 +175,21 @@ it('keeps a pushed compression status over an older status snapshot', async () =
     }
 })
 
-it('refreshes all entities on reconnect when the server bootstrap revision changed', async () => {
+it.each([
+    { serverRevision: 13, refresh: true },
+    { serverRevision: 12, refresh: false },
+])('reconciles on reconnect only when bootstrap revision differs: $serverRevision', async ({ serverRevision, refresh }) => {
     vi.useFakeTimers()
     state.bootstrapRevision = 12
     const stop = startSyncReceiver()
     try {
         await expect.poll(() => state.socketInstances).toHaveLength(1)
-        state.socketInstances[0].receive({ type: 'sync-ready', revision: 13 })
+        state.socketInstances[0].receive({ type: 'sync-ready', revision: serverRevision })
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledOnce()
-        expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
-            new Set(), false, new Set(), { entities: undefined, reconnect: true },
-        )
-    } finally {
-        stop()
-    }
-})
-
-it('skips the entity refresh on reconnect when the server bootstrap revision matches', async () => {
-    vi.useFakeTimers()
-    const stop = startSyncReceiver()
-    try {
-        await expect.poll(() => state.socketInstances).toHaveLength(1)
-        state.socketInstances[0].receive({ type: 'sync-ready', revision: state.bootstrapRevision })
-        await vi.runAllTimersAsync()
-
-        expect(state.reconcileServerDatabase).not.toHaveBeenCalled()
+        expect(state.reconcileServerDatabase.mock.calls).toEqual(refresh
+            ? [[new Set(), false, new Set(), { entities: undefined, reconnect: true }]]
+            : [])
     } finally {
         stop()
     }

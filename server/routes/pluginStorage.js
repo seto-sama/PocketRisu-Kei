@@ -4,6 +4,12 @@ import { binaryBodyParser, decodeBinaryRequest } from '../utils/binaryHttp.js';
 function installPluginStorageRoutes(app, {
     appDataStore, checkAuth, requireSyncClientId, queueStorageOperation, ensureCanonicalStorage,
 }) {
+    app.get('/api/plugin-storage/startup-stats', async (req, res) => {
+        if (!await checkAuth(req, res)) return;
+        await ensureCanonicalStorage();
+        res.json(appDataStore.pluginStorageFootprint());
+    });
+
     app.post('/api/plugin-storage/:namespace', async (req, res, next) => {
         if (await checkAuth(req, res)) next();
     }, binaryBodyParser('100mb'), async (req, res) => {

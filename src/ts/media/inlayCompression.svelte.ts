@@ -56,7 +56,7 @@ export function updateInlayCompressionFromSync(status: InlayCompressionStatus) {
 
 export async function refreshInlayCompressionStatus(): Promise<void> {
     const revision = ++statusRevision
-    const response = await fetch('/api/assets/inlays/compress/status')
+    const response = await fetch('/api/assets/inlays/compression')
     if (!response.ok) throw new Error(`Failed to fetch inlay compression status (${response.status})`)
     const status = await response.json() as InlayCompressionStatus
     // A WebSocket update received meanwhile is newer than this snapshot.
@@ -69,7 +69,7 @@ export async function startInlayCompression(settings: InlayCompressionSettings):
     awaitingResult = true
     const revision = statusRevision
     try {
-        const response = await fetch('/api/assets/inlays/compress', {
+        const response = await fetch('/api/assets/inlays/compression', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

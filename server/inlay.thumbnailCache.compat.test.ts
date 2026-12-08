@@ -21,15 +21,15 @@ test('preserves the cached image preview through compression and removes it with
     'base64',
   )
   for (const imageId of [id, 'second-image']) {
-    const upload = await client.fetch('/api/assets/write', {
-      method: 'POST',
-      headers: { 'file-path': hex(`inlay/${imageId}`), 'content-type': 'application/octet-stream' },
+    const upload = await client.fetch(`/api/assets/${hex(`inlay/${imageId}`)}/data`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
       body: encodeInlayAsset({ type: 'image', ext: 'png', name: 'image.png', mime: 'image/png' }, image),
     })
     expect(upload.status).toBe(200)
   }
 
-  const status = () => client.fetch('/api/assets/inlays/compress/status', { headers: { cookie } }).then(res => res.json())
+  const status = () => client.fetch('/api/assets/inlays/compression', { headers: { cookie } }).then(res => res.json())
   expect(await status()).toMatchObject({ running: false })
 
   const thumbnailUrl = `/api/assets/${hex(`inlay_thumb/${id}`)}`
@@ -42,7 +42,7 @@ test('preserves the cached image preview through compression and removes it with
   const cachePath = path.join(server.cwd, 'save', 'inlays', '.image-thumbnails', `${id}.webp`)
   const before = (await stat(cachePath)).mtimeMs
 
-  const compression = await client.fetch('/api/assets/inlays/compress', {
+  const compression = await client.fetch('/api/assets/inlays/compression', {
     method: 'POST',
     headers: { cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ format: 'webp', size: 'original', lossy: false }),
@@ -58,7 +58,7 @@ test('preserves the cached image preview through compression and removes it with
   expect(Buffer.from(await repeat.arrayBuffer())).toEqual(preview)
   expect((await stat(cachePath)).mtimeMs).toBe(before)
 
-  expect((await client.fetch('/api/assets/remove', { headers: { 'file-path': hex(`inlay/${id}`) } })).status).toBe(200)
+  expect((await client.fetch(`/api/assets/${hex(`inlay/${id}`)}`, { method: 'DELETE' })).status).toBe(200)
   await expect(access(cachePath)).rejects.toThrow()
   expect((await client.fetch(thumbnailUrl, { headers: { cookie } })).status).toBe(404)
 })

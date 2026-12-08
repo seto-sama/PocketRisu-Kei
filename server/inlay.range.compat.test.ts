@@ -79,9 +79,9 @@ describe('inlay asset byte ranges', () => {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
       'base64',
     )
-    const upload = await client.fetch('/api/assets/write', {
-      method: 'POST',
-      headers: { 'file-path': hex('inlay/video-upload'), 'content-type': 'application/octet-stream' },
+    const upload = await client.fetch(`/api/assets/${hex('inlay/video-upload')}/data`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
       body: encodeInlayAsset({ type: 'video', ext: 'mp4', name: 'clip.mp4', mime: 'video/mp4' }, Buffer.from('original-video')),
     })
     expect(upload.status).toBe(200)
@@ -90,7 +90,7 @@ describe('inlay asset byte ranges', () => {
     expect((await fetchThumbnail()).status).toBe(404)
 
     const saveThumbnail = (id: string, body: Buffer) => client.fetch(`/api/assets/inlays/${id}/video-thumbnail`, {
-      method: 'POST', headers: { cookie, 'content-type': 'application/octet-stream' }, body,
+      method: 'PUT', headers: { cookie, 'content-type': 'application/octet-stream' }, body,
     })
     expect((await saveThumbnail('missing-video', png)).status).toBe(400)
     expect((await saveThumbnail('video-upload', Buffer.from('invalid-image'))).status).toBe(400)
@@ -105,7 +105,7 @@ describe('inlay asset byte ranges', () => {
     expect((await fetchThumbnail({ 'if-none-match': etag })).status).toBe(304)
     expect(Buffer.from(await (await fetchThumbnail()).arrayBuffer())).toEqual(preview)
 
-    expect((await client.fetch('/api/assets/remove', { headers: { 'file-path': hex('inlay/video-upload') } })).status).toBe(200)
+    expect((await client.fetch(`/api/assets/${hex('inlay/video-upload')}`, { method: 'DELETE' })).status).toBe(200)
     expect((await fetchThumbnail()).status).toBe(404)
     expect((await saveThumbnail('video-upload', png)).status).toBe(400)
   })

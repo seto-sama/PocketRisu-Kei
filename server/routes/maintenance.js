@@ -68,7 +68,7 @@ function installMaintenanceRoutes(app, {
         const projectionBytes = appDataStore.getState().initialized
             ? appDataStore.estimateProjectionBytes()
             : 0;
-        return projectionBytes + kvBytes(STORED_ASSET_PREFIX) + kvBytes('inlay_meta/') + inlayFsBytes;
+        return projectionBytes + kvBytes(STORED_ASSET_PREFIX) + inlayFsBytes;
     }
 
     function statSafe(p) {

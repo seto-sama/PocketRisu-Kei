@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { getAssetUrl, getAssetDataUrl, decodeAssetBatch } from '../../src/ts/storage/assetTransport'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
@@ -214,9 +215,9 @@ describe('server route composition', () => {
     })
 
     async function writeInlay(id: string) {
-        const response = await fetch(base + '/api/assets/write', {
-            method: 'POST', headers: {
-                ...headers, 'file-path': Buffer.from(`inlay/${id}`).toString('hex'),
+        const response = await fetch(base + getAssetDataUrl(`inlay/${id}`), {
+            method: 'PUT', headers: {
+                ...headers,
                 'content-type': 'application/octet-stream',
             },
             body: encodeInlayAsset({ ext: 'png', name: '이미지', type: 'image', mime: 'image/png' }, inlayBytes),
@@ -234,10 +235,10 @@ describe('server route composition', () => {
             const response = await fetch(base + path, { headers })
             expect(response.status, path + ': ' + await response.text()).toBe(200)
         }
-        const unauthorized = await fetch(base + '/api/assets/read', { headers: { 'file-path': Buffer.from('assets/test').toString('hex') } })
+        const unauthorized = await fetch(base + getAssetDataUrl('assets/test'))
         expect(unauthorized.status).toBe(401)
         expect(await unauthorized.json()).toMatchObject({ code: 'AUTH_REQUIRED' })
-        const invalidAssetPath = await fetch(base + '/api/assets/read', { headers: { ...headers, 'file-path': '__password' } })
+        const invalidAssetPath = await fetch(base + '/api/assets/__password/data', { headers })
         expect(invalidAssetPath.status).toBe(400)
         expect(await invalidAssetPath.json()).toMatchObject({ code: 'INVALID_FILE_PATH' })
         const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
@@ -415,14 +416,61 @@ describe('server route composition', () => {
         expect(restored.status).toBe(200)
     })
 
-    it('round-trips binary inlays through the mounted parser and filesystem', async () => {
-        await writeInlay('route-test')
-        const key = Buffer.from('inlay/route-test').toString('hex')
-        const read = await fetch(base + '/api/assets/read', { headers: { ...headers, 'file-path': key } })
+    it.each([
+        { key: 'assets/삭제 &.bin', body: Buffer.from(inlayBytes), decode: (bytes: Uint8Array) => bytes, expected: inlayBytes },
+        { key: 'inlay/delete-test', body: encodeInlayAsset({ ext: 'png', name: '이미지', type: 'image', mime: 'image/png' }, inlayBytes),
+            decode: decodeInlayAsset, expected: { bytes: inlayBytes, metadata: { ext: 'png', name: '이미지', type: 'image', mime: 'image/png' } } },
+        { key: 'inlay_info/delete-sidecar', body: Buffer.from('{"ext":"png","name":"sidecar","type":"image"}'),
+            decode: (bytes: Uint8Array) => JSON.parse(Buffer.from(bytes).toString()), expected: { ext: 'png', name: 'sidecar', type: 'image' } },
+    ])('reads and deletes stored assets consistently in single and batch requests: $key', async ({ key, body, decode, expected }) => {
+        const dataUrl = base + getAssetDataUrl(key)
+        const written = await fetch(dataUrl, { method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body })
+        expect(written.status, await written.text()).toBe(200)
+        const read = await fetch(dataUrl, { headers })
         expect(read.status).toBe(200)
-        const decoded = decodeInlayAsset(new Uint8Array(await read.arrayBuffer()))
-        expect(decoded.bytes).toEqual(inlayBytes)
-        expect(decoded.metadata).toMatchObject({ name: '이미지', type: 'image', mime: 'image/png' })
+        const stored = new Uint8Array(await read.arrayBuffer())
+        expect(decode(stored)).toEqual(expected)
+        const batch = await fetch(base + '/api/assets/batch', { method: 'POST',
+            headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify([key]) })
+        expect(batch.status).toBe(200)
+        expect(decodeAssetBatch(new Uint8Array(await batch.arrayBuffer()))).toEqual([{ key, value: stored }])
+        expect((await fetch(base + getAssetUrl(key), { method: 'DELETE', headers })).status).toBe(200)
+        expect((await fetch(dataUrl, { headers })).status).toBe(204)
+    })
+
+    it('requires JWT and sync identity for deletion and never deletes through the retired GET endpoint', async () => {
+        const key = 'assets/keep-until-delete'
+        const dataUrl = base + getAssetDataUrl(key)
+        expect((await fetch(dataUrl, { method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: inlayBytes })).status).toBe(200)
+        const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
+        const cookie = session.headers.get('set-cookie')!.split(';')[0]
+        for (const method of ['GET', 'HEAD']) {
+            const retired = await fetch(base + '/api/assets/remove', { method,
+                headers: { ...headers, cookie, 'file-path': Buffer.from(key).toString('hex') } })
+            expect(retired.status).toBe(400)
+        }
+        const url = base + getAssetUrl(key)
+        for (const auth of [{}, { cookie, 'x-sync-client-id': 'cookie-only' }]) {
+            expect((await fetch(url, { method: 'DELETE', headers: auth })).status).toBe(401)
+        }
+        const noIdentity = await fetch(url, { method: 'DELETE', headers: { 'risu-auth': headers['risu-auth'] } })
+        expect(noIdentity.status).toBe(400)
+        expect(await noIdentity.json()).toMatchObject({ code: 'SYNC_CLIENT_ID_REQUIRED' })
+        expect(new Uint8Array(await (await fetch(dataUrl, { headers })).arrayBuffer())).toEqual(inlayBytes)
+        expect((await fetch(url, { method: 'DELETE', headers })).status).toBe(200)
+    })
+
+    it('lists and searches assets using query parameters', async () => {
+        for (const [name, value] of [['one', { name: '한글 & name' }], ['two', { name: 'other' }]] as const) {
+            expect((await fetch(base + getAssetDataUrl(`query-assets/${name}`), { method: 'PUT',
+                headers: { ...headers, 'content-type': 'application/octet-stream' }, body: JSON.stringify(value) })).status).toBe(200)
+        }
+        const query = new URLSearchParams({ prefix: 'query-assets/', q: '한글 &', field: 'name', caseSensitive: '1',
+            order: 'updated-desc', limit: '1', offset: '0', withBytes: '1' })
+        const result = await fetch(base + '/api/assets?' + query, { headers })
+        expect(result.status).toBe(200)
+        expect(await result.json()).toMatchObject({ content: ['query-assets/one'], total: 2, matched: 1, bytes: expect.any(Number) })
     })
 
     it('restores database and inlay data through the mounted backup routes', async () => {
@@ -437,9 +485,7 @@ describe('server route composition', () => {
         })
         expect(restored.status, await restored.text()).toBe(200)
         expect((await readChat()).message).toEqual(chat.message)
-        const read = await fetch(base + '/api/assets/read', {
-            headers: { ...headers, 'file-path': Buffer.from('inlay/backup-test').toString('hex') },
-        })
+        const read = await fetch(base + getAssetDataUrl('inlay/backup-test'), { headers })
         expect(read.status).toBe(200)
         expect(decodeInlayAsset(new Uint8Array(await read.arrayBuffer())).bytes).toEqual(inlayBytes)
     })
@@ -582,10 +628,10 @@ describe('server route composition', () => {
         { name: 'JSON generation request', path: '/api/generation/kometes', type: 'application/json', body: JSON.stringify({ url: 'https://provider.test' }), status: 415 },
         { name: 'truncated generation envelope', path: '/api/generation/kometes', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
         { name: 'oversized generation data', path: '/api/generation/kometes', type: 'application/octet-stream', body: encodeBinaryMessage({}, new Uint8Array(MAX_GENERATION_BODY_BYTES + 1)), status: 413 },
-        { name: 'malformed inlay envelope', path: '/api/assets/write', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
-    ])('keeps route-specific parsing: $name', async ({ path, type, body, status }) => {
+        { name: 'malformed inlay envelope', path: getAssetDataUrl('inlay/invalid'), method: 'PUT', type: 'application/octet-stream', body: Uint8Array.of(0, 0, 0, 8), status: 400 },
+    ])('keeps route-specific parsing: $name', async ({ path, type, body, status, method = 'POST' }) => {
         const response = await fetch(base + path, {
-            method: 'POST', headers: { ...headers, 'content-type': type, 'file-path': Buffer.from('inlay/invalid').toString('hex') },
+            method, headers: { ...headers, 'content-type': type },
             body: body as BodyInit,
         })
         expect(response.status, await response.text()).toBe(status)
@@ -816,16 +862,16 @@ describe('server route composition', () => {
         const hiddenOrder = { ...database, characterOrder: [{ id: 'guard-folder', name: 'Guard', color: '', localOnly: true, data: [characterId] }] }
         expect((await patchEntitySnapshot(database, hiddenOrder)).status).toBe(200)
         await writeInlay('guard-inlay')
-        expect((await fetch(base + '/api/assets/write', {
-            method: 'POST', headers: {
-                ...headers, 'file-path': Buffer.from('inlay_meta/guard-inlay').toString('hex'),
+        expect((await fetch(base + getAssetDataUrl('inlay_info/guard-inlay'), {
+            method: 'PUT', headers: {
+                ...headers,
                 'content-type': 'application/octet-stream',
             },
-            body: JSON.stringify({ createdAt: 1, updatedAt: 1, charId: characterId }),
+            body: JSON.stringify({ meta: { createdAt: 1, updatedAt: 1, charId: characterId } }),
         })).status).toBe(200)
         const session = await fetch(base + '/api/auth/session', { method: 'POST', headers })
         const cookie = session.headers.get('set-cookie')!.split(';')[0]
-        const listInlays = async () => (await (await fetch(base + '/api/assets/list', { headers: { ...headers, 'key-prefix': 'inlay/' } })).json()).content
+        const listInlays = async () => (await (await fetch(base + '/api/assets?prefix=inlay%2F', { headers })).json()).content
         const visibleCharacters = async () => {
             const bootstrap = await readEntityBootstrap()
             return bootstrap.entries.find((entry: any) => entry.target.kind === 'character-index')?.value

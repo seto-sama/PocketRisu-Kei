@@ -50,17 +50,19 @@ describe('server smoke', () => {
 })
 
 describe('backup round-trip', () => {
-  test('round-trip preserves core database', async () => {
+  test('round-trip preserves the core database and asset payloads', async () => {
     const srvA = await spawnServer()
     servers.push(srvA)
     const clientA = await createClient(srvA.port, srvA.password)
 
-    const seed = createSeedBackup({ characterCount: 2, chatsPerCharacter: 2, messagesPerChat: 3 })
+    const seed = createSeedBackup({ characterCount: 2, chatsPerCharacter: 2, messagesPerChat: 3, includeAssets: true })
+    const fingerprints = fingerprintAssets(seed)
+    expect(fingerprints).not.toHaveLength(0)
     const importResult = await clientA.importBackup(seed)
     expect(importResult.ok).toBe(true)
 
     const exportA = await clientA.exportBackup()
-    expect(exportA.length).toBeGreaterThan(0)
+    expect(fingerprintAssets(exportA)).toEqual(fingerprints)
 
     const srvB = await spawnServer()
     servers.push(srvB)
@@ -70,6 +72,7 @@ describe('backup round-trip', () => {
     expect(importB.ok).toBe(true)
 
     const exportB = await clientB.exportBackup()
+    expect(fingerprintAssets(exportB)).toEqual(fingerprints)
 
     const normA = normalizeBackup(exportA)
     const normB = normalizeBackup(exportB)
@@ -82,24 +85,6 @@ describe('backup round-trip', () => {
     }
   })
 
-})
-
-describe('asset round-trip', () => {
-  test('asset count and payload survive import and re-export', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
-    const beforeFingerprints = fingerprintAssets(seed)
-    expect(beforeFingerprints.length).toBe(2)
-
-    await client.importBackup(seed)
-    const exported = await client.exportBackup()
-    const afterFingerprints = fingerprintAssets(exported)
-
-    expect(afterFingerprints).toEqual(beforeFingerprints)
-  })
 })
 
 describe('upstream-compatible backup export', () => {
@@ -226,9 +211,7 @@ describe('upstream-compatible backup export', () => {
     const saveEvents = (await saved.text()).trim().split('\n').map(line => JSON.parse(line))
     const savedFilename = saveEvents.find(event => event.type === 'done')?.filename
     expect(savedFilename).toBeTruthy()
-    const removed = await source.fetch('/api/assets/remove', {
-      headers: { 'file-path': Buffer.from('assets/plugin-reference.png').toString('hex') },
-    })
+    const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}`, { method: 'DELETE' })
     expect(removed.status).toBe(200)
     const restoredAssets = await source.fetch('/api/backup/server/restore-assets', {
       method: 'POST',
@@ -238,13 +221,11 @@ describe('upstream-compatible backup export', () => {
     expect(restoredAssets.status).toBe(200)
     const restoreEvents = (await restoredAssets.text()).trim().split('\n').map(line => JSON.parse(line))
     expect(restoreEvents.find(event => event.type === 'done')).toMatchObject({ assetsRestored: 1 })
-    const restoredImage = await source.fetch('/api/assets/read', {
-      headers: { 'file-path': Buffer.from('assets/plugin-reference.png').toString('hex') },
-    })
+    const restoredImage = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}/data`)
     expect(Buffer.from(await restoredImage.arrayBuffer())).toEqual(Buffer.from('referenced image'))
   })
 
-  test('excludes PocketRisu-specific inlay namespaces while regular export preserves them', async () => {
+  test('converts legacy metadata to sidecars, round-trips it, and excludes inlays from upstream exports', async () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
@@ -268,6 +249,8 @@ describe('upstream-compatible backup export', () => {
             updatedAt: 2,
             charId: 'test-char-0',
             chatId: 'chat-0-0',
+            imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
+              preset: { tagBundleNames: ['outfit'], sceneName: 'smile' } },
           })),
         },
       ]),
@@ -276,13 +259,25 @@ describe('upstream-compatible backup export', () => {
     const importResult = await client.importBackup(seed)
     expect(importResult.ok).toBe(true)
 
-    const regularNames = decodeBackup(await client.exportBackup()).map(e => e.name)
+    const exported = await client.exportBackup()
+    const regularEntries = decodeBackup(exported)
+    const regularNames = regularEntries.map(e => e.name)
     expect(regularNames).toEqual(expect.arrayContaining([
       'database.risudat',
       'inlay/test-inlay.png',
       'inlay_sidecar/test-inlay',
-      'inlay_meta/test-inlay',
     ]))
+    expect(regularNames.some(name => name.startsWith('inlay_meta/'))).toBe(false)
+    const sidecar = JSON.parse(regularEntries.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())
+    expect(sidecar).toMatchObject({ ext: 'png', name: 'test-inlay.png', meta: {
+      createdAt: 1, updatedAt: 2, charId: 'test-char-0', chatId: 'chat-0-0',
+      imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
+        preset: { tagBundleNames: ['outfit'], sceneName: 'smile' } },
+    } })
+    expect((await client.importBackup(exported)).ok).toBe(true)
+    const restored = decodeBackup(await client.exportBackup())
+    expect(JSON.parse(restored.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())).toEqual(sidecar)
+    expect(restored.some(entry => entry.name.startsWith('inlay_meta/'))).toBe(false)
 
     const upstreamRes = await client.fetch('/api/backup/export?target=upstream')
     expect(upstreamRes.ok).toBe(true)
@@ -385,8 +380,10 @@ async function importViaNdjson(
 }
 
 describe('ndjson streaming import', () => {
-  test('round-trips the same normalized database as the non-NDJSON path', async () => {
-    const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4 })
+  test('matches the JSON path for database contents and asset payloads', async () => {
+    const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4, includeAssets: true })
+    const fingerprints = fingerprintAssets(seed)
+    expect(fingerprints).not.toHaveLength(0)
 
     const srvBaseline = await spawnServer()
     servers.push(srvBaseline)
@@ -401,28 +398,14 @@ describe('ndjson streaming import', () => {
     expect(ndjson.response.ok).toBe(true)
     expect(ndjson.done?.ok).toBe(true)
     const ndjsonExport = await clientNdjson.exportBackup()
+    expect(ndjson.errors).toEqual([])
+    expect(fingerprintAssets(baselineExport)).toEqual(fingerprints)
+    expect(fingerprintAssets(ndjsonExport)).toEqual(fingerprints)
 
     const baseline = normalizeBackup(baselineExport)
     const fromNdjson = normalizeBackup(ndjsonExport)
     expect(fromNdjson.normalized.characters).toEqual(baseline.normalized.characters)
     expect(fromNdjson.normalized.personaCount).toBe(baseline.normalized.personaCount)
-  })
-
-  test('assets survive the NDJSON path with identical fingerprints', async () => {
-    const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
-    const seedFingerprints = fingerprintAssets(seed)
-    expect(seedFingerprints.length).toBe(2)
-
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const ndjson = await importViaNdjson(client, seed)
-    expect(ndjson.done?.ok).toBe(true)
-    expect(ndjson.errors).toEqual([])
-
-    const exported = await client.exportBackup()
-    expect(fingerprintAssets(exported)).toEqual(seedFingerprints)
   })
 
   // Cold-storage migration runs after upload, during the phase heartbeats must cover.
@@ -515,8 +498,7 @@ describe('ndjson streaming import', () => {
     expect(last).toBeLessThanOrEqual(seed.byteLength)
   })
 
-  // A 100 ms heartbeat needs event-loop yields; 60 ms chunk gaps force them.
-  test('emits heartbeats during processing when the interval is tight', async () => {
+  test('emits heartbeats throughout a slow upload', async () => {
     const srv = await spawnServer({ env: { BACKUP_NDJSON_HEARTBEAT_MS: '100' } })
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)

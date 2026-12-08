@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import nodeCrypto from 'node:crypto';
-import { binaryBodyParser } from './utils/binaryHttp.js';
-import { encodeInlayAsset, decodeInlayAsset } from '../src/ts/storage/inlayTransport.ts';
+import { encodeInlayAsset } from '../src/ts/storage/inlayTransport.ts';
+import { normalizeInlayInfo } from '../src/ts/storage/inlayInfo.ts';
 import { isInlayMediaType } from '../shared/inlayTypes.mjs';
 import { normalizeInlayExt } from './utils/mime.js';
 import { createInlayImageCodec } from './inlayImageCodec.js';
@@ -96,16 +96,6 @@ function createInlayService({
         await fs.mkdir(inlayDir, { recursive: true });
     }
 
-    function normalizeInlayInfo(id, info) {
-        return {
-            ext: normalizeInlayExt(info?.ext),
-            name: typeof info?.name === 'string' ? info.name : id,
-            type: typeof info?.type === 'string' ? info.type : 'image',
-            height: typeof info?.height === 'number' ? info.height : undefined,
-            width: typeof info?.width === 'number' ? info.width : undefined,
-        };
-    }
-
     async function readInlaySidecar(id) {
         try {
             const raw = await fs.readFile(getInlaySidecarPath(id), 'utf-8');
@@ -156,7 +146,8 @@ function createInlayService({
 
     async function replaceInlaySidecar(id, info) {
         compressionSources.delete(id);
-        await writeFileAtomically(getInlaySidecarPath(id), JSON.stringify(normalizeInlayInfo(id, info)));
+        const current = await readInlaySidecar(id);
+        await writeFileAtomically(getInlaySidecarPath(id), JSON.stringify(normalizeInlayInfo(id, { ...current, ...info })));
     }
 
     async function deleteInlaySidecar(id) {
@@ -183,7 +174,7 @@ function createInlayService({
         const previousPath = await resolveInlayFilePath(id);
         await writeFileAtomically(filePath, Buffer.from(buffer));
         try {
-            await replaceInlaySidecar(id, { ...(info || {}), ext: normalizedExt });
+            await replaceInlaySidecar(id, { ...normalizeInlayInfo(id, info), ext: normalizedExt });
         } catch (error) {
             if (filePath !== previousPath) await fs.unlink(filePath).catch(() => {});
             throw error;
@@ -243,6 +234,7 @@ function createInlayService({
             type: sidecar?.type || 'image',
             height: sidecar?.height,
             width: sidecar?.width,
+            meta: sidecar?.meta,
         };
         return Buffer.from(encodeInlayAsset({ ...info, mime: file.mime }, file.buffer).buffer);
     }
@@ -379,9 +371,9 @@ function createInlayService({
         normalizeInlayExt,
         ensureInlayDir,
         getInlaySidecarPath,
+        readInlaySidecar,
         getInlayFileInfo,
         readInlayFile,
-        decodeInlayAsset,
         readInlayAssetPayload,
         readInlayInfoPayload,
         writeInlaySidecar,
@@ -399,58 +391,4 @@ function createInlayService({
     };
 }
 
-function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, inlayService }) {
-    const { normalizeInlayImageSettings, encodeInlayImageBuffer, compressInlays } = inlayService;
-
-    app.get('/api/assets/inlays/compress/status', sessionAuthMiddleware, (_req, res) => {
-        res.setHeader('Cache-Control', 'no-store');
-        res.json(inlayService.getCompressionStatus());
-    });
-
-    app.post('/api/assets/inlays/encode-webp', sessionAuthMiddleware, binaryBodyParser('2gb'), async (req, res) => {
-        if (!requireSyncClientId(req, res)) return;
-        try {
-            if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-                return res.status(400).json({ error: 'Image body required' });
-            }
-            const settings = normalizeInlayImageSettings({
-                size: 'original',
-                format: 'webp',
-                lossy: req.headers['x-inlay-lossy'] !== '0',
-                quality: req.headers['x-inlay-quality'],
-            });
-            const encoded = await encodeInlayImageBuffer(req.body, settings);
-            res.setHeader('Content-Type', 'image/webp');
-            res.setHeader('Content-Length', encoded.buffer.length);
-            return res.send(encoded.buffer);
-        } catch (error) {
-            return res.status(400).json({ error: error?.message || 'Image encoding failed' });
-        }
-    });
-
-    app.post('/api/assets/inlays/:id/video-thumbnail', sessionAuthMiddleware, binaryBodyParser('2mb'), async (req, res) => {
-        if (!requireSyncClientId(req, res)) return;
-        if (!inlayService.isSafeInlayId(req.params.id) || !Buffer.isBuffer(req.body) || req.body.length === 0) {
-            return res.status(400).json({ error: 'Video id and thumbnail body required' });
-        }
-        try {
-            const thumbnail = await inlayService.ensureThumbnail(req.params.id, 'video', req.body);
-            if (!thumbnail) return res.status(400).json({ error: 'Video thumbnail could not be saved' });
-            return res.status(204).end();
-        } catch (error) {
-            return res.status(400).json({ error: error?.message || 'Video thumbnail could not be saved' });
-        }
-    });
-
-    app.post('/api/assets/inlays/compress', sessionAuthMiddleware, (req, res) => {
-        if (!requireSyncClientId(req, res)) return;
-        if (inlayService.getCompressionStatus().running) {
-            return res.status(409).json({ error: 'Inlay compression is already running' });
-        }
-        // Progress and failures reach every client through the broadcast status.
-        compressInlays(normalizeInlayImageSettings(req.body)).catch(() => {});
-        res.status(202).end();
-    });
-}
-
-export { createInlayService, installInlaysRoutes };
+export { createInlayService };

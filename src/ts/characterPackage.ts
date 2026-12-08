@@ -15,7 +15,7 @@ import { CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
 import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch } from './process/files/inlays'
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
-import { getInlayMeta, setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
+import { setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
 import { PngChunk } from './pngChunk'
 import { reencodeImage } from './process/files/inlays'
 import {
@@ -541,12 +541,7 @@ export async function exportCharacterPackage(
             const inlayFiles: string[] = []
             let processed = 0
 
-            const [infos, metas] = await Promise.all([
-                getInlayInfosBatch(ids),
-                Promise.all(ids.map(async id => [id, await getInlayMeta(id)] as const)).then(
-                    entries => Object.fromEntries(entries.filter(([, v]) => v !== null)) as Record<string, InlayAssetMeta>
-                )
-            ])
+            const infos = await getInlayInfosBatch(ids)
 
             for (const id of ids) {
                 processed++
@@ -568,7 +563,7 @@ export async function exportCharacterPackage(
                 inlayFiles.push(filePath)
 
                 const info = infos[id]
-                const meta = metas[id]
+                const meta = info?.meta
                 metaMap[id] = {
                     name: asset.name || id,
                     ext,

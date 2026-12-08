@@ -6,7 +6,7 @@ vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() 
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
-import { decodeAssetBatch, encodeAssetBatch } from './assetTransport'
+import { encodeAssetBatch } from './assetTransport'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { createEntityDelta } from '../../../shared/entities.mjs'
 
@@ -32,6 +32,37 @@ beforeEach(() => {
 afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+})
+
+it('uses resource URLs for stored asset reads, writes and deletion with auth and sync identity', async () => {
+    const key = 'assets/한글 &.png'
+    const path = `/api/assets/${Buffer.from(key).toString('hex')}`
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
+    await storage.setItem(key, bytes)
+    expect(fetchMock.mock.calls[0][1].body).toEqual(bytes)
+    fetchMock.mockResolvedValueOnce(new Response(bytes))
+    expect(await storage.getItem(key)).toEqual(bytes)
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
+    await storage.removeItem(key)
+    expect(fetchMock.mock.calls.map(([url, request]) => [url, request.method ?? 'GET'])).toEqual([
+        [path + '/data', 'PUT'], [path + '/data', 'GET'], [path, 'DELETE'],
+    ])
+    for (const [, request] of fetchMock.mock.calls) {
+        const headers = new Headers(request.headers)
+        expect(headers.get('risu-auth')).toBe('auth-token')
+        expect(headers.get('x-sync-client-id')).toBeTruthy()
+        expect(headers.has('file-path')).toBe(false)
+    }
+})
+
+it('encodes list filters as URL queries including Unicode search and preserves an empty total', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ content: [], total: 0, matched: 0, bytes: 0 }))
+    expect(await storage.keyPage('자료/', { order: 'updated-desc', limit: 10, offset: 2, withBytes: true,
+        search: { query: '한글 &', field: 'name', caseSensitive: true } })).toEqual({ keys: [], total: 0, matched: 0, bytes: 0 })
+    const url = new URL(fetchMock.mock.calls[0][0], 'https://example.test')
+    expect(url.pathname).toBe('/api/assets')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ prefix: '자료/', order: 'updated-desc', limit: '10', offset: '2',
+        withBytes: '1', q: '한글 &', field: 'name', caseSensitive: '1' })
 })
 
 it('hands existing backups and assets to the browser after refreshing only the session cookie', async () => {
@@ -267,16 +298,12 @@ describe('storage request integration', () => {
         expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
     })
 
-    it('uses the binary asset protocol for reads and writes', async () => {
+    it('reads batches of stored assets through the binary asset protocol', async () => {
         const entries = [{ key: 'assets/한글.png', value: Uint8Array.of(0, 128, 255) }]
-        fetchMock.mockResolvedValueOnce(new Response('{}'))
-        await storage.setItems(entries)
-        const upload = fetchMock.mock.calls[0][1] as RequestInit
-        expect(new Headers(upload.headers).get('content-type')).toBe('application/octet-stream')
-        expect(decodeAssetBatch(upload.body as Uint8Array)).toEqual(entries)
-
         fetchMock.mockResolvedValueOnce(new Response(encodeAssetBatch(entries)))
         const downloaded = await storage.getItems(entries.map(entry => entry.key))
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/assets/batch')
+        expect(fetchMock.mock.calls[0][1].method).toBe('POST')
         expect(downloaded.map(entry => ({ key: entry.key, value: [...entry.value] })))
             .toEqual([{ key: 'assets/한글.png', value: [0, 128, 255] }])
     })

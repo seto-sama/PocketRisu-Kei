@@ -507,13 +507,6 @@ function installBackupRoutes(app, {
                 return null;
             }
         }));
-        const inlayMetaEntries = skipInlay ? [] : kvListWithSizes('inlay_meta/').map((entry) => ({
-            kind: 'kv',
-            key: entry.key,
-            backupName: entry.key,
-            sortKey: entry.key,
-            size: entry.size,
-        }));
         const pluginStorageEntries = target === 'upstream' || partialOnly
             ? []
             : createPluginStorageBackupEntries(
@@ -529,7 +522,6 @@ function installBackupRoutes(app, {
                     size: entry.size,
                 })),
             ...pluginStorageEntries,
-            ...inlayMetaEntries,
             ...inlayEntries,
             ...sidecarEntries.filter(Boolean),
         ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));

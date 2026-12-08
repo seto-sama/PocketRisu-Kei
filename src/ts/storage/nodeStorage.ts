@@ -1,8 +1,7 @@
-import { encodeAssetBatch, decodeAssetBatch, getAssetUrl } from './assetTransport'
+import { decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
-import { bytesToHex, utf8ToBytes } from '../util/bytes'
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
@@ -211,7 +210,6 @@ export function getSyncClientId(): string {
 }
 
 export class NodeStorage{
-    private static readonly BULK_WRITE_CLIENT_BATCH = 20
 
     // Each page needs its own id so sync broadcasts can skip the originating page.
     private static sessionId: string = createEntityId()
@@ -370,23 +368,12 @@ export class NodeStorage{
         })
     }
 
-    async setItem(key:string, value:Uint8Array, etag?:string) {
-        const headers: Record<string, string> = {
-            'content-type': 'application/octet-stream',
-            'file-path': bytesToHex(utf8ToBytes(key))
-        }
-        if (etag) {
-            headers['x-if-match'] = etag
-        }
-        const da = await this.authFetch('/api/assets/write', {
-            method: "POST",
+    async setItem(key:string, value:Uint8Array) {
+        const da = await this.authFetch(getAssetDataUrl(key), {
+            method: 'PUT',
             body: value as any,
-            headers
+            headers: { 'content-type': 'application/octet-stream' },
         })
-        if(da.status === 409){
-            const data = await da.json()
-            throw new ConflictError(data.error, data.currentEtag, data.code)
-        }
         if(da.status < 200 || da.status >= 300){
             throw await storageRequestError('setItem', da)
         }
@@ -414,7 +401,7 @@ export class NodeStorage{
 
     async saveInlayVideoThumbnail(id: string, thumbnail: Blob): Promise<void> {
         const response = await this.authFetch(`/api/assets/inlays/${encodeURIComponent(id)}/video-thumbnail`, {
-            method: 'POST',
+            method: 'PUT',
             body: thumbnail,
             headers: { 'content-type': 'application/octet-stream' },
         })
@@ -422,18 +409,9 @@ export class NodeStorage{
     }
 
     async getItem(key:string):Promise<Uint8Array> {
-        const headers: Record<string, string> = {
-            'file-path': bytesToHex(utf8ToBytes(key))
-        }
-
-        const da = await this.authFetch('/api/assets/read', { method: "GET", headers })
+        const da = await this.authFetch(getAssetDataUrl(key))
         if(da.status < 200 || da.status >= 300){
             throw await storageRequestError('getItem', da)
-        }
-
-        const etag = da.headers.get('x-db-etag')
-        if (etag) {
-            this._lastDbEtag = etag
         }
 
         const data = new Uint8Array(await da.arrayBuffer())
@@ -444,32 +422,27 @@ export class NodeStorage{
         return data
     }
     async keyPage(prefix: string = '', options?: KeyPageOptions):Promise<KeyPage>{
-        const headers: Record<string, string> = {
-        }
-        if (prefix) {
-            headers['key-prefix'] = prefix
-        }
+        const params = new URLSearchParams()
+        if (prefix) params.set('prefix', prefix)
         if (options?.order === 'updated-desc') {
-            headers['key-order'] = options.order
+            params.set('order', options.order)
         }
         if (options?.limit && Number.isSafeInteger(options.limit) && options.limit > 0) {
-            headers['key-limit'] = String(options.limit)
+            params.set('limit', String(options.limit))
         }
         if (options?.offset && Number.isSafeInteger(options.offset) && options.offset > 0) {
-            headers['key-offset'] = String(options.offset)
+            params.set('offset', String(options.offset))
         }
         if (options?.withBytes) {
-            headers['key-bytes'] = '1'
+            params.set('withBytes', '1')
         }
         if (options?.search?.query) {
-            headers['key-search'] = bytesToHex(utf8ToBytes(options.search.query))
-            if (options.search.field) headers['key-search-field'] = options.search.field
-            if (options.search.caseSensitive) headers['key-search-case'] = 'sensitive'
+            params.set('q', options.search.query)
+            if (options.search.field) params.set('field', options.search.field)
+            if (options.search.caseSensitive) params.set('caseSensitive', '1')
         }
-        const da = await this.authFetch('/api/assets/list', {
-            method: "GET",
-            headers
-        })
+        const query = params.toString()
+        const da = await this.authFetch(`/api/assets${query ? `?${query}` : ''}`)
         if(da.status < 200 || da.status >= 300){
             throw await storageRequestError('listItem', da)
         }
@@ -479,7 +452,7 @@ export class NodeStorage{
         }
         return {
             keys: data.content,
-            total: Number(data.total) || data.content.length,
+            total: typeof data.total === 'number' ? data.total : data.content.length,
             ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
             ...typeof data.matched === 'number' ? { matched: data.matched } : {},
         }
@@ -488,12 +461,7 @@ export class NodeStorage{
         return (await this.keyPage(prefix, options)).keys
     }
     async removeItem(key:string){
-        const da = await this.authFetch('/api/assets/remove', {
-            method: "GET",
-            headers: {
-                'file-path': bytesToHex(utf8ToBytes(key))
-            }
-        })
+        const da = await this.authFetch(getAssetUrl(key), { method: 'DELETE' })
         if(da.status < 200 || da.status >= 300){
             throw await storageRequestError('removeItem', da)
         }
@@ -723,7 +691,7 @@ export class NodeStorage{
     }
 
     async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {
-        const da = await this.authFetch('/api/assets/bulk-read', {
+        const da = await this.authFetch('/api/assets/batch', {
             method: 'POST',
             body: JSON.stringify(keys),
             headers: {
@@ -736,18 +704,6 @@ export class NodeStorage{
         const entries = decodeAssetBatch(new Uint8Array(await da.arrayBuffer()))
         // Each cached asset owns its bytes instead of retaining the entire batch.
         return entries.map(({ key, value }) => ({ key, value: value.slice() }))
-    }
-
-    async setItems(entries: {key: string, value: Uint8Array}[]) {
-        for (let i = 0; i < entries.length; i += NodeStorage.BULK_WRITE_CLIENT_BATCH) {
-            const batch = entries.slice(i, i + NodeStorage.BULK_WRITE_CLIENT_BATCH)
-            const da = await this.authFetch('/api/assets/bulk-write', {
-                method: 'POST',
-                body: encodeAssetBatch(batch),
-                headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
-            })
-            if (da.status < 200 || da.status >= 300) throw await storageRequestError('setItems', da)
-        }
     }
 
     async downloadBackupExport(

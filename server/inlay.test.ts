@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Vips from 'wasm-vips'
 import { createInlayService } from './inlay.js'
+import { decodeInlayAsset } from '../src/ts/storage/inlayTransport'
 
 const image = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l7sAAAAASUVORK5CYII=',
@@ -26,6 +27,25 @@ function createInlineCompressionService(options: Record<string, unknown>) {
 
 let directory: string
 afterEach(async () => { if (directory) await rm(directory, { recursive: true, force: true }) })
+
+test('preserves unified metadata through partial updates, media replacement and compression', async () => {
+    directory = await mkdtemp(path.join(tmpdir(), 'inlay-unified-info-'))
+    const service = createInlineCompressionService({ inlayDir: directory, getVips: () => Vips(), getMimeFromExt: () => 'image/png' })
+    const meta = { createdAt: 1, updatedAt: 2, charId: 'character', chatId: 'chat',
+        imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
+            preset: { tagBundleNames: ['costume'], sceneName: 'stage' } } }
+    await service.writeInlayFile('image', 'png', image, { name: 'original', type: 'image', width: 20, height: 30 })
+    await Promise.all([
+        service.writeInlaySidecar('image', { meta }),
+        service.writeInlaySidecar('image', { name: 'renamed' }),
+    ])
+    expect(await service.readInlaySidecar('image')).toMatchObject({ ext: 'png', name: 'renamed', meta })
+    await service.writeInlayFile('image', 'png', image, { name: 'replaced', type: 'image' })
+    expect(await service.readInlaySidecar('image')).toMatchObject({ width: undefined, height: undefined, meta })
+    await service.compressInlays(service.normalizeInlayImageSettings({ format: 'webp', size: 'original', lossy: false }))
+    expect(await service.readInlaySidecar('image')).toMatchObject({ ext: 'webp', name: 'replaced', meta })
+    expect(decodeInlayAsset(await service.readInlayAssetPayload('image')).metadata.meta).toEqual(meta)
+})
 
 test('shares thumbnail builds, retries failures, and cleans up a build completed during deletion', async () => {
     directory = await mkdtemp(path.join(tmpdir(), 'inlay-cache-'))
@@ -221,7 +241,7 @@ test('hides unsupported file-backed assets', async () => {
 
     const payload = await service.readInlayAssetPayload('supported-image')
     expect(payload).not.toBeNull()
-    expect(service.decodeInlayAsset(payload).bytes).toEqual(image)
+    expect(decodeInlayAsset(payload).bytes).toEqual(image)
     expect(JSON.parse((await service.readInlayInfoPayload('supported-image')).toString()).type)
         .toBe('image')
 
