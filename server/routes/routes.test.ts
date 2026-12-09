@@ -232,6 +232,8 @@ describe('server route composition', () => {
             ])
             expect(independent.map(response => response.status)).toEqual([200, 200])
             const expected = await read()
+            const policy = await fetch(base + '/api/backup/settings?scope=policy', { headers })
+            expect(await policy.json()).toEqual({ bootReminder: expected.bootReminder, schedule: expected.schedule })
             expect(configuration(expected)).toEqual(configuration({ ...original, bootReminder: true,
                 schedule: { enabled: true, serverDays: 14, snapshotDays: 5 } }))
             for (const invalid of [

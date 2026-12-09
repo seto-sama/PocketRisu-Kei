@@ -12,6 +12,7 @@ import {
     createChatCommitSnapshot as createWorkingCopyCommitSnapshot,
     isChatWorkingCopyDirty,
     getChatServerState,
+    adoptChatServerState,
     recordChatServerState,
     shouldPersistTrackedChat,
     markChatWorkingCopyDirty,
@@ -142,7 +143,10 @@ export async function fetchChatFromServer(
     if (state) {
         // Keep a newer baseline accepted from a save or another read.
         if (options?.trackBaseline !== false && baseline === getChatServerState(chaId, chatId)) {
-            baseline = recordChatServerState(chaId, state.baseline ?? state.chat, state.etag, state.sync)
+            // The storage layer hands over a private baseline copy, so it needs no second clone.
+            baseline = state.baseline
+                ? adoptChatServerState(chaId, state.baseline, state.etag, state.sync)
+                : recordChatServerState(chaId, state.chat, state.etag, state.sync)
         }
         fetchedChats.set(state.chat, {
             etag: state.etag,

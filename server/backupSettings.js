@@ -24,10 +24,15 @@ function createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocatio
             return { enabled: !!value.enabled, serverDays: days(value.serverDays), snapshotDays: days(value.snapshotDays) };
         } catch { return { enabled: false, serverDays: 0, snapshotDays: 0 }; }
     }
-    function read() {
+    function readPolicy() {
         return {
             bootReminder: Buffer.from(kvGet(REMINDER_KEY) ?? '').toString('utf8').trim() === '1',
             schedule: readSchedule(),
+        };
+    }
+    function read() {
+        return {
+            ...readPolicy(),
             directory: { path: backupState.backupsDir, default: DEFAULT_BACKUPS_DIR, isDefault: backupState.backupsDir === DEFAULT_BACKUPS_DIR },
             snapshots: snapshots.limitSettings(),
         };
@@ -83,7 +88,7 @@ function createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocatio
             return { ...read(), removed };
         });
     }
-    return { read, patch };
+    return { read, readPolicy, patch };
 }
 
 export { createBackupSettings };

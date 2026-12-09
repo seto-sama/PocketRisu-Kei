@@ -35,7 +35,7 @@ import { startSyncReceiver } from "./syncReceiver.svelte";
 import { purgeOrphanAssets } from './storage/orphanAssets';
 import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
-import { getBackupSettings, listSnapshots, type BackupSchedule } from './drive/backupSettings';
+import { getBackupPolicy, listSnapshots, type BackupSchedule } from './drive/backupSettings';
 import { startIdleLock } from './privacyGuardIdleLock';
 import { chatProcessState } from './process/index.svelte';
 import { migrateRealmMutes } from './realmMute';
@@ -71,7 +71,7 @@ export async function loadData() {
                     createdFreshDatabase = true
                     setDatabase({} as Database)
                 } else {
-                    setEntitySyncBaseline(structuredClone(projection.database))
+                    setEntitySyncBaseline(projection.database)
                     setDatabase(projection.database)
                     forageStorage.markBootstrapApplied(projection.revision)
                 }
@@ -103,7 +103,7 @@ export async function loadData() {
                 if (persisted.database === null) {
                     throw new Error('Initial database projection was not persisted')
                 }
-                setEntitySyncBaseline(structuredClone(persisted.database))
+                setEntitySyncBaseline(persisted.database)
                 setDatabase(persisted.database)
                 forageStorage.markBootstrapApplied(persisted.revision)
             }
@@ -136,7 +136,7 @@ export async function loadData() {
                 uiState.botMakerMode = true
             }
             try {
-                const settings = await getBackupSettings()
+                const settings = await getBackupPolicy()
                 let scheduledBackupRan = false
                 try { scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule) }
                 catch (err) { console.warn('[bootstrap] scheduled backup failed:', err) }

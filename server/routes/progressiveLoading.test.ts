@@ -8,6 +8,7 @@ import { installBackupRoutes } from './backup.js'
 import { kvSet, kvDel, kvGet, kvSize, kvList } from '../db.js'
 import { createSnapshotService } from '../snapshots.js'
 import { installBackupStateRoutes } from './backupState.js'
+import { createBackupSettings } from '../backupSettings.js'
 import { captureRoutes } from '../testSupport/captureRoutes'
 
 type Deferred<T> = { promise: Promise<T>, resolve: (value: T) => void }
@@ -78,6 +79,23 @@ function makeBackupRouteCapture(backupsDir: string) {
         })
     })
 }
+
+it('reads backup policy even when snapshot usage is unavailable', () => {
+    const backupSettings = createBackupSettings({
+        kvGet: () => undefined,
+        snapshots: { limitSettings() { throw new Error('Snapshot usage unavailable') } },
+        backupLocation: { backupState: { backupsDir: '' }, DEFAULT_BACKUPS_DIR: '' },
+    })
+    const route = captureRoutes(app => installBackupStateRoutes(app, { backupSettings }))
+    const response = new CapturedResponse()
+
+    route('GET', '/api/backup/settings')(request('application/json', { scope: 'policy' }), response)
+
+    expect(response.jsonValue).toEqual({
+        bootReminder: false,
+        schedule: { enabled: false, serverDays: 0, snapshotDays: 0 },
+    })
+})
 
 describe('progressive stats and backup lists', () => {
     let layout: ReturnType<typeof createTempLayout>

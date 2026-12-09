@@ -143,8 +143,13 @@ export function rebaseChatWorkingCopy(characterId: string, chatId: string, baseE
 }
 
 export function recordChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
+    return adoptChatServerState(characterId, cloneChatValue(chat), etag, sync)
+}
+
+/** Like recordChatServerState, but keeps `chat` itself; the caller must not touch it again. */
+export function adoptChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
     const key = chatWorkingCopyKey(characterId, chat.id)
-    const state = { chat: cloneChatValue(chat), etag, sync }
+    const state = { chat, etag, sync }
     serverChats.set(key, state)
     return state
 }

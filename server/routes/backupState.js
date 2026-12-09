@@ -5,7 +5,9 @@ function installBackupStateRoutes(app, { snapshots, backupSettings, checkAuth, r
     const authenticated = async (req, res, next) => { if (await checkAuth(req, res)) next(); };
     const writable = [authenticated, (req, res, next) => { if (requireSyncClientId(req, res)) next(); }];
 
-    app.get('/api/backup/settings', authenticated, (_req, res) => res.json(backupSettings.read()));
+    app.get('/api/backup/settings', authenticated, (req, res) => res.json(
+        req.query.scope === 'policy' ? backupSettings.readPolicy() : backupSettings.read(),
+    ));
     app.patch('/api/backup/settings', ...writable, async (req, res) => res.json(await backupSettings.patch(req.body)));
 
     app.get('/api/backup/snapshots', authenticated, async (req, res) => {

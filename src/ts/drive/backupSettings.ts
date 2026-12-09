@@ -30,6 +30,7 @@ export interface BackupSettings {
     directory: BackupPathInfo
     snapshots: SnapshotLimits
 }
+export type BackupPolicy = Pick<BackupSettings, 'bootReminder' | 'schedule'>
 export type BackupSettingsPatch = { bootReminder?: boolean; schedule?: Partial<BackupSchedule>;
     directory?: { path: string }; snapshots?: Partial<Pick<SnapshotLimits, 'maxCount' | 'maxBytes'>> }
 export interface Snapshot {
@@ -55,6 +56,11 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 
 export async function getBackupSettings(): Promise<BackupSettings> {
     const settings = await request<BackupSettings>('settings')
+    Object.assign(lastBackupSettings, settings)
+    return settings
+}
+export async function getBackupPolicy(): Promise<BackupPolicy> {
+    const settings = await request<BackupPolicy>('settings?scope=policy')
     Object.assign(lastBackupSettings, settings)
     return settings
 }
