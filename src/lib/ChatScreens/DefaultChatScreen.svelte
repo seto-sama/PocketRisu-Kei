@@ -53,6 +53,7 @@ import { isMobile } from 'src/ts/platform'
         type PreparedChatReroll,
     } from 'src/ts/process/revenant/chatGeneration';
     import { runTrigger } from 'src/ts/process/triggers';
+    import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings';
     import { createEntityId } from 'src/ts/id';
     import { processMultiCommand } from 'src/ts/process/command';
     import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll';
@@ -156,6 +157,10 @@ import { isMobile } from 'src/ts/platform'
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
+    // Fetch the Lua runtime alongside the chat instead of after its first message renders.
+    $effect(() => {
+        if (currentCharacter && hasLuaTrigger(currentCharacter, currentChatSlot)) preloadLuaRuntime()
+    })
     let currentChatPreview = $derived(
         !currentChatReady && currentCharacter?.chaId && currentChatSlot?.id
             ? chatPreviews.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))

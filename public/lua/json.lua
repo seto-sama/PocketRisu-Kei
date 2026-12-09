@@ -150,8 +150,8 @@ local function create_set(...)
   return res
 end
 
-local space_chars   = create_set(" ", "\t", "\r", "\n")
-local delim_chars   = create_set(" ", "\t", "\r", "\n", "]", "}", ",")
+local space_pattern = "[^ \t\r\n]"
+local delim_pattern = "[ \t\r\n%]%},]"
 local escape_chars  = create_set("\\", "/", '"', "b", "f", "n", "r", "t", "u")
 local literals      = create_set("true", "false", "null")
 
@@ -162,13 +162,8 @@ local literal_map = {
 }
 
 
-local function next_char(str, idx, set, negate)
-  for i = idx, #str do
-    if set[str:sub(i, i)] ~= negate then
-      return i
-    end
-  end
-  return #str + 1
+local function next_char(str, idx, pattern)
+  return str:find(pattern, idx) or #str + 1
 end
 
 
@@ -215,49 +210,102 @@ local function parse_unicode_escape(s)
 end
 
 
-local function parse_string(str, i)
-  local res = ""
+local string_stop_chars = '[\0-\31\\"]'
+
+local function parse_string_exact(str, i)
+  local parts, n
   local j = i + 1
   local k = j
 
-  while j <= #str do
-    local x = str:byte(j)
+  while true do
+    -- Scan ordinary text natively instead of executing Lua for every byte.
+    local x = str:find(string_stop_chars, j)
+    if not x then
+      decode_error(str, i, "expected closing quote for string")
+    end
+    local byte = str:byte(x)
 
-    if x < 32 then
-      decode_error(str, j, "control character in string")
+    if byte == 34 then -- `"`: End of string
+      if not parts then
+        return str:sub(k, x - 1), x + 1
+      end
+      n = n + 1
+      parts[n] = str:sub(k, x - 1)
+      return table.concat(parts, "", 1, n), x + 1
 
-    elseif x == 92 then -- `\`: Escape
-      res = res .. str:sub(k, j - 1)
-      j = j + 1
+    elseif byte == 92 then -- `\`: Escape
+      if not parts then
+        parts, n = {}, 0
+      end
+      n = n + 1
+      parts[n] = str:sub(k, x - 1)
+      j = x + 1
       local c = str:sub(j, j)
       if c == "u" then
         local hex = str:match("^[dD][89aAbB]%x%x\\u%x%x%x%x", j + 1)
                  or str:match("^%x%x%x%x", j + 1)
                  or decode_error(str, j - 1, "invalid unicode escape in string")
-        res = res .. parse_unicode_escape(hex)
+        n = n + 1
+        parts[n] = parse_unicode_escape(hex)
         j = j + #hex
       else
         if not escape_chars[c] then
           decode_error(str, j - 1, "invalid escape char '" .. c .. "' in string")
         end
-        res = res .. escape_char_map_inv[c]
+        n = n + 1
+        parts[n] = escape_char_map_inv[c]
       end
-      k = j + 1
+      j = j + 1
+      k = j
 
-    elseif x == 34 then -- `"`: End of string
-      res = res .. str:sub(k, j - 1)
-      return res, j + 1
+    else
+      decode_error(str, x, "control character in string")
     end
-
-    j = j + 1
   end
-
-  decode_error(str, i, "expected closing quote for string")
 end
 
 
+-- Flags escapes that one native gsub cannot decode: \u and invalid ones.
+local complex_escape = false
+local simple_escapes = setmetatable({}, { __index = function()
+  complex_escape = true
+end })
+for k, v in pairs(escape_char_map_inv) do
+  simple_escapes[k] = v
+end
+
+-- Decodes the common case with a few native scans; the exact parser handles
+-- (and reports) everything else.
+local function parse_string(str, i)
+  -- The closing quote is the first one after an even run of backslashes.
+  local x = i
+  repeat
+    x = str:find('"', x + 1, true)
+    if not x then
+      return parse_string_exact(str, i)
+    end
+    local k = x - 1
+    while str:byte(k) == 92 do
+      k = k - 1
+    end
+  until (x - 1 - k) % 2 == 0
+  local raw = str:sub(i + 1, x - 1)
+  if raw:find('[\0-\31]') then
+    return parse_string_exact(str, i)
+  end
+  if not raw:find('\\', 1, true) then
+    return raw, x + 1
+  end
+  complex_escape = false
+  local decoded = raw:gsub('\\(.)', simple_escapes)
+  if complex_escape then
+    return parse_string_exact(str, i)
+  end
+  return decoded, x + 1
+end
+
 local function parse_number(str, i)
-  local x = next_char(str, i, delim_chars)
+  local x = next_char(str, i, delim_pattern)
   local s = str:sub(i, x - 1)
   local n = tonumber(s)
   if not n then
@@ -268,7 +316,7 @@ end
 
 
 local function parse_literal(str, i)
-  local x = next_char(str, i, delim_chars)
+  local x = next_char(str, i, delim_pattern)
   local word = str:sub(i, x - 1)
   if not literals[word] then
     decode_error(str, i, "invalid literal '" .. word .. "'")
@@ -283,7 +331,7 @@ local function parse_array(str, i)
   i = i + 1
   while 1 do
     local x
-    i = next_char(str, i, space_chars, true)
+    i = next_char(str, i, space_pattern)
     -- Empty / end of array?
     if str:sub(i, i) == "]" then
       i = i + 1
@@ -294,7 +342,7 @@ local function parse_array(str, i)
     res[n] = x
     n = n + 1
     -- Next token
-    i = next_char(str, i, space_chars, true)
+    i = next_char(str, i, space_pattern)
     local chr = str:sub(i, i)
     i = i + 1
     if chr == "]" then break end
@@ -309,7 +357,7 @@ local function parse_object(str, i)
   i = i + 1
   while 1 do
     local key, val
-    i = next_char(str, i, space_chars, true)
+    i = next_char(str, i, space_pattern)
     -- Empty / end of object?
     if str:sub(i, i) == "}" then
       i = i + 1
@@ -321,17 +369,17 @@ local function parse_object(str, i)
     end
     key, i = parse(str, i)
     -- Read ':' delimiter
-    i = next_char(str, i, space_chars, true)
+    i = next_char(str, i, space_pattern)
     if str:sub(i, i) ~= ":" then
       decode_error(str, i, "expected ':' after key")
     end
-    i = next_char(str, i + 1, space_chars, true)
+    i = next_char(str, i + 1, space_pattern)
     -- Read value
     val, i = parse(str, i)
     -- Set
     res[key] = val
     -- Next token
-    i = next_char(str, i, space_chars, true)
+    i = next_char(str, i, space_pattern)
     local chr = str:sub(i, i)
     i = i + 1
     if chr == "}" then break end
@@ -376,8 +424,8 @@ function json.decode(str)
   if type(str) ~= "string" then
     error("expected argument of type string, got " .. type(str))
   end
-  local res, idx = parse(str, next_char(str, 1, space_chars, true))
-  idx = next_char(str, idx, space_chars, true)
+  local res, idx = parse(str, next_char(str, 1, space_pattern))
+  idx = next_char(str, idx, space_pattern)
   if idx <= #str then
     decode_error(str, idx, "trailing garbage")
   end

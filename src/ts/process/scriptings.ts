@@ -35,6 +35,8 @@ import {
     type RevenantLuaLlmOperation,
 } from './revenant';
 import { wrapRevenantLua } from './revenant/postprocess';
+import { mountLuaModule, prepareLuaEngine, runLuaSource } from './luaBytecode';
+import { queueDisplayLua } from './luaDisplayQueue';
 import {
     invokeLuaMode,
     registerLuaCoreApis,
@@ -187,15 +189,14 @@ export async function runScripted(code:string, arg:{
             invoke: (name, args) => ScriptingEngineState.luaEffectHandlers?.[name]?.(...args),
         }
         {
-            let declareAPI:(name: string, func:Function) => void
-
             ScriptingEngineState.engine = await luaFactory.createEngine({ injectObjects: true, enableProxy: false })
             const luaEngine = ScriptingEngineState.engine
-            declareAPI = (name:string, func:Function) => {
-                luaEngine.global.set(name, func)
+            const apis = new Map<string, (...args: any[]) => unknown>()
+            const declareAPI = (name: string, func: (...args: any[]) => unknown) => {
+                apis.set(name, func)
             }
             registerLuaCoreApis(
-                declareAPI as (name: string, handler: (...args: any[]) => unknown) => void,
+                declareAPI,
                 () => ScriptingEngineState.luaCoreAdapter!,
             )
             const effectHandlers: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>> = {}
@@ -204,7 +205,7 @@ export async function runScripted(code:string, arg:{
             }
             ScriptingEngineState.luaEffectHandlers = effectHandlers
             registerLuaEffectApis(
-                declareAPI as (name: string, handler: (...args: any[]) => unknown) => void,
+                declareAPI,
                 () => ScriptingEngineState.luaEffectAdapter!,
             )
             addEffect('alertError', (id:string, value:string) => {
@@ -673,7 +674,8 @@ export async function runScripted(code:string, arg:{
                 return runLuaLlm(mode, promptStr, useMultimodal, optionsStr, options)
             })
 
-            await ScriptingEngineState.engine?.doString(wrapRevenantLua(code))
+            await prepareLuaEngine(luaEngine, apis)
+            await runLuaSource(luaEngine, wrapRevenantLua(code))
         }
         let accessKey = createEntityId()
         if(mode === 'editDisplay'){
@@ -809,7 +811,7 @@ async function makeLuaFactory(){
                 }
             } catch (error) {}
         }
-        await _luaFactory.mountFile(name,code)
+        await mountLuaModule(_luaFactory, name, code)
     }
 
     await mountFile('json.lua')
@@ -830,6 +832,17 @@ async function ensureLuaFactory() {
     } finally {
         luaFactoryPromise = null;
     }
+}
+
+/** Starts loading the Lua runtime early; runScripted reports any failure when it needs it. */
+export function preloadLuaRuntime(): void {
+    ensureLuaFactory().catch(() => {})
+}
+
+export function hasLuaTrigger(char: character, chat?: Chat): boolean {
+    return (char.triggerscript ?? [])
+        .concat(getModuleTriggers(char, chat))
+        .some(trigger => trigger?.effect?.some(effect => effect?.type === 'triggerlua'))
 }
 
 export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:character|simpleCharacterArgument, mode:string, content:T, meta?:object):Promise<T>{
@@ -856,13 +869,14 @@ export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:char
             if(trigger?.effect?.[0]?.type === 'triggerlua'){
                 const code = trigger.effect[0].code
                 if (!luaMayListenForEditMode(code, mode)) continue
-                const runResult = await runScripted(trigger.effect[0].code, {
+                const run = () => runScripted(code, {
                     char: char,
                     lowLevelAccess: false,
                     mode: mode,
                     data,
                     meta,
                 })
+                const runResult = await (mode === 'editDisplay' ? queueDisplayLua(run) : run())
                 data = runResult.res ?? data
             }
         }

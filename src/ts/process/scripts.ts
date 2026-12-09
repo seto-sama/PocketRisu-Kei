@@ -91,7 +91,9 @@ function getScriptCache(hash:string){
 }
 
 export async function processScriptFull(char:character|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){
-    if (mode !== 'editprocess' && hasLuaEditListener(char, mode)) {
+    // A loading chat is an empty placeholder; its display Lua runs once messages and variables arrive.
+    const chatLoading = mode === 'editdisplay' && getCurrentChat()?._placeholder === true
+    if (mode !== 'editprocess' && !chatLoading && hasLuaEditListener(char, mode)) {
         data = await runLuaEditTrigger(char, mode, data, { index:chatID })
     }
 

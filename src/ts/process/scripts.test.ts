@@ -2,18 +2,21 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { character, Database, Message } from '../storage/database.svelte'
 
-const mocks = vi.hoisted(() => ({ db: {} as Database, cbsValue: '' }))
+const mocks = vi.hoisted(() => ({ db: {} as Database, cbsValue: '', currentChat: null as unknown, luaListening: false }))
 
 vi.mock(import('../storage/database.svelte'), () => ({
     getDatabase: () => mocks.db,
     getCurrentCharacter: () => null as unknown as character,
-    getCurrentChat: () => null as never,
+    getCurrentChat: () => mocks.currentChat as never,
 }))
 vi.mock(import('../stores.svelte'), async importOriginal => ({ ...await importOriginal(), selIdState: { selId: 0 } }))
 vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn() }) as never)
 vi.mock(import('../parser/cbsParser'), () => ({ risuChatParser: (text: string) => text.replaceAll('{{value}}', mocks.cbsValue) }) as never)
 vi.mock(import('./modules'), () => ({ getModuleRegexScripts: () => [], getModuleTriggers: () => [] }) as never)
-vi.mock(import('./scriptings'), () => ({ hasLuaEditListener: () => false, runLuaEditTrigger: vi.fn() }) as never)
+vi.mock(import('./scriptings'), () => ({
+    hasLuaEditListener: () => mocks.luaListening,
+    runLuaEditTrigger: async (_char: unknown, _mode: string, data: string) => `${data} (lua)`,
+}) as never)
 vi.mock(import('./triggers'), () => ({ runTrigger: vi.fn() }) as never)
 
 import { invalidateChatRoom, invalidateDisplay } from '../stores.svelte'
@@ -61,5 +64,19 @@ describe('processScriptFull', () => {
         mocks.cbsValue = 'third'
         invalidateChatRoom()
         expect(await run()).toBe('third')
+    })
+})
+
+describe('display Lua', () => {
+    it('waits until the current chat has loaded', async () => {
+        const char = { chaId: 'character-1', chats: [], customscript: [] } as unknown as character
+        mocks.db = { presetRegex: [], characters: [char] } as unknown as Database
+        mocks.luaListening = true
+        const run = async () => (await processScriptFull(char, 'body', 'editdisplay', 3)).data
+
+        mocks.currentChat = { message: [], _placeholder: true }
+        expect(await run()).toBe('body')
+        mocks.currentChat = { message: [] }
+        expect(await run()).toBe('body (lua)')
     })
 })
