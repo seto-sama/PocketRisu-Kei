@@ -260,6 +260,57 @@ describe('PartialEditManager', () => {
         })
     })
 
+    it('edits the source and translation of a bilingual pair together', async () => {
+        const messages: Message[] = [{
+            role: 'char',
+            data: 'Prière pour aimer la douleur\n\nElle m’a été, elle m’est encore fidèle.',
+            chatId: 'message-0',
+        }]
+        DBState.db.characters[0].chats[0].message = messages
+        const screenRoot = createChatScreen(messages)
+        const root = screenRoot.querySelector<HTMLElement>('.risu-chat')!
+        root.dataset.partialEditTranslated = 'true'
+        root.dataset.partialEditBilingual = 'true'
+        const paragraph = root.querySelector('p')!
+        paragraph.innerHTML = '<span class="x-risu-bilingual-source x-risu-bilingual-line">Elle m’a été, elle m’est encore fidèle.</span>'
+            + '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.'
+        root.addEventListener('risu-partial-edit-translation-context', event => {
+            (event as CustomEvent).detail.respond(Promise.resolve({
+                key: 'cache-key',
+                data: '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.',
+            }))
+        })
+        const saveOriginal = vi.fn((event: Event) => event.preventDefault())
+        root.addEventListener('risu-partial-edit-original-save', saveOriginal)
+        vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraph)
+
+        renderManager(screenRoot, messages, { dragEditEnabled: false })
+        await tick()
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
+        await tick()
+        document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
+        await expect.poll(() => document.querySelectorAll('textarea').length).toBe(2)
+
+        const [source, translation] = document.querySelectorAll<HTMLTextAreaElement>('textarea')
+        expect([source.value, translation.value]).toEqual([
+            'Elle m’a été, elle m’est encore fidèle.',
+            '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.',
+        ])
+        source.value = 'Elle m’est encore fidèle.'
+        source.dispatchEvent(new Event('input', { bubbles: true }))
+        translation.value = '고통은 지금도 내게 충실합니다.'
+        translation.dispatchEvent(new Event('input', { bubbles: true }))
+        await tick()
+        document.querySelector<HTMLButtonElement>('.partial-edit-save-btn')!.click()
+        await tick()
+
+        expect((saveOriginal.mock.calls[0][0] as CustomEvent).detail).toEqual({
+            data: 'Prière pour aimer la douleur\n\nElle m’est encore fidèle.',
+            translation: { key: 'cache-key', data: '고통은 지금도 내게 충실합니다.' },
+        })
+        expect(messages[0].data).toBe('Prière pour aimer la douleur\n\nElle m’a été, elle m’est encore fidèle.')
+    })
+
     it('allows editing again after a translation lookup fails', async () => {
         const messages: Message[] = [{ role: 'char', data: 'message', chatId: 'message-0' }]
         DBState.db.characters[0].chats[0].message = messages

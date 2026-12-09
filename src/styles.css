@@ -956,6 +956,20 @@ html {
   animation-play-state: paused !important;
 }
 
+.x-risu-bilingual-source {
+  opacity: 0.6;
+}
+
+.x-risu-bilingual-line {
+  display: block;
+  margin-bottom: 0.25em;
+}
+
+.x-risu-bilingual-stack {
+  display: inline-flex;
+  flex-direction: column;
+}
+
 .x-risu-tool-call {
   @apply border border-darkborderc bg-darkbg text-maintext rounded-md shadow-xs transition-colors duration-200 px-4 py-2 min-w-0;
 }

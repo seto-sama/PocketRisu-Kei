@@ -44,7 +44,7 @@ const cornerBracketStyles = [
     { regex: /《(.+?)》/gs, open: '《', close: '》', mark: 'cornerbracket2' },
 ] as const
 
-function shouldRenderAsBlockquote(content:string){
+export function shouldRenderAsBlockquote(content:string){
     const ending = content.replace(quoteTailRegex, '')
     return quoteBlockEndingRegex.test(ending) && !quoteBracketEndingRegex.test(ending)
 }

@@ -1,4 +1,9 @@
 <script lang="ts" module>
+    import { SvelteSet } from 'svelte/reactivity'
+
+    // Session-only like the translation toggle, keyed by message identity so it survives remounts.
+    const flippedTranslationSourceMessages = new SvelteSet<string>()
+
     type StickyAnchorCallback = (stuck: boolean) => void
 
     interface StickyAnchorObserverRecord {
@@ -292,6 +297,15 @@
         translationRecoveryTarget?.messageChatId ?? null,
         translationRecoveryTarget?.swipeId ?? (firstMessage ? currentPage - 1 : 0),
     ]))
+    const translationSourceAvailable = $derived(
+        DBState.db.translatorType === 'llm' && DBState.db.translateBeforeHTMLFormatting
+    )
+    const translationSourceScoped = $derived(
+        translationSourceAvailable && flippedTranslationSourceMessages.has(translationSourceIdentity)
+    )
+    const showTranslationSource = $derived(
+        translationSourceAvailable && (DBState.db.showTranslationWithSource === true) !== translationSourceScoped
+    )
     let previousTranslationSource: {
         identity: string
         message: string
@@ -470,6 +484,39 @@
         await setLLMCache(key, data, { undo: true })
         await preserveMessagePosition(() => {
             if (editTranslationMode) editTranslationText = data
+        })
+    }
+
+    // Partial edits keep the translation linked, like the full editor's keep-translation toggle.
+    async function handlePartialEditOriginalSave(event: Event) {
+        event.preventDefault()
+        const { data, translation } = (event as CustomEvent<{
+            data: string
+            translation?: { key: string; data: string }
+        }>).detail
+        // Resolve the message before awaiting the cache: the user may switch rooms meanwhile.
+        const character = DBState.db.characters[selIdState.selId]
+        const chat = character?.chats[getChatPage(character)]
+        const target = chat?.message[idx]
+        if (!target) return
+        const before = target.data
+        if (DBState.db.translatorType === 'llm') {
+            const oldKey = await getTranslationCacheKey()
+            const newKey = await getTranslationCacheKey(getDisplayMessage(data))
+            const value = translation?.data ?? await getLLMCache(oldKey)
+            if (value !== null && (translation || newKey !== oldKey)) {
+                // Copied, not moved, so undoing the source edit lands back on the old translation.
+                // Replacing another translation under the new key needs its own undo.
+                const replaced = newKey !== oldKey ? await getLLMCache(newKey) : null
+                await setLLMCache(newKey, value, { undo: newKey === oldKey || (replaced !== null && replaced !== value) })
+                if (newKey !== oldKey) preservedTranslationMessage = data
+            }
+        }
+        if (target.data !== before || !chat.message.includes(target)) return
+        await preserveMessagePosition(() => {
+            editMessageWithUndo(character, chat, target, canonicalizeInlayTokens(data))
+            const shownCharacter = DBState.db.characters[selIdState.selId]
+            if (shownCharacter?.chats[getChatPage(shownCharacter)] === chat) displaya(data)
         })
     }
 
@@ -665,6 +712,21 @@
         })
     }
 
+    // Right-click flips source display for this message only, against the global setting.
+    async function toggleScopedTranslationSource(event: MouseEvent) {
+        if (!translationSourceAvailable) return
+        event.preventDefault()
+        if (controlDisabled.translationToggle) return
+        const identity = translationSourceIdentity
+        await preserveMessagePosition(() => {
+            if (!flippedTranslationSourceMessages.delete(identity)) flippedTranslationSourceMessages.add(identity)
+            if (!translated && !isTranslationBusy()) {
+                autoTranslationSuppressed = false
+                toggleTranslation()
+            }
+        })
+    }
+
     async function requestRetranslation() {
         if (controlDisabled.translationAction) return
         await preserveMessagePosition(() => {
@@ -810,9 +872,11 @@
         ) return
         root.addEventListener('risu-partial-edit-translation-context', handlePartialEditTranslationContext)
         root.addEventListener('risu-partial-edit-translation-save', handlePartialEditTranslationSave)
+        root.addEventListener('risu-partial-edit-original-save', handlePartialEditOriginalSave)
         return () => {
             root.removeEventListener('risu-partial-edit-translation-context', handlePartialEditTranslationContext)
             root.removeEventListener('risu-partial-edit-translation-save', handlePartialEditTranslationSave)
+            root.removeEventListener('risu-partial-edit-original-save', handlePartialEditOriginalSave)
         }
     })
 
@@ -1182,13 +1246,14 @@
                 {isStreamingDisplay}
                 {translationTaskKey}
                 renderRevision={`${totalLengthPointer}|${chatReloadPointer}`}
-                renderCacheKey={renderCacheKey ? `${renderCacheKey}|${totalLengthPointer}|${chatReloadPointer}` : ''}
+                renderCacheKey={renderCacheKey ? `${renderCacheKey}|${totalLengthPointer}|${chatReloadPointer}${showTranslationSource ? '|source' : ''}` : ''}
                 {revenantTranslationRecovery}
                 {revenantTranslationRecoverySnapshot}
                 {translationPending}
                 {autoTranslationSuppressed}
                 {translationCacheOnly}
                 {lastOutputAutoTranslationCandidate}
+                {showTranslationSource}
                 {adjacentSwipeMessages}
                 modelShortName={messageGenerationInfo?.model ?? ''}
                 role={role ?? null}
@@ -1440,12 +1505,13 @@
             size="lg"
             expanded={showNames}
             active={translated}
-            activeColor="primary"
+            activeColor={translationSourceScoped ? 'scoped' : 'primary'}
              tone={cancelTranslationRequest ? 'destructive' : 'default'}
              className={"button-icon-translate " + translationDisabledClasses + (translationPending ? ' translating' : '')}
              disabled={controlDisabled.translationToggle}
             aria-label={cancelTranslationRequest ? language.cancel : language.translate}
-            onclick={handleTranslationButton}>
+            onclick={handleTranslationButton}
+            oncontextmenu={toggleScopedTranslationSource}>
             <LanguagesIcon />
             {#if showNames}
                 <span class="ml-1">{cancelTranslationRequest ? language.cancel : language.translate}</span>
@@ -1771,6 +1837,7 @@
      data-chat-id={DBState.db.characters?.[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters?.[selIdState.selId])]?.message?.[idx]?.chatId ?? ''}
      data-partial-edit-disabled={controlDisabled.partialEdit}
      data-partial-edit-translated={translated && DBState.db.translatorType === 'llm'}
+     data-partial-edit-bilingual={translated && showTranslationSource}
      onclickcapture={handleButtonTriggerWithin} onsubmitcapture={handleFormSubmitWithin}>
     <div
         class="text-maintext grow max-w-full sm:px-4"
@@ -1830,6 +1897,7 @@
      data-chat-id={DBState.db.characters?.[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters?.[selIdState.selId])]?.message?.[idx]?.chatId ?? ''}
      data-partial-edit-disabled={controlDisabled.partialEdit}
      data-partial-edit-translated={translated && DBState.db.translatorType === 'llm'}
+     data-partial-edit-bilingual={translated && showTranslationSource}
      onclickcapture={handleButtonTriggerWithin} onsubmitcapture={handleFormSubmitWithin}>
     <div
         class="text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full"

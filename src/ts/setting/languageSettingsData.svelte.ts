@@ -62,6 +62,18 @@ export const languageSettingsItems: SettingItem[] = [
     },
 
     {
+        id: 'lang.showTranslationWithSource',
+        type: 'check',
+        labelKey: 'showTranslationWithSource',
+        bindKey: 'showTranslationWithSource',
+        helpKey: 'showTranslationWithSource',
+        keywords: ['translation', 'source', 'original', 'bilingual'],
+        condition: (ctx) => !!ctx.db.translator
+            && ctx.db.translatorType === 'llm'
+            && ctx.db.translateBeforeHTMLFormatting,
+    },
+
+    {
         id: 'lang.translatorType',
         type: 'select',
         labelKey: 'translatorType',
@@ -182,6 +194,7 @@ const languageAndDisplayIds = new Set([
     'lang.uiLanguage',
     'lang.translatorLang',
     'lang.showTranslationLoading',
+    'lang.showTranslationWithSource',
 ]);
 
 const translatorConfigurationIds = new Set([

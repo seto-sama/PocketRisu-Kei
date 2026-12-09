@@ -45,6 +45,7 @@
         autoTranslationSuppressed?: boolean
         translationCacheOnly?: boolean
         lastOutputAutoTranslationCandidate?: boolean
+        showTranslationSource?: boolean
         adjacentSwipeMessages?: readonly string[]
     }
 
@@ -73,6 +74,7 @@
         autoTranslationSuppressed = false,
         translationCacheOnly = false,
         lastOutputAutoTranslationCandidate = false,
+        showTranslationSource = false,
         adjacentSwipeMessages = [],
     }: Props =  $props()
 
@@ -100,6 +102,7 @@
         renderRevision: string
         translationCacheKey: string | null | undefined
         translated: boolean
+        showTranslationSource: boolean
         role: string | null
         firstMessage: boolean
     } | null = null
@@ -122,6 +125,7 @@
         autoTranslationSuppressed: boolean
         translationCacheOnly: boolean
         lastOutputAutoTranslationCandidate: boolean
+        showTranslationSource: boolean
         postRenderStateUpdates?: Array<() => void>
         streamingRender?: StreamingMarkdownRender
     }
@@ -201,6 +205,7 @@
         const requestStreaming = requestContext?.streaming ?? isStreamingDisplay
         const requestRole = requestContext?.role ?? role
         const requestFirstMessage = requestContext?.firstMessage ?? firstMessage
+        const requestShowTranslationSource = requestContext?.showTranslationSource ?? showTranslationSource
         if (!requestStreaming) streamingBlockRenderer.reset()
         const isCurrentRenderRequest = () =>
             requestContext === undefined || currentMarkParsingRequest === requestContext
@@ -255,6 +260,7 @@
             && completedRender.renderRevision === requestRenderRevision
             && completedRender.translationCacheKey === recoveryCacheKey
             && completedRender.translated === requestTranslated
+            && completedRender.showTranslationSource === requestShowTranslationSource
             && completedRender.role === requestRole
             && completedRender.firstMessage === requestFirstMessage
         ) {
@@ -284,6 +290,7 @@
                 renderRevision: requestRenderRevision,
                 translationCacheKey: recoveryCacheKey,
                 translated: persistentRender.translated,
+                showTranslationSource: requestShowTranslationSource,
                 role: requestRole,
                 firstMessage: requestFirstMessage,
             }
@@ -398,6 +405,7 @@
                         translationCacheKey,
                         parseMarkdown: parseMessageMarkdown,
                         translationTaskKey: currentTranslationTaskKey,
+                        showSource: requestShowTranslationSource,
                     })
                     lastParsedQueue = transResult
                     currentParsedTranslated = true
@@ -499,6 +507,7 @@
                     renderRevision: settledRenderRevision,
                     translationCacheKey: recoveryCacheKey,
                     translated: currentParsedTranslated,
+                    showTranslationSource: requestShowTranslationSource,
                     role: requestRole,
                     firstMessage: requestFirstMessage,
                 }
@@ -568,6 +577,7 @@
             autoTranslationSuppressed,
             translationCacheOnly,
             lastOutputAutoTranslationCandidate,
+            showTranslationSource,
         }
         if (
             currentMarkParsingPromise
@@ -597,6 +607,7 @@
             && currentMarkParsingRequest.firstMessage === request.firstMessage
             && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
             && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
+            && currentMarkParsingRequest.showTranslationSource === request.showTranslationSource
             && (!currentMarkParsingSettled || (
                 currentMarkParsingRequest.renderRevision === request.renderRevision
                 && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey

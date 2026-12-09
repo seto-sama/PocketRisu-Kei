@@ -240,6 +240,7 @@ export const helpEn = {
         stickyChatToolbar: "Keep the toolbar and request information visible while scrolling through the chat.",
         bulkEnabling: "Show buttons in the lorebook editor for enabling or disabling multiple entries at once.",
         showTranslationLoading: "Show a loading indicator while message translation is in progress.",
+        showTranslationWithSource: "Show each translated paragraph under its source, with the source of each line of dialogue in parentheses after its translation. Untranslated parts show the source, and short labels inside HTML show only the translation. Right-click the translate button to flip this for one message.",
         autoScrollToNewMessage: "Automatically scroll to a newly arrived message.",
         newMessageButtonStyle: "Disable the \"new message\" button or choose where and how it appears.",
         createFolderOnBranch:

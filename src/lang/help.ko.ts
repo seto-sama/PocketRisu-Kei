@@ -147,6 +147,7 @@ export const helpKo = {
         "stickyChatToolbar": "채팅을 스크롤하는 중에도 언제나 툴바 및 요청 정보가 표시되도록 합니다.",
         "bulkEnabling": "로어북 편집기에서 여러 항목을 한번에 활성화/비활성화하는 버튼을 표시합니다.",
         "showTranslationLoading": "메시지 번역이 진행 중일 때 로딩 인디케이터를 표시합니다.",
+        "showTranslationWithSource": "원문을 문단 및 대사 단위로 분할해 번역문과 함께 표시합니다. 번역 버튼을 우클릭하면 해당 메시지만 일반 번역 모드로 전환합니다.",
         "autoScrollToNewMessage": "새 메시지가 도착하면 채팅을 그 메시지로 자동 스크롤합니다.",
         "newMessageButtonStyle": "\"새 메시지\" 알림 버튼을 화면 어디에 어떤 모양으로 띄울지 선택합니다.",
         "createFolderOnBranch": "채팅 분기를 만들 때 폴더를 만들어 원본과 새 채팅을 집어넣습니다.",

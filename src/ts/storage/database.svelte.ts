@@ -1000,6 +1000,7 @@ export interface Database{
     reasoningEffort:number
     bulkEnabling:boolean
     showTranslationLoading: boolean
+    showTranslationWithSource?: boolean
     showPreviousChatSwipeButtons: boolean
     returnCSSError:boolean
     useExperimentalGoogleTranslator:boolean

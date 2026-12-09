@@ -3,6 +3,7 @@ import { DBState } from '../../ts/stores.svelte'
 import { ParseMarkdown, postTranslationParse } from '../../ts/parser/parser'
 import type { CbsConditions } from '../../ts/parser/cbsCore'
 import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
+import { composeBilingualHtml } from '../../ts/translator/bilingual'
 import {
     getLLMCache,
     subscribeLLMTranslationCache,
@@ -250,6 +251,7 @@ export function createChatBodyRenderController(
         translationCacheKey: string | null
         parseMarkdown: ParseMessageMarkdown
         translationTaskKey: string
+        showSource?: boolean
     }): Promise<string> {
         let html: string
         if (
@@ -273,6 +275,10 @@ export function createChatBodyRenderController(
             )
             // Outside the shared task, so a rejoining body restores its own elements.
             html = await options.parseMarkdown(masked.restore(translatedData), 'notrim')
+            if (options.showSource) {
+                const sourceHtml = await options.parseMarkdown(options.data, 'notrim')
+                html = composeBilingualHtml(sourceHtml, html, DBState.db.translator)
+            }
         }
         else {
             const llm = DBState.db.translatorType === 'llm'

@@ -822,6 +822,35 @@ describe('Chat and Chats', () => {
         await waitForText(target, 'Translated user message')
     })
 
+    it('keeps the translation linked when a partial edit changes the original', async () => {
+        useLlmTranslator({ enableDragPartialEdit: true })
+        useTranslationCache([['User message', 'Translated user message']])
+        const { target } = mountChat({ renderCacheKey: 'room:partial-linked-edit' })
+        await waitForText(target, 'User message')
+        target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
+        await waitForText(target, 'Translated user message')
+        const saveOriginal = (data: string, translation?: { key: string; data: string }) => {
+            const event = new CustomEvent('risu-partial-edit-original-save', {
+                cancelable: true,
+                detail: { data, translation },
+            })
+            target.querySelector('.risu-chat')!.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+
+        expect(saveOriginal('Edited user message')).toBe(true)
+        await vi.waitFor(() => {
+            expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('Edited user message', 'Translated user message', { undo: false })
+            expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
+        })
+        await waitForText(target, 'Translated user message')
+
+        saveOriginal('Edited again', { key: 'Edited user message', data: 'Edited translation' })
+        await waitForText(target, 'Edited translation')
+        expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('Edited again', 'Edited translation', { undo: false })
+        expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited again')
+    })
+
     it('keeps a translation edit scoped to its original swipe', async () => {
         useLlmTranslator()
         DBState.db.characters[0].chats[0].message[0] = {
