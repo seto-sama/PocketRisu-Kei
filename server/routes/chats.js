@@ -21,6 +21,16 @@ function installChatsRoutes(app, {
 
         await ensureCanonicalStorage();
         if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (req.query.tail !== undefined) {
+            const count = Number(req.query.tail);
+            if (!Number.isSafeInteger(count) || count < 1) return res.status(400).json({ error: 'tail must be a positive integer' });
+            const tail = appDataStore.getChatTailBody(chaId, chatId, count);
+            if (!tail) return sendChatNotFound(res);
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('x-chat-message-offset', String(tail.offset));
+            return res.send(tail.body);
+        }
         const baseRevision = req.get('x-chat-base-revision');
         const baseEpoch = req.get('x-chat-base-epoch');
         const current = appDataStore.getChatReadBody(chaId, chatId,
@@ -30,7 +40,6 @@ function installChatsRoutes(app, {
         res.setHeader('x-chat-etag', current.etag);
         res.setHeader('x-chat-sync-revision', String(current.sync.revision));
         res.setHeader('x-chat-sync-epoch', current.sync.epoch);
-        res.setHeader('Cache-Control', 'private, no-store');
         if (current.delta) res.setHeader('x-chat-delta', '1');
         res.send(current.body);
     });

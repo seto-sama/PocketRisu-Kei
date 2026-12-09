@@ -7,7 +7,7 @@ import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
-import { normalizeChat } from "./database.svelte"
+import { normalizeChat, type Message } from "./database.svelte"
 import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
@@ -1125,6 +1125,14 @@ export class NodeStorage{
         const chat = normalizeChat(decoded)
         if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
+    }
+
+    async fetchChatTail(chaId: string, chatId: string, count: number): Promise<{ messages: Message[], offset: number } | null> {
+        const da = await this.authFetch(`${chatContentPath(chaId, chatId)}?tail=${count}`, {}, CHAT_CONTENT_READ_POLICY)
+        if (da.status === 404) return null
+        if (da.status < 200 || da.status >= 300) throw await storageRequestError('fetchChatTail', da)
+        const chat = normalizeChat(decode(new Uint8Array(await da.arrayBuffer())))
+        return { messages: chat.message, offset: Number(da.headers.get('x-chat-message-offset')) }
     }
 
     async patchChatContent(chaId: string, chatId: string, patch: DeltaPatch): Promise<{ etag: string }> {

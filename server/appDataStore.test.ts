@@ -601,6 +601,20 @@ describe('relational chat content CAS', () => {
         expect(afterRestart.value.message).toEqual(reordered.message)
     })
 
+    it('reads the newest messages with their offset in the full chat', () => {
+        const { store } = createStore()
+        const message = Array.from({ length: 5 }, (_, index) => ({ chatId: `message-${index}`, data: String(index) }))
+        store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [{ id: 'chat-1', name: 'Chat', message }] }] })
+        const unpack = (body: Buffer) => new Unpackr({ useRecords: false }).unpack(body)
+
+        const tail = store.getChatTailBody('character-1', 'chat-1', 2)!
+        expect(tail.offset).toBe(3)
+        expect(unpack(tail.body).message).toEqual(message.slice(3))
+        const all = store.getChatTailBody('character-1', 'chat-1', 10)!
+        expect(all.offset).toBe(0)
+        expect(unpack(all.body).message).toEqual(message)
+    })
+
     it('backfills incremental payload revisions when opening a pre-delta schema', () => {
         const { sqlite, store } = createStore()
         const initial = {

@@ -1026,6 +1026,21 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         return { ...result, body: encodeWithMessagePayloads(wire, messagePayloads) };
     }
 
+    function getChatTailBody(characterId, chatId, count) {
+        if (!chatRow(characterId, chatId)) return undefined;
+        const { total } = sql.get`
+            SELECT COUNT(*) AS total FROM messages WHERE character_id = ${characterId} AND chat_id = ${chatId}
+        `;
+        const payloads = sql.all`
+            SELECT payload FROM messages
+            WHERE character_id = ${characterId} AND chat_id = ${chatId} ORDER BY position DESC LIMIT ${count}
+        `.map(message => toBuffer(message.payload)).reverse();
+        return {
+            offset: total - payloads.length,
+            body: encodeWithMessagePayloads({ message: [] }, payloads),
+        };
+    }
+
     function readChat(characterId, chatId, base) {
         const row = chatRow(characterId, chatId);
         if (!row) return undefined;
@@ -1379,6 +1394,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         exportFolderProjection,
         getChatState,
         getChatReadBody,
+        getChatTailBody,
         hasChatMessage,
         getRootValue,
         getState,

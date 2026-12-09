@@ -11,7 +11,8 @@ import { sha256Hex } from "src/ts/hash";
 import { EntityBaseline, type SaveChanges } from "./storage/entityBaseline";
 import { databaseToEntities, diffEntities, entitiesToDatabase, mergeEntityEntries } from '../../shared/entities.mjs';
 import type { EntityPatch } from './storage/nodeStorage';
-import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
+import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, loadChatPreview, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
+import { getInitialChatLoadPages } from "./chatLoadPages";
 import {
     acknowledgeProjectionOnlyChatConflict,
     cloneChatValue,
@@ -1190,12 +1191,17 @@ export function hydrateSelectedChat(char: character, index: number, source: stri
             && activeChat?.id === capturedChatId
             && !activeChat._placeholder
         ) {
+            // A preview rendered without the chat's variables; drop script results cached from it.
+            invalidateChatRoom()
             loadTogglesFromChat(activeChat)
         }
     }).catch((e) => {
         console.error(`[${source}] hydration failed:`, e)
     }).finally(() => {
         if(!cancelled) releaseOverlay()
+    })
+    void loadChatPreview(capturedCharacterId, capturedChatId, getInitialChatLoadPages(DBState.db)).then(shown => {
+        if (shown && !cancelled) releaseOverlay()
     })
 }
 

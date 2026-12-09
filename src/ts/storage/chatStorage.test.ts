@@ -7,9 +7,11 @@ import {
     ensureChatHydrated,
     chatHydrationFailures,
     chatHydrationKey,
+    chatPreviews,
+    loadChatPreview,
 } from './chatStorage'
 
-const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn() }))
+const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail: vi.fn() }))
 
 vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }))
 
@@ -30,6 +32,7 @@ const blankChat = (overrides: Partial<Chat> = {}): Chat => ({
 
 beforeEach(() => {
     storageMocks.fetchChatState.mockReset()
+    storageMocks.fetchChatTail.mockReset()
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
         callback(0)
         return 1
@@ -128,6 +131,38 @@ describe('chat body hydration failures', () => {
         await expect(retry).resolves.toBe(hydrated)
         expect(chats[0]).toBe(hydrated)
         expect(failureFor()).toBeUndefined()
+    })
+
+    test('keeps a tail preview only while the full chat is loading', async () => {
+        const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
+        let resolveFetch!: (chat: Chat) => void
+        storageMocks.fetchChatState.mockImplementationOnce(() => new Promise(resolve => {
+            resolveFetch = chat => resolve({ chat })
+        }))
+        const tail = { messages: [{ chatId: 'm9', role: 'user', data: 'newest' }], offset: 8 }
+        storageMocks.fetchChatTail.mockResolvedValue(tail)
+        const preview = () => chatPreviews.get(chatHydrationKey('character-1', 'c1'))
+
+        const pending = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
+        await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(true)
+        expect(preview()).toEqual(tail)
+
+        await expect.poll(() => resolveFetch).toBeDefined()
+        resolveFetch(blankChat({ id: 'c1' }))
+        await pending
+        expect(preview()).toBeUndefined()
+        await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(false)
+        expect(preview()).toBeUndefined()
+    })
+
+    test('skips a preview that already holds the whole chat', async () => {
+        const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
+        storageMocks.fetchChatState.mockReturnValueOnce(new Promise(() => {}))
+        storageMocks.fetchChatTail.mockResolvedValue({ messages: [], offset: 0 })
+        void ensureChatHydrated({ chaId: 'character-2', chats }, 0)
+
+        await expect(loadChatPreview('character-2', 'c1', 30)).resolves.toBe(false)
+        expect(chatPreviews.get(chatHydrationKey('character-2', 'c1'))).toBeUndefined()
     })
 
     test('deduplicates concurrent requests for the same placeholder', async () => {

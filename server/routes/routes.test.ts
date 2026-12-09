@@ -646,6 +646,17 @@ describe('server route composition', () => {
         expect(await conflict.json()).toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
     })
 
+    it('serves the newest messages with their offset', async () => {
+        const initial = await readChat()
+        const message = ['one', 'two', 'three'].map(data => ({ chatId: `tail-${data}`, role: 'user', data }))
+        expect((await patchChat(initial, { ...initial, message })).status).toBe(200)
+
+        const tail = await fetch(`${chatPath()}?tail=2`, { headers })
+        expect(tail.status).toBe(200)
+        expect(tail.headers.get('x-chat-message-offset')).toBe('1')
+        expect((decode(new Uint8Array(await tail.arrayBuffer())) as any).message).toEqual(message.slice(1))
+    })
+
     it('checkpoints and prepares a compressed snapshot with progress', async () => {
         await writeInlay('backup-size-test')
         const before = await readEntityDatabase()

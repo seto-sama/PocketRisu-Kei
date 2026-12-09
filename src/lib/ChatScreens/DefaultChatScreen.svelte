@@ -25,6 +25,7 @@
     import {
         chatHydrationFailures,
         chatHydrationKey,
+        chatPreviews,
         ensureChatHydrated,
         flushDirtyChatToServer,
     } from "../../ts/storage/chatStorage";
@@ -155,6 +156,11 @@ import { isMobile } from 'src/ts/platform'
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
+    let currentChatPreview = $derived(
+        !currentChatReady && currentCharacter?.chaId && currentChatSlot?.id
+            ? chatPreviews.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
+            : undefined,
+    )
     let currentChatFmIndex = $derived.by(() => {
         const index = currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1
         return Number.isInteger(index) && index >= 0 && index < (currentCharacter?.alternateGreetings.length ?? 0) ? index : -1
@@ -927,7 +933,7 @@ import { isMobile } from 'src/ts/platform'
 
     async function send() {
         const selectedChar = selIdState.selId
-        if(currentRoomHasMainGeneration){
+        if(currentRoomHasMainGeneration || !currentChatReady){
             return
         }
 
@@ -1080,7 +1086,7 @@ import { isMobile } from 'src/ts/platform'
     }
 
     async function reroll(idx?: number, automatic = false): Promise<AutomaticRerollResult> {
-        if(currentRoomHasMainGeneration || currentRoomHasImageReroll) {
+        if(currentRoomHasMainGeneration || currentRoomHasImageReroll || !currentChatReady) {
             return failedGenerationAttempt()
         }
         const activeMessage = idx === undefined ? getLastActiveMessage() : currentChat[idx]
@@ -1634,8 +1640,9 @@ import { isMobile } from 'src/ts/platform'
                 {:else}
                     <button
                             onclick={send}
+                            disabled={!currentChatReady}
                             aria-label={willResend ? language.reroll : language.send}
-                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send"
+                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
                     >
                         {#if willResend}
                             <RefreshCcwIcon />
@@ -1712,7 +1719,7 @@ import { isMobile } from 'src/ts/platform'
         }}>
             <div class="chat-scroll-phase" data-chat-scroll-phase aria-hidden="true"></div>
 
-            {#if !currentChatReady}
+            {#if !currentChatReady && (currentChatHydrationFailure || !currentChatPreview)}
                 {#if currentChatHydrationFailure}
                     <div class="w-full flex justify-center mb-12">
                         <Alert variant="destructive" className="w-full max-w-xl">
@@ -1733,6 +1740,7 @@ import { isMobile } from 'src/ts/platform'
                 {/if}
             {:else}
 
+            {#if currentChatReady}
             {#if chatFoldedStateMessageIndex.index !== -1}
                 <button class="w-full flex justify-center max-w-full p-4">
                     <Button className="max-w-xl w-full" onclick={() => {
@@ -1814,11 +1822,13 @@ import { isMobile } from 'src/ts/platform'
 
                 />
             {/if}
+            {/if}
 
             <Chats
                 bind:this={chatsInstance}
                 getScrollController={getChatScrollController}
-                messages={currentChat}
+                messages={currentChatPreview?.messages ?? currentChat}
+                messageIndexOffset={currentChatPreview?.offset ?? 0}
                 loadPages={loadPages}
                 onReroll={reroll}
                 onNextSwipe={nextSwipe}

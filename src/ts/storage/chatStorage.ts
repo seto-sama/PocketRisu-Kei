@@ -1,5 +1,5 @@
 import { forageStorage } from "./autoStorage"
-import type { Chat, ChatStub, ChatOrStub } from "./database.svelte"
+import type { Chat, ChatStub, ChatOrStub, Message } from "./database.svelte"
 import { isChatStub } from "./chatStub"
 import { tick } from "svelte"
 import { SvelteMap } from 'svelte/reactivity'
@@ -83,6 +83,22 @@ function setChatHydrationFailure(key: string, failure: ChatHydrationFailure | nu
 const hydrationInFlight = new Set<string>()
 
 const hydrationPromises = new Map<string, Promise<Chat | null>>()
+
+export type ChatPreview = { messages: Message[], offset: number }
+
+const previews = new SvelteMap<string, ChatPreview>()
+export const chatPreviews: ReadonlyMap<string, ChatPreview> = previews
+
+/** Shows the newest messages while the full chat loads; resolves whether a preview is shown. */
+export async function loadChatPreview(chaId: string, chatId: string, count: number): Promise<boolean> {
+    const key = chatKey(chaId, chatId)
+    if (!hydrationInFlight.has(key)) return false
+    const tail = await forageStorage.realStorage.fetchChatTail(chaId, chatId, count).catch(() => null)
+    // A tail covering the whole chat is no faster than the full read.
+    if (!tail || tail.offset === 0 || !hydrationInFlight.has(key)) return false
+    previews.set(key, tail)
+    return true
+}
 export type FetchedChatState = {
     etag?: string
     isCurrent: () => boolean
@@ -302,6 +318,7 @@ export async function ensureChatHydrated(
         } finally {
             hydrationInFlight.delete(key)
             hydrationPromises.delete(key)
+            previews.delete(key)
         }
     })()
 

@@ -226,13 +226,14 @@ function mountChat(props: Partial<ComponentProps<typeof Chat>> = {}) {
 }
 
 type ChatsProps = ComponentProps<typeof Chats>
-type LiveChatsProps = Pick<ChatsProps, 'messages' | 'loadPages' | 'roomIsStreaming' | 'roomIsResponding'>
+type LiveChatsProps = Pick<ChatsProps, 'messages' | 'messageIndexOffset' | 'loadPages' | 'roomIsStreaming' | 'roomIsResponding'>
 
 function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
     const target = document.createElement('div')
     document.body.appendChild(target)
     // Keep each prop raw: tests mutate messages in place and update props independently.
     let liveMessages = $state.raw(messages)
+    let messageIndexOffset = $state.raw(props.messageIndexOffset ?? 0)
     let loadPages = $state.raw(props.loadPages ?? 30)
     let roomIsStreaming = $state.raw(props.roomIsStreaming)
     let roomIsResponding = $state.raw(props.roomIsResponding)
@@ -247,6 +248,7 @@ function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
             userIcon: 'user.png',
             ...props,
             get messages() { return liveMessages },
+            get messageIndexOffset() { return messageIndexOffset },
             get loadPages() { return loadPages },
             get roomIsStreaming() { return roomIsStreaming },
             get roomIsResponding() { return roomIsResponding },
@@ -256,6 +258,7 @@ function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
     componentCleanups.push(() => unmount(component))
     const update = (next: Partial<LiveChatsProps>) => {
         if (next.messages) liveMessages = next.messages
+        if (next.messageIndexOffset !== undefined) messageIndexOffset = next.messageIndexOffset
         if (next.loadPages !== undefined) loadPages = next.loadPages
         if ('roomIsStreaming' in next) roomIsStreaming = next.roomIsStreaming
         if ('roomIsResponding' in next) roomIsResponding = next.roomIsResponding
@@ -456,6 +459,24 @@ describe('Chat and Chats', () => {
 
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
         expect(target.querySelector('.message-edit-area')).toBeNull()
+    })
+
+    it('shows a read-only preview and keeps its messages mounted when the full chat replaces it', async () => {
+        const messages: Message[] = Array.from({ length: 4 }, (_, index) => ({
+            role: index % 2 ? 'char' : 'user', data: `message ${index}`, chatId: `message-${index}`,
+        }))
+        setMessages(messages)
+        const { target, update } = mountChats(messages.slice(2), { messageIndexOffset: 2 })
+        await waitForText(target, 'message 3')
+        const body = target.firstElementChild as HTMLElement
+        const newest = target.querySelector('.chat-message-container:last-child')
+        expect(body.inert).toBe(true)
+
+        update({ messages, messageIndexOffset: 0 })
+        flushSync()
+        expect(body.inert).toBe(false)
+        expect(target.querySelector('.chat-message-container:last-child')).toBe(newest)
+        expect(target.querySelectorAll('.chat-message-container')).toHaveLength(4)
     })
 
     it('locks controls only for the message owned by generation', async () => {

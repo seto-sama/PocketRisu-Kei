@@ -14,6 +14,7 @@
 
     let {
         messages,
+        messageIndexOffset = 0,
         currentCharacter,
         onReroll,
         onNextSwipe = () => {},
@@ -31,6 +32,8 @@
         hasNewUnreadMessage = $bindable(false)
     }:{
         messages: Message[]
+        /** Index of messages[0] in the full chat, for a preview of its newest messages. */
+        messageIndexOffset?: number
         currentCharacter: character
         onReroll: (idx?: number) => void
         onNextSwipe?: (idx?: number) => void
@@ -91,10 +94,14 @@
         const translationRecoveryScope = stableTranslationRecoveryScope
         let loadStart = Math.max(0, messages.length - loadPages)
         let loadEnd = messages.length - 1
+        const totalLength = messageIndexOffset + messages.length
+        // Previews render without the chat's variables, so they get their own render cache entries.
+        const preview = messageIndexOffset > 0
 
-        const lastRealCharIdx = findGenerationTargetMessageIndex(messages)
+        const localRerollIdx = findGenerationTargetMessageIndex(messages)
+        const lastRealCharIdx = localRerollIdx < 0 ? localRerollIdx : messageIndexOffset + localRerollIdx
 
-        if(chatFoldedStateMessageIndex.index !== -1){
+        if(chatFoldedStateMessageIndex.index !== -1 && messageIndexOffset === 0){
             loadStart = Math.max(0, chatFoldedStateMessageIndex.index - loadPages)
             loadEnd = chatFoldedStateMessageIndex.index
         }
@@ -106,13 +113,14 @@
         for(let i=loadStart ; i <= loadEnd; i++){
             if(i >= messages.length) break;
             const message = messages[i];
+            const idx = messageIndexOffset + i;
             const isImageGeneration = message.kind === 'imageGeneration';
             const displayMessage = message.recoveryDisplayData ?? message.data;
             const messageLargePortrait = message.role === 'user' ? (userIconPortrait ?? false) : ((currentCharacter as character).largePortrait ?? false);
-            const isRerollTarget = i === lastRealCharIdx;
+            const isRerollTarget = idx === lastRealCharIdx;
             const generationOwned = isGenerationOwnedMessage({
                 message,
-                messageIndex: i,
+                messageIndex: idx,
                 generationTargetIndex: lastRealCharIdx,
                 roomIsResponding,
             }) || (
@@ -130,7 +138,7 @@
                     || (
                         DBState.db.useStreaming
                         && roomIsStreaming
-                        && i === messages.length - 1
+                        && idx === totalLength - 1
                     )
                 )
             const swipes = message.swipes;
@@ -143,7 +151,7 @@
                 : []
             const key = getMessageKey(roomKey, message)
             visibleKeys.add(key)
-            const totalLengthPointer = i > messages.length - 6 ? messages.length : 0
+            const totalLengthPointer = idx > totalLength - 6 ? totalLength : 0
             const messageImage = message.role === 'user' ? userImage : charImage
             const displayName = message.role === 'user' ? currentUsername : currentCharacter.name
             const isComment = message.isComment ?? false
@@ -153,7 +161,7 @@
             const totalPages = showSwipeControls ? (swipes?.length ?? 1) : 1
             const inputs = {
                 displayMessage,
-                messageIndex: i,
+                messageIndex: idx,
                 totalLengthPointer,
                 messageImage,
                 onReroll,
@@ -171,7 +179,7 @@
                 messageLargePortrait,
                 generationModel: message.generationInfo?.model,
                 messageRole: message.role,
-                isLastMessage: i === messages.length - 1,
+                isLastMessage: idx === totalLength - 1,
                 displayName,
                 isComment,
                 disabled,
@@ -183,6 +191,7 @@
                 previousSwipeMessage: adjacentSwipeMessages[0] ?? '',
                 nextSwipeMessage: adjacentSwipeMessages[1] ?? '',
                 getScrollController,
+                preview,
             }
             const cachedEntry = renderEntryCache.get(key)
             if (cachedEntry && hasSameInputs(cachedEntry.inputs, inputs)) {
@@ -194,14 +203,14 @@
                 inputs,
                 props: {
                     message: displayMessage,
-                    idx: i,
+                    idx,
                     // Chat only uses this value to refresh the five newest bodies.
                     totalLength: totalLengthPointer,
                     img: messageImage,
-                    onReroll: () => onReroll(isImageGeneration ? i : undefined),
-                    onNextSwipe: showSwipeControls ? () => onNextSwipe(isRerollTarget ? undefined : i) : noop,
-                    unReroll: showSwipeControls ? () => unReroll(isRerollTarget ? undefined : i) : noop,
-                    onDeleteSwipe: showSwipeControls ? () => onDeleteSwipe(isRerollTarget ? undefined : i) : noop,
+                    onReroll: () => onReroll(isImageGeneration ? idx : undefined),
+                    onNextSwipe: showSwipeControls ? () => onNextSwipe(isRerollTarget ? undefined : idx) : noop,
+                    unReroll: showSwipeControls ? () => unReroll(isRerollTarget ? undefined : idx) : noop,
+                    onDeleteSwipe: showSwipeControls ? () => onDeleteSwipe(isRerollTarget ? undefined : idx) : noop,
                     rerollIcon: showSwipeControls,
                     swipeNavigationOnly,
                     isStreamingDisplay: isStreamingMessage,
@@ -212,20 +221,20 @@
                     largePortrait: messageLargePortrait,
                     messageGenerationInfo: message.generationInfo ? { ...message.generationInfo } : undefined,
                     role: message.role,
-                    isLastMessage: i === messages.length - 1,
+                    isLastMessage: idx === totalLength - 1,
                     name: displayName,
                     isComment,
                     disabled,
                     currentPage,
                     totalPages,
                     adjacentSwipeMessages,
-                    renderCacheKey: key,
+                    renderCacheKey: preview ? `${key}|preview` : key,
                     translationRecoveryContext,
                     translationRecoveryScope,
                     translationRecoveryTarget: {
                         kind: 'chat-message',
                         messageChatId: message.chatId ?? null,
-                        messageIndex: i,
+                        messageIndex: idx,
                         swipeId,
                     },
                     getScrollController,
@@ -277,7 +286,7 @@
         const snapshot: ChatResponseSnapshot = {
             roomKey,
             messageKey: lastMsg ? getMessageKey(roomKey, lastMsg) : null,
-            messageCount: messages.length,
+            messageCount: messageIndexOffset + messages.length,
             isCharacterResponse: lastMsg?.role === 'char',
             hasContent: (lastMsg?.recoveryDisplayData ?? lastMsg?.data ?? '').length > 0,
             isResponding: roomIsResponding || lastMsg?.isRecovering === true,
@@ -313,10 +322,16 @@
 
 </script>
 
-<div class="flex flex-col" bind:this={chatBody}>
+<div class="flex flex-col" class:chat-preview={messageIndexOffset > 0} inert={messageIndexOffset > 0} bind:this={chatBody}>
     {#each chatRenderEntries as entry (entry.key)}
         <div class="chat-message-container">
             <Chat {...entry.props} />
         </div>
     {/each}
 </div>
+
+<style>
+    .chat-preview :global(:is(button, [role="button"])) {
+        opacity: 0.5;
+    }
+</style>
