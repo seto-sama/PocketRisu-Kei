@@ -7,6 +7,7 @@ import { PRODUCT_BASE_NAME } from '../branding';
 import { localFontFamilies } from 'virtual:pocketrisu-local-font-families';
 import { supportsCustomChatBackdrop } from '../storage/database.svelte';
 import { syncPublicStatsVisibility } from '../publicStats.svelte';
+import { invalidateDisplay } from '../stores.svelte';
 
 export const displayThemeGeneralSettingsItems: SettingItem[] = [
     {
@@ -251,6 +252,7 @@ export const displaySizeSettingsItems: SettingItem[] = [
         labelKey: 'assetWidth',
         helpKey: 'assetWidth',
         bindKey: 'assetWidth',
+        onChange: invalidateDisplay,
         options: {
             min: -1,
             max: 40,
@@ -315,7 +317,7 @@ export const displayOtherChatItems: SettingItem[] = [
         },
         keywords: ['text', 'outline', 'shadow', 'color'],
     },
-    { id: 'display.hideAllImages', type: 'check', labelKey: 'hideAllImages', helpKey: 'hideAllImagesDesc', bindKey: 'hideAllImages', keywords: ['images', 'hide'] },
+    { id: 'display.hideAllImages', type: 'check', labelKey: 'hideAllImages', helpKey: 'hideAllImagesDesc', bindKey: 'hideAllImages', onChange: invalidateDisplay, keywords: ['images', 'hide'] },
     { id: 'display.useAdditionalAssetsPreview', type: 'check', labelKey: 'useAdditionalAssetsPreview', helpKey: 'useAdditionalAssetsPreview', bindKey: 'useAdditionalAssetsPreview', condition: showChatImageSettings, keywords: ['additional', 'assets', 'preview'] },
     { id: 'display.preloadChatImages', type: 'check', labelKey: 'preloadChatImages', helpKey: 'preloadChatImagesDesc', bindKey: 'preloadChatImages', condition: showChatImageSettings, keywords: ['images', 'preload', 'assets', 'inlays'] },
     {
@@ -327,6 +329,7 @@ export const displayOtherChatItems: SettingItem[] = [
         setValue: (db, value: number) => {
             db.assetMaxDifference = value === -1000 ? 0 : Math.min(Math.max(value, 1), 8);
         },
+        onChange: invalidateDisplay,
         options: { min: 1, max: 8, step: 1, disableable: true, defaultValue: 4 },
         condition: showChatImageSettings,
         keywords: ['asset', 'difference', 'matching'],
@@ -340,12 +343,13 @@ export const displayOtherQuoteItems: SettingItem[] = [
         labelKey: 'unformatQuotes',
         helpKey: 'unformatQuotes',
         bindKey: 'unformatQuotes',
+        onChange: invalidateDisplay,
         options: { reverse: true },
         keywords: ['quotes', 'formatting', 'enable'],
     },
-    { id: 'display.blockquoteStyling', type: 'check', labelKey: 'blockquoteStyling', helpKey: 'blockquoteStyling', bindKey: 'blockquoteStyling', keywords: ['blockquote', 'quote'] },
-    { id: 'display.cornerBracketStyling', type: 'check', labelKey: 'cornerBracketStyling', helpKey: 'cornerBracketStyling', bindKey: 'cornerBracketStyling', keywords: ['corner', 'bracket', 'quote'] },
-    { id: 'display.customQuotes', type: 'check', labelKey: 'customQuotes', helpKey: 'customQuotes', bindKey: 'customQuotes', keywords: ['custom', 'quotes'] },
+    { id: 'display.blockquoteStyling', type: 'check', labelKey: 'blockquoteStyling', helpKey: 'blockquoteStyling', bindKey: 'blockquoteStyling', onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] },
+    { id: 'display.cornerBracketStyling', type: 'check', labelKey: 'cornerBracketStyling', helpKey: 'cornerBracketStyling', bindKey: 'cornerBracketStyling', onChange: invalidateDisplay, keywords: ['corner', 'bracket', 'quote'] },
+    { id: 'display.customQuotes', type: 'check', labelKey: 'customQuotes', helpKey: 'customQuotes', bindKey: 'customQuotes', onChange: invalidateDisplay, keywords: ['custom', 'quotes'] },
     {
         id: 'display.leadingDoubleQuote',
         type: 'text',
@@ -357,6 +361,7 @@ export const displayOtherQuoteItems: SettingItem[] = [
             db.customQuotesData ??= ['"', '"', "'", "'"];
             db.customQuotesData[0] = value;
         },
+        onChange: invalidateDisplay,
         classes: 'mt-4',
         keywords: ['quote', 'double', 'leading'],
     },
@@ -371,6 +376,7 @@ export const displayOtherQuoteItems: SettingItem[] = [
             db.customQuotesData ??= ['"', '"', "'", "'"];
             db.customQuotesData[1] = value;
         },
+        onChange: invalidateDisplay,
         keywords: ['quote', 'double', 'trailing'],
     },
     {
@@ -384,6 +390,7 @@ export const displayOtherQuoteItems: SettingItem[] = [
             db.customQuotesData ??= ['"', '"', "'", "'"];
             db.customQuotesData[2] = value;
         },
+        onChange: invalidateDisplay,
         keywords: ['quote', 'single', 'leading'],
     },
     {
@@ -397,6 +404,7 @@ export const displayOtherQuoteItems: SettingItem[] = [
             db.customQuotesData ??= ['"', '"', "'", "'"];
             db.customQuotesData[3] = value;
         },
+        onChange: invalidateDisplay,
         keywords: ['quote', 'single', 'trailing'],
     },
 ];

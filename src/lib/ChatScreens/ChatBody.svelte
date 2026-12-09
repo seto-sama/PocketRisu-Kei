@@ -135,7 +135,6 @@
     }
     let currentMarkParsingPromise: Promise<ChatBodyRenderResult> | null = null
     let currentMarkParsingRequest: MarkParsingRequest | null = null
-    let currentMarkParsingSettled = false
     let committedRender = $state<ChatBodyRenderResult | null>(null)
     let committedRenderPromise: Promise<ChatBodyRenderResult> | null = null
     let stopInlayPreloadObservation = () => {}
@@ -583,9 +582,10 @@
             currentMarkParsingPromise
             && skipNextTranslatedRender === translatedState
             && currentMarkParsingRequest?.cacheRevision === request.cacheRevision
+            && currentMarkParsingRequest.renderRevision === request.renderRevision
+            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
         ) {
             skipNextTranslatedRender = null
-            // Update the active request in place so revisions settled this tick apply to its cached HTML.
             Object.assign(currentMarkParsingRequest, request)
             return currentMarkParsingPromise
         }
@@ -608,14 +608,9 @@
             && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
             && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
             && currentMarkParsingRequest.showTranslationSource === request.showTranslationSource
-            && (!currentMarkParsingSettled || (
-                currentMarkParsingRequest.renderRevision === request.renderRevision
-                && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
-            ))
+            && currentMarkParsingRequest.renderRevision === request.renderRevision
+            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
         ) {
-            // Reuse matching work; an in-flight render can also adopt the room's latest revision and cache key.
-            currentMarkParsingRequest.renderRevision = request.renderRevision
-            currentMarkParsingRequest.renderCacheKey = request.renderCacheKey
             return currentMarkParsingPromise
         }
         const previousRequest = currentMarkParsingRequest
@@ -624,7 +619,6 @@
             && previousRequest.chatId === request.chatId
             && previousRequest.role === request.role
         currentMarkParsingRequest = request
-        currentMarkParsingSettled = false
         const promise = request.streaming || completesStreaming
             ? markParsingQueue.enqueue(request)
             : (() => {
@@ -633,9 +627,6 @@
                 return runMarkParsingRequest(request)
             })()
         currentMarkParsingPromise = promise
-        void promise.finally(() => {
-            if (currentMarkParsingPromise === promise) currentMarkParsingSettled = true
-        })
         void promise.then(async () => {
             // Wait for HTML to commit before publishing bindable state, avoiding a duplicate parse.
             await tick()
