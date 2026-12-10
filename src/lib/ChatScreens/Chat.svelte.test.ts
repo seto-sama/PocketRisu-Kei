@@ -125,7 +125,6 @@ vi.mock('src/ts/imageGeneration/addInlayToCharacter', () => ({
     GeneratedInlayAssetError: class GeneratedInlayAssetError extends Error {},
 }))
 vi.mock('src/ts/characters', () => ({ getCharImage: (value: string) => value }))
-vi.mock('src/ts/gui/longtouch', () => ({ longpress: () => () => {} }))
 vi.mock('src/ts/process/revenant/auxiliary', async importOriginal => ({
     ...await importOriginal<typeof import('src/ts/process/revenant/auxiliary')>(),
     acknowledgeRecoverableTranslation: async () => {},

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch'
     import { language } from 'src/lang'
     import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
     import { requestImmediateSave } from 'src/ts/globalApi.svelte'
@@ -212,7 +213,7 @@
                     class="mr-1 flex shrink-0 items-center"
                     role="presentation"
                     onclick={(event) => event.stopPropagation()}
-                    oncontextmenu={(event) => toggleGlobal(preset, event)}
+                    {@attach contextAction((event) => toggleGlobal(preset, event))}
                 >
                     <Switch
                         checked={enabled}

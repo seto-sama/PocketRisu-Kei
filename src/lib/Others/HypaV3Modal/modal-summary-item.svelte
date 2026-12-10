@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contextAction } from 'src/ts/gui/longtouch';
   import { tick, untrack } from "svelte";
   import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
@@ -36,7 +37,6 @@
   } from "./types";
   import {
     alertConfirmTwice,
-    handleDualAction,
     getFirstMessage,
     processHypaV3Message,
     getCategoryName,
@@ -418,17 +418,16 @@
     </div>
 
     <IconButtonGroup>
-      <span
-        class="inline-flex"
-        {@attach handleDualAction({
-          onMainAction: () => toggleTranslate(false),
-          onAlternativeAction: () => toggleTranslate(true),
+      <IconButton
+        tabindex={-1}
+        onclick={() => toggleTranslate(false)}
+        {@attach contextAction((event) => {
+          event.preventDefault();
+          toggleTranslate(true);
         })}
       >
-        <IconButton tabindex={-1}>
-          <LanguagesIcon />
-        </IconButton>
-      </span>
+        <LanguagesIcon />
+      </IconButton>
 
       <IconButton
         active={summary.isImportant}
@@ -504,17 +503,16 @@
           >{language.hypaV3Modal.rerolledSummaryLabel}</span
         >
         <IconButtonGroup>
-          <span
-            class="inline-flex"
-            {@attach handleDualAction({
-              onMainAction: () => toggleTranslateRerolled(false),
-              onAlternativeAction: () => toggleTranslateRerolled(true),
+          <IconButton
+            tabindex={-1}
+            onclick={() => toggleTranslateRerolled(false)}
+            {@attach contextAction((event) => {
+              event.preventDefault();
+              toggleTranslateRerolled(true);
             })}
           >
-            <IconButton tabindex={-1}>
-              <LanguagesIcon />
-            </IconButton>
-          </span>
+            <LanguagesIcon />
+          </IconButton>
 
           <IconButton
             tabindex={-1}
@@ -583,17 +581,16 @@
       </button>
 
       <IconButtonGroup>
-        <span
-          class="inline-flex"
-          {@attach handleDualAction({
-            onMainAction: () => toggleTranslateExpandedMessage(false),
-            onAlternativeAction: () => toggleTranslateExpandedMessage(true),
+        <IconButton
+          tabindex={-1}
+          onclick={() => toggleTranslateExpandedMessage(false)}
+          {@attach contextAction((event) => {
+            event.preventDefault();
+            toggleTranslateExpandedMessage(true);
           })}
         >
-          <IconButton tabindex={-1}>
-            <LanguagesIcon />
-          </IconButton>
-        </span>
+          <LanguagesIcon />
+        </IconButton>
       </IconButtonGroup>
     </div>
   </div>

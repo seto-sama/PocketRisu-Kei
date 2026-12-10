@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import { WaypointsIcon } from "@lucide/svelte";
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
@@ -185,7 +186,7 @@
                 class="mr-1 flex shrink-0 items-center"
                 role="presentation"
                 onclick={(event) => event.stopPropagation()}
-                oncontextmenu={(event) => toggleScoped(rmodule.id, event)}
+                {@attach contextAction((event) => toggleScoped(rmodule.id, event))}
             >
                 <Switch
                     checked={isPrimary(rmodule.id) || isScoped(rmodule.id)}

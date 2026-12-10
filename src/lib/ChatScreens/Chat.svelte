@@ -48,6 +48,7 @@
 </script>
 
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import { ArrowLeftIcon, ArrowLeftRightIcon, ArrowRightIcon, BookmarkIcon, BotIcon, CopyIcon, ImagePlusIcon, MessageSquareOffIcon, MessageSquarePlusIcon, LanguagesIcon, LinkIcon, SquarePenIcon, RefreshCcwIcon, SplitIcon, TrashIcon, Volume2Icon, ScissorsIcon, EyeOffIcon } from "@lucide/svelte"
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
     import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo';
@@ -1511,7 +1512,7 @@
              disabled={controlDisabled.translationToggle}
             aria-label={cancelTranslationRequest ? language.cancel : language.translate}
             onclick={handleTranslationButton}
-            oncontextmenu={toggleScopedTranslationSource}>
+            {@attach contextAction(toggleScopedTranslationSource)}>
             <LanguagesIcon />
             {#if showNames}
                 <span class="ml-1">{cancelTranslationRequest ? language.cancel : language.translate}</span>
@@ -1528,7 +1529,7 @@
             disabled={controlDisabled.edit}
             aria-label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
             onclick={toggleCurrentTextEdit}
-            oncontextmenu={editOppositeText}>
+            {@attach contextAction(editOppositeText)}>
             <SquarePenIcon />
 
             {#if showNames}
@@ -1588,7 +1589,7 @@
 {#snippet minorMenuItems()}
     {#if idx > -1}
         {#if isImageGeneration}
-            <DropdownMenuItem disabled={generationOwned || addingImageGenerationAsset} onSelect={addImageGenerationAsset} oncontextmenu={addChatImagesToAssets}>
+            <DropdownMenuItem disabled={generationOwned || addingImageGenerationAsset} onSelect={addImageGenerationAsset} {@attach contextAction(addChatImagesToAssets)}>
                 <ImagePlusIcon />
                 <span>{language.addInlayImageToAssets}</span>
             </DropdownMenuItem>

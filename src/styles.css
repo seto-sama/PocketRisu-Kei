@@ -473,6 +473,15 @@
   outline: none;
 }
 
+/* Long-press surfaces: keep iOS callouts and text selection from cancelling the press. */
+@media (pointer: coarse) {
+  [data-tooltip-trigger],
+  [data-context-action] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
 @media (forced-colors: active) {
   :focus-visible {
     outline: 2px solid CanvasText;

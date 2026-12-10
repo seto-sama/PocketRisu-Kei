@@ -3,6 +3,7 @@
   import SelectionParticles from "../UI/SelectionParticles.svelte";
   import AvatarFallback from "../UI/AvatarFallback.svelte";
   import Tooltip from "../UI/components/Tooltip.svelte";
+  import { contextAction } from "src/ts/gui/longtouch";
 
   interface Props {
     src: string|Promise<string>;
@@ -17,9 +18,7 @@
     mergeTarget?: boolean;
     interactive?: boolean;
     showTooltip?: boolean;
-    oncontextmenu?: (event: MouseEvent & {
-        currentTarget: EventTarget & HTMLDivElement;
-    }) => any
+    oncontextmenu?: (event: MouseEvent) => void
     chaId?: string;
   }
 
@@ -44,13 +43,6 @@
   let hasFolderImage = $derived(bordered && Boolean(backgroundimg));
   let showFolderBorder = $derived(bordered && !hasFolderImage);
 
-  function handleContextMenu(e: MouseEvent & {
-    currentTarget: EventTarget & HTMLDivElement;
-  }) {
-    // -webkit-touch-callout is iOS-only; Android long-press opens the native image menu via contextmenu.
-    e.preventDefault();
-    if (interactive) oncontextmenu?.(e);
-  }
 </script>
 
 {#snippet fallback()}
@@ -67,11 +59,12 @@
   </div>
 {/snippet}
 
-<Tooltip side="right" variant="glass" disabled={!showTooltip || !name.trim()} longPressToOpen={!interactive || !oncontextmenu}>
+<Tooltip side="right" variant="glass" disabled={!showTooltip || !name.trim()}>
   {#snippet trigger(props)}
   <span {...props} class="flex shrink-0 items-center justify-center avatar avatar-state-border sidebar-touch-target rounded-md"
       style:--risu-folder-color={folderColorStyle.accent}
-      oncontextmenu={handleContextMenu}
+      {@attach interactive && oncontextmenu && contextAction(oncontextmenu)}
+      oncontextmenu={(e) => e.preventDefault() /* Android long-press would open the native image menu. */}
       onclick={interactive ? onClick : undefined}
       onkeydown={interactive ? (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return

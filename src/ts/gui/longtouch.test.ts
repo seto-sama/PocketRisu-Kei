@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
+import { createAttachmentKey } from 'svelte/attachments'
 import IconButton from 'src/lib/UI/components/IconButton.svelte'
+import { contextAction } from './longtouch'
 
 const mounted: ReturnType<typeof mount>[] = []
 const pointer = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, button: 0 }
@@ -13,9 +15,9 @@ afterEach(async () => {
     vi.useRealTimers()
 })
 
-async function renderButton(title: string) {
+async function renderButton(title: string, props: Record<string, unknown> = {}, target: HTMLElement = document.body) {
     const onClick = vi.fn()
-    mounted.push(mount(IconButton, { target: document.body, props: { title, onclick: onClick } }))
+    mounted.push(mount(IconButton, { target, props: { title, onclick: onClick, ...props } }))
     await tick()
     return { button: document.querySelector<HTMLButtonElement>(`button[aria-label="${title}"]`)!, onClick }
 }
@@ -67,5 +69,30 @@ describe('touch help', () => {
         expect(helpText(b.button)).toBe('Help B')
         expect(a.onClick).not.toHaveBeenCalled()
         expect(b.onClick).not.toHaveBeenCalled()
+    })
+
+    it('gives long-press to the context action instead of help, once even when contextmenu also fires', async () => {
+        const onContextAction = vi.fn()
+        const { button, onClick } = await renderButton('Own action', { [createAttachmentKey()]: contextAction(onContextAction) })
+        press(button)
+        await vi.advanceTimersByTimeAsync(1000)
+        button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+        await release(button)
+        expect(onContextAction).toHaveBeenCalledOnce()
+        expect(helpText(button)).toBeUndefined()
+        expect(onClick).not.toHaveBeenCalled()
+
+        button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+        expect(onContextAction).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves long-press to an enclosing context menu trigger', async () => {
+        const menuTrigger = document.body.appendChild(document.createElement('div'))
+        menuTrigger.setAttribute('data-context-menu-trigger', '')
+        const { button } = await renderButton('In menu', {}, menuTrigger)
+        press(button)
+        await vi.advanceTimersByTimeAsync(1000)
+        await release(button)
+        expect(helpText(button)).toBeUndefined()
     })
 })

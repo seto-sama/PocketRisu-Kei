@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contextAction } from 'src/ts/gui/longtouch';
   import {
     LanguagesIcon,
     RefreshCwIcon,
@@ -7,7 +8,6 @@
   } from "@lucide/svelte";
   import { language } from "src/lang";
   import type { SummaryResultState } from "./types";
-  import { handleDualAction } from "./utils";
   import IconButton from "../../UI/components/IconButton.svelte";
   import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
   import Textarea from "../../UI/components/Textarea.svelte";
@@ -42,20 +42,17 @@
       <div class="flex shrink-0 justify-between items-center">
         <h3 class="text-sm font-medium text-maintext">{title}</h3>
         <IconButtonGroup size="xl" style="--icon-size:16px">
-          <span
-            class="inline-flex"
-            {@attach handleDualAction({
-              onMainAction: () => onToggleTranslation(false),
-              onAlternativeAction: () => onToggleTranslation(true),
+          <IconButton
+            disabled={summaryResultState.isProcessing || !summaryResultState.result}
+            title={language.hypaV3Modal.translate}
+            onclick={() => onToggleTranslation(false)}
+            {@attach contextAction((event) => {
+              event.preventDefault();
+              onToggleTranslation(true);
             })}
           >
-            <IconButton
-              disabled={summaryResultState.isProcessing || !summaryResultState.result}
-              title={language.hypaV3Modal.translate}
-            >
-              <LanguagesIcon />
-            </IconButton>
-          </span>
+            <LanguagesIcon />
+          </IconButton>
           
           <IconButton
             onclick={onReroll}

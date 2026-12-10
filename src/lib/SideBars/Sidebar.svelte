@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contextAction } from 'src/ts/gui/longtouch';
   import { focusAdjacentRow } from 'src/lib/utils';
   import FolderAvatar from './FolderAvatar.svelte';
   import type { folder as CharacterFolder } from 'src/ts/storage/database.svelte';
@@ -441,7 +442,7 @@
           if (editMode) return
           menuMode = 1 - menuMode;
         }}
-        oncontextmenu={toggleSidebarMenuEdit}
+        {@attach contextAction(toggleSidebarMenuEdit)}
       >
         <ListIcon />
       </button>
@@ -490,7 +491,7 @@
                 data-sidebar-menu-key={menuKey}
                 data-sortable-no-scale
                 title={editMode ? language.sidebarMenuRemoveDivider : undefined}
-                oncontextmenu={(event) => removeSidebarMenuDivider(menuKey, event)}
+                {@attach contextAction((event) => removeSidebarMenuDivider(menuKey, event))}
               >
                 <div class="h-px w-10 bg-selected"></div>
               </div>
@@ -503,7 +504,7 @@
                 title={editMode
                   ? (isSidebarMenuHidden(menuKey) ? language.sidebarMenuShowIcon : language.sidebarMenuHideIcon)
                   : undefined}
-                oncontextmenu={(event) => toggleSidebarMenuVisibility(menuKey, event)}
+                {@attach contextAction((event) => toggleSidebarMenuVisibility(menuKey, event))}
               >
                 <div class:opacity-40={editMode && isSidebarMenuHidden(menuKey)}>
                   {#if menuKey === SIDEBAR_MENU_HOME}
