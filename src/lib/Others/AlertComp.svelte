@@ -6,6 +6,7 @@
     import { isCharacterHasAssets } from 'src/ts/characterCards';
     import Input from '../UI/components/Input.svelte';
     import Button from '../UI/components/Button.svelte';
+    import { RadioGroup } from 'bits-ui';
     import Dialog from '../UI/components/Dialog.svelte';
     import ConfirmationDialogs from './ConfirmationDialogs.svelte';
     import ProgressDialog from '../UI/components/ProgressDialog.svelte';
@@ -149,6 +150,15 @@
     }}
 />
 
+{#snippet exportTypeOption(value: string, label: string)}
+    {const selected = $derived((cardExportType || 'native') === value)}
+    <RadioGroup.Item {value}>
+        {#snippet child({ props })}
+            <Button {...props} variant={selected ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {selected ? '' : 'text-subtext'}">{label}</Button>
+        {/snippet}
+    </RadioGroup.Item>
+{/snippet}
+
 <Dialog
     open={alertState.current.type === 'cardexport'}
     size="lg"
@@ -177,19 +187,26 @@
         <span class="text-subtext text-sm">{language.ccv2Desc}</span>
         <span class="text-danger text-sm">{language.v2Warning}</span>
     {/if}
-    <div class="flex items-center flex-wrap mt-2">
+    <!-- '' is the native format; radio items need a non-empty value. -->
+    <RadioGroup.Root
+        value={cardExportType || 'native'}
+        onValueChange={(type) => {
+            cardExportType = type === 'native' ? '' : type
+            if (cardExportType === '' && alertState.current.submsg === '') cardExportType2 = 'charxJpeg'
+        }}
+        orientation="horizontal"
+        aria-label={language.type}
+        class="mt-2 flex flex-wrap items-center gap-2"
+    >
         {#if alertState.current.submsg === 'preset'}
-            <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {cardExportType = ''}}>Risupreset</Button>
+            {@render exportTypeOption('native', 'Risupreset')}
         {:else if alertState.current.submsg === 'module'}
-            <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {cardExportType = ''}}>RisuM</Button>
+            {@render exportTypeOption('native', 'RisuM')}
         {:else}
-            <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {
-                cardExportType = ''
-                cardExportType2 = 'charxJpeg'
-            }}>Character Card V3</Button>
-            <Button variant={cardExportType === 'ccv2' ? 'primary' : 'outline'} className="ml-2 h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === 'ccv2' ? '' : 'text-subtext'}" aria-pressed={cardExportType === 'ccv2'} onclick={() => {cardExportType = 'ccv2'}}>Character Card V2</Button>
+            {@render exportTypeOption('native', 'Character Card V3')}
+            {@render exportTypeOption('ccv2', 'Character Card V2')}
         {/if}
-    </div>
+    </RadioGroup.Root>
     {#if alertState.current.submsg === '' && cardExportType === ''}
         <span class="text-maintext mt-4">{language.format}</span>
         <Select bind:value={cardExportType2} className="mt-2">

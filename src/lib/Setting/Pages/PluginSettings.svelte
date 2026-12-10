@@ -16,6 +16,7 @@
     import Select from "../../UI/components/Select.svelte";
     import SelectOption from "../../UI/components/SelectOption.svelte";
     import Checkbox from "../../UI/components/Checkbox.svelte";
+    import ChoiceGroup from "../../UI/components/ChoiceGroup.svelte";
     import Textarea from "../../UI/components/Textarea.svelte";
     import IconButton from "../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
@@ -48,6 +49,18 @@
 
     function hasVisibleParams(plugin: RisuPlugin) {
         return Object.keys(plugin.arguments).some((arg) => !arg.startsWith("hidden_"))
+    }
+
+    // Plugin-authored "label|value" lists; ChoiceGroup keys items by value, so drop repeats.
+    function radioOptions(radio: string) {
+        const seen = new Set<string>()
+        return radio.split(",").flatMap((option) => {
+            const parts = option.split("|")
+            const value = parts.at(-1) ?? ""
+            if (seen.has(value)) return []
+            seen.add(value)
+            return [{ label: parts[0] ?? value, value }]
+        })
     }
 
     function toggleParams(plugin: RisuPlugin, index: number) {
@@ -374,18 +387,12 @@
                                     placeholder={plugin?.argMeta?.[arg]?.placeholder}
                                 />
                             {:else if plugin?.argMeta?.[arg]?.radio}
-                                {#each plugin?.argMeta?.[arg]?.radio?.split(",") as radioOption}
-                                    <Checkbox
-                                        check={DBState.db.plugins[index].realArg[arg] === (radioOption.split('|').at(-1))}
-                                        onChange={(e) => {
-                                            if(e){
-                                                DBState.db.plugins[index].realArg[arg] = (radioOption.split('|').at(-1))
-                                            }
-                                        }}
-                                        margin={false}
-                                        name={radioOption.split('|').at(0)}
-                                    />
-                                {/each}
+                                <ChoiceGroup
+                                    className="mt-2"
+                                    value={String(DBState.db.plugins[index].realArg[arg] ?? '')}
+                                    options={radioOptions(plugin.argMeta[arg].radio)}
+                                    onValueChange={(value) => { DBState.db.plugins[index].realArg[arg] = value }}
+                                />
                             {:else}
                                 <Input
                                     commitMode="blur"
@@ -409,18 +416,12 @@
                                     }
                                 />
                             {:else if plugin?.argMeta?.[arg]?.radio}
-                                {#each plugin?.argMeta?.[arg]?.radio?.split(",") as radioOption}
-                                    <Checkbox
-                                        check={DBState.db.plugins[index].realArg[arg] === parseInt(radioOption.split('|').at(-1))}
-                                        onChange={(e) => {
-                                            if(e){
-                                                DBState.db.plugins[index].realArg[arg] = parseInt(radioOption.split('|').at(-1))
-                                            }
-                                        }}
-                                        margin={false}
-                                        name={radioOption.split('|').at(0)}
-                                    />
-                                {/each}
+                                <ChoiceGroup
+                                    className="mt-2"
+                                    value={String(DBState.db.plugins[index].realArg[arg] ?? '')}
+                                    options={radioOptions(plugin.argMeta[arg].radio)}
+                                    onValueChange={(value) => { DBState.db.plugins[index].realArg[arg] = parseInt(value) }}
+                                />
                             {:else}
                                 <NumberInput
                                     className="mt-2"

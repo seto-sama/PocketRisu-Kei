@@ -2,6 +2,7 @@
     import { ParseMarkdown } from "src/ts/parser/parser";
     import { parseMultilangString, toLangName } from "src/ts/util";
     import { DBState } from "src/ts/stores.svelte";
+    import { RadioGroup } from "bits-ui";
     import Button from "./Button.svelte";
     import { cn } from "src/lib/utils";
 
@@ -43,15 +44,26 @@
     })
 </script>
 
+{#snippet langButton(lang: string)}
+    <!-- The display sits inside clickable cards; picking a language must not activate them. -->
+    <RadioGroup.Item value={lang} onclick={(event) => event.stopPropagation()}>
+        {#snippet child({ props })}
+            <Button {...props} size="sm" variant={selectedLang === lang ? 'primary' : 'outline'} className={selectedLang === lang ? '' : 'text-subtext'}>{toLangName(lang)}</Button>
+        {/snippet}
+    </RadioGroup.Item>
+{/snippet}
+
 <div class={cn('flex flex-col', className)}>
     {#if showLanguageSelector}
-        <div class="flex max-w-fit flex-wrap items-center gap-2 px-1 pb-1">
+        <RadioGroup.Root
+            value={selectedLang}
+            onValueChange={(lang) => { selectedLang = lang }}
+            orientation="horizontal"
+            class="flex max-w-fit flex-wrap items-center gap-2 px-1 pb-1"
+        >
             {#if sortedLangs.priority}
                 {#if sortedLangs.priority !== 'xx' || Object.keys(valueObject).length === 1}
-                    <Button size="sm" variant={selectedLang === sortedLangs.priority ? 'primary' : 'outline'} className={selectedLang === sortedLangs.priority ? '' : 'text-subtext'} aria-pressed={selectedLang === sortedLangs.priority} onclick={(e) => {
-                        e.stopPropagation()
-                        selectedLang = sortedLangs.priority
-                    }}>{toLangName(sortedLangs.priority)}</Button>
+                    {@render langButton(sortedLangs.priority)}
                 {/if}
                 {#if sortedLangs.rest.length > 0}
                     <div class="border-l border-l-selected h-6"></div>
@@ -59,13 +71,10 @@
             {/if}
             {#each sortedLangs.rest as lang}
                 {#if lang !== 'xx' || Object.keys(valueObject).length === 1}
-                    <Button size="sm" variant={selectedLang === lang ? 'primary' : 'outline'} className={selectedLang === lang ? '' : 'text-subtext'} aria-pressed={selectedLang === lang} onclick={(e) => {
-                        e.stopPropagation()
-                        selectedLang = lang
-                    }}>{toLangName(lang)}</Button>
+                    {@render langButton(lang)}
                 {/if}
             {/each}
-        </div>
+        </RadioGroup.Root>
     {/if}
     {#if markdown}
         <div class={cn('ml-2 max-w-full wrap-break-word text chat chattext prose', contentClass)}>

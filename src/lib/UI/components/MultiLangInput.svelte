@@ -1,5 +1,6 @@
 <script lang="ts">
     import { encodeMultilangString, languageCodes, parseMultilangString, toLangName } from "src/ts/util";
+    import { RadioGroup } from "bits-ui";
     import Button from "./Button.svelte";
     import Textarea from "./Textarea.svelte";
     let selectedLang = $state("en")
@@ -38,16 +39,25 @@
     commit(initial)
 </script>
 
-<div class="flex flex-wrap max-w-fit p-1 gap-2">
+<RadioGroup.Root
+    value={selectedLang}
+    onValueChange={(lang) => {
+        selectedLang = lang
+        commit(valueObject)
+    }}
+    orientation="horizontal"
+    class="flex flex-wrap max-w-fit p-1 gap-2"
+>
     {#each Object.keys(valueObject) as lang}
         {#if lang !== 'xx'}
-            <Button size="sm" variant={selectedLang === lang ? 'primary' : 'outline'} className={selectedLang === lang ? '' : 'text-subtext'} aria-pressed={selectedLang === lang} onclick={() => {
-                selectedLang = lang
-                commit(valueObject)
-            }}>{toLangName(lang)}</Button>
+            <RadioGroup.Item value={lang}>
+                {#snippet child({ props })}
+                    <Button {...props} size="sm" variant={selectedLang === lang ? 'primary' : 'outline'} className={selectedLang === lang ? '' : 'text-subtext'}>{toLangName(lang)}</Button>
+                {/snippet}
+            </RadioGroup.Item>
         {/if}
     {/each}
-</div>
+</RadioGroup.Root>
 {#if addingLang}
     <div class="m-1 p-1 g-2 flex max-w-fit rounded-md border-t-lightbg flex-wrap gap-1">
         {#each languageCodes as lang}
