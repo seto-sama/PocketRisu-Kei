@@ -567,6 +567,7 @@
       <button
         class="flex items-center gap-2 text-sm text-subtext transition-colors risu-interactive-foreground"
         tabindex="-1"
+        aria-expanded={!isCollapsed()}
         onclick={toggleSummaryCollapse}
       >
         {#if isCollapsed()}
