@@ -549,7 +549,6 @@ export const languageGerman = {
     "postEndInnerFormat": "Post-Ende",
     "sendChatAsSystem": "Chat als System senden",
     "utilOverride": "Dienstprogramm überschreiben",
-    "template": "Vorlage",
     "chatAsOriginalOnSystem": "Als Originalrolle senden",
     "exportAsDataset": "Speicherstand als Datensatz exportieren",
     "editTranslationDisplay": "Übersetzungsanzeige bearbeiten",

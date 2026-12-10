@@ -4,6 +4,7 @@
 
     import { language } from "src/lang";
     import { ChevronDownIcon } from "@lucide/svelte";
+    import { Collapsible } from "bits-ui";
     import ModelPresetList from "../UI/ModelPresetList.svelte";
     import Switch from "../UI/components/Switch.svelte";
     import Button from "../UI/components/Button.svelte";
@@ -43,27 +44,37 @@
 
     {#if currentChat?.modelBinding}
         <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.main} />
-        <div class="flex gap-1 items-stretch">
-            <div class="flex-1 min-w-0">
-                <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.sub} />
-            </div>
-            <Button size="icon" className="shrink-0" onclick={() => { auxExpanded = !auxExpanded }} title={language.seperateModelsForAxModels}>
-                <ChevronDownIcon class={`transition-transform${auxExpanded ? ' rotate-180' : ''}`} />
-            </Button>
-        </div>
-        {#if auxExpanded}
-            <div class="flex flex-col gap-1 mt-1 pl-2 border-l border-selected">
-                <div class="w-full flex items-center justify-between gap-2 min-h-10 rounded-md px-1">
-                    <span class="min-w-0">{language.seperateModelsForAxModels}</span>
-                    <Switch className="shrink-0" bind:checked={currentChat.modelBinding.separateAux} />
+        <Collapsible.Root bind:open={auxExpanded} class="flex flex-col gap-1">
+            <div class="flex gap-1 items-stretch">
+                <div class="flex-1 min-w-0">
+                    <ModelPresetList showConfigure warnIfEmpty bind:value={currentChat.modelBinding.sub} />
                 </div>
-                <div class="text-[11px] text-subtext px-1">{language.axModelMemory}</div>
-                <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.memory} />
-                <div class="text-[11px] text-subtext px-1">{language.axModelTranslate}</div>
-                <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.translate} />
-                <div class="text-[11px] text-subtext px-1">{language.axModelOther}</div>
-                <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.otherAx} />
+                <Collapsible.Trigger>
+                    {#snippet child({ props })}
+                        <Button {...props} size="icon" className="shrink-0" title={language.seperateModelsForAxModels}>
+                            <ChevronDownIcon class={`transition-transform${auxExpanded ? ' rotate-180' : ''}`} />
+                        </Button>
+                    {/snippet}
+                </Collapsible.Trigger>
             </div>
-        {/if}
+            <Collapsible.Content>
+                {#snippet child({ props, open })}
+                    {#if open}
+                        <div {...props} class="flex flex-col gap-1 mt-1 pl-2 border-l border-selected">
+                            <div class="w-full flex items-center justify-between gap-2 min-h-10 rounded-md px-1">
+                                <span class="min-w-0">{language.seperateModelsForAxModels}</span>
+                                <Switch className="shrink-0" bind:checked={currentChat.modelBinding.separateAux} />
+                            </div>
+                            <div class="text-[11px] text-subtext px-1">{language.axModelMemory}</div>
+                            <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.memory} />
+                            <div class="text-[11px] text-subtext px-1">{language.axModelTranslate}</div>
+                            <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.translate} />
+                            <div class="text-[11px] text-subtext px-1">{language.axModelOther}</div>
+                            <ModelPresetList showConfigure blankable disabled={!currentChat.modelBinding.separateAux} bind:value={currentChat.modelBinding.aux.otherAx} />
+                        </div>
+                    {/if}
+                {/snippet}
+            </Collapsible.Content>
+        </Collapsible.Root>
     {/if}
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { language } from "src/lang";
     import SettingPage from "../../../UI/components/SettingPage.svelte";
@@ -375,7 +376,7 @@
                             <IconButton
                                 className={globalButtonClass(rmodule)}
                                 title={language.enableGlobal}
-                                oncontextmenu={(e) => openPersonaModuleModal(rmodule, e)}
+                                {@attach contextAction((e) => openPersonaModuleModal(rmodule, e))}
                                 onclick={(event) => toggleGlobalModule(event, rmodule.id)}
                             >
                                 <GlobeIcon />

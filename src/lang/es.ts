@@ -549,7 +549,6 @@ export const languageSpanish = {
     "postEndInnerFormat": "Formato Interno Post Fin",
     "sendChatAsSystem": "Enviar Chat como Sistema",
     "utilOverride": "Anulación de Utilidad",
-    "template": "Plantilla",
     "chatAsOriginalOnSystem": "Enviar como rol original",
     "exportAsDataset": "Exportar Guardado como Conjunto de Datos",
     "editTranslationDisplay": "Editar Visualización de Traducción",

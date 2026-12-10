@@ -549,7 +549,6 @@ export const languageVietnamese = {
     "postEndInnerFormat": "Đăng kết thúc",
     "sendChatAsSystem": "Gửi trò chuyện dưới dạng hệ thống",
     "utilOverride": "Ghi đè tiện ích",
-    "template": "Mẫu",
     "chatAsOriginalOnSystem": "Gửi dưới dạng vai trò gốc",
     "exportAsDataset": "Xuất Lưu dưới dạng Dataset",
     "editTranslationDisplay": "Chỉnh sửa hiển thị dịch",

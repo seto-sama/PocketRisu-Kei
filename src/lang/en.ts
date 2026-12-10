@@ -1199,7 +1199,6 @@ export const languageEnglish = {
     postEndInnerFormat: "Post End",
     sendChatAsSystem: "Send Chat as System",
     utilOverride: "Utility Override",
-    template: "Template",
     chatAsOriginalOnSystem: "Send as original role",
     exportAsDataset: "Export Save as Dataset",
     editTranslationDisplay: "Edit Translation Display",

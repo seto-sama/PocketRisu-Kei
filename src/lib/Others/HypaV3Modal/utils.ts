@@ -1,4 +1,3 @@
-import type { Attachment } from "svelte/attachments";
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
 
@@ -25,49 +24,6 @@ export async function alertConfirmTwice(
     (await alertConfirm(firstMessage)) && (await alertConfirm(secondMessage))
   );
 }
-
-export type DualActionParams = {
-  onMainAction?: () => void;
-  onAlternativeAction?: () => void;
-};
-
-export const handleDualAction = (params: DualActionParams): Attachment<HTMLElement> => (element) => {
-  const DOUBLE_TAP_DELAY = 300;
-  const isTouch = "ontouchend" in window;
-  let lastTap = 0;
-  let tapTimeout: number | undefined;
-
-  const handleTouch = (event: TouchEvent) => {
-    const now = Date.now();
-    const sinceLastTap = now - lastTap;
-
-    if (sinceLastTap > 0 && sinceLastTap < DOUBLE_TAP_DELAY) {
-      event.preventDefault();
-      window.clearTimeout(tapTimeout);
-      lastTap = 0;
-      params.onAlternativeAction?.();
-      return;
-    }
-    lastTap = now;
-    // Defer the main action so a second tap can trigger the alternative.
-    tapTimeout = window.setTimeout(() => {
-      if (lastTap === now) params.onMainAction?.();
-    }, DOUBLE_TAP_DELAY);
-  };
-
-  const handleClick = (event: MouseEvent) => {
-    (event.shiftKey ? params.onAlternativeAction : params.onMainAction)?.();
-  };
-
-  if (isTouch) element.addEventListener("touchend", handleTouch);
-  else element.addEventListener("click", handleClick);
-
-  return () => {
-    if (isTouch) element.removeEventListener("touchend", handleTouch);
-    else element.removeEventListener("click", handleClick);
-    window.clearTimeout(tapTimeout);
-  };
-};
 
 export function getFirstMessage(): string | null {
   const char = DBState.db.characters[selIdState.selId];

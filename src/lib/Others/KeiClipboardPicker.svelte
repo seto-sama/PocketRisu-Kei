@@ -1,5 +1,6 @@
 <script lang="ts">
     import { ClipboardCopyIcon, PinIcon, PinOffIcon, SearchIcon, Trash2Icon } from '@lucide/svelte'
+    import { Command } from 'bits-ui'
     import { language } from 'src/lang'
     import {
         applyKeiClipboardChoice,
@@ -16,11 +17,12 @@
     import Dialog from '../UI/components/Dialog.svelte'
     import IconButton from '../UI/components/IconButton.svelte'
     import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
+    import { focusAdjacentRow } from 'src/lib/utils'
 
     let query = $state('')
-    let activeIndex = $state(0)
+    let highlightedId = $state('')
+    // Until arrow keys are used, the hover-driven highlight stays hidden and Enter pastes the newest entry.
     let keyboardNavigating = $state(false)
-    let listRef = $state<HTMLElement | null>(null)
     let chosen: KeiClipboardEntry | null = null
 
     const filtered = $derived.by(() => {
@@ -35,17 +37,9 @@
     $effect(() => {
         if (!keiClipboardPicker.open) return
         query = ''
-        activeIndex = 0
+        highlightedId = ''
         keyboardNavigating = false
         chosen = null
-    })
-
-    $effect(() => {
-        if (activeIndex >= filtered.length) activeIndex = Math.max(0, filtered.length - 1)
-    })
-
-    $effect(() => {
-        listRef?.querySelector(`[data-index="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' })
     })
 
     function formatAge(createdAt: number): string {
@@ -75,21 +69,33 @@
         }
     }
 
+    function handleRowActionKeydown(event: KeyboardEvent) {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        // Command would move its own highlight while focus stayed on this row's button.
+        event.stopPropagation()
+        const next = focusAdjacentRow(event, '[data-kei-clipboard-row]', { sameControl: true })
+        if (!next?.dataset.entryId) return
+        highlightedId = next.dataset.entryId
+        keyboardNavigating = true
+    }
+
     function handleSearchKeydown(event: KeyboardEvent) {
         if (event.isComposing) return
-        const cursorEntry = keyboardNavigating ? filtered[activeIndex] : undefined
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !keyboardNavigating) {
             event.preventDefault()
-            if (!filtered.length) return
-            const step = event.key === 'ArrowDown' ? 1 : -1
-            if (keyboardNavigating) activeIndex = (activeIndex + step + filtered.length) % filtered.length
+            event.stopPropagation()
             keyboardNavigating = true
-        } else if (event.key === 'Enter' && (cursorEntry ?? filtered[0])) {
+        } else if (event.key === 'Enter' && !keyboardNavigating) {
             event.preventDefault()
-            choose(cursorEntry ?? filtered[0])
-        } else if (event.key === 'Delete' && event.shiftKey && cursorEntry) {
+            event.stopPropagation()
+            if (filtered[0]) choose(filtered[0])
+        } else if (event.key === 'Delete' && event.shiftKey && keyboardNavigating) {
+            const index = filtered.findIndex(item => item.id === highlightedId)
+            if (index < 0) return
             event.preventDefault()
-            removeKeiClipboardEntry(cursorEntry)
+            const entry = filtered[index]
+            highlightedId = (filtered[index + 1] ?? filtered[index - 1])?.id ?? ''
+            removeKeiClipboardEntry(entry)
         }
     }
 </script>
@@ -108,84 +114,76 @@
 >
     {#snippet title()}{language.keiClipboardHistory}{/snippet}
 
-    <label class="risu-field-border flex items-center gap-2 rounded-md px-3 py-2">
-        <SearchIcon size={16} class="shrink-0 text-subtext" />
-        <input
-            class="min-w-0 flex-1 bg-transparent text-maintext outline-none placeholder:text-subtext"
-            placeholder={language.keiClipboardSearch}
-            aria-label={language.keiClipboardSearch}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="kei-clipboard-list"
-            aria-activedescendant={keyboardNavigating && filtered[activeIndex] ? `kei-clipboard-${filtered[activeIndex].id}` : undefined}
-            bind:value={query}
-            onkeydown={handleSearchKeydown}
-        />
-    </label>
-
-    <div
-        bind:this={listRef}
-        id="kei-clipboard-list"
-        role="listbox"
-        aria-label={language.keiClipboardHistory}
-        class="flex min-h-24 flex-col gap-1.5 overflow-y-auto"
+    <Command.Root
+        shouldFilter={false}
+        loop
+        bind:value={highlightedId}
+        label={language.keiClipboardHistory}
+        class="flex min-h-0 flex-col gap-3"
     >
-        {#each filtered as entry, index (entry.id)}
-            <div
-                id={`kei-clipboard-${entry.id}`}
-                data-index={index}
-                role="option"
-                tabindex="-1"
-                aria-selected={keyboardNavigating && index === activeIndex}
-                class="risu-interactive-surface group flex cursor-pointer items-start gap-2 rounded-md border border-darkborderc px-3 py-2"
-                data-selected={keyboardNavigating && index === activeIndex}
-                onpointermove={() => {
-                    keyboardNavigating = false
-                    activeIndex = index
-                }}
-                onclick={() => choose(entry)}
-            >
-                <div class="min-w-0 flex-1">
-                    <p class="line-clamp-3 whitespace-pre-wrap break-words text-sm text-maintext">{entry.text}</p>
-                    <p class="mt-1 flex items-center gap-1 text-xs text-subtext">
-                        {#if entry.pinned}<PinIcon size={12} />{/if}
-                        <span>{formatAge(entry.createdAt)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{entry.text.length.toLocaleString()}</span>
-                    </p>
-                </div>
-                <div class="-mr-1" onclick={(event) => event.stopPropagation()}>
-                    <IconButtonGroup size="sm" className="shrink-0 opacity-70 group-hover:opacity-100">
-                        <IconButton
-                            title={language.keiClipboardCopyToSystem}
-                            aria-label={language.keiClipboardCopyToSystem}
-                            onclick={() => { void copyToSystem(entry) }}
-                        >
-                            <ClipboardCopyIcon />
-                        </IconButton>
-                        <IconButton
-                            title={entry.pinned ? language.keiClipboardUnpin : language.keiClipboardPin}
-                            aria-label={entry.pinned ? language.keiClipboardUnpin : language.keiClipboardPin}
-                            active={entry.pinned}
-                            onclick={() => pinKeiClipboardEntry(entry, !entry.pinned)}
-                        >
-                            {#if entry.pinned}<PinOffIcon />{:else}<PinIcon />{/if}
-                        </IconButton>
-                        <IconButton
-                            tone="destructive"
-                            title={language.remove}
-                            aria-label={language.remove}
-                            onclick={() => removeKeiClipboardEntry(entry)}
-                        >
-                            <Trash2Icon />
-                        </IconButton>
-                    </IconButtonGroup>
-                </div>
-            </div>
-        {:else}
-            <p class="px-1 py-6 text-center text-sm text-subtext">{language.keiClipboardEmpty}</p>
-        {/each}
-    </div>
+        <label class="risu-field-border flex items-center gap-2 rounded-md px-3 py-2">
+            <SearchIcon size={16} class="shrink-0 text-subtext" />
+            <Command.Input
+                class="min-w-0 flex-1 bg-transparent text-maintext outline-none placeholder:text-subtext"
+                placeholder={language.keiClipboardSearch}
+                aria-label={language.keiClipboardSearch}
+                bind:value={query}
+                onkeydown={handleSearchKeydown}
+            />
+        </label>
+
+        <Command.List
+            class="min-h-24 overflow-y-auto"
+            onpointermove={() => { keyboardNavigating = false }}
+            onkeydown={handleRowActionKeydown}
+        >
+            <Command.Viewport class="flex flex-col gap-1.5">
+                {#each filtered as entry (entry.id)}
+                    <div
+                        data-kei-clipboard-row
+                        data-entry-id={entry.id}
+                        class="risu-interactive-surface group flex items-start gap-2 rounded-md border border-darkborderc px-3 py-2"
+                        data-selected={keyboardNavigating && highlightedId === entry.id}
+                    >
+                        <Command.Item value={entry.id} onSelect={() => choose(entry)} class="min-w-0 flex-1 cursor-pointer">
+                            <p class="line-clamp-3 whitespace-pre-wrap break-words text-sm text-maintext">{entry.text}</p>
+                            <p class="mt-1 flex items-center gap-1 text-xs text-subtext">
+                                {#if entry.pinned}<PinIcon size={12} />{/if}
+                                <span>{formatAge(entry.createdAt)}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{entry.text.length.toLocaleString()}</span>
+                            </p>
+                        </Command.Item>
+                        <IconButtonGroup size="sm" className="-mr-1 shrink-0 opacity-70 group-hover:opacity-100"
+                            onkeydown={(event: KeyboardEvent) => { if (event.key === 'Enter') event.stopPropagation() }}>
+                            <IconButton
+                                title={language.keiClipboardCopyToSystem}
+                                onclick={() => { void copyToSystem(entry) }}
+                            >
+                                <ClipboardCopyIcon />
+                            </IconButton>
+                            <IconButton
+                                title={entry.pinned ? language.keiClipboardUnpin : language.keiClipboardPin}
+                                active={entry.pinned}
+                                onclick={() => pinKeiClipboardEntry(entry, !entry.pinned)}
+                            >
+                                {#if entry.pinned}<PinOffIcon />{:else}<PinIcon />{/if}
+                            </IconButton>
+                            <IconButton
+                                tone="destructive"
+                                title={language.remove}
+                                onclick={() => removeKeiClipboardEntry(entry)}
+                            >
+                                <Trash2Icon />
+                            </IconButton>
+                        </IconButtonGroup>
+                    </div>
+                {:else}
+                    <p class="px-1 py-6 text-center text-sm text-subtext">{language.keiClipboardEmpty}</p>
+                {/each}
+            </Command.Viewport>
+        </Command.List>
+    </Command.Root>
 
     {#snippet footer()}
         <div class="flex w-full flex-wrap items-center justify-between gap-2">

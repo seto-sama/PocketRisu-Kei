@@ -1,13 +1,16 @@
 import type { Attachment } from 'svelte/attachments'
 
+export const LONG_PRESS_OWNER = '[data-context-action], [data-context-menu-trigger]'
+
 interface LongPressOptions {
     pointerTypes?: readonly string[]
     preventClick?: boolean
+    shouldStart?: (event: PointerEvent) => boolean
 }
 
 export const longpress = (
     callback: (event: MouseEvent) => void,
-    { pointerTypes = ['mouse'], preventClick = false }: LongPressOptions = {},
+    { pointerTypes = ['mouse'], preventClick = false, shouldStart }: LongPressOptions = {},
 ): Attachment<HTMLElement> => (node) => {
     const doc = node.ownerDocument
     let timeout: ReturnType<typeof setTimeout> | undefined
@@ -45,7 +48,8 @@ export const longpress = (
         cancel()
         suppressClick = false
         if (event.button !== 0 || !pointerTypes.includes(event.pointerType)
-            || node.matches(':disabled, [aria-disabled="true"]')) return
+            || node.matches(':disabled, [aria-disabled="true"]')
+            || (shouldStart && !shouldStart(event))) return
         pointerId = event.pointerId
         startX = event.clientX
         startY = event.clientY
@@ -82,5 +86,25 @@ export const longpress = (
         node.removeEventListener('pointerdown', handlePointerDown, true)
         node.removeEventListener('click', handleClick, true)
         node.removeEventListener('contextmenu', handleContextMenu)
+    }
+}
+
+// Supply touch and pen long-presses where the browser may not fire contextmenu.
+export const contextAction = (callback: (event: MouseEvent) => void): Attachment<HTMLElement> => (node) => {
+    // Only the innermost context action owns a touch or pen press.
+    const stopLongPress = longpress(callback, {
+        pointerTypes: ['touch', 'pen'],
+        preventClick: true,
+        shouldStart: (event) => event.target instanceof Element && event.target.closest(LONG_PRESS_OWNER) === node,
+    })(node)
+    function handleContextMenu(event: MouseEvent) {
+        if (!event.defaultPrevented) callback(event)
+    }
+    node.setAttribute('data-context-action', '')
+    node.addEventListener('contextmenu', handleContextMenu)
+    return () => {
+        if (stopLongPress) stopLongPress()
+        node.removeEventListener('contextmenu', handleContextMenu)
+        node.removeAttribute('data-context-action')
     }
 }

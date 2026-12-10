@@ -16,6 +16,7 @@
     import Select from "../../UI/components/Select.svelte";
     import SelectOption from "../../UI/components/SelectOption.svelte";
     import Checkbox from "../../UI/components/Checkbox.svelte";
+    import ChoiceGroup from "../../UI/components/ChoiceGroup.svelte";
     import Textarea from "../../UI/components/Textarea.svelte";
     import IconButton from "../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
@@ -23,6 +24,7 @@
     import SortableList from "../../UI/components/SortableList.svelte";
     import { deletePluginWithUndo } from "src/ts/settingsUndo";
     import { pluginDisabledForMemorySession } from "src/ts/plugins/pluginMemorySafety.svelte";
+    import { isEventFromInteractiveChild } from "src/lib/utils";
 
     let showParams = $state<string[]>([])
     let pluginSearch = $state('')
@@ -43,6 +45,28 @@
 
     function pluginKey(plugin: RisuPlugin, index: number) {
         return plugin.name || `${index}`
+    }
+
+    function hasVisibleParams(plugin: RisuPlugin) {
+        return Object.keys(plugin.arguments).some((arg) => !arg.startsWith("hidden_"))
+    }
+
+    // Plugin-authored "label|value" lists; ChoiceGroup keys items by value, so drop repeats.
+    function radioOptions(radio: string) {
+        const seen = new Set<string>()
+        return radio.split(",").flatMap((option) => {
+            const parts = option.split("|")
+            const value = parts.at(-1) ?? ""
+            if (seen.has(value)) return []
+            seen.add(value)
+            return [{ label: parts[0] ?? value, value }]
+        })
+    }
+
+    function toggleParams(plugin: RisuPlugin, index: number) {
+        const key = pluginKey(plugin, index)
+        if (showParams.includes(key)) showParams.splice(showParams.indexOf(key), 1)
+        else showParams.push(key)
     }
 
     function filteredPlugins(plugins: RisuPlugin[] = [], search: string) {
@@ -160,15 +184,14 @@
             class="flex items-center text-maintext border border-darkborderc rounded-md p-3 risu-interactive-surface transition-colors text-left cursor-grab active:cursor-grabbing"
             role="button"
             tabindex="0"
-            onclick={() => {
-            const key = pluginKey(plugin, index)
-            if(showParams.includes(key)){
-                showParams.splice(showParams.indexOf(key),1)
-            }
-            else{
-                showParams.push(key)
-            }
-        }}>
+            aria-expanded={plugin.version !== 1 && hasVisibleParams(plugin) ? showParams.includes(pluginKey(plugin, index)) : undefined}
+            onclick={() => toggleParams(plugin, index)}
+            onkeydown={(event) => {
+                if (isEventFromInteractiveChild(event) || (event.key !== 'Enter' && event.key !== ' ')) return
+                event.preventDefault()
+                toggleParams(plugin, index)
+            }}
+        >
             <div class="flex flex-col min-w-0 grow">
                 <span class="text-sm text-maintext truncate flex items-center gap-1.5">
                     <span class="truncate">{pluginTitle(plugin)}</span>
@@ -319,7 +342,7 @@
                     .replace("{{plugin_version}}", "API V1")
                     .replace("{{required_version}}", "API V3")}
             </span>
-        {:else if Object.keys(plugin.arguments).filter((i) => !i.startsWith("hidden_")).length > 0 && showParams.includes(pluginKey(plugin, index))}
+        {:else if hasVisibleParams(plugin) && showParams.includes(pluginKey(plugin, index))}
             <div class="flex flex-col bg-dark-900/50 p-3 rounded-md border border-darkborderc">
                 {#each Object.keys(plugin.arguments) as arg}
                     {#if !arg.startsWith("hidden_")}
@@ -364,18 +387,12 @@
                                     placeholder={plugin?.argMeta?.[arg]?.placeholder}
                                 />
                             {:else if plugin?.argMeta?.[arg]?.radio}
-                                {#each plugin?.argMeta?.[arg]?.radio?.split(",") as radioOption}
-                                    <Checkbox
-                                        check={DBState.db.plugins[index].realArg[arg] === (radioOption.split('|').at(-1))}
-                                        onChange={(e) => {
-                                            if(e){
-                                                DBState.db.plugins[index].realArg[arg] = (radioOption.split('|').at(-1))
-                                            }
-                                        }}
-                                        margin={false}
-                                        name={radioOption.split('|').at(0)}
-                                    />
-                                {/each}
+                                <ChoiceGroup
+                                    className="mt-2"
+                                    value={String(DBState.db.plugins[index].realArg[arg] ?? '')}
+                                    options={radioOptions(plugin.argMeta[arg].radio)}
+                                    onValueChange={(value) => { DBState.db.plugins[index].realArg[arg] = value }}
+                                />
                             {:else}
                                 <Input
                                     commitMode="blur"
@@ -399,18 +416,12 @@
                                     }
                                 />
                             {:else if plugin?.argMeta?.[arg]?.radio}
-                                {#each plugin?.argMeta?.[arg]?.radio?.split(",") as radioOption}
-                                    <Checkbox
-                                        check={DBState.db.plugins[index].realArg[arg] === parseInt(radioOption.split('|').at(-1))}
-                                        onChange={(e) => {
-                                            if(e){
-                                                DBState.db.plugins[index].realArg[arg] = parseInt(radioOption.split('|').at(-1))
-                                            }
-                                        }}
-                                        margin={false}
-                                        name={radioOption.split('|').at(0)}
-                                    />
-                                {/each}
+                                <ChoiceGroup
+                                    className="mt-2"
+                                    value={String(DBState.db.plugins[index].realArg[arg] ?? '')}
+                                    options={radioOptions(plugin.argMeta[arg].radio)}
+                                    onValueChange={(value) => { DBState.db.plugins[index].realArg[arg] = parseInt(value) }}
+                                />
                             {:else}
                                 <NumberInput
                                     className="mt-2"

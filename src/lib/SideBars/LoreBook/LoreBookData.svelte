@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import { TrashIcon, LinkIcon, SunIcon, MoonIcon, BookCopyIcon, FolderIcon, FolderOpenIcon, PlusIcon, PencilIcon } from "@lucide/svelte";
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../../lang";
@@ -189,7 +190,7 @@
         active={value.alwaysActive || value.selective}
         aria-label={value.alwaysActive ? language.alwaysActive : value.selective ? language.selective : language.activationKeys}
         onclick={toggleActivation}
-        oncontextmenu={toggleSelective}
+        {@attach contextAction(toggleSelective)}
     >
         {#if value.alwaysActive}
             <SunIcon />

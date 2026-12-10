@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contextAction } from 'src/ts/gui/longtouch';
   import {
     SearchIcon,
     StarIcon,
@@ -19,7 +20,6 @@
   import IconButton from "../../UI/components/IconButton.svelte";
   import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import * as DropdownMenu from "../../UI/components/dropdown-menu";
-  import { handleDualAction } from "./utils";
 
   interface Props {
     searchState: SearchState;
@@ -108,27 +108,19 @@
       <StarIcon />
     </IconButton>
 
-    <!-- Left click: manual summary. Right click / alternate action: re-summary. -->
-    <span
-      class="inline-flex"
-      {@attach handleDualAction({
-        onMainAction: onToggleManualSummaryMode,
-        onAlternativeAction: onToggleResummaryMode,
+    <IconButton
+      active={manualSummaryMode || resummaryMode}
+      activeColor="primary"
+      tabindex={-1}
+      title={language.hypaV3Modal.manualSummarize}
+      onclick={onToggleManualSummaryMode}
+      {@attach contextAction((event) => {
+        event.preventDefault();
+        onToggleResummaryMode();
       })}
     >
-      <IconButton
-        active={manualSummaryMode || resummaryMode}
-        activeColor="primary"
-        tabindex={-1}
-        title={language.hypaV3Modal.manualSummarize}
-        oncontextmenu={(event) => {
-          event.preventDefault();
-          onToggleResummaryMode();
-        }}
-      >
-        <StickyNotePlusIcon />
-      </IconButton>
-    </span>
+      <StickyNotePlusIcon />
+    </IconButton>
 
     <IconButton
       className="hidden md:inline-flex"
