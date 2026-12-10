@@ -602,7 +602,6 @@ export const languageChineseTraditional = {
     "postEndInnerFormat": "結尾內部格式",
     "sendChatAsSystem": "以系統身分發送訊息",
     "utilOverride": "實用程式覆寫",
-    "template": "模板",
     "chatAsOriginalOnSystem": "以原始角色身分發送",
     "exportAsDataset": "將對話紀錄匯出成資料集",
     "editTranslationDisplay": "修改翻譯顯示",

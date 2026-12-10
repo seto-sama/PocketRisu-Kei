@@ -2,4 +2,4 @@
     import PromptSettings from "../PromptSettings.svelte";
 </script>
 
-<PromptSettings mode="inline" />
+<PromptSettings />

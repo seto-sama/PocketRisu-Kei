@@ -94,7 +94,7 @@
     {:else if settingsMenu.promptPreset === 1}
         <SettingRenderer items={promptPresetPromptItems} />
     {:else if settingsMenu.promptPreset === 2}
-        <SettingLayout variant="section" title={language.presetPromptProcessing} first><PromptSettings mode="inline" subMenu={1} /></SettingLayout>
+        <SettingLayout variant="section" title={language.presetPromptProcessing} first><PromptSettings subMenu={1} /></SettingLayout>
 
         <div class="mt-4">
             <PromptLegacySettings />

@@ -549,7 +549,6 @@ export const languageChinese = {
     "postEndInnerFormat": "结尾内部格式",
     "sendChatAsSystem": "以系统身份发送消息",
     "utilOverride": "实用程序改写",
-    "template": "模板",
     "chatAsOriginalOnSystem": "以原始身份发送",
     "exportAsDataset": "导出保存数据为数据集",
     "editTranslationDisplay": "修改翻译显示",

@@ -1261,7 +1261,6 @@ export const languageKorean = {
   postEndInnerFormat: "엔드 뒤 프롬프트",
   sendChatAsSystem: "시스템으로 채팅 보내기",
   utilOverride: "유틸리티 덮어쓰기",
-  template: "템플릿",
   chatAsOriginalOnSystem: "기존 역할로 보내기",
   exportAsDataset: "데이터셋으로 세이브 엑스포트",
   editTranslationDisplay: "번역문 수정",
