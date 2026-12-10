@@ -1,6 +1,5 @@
 <script lang="ts">
     import OverlayPortal from './OverlayPortal.svelte'
-    import OverlayBackdrop from './OverlayBackdrop.svelte'
 
     const {
         onEscape,
@@ -21,24 +20,14 @@
     </OverlayPortal>
 {:else}
     {#if outerOpen}
-        <OverlayPortal>
-            <OverlayBackdrop
-                bind:open={outerOpen}
-                onOpenChange={(open) => { if (!open) onOuterClose?.() }}
-            >
-                <div data-testid="outer-overlay">
-                    {#if innerOpen}
-                        <OverlayPortal>
-                            <OverlayBackdrop
-                                bind:open={innerOpen}
-                                onOpenChange={(open) => { if (!open) onInnerClose?.() }}
-                            >
-                                <div data-testid="inner-overlay"></div>
-                            </OverlayBackdrop>
-                        </OverlayPortal>
-                    {/if}
-                </div>
-            </OverlayBackdrop>
+        <OverlayPortal onEscape={() => { outerOpen = false; onOuterClose?.() }}>
+            <div data-testid="outer-overlay">
+                {#if innerOpen}
+                    <OverlayPortal onEscape={() => { innerOpen = false; onInnerClose?.() }}>
+                        <div data-testid="inner-overlay"></div>
+                    </OverlayPortal>
+                {/if}
+            </div>
         </OverlayPortal>
     {/if}
 {/if}

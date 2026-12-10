@@ -20,8 +20,7 @@
   import SummaryResult from "./HypaV3Modal/summary-result.svelte";
   import ManualSummaryPanel from "./HypaV3Modal/manual-summary-panel.svelte";
   import ModalSearch from "./HypaV3Modal/modal-search.svelte";
-  import OverlayPortal from "../UI/components/overlay/OverlayPortal.svelte";
-  import OverlayBackdrop from "../UI/components/overlay/OverlayBackdrop.svelte";
+  import Dialog from "../UI/components/Dialog.svelte";
   
   import type {
     SummaryItemState,
@@ -541,6 +540,14 @@
     return language.hypaV3Modal.reSummarizeSelectedSummaries.replace("{0}", indexText);
   }
 
+  let modalWindow = $state<HTMLElement>();
+
+  // Focusing the first field would open the mobile keyboard; focus the scrollable window instead.
+  function focusModalWindow(event: Event) {
+    event.preventDefault();
+    modalWindow?.focus({ preventScroll: true });
+  }
+
   function reopenModalFromRequestStatus() {
     if (!summaryAbortController.signal.aborted) {
       overlayState.hypaV3ModalOpen = true;
@@ -567,19 +574,18 @@
   />
 {/snippet}
 
-<OverlayPortal active={overlayState.hypaV3ModalOpen}>
-<OverlayBackdrop
+<Dialog
   bind:open={overlayState.hypaV3ModalOpen}
   keepMounted
-  class="risu-modal-backdrop risu-layer-overlay flex justify-center p-1 sm:p-2"
+  closable={false}
+  ariaLabel={language.hypaV3Modal.titleLabel}
+  onOpenAutoFocus={focusModalWindow}
+  contentClass="max-w-3xl gap-0 p-3 sm:p-6 {hypaV3Data.summaries.length === 0 && !manualSummaryMode && !resummaryMode
+    ? 'h-fit'
+    : 'h-full'}"
+  bodyClass="flex min-h-0 flex-1 flex-col"
 >
-    <div
-      data-hypav3-modal-window
-      class="flex flex-col w-full max-w-3xl rounded-md border border-darkborderc bg-darkbg p-3 text-maintext shadow-lg sm:p-6 {hypaV3Data
-        .summaries.length === 0 && !manualSummaryMode && !resummaryMode
-        ? 'h-fit'
-        : 'h-full'}"
-    >
+    <div bind:this={modalWindow} tabindex="-1" class="flex min-h-0 flex-1 flex-col outline-none">
       <ModalHeader
         bind:searchState
         showImportantOnly={filterState.showImportantOnly}
@@ -670,7 +676,7 @@
 
       {/if}
     </div>
-</OverlayBackdrop>
+</Dialog>
 
 <CategoryManagerModal
   bind:categoryManagerState
@@ -678,4 +684,3 @@
   {filterState}
   onCategoryFilter={handleCategoryFilter}
 />
-</OverlayPortal>

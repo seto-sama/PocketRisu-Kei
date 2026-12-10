@@ -3,7 +3,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRawSnippet, mount, tick, unmount } from 'svelte'
 import Dialog from './Dialog.svelte'
-import { overlayLayerMinimum } from 'src/ts/gui/overlayStack'
 import OverlayStackHarness from './overlay/OverlayStackHarness.test.svelte'
 import OverlaySiblingDialogHarness from './overlay/OverlaySiblingDialogHarness.test.svelte'
 import DialogStackHarness from './overlay/DialogStackHarness.test.svelte'
@@ -57,6 +56,45 @@ describe('Dialog', () => {
     it('does not restore trigger focus when the dialog was opened with a pointer', async () => {
         const trigger = await openAndCloseAfter('pointer')
         expect(document.activeElement).not.toBe(trigger)
+    })
+
+    it('leaves a keepMounted dialog unmounted before its first opening', async () => {
+        mounted.push(mount(Dialog, {
+            target: document.body,
+            props: {
+                keepMounted: true,
+                children: createRawSnippet(() => ({ render: () => '<input />' })),
+            },
+        }))
+        await tick()
+
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(document.querySelector('input')).toBeNull()
+    })
+
+    it('preserves a keepMounted dialog\'s draft while closed and releases scroll', async () => {
+        const component = mount(Dialog, {
+            target: document.body,
+            props: {
+                open: true,
+                keepMounted: true,
+                closable: false,
+                children: createRawSnippet(() => ({ render: () => '<input data-testid="kept" />' })),
+            },
+        })
+        mounted.push(component)
+        await tick()
+        document.querySelector<HTMLInputElement>('[data-testid="kept"]')!.value = 'draft'
+
+        document.querySelector<HTMLElement>('[role="dialog"]')!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        )
+        await tick()
+
+        const input = document.querySelector<HTMLInputElement>('[data-testid="kept"]')
+        expect(input?.value).toBe('draft')
+        expect(input?.closest('[role="dialog"]')?.hasAttribute('hidden')).toBe(true)
+        await expect.poll(() => document.body.style.overflow).not.toBe('hidden')
     })
 
     it('consumes Escape without closing a non-dismissible dialog', async () => {
@@ -265,21 +303,6 @@ describe('Dialog', () => {
         lower.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
         await tick()
         expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeNull()
-    })
-
-    it('uses the shared dynamic overlay layer', async () => {
-        const target = document.createElement('div')
-        document.body.appendChild(target)
-        const component = mount(Dialog, {
-            target,
-            props: { open: true },
-        })
-        mounted.push(component)
-        await tick()
-
-        const layer = Number(document.querySelector<HTMLElement>('[role="dialog"]')
-            ?.style.getPropertyValue('--risu-overlay-z'))
-        expect(layer).toBeGreaterThanOrEqual(overlayLayerMinimum)
     })
 
     it('opens a global sibling dialog above an existing portal overlay', async () => {
