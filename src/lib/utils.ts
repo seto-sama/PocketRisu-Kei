@@ -30,20 +30,24 @@ export function isEventFromInteractiveChild(event: Event): boolean {
 		&& currentTarget.contains(interactiveElement);
 }
 
-export function focusAdjacentRow(event: KeyboardEvent, rowSelector: string): void {
+// With sameControl, focus moves to the matching button of the next row, for rows that can't take focus themselves.
+export function focusAdjacentRow(event: KeyboardEvent, rowSelector: string, { sameControl = false } = {}): HTMLElement | null {
 	const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
 	const { currentTarget, target } = event;
-	if (!step || !(currentTarget instanceof Element) || !(target instanceof Element)) return;
-	if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+	if (!step || !(currentTarget instanceof Element) || !(target instanceof Element)) return null;
+	if (target.closest('input, textarea, select, [contenteditable="true"]')) return null;
 	const row = target.closest<HTMLElement>(rowSelector);
-	if (!row || !currentTarget.contains(row)) return;
+	if (!row || !currentTarget.contains(row)) return null;
 	// Folded folder rows stay in the DOM but can't take focus.
 	const rows = Array.from(currentTarget.querySelectorAll<HTMLElement>(rowSelector))
 		.filter(candidate => candidate === row || candidate.checkVisibility?.() !== false);
 	const next = rows[rows.indexOf(row) + step];
-	if (!next) return;
+	if (!next) return null;
 	event.preventDefault();
-	next.focus();
+	const controls = (element: HTMLElement) => Array.from(element.querySelectorAll<HTMLElement>('button, a[href]'));
+	const column = sameControl ? controls(row).findIndex(control => control.contains(target)) : -1;
+	(controls(next)[column] ?? next).focus();
+	return next;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
