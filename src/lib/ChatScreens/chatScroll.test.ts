@@ -689,7 +689,7 @@ describe('forward chat scroll controller', () => {
         observers.flushFrames()
         readAt(1200)
 
-        const release = controller.preserveElementPosition(message, { followLayout: true })
+        const release = controller.preserveVisibleElement(message, { followLayout: true })
         messageHeight += 360
         metrics.scrollHeight += 360
         render(400, 360)

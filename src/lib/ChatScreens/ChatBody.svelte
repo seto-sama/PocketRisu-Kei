@@ -32,7 +32,7 @@
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
-        onBodyReplace?: () => (() => void) | null
+        onBodyReplace?: (followLayout: boolean) => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
         translationRevision?: number
@@ -136,6 +136,7 @@
     let currentMarkParsingPromise: Promise<ChatBodyRenderResult> | null = null
     let currentMarkParsingRequest: MarkParsingRequest | null = null
     let committedRender = $state<ChatBodyRenderResult | null>(null)
+    let translationPreview = $state.raw<{ promise: Promise<ChatBodyRenderResult>, html: string } | null>(null)
     let committedRenderPromise: Promise<ChatBodyRenderResult> | null = null
     let stopInlayPreloadObservation = () => {}
     let stopInlayPlaceholderObservation = () => {}
@@ -412,6 +413,11 @@
                         parseMarkdown: parseMessageMarkdown,
                         translationTaskKey: currentTranslationTaskKey,
                         showSource: requestShowTranslationSource,
+                        onPreview: DBState.db.showTranslationLoading ? undefined : html => {
+                            if (isCurrentRenderRequest() && currentMarkParsingPromise) {
+                                translationPreview = { promise: currentMarkParsingPromise, html }
+                            }
+                        },
                     })
                     lastParsedQueue = transResult
                     currentParsedTranslated = true
@@ -653,6 +659,7 @@
             : () => {}
     })
 
+    const previewHtml = $derived(!DBState.db.showTranslationLoading && translationPreview?.promise === markParsingResult ? translationPreview?.html : null)
     const translationLoading = $derived(DBState.db.showTranslationLoading
         && (translationPending || retranslate || (translated && !lastParsedTranslated)))
     $effect(() => {
@@ -673,12 +680,16 @@
         }
         if (committedRenderPromise !== promise || renderController.isDisposed()) return
         stopInlayPlaceholderObservation()
-        const releaseBodyReplaceHold = committedRender && !isStreamingDisplay
-            ? untrack(onBodyReplace)
+        const finishingPreview = Boolean(previewHtml)
+        const preservePosition = finishingPreview || (committedRender && !isStreamingDisplay)
+        const releaseBodyReplaceHold = preservePosition
+            ? untrack(() => onBodyReplace(finishingPreview))
             : null
+        translationPreview = null
         committedRender = result
         await tick()
-        if (releaseBodyReplaceHold) {
+        if (finishingPreview) releaseBodyReplaceHold?.()
+        else if (releaseBodyReplaceHold) {
             // Browser layout clamps scroll after the swap, so release after that frame.
             requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
         }
@@ -700,7 +711,9 @@
     }
 </script>
 
-{#if committedRender}
+{#if previewHtml}
+    {@html addMetadataToElement(trimMarkdown(previewHtml), modelShortName)}
+{:else if committedRender}
     {#if committedRender.streamingRender && committedRender.streamingRender.stableBlocks.length > 0}
         {#each committedRender.streamingRender.stableBlocks as block (block.key)}
             {@html addMetadataToElement(trimMarkdown(block.html), modelShortName, false)}

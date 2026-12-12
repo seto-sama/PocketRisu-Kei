@@ -755,7 +755,7 @@ export const languageChinese = {
         "addNewCategoryHint": "点击上方的 + 按钮添加。"
     },
     "bulkEnabling": "批量启用世界书",
-    "showTranslationLoading": "显示翻译加载中",
+    "showTranslationLoading": "立即显示译文",
     "copy": "复制",
     "paste": "粘贴",
     "depth": "深度",

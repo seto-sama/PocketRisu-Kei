@@ -6,7 +6,7 @@ const placeholderProbe = new RegExp(placeholderSource, 'i')
 
 export interface MaskedTranslationSource {
     source: string
-    restore: (translated: string) => string
+    restore: (translated: string, mode?: 'preview' | 'final') => string
 }
 
 // A translation carried over from a masked source may still hold placeholders.
@@ -22,7 +22,7 @@ export function maskUntranslatable(source: string): MaskedTranslationSource {
 
     return {
         source: masked,
-        restore(translated) {
+        restore(translated, mode) {
             const used = new Set<number>()
             const restored = translated.replace(placeholderPattern, (_match, index: string) => {
                 const segmentIndex = Number(index)
@@ -30,6 +30,7 @@ export function maskUntranslatable(source: string): MaskedTranslationSource {
                 used.add(segmentIndex)
                 return segments[segmentIndex]
             })
+            if (mode === 'preview') return restored
             // A placeholder the translator dropped must not lose its element.
             const missing = segments.flatMap((segment, index) => used.has(index) ? [] : [{ segment, ...layout.anchors[index] }])
             return missing.length ? reinsert(restored, missing, layout.bodyParagraphs) : restored
@@ -96,6 +97,17 @@ function reinsert(translated: string, missing: (Anchor & { segment: string })[],
 
 export function stripTranslationPlaceholders(source: string) {
     return source.replace(placeholderPattern, '')
+}
+
+export function stripIncompleteTranslationPlaceholder(source: string) {
+    // A snapshot may end anywhere inside the opening or closing tag.
+    const text = source.replace(/<x-notrans\b[^>]*[^\/>]>\s*(?:<[^>]*)?$/i, '')
+    const start = text.lastIndexOf('<')
+    if (start < 0) return text
+    const tail = text.slice(start).toLowerCase()
+    return '<x-notrans'.startsWith(tail) || /^<x-notrans\b[^>]*$/.test(tail)
+        ? text.slice(0, start)
+        : text
 }
 
 export function hasTranslationPlaceholders(source: string) {

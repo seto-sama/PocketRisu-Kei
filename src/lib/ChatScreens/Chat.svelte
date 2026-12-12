@@ -404,9 +404,9 @@
         }
     }
 
-    function preserveVisibleMessage() {
+    function preserveVisibleMessage(followLayout: boolean) {
         return partialEditRoot
-            ? getScrollController()?.preserveVisibleElement(partialEditRoot) ?? null
+            ? getScrollController()?.preserveVisibleElement(partialEditRoot, { followLayout }) ?? null
             : null
     }
 

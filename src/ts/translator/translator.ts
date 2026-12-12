@@ -8,6 +8,7 @@ import {
 } from "./presets";
 import { globalFetch } from "../globalApi.svelte"
 import { notifyError } from "../alert.svelte"
+import { collectStreamingText } from "../process/request/shared"
 import { requestChatData } from "../process/request/request"
 import { type OpenAIChat } from "../process/index.svelte"
 import { applyMarkdownToNode } from "../parser/markdownRender"
@@ -409,7 +410,7 @@ function getChatMessageTranslationTarget(chatID: number): RevenantChatMessageTra
     }
 }
 
-export async function translateHTML(html: string, reverse:boolean, charArg:simpleCharacterArgument|string = '', chatID:number, regenerate = false, signal?:AbortSignal): Promise<string> {
+export async function translateHTML(html: string, reverse:boolean, charArg:simpleCharacterArgument|string = '', chatID:number, regenerate = false, signal?:AbortSignal, onSnapshot?: (text: string) => void): Promise<string> {
     signal?.throwIfAborted()
     const db = getDatabase()
     if (!html || !db.translator) return html
@@ -438,6 +439,7 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
             from,
             regenerate,
             signal,
+            onSnapshot,
             target: getChatMessageTranslationTarget(chatID),
             onCacheState: (cached) => { translated = !cached },
         })
@@ -570,7 +572,7 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
     return translatedHTML
 }
 
-async function translateLLM(text:string, arg:{to:string, from:string, regenerate?:boolean,cache?:boolean,translatorNote?:string, signal?:AbortSignal, target?:RevenantChatMessageTranslationTarget|null, onCacheState?:(cached:boolean) => void, preset?:TranslatorPreset, modelPresetId?:string, cacheKey?:string, onRequestStatusActivate?:() => void}):Promise<string>{
+async function translateLLM(text:string, arg:{to:string, from:string, regenerate?:boolean,cache?:boolean,translatorNote?:string, signal?:AbortSignal, target?:RevenantChatMessageTranslationTarget|null, onCacheState?:(cached:boolean) => void, preset?:TranslatorPreset, modelPresetId?:string, cacheKey?:string, onRequestStatusActivate?:() => void, onSnapshot?:(text:string) => void}):Promise<string>{
     // Capture the owner before cache awaits; the user may switch characters meanwhile.
     const currentChar = getDatabase().characters[selIdState.selId]
     const cacheKey = arg.cacheKey ?? text
@@ -646,7 +648,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
         formated,
         bias: {},
         currentChar,
-        useStreaming: false,
+        useStreaming: !!arg.onSnapshot,
         noMultiGen: true,
         modelPresetOverrideId: arg.modelPresetId,
         onRequestStatusActivate: arg.onRequestStatusActivate,
@@ -663,19 +665,35 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
         notifyError(rq.result)
         return text
     }
-    if(rq.type === 'streaming' || rq.type === 'multiline'){
+    if(rq.type === 'multiline'){
         notifyError('Unexpected response type')
         return text
+    }
+    let output: string
+    if (rq.type === 'streaming') {
+        try {
+            output = await collectStreamingText(rq.result, snapshot => {
+                if (snapshot.trim()) {
+                    arg.onSnapshot?.(decodeRevenantTranslation(snapshot, revenantRequest.styleDecodes))
+                }
+            }, arg.signal)
+        } catch (error) {
+            arg.signal?.throwIfAborted()
+            notifyError(String(error))
+            return text
+        }
+    } else {
+        output = rq.result
     }
     arg.signal?.throwIfAborted()
     const result = shouldCache
         ? await completeRevenantTranslation(
             revenantTranslationCache,
             revenantRequest,
-            rq.result,
+            output,
             revenantJob.id,
         )
-        : decodeRevenantTranslation(rq.result, revenantRequest.styleDecodes)
+        : decodeRevenantTranslation(output, revenantRequest.styleDecodes)
     if (!isUsableTranslationResult(result)) {
         notifyError(language.errors.emptyTranslationResponse)
         return revenantRequest.cacheKey

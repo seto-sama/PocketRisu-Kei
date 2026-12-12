@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { createContentReferenceCollector, matchContentReferences } from '../../../shared/contentReferences.mjs'
-import { getTranslationSourceKey, maskUntranslatable } from './translationMask'
+import { getTranslationSourceKey, maskUntranslatable, stripIncompleteTranslationPlaceholder } from './translationMask'
 
 const widget = (id: string) => `<x-widget translate="no">{{inlay::${id}}}</x-widget>`
 const placeholder = '<x-notrans n="0"></x-notrans>'
 
 describe('translation masking', () => {
+    it.each([placeholder, '<x-notrans n="0" />'])('waits for the complete marker %s', marker => {
+        for (let end = 0; end < marker.length; end++) {
+            expect(stripIncompleteTranslationPlaceholder('Text' + marker.slice(0, end))).toBe('Text')
+        }
+        expect(stripIncompleteTranslationPlaceholder('Text' + marker)).toBe('Text' + marker)
+    })
+
     it.each([
         ['nothing without a translate="no" marker', '"Hi," she said. <x-widget>{{inlay::a}}</x-widget> & <b>more</b>', null],
         ['self-closing tags', '<x-widget translate="no" />\nText', `${placeholder}\nText`],

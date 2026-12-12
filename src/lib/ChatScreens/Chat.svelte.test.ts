@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { ChatScrollController } from './chatScroll'
 import { requestImmediateSave } from '../../ts/globalApi.svelte'
 import { setChatPage } from '../../ts/storage/chatSelection.svelte'
 import { deleteSwipeWithUndo } from '../../ts/chatUndo'
@@ -41,6 +42,7 @@ const translatorMocks = vi.hoisted(() => ({
         _chatId?: number,
         _regenerate?: boolean,
         _signal?: AbortSignal,
+        _onSnapshot?: (text: string) => void,
     ) => value),
 }))
 
@@ -456,6 +458,55 @@ describe('Chat and Chats', () => {
         const infoButton = target.querySelector(`.chat-generation-info button[aria-label="${model}"]`)
         expect(infoButton?.textContent).toContain(model)
         expect(infoButton?.querySelector('model')).toBeNull()
+    })
+
+    it.each([
+        { showTranslationLoading: false, translateBeforeHTMLFormatting: false, showTranslationWithSource: false },
+        { showTranslationLoading: false, translateBeforeHTMLFormatting: true, showTranslationWithSource: true },
+        { showTranslationLoading: false, translateBeforeHTMLFormatting: true, showTranslationWithSource: false },
+    ])('preserves reading position when translation streaming finishes with %o', async settings => {
+        useLlmTranslator(settings)
+        let publish!: (text: string) => void
+        let finish!: (text: string) => void
+        translatorMocks.translateHTML.mockImplementationOnce(async (...args) => {
+            publish = args[6]!
+            return new Promise<string>(resolve => finish = resolve)
+        })
+        const release = vi.fn()
+        const preserveVisibleElement = vi.fn(() => release)
+        const scroll = { preserveVisibleElement, preserveElementPosition: () => () => {} } as unknown as ChatScrollController
+        const { target } = mountChat({
+            renderCacheKey: 'room:stream-translation',
+            getScrollController: () => scroll,
+        })
+        await waitForText(target, 'User message')
+        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+        await vi.waitFor(() => expect(publish).toBeTypeOf('function'))
+        expect(target.textContent).toContain('User message')
+        expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
+        publish('Partial translation')
+        await waitForText(target, 'Partial translation', 'User message')
+        expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
+        preserveVisibleElement.mockClear()
+        finish('Complete translation')
+        await waitForText(target, 'Complete translation', 'Partial translation')
+        expect(preserveVisibleElement).toHaveBeenCalledWith(expect.any(HTMLElement), { followLayout: true })
+        expect(release).toHaveBeenCalled()
+    })
+
+    it('blurs the source until completion when immediate translations are disabled', async () => {
+        useLlmTranslator({ showTranslationLoading: true })
+        let finish!: (text: string) => void
+        translatorMocks.translateHTML.mockImplementationOnce(() => new Promise<string>(resolve => finish = resolve))
+        const { target } = mountChat()
+        await waitForText(target, 'User message')
+        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+        await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+        expect(translatorMocks.translateHTML.mock.calls[0][6]).toBeUndefined()
+        expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
+        finish('Complete translation')
+        await waitForText(target, 'Complete translation', 'User message')
+        expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
     })
 
     it.each(['google', 'llm'])('keeps translation toggles and cached remounts usable with %s', async translator => {

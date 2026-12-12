@@ -58,7 +58,8 @@ export const languageSettingsItems: SettingItem[] = [
         labelKey: 'showTranslationLoading',
         bindKey: 'showTranslationLoading',
         helpKey: 'showTranslationLoading',
-        keywords: ['translation', 'loading', 'indicator'],
+        options: { reverse: true },
+        keywords: ['translation', 'streaming', 'loading', 'blur'],
     },
 
     {

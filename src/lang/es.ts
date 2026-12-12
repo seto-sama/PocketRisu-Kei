@@ -755,7 +755,7 @@ export const languageSpanish = {
         "addNewCategoryHint": "Haz clic en el botón + arriba para añadir una."
     },
     "bulkEnabling": "Habilitación Masiva de Libro de Lore",
-    "showTranslationLoading": "Mostrar Cargando Traducción",
+    "showTranslationLoading": "Mostrar traducciones de inmediato",
     "copy": "Copiar",
     "paste": "Pegar",
     "depth": "Profundidad",

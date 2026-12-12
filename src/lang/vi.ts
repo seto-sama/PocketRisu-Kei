@@ -755,7 +755,7 @@ export const languageVietnamese = {
         "addNewCategoryHint": "Nhấp vào nút + ở trên để thêm một cái."
     },
     "bulkEnabling": "Bật hàng loạt Lorebook",
-    "showTranslationLoading": "Hiển thị đang tải bản dịch",
+    "showTranslationLoading": "Hiển thị bản dịch ngay",
     "copy": "Sao chép",
     "paste": "Dán",
     "depth": "Độ sâu",

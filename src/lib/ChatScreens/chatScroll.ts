@@ -227,7 +227,7 @@ export type ChatScrollController = {
         options?: PreserveElementOptions,
     ): () => void
     preserveViewportPosition(options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
-    preserveVisibleElement(element: HTMLElement): () => void
+    preserveVisibleElement(element: HTMLElement, options?: Pick<PreserveElementOptions, 'followLayout'>): () => void
     destroy(): void
 }
 
@@ -694,12 +694,15 @@ export function createChatScrollController(
     }
 
     // Hold visible history messages to prevent scrollTop clamping during body swaps.
-    const preserveVisibleElement = (element: HTMLElement) => {
+    const preserveVisibleElement = (
+        element: HTMLElement,
+        options?: Pick<PreserveElementOptions, 'followLayout'>,
+    ) => {
         if (destroyed || mode === 'bottom-follow' || persistentAnchor?.navigation || !container.contains(element)) return () => {}
         const rect = element.getBoundingClientRect()
         const containerRect = container.getBoundingClientRect()
         if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) return () => {}
-        return preserveElementPosition(element)
+        return preserveElementPosition(element, options)
     }
 
     const handleObservedLayout = (entries?: ResizeObserverEntry[]) => {

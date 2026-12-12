@@ -76,6 +76,37 @@ describe('translation lifecycle', () => {
         mocks.readPersistentJsonBatch.mockResolvedValue(new Map())
     })
 
+    it.each(['complete', 'error', 'abort'])('only commits complete translation streams (%s)', async outcome => {
+        let stream!: ReadableStreamDefaultController<Record<string, string>>
+        mocks.requestChatData.mockResolvedValue({
+            type: 'streaming',
+            result: new ReadableStream({ start(controller) { stream = controller } }),
+        })
+        mocks.completeRevenantTranslation.mockImplementation(async (_, __, text) => text)
+        const preview = vi.fn()
+        const controller = new AbortController()
+        const result = translateHTML('Sample', false, '', -1, false, controller.signal, preview)
+        stream.enqueue({ 0: '일부' })
+        await vi.waitFor(() => expect(preview).toHaveBeenCalledWith('일부'))
+        expect(mocks.requestChatData.mock.calls[0][0].useStreaming).toBe(true)
+        expect(mocks.completeRevenantTranslation).not.toHaveBeenCalled()
+        if (outcome === 'complete') {
+            stream.enqueue({ 0: '전체' })
+            stream.close()
+            await expect(result).resolves.toBe('전체')
+            expect(mocks.completeRevenantTranslation).toHaveBeenCalledTimes(1)
+            return
+        }
+        if (outcome === 'abort') {
+            controller.abort()
+            await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+        } else {
+            stream.error(new Error('Disconnected'))
+            await expect(result).resolves.toBe('Sample')
+        }
+        expect(mocks.completeRevenantTranslation).not.toHaveBeenCalled()
+    })
+
     it('skips model requests for empty HTML while still honoring cancellation', async () => {
         await expect(translateHTML('', false, '', -1)).resolves.toBe('')
         expect(mocks.requestChatData).not.toHaveBeenCalled()

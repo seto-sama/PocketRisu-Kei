@@ -755,7 +755,7 @@ export const languageGerman = {
         "addNewCategoryHint": "Klicken Sie oben auf die + Schaltfläche, um eine hinzuzufügen."
     },
     "bulkEnabling": "Lorebook-Massenaktivierung",
-    "showTranslationLoading": "Übersetzungsladen anzeigen",
+    "showTranslationLoading": "Übersetzungen sofort anzeigen",
     "copy": "Kopieren",
     "paste": "Einfügen",
     "depth": "Tiefe",

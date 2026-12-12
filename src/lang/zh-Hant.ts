@@ -808,7 +808,7 @@ export const languageChineseTraditional = {
         "addNewCategoryHint": "點擊上方的 + 按鈕新增。",
     },
     "bulkEnabling": "Lorebook 批次啟用",
-    "showTranslationLoading": "顯示翻譯載入中",
+    "showTranslationLoading": "立即顯示譯文",
     "copy": "複製",
     "paste": "貼上",
     "depth": "深度",
