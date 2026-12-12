@@ -20,80 +20,39 @@ describe('applyAuth', () => {
         expect(result.url).toBe('https://demo.test/v1/chat/completions')
     })
 
-    test('bearer adds Authorization header', () => {
-        const result = applyAuth(basePrepared(), { kind: 'bearer' }, { apiKey: 'sk-test' })
-        expect(result.headers.Authorization).toBe('Bearer sk-test')
-    })
-
-    test('x-api-key adds header', () => {
-        const result = applyAuth(basePrepared(), { kind: 'x-api-key' }, { apiKey: 'ant-1' })
-        expect(result.headers['x-api-key']).toBe('ant-1')
-    })
-
-    test('x-goog-api-key adds header', () => {
-        const result = applyAuth(basePrepared(), { kind: 'x-goog-api-key' }, { apiKey: 'goog-1' })
-        expect(result.headers['x-goog-api-key']).toBe('goog-1')
-    })
-
-    test('query appends key as ?key=', () => {
-        const result = applyAuth(basePrepared(), { kind: 'query' }, { apiKey: 'k+1' })
-        expect(result.url).toBe('https://demo.test/v1/chat/completions?key=k%2B1')
-    })
-
-    test('query appends with & when URL already has ?', () => {
-        const result = applyAuth(
-            basePrepared({ url: 'https://demo.test/v1?already=here' }),
-            { kind: 'query' },
-            { apiKey: 'k' },
-        )
-        expect(result.url).toBe('https://demo.test/v1?already=here&key=k')
-    })
-
-    test('throws auth error when bearer credential is missing', () => {
-        try {
-            applyAuth(basePrepared(), { kind: 'bearer' }, undefined)
-            throw new Error('expected throw')
-        } catch (err) {
-            expect(err).toBeInstanceOf(ModelPresetAdapterError)
-            if (err instanceof ModelPresetAdapterError) {
-                expect(err.kind).toBe('auth')
-                expect(err.retryable).toBe(false)
-            }
-        }
-    })
-
-    test('throws auth error for empty string apiKey', () => {
-        expect(() => applyAuth(basePrepared(), { kind: 'bearer' }, { apiKey: '' }))
-            .toThrowError(ModelPresetAdapterError)
-    })
-
-    test('google-service-account adds Authorization bearer header (token is supplied upstream)', () => {
-        const result = applyAuth(
-            basePrepared(),
-            { kind: 'google-service-account' },
-            { apiKey: 'ya29.access-token' },
-        )
-        expect(result.headers.Authorization).toBe('Bearer ya29.access-token')
-    })
-
-    test('google-service-account throws auth error when no access token is present', () => {
-        try {
-            applyAuth(basePrepared(), { kind: 'google-service-account' }, undefined)
-            throw new Error('expected throw')
-        } catch (err) {
-            expect(err).toBeInstanceOf(ModelPresetAdapterError)
-            if (err instanceof ModelPresetAdapterError) {
-                expect(err.kind).toBe('auth')
-                expect(err.retryable).toBe(false)
-            }
-        }
-    })
-
-    test('does not mutate input headers', () => {
+    test.each([
+        ['bearer', 'sk-test', 'Authorization', 'Bearer sk-test'],
+        ['x-api-key', 'ant-1', 'x-api-key', 'ant-1'],
+        ['x-goog-api-key', 'goog-1', 'x-goog-api-key', 'goog-1'],
+        ['google-service-account', 'ya29.access-token', 'Authorization', 'Bearer ya29.access-token'],
+    ] as const)('applies %s auth without mutating input headers', (kind, apiKey, header, expected) => {
         const prepared = basePrepared()
-        const result = applyAuth(prepared, { kind: 'bearer' }, { apiKey: 'sk' })
-        expect(prepared.headers.Authorization).toBeUndefined()
-        expect(result.headers.Authorization).toBe('Bearer sk')
+        const result = applyAuth(prepared, { kind }, { apiKey })
+
+        expect(result.headers).toEqual({ 'Content-Type': 'application/json', [header]: expected })
+        expect(prepared.headers).toEqual({ 'Content-Type': 'application/json' })
+    })
+
+    test.each([
+        ['https://demo.test/v1/chat/completions', 'k+1', 'https://demo.test/v1/chat/completions?key=k%2B1'],
+        ['https://demo.test/v1?already=here', 'k', 'https://demo.test/v1?already=here&key=k'],
+    ])('appends an encoded auth key to %s', (url, apiKey, expected) => {
+        expect(applyAuth(basePrepared({ url }), { kind: 'query' }, { apiKey }).url).toBe(expected)
+    })
+
+    test.each([
+        ['bearer', undefined],
+        ['bearer', { apiKey: '' }],
+        ['google-service-account', undefined],
+    ] as const)('rejects unusable %s credentials: %j', (kind, credential) => {
+        let error: unknown
+        try {
+            applyAuth(basePrepared(), { kind }, credential)
+        } catch (caught) {
+            error = caught
+        }
+        expect(error).toBeInstanceOf(ModelPresetAdapterError)
+        expect(error).toMatchObject({ kind: 'auth', retryable: false })
     })
 
     test('replaces existing auth header case-insensitively', () => {

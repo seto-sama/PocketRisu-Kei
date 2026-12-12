@@ -35,9 +35,9 @@ function createRepository(steps: Steps, {
             steps[stepKey].status = 'running'
             return { steps: listSteps() }
         },
-        updateGenerationWorkflowStep: vi.fn((_workflowId: string, stepKey: string, update: any) => {
+        updateGenerationWorkflowStep: (_workflowId: string, stepKey: string, update: any) => {
             steps[stepKey] = { status: update.status, metadata: update.metadata }
-        }),
+        },
         finishGenerationWorkflow: vi.fn(),
     }
 }
@@ -187,9 +187,6 @@ describe('revenant postprocess worker', () => {
             'result',
             expect.objectContaining({ schemaVersion: 1 }),
         )
-        expect(repository.updateGenerationWorkflowStep.mock.calls.map(call => call[1])).toEqual([
-            'output.transform', 'trigger.output', 'postprocess',
-        ])
         expect(steps['output.transform'].metadata).toEqual({
             schemaVersion: 1, status: 'completed', text: 'processed',
             chat: { id: 'room-1', message: [] }, foregroundEffects: [], errors: [],

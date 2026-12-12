@@ -2,8 +2,6 @@ import { describe, expect, test, vi } from 'vitest'
 import { runToolLoop, type ToolLoopDeps } from './toolLoop'
 import type { AdapterChatMessage, AdapterChatResponse, AdapterToolCall } from './types'
 
-const NL2 = String.fromCharCode(10, 10)
-
 function res(text: string, toolCalls?: AdapterToolCall[]): AdapterChatResponse {
     return { text, toolCalls }
 }
@@ -28,32 +26,32 @@ const initial: AdapterChatMessage[] = [{ role: 'user', content: 'hi' }]
 describe('runToolLoop', () => {
     test('returns text directly when the model requests no tools', async () => {
         const { send } = scriptedSend([res('just text')])
-        const out = await runToolLoop(initial, {
-            send,
-            executeTool: vi.fn(),
-            maxSteps: 8,
-        })
+        const executeTool = vi.fn()
+        const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
         expect(out).toBe('just text')
-        expect(send).toHaveBeenCalledTimes(1)
+        expect(executeTool).not.toHaveBeenCalled()
     })
 
     test('executes a tool call then re-requests with the result appended', async () => {
+        const search = call('c1', 'search', '{"q":"x"}')
+        const messages = structuredClone(initial)
         const { send, seen } = scriptedSend([
-            res('let me check', [call('c1', 'search', '{"q":"x"}')]),
+            res('let me check', [{ ...search }]),
             res('here is the answer'),
         ])
         const executeTool: ToolLoopDeps['executeTool'] = vi.fn(async (c) => ({
             text: `result for ${c.name}`,
         }))
-        const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
+        const out = await runToolLoop(messages, { send, executeTool, maxSteps: 8 })
 
-        expect(out).toBe(['let me check', 'here is the answer'].join(NL2))
-        expect(executeTool).toHaveBeenCalledTimes(1)
-        expect(send).toHaveBeenCalledTimes(2)
-        const secondConvo = seen[1]
-        expect(secondConvo).toHaveLength(3)
-        expect(secondConvo[1]).toMatchObject({ role: 'assistant', toolCalls: [{ id: 'c1', name: 'search' }] })
-        expect(secondConvo[2]).toMatchObject({ role: 'tool', toolCallId: 'c1', name: 'search', content: 'result for search' })
+        expect(out).toBe('let me check\n\nhere is the answer')
+        expect(messages).toEqual(initial)
+        expect(executeTool).toHaveBeenCalledExactlyOnceWith(search)
+        expect(seen[1]).toMatchObject([
+            ...initial,
+            { role: 'assistant', toolCalls: [search] },
+            { role: 'tool', toolCallId: 'c1', name: 'search', content: 'result for search' },
+        ])
     })
 
     test('handles parallel tool calls in a single step (ordered results)', async () => {
@@ -87,19 +85,16 @@ describe('runToolLoop', () => {
             encoded: marker,
         }))
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8 })
-        expect(out.split(NL2)).toEqual(['think', marker, 'answer'])
+        expect(out.split('\n\n')).toEqual(['think', marker, 'answer'])
     })
 
     test('stops with a marker when the step cap is reached', async () => {
-        const responses: AdapterChatResponse[] = Array.from({ length: 10 }, () =>
-            res('again', [call('c', 'loop')]),
-        )
-        const { send } = scriptedSend(responses)
-        const executeTool: ToolLoopDeps['executeTool'] = vi.fn(async () => ({ text: 'x' }))
+        const { send } = scriptedSend(['first', 'second', 'third'].map(id => res(id, [call(id, 'loop')])))
+        const executeTool = vi.fn<ToolLoopDeps['executeTool']>(async () => ({ text: 'x' }))
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 2 })
 
-        expect(executeTool).toHaveBeenCalledTimes(2)
-        expect(send).toHaveBeenCalledTimes(3)
+        expect(executeTool.mock.calls.map(([tool]) => tool.id)).toEqual(['first', 'second'])
+        expect(out).toContain('third')
         expect(out).toContain('[ModelPreset: maximum tool steps (2) reached]')
     })
 
@@ -157,11 +152,12 @@ describe('runToolLoop', () => {
             res('', [call('a', 'writerA'), call('b', 'writerB')]),
             res('should-not-reach'),
         ])
-        let ran = 0
-        const executeTool = vi.fn(async () => { ran++; controller.abort(); return { text: 'ok' } })
+        const executeTool = vi.fn(async () => {
+            controller.abort()
+            return { text: 'ok' }
+        })
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8, abortSignal: controller.signal })
-        expect(ran).toBe(1)
-        expect(executeTool).toHaveBeenCalledTimes(1)
+        expect(executeTool).toHaveBeenCalledExactlyOnceWith(call('a', 'writerA'))
         expect(out).toContain('aborted before completing tool calls')
         expect(send).toHaveBeenCalledTimes(1)
     })
@@ -174,13 +170,6 @@ describe('runToolLoop', () => {
         const out = await runToolLoop(initial, { send, executeTool, maxSteps: 8, abortSignal: controller.signal })
         expect(executeTool).not.toHaveBeenCalled()
         expect(out).toContain('aborted before completing tool calls')
-    })
-
-    test('does not mutate the caller-provided initial messages', async () => {
-        const { send } = scriptedSend([res('hi')])
-        const frozen = [...initial]
-        await runToolLoop(initial, { send, executeTool: vi.fn(), maxSteps: 8 })
-        expect(initial).toEqual(frozen)
     })
 
     test('formatReasoning is prepended to each turn segment when provided', async () => {

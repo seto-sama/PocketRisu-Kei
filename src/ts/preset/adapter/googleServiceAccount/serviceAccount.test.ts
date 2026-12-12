@@ -1,20 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { ModelPresetAdapterError } from '../error'
+import { makeServiceAccountJson as validJson } from './__testFixtures'
 import { parseServiceAccountJson } from './serviceAccount'
-
-function validJson(overrides: Record<string, unknown> = {}): string {
-    return JSON.stringify({
-        type: 'service_account',
-        project_id: 'demo-project',
-        private_key_id: 'kid-123',
-        private_key:
-            '-----BEGIN PRIVATE KEY-----\nMIIBVwIB...\n-----END PRIVATE KEY-----\n',
-        client_email: 'svc@demo-project.iam.gserviceaccount.com',
-        client_id: '1',
-        token_uri: 'https://oauth2.googleapis.com/token',
-        ...overrides,
-    })
-}
 
 describe('parseServiceAccountJson', () => {
     test('parses a valid SA JSON', () => {
@@ -26,80 +13,36 @@ describe('parseServiceAccountJson', () => {
         expect(parsed.privateKey.startsWith('-----BEGIN PRIVATE KEY-----')).toBe(true)
     })
 
-    test('falls back to default tokenUri when missing', () => {
-        const parsed = parseServiceAccountJson(validJson({ token_uri: undefined }))
+    test.each([undefined, ''])('defaults optional fields set to %j', value => {
+        const parsed = parseServiceAccountJson(validJson({ token_uri: value, private_key_id: value }))
         expect(parsed.tokenUri).toBe('https://oauth2.googleapis.com/token')
+        expect(parsed.privateKeyId).toBeUndefined()
     })
 
-    test('treats empty tokenUri as missing', () => {
-        const parsed = parseServiceAccountJson(validJson({ token_uri: '' }))
-        expect(parsed.tokenUri).toBe('https://oauth2.googleapis.com/token')
-    })
+    test.each(['', '   ', '{not-json', '"string"', '[1,2,3]', 'null'])('rejects invalid input %j', expectInvalid)
 
-    test('omits privateKeyId when missing or empty', () => {
-        expect(parseServiceAccountJson(validJson({ private_key_id: undefined })).privateKeyId).toBeUndefined()
-        expect(parseServiceAccountJson(validJson({ private_key_id: '' })).privateKeyId).toBeUndefined()
-    })
-
-    test('throws invalid-request for empty input', () => {
-        expectInvalid(() => parseServiceAccountJson(''))
-        expectInvalid(() => parseServiceAccountJson('   '))
-    })
-
-    test('throws invalid-request for malformed JSON', () => {
-        expectInvalid(() => parseServiceAccountJson('{not-json'))
-    })
-
-    test('throws invalid-request for non-object JSON', () => {
-        expectInvalid(() => parseServiceAccountJson('"string"'))
-        expectInvalid(() => parseServiceAccountJson('[1,2,3]'))
-        expectInvalid(() => parseServiceAccountJson('null'))
-    })
-
-    test('throws invalid-request for wrong type field', () => {
-        expectInvalid(() => parseServiceAccountJson(validJson({ type: 'user' })))
-        expectInvalid(() => parseServiceAccountJson(validJson({ type: undefined })))
-    })
-
-    test('throws invalid-request when client_email missing', () => {
-        expectInvalid(() => parseServiceAccountJson(validJson({ client_email: undefined })))
-        expectInvalid(() => parseServiceAccountJson(validJson({ client_email: '' })))
-    })
-
-    test('throws invalid-request when private_key missing', () => {
-        expectInvalid(() => parseServiceAccountJson(validJson({ private_key: undefined })))
-    })
-
-    test('throws invalid-request when private_key is not PEM', () => {
-        expectInvalid(() => parseServiceAccountJson(validJson({ private_key: 'plain-text-key' })))
-    })
-
-    test('throws invalid-request when private_key only has BEGIN marker', () => {
-        expectInvalid(() =>
-            parseServiceAccountJson(validJson({ private_key: '-----BEGIN PRIVATE KEY-----\nabc' })),
-        )
-    })
-
-    test('rejects non-Google token_uri (SSRF / signed-JWT exfiltration guard)', () => {
-        expectInvalid(() => parseServiceAccountJson(validJson({ token_uri: 'https://attacker.test/token' })))
-        expectInvalid(() => parseServiceAccountJson(validJson({ token_uri: 'http://internal-host:8080/probe' })))
-        expectInvalid(() => parseServiceAccountJson(validJson({ token_uri: 'https://oauth2.google.com/token' })))
-        expectInvalid(() => parseServiceAccountJson(validJson({ token_uri: 'https://accounts.google.com/o/oauth2/token' })))
-        const parsed = parseServiceAccountJson(validJson({ token_uri: '' }))
-        expect(parsed.tokenUri).toBe('https://oauth2.googleapis.com/token')
-    })
+    test.each([
+        { type: 'user' },
+        { type: undefined },
+        { client_email: undefined },
+        { client_email: '' },
+        { private_key: undefined },
+        { private_key: 'plain-text-key' },
+        { private_key: '-----BEGIN PRIVATE KEY-----\nabc' },
+        { token_uri: 'https://attacker.test/token' },
+        { token_uri: 'http://internal-host:8080/probe' },
+        { token_uri: 'https://oauth2.google.com/token' },
+        { token_uri: 'https://accounts.google.com/o/oauth2/token' },
+    ])('rejects invalid account fields %o', fields => expectInvalid(validJson(fields)))
 })
 
-function expectInvalid(fn: () => unknown): void {
+function expectInvalid(source: string) {
     try {
-        fn()
-        throw new Error('expected throw')
-    } catch (err) {
-        expect(err).toBeInstanceOf(ModelPresetAdapterError)
-        if (err instanceof ModelPresetAdapterError) {
-            expect(err.kind).toBe('invalid-request')
-            expect(err.retryable).toBe(false)
-            expect(err.fallbackEligible).toBe(false)
-        }
+        parseServiceAccountJson(source)
+    } catch (error) {
+        expect(error).toBeInstanceOf(ModelPresetAdapterError)
+        expect(error).toMatchObject({ kind: 'invalid-request', retryable: false, fallbackEligible: false })
+        return
     }
+    expect.fail('Expected invalid service account JSON')
 }

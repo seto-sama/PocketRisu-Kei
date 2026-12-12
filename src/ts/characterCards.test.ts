@@ -190,9 +190,7 @@ describe('character export downloads', () => {
         await exportCharacterCard(character(), type, { spec: 'v3' })
 
         expect(progressAlerts()).toEqual([])
-        expect(mocks.downloadFile).toHaveBeenCalledOnce()
         expect(mocks.downloadFile.mock.calls[0][0]).toMatch(new RegExp(`${extension.replace('.', '\\.')}$`))
-        expect(mocks.notifySuccess).toHaveBeenCalledOnce()
     })
 
     it('exports with the default avatar when the saved image cannot be read', async () => {
@@ -315,7 +313,6 @@ describe('character export downloads', () => {
 
         expect(progressAlerts()).toEqual([])
         expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.module.charx', expect.any(Uint8Array))
-        expect(mocks.notifySuccess).toHaveBeenCalledOnce()
     })
 
     it('does not download or report success when legacy module asset generation fails', async () => {

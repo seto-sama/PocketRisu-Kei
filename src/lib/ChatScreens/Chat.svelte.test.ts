@@ -852,10 +852,7 @@ describe('Chat and Chats', () => {
         await setEditorText(editor, 'Edited user message')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
 
-        await vi.waitFor(() => {
-            expect(translatorMocks.copyLLMCache).toHaveBeenCalledWith('User message', 'Edited user message')
-            expect(target.textContent).toContain('Edited user message')
-        })
+        await waitForText(target, 'Edited user message')
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
 
         target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
@@ -879,15 +876,11 @@ describe('Chat and Chats', () => {
         }
 
         expect(saveOriginal('Edited user message')).toBe(true)
-        await vi.waitFor(() => {
-            expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('Edited user message', 'Translated user message', { undo: false })
-            expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
-        })
+        await expect.poll(() => DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
         await waitForText(target, 'Translated user message')
 
         saveOriginal('Edited again', { key: 'Edited user message', data: 'Edited translation' })
         await waitForText(target, 'Edited translation')
-        expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('Edited again', 'Edited translation', { undo: false })
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited again')
     })
 

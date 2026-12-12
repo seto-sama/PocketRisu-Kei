@@ -1,3 +1,16 @@
+import { Packr } from 'msgpackr'
+
+const MAGIC_RAW = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7])
+const packr = new Packr({ useRecords: false })
+
+export function encodeRisuSavePayload(data: unknown): Buffer {
+  return packr.encode(data)
+}
+
+export function encodeRisuSaveLegacy(data: unknown): Buffer {
+  return Buffer.concat([MAGIC_RAW, encodeRisuSavePayload(data)])
+}
+
 export function encodeBackupEntry(name: string, data: Buffer): Buffer {
   const nameBytes = Buffer.from(name, 'utf-8')
   const buf = Buffer.alloc(4 + nameBytes.length + 4 + data.length)

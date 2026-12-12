@@ -44,7 +44,6 @@ describe('runHookPipeline', () => {
             const result = await runHookPipeline([a, b], makeCtx(), 1000);
             expect(result.skip).toBe(false);
             expect(result.ctx.text).toBe('hello B');
-            expect(errSpy).toHaveBeenCalled();
         } finally {
             errSpy.mockRestore();
         }

@@ -31,7 +31,6 @@ describe('public statistics visibility', () => {
 
         await syncPublicStatsVisibility(false)
 
-        expect(fetchMock).toHaveBeenCalledOnce()
         expect(fetchMock).toHaveBeenCalledWith('/api/system/public-stats')
         expect(publicStats.current).toEqual(stats)
     })

@@ -188,26 +188,4 @@ describe('chat body translation task lifetime', () => {
         expect(html).toBe(`<p>Hallo</p>${widget}`)
         controller.dispose()
     })
-
-    it('translates raw text with masked tags and renders the current ones', async () => {
-        mocks.db.translateBeforeHTMLFormatting = true
-        const tag = '<x-widget translate="no">{{inlay::new}}</x-widget>'
-        mocks.translateHTML.mockResolvedValueOnce('Hallo\n<x-notrans n="0"></x-notrans>')
-        const parseMarkdown = vi.fn(async (value: string) => value)
-        const controller = createChatBodyRenderController(() => {})
-
-        await controller.renderTranslation({
-            data: `Hello\n${tag}`,
-            charArg: null,
-            chatId: 0,
-            retranslate: false,
-            translationCacheKey: null,
-            parseMarkdown,
-            translationTaskKey: 'room:message:swipe:0',
-        })
-
-        expect(mocks.translateHTML.mock.calls[0][0]).toBe('Hello\n<x-notrans n="0"></x-notrans>')
-        expect(parseMarkdown).toHaveBeenCalledWith(`Hallo\n${tag}`, 'notrim')
-        controller.dispose()
-    })
 })

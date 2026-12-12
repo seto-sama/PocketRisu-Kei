@@ -1,33 +1,30 @@
-import { describe, expect, it, vi } from 'vitest'
+import { setImmediate } from 'node:timers/promises'
+import { expect, it } from 'vitest'
 import { createSingleFlightRunner } from './singleFlight'
 
-describe('createSingleFlightRunner', () => {
-    it('coalesces a pending action by key and releases it after completion', async () => {
-        let resolveAction: (() => void) | undefined
-        const action = vi.fn(() => new Promise<void>((resolve) => {
-            resolveAction = resolve
-        }))
-        const run = createSingleFlightRunner('test')
+it('blocks only the pending key and accepts it again after completion', async () => {
+    const run = createSingleFlightRunner('test')
+    const events: string[] = []
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
 
-        run('delete', action)
-        run('delete', action)
-        await Promise.resolve()
-        expect(action).toHaveBeenCalledTimes(1)
-
-        resolveAction?.()
-        await vi.waitFor(() => {
-            run('delete', action)
-            expect(action).toHaveBeenCalledTimes(2)
-        })
+    run('delete', async () => {
+        events.push('started')
+        await pending
+        events.push('finished')
     })
+    run('delete', () => { events.push('duplicate') })
+    await setImmediate()
+    expect(events).toEqual(['started'])
 
-    it('allows unrelated actions to run concurrently', async () => {
-        const action = vi.fn(async () => {})
-        const run = createSingleFlightRunner('test')
+    run('delete', () => { events.push('duplicate while running') })
+    run('download', () => { events.push('downloaded') })
+    await setImmediate()
+    expect(events).toEqual(['started', 'downloaded'])
 
-        run('delete', action)
-        run('download', action)
-        await Promise.resolve()
-        expect(action).toHaveBeenCalledTimes(2)
-    })
+    finish()
+    await setImmediate()
+    run('delete', () => { events.push('next delete') })
+    await setImmediate()
+    expect(events).toEqual(['started', 'downloaded', 'finished', 'next delete'])
 })

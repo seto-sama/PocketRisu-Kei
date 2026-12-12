@@ -5,7 +5,8 @@ import { promisify } from 'node:util'
 import { decode as clientDecode, encode as clientEncode } from 'msgpackr/index-no-eval'
 import { describe, expect, it } from 'vitest'
 import { encodeFile, decodeFile } from './fileFormats.js'
-import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { decodeRisuSave } from './utils/risuSave.js'
+import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import apiErrorCodes from '../shared/apiErrorCodes.json' with { type: 'json' }
 
 const gzipAsync = promisify(gzip)

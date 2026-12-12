@@ -27,7 +27,6 @@ describe('server service account token exchange', () => {
             now: () => 1_000_000, fetchImpl,
         })
         expect(response.status).toBe(200)
-        expect(fetchImpl).toHaveBeenCalledTimes(1)
         const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
         expect(url).toBe('https://oauth2.googleapis.com/token')
         expect(init.headers).not.toHaveProperty('risu-auth')

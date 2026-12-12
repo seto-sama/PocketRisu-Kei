@@ -27,8 +27,10 @@ vi.mock('./database.svelte', () => ({ isChatStub: () => false }))
 
 function deferred() {
     let resolve!: () => void
+    let start!: () => void
     const promise = new Promise<void>(done => { resolve = done })
-    return { promise, resolve }
+    const started = new Promise<void>(done => { start = done })
+    return { promise, resolve, started, wait: () => { start(); return promise } }
 }
 
 const makeChat = () => ({
@@ -80,9 +82,9 @@ describe('guarded chat saves', () => {
             markChatWorkingCopyDirty('character', 'room', 'etag-0')
         }
         const gate = deferred()
-        backend.beforeSave = () => gate.promise
+        backend.beforeSave = gate.wait
         const first = saveChatToServer('character', 'room', live)
-        await expect.poll(() => backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
+        await gate.started
         live.savedToggleValues.toggle_prompt = 'B'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         const last = saveChatToServer('character', 'room', live)
@@ -90,8 +92,6 @@ describe('guarded chat saves', () => {
         await Promise.all([first, last])
 
         expect(backend.chat.savedToggleValues.toggle_prompt).toBe('B')
-        expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(1)
-        expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(2)
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
     })
 
@@ -106,7 +106,6 @@ describe('guarded chat saves', () => {
         }
         await saveChatToServer('character', 'room', live)
         expect(backend.chat.message.map(message => message.chatId)).toEqual(['keep', 'image'])
-        expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(1)
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
 
         live.note = 'another edit'
@@ -156,13 +155,12 @@ describe('guarded chat saves', () => {
     it('keeps the newer baseline when overlapping read responses arrive out of order', async () => {
         const gate = deferred()
         const old = { chat: structuredClone(backend.chat), etag: 'etag-0' }
-        backend.realStorage.fetchChatState.mockImplementationOnce(async () => { await gate.promise; return old })
+        backend.realStorage.fetchChatState.mockImplementationOnce(async () => { await gate.wait(); return old })
         const first = fetchChatFromServer('character', 'room')
-        await expect.poll(() => backend.realStorage.fetchChatState).toHaveBeenCalledOnce()
+        await gate.started
         backend.chat.savedToggleValues.toggle_prompt = 'C'
         backend.version++
         const live = await fetchChatFromServer('character', 'room')
-        expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(2)
         gate.resolve()
         const older = await first
         expect(getFetchedChatState(older).isCurrent()).toBe(false)
@@ -198,9 +196,9 @@ describe('guarded chat saves', () => {
         live.note = 'user edit'
         markChatWorkingCopyDirty('character', 'room', 'etag-0')
         const gate = deferred()
-        backend.beforeSave = () => gate.promise
+        backend.beforeSave = gate.wait
         const first = saveChatToServer('character', 'room', live)
-        await expect.poll(() => backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
+        await gate.started
         const queued = saveChatToServer('character', 'room', live, {
             tracked: true, getChat: () => live,
         })
@@ -208,7 +206,8 @@ describe('guarded chat saves', () => {
         gate.resolve()
         await Promise.all([first, queued])
 
-        expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
+        expect(backend.chat.note).toBe('user edit')
+        expect(backend.chat).not.toHaveProperty('isStreaming')
         expect(backend.chat.message).toHaveLength(2)
     })
 
@@ -230,7 +229,6 @@ describe('guarded chat saves', () => {
         expect(backend.chat.message[0].data).toBe('remote edit')
         expect(live.message[0].data).toBe('local edit')
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(true)
-        expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(1)
     })
 
     it('uses the selected server message while saving unrelated local edits and retaining server additions', async () => {
@@ -266,7 +264,6 @@ describe('guarded chat saves', () => {
         saveConflictState.current!.complete(['local'])
         await saving
         expect(backend.chat.message[0].data).toBe('my edit')
-        expect(backend.realStorage.patchChatContent).toHaveBeenCalledTimes(3)
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
     })
 })

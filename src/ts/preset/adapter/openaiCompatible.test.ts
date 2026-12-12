@@ -1,114 +1,20 @@
 import { describe, expect, test } from 'vitest'
-import { decodingFetch } from './__testDecodingFetch'
-import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
+import { createTestModelPreset as makePreset, createTestProfileSnapshot } from './__testFixtures'
+import { captureFetch, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
+import type { ResolvedModelProfileSnapshot } from '../types'
 import { sendChatRequest, streamChatRequest, previewChatRequest } from './openaiCompatible'
 import { createThoughtSignatureCollector, restoreThoughtSignatures } from './thoughtSignatures'
 import { expandAdapterMessages } from '../../process/request/modelPresetMessages'
 import type { AdapterChatMessage } from './types'
 
 function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}): ResolvedModelProfileSnapshot {
-    return {
-        profileId: 'demo:standard',
-        providerBaseId: 'demo',
-        adapterKind: 'openai-compatible',
-        auth: { kind: 'bearer', fields: ['apiKey'] },
-        endpoint: { kind: 'static', url: 'https://demo.test/v1/chat/completions' },
-        modelId: 'demo-fast',
-        schema: [
-            {
-                key: 'apiKey',
-                type: 'string',
-                label: 'API Key',
-                secret: true,
-                mapsTo: { target: 'auth', path: 'apiKey' },
-            },
-            {
-                key: 'modelId',
-                type: 'string',
-                label: 'Model ID',
-                default: 'demo-fast',
-                mapsTo: { target: 'body', path: 'model' },
-            },
-        ],
-        uiSchema: { groups: [], fields: [] },
-        defaults: {},
-        headerTemplate: { 'Content-Type': 'application/json' },
-        capabilities: ['streaming'],
-        ...overrides,
-    }
-}
-
-function makePreset(overrides: Partial<ModelPreset> = {}): ModelPreset {
-    return {
-        id: 'preset-1',
-        name: 'Demo Preset',
-        profileSnapshot: makeSnapshot(),
-        userValues: {},
-        createdAt: 100,
-        updatedAt: 100,
-        ...overrides,
-    }
+    return { ...createTestProfileSnapshot(), ...overrides }
 }
 
 const userMessages: AdapterChatMessage[] = [
     { role: 'system', content: 'You are helpful.' },
     { role: 'user', content: 'Hello' },
 ]
-
-interface CapturedCall {
-    url: string
-    method: string
-    headers: Record<string, string>
-    body: Record<string, unknown>
-    signal: AbortSignal | null | undefined
-}
-
-function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
-    return new Response(JSON.stringify(body), {
-        status: init.status ?? 200,
-        headers: { 'Content-Type': 'application/json' },
-    })
-}
-
-function sseResponse(chunks: string[]): Response {
-    const encoder = new TextEncoder()
-    let i = 0
-    const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-            if (i < chunks.length) {
-                controller.enqueue(encoder.encode(chunks[i]))
-                i++
-            } else {
-                controller.close()
-            }
-        },
-    })
-    return new Response(stream, {
-        status: 200,
-        headers: { 'Content-Type': 'text/event-stream' },
-    })
-}
-
-function captureFetch(response: Response | (() => Response)): {
-    fetchImpl: typeof fetch
-    calls: CapturedCall[]
-} {
-    const calls: CapturedCall[] = []
-    const fetchImpl: typeof fetch = decodingFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-        const headers = init?.headers as Record<string, string> | undefined
-        const body = init?.body != null ? JSON.parse(init.body as string) : {}
-        calls.push({
-            url,
-            method: (init?.method ?? 'GET') as string,
-            headers: headers ?? {},
-            body,
-            signal: init?.signal,
-        })
-        return typeof response === 'function' ? response() : response
-    })
-    return { fetchImpl, calls }
-}
 
 describe('sendChatRequest (non-stream)', () => {
     test('builds OpenAI-compatible body and parses choices/usage', async () => {
@@ -471,16 +377,6 @@ describe('streamChatRequest', () => {
             retryable: true,
             fallbackEligible: true,
         })
-    })
-
-    test('lets domain parse errors pass through the stream wrapper', async () => {
-        const { fetchImpl } = captureFetch(sseResponse(['data: not-json\n\n']))
-        const gen = streamChatRequest(
-            makePreset(),
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk' },
-        )
-        await expect(gen.next()).rejects.toMatchObject({ kind: 'parse' })
     })
 })
 

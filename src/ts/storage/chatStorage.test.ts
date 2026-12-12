@@ -10,6 +10,7 @@ import {
     chatPreviews,
     loadChatPreview,
 } from './chatStorage'
+import { isChatStub } from './chatStub'
 
 const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail: vi.fn() }))
 
@@ -18,8 +19,12 @@ vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: storageMocks } }
 type Chat = any
 type ChatStub = any
 
-// The server uses key presence to distinguish cleared fields from absent ones.
-// Both converters must preserve that distinction through a round trip.
+function deferChatFetch() {
+    let resolve!: (state: { chat: Chat }) => void
+    const promise = new Promise<{ chat: Chat }>(done => { resolve = done })
+    storageMocks.fetchChatState.mockReturnValueOnce(promise)
+    return (chat: Chat) => resolve({ chat })
+}
 
 const blankChat = (overrides: Partial<Chat> = {}): Chat => ({
     message: [],
@@ -41,7 +46,17 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('chatToStub', () => {
+describe('chat metadata and placeholders', () => {
+    test.each([
+        [{ id: 'c1', name: 'x', _stub: true }, true],
+        [{ id: 'c1', _stub: true, message: [{ role: 'user', data: 'hello' }] }, false],
+        [{ _stub: 1 }, false],
+        [{ _stub: 'true' }, false],
+        [{ _stub: false }, false],
+    ] as const)('recognizes metadata-only stubs: %j', (chat, expected) => {
+        expect(isChatStub(chat)).toBe(expected)
+    })
+
     test('restores a hydrated body without reverting merged metadata or deleted fields', () => {
         const local = blankChat({
             name: 'Old name', folderId: 'old-folder', modules: ['old-module'],
@@ -59,19 +74,11 @@ describe('chatToStub', () => {
         expect(local.modules).toEqual(['old-module'])
     })
 
-    test('same key-presence semantics applies to lastDate', () => {
-        expect('lastDate' in chatToStub(blankChat({ lastDate: null as any }))).toBe(true)
-        expect('lastDate' in chatToStub(blankChat({ lastDate: 0 }))).toBe(true)
-        expect('lastDate' in chatToStub(blankChat())).toBe(false)
-    })
-
     test('returns input untouched when already a stub', () => {
         const stub: ChatStub = { id: 'c1', name: 't', _stub: true }
         expect(chatToStub(stub)).toBe(stub)
     })
-})
 
-describe('stubToPlaceholder', () => {
     test('marks placeholder for hydration', () => {
         const stub: ChatStub = { id: 'c1', name: 't', _stub: true }
         const placeholder = stubToPlaceholder(stub)
@@ -79,7 +86,6 @@ describe('stubToPlaceholder', () => {
         expect(placeholder.fmIndex).toBe(-1)
         expect(placeholder.message).toEqual([])
     })
-
 })
 
 describe('chat body hydration failures', () => {
@@ -118,15 +124,11 @@ describe('chat body hydration failures', () => {
         await ensureChatHydrated({ chaId: 'character-1', chats }, 0)
         expect(failureFor()).toBe('missing')
 
-        let resolveFetch!: (chat: Chat) => void
-        storageMocks.fetchChatState.mockImplementationOnce(() => new Promise(resolve => {
-            resolveFetch = chat => resolve({ chat })
-        }))
+        const resolveFetch = deferChatFetch()
         const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
         const retry = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
 
         expect(failureFor()).toBeUndefined()
-        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(hydrated)
         await expect(retry).resolves.toBe(hydrated)
         expect(chats[0]).toBe(hydrated)
@@ -135,10 +137,7 @@ describe('chat body hydration failures', () => {
 
     test('keeps a tail preview only while the full chat is loading', async () => {
         const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
-        let resolveFetch!: (chat: Chat) => void
-        storageMocks.fetchChatState.mockImplementationOnce(() => new Promise(resolve => {
-            resolveFetch = chat => resolve({ chat })
-        }))
+        const resolveFetch = deferChatFetch()
         const tail = { messages: [{ chatId: 'm9', role: 'user', data: 'newest' }], offset: 8 }
         storageMocks.fetchChatTail.mockResolvedValue(tail)
         const preview = () => chatPreviews.get(chatHydrationKey('character-1', 'c1'))
@@ -147,7 +146,6 @@ describe('chat body hydration failures', () => {
         await expect(loadChatPreview('character-1', 'c1', 1)).resolves.toBe(true)
         expect(preview()).toEqual(tail)
 
-        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(blankChat({ id: 'c1' }))
         await pending
         expect(preview()).toBeUndefined()
@@ -157,20 +155,19 @@ describe('chat body hydration failures', () => {
 
     test('skips a preview that already holds the whole chat', async () => {
         const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
-        storageMocks.fetchChatState.mockReturnValueOnce(new Promise(() => {}))
+        const resolveFetch = deferChatFetch()
         storageMocks.fetchChatTail.mockResolvedValue({ messages: [], offset: 0 })
-        void ensureChatHydrated({ chaId: 'character-2', chats }, 0)
+        const pending = ensureChatHydrated({ chaId: 'character-2', chats }, 0)
 
         await expect(loadChatPreview('character-2', 'c1', 30)).resolves.toBe(false)
         expect(chatPreviews.get(chatHydrationKey('character-2', 'c1'))).toBeUndefined()
+        resolveFetch(blankChat())
+        await pending
     })
 
     test('deduplicates concurrent requests for the same placeholder', async () => {
         const chats = [stubToPlaceholder({ id: 'c1', name: 't', _stub: true })]
-        let resolveFetch!: (chat: Chat) => void
-        storageMocks.fetchChatState.mockImplementationOnce(() => new Promise(resolve => {
-            resolveFetch = chat => resolve({ chat })
-        }))
+        const resolveFetch = deferChatFetch()
         const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
 
         const first = ensureChatHydrated({ chaId: 'character-1', chats }, 0)
@@ -185,15 +182,11 @@ describe('chat body hydration failures', () => {
             stubToPlaceholder({ id: 'c1', name: 't', _stub: true }),
             stubToPlaceholder({ id: 'c2', name: 'deleted', _stub: true }),
         ] }
-        let resolveFetch!: (chat: Chat) => void
-        storageMocks.fetchChatState.mockImplementationOnce(() => new Promise(resolve => {
-            resolveFetch = chat => resolve({ chat })
-        }))
+        const resolveFetch = deferChatFetch()
         const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
 
         const pending = ensureChatHydrated(owner, 0)
         owner.chats = owner.chats.filter(chat => chat.id !== 'c2')
-        await expect.poll(() => resolveFetch).toBeDefined()
         resolveFetch(hydrated)
 
         await expect(pending).resolves.toBe(hydrated)
@@ -202,38 +195,18 @@ describe('chat body hydration failures', () => {
 })
 
 describe('chat → stub → placeholder → stub round-trip', () => {
-    test('null folderId survives the full round-trip', () => {
-        const original = blankChat({ folderId: null as any })
-        const stub1 = chatToStub(original)
-        const placeholder = stubToPlaceholder({ ...stub1, _stub: true })
-        const stub2 = chatToStub(placeholder)
-        expect('folderId' in stub2).toBe(true)
-        expect(stub2.folderId).toBeNull()
-    })
-
-    test('null modules survives the full round-trip', () => {
-        const original = blankChat({ modules: null as any })
-        const stub1 = chatToStub(original)
-        const placeholder = stubToPlaceholder({ ...stub1, _stub: true })
-        const stub2 = chatToStub(placeholder)
-        expect('modules' in stub2).toBe(true)
-        expect(stub2.modules).toBeNull()
-    })
-
-    test('absent folderId stays absent through the round-trip', () => {
-        const original = blankChat()
-        const stub1 = chatToStub(original)
-        const placeholder = stubToPlaceholder({ ...stub1, _stub: true })
-        const stub2 = chatToStub(placeholder)
-        expect('folderId' in stub2).toBe(false)
-    })
-
-    test('non-null folderId survives the round-trip unchanged', () => {
-        const original = blankChat({ folderId: 'F1' })
-        const stub1 = chatToStub(original)
-        const placeholder = stubToPlaceholder({ ...stub1, _stub: true })
-        const stub2 = chatToStub(placeholder)
-        expect(stub2.folderId).toBe('F1')
+    test.each([
+        {},
+        { folderId: null },
+        { folderId: 'F1' },
+        { modules: null },
+        { lastDate: null },
+        { lastDate: 0 },
+    ])('preserves absent, cleared, and populated metadata: %j', metadata => {
+        const stub = chatToStub(blankChat(metadata))
+        expect(chatToStub(stubToPlaceholder(stub))).toStrictEqual({
+            id: 'c1', name: 'test', _stub: true, ...metadata,
+        })
     })
 })
 

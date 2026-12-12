@@ -4,10 +4,9 @@ import { spawnServer } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
-import { encodeBackup } from '../testSupport/compat/encode.js'
+import { encodeBackup, encodeRisuSaveLegacy } from '../testSupport/compat/encode.js'
 import { decodeRisuDat } from '../testSupport/compat/normalize.js'
 import { defaultColorScheme } from './colorScheme.js'
-import { encodeRisuSaveLegacy } from './risuSave.js'
 
 test('backup endpoints serialize compatible active and saved colors without altering stored settings', async () => {
     const entries = decodeBackup(createSeedBackup())
@@ -18,7 +17,7 @@ test('backup endpoints serialize compatible active and saved colors without alte
     db.colorScheme = active
     db.colorSchemeName = 'custom'
     db.themePresets = [{ name: 'Saved', colorScheme: saved, colorSchemeName: 'custom' }]
-    databaseEntry.data = Buffer.from(encodeRisuSaveLegacy(db))
+    databaseEntry.data = encodeRisuSaveLegacy(db)
     const server = await spawnServer()
     try {
         const client = await createClient(server.port, server.password)

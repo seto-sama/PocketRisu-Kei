@@ -1,9 +1,9 @@
 import { describe, test, expect, afterAll } from 'vitest'
 import path from 'node:path'
-import { Packr } from 'msgpackr'
 import { openDatabase } from './sqlite.js'
 import { spawnServer, type ServerHandle } from './testSupport/compat/spawnServer.js'
 import { createClient, type RisuClient } from './testSupport/compat/client.js'
+import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import { createSeedBackup } from './testSupport/compat/seed.js'
 import { normalizeBackup } from './testSupport/compat/normalize.js'
 
@@ -21,8 +21,6 @@ function oversizedSeed(): Buffer {
   return createSeedBackup({ characterCount: 5, chatsPerCharacter: 2, messagesPerChat: 1000 })
 }
 
-const MAGIC_RAW = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7])
-const packr = new Packr({ useRecords: false })
 function bigDbBlob(salt = ''): Buffer {
   const characters = Array.from({ length: 5 }, (_, ci) => ({
     name: `Char${ci}`, chaId: `c${ci}`, type: 'character', chatPage: 0, image: '', desc: 'x', firstMessage: 'hi',
@@ -32,7 +30,7 @@ function bigDbBlob(salt = ''): Buffer {
     }],
   }))
   const database = { characters, apiType: 'openai', personas: [{ name: 'D', icon: '', personaPrompt: '' }], botPresets: [], botPresetsId: 0, selectedCharacter: 0 }
-  return Buffer.concat([MAGIC_RAW, packr.encode(database)])
+  return encodeRisuSaveLegacy(database)
 }
 
 

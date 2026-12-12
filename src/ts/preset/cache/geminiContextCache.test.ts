@@ -24,6 +24,7 @@ import {
     resetGeminiContextCacheRuntime,
     resolveGeminiCacheConfig,
     setGeminiCacheEntry,
+    type GeminiCachePostResponseInput,
     type GeminiCachePreRequestInput,
     type GeminiCacheStateEntry,
     type ResolvedGeminiCacheConfig,
@@ -38,7 +39,7 @@ import type { AdapterCacheContext } from '../adapter/types'
 const STORAGE_KEY = 'pocketRisuGeminiCacheState'
 const NOW = 1_750_000_000_000
 
-function makeContents(count: number): unknown[] {
+function makeContents(count: number) {
     return Array.from({ length: count }, (_, i) => ({
         role: i % 2 === 0 ? 'user' : 'model',
         parts: [{ text: `turn ${i}` }],
@@ -139,7 +140,7 @@ describe('hashing', () => {
         const base = computeGeminiPrefixHash({ parts: [{ text: 'sys' }] }, contents, 4)
         expect(computeGeminiPrefixHash({ parts: [{ text: 'SYS!' }] }, contents, 4)).not.toBe(base)
         const edited = makeContents(6)
-        ;(edited[1] as { parts: { text: string }[] }).parts[0].text = 'edited'
+        edited[1].parts[0].text = 'edited'
         expect(computeGeminiPrefixHash({ parts: [{ text: 'sys' }] }, edited, 4)).not.toBe(base)
     })
 
@@ -157,146 +158,79 @@ describe('evaluateGeminiCacheBeforeRequest', () => {
             .toEqual({ action: 'bypass', reason: 'no-cache-point' })
     })
 
-    test('no stored state is a miss', () => {
-        expect(evaluateGeminiCacheBeforeRequest(makePreInput({ entry: undefined })))
-            .toEqual({ action: 'miss', reason: 'no-state' })
+    test.each([
+        { input: { entry: undefined }, reason: 'no-state' },
+        { input: { entry: makeEntry({ expiresAt: NOW }) }, reason: 'expired' },
+        { input: { modelId: 'gemini-other' }, reason: 'model-mismatch' },
+        { input: { credentialFp: 'fp-bbbb' }, reason: 'credential-mismatch' },
+    ])('misses on $reason', ({ input, reason }) => {
+        expect(evaluateGeminiCacheBeforeRequest(makePreInput(input))).toEqual({ action: 'miss', reason })
     })
 
-    test('expiry boundary: expiresAt == now misses, one ms earlier applies', () => {
-        const expired = makePreInput({ entry: makeEntry({ expiresAt: NOW }) })
-        expect(evaluateGeminiCacheBeforeRequest(expired)).toEqual({ action: 'miss', reason: 'expired' })
-        const alive = makePreInput({ entry: makeEntry({ expiresAt: NOW + 1 }) })
-        expect(evaluateGeminiCacheBeforeRequest(alive).action).toBe('apply')
-    })
-
-    test('model mismatch misses', () => {
-        expect(evaluateGeminiCacheBeforeRequest(makePreInput({ modelId: 'gemini-other' })))
-            .toEqual({ action: 'miss', reason: 'model-mismatch' })
-    })
-
-    test('credential rotation misses', () => {
-        expect(evaluateGeminiCacheBeforeRequest(makePreInput({ credentialFp: 'fp-bbbb' })))
-            .toEqual({ action: 'miss', reason: 'credential-mismatch' })
-    })
-
-    test('stored boundary beyond current contents invalidates without counting toward the guard', () => {
-        const input = makePreInput({ contents: makeContents(3) })
-        expect(evaluateGeminiCacheBeforeRequest(input)).toEqual({
-            action: 'invalidate',
-            reason: 'boundary-out-of-range',
-            staleCacheName: 'cachedContents/abc123',
-            countsTowardGuard: false,
+    test.each([
+        { input: { contents: makeContents(3) }, reason: 'boundary-out-of-range', countsTowardGuard: false },
+        { input: { systemInstruction: { parts: [{ text: 'changed sys' }] } }, reason: 'prefix-mismatch', countsTowardGuard: true },
+    ])('invalidates on $reason', ({ input, reason, countsTowardGuard }) => {
+        expect(evaluateGeminiCacheBeforeRequest(makePreInput(input))).toEqual({
+            action: 'invalidate', reason, staleCacheName: 'cachedContents/abc123', countsTowardGuard,
         })
     })
 
-    test('boundary == contents length still applies (empty suffix)', () => {
-        const contents = makeContents(4)
-        const entry = makeEntry({
-            boundaryIndex: 4,
-            prefixHash: computeGeminiPrefixHash({ parts: [{ text: 'sys' }] }, contents, 4),
+    test.each([
+        { name: 'a valid prefix', input: {} },
+        { name: 'an empty suffix', input: { contents: makeContents(4) } },
+        { name: 'one millisecond before expiry', input: { entry: makeEntry({ expiresAt: NOW + 1 }) } },
+    ])('applies the stored boundary for $name without mutating the request', ({ input }) => {
+        const request = makePreInput(input)
+        const before = structuredClone(request)
+        expect(evaluateGeminiCacheBeforeRequest(request)).toEqual({
+            action: 'apply', cacheName: 'cachedContents/abc123', boundaryIndex: 4,
         })
-        const decision = evaluateGeminiCacheBeforeRequest(makePreInput({ entry, contents }))
-        expect(decision).toEqual({ action: 'apply', cacheName: 'cachedContents/abc123', boundaryIndex: 4 })
-    })
-
-    test('prefix hash mismatch invalidates and counts toward the guard', () => {
-        const input = makePreInput({ systemInstruction: { parts: [{ text: 'changed sys' }] } })
-        expect(evaluateGeminiCacheBeforeRequest(input)).toEqual({
-            action: 'invalidate',
-            reason: 'prefix-mismatch',
-            staleCacheName: 'cachedContents/abc123',
-            countsTowardGuard: true,
-        })
-    })
-
-    test('valid state applies with the stored cacheName and boundary', () => {
-        expect(evaluateGeminiCacheBeforeRequest(makePreInput())).toEqual({
-            action: 'apply',
-            cacheName: 'cachedContents/abc123',
-            boundaryIndex: 4,
-        })
-    })
-
-    test('does not mutate its input', () => {
-        const input = makePreInput()
-        const snapshot = JSON.parse(JSON.stringify(input))
-        evaluateGeminiCacheBeforeRequest(input)
-        expect(JSON.parse(JSON.stringify(input))).toEqual(snapshot)
+        expect(request).toEqual(before)
     })
 })
 
 describe('decideGeminiCacheAfterResponse', () => {
-    const apply = { action: 'apply', cacheName: 'cachedContents/abc123', boundaryIndex: 4 } as const
-    const miss = { action: 'miss', reason: 'no-state' } as const
+    const miss: GeminiCachePostResponseInput = {
+        pre: { action: 'miss', reason: 'no-state' },
+        entry: undefined,
+        now: NOW,
+        promptTokens: 10_000,
+        boundaryIndex: 4,
+        consecutiveInvalidations: 0,
+        config: makeConfig(),
+    }
+    const hit: GeminiCachePostResponseInput = {
+        ...miss,
+        pre: { action: 'apply', cacheName: 'cachedContents/abc123', boundaryIndex: 4 },
+        entry: makeEntry(),
+        promptTokens: 11_000,
+    }
 
-    test('fresh hit: reset invalidations, no extend while more than half the TTL remains', () => {
+    test.each([
+        { remainingMs: 300_001, enabled: true, extendTtl: false },
+        { remainingMs: 300_000, enabled: true, extendTtl: false },
+        { remainingMs: 299_999, enabled: true, extendTtl: true },
+        { remainingMs: 1000, enabled: false, extendTtl: false },
+    ])('checks half-TTL at $remainingMs ms remaining with extension enabled=$enabled', ({
+        remainingMs, enabled, extendTtl,
+    }) => {
         const decision = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ expiresAt: NOW + 300_001 }),
-            now: NOW,
-            promptTokens: 11_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
+            ...hit,
+            entry: makeEntry({ expiresAt: NOW + remainingMs }),
+            config: makeConfig({ extendTtlOnHit: enabled }),
         })
         expect(decision).toEqual({
             resetInvalidations: true,
             disableSession: false,
-            extendTtl: false,
+            extendTtl,
             create: null,
-            reason: 'hit-fresh',
+            reason: extendTtl ? 'hit-extend' : 'hit-fresh',
         })
     })
 
-    test('hit extends only when remaining TTL drops below half', () => {
-        const config = makeConfig()
-        const atHalf = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ expiresAt: NOW + 300_000 }),
-            now: NOW,
-            promptTokens: 11_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config,
-        })
-        expect(atHalf.extendTtl).toBe(false)
-        const belowHalf = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ expiresAt: NOW + 299_999 }),
-            now: NOW,
-            promptTokens: 11_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config,
-        })
-        expect(belowHalf.extendTtl).toBe(true)
-        expect(belowHalf.reason).toBe('hit-extend')
-    })
-
-    test('hit never extends when extendTtlOnHit is off', () => {
-        const decision = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ expiresAt: NOW + 1000 }),
-            now: NOW,
-            promptTokens: 11_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config: makeConfig({ extendTtlOnHit: false }),
-        })
-        expect(decision.extendTtl).toBe(false)
-        expect(decision.reason).toBe('hit-fresh')
-    })
-
-    test('hit past the growth threshold recreates at the current boundary', () => {
-        const decision = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ promptTokensAtCreation: 10_000 }),
-            now: NOW,
-            promptTokens: 14_096,
-            boundaryIndex: 6,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
-        })
+    test('recreates at the growth threshold when the cache point advanced', () => {
+        const decision = decideGeminiCacheAfterResponse({ ...hit, promptTokens: 14_096, boundaryIndex: 6 })
         expect(decision).toEqual({
             resetInvalidations: true,
             disableSession: false,
@@ -306,94 +240,38 @@ describe('decideGeminiCacheAfterResponse', () => {
         })
     })
 
-    test('hit past the growth threshold does NOT recreate when the cachePoint did not advance', () => {
-        const decision = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ promptTokensAtCreation: 10_000, boundaryIndex: 4, expiresAt: NOW + 400_000 }),
-            now: NOW,
-            promptTokens: 20_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
-        })
-        expect(decision.create).toBeNull()
-        expect(decision.reason).toBe('hit-fresh')
+    test.each([
+        { promptTokens: 20_000, boundaryIndex: 4 },
+        { promptTokens: 14_095, boundaryIndex: 6 },
+    ])('keeps the cache at $promptTokens tokens and boundary $boundaryIndex', input => {
+        expect(decideGeminiCacheAfterResponse({ ...hit, ...input }))
+            .toMatchObject({ create: null, reason: 'hit-fresh' })
     })
 
-    test('hit just below the growth threshold does not recreate', () => {
-        const decision = decideGeminiCacheAfterResponse({
-            pre: apply,
-            entry: makeEntry({ promptTokensAtCreation: 10_000, expiresAt: NOW + 400_000 }),
-            now: NOW,
-            promptTokens: 14_095,
-            boundaryIndex: 6,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
-        })
-        expect(decision.create).toBeNull()
-        expect(decision.reason).toBe('hit-fresh')
+    test.each([
+        { promptTokens: undefined, reason: 'no-usage' },
+        { promptTokens: 4095, reason: 'below-min-tokens' },
+    ])('skips creation on $reason', ({ promptTokens, reason }) => {
+        expect(decideGeminiCacheAfterResponse({ ...miss, promptTokens })).toMatchObject({ create: null, reason })
     })
 
-    test('miss without usage does nothing', () => {
+    test('skips creation without a cache point', () => {
         const decision = decideGeminiCacheAfterResponse({
-            pre: miss,
-            entry: undefined,
-            now: NOW,
-            promptTokens: undefined,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
+            ...miss,
+            pre: { action: 'bypass', reason: 'no-cache-point' },
+            boundaryIndex: null,
         })
-        expect(decision.create).toBeNull()
-        expect(decision.reason).toBe('no-usage')
+        expect(decision).toMatchObject({ create: null, reason: 'no-cache-point' })
     })
 
-    test('miss below minPromptTokens does not create', () => {
-        const decision = decideGeminiCacheAfterResponse({
-            pre: miss,
-            entry: undefined,
-            now: NOW,
-            promptTokens: 4095,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
-        })
-        expect(decision.create).toBeNull()
-        expect(decision.reason).toBe('below-min-tokens')
-        const atMin = decideGeminiCacheAfterResponse({
-            pre: miss,
-            entry: undefined,
-            now: NOW,
-            promptTokens: 4096,
-            boundaryIndex: 4,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
-        })
-        expect(atMin.reason).toBe('create')
-    })
+    test('creates at the minimum token count until the invalidation limit is reached', () => {
+        const decide = (consecutiveInvalidations: number) =>
+            decideGeminiCacheAfterResponse({ ...miss, promptTokens: 4096, consecutiveInvalidations })
 
-    test('invalidation guard fires at the limit instead of creating', () => {
-        const below = decideGeminiCacheAfterResponse({
-            pre: miss,
-            entry: undefined,
-            now: NOW,
-            promptTokens: 10_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: GEMINI_CACHE_INVALIDATION_LIMIT - 1,
-            config: makeConfig(),
+        expect(decide(GEMINI_CACHE_INVALIDATION_LIMIT - 1)).toMatchObject({
+            disableSession: false, reason: 'create', create: { boundaryIndex: 4 },
         })
-        expect(below.disableSession).toBe(false)
-        expect(below.reason).toBe('create')
-        const atLimit = decideGeminiCacheAfterResponse({
-            pre: miss,
-            entry: undefined,
-            now: NOW,
-            promptTokens: 10_000,
-            boundaryIndex: 4,
-            consecutiveInvalidations: GEMINI_CACHE_INVALIDATION_LIMIT,
-            config: makeConfig(),
-        })
-        expect(atLimit).toEqual({
+        expect(decide(GEMINI_CACHE_INVALIDATION_LIMIT)).toEqual({
             resetInvalidations: false,
             disableSession: true,
             extendTtl: false,
@@ -402,29 +280,12 @@ describe('decideGeminiCacheAfterResponse', () => {
         })
     })
 
-    test('miss without a cachePoint does not create', () => {
-        const decision = decideGeminiCacheAfterResponse({
-            pre: { action: 'bypass', reason: 'no-cache-point' },
-            entry: undefined,
-            now: NOW,
-            promptTokens: 10_000,
-            boundaryIndex: null,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
-        })
-        expect(decision.create).toBeNull()
-        expect(decision.reason).toBe('no-cache-point')
-    })
-
     test('miss with surviving entry replaces its cacheName on create', () => {
         const decision = decideGeminiCacheAfterResponse({
+            ...miss,
             pre: { action: 'miss', reason: 'credential-mismatch' },
             entry: makeEntry(),
-            now: NOW,
-            promptTokens: 10_000,
             boundaryIndex: 5,
-            consecutiveInvalidations: 0,
-            config: makeConfig(),
         })
         expect(decision.create).toEqual({ boundaryIndex: 5, replaceCacheName: 'cachedContents/abc123' })
     })
@@ -766,40 +627,15 @@ describe('cachedContents REST client', () => {
         expect(await client.create({})).toEqual({ ok: false, status: 200 })
     })
 
-    test('extend PATCHes the resource URL with the ttl body', async () => {
-        const { fetchImpl, calls } = captureFetch(jsonResponse({ name: 'cachedContents/abc123' }))
-        const client = createGeminiCachedContentsClient({ ...clientOpts, fetchImpl })
-        const result = await client.extend('cachedContents/abc123', 900)
-        expect(result).toEqual({ ok: true, status: 200 })
-        expect(calls[0].url).toBe('https://demo.test/v1beta/cachedContents/abc123')
-        expect(calls[0].method).toBe('PATCH')
-        expect(calls[0].body).toEqual({ ttl: '900s' })
-    })
-
-    test('extend appends ?updateMask=ttl on Vertex (required) but not on AI Studio', async () => {
-        const vertexUrl = 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/cachedContents'
+    test.each([
+        { base: clientOpts.cachedContentsUrl, suffix: '/abc123' },
+        { base: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/cachedContents', suffix: '/abc123?updateMask=ttl' },
+        { base: 'https://vertex.internal.example/v1/projects/p/locations/global/cachedContents', suffix: '/abc123?updateMask=ttl' },
+    ])('PATCHes the TTL using the update mask required by $base', async ({ base, suffix }) => {
         const { fetchImpl, calls } = captureFetch(jsonResponse({}))
-        const client = createGeminiCachedContentsClient({
-            ...clientOpts,
-            cachedContentsUrl: vertexUrl,
-            fetchImpl,
-        })
-        await client.extend('cachedContents/abc123', 600)
-        // Vertex cachedContents.patch 400s without updateMask.
-        expect(calls[0].url).toBe(`${vertexUrl}/abc123?updateMask=ttl`)
-        expect(calls[0].method).toBe('PATCH')
-    })
-
-    test('extend detects Vertex by path so a proxy/PSC endpoint host still gets updateMask', async () => {
-        const proxyUrl = 'https://vertex.internal.example/v1/projects/p/locations/global/cachedContents'
-        const { fetchImpl, calls } = captureFetch(jsonResponse({}))
-        const client = createGeminiCachedContentsClient({
-            ...clientOpts,
-            cachedContentsUrl: proxyUrl,
-            fetchImpl,
-        })
-        await client.extend('cachedContents/abc123', 600)
-        expect(calls[0].url).toBe(`${proxyUrl}/abc123?updateMask=ttl`)
+        const client = createGeminiCachedContentsClient({ ...clientOpts, cachedContentsUrl: base, fetchImpl })
+        expect(await client.extend('cachedContents/abc123', 900)).toEqual({ ok: true, status: 200 })
+        expect(calls[0]).toMatchObject({ url: base + suffix, method: 'PATCH', body: { ttl: '900s' } })
     })
 
     test('remove DELETEs the resource URL without a body', async () => {

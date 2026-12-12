@@ -1,115 +1,38 @@
 import { describe, expect, test } from 'vitest'
-import { decodingFetch } from './__testDecodingFetch'
+import { createTestModelPreset, createTestProfileSnapshot } from './__testFixtures'
+import { captureFetch, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
 import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
 import { sendAnthropicChatRequest, streamAnthropicChatRequest } from './anthropicMessages'
 import type { AdapterChatMessage } from './types'
 
 function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}): ResolvedModelProfileSnapshot {
     return {
-        profileId: 'demo:anthropic',
-        providerBaseId: 'anthropic',
-        adapterKind: 'anthropic-messages',
-        auth: { kind: 'x-api-key', fields: ['apiKey'] },
-        endpoint: { kind: 'static', url: 'https://demo.test/v1/messages' },
-        modelId: 'claude-demo',
-        schema: [
-            {
-                key: 'apiKey',
-                type: 'string',
-                label: 'API Key',
-                secret: true,
-                mapsTo: { target: 'auth', path: 'apiKey' },
-            },
-            {
-                key: 'modelId',
-                type: 'string',
-                label: 'Model ID',
-                default: 'claude-demo',
-                mapsTo: { target: 'body', path: 'model' },
-            },
-        ],
-        uiSchema: { groups: [], fields: [] },
-        defaults: { max_tokens: 4096 },
-        headerTemplate: {
-            'Content-Type': 'application/json',
-            'anthropic-version': '2023-06-01',
-        },
-        capabilities: ['streaming'],
+        ...createTestProfileSnapshot({
+            profileId: 'demo:anthropic',
+            providerBaseId: 'anthropic',
+            adapterKind: 'anthropic-messages',
+            auth: { kind: 'x-api-key', fields: ['apiKey'] },
+            endpoint: { kind: 'static', url: 'https://demo.test/v1/messages' },
+            modelId: 'claude-demo',
+            defaults: { max_tokens: 4096 },
+            headerTemplate: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' },
+        }),
         ...overrides,
     }
 }
 
 function makePreset(overrides: Partial<ModelPreset> = {}): ModelPreset {
-    return {
-        id: 'preset-anthropic',
-        name: 'Anthropic',
-        profileSnapshot: makeSnapshot(),
-        userValues: {},
-        createdAt: 0,
-        updatedAt: 0,
+    return createTestModelPreset({
+        id: 'preset-anthropic', name: 'Anthropic',
+        profileSnapshot: makeSnapshot(), createdAt: 0, updatedAt: 0,
         ...overrides,
-    }
+    })
 }
 
 const messagesWithSystem: AdapterChatMessage[] = [
     { role: 'system', content: 'You are kind.' },
     { role: 'user', content: 'Hi' },
 ]
-
-interface CapturedCall {
-    url: string
-    method: string
-    headers: Record<string, string>
-    body: Record<string, unknown>
-    signal: AbortSignal | null | undefined
-}
-
-function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
-    return new Response(JSON.stringify(body), {
-        status: init.status ?? 200,
-        headers: { 'Content-Type': 'application/json' },
-    })
-}
-
-function sseResponse(chunks: string[]): Response {
-    const encoder = new TextEncoder()
-    let i = 0
-    const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-            if (i < chunks.length) {
-                controller.enqueue(encoder.encode(chunks[i]))
-                i++
-            } else {
-                controller.close()
-            }
-        },
-    })
-    return new Response(stream, {
-        status: 200,
-        headers: { 'Content-Type': 'text/event-stream' },
-    })
-}
-
-function captureFetch(response: Response | (() => Response)): {
-    fetchImpl: typeof fetch
-    calls: CapturedCall[]
-} {
-    const calls: CapturedCall[] = []
-    const fetchImpl: typeof fetch = decodingFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-        const headers = init?.headers as Record<string, string> | undefined
-        const body = init?.body != null ? JSON.parse(init.body as string) : {}
-        calls.push({
-            url,
-            method: (init?.method ?? 'GET') as string,
-            headers: headers ?? {},
-            body,
-            signal: init?.signal,
-        })
-        return typeof response === 'function' ? response() : response
-    })
-    return { fetchImpl, calls }
-}
 
 describe('sendAnthropicChatRequest (non-stream)', () => {
     test('separates system messages, wraps content as text blocks, and sets x-api-key + anthropic-version', async () => {

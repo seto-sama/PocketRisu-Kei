@@ -304,7 +304,7 @@ describe('native entity service', () => {
         expect(store.getChatState('new', 'first')?.chat.message).toEqual([{ chatId: 'm', data: 'initial body' }])
     })
 
-    it('preserves generation-owned counters while applying unrelated client edits', () => {
+    it.each(['omits', 'overwrites'])('preserves generation metadata when the client %s it', mode => {
         const { store, service } = createHarness()
         const settingsTarget = { kind: 'settings' }
         const characterTarget = { kind: 'character', id: 'char-a' }
@@ -314,9 +314,15 @@ describe('native entity service', () => {
         ])
         const settings = readValue(service, settingsTarget)
         const character = readValue(service, characterTarget)
+        const nextSettings = { ...settings, statics: { imports: 2, messages: 999 } }
+        const nextCharacter = { ...character, name: 'Client name', lastInteraction: 999 }
+        if (mode === 'omits') {
+            delete nextSettings.statics.messages
+            delete nextCharacter.lastInteraction
+        }
         service.apply({ operations: [
-            operation(settingsTarget, settings, { ...settings, statics: { messages: 999, imports: 2 } }),
-            operation(characterTarget, character, { ...character, name: 'Client name', lastInteraction: 999 }),
+            operation(settingsTarget, settings, nextSettings),
+            operation(characterTarget, character, nextCharacter),
         ] })
         expect(store.getEntity(settingsTarget).statics).toEqual({ messages: 7, imports: 2 })
         expect(store.getEntity(characterTarget)).toMatchObject({ name: 'Client name', lastInteraction: 123 })

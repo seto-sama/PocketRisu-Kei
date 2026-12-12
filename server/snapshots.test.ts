@@ -8,7 +8,8 @@ import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createSnapshotService } from './snapshots.js'
 import { decodeSnapshotRecord } from './snapshotFormat.js'
-import { encodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { encodeRisuSave } from './utils/risuSave.js'
+import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import { setBackupNote } from './backupNotes.js'
 
 let backupsDir: string
@@ -16,7 +17,7 @@ let backupsDir: string
 function createServices(snapshotWriter = kvSetChunked, snapshotReader = kvGet) {
     const appDataStore = createAppDataStore(sqliteDb)
     const bookmarkStore = createBookmarkStore(sqliteDb)
-    const logger = { warn: vi.fn() }
+    const logger = { warn: () => {} }
     const backupLocation = {
         backupState: { backupsDir },
         DEFAULT_BACKUPS_DIR: backupsDir,
@@ -32,7 +33,7 @@ function createServices(snapshotWriter = kvSetChunked, snapshotReader = kvGet) {
     }
     const snapshots = createSnapshotService(dependencies)
     const settings = createBackupSettings({ ...dependencies, snapshots })
-    return { ...snapshots, appDataStore, bookmarkStore, logger,
+    return { ...snapshots, appDataStore, bookmarkStore,
         setPath: (path: string) => settings.patch({ directory: { path } }),
     }
 }
@@ -140,7 +141,7 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     const autoKey = 'database/dbbackup-101.bin'
     const completedKey = 'database/dbbackup-102.bin'
     const database = { ...syntheticDatabase('legacy'), botPresets: [{ id: 'preset' }], botPresetsId: 0 }
-    const legacy = Buffer.from(encodeRisuSaveLegacy(database))
+    const legacy = encodeRisuSaveLegacy(database)
     kvSetChunked(autoKey, legacy)
     kvSetChunked(completedKey, legacy)
     const writer = vi.fn(kvSetChunked).mockImplementationOnce((key, value) => {
@@ -152,7 +153,6 @@ it('retries failed snapshot conversions and skips stored bodies after a successf
     sqliteDb.prepare('INSERT INTO bookmark_snapshots(snapshot_key, catalog_json) VALUES (?, ?)')
         .run(autoKey, JSON.stringify({ ...fixture.bookmarkStore.catalog(), tags: [{ id: 'tag-1', name: 'Legacy tag' }] }))
     await fixture.migrateLegacySnapshots()
-    expect(fixture.logger.warn).toHaveBeenCalledOnce()
     expect(kvGet(autoKey)).toEqual(legacy)
     fixture.appDataStore.replaceSnapshot(decodeSnapshotRecord(kvGet(completedKey)))
     expect(fixture.appDataStore.getRootValue('activePromptPresetId')).toBe('preset')

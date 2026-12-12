@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { decodingFetch } from './__testDecodingFetch'
+import { createTestModelPreset, createTestProfileSnapshot } from './__testFixtures'
+import { captureFetch, decodingFetch, jsonResponse, sseResponse } from './__testDecodingFetch'
 import { resetGeminiContextCacheRuntime } from '../cache/geminiContextCache'
 import {
     resetGeminiCacheWiringRuntime,
@@ -29,105 +30,30 @@ const VERTEX_SA_JSON = JSON.stringify({
 
 function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}): ResolvedModelProfileSnapshot {
     return {
-        profileId: 'demo:google',
-        providerBaseId: 'google',
-        adapterKind: 'google-gemini',
-        auth: { kind: 'x-goog-api-key', fields: ['apiKey'] },
-        endpoint: { kind: 'static', url: 'https://demo.test/v1beta/models' },
-        modelId: 'gemini-demo',
-        schema: [
-            {
-                key: 'apiKey',
-                type: 'string',
-                label: 'API Key',
-                secret: true,
-                mapsTo: { target: 'auth', path: 'apiKey' },
-            },
-            {
-                key: 'modelId',
-                type: 'string',
-                label: 'Model ID',
-                default: 'gemini-demo',
-                mapsTo: { target: 'body', path: 'model' },
-            },
-        ],
-        uiSchema: { groups: [], fields: [] },
-        defaults: {},
-        headerTemplate: { 'Content-Type': 'application/json' },
-        capabilities: ['streaming'],
+        ...createTestProfileSnapshot({
+            profileId: 'demo:google',
+            providerBaseId: 'google',
+            adapterKind: 'google-gemini',
+            auth: { kind: 'x-goog-api-key', fields: ['apiKey'] },
+            endpoint: { kind: 'static', url: 'https://demo.test/v1beta/models' },
+            modelId: 'gemini-demo',
+        }),
         ...overrides,
     }
 }
 
 function makePreset(overrides: Partial<ModelPreset> = {}): ModelPreset {
-    return {
-        id: 'preset-google',
-        name: 'Gemini',
-        profileSnapshot: makeSnapshot(),
-        userValues: {},
-        createdAt: 0,
-        updatedAt: 0,
+    return createTestModelPreset({
+        id: 'preset-google', name: 'Gemini',
+        profileSnapshot: makeSnapshot(), createdAt: 0, updatedAt: 0,
         ...overrides,
-    }
+    })
 }
 
 const messagesWithSystem: AdapterChatMessage[] = [
     { role: 'system', content: 'You are factual.' },
     { role: 'user', content: 'Hi' },
 ]
-
-interface CapturedCall {
-    url: string
-    method: string
-    headers: Record<string, string>
-    body: Record<string, unknown>
-}
-
-function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
-    return new Response(JSON.stringify(body), {
-        status: init.status ?? 200,
-        headers: { 'Content-Type': 'application/json' },
-    })
-}
-
-function sseResponse(chunks: string[]): Response {
-    const encoder = new TextEncoder()
-    let i = 0
-    const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-            if (i < chunks.length) {
-                controller.enqueue(encoder.encode(chunks[i]))
-                i++
-            } else {
-                controller.close()
-            }
-        },
-    })
-    return new Response(stream, {
-        status: 200,
-        headers: { 'Content-Type': 'text/event-stream' },
-    })
-}
-
-function captureFetch(response: Response | (() => Response)): {
-    fetchImpl: typeof fetch
-    calls: CapturedCall[]
-} {
-    const calls: CapturedCall[] = []
-    const fetchImpl: typeof fetch = decodingFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-        const headers = init?.headers as Record<string, string> | undefined
-        const body = init?.body != null ? JSON.parse(init.body as string) : {}
-        calls.push({
-            url,
-            method: (init?.method ?? 'GET') as string,
-            headers: headers ?? {},
-            body,
-        })
-        return typeof response === 'function' ? response() : response
-    })
-    return { fetchImpl, calls }
-}
 
 async function sendCompiledGeminiRequest(
     promptMessages: Parameters<typeof formatPresetMessages>[0],
@@ -864,22 +790,11 @@ describe('context caching wiring', () => {
         return { promptCaching: { enabled: true }, chatKey: 'chat-1', task: 'model', presetId: 'preset-google', fetchImpl }
     }
 
-    function routedFetch(chatResponse: () => Response): {
-        fetchImpl: typeof fetch
-        calls: CapturedCall[]
-    } {
-        const calls: CapturedCall[] = []
+    function routedFetch(chatResponse: () => Response) {
         let created = 0
-        const fetchImpl: typeof fetch = decodingFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-            calls.push({
-                url,
-                method: (init?.method ?? 'GET') as string,
-                headers: (init?.headers as Record<string, string>) ?? {},
-                body: init?.body != null ? JSON.parse(init.body as string) : {},
-            })
+        return captureFetch(({ url, method }) => {
             if (url.includes('/cachedContents')) {
-                if (init?.method === 'POST') {
+                if (method === 'POST') {
                     created++
                     return jsonResponse({ name: `cachedContents/created-${created}` })
                 }
@@ -887,7 +802,6 @@ describe('context caching wiring', () => {
             }
             return chatResponse()
         })
-        return { fetchImpl, calls }
     }
 
     function chatJson(promptTokenCount: number): () => Response {
@@ -1206,15 +1120,7 @@ describe('context caching wiring', () => {
     })
 
     test('a cache-API failure never disturbs the chat (creation POST fails, response still resolves)', async () => {
-        const calls: CapturedCall[] = []
-        const fetchImpl: typeof fetch = decodingFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-            calls.push({
-                url,
-                method: (init?.method ?? 'GET') as string,
-                headers: (init?.headers as Record<string, string>) ?? {},
-                body: init?.body != null ? JSON.parse(init.body as string) : {},
-            })
+        const { fetchImpl, calls } = captureFetch(({ url }) => {
             if (url.includes('/cachedContents')) return jsonResponse({}, { status: 403 })
             return chatJson(10_000)()
         })
@@ -1234,13 +1140,9 @@ describe('context caching wiring', () => {
         'retries an applied cache rejected with HTTP %i without cachedContent',
         async status => {
             const createdName = 'cachedContents/evicted-1'
-            const calls: CapturedCall[] = []
-            const fetchImpl: typeof fetch = decodingFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
-                const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-                const body = init?.body != null ? JSON.parse(init.body as string) : {}
-                calls.push({ url, method: (init?.method ?? 'GET') as string, headers: (init?.headers as Record<string, string>) ?? {}, body })
+            const { fetchImpl, calls } = captureFetch(({ url, method, body }) => {
                 if (url.includes('/cachedContents')) {
-                    if (init?.method === 'POST') {
+                    if (method === 'POST') {
                         return jsonResponse({ name: createdName })
                     }
                     return jsonResponse({})

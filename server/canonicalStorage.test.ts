@@ -12,7 +12,7 @@ import { createChunkStore } from './chunkStore.js'
 import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createCanonicalStorage } from './canonicalStorage.js'
-import { encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import { runOnce } from './migrations/appDataMigration.js'
 import { decodeSnapshotRecord } from './snapshotFormat.js'
 import { createSnapshotService } from './snapshots.js'
@@ -102,9 +102,9 @@ it('converts legacy blob triggers before verification and logs retired code once
     const { kv, appDataStore, storage } = openStorage(db, { info() {}, warn: (...args: unknown[]) => { warnings.push(args) }, error() {} })
     const codeTrigger = { comment: '', type: 'start', conditions: [], effect: [{ type: 'triggercode', code: 'old code' }] }
     const legacyTrigger = { comment: 'Legacy', type: 'output', conditions: [], effect: [{ type: 'stop' }] }
-    kv.putValue('database/database.bin', Buffer.from(encodeRisuSaveLegacy({
+    kv.putValue('database/database.bin', encodeRisuSaveLegacy({
         characters: [{ chaId: 'c1', name: 'Character', chats: [], triggerscript: [codeTrigger, legacyTrigger] }],
-    })))
+    }))
 
     await storage.ensureCanonicalStorage()
 

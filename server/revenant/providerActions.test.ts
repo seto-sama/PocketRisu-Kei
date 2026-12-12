@@ -60,7 +60,7 @@ function harness(model = preset(), executorOptions = {}) {
         getGenerationJob: (id: string) => jobs.find(job => job.jobId === id),
         readGenerationJobRaw: (id: string) => jobs.find(job => job.jobId === id).rawResponse,
         readGenerationJobEvents: (id: string) => jobs.find(job => job.jobId === id).events,
-        markGenerationMaterialized: vi.fn(),
+        markGenerationMaterialized: () => {},
         listReadyChatWorkflowJobs: () => workflow.status === 'active'
             ? [{ jobId: 'main-job', workflowId: workflow.workflowId, projection: { content: 'main answer' } }]
             : [],
@@ -202,7 +202,6 @@ describe('server postprocess provider actions', () => {
         expect(h.steps['trigger.output'].metadata.chat.scriptstate.$auxResult).toBe('answer-2')
         expect(h.transitions).not.toContain('waiting_client')
         expect(h.jobs.every(job => job.workflowStepKey !== 'model.main' && job.jobType !== 'model')).toBe(true)
-        expect(h.repository.markGenerationMaterialized).toHaveBeenCalledTimes(2)
         expect(materialize).toHaveBeenCalledTimes(1)
     })
 

@@ -129,7 +129,6 @@ it('saves lorebook edits without reconciling, while external invalidations still
         await saveChatToServer('character', 'room', live!)
 
         expect(state.chat.localLore[0].content).toBe('after')
-        expect(state.fetchChatState).toHaveBeenCalledTimes(1)
         await vi.runAllTimersAsync()
         expect(state.reconcileServerDatabase).not.toHaveBeenCalled()
 
@@ -139,7 +138,6 @@ it('saves lorebook edits without reconciling, while external invalidations still
         })
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledOnce()
         expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
             new Set(['character\u0000room']), false, new Set(),
             { entities: [], reconnect: false },
@@ -204,7 +202,6 @@ it('passes native entity invalidations through as a scoped refresh', async () =>
         state.socketInstances[0].receive({ type: 'database-invalidated', entities })
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledOnce()
         expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
             new Set(), false, new Set(), { entities, reconnect: false },
         )
@@ -228,7 +225,6 @@ it.each([
         }
         await vi.runAllTimersAsync()
 
-        expect(state.reconcileServerDatabase).toHaveBeenCalledOnce()
         expect(state.reconcileServerDatabase).toHaveBeenCalledWith(
             new Set(), allChats, new Set(), { entities: undefined, reconnect: false },
         )

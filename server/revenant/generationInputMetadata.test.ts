@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyGenerationInputMetadata, restoreGenerationOwnedMetadata } from './generationInputMetadata.js'
+import { applyGenerationInputMetadata } from './generationInputMetadata.js'
 
 describe('generation input metadata', () => {
     it('updates durable activity metadata and drops legacy device state', () => {
@@ -25,31 +25,5 @@ describe('generation input metadata', () => {
 
         applyGenerationInputMetadata(database, 'character', 1234)
         expect(database.statics).toEqual({ messages: 1, imports: 0 })
-    })
-
-    it('reattaches omitted generation metadata during a full browser write', () => {
-        const current = {
-            statics: { messages: 9, imports: 2 },
-            characters: [
-                { chaId: 'character', name: 'Old', lastInteraction: 1234 },
-                { chaId: 'removed', lastInteraction: 4567 },
-            ],
-        }
-        const incoming = {
-            statics: { imports: 3 },
-            characters: [
-                { chaId: 'character', name: 'New' },
-                { chaId: 'new-character', name: 'New character' },
-            ],
-        }
-
-        expect(restoreGenerationOwnedMetadata(incoming, current)).toBe(incoming)
-        expect(incoming).toEqual({
-            statics: { messages: 9, imports: 3 },
-            characters: [
-                { chaId: 'character', name: 'New', lastInteraction: 1234 },
-                { chaId: 'new-character', name: 'New character' },
-            ],
-        })
     })
 })

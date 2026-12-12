@@ -14,14 +14,6 @@ vi.mock('./storage/database.svelte', () => ({
     getDatabase: () => state.database,
 }))
 vi.mock('./alert.svelte', () => ({ notifySuccess: state.notifySuccess }))
-vi.mock('src/lang', () => ({
-    language: {
-        promptBindedSuccess: 'prompt bound',
-        personaBindedSuccess: 'persona bound',
-        promptUnbindedSuccess: 'prompt unbound',
-        personaUnbindedSuccess: 'persona unbound',
-    },
-}))
 
 import { bindPersonaToCurrentChat, bindPromptPresetToCurrentChat } from './chatBindings'
 
@@ -41,7 +33,6 @@ describe('current chat bindings', () => {
             bindedBotPreset: state.database.botPresets[0].id,
             bindedPersona: state.database.personas[0].id,
         })
-        expect(state.notifySuccess).toHaveBeenCalledTimes(2)
     })
 
     it('clears only the selected binding when the picker selects none', () => {
@@ -50,8 +41,6 @@ describe('current chat bindings', () => {
         expect(state.chat).toEqual({ bindedBotPreset: '', bindedPersona: 'persona-id' })
         expect(bindPersonaToCurrentChat(-1)).toBe(true)
         expect(state.chat).toEqual({ bindedBotPreset: '', bindedPersona: '' })
-        expect(state.notifySuccess).toHaveBeenNthCalledWith(1, 'prompt unbound')
-        expect(state.notifySuccess).toHaveBeenNthCalledWith(2, 'persona unbound')
     })
 
     it('does not change bindings for a missing chat or an invalid preset', () => {

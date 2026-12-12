@@ -180,15 +180,37 @@ describe('applyModelPresetDefaults', () => {
         }
     }
 
-    test('heals a degenerate snapshot (empty uiSchema) from the current registry, preserving userValues', () => {
-        const db: any = { modelPresets: [degeneratePreset()], modelProfileRegistryCache: healthyCache() }
+    test.each<[string, (preset: ReturnType<typeof degeneratePreset>) => void]>([
+        ['empty settings form', () => {}],
+        ['missing snapshot', preset => { delete preset.profileSnapshot }],
+        ['null schema entries and auth/endpoint', preset => {
+            Object.assign(preset.profileSnapshot, { schema: [null], auth: null, endpoint: null })
+        }],
+        ['missing schema and UI schema', preset => {
+            delete preset.profileSnapshot.schema
+            delete preset.profileSnapshot.uiSchema
+        }],
+        ['missing auth schema mapping', preset => {
+            preset.profileSnapshot.uiSchema.fields = [{ key: 'modelId', widget: 'combobox', visibility: 'basic' }]
+        }],
+    ])('repairs a snapshot with %s without losing values or leaving an update badge', (_label, corrupt) => {
+        const preset = degeneratePreset()
+        corrupt(preset)
+        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
         applyModelPresetDefaults(db)
 
-        const snap = db.modelPresets[0].profileSnapshot
-        expect(snap.uiSchema.fields.map((f: any) => f.key)).toEqual(['apiKey', 'modelId'])
-        expect(snap.schema.map((f: any) => f.key)).toEqual(['apiKey', 'modelId'])
-        expect(db.modelPresets[0].userValues).toEqual({ modelId: 'gpt-x' })
+        expect(db.modelPresets[0]).toMatchObject({
+            profileSnapshot: {
+                profileId: 'testprofile',
+                schema: [{ key: 'apiKey', mapsTo: { target: 'auth', path: 'apiKey' } }, { key: 'modelId' }],
+                uiSchema: { fields: [{ key: 'apiKey' }, { key: 'modelId' }] },
+                auth: { kind: 'bearer', fields: ['apiKey'] },
+                endpoint: { kind: 'static', url: 'https://x/v1' },
+            },
+            userValues: { modelId: 'gpt-x' },
+            sourceProfile: { profileUpdatedAt: 9999 },
+        })
     })
 
     test('leaves a degenerate snapshot untouched when it has no sourceProfile', () => {
@@ -242,81 +264,6 @@ describe('applyModelPresetDefaults', () => {
             olderField: 'older-value',
             removedField: 'legacy-value',
         })
-    })
-
-    test('rebuilds a legacy preset whose snapshot object is entirely missing', () => {
-        const preset = degeneratePreset()
-        delete preset.profileSnapshot
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
-
-        expect(() => applyModelPresetDefaults(db)).not.toThrow()
-        expect(db.modelPresets[0].profileSnapshot.profileId).toBe('testprofile')
-        expect(db.modelPresets[0].profileSnapshot.schema.map((f: any) => f.key))
-            .toEqual(['apiKey', 'modelId'])
-        expect(db.modelPresets[0].userValues).toEqual({ modelId: 'gpt-x' })
-    })
-
-    test('advances sourceProfile.profileUpdatedAt on heal so the update badge does not re-appear', () => {
-        const db: any = { modelPresets: [degeneratePreset()], modelProfileRegistryCache: healthyCache() }
-
-        applyModelPresetDefaults(db)
-
-        const sp = db.modelPresets[0].sourceProfile
-        expect(sp.profileUpdatedAt).toBe(9999)
-    })
-
-    test('heals a preset whose persisted snapshot mirrors the real report (schema:[null], null auth/endpoint)', () => {
-        const preset = degeneratePreset()
-        preset.profileSnapshot.schema = [null]
-        preset.profileSnapshot.auth = null
-        preset.profileSnapshot.endpoint = null
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
-
-        applyModelPresetDefaults(db)
-
-        const snap = db.modelPresets[0].profileSnapshot
-        expect(snap.uiSchema.fields.map((f: any) => f.key)).toEqual(['apiKey', 'modelId'])
-        expect(snap.auth).toEqual({ kind: 'bearer', fields: ['apiKey'] })
-    })
-
-    test('does not throw at load on a malformed snapshot (missing schema/uiSchema), and heals it', () => {
-        const preset = degeneratePreset()
-        delete preset.profileSnapshot.schema
-        delete preset.profileSnapshot.uiSchema
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
-
-        // Updates assume a schema array, so malformed saves must be sanitized before healing.
-        expect(() => applyModelPresetDefaults(db)).not.toThrow()
-        expect(db.modelPresets[0].profileSnapshot.uiSchema.fields.length).toBe(2)
-    })
-
-    function authDroppedPreset(): any {
-        return {
-            id: 'p3',
-            sourceProfile: { registryId: 'custom', profileId: 'testprofile', fetchedAt: 0, profileUpdatedAt: 100 },
-            profileSnapshot: {
-                profileId: 'testprofile',
-                schema: [{ key: 'modelId', type: 'string', label: 'Model' }],
-                uiSchema: { groups: [], fields: [{ key: 'modelId', widget: 'combobox', visibility: 'basic' }] },
-                auth: { kind: 'bearer', fields: ['apiKey'] },
-                endpoint: { kind: 'static', url: 'https://x/v1' },
-            },
-            userValues: { modelId: 'gpt-x' },
-            createdAt: 0,
-            updatedAt: 0,
-        }
-    }
-
-    test('heals a snapshot whose auth.fields declares apiKey but no schema field maps to auth', () => {
-        const db: any = { modelPresets: [authDroppedPreset()], modelProfileRegistryCache: healthyCache() }
-
-        applyModelPresetDefaults(db)
-
-        const snap = db.modelPresets[0].profileSnapshot
-        const authField = snap.schema.find((f: any) => f?.mapsTo?.target === 'auth')
-        expect(authField).toBeTruthy()
-        expect(authField.key).toBe('apiKey')
-        expect(db.modelPresets[0].userValues).toEqual({ modelId: 'gpt-x' })
     })
 
     test('does not flag a snapshot that already has an auth-mapped field', () => {

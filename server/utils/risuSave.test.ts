@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { deflateRawSync, deflateSync, gzipSync } from 'node:zlib'
-import { encodeRisuSaveBlocks } from '../testSupport/compat/encode'
-import { decodeRisuSave, encodeRisuSave, encodeRisuSaveLegacy } from './risuSave.js'
-const magicHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7)
+import { encodeRisuSaveBlocks, encodeRisuSaveLegacy, encodeRisuSavePayload } from '../testSupport/compat/encode'
+import { decodeRisuSave, encodeRisuSave } from './risuSave.js'
+
 const magicCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 8)
 const magicStreamCompressedHeader = Uint8Array.of(0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 9)
 
@@ -58,19 +58,6 @@ describe('decodeRisuSave', () => {
         await expect(decodeRisuSave(encoded)).resolves.toMatchObject(database)
     })
 
-    it.each([
-        ['gzip', (payload: Buffer) => gzipSync(payload)],
-        ['zlib', (payload: Buffer) => deflateSync(payload)],
-        ['raw deflate', (payload: Buffer) => deflateRawSync(payload)],
-    ] as const)('keeps decoding %s framed compressed saves', async (_format, compress) => {
-        const database = { characters: [], language: 'ko' }
-        const rawPayload = Buffer.from(encodeRisuSaveLegacy(database)).subarray(magicHeader.length)
-        const compressed = compress(rawPayload)
-        const encoded = Buffer.concat([Buffer.from(magicCompressedHeader), compressed])
-
-        await expect(decodeRisuSave(encoded)).resolves.toMatchObject(database)
-    })
-
     it('keeps valid data when a compressed plugin block is corrupt', async () => {
         const data = encodeRisuSaveBlocks([
             { type: 1, name: 'root', data: Buffer.from('{}') },
@@ -80,11 +67,14 @@ describe('decodeRisuSave', () => {
         await expect(decodeRisuSave(data)).resolves.toMatchObject({ pluginCustomStorage: { key: 'value' } })
     })
 
-    it('decodes gzip stream-header saves', async () => {
+    it.each([
+        ['gzip', magicCompressedHeader, gzipSync],
+        ['zlib', magicCompressedHeader, deflateSync],
+        ['raw deflate', magicCompressedHeader, deflateRawSync],
+        ['gzip stream', magicStreamCompressedHeader, gzipSync],
+    ] as const)('decodes %s saves', async (_format, header, compress) => {
         const database = { characters: [], language: 'ko' }
-        const rawPayload = Buffer.from(encodeRisuSaveLegacy(database)).subarray(magicHeader.length)
-        const encoded = Buffer.concat([Buffer.from(magicStreamCompressedHeader), gzipSync(rawPayload)])
-
+        const encoded = Buffer.concat([header, compress(encodeRisuSavePayload(database))])
         await expect(decodeRisuSave(encoded)).resolves.toMatchObject(database)
     })
 })
