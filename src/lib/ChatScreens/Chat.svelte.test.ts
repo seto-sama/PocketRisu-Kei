@@ -146,6 +146,8 @@ vi.mock('src/ts/process/revenant/recovery/translationRecovery', () => ({
 
 import { flushSync, mount, tick, unmount, type ComponentProps } from 'svelte'
 import Chat from './Chat.svelte'
+import { chatBackgroundKey } from './chatBackground'
+import BackgroundDom from './BackgroundDom.svelte'
 import Chats from './Chats.svelte'
 import PopupMenuHost from '../UI/PopupMenuHost.svelte'
 import { createSimpleCharacter, DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
@@ -220,11 +222,11 @@ function setMessages(messages: Message[]) {
     DBState.db.characters[0].chats[0].message = messages
 }
 
-function mountChat(props: Partial<ComponentProps<typeof Chat>> = {}) {
+function mountChat(props: Partial<ComponentProps<typeof Chat>> = {}, context?: Map<unknown, unknown>) {
     const target = document.createElement('div')
     document.body.appendChild(target)
     const component = mount(Chat, {
-        target,
+        target, context,
         props: {
             name: 'User',
             role: 'user',
@@ -939,6 +941,26 @@ describe('Chat and Chats', () => {
         })
         expect(cache.has('Second swipe')).toBe(false)
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
+    })
+
+    it('waits for module styles before showing inlays while text renders independently', async () => {
+        const context = new Map([[chatBackgroundKey, {}]])
+        const target = document.createElement('div')
+        const css = '<style>[data-inlay-viewer-id] { max-width: 240px }</style>'
+        DBState.db.characters[0].backgroundHTML = css
+        let ready!: () => void
+        parserMocks.ParseMarkdown.mockImplementationOnce(() => new Promise<string>(resolve => {
+            ready = () => resolve(css)
+        }))
+        trackComponent(mount(BackgroundDom, { target, context }))
+        flushSync()
+        const image = mountChat({ message: '<div data-inlay-viewer-id="test"><img width="1200"></div>' }, context)
+        const text = mountChat({ message: 'Ready text' }, context)
+        await waitForText(text.target, 'Ready text')
+        expect(image.target.querySelector('[data-inlay-viewer-id]')).toBeNull()
+        ready()
+        await expect.poll(() => image.target.querySelector('[data-inlay-viewer-id] img')).toBeTruthy()
+        expect(target.querySelector('style')?.textContent).toContain('240px')
     })
 
     it('starts adjacent swipe preloading before the current render settles', async () => {

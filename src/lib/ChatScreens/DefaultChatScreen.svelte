@@ -213,30 +213,36 @@ import { isMobile } from 'src/ts/platform'
         const request = ++inlayViewerRequest
         const roomKey = currentChatRoomKey
         const roomEntries = collectCurrentRoomInlayEntries()
-        const roomIds = [...new Set(roomEntries.map(entry => entry.id))]
+        const roomIds = [...new Set([...roomEntries.map(entry => entry.id), ...(target ? [target.id] : [])])]
+        const indexOfTarget = (entries: ChatInlayViewerEntry[]) => target
+            ? entries.findIndex(entry => entry.id === target.id
+                && entry.messageIndex === target.messageIndex
+                && entry.occurrence === target.occurrence)
+            : -1
         try {
             const items = await getInlayExplorerItemsBatch(roomIds)
             if (request !== inlayViewerRequest || roomKey !== currentChatRoomKey) return
             const imageEntries = roomEntries.filter(entry => items[entry.id]?.type === 'image')
+            const targetIndex = indexOfTarget(imageEntries)
+            inlayViewerItems = items
+            // A stale render's image stays open alone instead of jumping to another.
+            if (target && targetIndex < 0) return
             if (imageEntries.length === 0) {
                 closeInlayViewer()
                 return
             }
-            inlayViewerItems = items
             inlayViewerEntries = imageEntries
-            const targetIndex = target
-                ? imageEntries.findIndex(entry => entry.id === target.id
-                    && entry.messageIndex === target.messageIndex
-                    && entry.occurrence === target.occurrence)
-                : -1
             inlayViewerIndex = targetIndex >= 0
                 ? targetIndex
                 : Math.min(Math.max(0, fallbackIndex), imageEntries.length - 1)
         } catch (error) {
             console.warn('[InlayViewer] Failed to resolve room assets', error)
-            if (request === inlayViewerRequest && roomKey === currentChatRoomKey) {
+            const targetIndex = indexOfTarget(roomEntries)
+            if (request === inlayViewerRequest && roomKey === currentChatRoomKey && (!target || targetIndex >= 0)) {
                 inlayViewerEntries = roomEntries
-                inlayViewerIndex = Math.min(Math.max(0, fallbackIndex), roomEntries.length - 1)
+                inlayViewerIndex = targetIndex >= 0
+                    ? targetIndex
+                    : Math.min(Math.max(0, fallbackIndex), roomEntries.length - 1)
             }
         }
     }
@@ -335,6 +341,8 @@ import { isMobile } from 'src/ts/platform'
             const message = currentChatSlot?.message?.[entry.messageIndex]
             if (!message) return
             const next = removeChatInlayOccurrence(message.data, entry)
+            // A stale render's image has no token; going on could delete the message.
+            if (next === message.data) return
             if (!isEmptyChatInlayMessage(next)) {
                 editMessageWithUndo(currentCharacter, currentChatSlot, message, next)
                 invalidateChatMessageRender(entry.messageIndex)
@@ -864,9 +872,9 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    async function scrollToMessage(index: number, exact = false){
+    async function scrollToMessage(index: number, skipLoadingVeil = false){
         // Request-status jumps skip the loading veil; bookmark/history navigation uses it.
-        if (!exact) isScrollingToMessage = true
+        if (!skipLoadingVeil) isScrollingToMessage = true
         try {
             const totalMessages = currentChat.length
             const neededLoadPages = totalMessages - index + 5
@@ -879,60 +887,18 @@ import { isMobile } from 'src/ts/platform'
             let element: Element | null = null;
             for(let i = 0; i < 50; i++){
                 element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
-                if(element && (!exact || chatScrollController)) break;
+                if(element && chatScrollController) break;
                 await sleep(100)
             }
-
-            if (exact) {
-                if (chatScreenRoot && element && chatScrollController) {
-                    chatScrollController.scrollToElement(element as HTMLElement, {
-                        block: 'start',
-                        behavior: 'instant',
-                        followLayout: true,
-                    })
-                }
-                return
-            }
-
-            const chatContainer = chatScreenRoot;
-            const preIndex = Math.max(0, index - 3)
-            const preElement = chatContainer?.querySelector(`[data-chat-index="${preIndex}"]`)
-            // Keep navigation inside chat; scrollIntoView can move an inflated page root.
-            if(chatContainer && preElement && !exact){
-                chatScrollController?.scrollToElement(preElement as HTMLElement, { block: 'start', behavior: 'instant' })
-            } else if(chatContainer && element){
-                chatScrollController?.scrollToElement(element as HTMLElement, { block: 'start', behavior: 'instant' })
-            }
-            await sleep(50)
-
-            if(element){
-                // Wait for images to load to prevent layout shift
-                if(chatContainer) {
-                    const images = Array.from(chatContainer.querySelectorAll('img'));
-                    const promises = images.map(img => {
-                        if (img.complete) return Promise.resolve();
-                        return new Promise(resolve => {
-                            img.onload = () => resolve(null);
-                            img.onerror = () => resolve(null);
-                        });
-                    });
-                    await Promise.race([
-                        Promise.all(promises),
-                        sleep(4000)
-                    ]);
-                }
-
-                if(chatContainer){
-                    chatScrollController?.scrollToElement(element as HTMLElement, { block: 'start', behavior: 'instant', followLayout: true })
-                    // Re-align after late image layout settles.
-                    await sleep(50)
-                    element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? element
-                    chatScrollController?.scrollToElement(element as HTMLElement, { block: 'start', behavior: 'instant', followLayout: true })
-                }
-
+            // Keep the target pinned through late image loads.
+            if (element && chatScrollController) {
+                chatScrollController.scrollToElement(element as HTMLElement, {
+                    behavior: 'instant',
+                    followLayout: true,
+                })
             }
         } finally {
-            if (!exact) isScrollingToMessage = false
+            if (!skipLoadingVeil) isScrollingToMessage = false
         }
     }
 
@@ -1981,6 +1947,11 @@ import { isMobile } from 'src/ts/platform'
     :global(.default-chat-screen[data-chat-direct-manipulation] > [data-chat-scroll-anchor]),
     :global(.default-chat-screen[data-chat-history-read] > [data-chat-scroll-anchor]) {
         overflow-anchor: none;
+    }
+
+    /* In history, the messages in view anchor so content settling above doesn't push them. */
+    :global(.default-chat-screen[data-chat-history-read] > :not([data-chat-scroll-anchor], [data-chat-scroll-phase])) {
+        overflow-anchor: auto;
     }
 
     .chat-process-stage-1{

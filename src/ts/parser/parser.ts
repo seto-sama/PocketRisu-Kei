@@ -7,7 +7,7 @@ import type { CbsConditions } from './cbsCore'
 import { risuChatParser } from './cbsParser'
 import { parseAdditionalAssets, resolveAssetPromptTags } from './chatAssets.svelte'
 import { encodeStyle, sanitizeOnboardingHtml, trimMarkdown } from './htmlSanitize'
-import { parseInlayAssets } from './inlayRender'
+import { parseInlayAssets, resolveInlaySizes } from './inlayRender'
 import { renderHighlightableMarkdown } from './markdownRender'
 import type { MarkdownRenderMode, simpleCharacterArgument } from './types'
 
@@ -70,7 +70,10 @@ export async function prepareMarkdownSource(
         }
     }
 
-    data = parseInlayAssets(data ?? '')
+    data ??= ''
+    // After display scripts, which may add inlays, so none grows from a placeholder.
+    await resolveInlaySizes(data).catch(() => {})
+    data = parseInlayAssets(data)
     data = parseThoughtsAndTools(data, options.inlineThoughts === true)
     return encodeStyle(data)
 }

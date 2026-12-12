@@ -5,11 +5,13 @@
     import DefaultChatScreen from "./DefaultChatScreen.svelte";
     import defaultWallpaper from '../../etc/bg.jpg'
     import ChatList from "../Others/ChatList.svelte";
+    import { provideChatBackground } from "./chatBackground";
     import BackgroundDom from "./BackgroundDom.svelte";
     import SidebarArrow from "../UI/components/SidebarArrow.svelte";
     import ModuleChatMenu from "../Setting/Pages/Module/ModuleChatMenu.svelte";
     import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR, getTextOutlineStyle } from 'src/ts/gui/textOutline';
     import { supportsCustomChatBackdrop } from 'src/ts/storage/database.svelte';
+    provideChatBackground()
     let openChatList = $state(false)
     let openModuleList = $state(false)
     let localPortalTarget: HTMLDivElement | null = $state(null)

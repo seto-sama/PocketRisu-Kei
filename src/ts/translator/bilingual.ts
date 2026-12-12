@@ -24,6 +24,8 @@ const SOURCE_CLASS = 'x-risu-bilingual-source'
 const SOURCE_LINE_CLASS = 'x-risu-bilingual-line'
 const SOURCE_GLOSS_CLASS = 'x-risu-bilingual-gloss'
 const SOURCE_STACK_CLASS = 'x-risu-bilingual-stack'
+export const BILINGUAL_SOURCE_SELECTOR = `.${SOURCE_CLASS}`
+export const BILINGUAL_LINE_SELECTOR = `.${SOURCE_LINE_CLASS}`
 // Holders of a pair share its id; the first keeps the pair's source and its pre-gloss translation,
 // which partial edit matches against.
 const PAIR_ATTRIBUTE = 'data-risu-bilingual-pair'
@@ -724,6 +726,56 @@ function markAsSource(node: Node): Node {
     wrapper.className = SOURCE_CLASS
     wrapper.append(node)
     return wrapper
+}
+
+export interface TextPosition {
+    node: Text
+    offset: number
+}
+
+export interface BilingualBlockPart {
+    text: string
+    // Null when the block shows no source of its own, as when the translation already holds it.
+    start: TextPosition | null
+}
+
+function positionAfter(nodes: Text[], skip: number): TextPosition | null {
+    for (const node of nodes) {
+        for (let offset = 0; offset < node.data.length; offset++) {
+            if (/\s/.test(node.data[offset])) continue
+            if (skip-- === 0) return { node, offset }
+        }
+    }
+    return null
+}
+
+export function bilingualBlockParts(block: Element): BilingualBlockPart[] {
+    if (!block.hasAttribute(PAIR_ATTRIBUTE)) return []
+    const sourceNodes: Text[] = []
+    const lineNodes: Text[] = []
+    const translationNodes: Text[] = []
+    const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+        const source = node.parentElement?.closest(`.${SOURCE_CLASS}`)
+        if (!source) translationNodes.push(node)
+        else {
+            sourceNodes.push(node)
+            if (source.classList.contains(SOURCE_LINE_CLASS)) lineNodes.push(node)
+        }
+    }
+    const parts: BilingualBlockPart[] = []
+    // Count source lines only; inline glosses would shift later paragraph offsets.
+    let skip = 0
+    for (const text of block.getAttribute(PAIR_SOURCE_ATTRIBUTE)?.split('\n\n') ?? []) {
+        parts.push({ text, start: skip === 0 ? positionAfter(sourceNodes, 0) : positionAfter(lineNodes, skip) })
+        skip += text.replace(/\s/g, '').length
+    }
+    const translationStart = sourceNodes.length > 0 ? positionAfter(translationNodes, 0) : null
+    if (sourceNodes.length > 0) parts.push({ text: translationNodes.map(node => node.data).join(''), start: translationStart })
+    // Glossing can reorder text, so keep the pre-gloss translation as an alias.
+    const pairedTranslation = block.getAttribute(PAIR_TRANSLATION_ATTRIBUTE)?.split('\n\n')[0]
+    if (pairedTranslation) parts.push({ text: pairedTranslation, start: translationStart })
+    return parts
 }
 
 export interface BilingualSelection {

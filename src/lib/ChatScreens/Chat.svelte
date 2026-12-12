@@ -393,10 +393,7 @@
 
     async function preserveMessagePosition(update: () => void | Promise<void>) {
         const release = partialEditRoot
-            ? getScrollController()?.preserveElementPosition(partialEditRoot, {
-                edge: 'viewport-bottom',
-                followLayout: true,
-            })
+            ? getScrollController()?.preserveElementPosition(partialEditRoot, { followLayout: true })
             : undefined
         try {
             await update()

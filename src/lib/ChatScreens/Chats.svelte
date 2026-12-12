@@ -267,7 +267,7 @@
         const element = chatBody.lastElementChild as HTMLElement | null;
         const chatScreen = chatBody.parentElement;
         if(!element || !chatScreen) return;
-        getScrollController()?.scrollToElement(element, { block: 'start', behavior: 'instant' });
+        getScrollController()?.scrollToElement(element, { behavior: 'instant' });
     }
 
     export const scrollToLatestMessage = () => {

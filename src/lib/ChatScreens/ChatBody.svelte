@@ -1,5 +1,7 @@
 <script lang="ts">
     import isEqual from "fast-deep-equal"
+    import { getChatBackground } from './chatBackground'
+    import { INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens'
     import { DBState } from 'src/ts/stores.svelte'
     import { alertError } from "../../ts/alert.svelte"
     import { onDestroy, tick, untrack } from 'svelte'
@@ -143,6 +145,7 @@
         (delta) => onTranslationTaskChange(delta),
         (cancel) => onTranslationCancelAvailabilityChange(cancel),
     )
+    const background = getChatBackground()
     const streamingBlockRenderer = new StreamingMarkdownBlockRenderer()
     const runMarkParsingRequest = async (request: MarkParsingRequest): Promise<ChatBodyRenderResult> => {
         const preloadImages = isChatImagePreloadingEnabled() && !request.streaming
@@ -664,6 +667,10 @@
     })
 
     async function commitRender(result: ChatBodyRenderResult, promise: Promise<ChatBodyRenderResult>) {
+        // A cached inlay can beat the module CSS that constrains its size.
+        if (background?.pending && result.html.includes(INLAY_VIEWER_ID_ATTRIBUTE)) {
+            while (background.pending) await background.pending
+        }
         if (committedRenderPromise !== promise || renderController.isDisposed()) return
         stopInlayPlaceholderObservation()
         const releaseBodyReplaceHold = committedRender && !isStreamingDisplay
