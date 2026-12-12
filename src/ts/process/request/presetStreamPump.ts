@@ -5,11 +5,13 @@ import { sleep } from '../../sleep'
 // Only the newest snapshot renders; the first delta and the tail skip the throttle.
 const SNAPSHOT_INTERVAL_MS = 50
 
+// A room switch releases the local reader while the server job continues.
+export const DETACH_STREAM = 'detach-chat-observer'
+
 interface PresetSnapshotStreamHooks {
-    /** Logging side channel; the stream errors either way. */
     onError?: (err: unknown) => void
-    onDelta?: (delta: AdapterChatStreamDelta) => void
-    onFinish?: (outcome: 'done' | 'failed', lastUsage?: AdapterChatStreamDelta['usage']) => void
+    onDelta?: (delta: AdapterChatStreamDelta, detachedText?: { thinking: string, response: string }) => void
+    onFinish?: (outcome: 'done' | 'failed' | 'cancelled', lastUsage?: AdapterChatStreamDelta['usage']) => void
 }
 
 export interface RetryingSnapshotStreamOptions<T> {
@@ -36,6 +38,7 @@ export function createRetryingSnapshotStream<T>(
                     activeReader = options.createAttempt().getReader()
                     while (!cancelled) {
                         const next = await activeReader.read()
+                        if (cancelled) return
                         if (next.done) {
                             controller.close()
                             return
@@ -74,13 +77,24 @@ export function presetSnapshotStream(
     gen: AsyncGenerator<AdapterChatStreamDelta, void, void>,
     { onError, onDelta, onFinish }: PresetSnapshotStreamHooks = {},
 ): ReadableStream<Record<string, string>> {
+    let cancelled = false
+    let detached = false
+    let trailing: ReturnType<typeof setTimeout> | undefined
+    let lastUsage: AdapterChatStreamDelta['usage'] | undefined
     return new ReadableStream({
+        cancel(reason) {
+            clearTimeout(trailing)
+            if (reason === DETACH_STREAM) {
+                detached = true
+                return
+            }
+            cancelled = true
+            onFinish?.('cancelled', lastUsage)
+        },
         async start(controller) {
-            let lastUsage: AdapterChatStreamDelta['usage'] | undefined
             let fullText = ''
             let reasoningText = ''
             let lastFlushAt = -Infinity
-            let trailing: ReturnType<typeof setTimeout> | undefined
             const flush = () => {
                 clearTimeout(trailing)
                 trailing = undefined
@@ -91,21 +105,31 @@ export function presetSnapshotStream(
             }
             try {
                 for await (const delta of gen) {
-                    onDelta?.(delta)
+                    if (cancelled) return
                     if (delta.usage) lastUsage = delta.usage
                     if (delta.reasoningDelta) reasoningText += delta.reasoningDelta
                     fullText += delta.textDelta
+                    if (detached) {
+                        // Recovery can observe the same job, so report totals instead of appending twice.
+                        onDelta?.(delta, { thinking: reasoningText, response: fullText })
+                        continue
+                    }
+                    onDelta?.(delta)
                     const wait = lastFlushAt + SNAPSHOT_INTERVAL_MS - Date.now()
                     if (wait <= 0) flush()
                     else trailing ??= setTimeout(flush, wait)
                 }
-                if (trailing !== undefined) flush()
-                controller.close()
+                if (cancelled) return
+                if (!detached) {
+                    if (trailing !== undefined) flush()
+                    controller.close()
+                }
                 onFinish?.('done', lastUsage)
             } catch (err) {
                 clearTimeout(trailing)
+                if (cancelled) return
                 onError?.(err)
-                controller.error(err)
+                if (!detached) controller.error(err)
                 onFinish?.('failed', lastUsage)
             }
         },

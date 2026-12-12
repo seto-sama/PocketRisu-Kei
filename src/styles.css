@@ -979,6 +979,13 @@ html {
   flex-direction: column;
 }
 
+[data-chat-translation-loading] {
+  filter: blur(3px);
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
+}
+
 .x-risu-tool-call {
   @apply border border-darkborderc bg-darkbg text-maintext rounded-md shadow-xs transition-colors duration-200 px-4 py-2 min-w-0;
 }

@@ -27,6 +27,8 @@ const alertMocks = vi.hoisted(() => ({
 }))
 
 const translatorMocks = vi.hoisted(() => ({
+    recoveryKey: vi.fn<() => string | null>(() => null),
+    recover: vi.fn(async () => {}),
     cacheRevision: 0,
     cacheListeners: new Set<(key: string | null) => void>(),
     copyLLMCache: vi.fn(async (_sourceKey: string, _targetKey: string) => false),
@@ -128,7 +130,7 @@ vi.mock('src/ts/characters', () => ({ getCharImage: (value: string) => value }))
 vi.mock('src/ts/process/revenant/auxiliary', async importOriginal => ({
     ...await importOriginal<typeof import('src/ts/process/revenant/auxiliary')>(),
     acknowledgeRecoverableTranslation: async () => {},
-    getRecoverableTranslationCacheKeyForTarget: () => null,
+    getRecoverableTranslationCacheKeyForTarget: translatorMocks.recoveryKey,
     isRecoverableTranslationSnapshotLoaded: () => true,
     subscribeRecoverableTranslations: () => () => {},
 }))
@@ -139,7 +141,7 @@ vi.mock('src/ts/process/revenant/recovery', async () => ({
     ),
 }))
 vi.mock('src/ts/process/revenant/recovery/translationRecovery', () => ({
-    recoverRevenantTranslationJobs: async () => {},
+    recoverRevenantTranslationJobs: translatorMocks.recover,
 }))
 
 import { flushSync, mount, tick, unmount, type ComponentProps } from 'svelte'
@@ -589,6 +591,20 @@ describe('Chat and Chats', () => {
             imageRerollButtons[imageRerollButtons.length - 1].click()
             await expect.poll(() => onReroll).toHaveBeenCalledWith(0)
         }
+    })
+
+    it('shows the blurred source while rejoining an unfinished translation', async () => {
+        useLlmTranslator({ autoTranslate: true, showTranslationLoading: true })
+        const cache = useTranslationCache()
+        translatorMocks.recoveryKey.mockReturnValueOnce('User message')
+        let finish!: () => void
+        translatorMocks.recover.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+        const { target } = mountChats(DBState.db.characters[0].chats[0].message)
+        await expect.poll(() => finish).toBeTypeOf('function')
+        expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
+        cache.set('User message', 'Recovered translation')
+        finish()
+        await waitForText(target, 'Recovered translation', 'User message')
     })
 
     it('keeps another message editable while an LLM translation is pending', async () => {
@@ -1307,9 +1323,6 @@ describe('Chat and Chats', () => {
         parserMocks.renderPreparedMarkdown.mockImplementation(async (source: string) =>
             source.trimStart().startsWith('<') ? source : `<p>${source.trim()}</p>`
         )
-        parserMocks.ParseMarkdown.mockImplementation(async (source: string) =>
-            `<section>Final parsed output: ${source}</section>`
-        )
         const completedBlocks = 'Stable paragraph.\n\n'
             + '<div><img src="asset.png" alt="Streaming asset"></div>\n\n'
         const initialMessage: Message = {
@@ -1333,9 +1346,16 @@ describe('Chat and Chats', () => {
         await waitForText(target, 'Finished tail')
         expect(target.querySelector('p')).toBe(paragraph)
         expect(target.querySelector('img[alt="Streaming asset"]')).toBe(image)
-        expect(target.textContent).not.toContain('Final parsed output:')
 
+        let finish!: () => void
+        parserMocks.ParseMarkdown.mockImplementationOnce(source => new Promise<string>(resolve => {
+            finish = () => resolve(`<section>Final parsed output: ${source}</section>`)
+        }))
         update({ roomIsStreaming: false, roomIsResponding: false })
+        await expect.poll(() => finish).toBeTypeOf('function')
+        expect(target.querySelector('p')).toBe(paragraph)
+        expect(target.textContent).toContain('Finished tail')
+        finish()
         await waitForText(target, 'Final parsed output:')
         expect(target.textContent).toContain('Stable paragraph.')
         expect(target.textContent).toContain('Finished tail')

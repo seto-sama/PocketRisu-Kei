@@ -58,7 +58,7 @@ import {
     type LLMRequestInit,
 } from "src/ts/network/transportTypes";
 import {
-    startStatus, appendText, endStatus, hasRequestStatus, markPhase, setStatusTokenCounter, addBadge,
+    startStatus, appendText, observeText, endStatus, hasRequestStatus, markPhase, setStatusTokenCounter, addBadge,
     type RequestKind,
 } from "src/ts/status/requestStatus";
 import { setRequestStatusAction } from "src/ts/status/requestStatusActions";
@@ -69,6 +69,7 @@ import type {
 } from "../revenant";
 import {
     appendRevenantJobRequestText,
+    observeRevenantJobRequestText,
     bindRevenantTerminalOutcome,
 } from "../revenant/jobStatus";
 import {
@@ -1055,13 +1056,19 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                         if (abortSignal?.aborted) return
                         console.error('[ModelPreset] stream error', describeModelPresetError(err))
                     },
-                    onDelta: (delta) => {
+                    onDelta: (delta, detachedText) => {
                         if (delta.textDelta || delta.reasoningDelta) {
                             presetStreamResponseStarted = true
                         }
                         if (!reportStatus || (!delta.textDelta && !delta.reasoningDelta)) return
                         safeStatus(() => {
                             const now = Date.now()
+                            if (detachedText) {
+                                if (!statusJobId || !observeRevenantJobRequestText(statusJobId, detachedText, now)) {
+                                    observeText(genId, detachedText, now)
+                                }
+                                return
+                            }
                             const text = { thinking: delta.reasoningDelta, response: delta.textDelta }
                             if (!statusJobId || !appendRevenantJobRequestText(statusJobId, text, now)) {
                                 appendText(genId, text, now)
@@ -1069,15 +1076,15 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                         })
                     },
                     onFinish: (outcome, lastUsage) => {
-                        if (outcome === 'done') {
+                        if (outcome !== 'failed') {
                             releasePendingRegistration(new Error(
-                                'The model stream completed before durable job registration.',
+                                'The model stream ended before durable job registration.',
                             ))
                         }
                         if (!reportStatus || (outcome === 'failed' && !finalizeFailure)) return
                         safeStatus(() => {
-                            // An aborted stream throws, so it ends as 'failed'.
-                            const localOutcome = outcome === 'failed' && abortSignal?.aborted ? 'aborted' : outcome
+                            const localOutcome = outcome === 'cancelled' || (outcome === 'failed' && abortSignal?.aborted)
+                                ? 'aborted' : outcome
                             const finalOutcome = terminalOutcome.resolve(localOutcome)
                             const cachedTokens = lastUsage?.cachedTokens ?? 0
                             if (cache && cachedTokens > 0) {

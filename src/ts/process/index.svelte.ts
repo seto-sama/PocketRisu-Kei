@@ -14,6 +14,7 @@ import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { renderLorebookContent } from "./lorebookPrompt";
 import { findCharacterbyId, getAuthorNoteDefaultText, getPersonaPrompt, getUserName, parseToggleSyntax } from "../util";
 import { prebuiltAssetCommand } from "../assetPromptList";
+import { DETACH_STREAM } from "./request/presetStreamPump";
 import { requestChatData } from "./request/request";
 import { shouldSuppressGenerationErrorModal } from './generationErrorPresentation';
 import { processScript, processScriptFull, risuChatParser } from "./scripts";
@@ -1710,7 +1711,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             if(revenantMainJobId){
                 setRevenantGenerationLocallyObserved(revenantMainJobId, false)
             }
-            void reader.cancel().catch(() => {})
+            void reader.cancel(DETACH_STREAM).catch(() => {})
         }
         abortSignal.addEventListener('abort', abortReader, { once: true })
         arg.detachSignal?.addEventListener('abort', detachReader, { once: true })

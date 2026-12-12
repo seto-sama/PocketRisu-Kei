@@ -67,7 +67,6 @@ interface ScriptingEngineState {
     character?: character|simpleCharacterArgument;
     setVar?: (key:string, value:string) => void,
     getVar?: (key:string) => string,
-    revenantLuaExecution?: RevenantLuaExecutionContext,
     luaCoreAdapter?: LuaCoreAdapter,
     luaEffectAdapter?: LuaEffectAdapter,
     luaEffectHandlers?: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>>,
@@ -77,24 +76,33 @@ interface ScriptingEngineState {
 
 let luaFactoryPromise: Promise<void> | null = null;
 
-type RevenantLuaExecutionContext = {
-    executionKey: string;
-    characterId: string;
-    roomId: string;
-    mode: string;
-    code: string;
-    lowLevelAccess: boolean;
-    data?: string;
-    meta?: object;
-    moduleId?: string;
-    anchorMessageId: string;
-    callIndex: number;
-    completedJobIds: Set<string>;
+type LuaExecution = Omit<RevenantLuaLlmOperation, 'operationId' | 'replayKey' | 'callIndex'>
+
+// Keep recovery in the originating tab across reloads. Storage may be disabled.
+const luaSessionId = (() => {
+    const key = 'revenant.luaSessionId'
+    const id = createEntityId()
+    try {
+        const existing = sessionStorage.getItem(key)
+        if (existing) return existing
+        sessionStorage.setItem(key, id)
+    } catch {
+        // Only this page can resume its detached calls.
+    }
+    return id
+})()
+
+// The model can finish while Lua is still generating an image or saving the chat.
+const runningLuaExecutions = new Set<LuaExecution>()
+
+function ownsLuaJob(context: RevenantLuaLlmOperation) {
+    return context.sessionId === undefined || context.sessionId === luaSessionId
 }
 
 async function getLuaReplayJob(replayKey: string): Promise<RecoverableAuxiliaryJob | undefined> {
     return await findRecoverableAuxiliaryGeneration(job =>
         isRevenantLuaLlmOperation(job.operationContext)
+        && ownsLuaJob(job.operationContext)
         && job.operationContext.replayKey === replayKey)
 }
 
@@ -123,7 +131,9 @@ export async function runScripted(code:string, arg:{
 
     let stopSending = false
     let lowLevelAccess = arg.lowLevelAccess ?? false
-    let revenantLuaExecution: RevenantLuaExecutionContext | undefined
+    let execution: LuaExecution | undefined
+    let nextCallIndex = 0
+    const completedJobIds = new Set(arg.revenantReplayJobIds)
     if (
         char.type === 'character'
         && char.chaId
@@ -142,7 +152,9 @@ export async function runScripted(code:string, arg:{
         const inputHash = interactionInput
             ? await sha256Hex(new TextEncoder().encode(JSON.stringify([data, meta])))
             : undefined
-        revenantLuaExecution = {
+        execution = {
+            kind: 'lua-llm',
+            sessionId: luaSessionId,
             executionKey: `${char.chaId}:${chat.id}:${mode}:${arg.moduleId ?? ''}:${anchorMessageId}:${codeHash}${inputHash ? `:${inputHash}` : ''}`,
             characterId: char.chaId,
             roomId: chat.id,
@@ -152,8 +164,6 @@ export async function runScripted(code:string, arg:{
             ...interactionInput,
             moduleId: arg.moduleId,
             anchorMessageId,
-            callIndex: 0,
-            completedJobIds: new Set(arg.revenantReplayJobIds ?? []),
         }
     }
 
@@ -166,7 +176,6 @@ export async function runScripted(code:string, arg:{
         ScriptingEngineState.character = char
         ScriptingEngineState.setVar = setVar
         ScriptingEngineState.getVar = getVar
-        ScriptingEngineState.revenantLuaExecution = revenantLuaExecution
         ScriptingEngineState.luaCoreAdapter = {
             canSetVariable: accessKey => (
                 ScriptingSafeIds.has(accessKey) || ScriptingEditDisplayIds.has(accessKey)
@@ -379,9 +388,9 @@ export async function runScripted(code:string, arg:{
                 replay?: string;
                 operationContext?: RevenantLuaLlmOperation;
             }> => {
-                const execution = ScriptingEngineState.revenantLuaExecution;
                 if (!execution) return {};
-                const callIndex = execution.callIndex++;
+                runningLuaExecutions.add(execution);
+                const callIndex = nextCallIndex++;
                 const requestHash = await sha256Hex(new TextEncoder().encode(
                     `${modelMode}\n${requestIdentity}`,
                 ));
@@ -389,7 +398,7 @@ export async function runScripted(code:string, arg:{
                 const existing = await getLuaReplayJob(replayKey);
                 const projectedContent = existing?.projection?.content ?? '';
                 if (existing?.status === 'generated' && projectedContent.length > 0) {
-                    execution.completedJobIds.add(existing.jobId);
+                    completedJobIds.add(existing.jobId);
                     return { replay: projectedContent };
                 }
                 if (existing) {
@@ -397,21 +406,7 @@ export async function runScripted(code:string, arg:{
                     await consumeRecoverableAuxiliaryGeneration(existing.jobId);
                 }
                 return {
-                    operationContext: createRevenantOperation({
-                        kind: 'lua-llm',
-                        executionKey: execution.executionKey,
-                        replayKey,
-                        characterId: execution.characterId,
-                        roomId: execution.roomId,
-                        mode: execution.mode,
-                        code: execution.code,
-                        lowLevelAccess: execution.lowLevelAccess,
-                        data: execution.data,
-                        meta: execution.meta,
-                        moduleId: execution.moduleId,
-                        anchorMessageId: execution.anchorMessageId,
-                        callIndex,
-                    }),
+                    operationContext: createRevenantOperation({ ...execution, replayKey, callIndex }),
                 };
             };
 
@@ -425,7 +420,7 @@ export async function runScripted(code:string, arg:{
                     && candidate.operationContext.operationId === operationContext.operationId);
                 if (!job) return false;
                 if (isRevenantJobActive(job.status)) return false;
-                ScriptingEngineState.revenantLuaExecution?.completedJobIds.add(job.jobId);
+                completedJobIds.add(job.jobId);
                 return true;
             };
 
@@ -703,24 +698,23 @@ export async function runScripted(code:string, arg:{
         ScriptingSafeIds.delete(accessKey)
         ScriptingLowLevelIds.delete(accessKey)
         ScriptingEditDisplayIds.delete(accessKey)
-        const completedLuaJobIds = ScriptingEngineState.revenantLuaExecution?.completedJobIds
         let chatSaved = false
-        if (scriptCompleted && completedLuaJobIds && completedLuaJobIds.size > 0 && char.type === 'character' && chat?.id) {
+        if (scriptCompleted && execution && completedJobIds.size > 0 && char.type === 'character' && chat?.id) {
             // Save side effects before acknowledging the provider results so recovery can replay safely.
             chatSaved = await commitTriggerChat({ characterId: char.chaId, chatId: chat.id }, chat)
             if (!chatSaved) {
                 throw new Error(`Revenant Lua target chat not found: ${chat.id}`)
             }
-            for (const jobId of completedLuaJobIds) {
+            for (const jobId of completedJobIds) {
                 await consumeRecoverableAuxiliaryGeneration(jobId)
             }
         }
-        ScriptingEngineState.revenantLuaExecution = undefined
 
         return {
             stopSending, chat, res, chatSaved
         }
     } finally {
+        if (execution) runningLuaExecutions.delete(execution)
         ScriptingEngineState.engine?.global.close()
     }
 }
@@ -744,7 +738,9 @@ export async function recoverRevenantLuaJobsForChat(
             jobType: 'otherAx',
             isContext: isRevenantLuaLlmOperation,
             matchesContext: context =>
-                context.characterId === char.chaId && context.roomId === chat.id,
+                context.characterId === char.chaId && context.roomId === chat.id
+                && ownsLuaJob(context)
+                && !Array.from(runningLuaExecutions).some(run => run.executionKey === context.executionKey),
         })
         const grouped = new Map<string, {
             context: RevenantLuaLlmOperation

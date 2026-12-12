@@ -413,12 +413,6 @@
             : null
     }
 
-    function preserveReaderBelowMessage() {
-        return partialEditRoot
-            ? getScrollController()?.preserveReaderBelow(partialEditRoot) ?? null
-            : null
-    }
-
     async function enterEditMode() {
         // Isolate the edit draft so streaming and recovery cannot overwrite typing.
         await preserveMessagePosition(() => {
@@ -1260,7 +1254,6 @@
                 role={role ?? null}
                 onTranslationTaskChange={updateTranslationTasks}
                 onTranslationCancelAvailabilityChange={(cancel) => cancelTranslationRequest = cancel}
-                onTranslationLayoutChange={preserveReaderBelowMessage}
                 onBodyReplace={preserveVisibleMessage}
                 bind:translated={translated}
                 bind:retranslate={retranslate} />

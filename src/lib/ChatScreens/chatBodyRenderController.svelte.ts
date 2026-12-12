@@ -64,8 +64,6 @@ export function hasSharedTranslationTask(translationTaskKey: string): boolean {
     return Boolean(translationTaskKey && sharedTranslationTasks.has(translationTaskKey))
 }
 
-export const translationLoadingHTML = `<div style="display:flex;justify-content:center;align-items:center;height:48px;"><div style="animation: spin 1s linear infinite; border-radius: 50%; height: 32px; width: 32px; border: 2px solid var(--risu-theme-primary); border-top-color: transparent;"></div></div><style>@keyframes spin { to { transform: rotate(360deg); } }</style>`
-
 export function createChatBodyRenderController(
     onTranslationTaskChange: (delta: 1 | -1) => void,
     onTranslationCancelAvailabilityChange: (cancel: (() => void) | null) => void = () => {},

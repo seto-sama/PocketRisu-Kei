@@ -120,7 +120,7 @@ describe('subscribeRecoverableGeneration', () => {
         const contents = onContent.mock.calls.map(call => call[0])
         expect(contents[0]).toBe('ab')
         expect(contents.at(-1)).toBe('ab가d')
-        expect(onProgress.mock.calls.at(-1)?.[0].response).toBe('ab가d')
+        expect(onProgress.mock.calls.map(([progress]) => progress.response)).toEqual(contents)
     })
 
     it('reports a throwing handler without waiting for the live stream to end', async () => {

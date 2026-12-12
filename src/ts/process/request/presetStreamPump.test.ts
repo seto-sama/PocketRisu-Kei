@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
     createRetryingSnapshotStream,
+    DETACH_STREAM,
     paceSnapshotStream,
     presetSnapshotStream,
 } from './presetStreamPump'
@@ -42,16 +43,21 @@ describe('presetSnapshotStream', () => {
         expect(snapshots.at(-1)).toBe('<Thoughts>\nwhy\n</Thoughts>\n\nanswer')
     })
 
-    test('flushes the tail when the provider pauses mid-response', async () => {
+    function pausedResponse() {
         let release!: () => void
-        const gate = new Promise<void>((r) => { release = r })
-        async function* paused(): AsyncGenerator<AdapterChatStreamDelta, void, void> {
+        const gate = new Promise<void>(resolve => { release = resolve })
+        async function* generate() {
             yield { textDelta: 'a' }
             yield { textDelta: 'b' }
             await gate
-            yield { textDelta: 'c' }
+            yield { textDelta: 'c', usage: { completionTokens: 3 } }
         }
-        const { snapshots, done } = collect(presetSnapshotStream(paused()))
+        return { stream: generate(), release }
+    }
+
+    test('flushes the tail when the provider pauses mid-response', async () => {
+        const { stream, release } = pausedResponse()
+        const { snapshots, done } = collect(presetSnapshotStream(stream))
 
         await vi.advanceTimersByTimeAsync(1)
         expect(snapshots).toEqual(['a'])
@@ -60,6 +66,40 @@ describe('presetSnapshotStream', () => {
         release()
         await done
         expect(snapshots).toEqual(['a', 'ab', 'abc'])
+    })
+
+    test('cancelling during a pause discards the scheduled snapshot and late deltas', async () => {
+        const { stream, release } = pausedResponse()
+        const onError = vi.fn()
+        const onFinish = vi.fn()
+        const reader = presetSnapshotStream(stream, { onError, onFinish }).getReader()
+        await reader.read()
+        await vi.advanceTimersByTimeAsync(1)
+        await reader.cancel()
+        await vi.advanceTimersByTimeAsync(60)
+        release()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(onError).not.toHaveBeenCalled()
+        expect(onFinish).toHaveBeenCalledExactlyOnceWith('cancelled', undefined)
+    })
+
+    test('continues reporting progress and usage after the room reader detaches', async () => {
+        const { stream, release } = pausedResponse()
+        const onDelta = vi.fn()
+        const onFinish = vi.fn()
+        const reader = paceSnapshotStream(createRetryingSnapshotStream({
+            createAttempt: () => presetSnapshotStream(stream, { onDelta, onFinish }),
+            retryDelayMs: () => null,
+        })).getReader()
+        await reader.read()
+        await reader.cancel(DETACH_STREAM)
+        expect(onFinish).not.toHaveBeenCalled()
+        release()
+        await vi.advanceTimersByTimeAsync(60)
+        expect(onDelta).toHaveBeenLastCalledWith(
+            expect.objectContaining({ textDelta: 'c' }), { thinking: '', response: 'abc' },
+        )
+        expect(onFinish).toHaveBeenCalledExactlyOnceWith('done', { completionTokens: 3 })
     })
 
     test('reports every delta and the last usage when the stream completes', async () => {

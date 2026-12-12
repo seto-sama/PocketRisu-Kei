@@ -325,11 +325,17 @@ it('keeps form submissions separate and recovers their original input and model 
         state.consume.mockClear()
         state.save.mockImplementationOnce(async () => { expect(state.consume).not.toHaveBeenCalled() })
         ;(character.chats[0] as any).scriptstate.$reverseFields = 'yes'
+        const local = state.jobs[0]
+        expect(local.operationContext.sessionId).toBeTruthy()
+        state.jobs.unshift({
+            ...local, jobId: 'remote', projection: { content: 'remote answer' },
+            operationContext: { ...local.operationContext, sessionId: 'another-tab' },
+        })
         await expect(recoverRevenantLuaJobsForChat(character as never, character.chats[0] as never)).resolves.toBe(1)
         expect(state.request).not.toHaveBeenCalled()
         expect((character.chats[0] as any).scriptstate.$submitted).toBe('settings:first:saved answer')
         expect(state.save).toHaveBeenCalledTimes(1)
-        expect(state.consume).toHaveBeenCalledWith('finished-model')
+        expect(state.consume).toHaveBeenCalledExactlyOnceWith('finished-model')
     }
     finally { errors.mockRestore() }
 })
@@ -350,4 +356,37 @@ it('runs edit listeners without granting model access or changing saved permissi
     await expect(runLuaEditTrigger(character as never, 'editoutput', 'source')).resolves.toBe('source-edited')
     expect(state.request).not.toHaveBeenCalled()
     expect(trigger.lowLevelAccess).toBe(true)
+})
+
+it('does not replay a button while its image is pending', async () => {
+    const { runLuaInteractionTrigger, recoverRevenantLuaJobsForChat } = await import('./scriptings')
+    const chat = { id: 'image-room', message: [{ role: 'user', data: 'scene', chatId: 'start' }] }
+    const code = `onButtonClick = async(function(id, key)
+        addChat(id, 'user', 'pending')
+        local response = axLLM(id, {{ role = 'user', content = 'describe' }})
+        generateImage(id, response.result, ''):await()
+    end)`
+    const character = {
+        type: 'character', chaId: 'artist', lowLevelAccess: true,
+        chats: [chat], triggerscript: [{ effect: [{ type: 'triggerlua', code }] }],
+    }
+    state.db.characters = [character]
+    state.request.mockImplementationOnce(async options => {
+        state.jobs.push({
+            jobId: 'description', status: 'generated', operationContext: options.revenantOperationContext,
+            projection: { content: 'landscape' },
+        })
+        return { type: 'success', result: 'landscape' }
+    })
+    let recovered: number | undefined
+    state.image.mockImplementationOnce(async () => {
+        recovered = await recoverRevenantLuaJobsForChat(character as never, chat as never)
+        return '{{inlayed::image}}'
+    })
+    await runLuaInteractionTrigger('button', character as never, 'draw', chat as never)
+    expect(recovered).toBe(0)
+    expect(state.consume).toHaveBeenCalledExactlyOnceWith('description')
+    expect(state.request).toHaveBeenCalledTimes(1)
+    expect(state.image).toHaveBeenCalledTimes(1)
+    expect(chat.message).toHaveLength(2)
 })

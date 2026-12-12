@@ -29,6 +29,7 @@ export interface RevenantHypaV3SummaryOperation {
 
 export interface RevenantLuaLlmOperation {
     kind: 'lua-llm'
+    sessionId?: string
     operationId: string
     executionKey: string
     replayKey: string
