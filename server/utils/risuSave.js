@@ -314,17 +314,8 @@ async function encodeRisuSave(data, onProgress) {
     return encoded;
 }
 
-function encodeRisuSaveLegacy(data) {
-    const encoded = packr.encode(data);
-    const result = new Uint8Array(encoded.length + magicHeader.length);
-    result.set(magicHeader, 0);
-    result.set(encoded, magicHeader.length);
-    return result;
-}
-
 export {
     decodeRisuSave,
     decompressBuffer,
     encodeRisuSave,
-    encodeRisuSaveLegacy,
 };

@@ -31,7 +31,6 @@ import {
     type RecoverableAuxiliaryJob,
     type RecoverableGenerationJob,
     type RevenantRerollSnapshot,
-    type RevenantWorkflow,
 } from '../types'
 import {
     finishRevenantWorkflow,

@@ -12,7 +12,7 @@ import { alertError } from "../alert.svelte";
 import { parseChatML } from "../parser/chatML";
 import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { renderLorebookContent } from "./lorebookPrompt";
-import { findCharacterbyId, getAuthorNoteDefaultText, getPersonaPrompt, getUserName, parseToggleSyntax } from "../util";
+import { getAuthorNoteDefaultText, getPersonaPrompt, parseToggleSyntax } from "../util";
 import { prebuiltAssetCommand } from "../assetPromptList";
 import { DETACH_STREAM } from "./request/presetStreamPump";
 import { requestChatData } from "./request/request";
@@ -208,20 +208,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         stage1Duration: 0,
         stage2Duration: 0,
     }
-
-    let findCharCache:{[key:string]:character} = {}
-    function findCharacterbyIdwithCache(id:string){
-        const d = findCharCache[id]
-        if(!!d){
-            return d
-        }
-        else{
-            const r = findCharacterbyId(id)
-            findCharCache[id] = r
-            return r
-        }
-    }
-
 
     function runCurrentChatFunction(chat:Chat){
         chat.message = chat.message.map((v) => {
@@ -974,18 +960,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         let formatedChat = (await processScriptFull(nowChatroom,risuChatParser(msg.data, {chara: currentChar, role: msg.role}), 'editprocess', index, {
             chatRole: msg.role,
         })).data
-        let name = ''
-        if(msg.role === 'char'){
-            if(msg.saying){
-                name = `${findCharacterbyIdwithCache(msg.saying).name}`
-            }
-            else{
-                name = `${currentChar.name}`
-            }
-        }
-        else if(msg.role === 'user'){
-            name = `${getUserName()}`
-        }
         if(!msg.chatId){
             msg.chatId = createEntityId()
         }

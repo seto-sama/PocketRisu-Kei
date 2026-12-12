@@ -669,14 +669,6 @@ export function getCurrentCharacter(options:getDatabaseOptions = {}):character{
     return getCharacterByIndex(selIdState.selId, options)
 }
 
-export function setCurrentCharacter(char:character){
-    initializeChatSelection(char, true)
-    if(!DBState.db.characters){
-        DBState.db.characters = []
-    }
-    DBState.db.characters[selIdState.selId] = char
-}
-
 export function getCharacterByIndex(index:number,options:getDatabaseOptions = {}):character{
     const db = getDatabase()
     if(!db.characters){
@@ -1111,8 +1103,6 @@ export interface SeparateParameters{
     adaptive_thinking_effort?: 'low' | 'medium' | 'high' | 'max'
     verbosity?:number
 }
-
-type OutputModal = 'image'|'audio'|'video'
 
 export interface customscript{
     comment: string;

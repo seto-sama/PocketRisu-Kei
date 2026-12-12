@@ -4,7 +4,7 @@ import { getChatPage, setChatPage } from './storage/chatSelection.svelte'
 import { sleep } from "./util"
 import { tick } from "svelte";
 import streamSaver from 'streamsaver';
-import { setDatabase, type Chat, type Database, type Message, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
+import { setDatabase, type Chat, type Database, type character, getDatabase, pocketKeiVer, getCurrentCharacter, loadTogglesFromChat, normalizeChat } from "./storage/database.svelte";
 import { DBState, selIdState, invalidateChatRoom, claimLoadingOverlay, dismissClaimedLoadingOverlay, uiState, selectCharacter } from "./stores.svelte";
 import { alertError, notifyError } from "./alert.svelte";
 import { sha256Hex } from "src/ts/hash";
@@ -15,7 +15,6 @@ import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydr
 import { getInitialChatLoadPages } from "./chatLoadPages";
 import {
     acknowledgeProjectionOnlyChatConflict,
-    cloneChatValue,
     discardAllChatWorkingCopies,
     discardAllChatGenerationProjections,
     consumeChatSyncApplied,
@@ -61,7 +60,6 @@ import {
     type FetchLog,
     type FetchLogPage,
     type FetchLogPageOptions,
-    type FetchLogSummary,
     type RequestLogClearScope,
 } from "./requestLogStore";
 import {

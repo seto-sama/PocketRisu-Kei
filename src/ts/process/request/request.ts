@@ -24,7 +24,7 @@ import {
     type AdapterCacheContext,
     type AdapterChatMessage, type AdapterChatOptions, type AdapterCredential,
     type AdapterGeneratedMedia,
-    type AdapterReasoningPart, type AdapterToolCall, type AdapterToolDef,
+    type AdapterToolCall, type AdapterToolDef,
     type ModelPresetAdapterDefinition,
 } from "src/ts/preset/adapter";
 import type { ModelPreset } from "src/ts/preset/types";
@@ -65,7 +65,6 @@ import { setRequestStatusAction } from "src/ts/status/requestStatusActions";
 import type {
     RevenantJobCreatedHandler,
     RevenantOperationContext,
-    RevenantProviderJobSpec,
 } from "../revenant";
 import {
     appendRevenantJobRequestText,

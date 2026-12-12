@@ -5,9 +5,6 @@ import { MCPClientLike } from "./internalmcp";
 import type { MCPTool, RPCToolCallContent } from "./mcplib";
 
 export class AIAccessClient extends MCPClientLike {
-    private directoryHandle: FileSystemDirectoryHandle | null = null;
-    private initialized: boolean = false;
-
     constructor() {
         super("internal:aiaccess");
         this.serverInfo.serverInfo.name = "AI Access Client";

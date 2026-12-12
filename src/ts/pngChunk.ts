@@ -16,9 +16,6 @@ class StreamChunkWriter{
     }
     async init(){
         let pos = 8
-        let newData:Uint8Array[] = []
-
-
         const data = this.data
         await this.pushData(data.slice(0,8))
 

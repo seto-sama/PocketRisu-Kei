@@ -23,11 +23,6 @@ interface ImageSearchArgs {
     safe?: "active" | "off";
 }
 
-interface GoogleSearchCredentials {
-    apiKey: string;
-    searchEngineId: string;
-}
-
 export class GoogleSearchClient extends MCPClientLike {
     private initialized: boolean = false;
     private API_KEY = "";
