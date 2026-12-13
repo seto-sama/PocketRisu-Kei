@@ -5,11 +5,8 @@ import { ParseMarkdown, postTranslationParse } from '../../ts/parser/parser'
 import type { CbsConditions } from '../../ts/parser/cbsCore'
 import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
 import { composeBilingualHtml } from '../../ts/translator/bilingual'
-import {
-    getLLMCache,
-    subscribeLLMTranslationCache,
-    translateHTML,
-} from '../../ts/translator/translator'
+import { getLLMCache, subscribeLLMTranslationCache } from '../../ts/translator/translationCache'
+import { translateHTML } from '../../ts/translator/translator'
 import {
     hasTranslationPlaceholders,
     maskUntranslatable,

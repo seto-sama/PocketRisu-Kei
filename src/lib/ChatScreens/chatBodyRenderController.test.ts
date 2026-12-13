@@ -14,9 +14,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../ts/stores.svelte', () => ({
     DBState: { db: mocks.db },
 }))
-vi.mock('../../ts/translator/translator', () => ({
+vi.mock('../../ts/translator/translationCache', () => ({
     getLLMCache: mocks.getLLMCache,
     subscribeLLMTranslationCache: () => () => {},
+}))
+vi.mock('../../ts/translator/translator', () => ({
     translateHTML: mocks.translateHTML,
 }))
 vi.mock('../../ts/parser/parser', () => ({

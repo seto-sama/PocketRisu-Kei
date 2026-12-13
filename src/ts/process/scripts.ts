@@ -1,3 +1,4 @@
+import { jsonObjectBlob } from "src/ts/jsonExport";
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
@@ -24,10 +25,10 @@ export async function processScript(char:character, data:string, mode:ScriptMode
 }
 
 export function exportRegex(script:customscript[]){
-    const data = Buffer.from(JSON.stringify({
+    const data = jsonObjectBlob({
         type: 'regex',
         data: script
-    }), 'utf-8')
+    })
     downloadFile(`regexscript_export.json`,data)
     notifySuccess(language.browserDownloadStarted)
 }

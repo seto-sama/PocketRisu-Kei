@@ -145,20 +145,24 @@ export function withChatCommitQueue<T>(
     chatId: string,
     commit: () => Promise<T>,
 ): Promise<T> {
-    return queueChatSave(chatKey(chaId, chatId), async () => {
+    const key = chatKey(chaId, chatId)
+    // Capture only earlier reads. A later hydration waits for this commit.
+    const hydration = hydrationPromises.get(key)
+    return queueChatSave(key, async () => {
+        if (hydration) await hydration
         await chatDeltaSave(chaId, chatId).flush()
         return commit()
     })
 }
 
 export async function fetchChatFromServer(
-    chaId: string, chatId: string, options?: { trackBaseline?: boolean },
+    chaId: string, chatId: string,
 ): Promise<Chat | null> {
     let baseline = getChatServerState(chaId, chatId)
     const state = await forageStorage.realStorage.fetchChatState(chaId, chatId, baseline)
     if (state) {
         // Keep a newer baseline accepted from a save or another read.
-        if (options?.trackBaseline !== false && baseline === getChatServerState(chaId, chatId)) {
+        if (baseline === getChatServerState(chaId, chatId)) {
             // The storage layer hands over a private baseline copy, so it needs no second clone.
             baseline = state.baseline
                 ? adoptChatServerState(chaId, state.baseline, state.etag, state.sync)
@@ -285,6 +289,8 @@ export async function ensureChatHydrated(
     const promise = (async () => {
         hydrationInFlight.add(key)
         try {
+            const pending = chatSaveQueues.get(key)
+            if (pending) await pending.catch(() => {})
             const full = await fetchChatFromServer(chaId, chatId).catch(error => {
                 setChatHydrationFailure(key, 'error')
                 throw error

@@ -1,30 +1,31 @@
+import { cacheBatches, llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
+import { makeHashedStorageKey } from './persistentKv'
 import { getDatabase } from './database.svelte'
 import { forageStorage } from './autoStorage'
-import { createContentReferenceCollector, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
+import { createContentReferenceCollector, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 
-type ScanMetadata = { scannedAt: number; totalMessages: number }
-type InlayReferences = ScanMetadata & { kind: 'inlay'; refCounts: Record<string, number> }
-type TranslationReferences = ScanMetadata & { kind: 'translation'; keys: string[] }
+type InlayReferences = { scannedAt: number, totalMessages: number, refCounts: Record<string, number> }
 
-/** Union authoritative server references with local edits; never hydrate UI chats. */
 export function scanDatabaseContent(kind: 'inlay', candidates: string[]): Promise<InlayReferences>
-export function scanDatabaseContent(kind: 'translation', candidates: string[]): Promise<TranslationReferences>
-export function scanDatabaseContent(kind: ContentReferenceKind, candidates: string[]): Promise<InlayReferences | TranslationReferences>
-export async function scanDatabaseContent(kind: ContentReferenceKind, candidates: string[]): Promise<InlayReferences | TranslationReferences> {
+export function scanDatabaseContent(kind: 'translation-cache', candidates: string[]): Promise<Set<string>>
+export async function scanDatabaseContent(kind: ContentScanKind, candidates: string[]) {
     await forageStorage.Init()
     const server = await forageStorage.realStorage.scanContentReferences(kind, candidates)
-    const collector = createContentReferenceCollector(kind)
+    const collector = createContentReferenceCollector(kind === 'translation-cache' ? 'translation' : kind)
     // Read local state after the await, including edits made while the server scanned.
     for (const character of getDatabase().characters ?? []) collector.addCharacter(character)
     const local = collector.result()
     if ('keys' in local) {
         const keys = new Set<string>(server.keys)
-        for (const key of local.keys) keys.add(key)
-        return { kind: 'translation', scannedAt: server.scannedAt, keys: [...keys], totalMessages: local.totalMessages }
+        for (const { batch } of cacheBatches(local.keys)) {
+            const refs = await Promise.all(batch.map(text => makeHashedStorageKey(llmTranslateCachePrefix, text)))
+            for (const key of refs) keys.add(key)
+        }
+        return keys
     }
     const refCounts: Record<string, number> = Object.assign(Object.create(null), server.refCounts)
     for (const [id, count] of Object.entries(local.refCounts)) {
         refCounts[id] = Math.max(refCounts[id] ?? 0, count)
     }
-    return { kind: 'inlay', scannedAt: server.scannedAt, refCounts, totalMessages: local.totalMessages }
+    return { scannedAt: server.scannedAt, refCounts, totalMessages: local.totalMessages }
 }

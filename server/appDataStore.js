@@ -3,6 +3,7 @@ import { columnNames } from './migrations/schema.js';
 import { toBuffer, withTransaction } from './sqlite.js';
 import { PLUGIN_STORAGE_TABLE_SQL } from './appDataSchema.js';
 import crypto from 'node:crypto';
+import { hashedStorageKey, llmTranslateCachePrefix } from '../shared/cacheStorage.mjs';
 import { createContentReferenceCollector, validateReferenceCandidates, matchContentReferences } from '../shared/contentReferences.mjs';
 import { Packr, Unpackr } from 'msgpackr';
 import { collectionFields, collectionIdentity, entityKey, databaseToEntities } from '../shared/entities.mjs';
@@ -18,6 +19,7 @@ import {
     CanonicalChatCommitError,
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
+import { chatProjections } from '../shared/chatProjections.mjs';
 import { chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { assertDatabaseIds, assertUniqueEntityIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
@@ -599,11 +601,13 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     // Only caller-owned candidates get usage flags; no text or ids leave the server.
     const scanContentReferences = (kind, candidates) => withTransaction(db, () => {
         validateReferenceCandidates(kind, candidates);
-        const collector = createContentReferenceCollector(kind);
+        const collector = createContentReferenceCollector(kind, kind === 'translation-cache'
+            ? text => hashedStorageKey(llmTranslateCachePrefix, crypto.hash('sha256', text))
+            : undefined);
         for (const row of characterRows()) {
             collector.addCharacter(decodeValue(row.payload));
             for (const chat of chatRows(row.character_id)) {
-                collector.addChat(assembleChat(chat, row.character_id, true));
+                collector.addChat(assembleChatBody(chat, iterateMessages(row.character_id, chat.chat_id)));
             }
         }
         return matchContentReferences(collector.result(), candidates);
@@ -1008,6 +1012,23 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
     `;
 
+    function* iterateMessages(characterId, chatId) {
+        for (const row of sql.iterate`
+            SELECT payload FROM messages WHERE character_id = ${characterId} AND chat_id = ${chatId} ORDER BY position
+        `) yield decodeValue(row.payload);
+    }
+
+    function getChatProjection(characterId, chatId, field) {
+        if (field === 'inlays') {
+            if (!hasChat(characterId, chatId)) return undefined;
+            return chatProjections.inlays({ message: iterateMessages(characterId, chatId) });
+        }
+        const row = sql.get`
+            SELECT content_payload FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
+        `;
+        return row && chatProjections[field](decodeValue(row.content_payload));
+    }
+
     function getChatState(characterId, chatId) {
         const read = readChat(characterId, chatId);
         if (!read) return undefined;
@@ -1195,7 +1216,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     });
 
     function hasChat(characterId, chatId) {
-        return Boolean(chatRow(characterId, chatId));
+        return Boolean(sql.get`SELECT 1 FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}`);
     }
 
     const commitChat = (characterId, chatId, incoming, expectedEtag) => withTransaction(db, () => {
@@ -1394,6 +1415,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         exportFolderProjection,
         getChatState,
         getChatReadBody,
+        getChatProjection,
         getChatTailBody,
         hasChatMessage,
         getRootValue,

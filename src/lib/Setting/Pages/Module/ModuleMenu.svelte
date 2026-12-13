@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { jsonObjectBlob } from "src/ts/jsonExport";
     import { Buffer } from 'buffer'
     import type { Snippet } from 'svelte';
     import { language } from "src/lang";
@@ -66,13 +67,13 @@
     async function exportLoreBook(){
         try {
             const lore = currentModule.lorebook        
-            const stringl = Buffer.from(JSON.stringify({
+            const blob = jsonObjectBlob({
                 type: 'risu',
                 ver: 1,
                 data: lore
-            }), 'utf-8')
+            })
 
-            await downloadFile(`lorebook_export.json`, stringl)
+            await downloadFile(`lorebook_export.json`, blob)
 
             notifySuccess(language.browserDownloadStarted)
         } catch (error) {

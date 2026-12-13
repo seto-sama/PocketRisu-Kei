@@ -19,16 +19,9 @@ vi.mock('src/ts/stores.svelte', () => ({
     DBState: { db: { autoCleanAssets: false } },
 }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => ({ characters: [] }) }))
-vi.mock('src/ts/storage/chatStorage', () => ({ fetchChatFromServer: vi.fn() }))
-vi.mock('src/ts/storage/persistentKv', () => ({
-    listPersistentKeys: vi.fn().mockResolvedValue([]),
-    readPersistentJson: vi.fn(),
-    removePersistentKey: vi.fn(),
-}))
-vi.mock('src/ts/process/memory/hypamemory', () => ({
-    hypaVectorCache: new Map(),
-    hypaVectorCachePrefix: 'cache/hypa-vector/',
-}))
+vi.mock('src/ts/storage/chatProjections', () => ({ collectChatValues: vi.fn(async () => []) }))
+vi.mock('src/ts/storage/persistentKv', () => ({}))
+vi.mock('src/ts/process/memory/hypamemory', () => ({}))
 vi.mock('src/ts/characters', () => ({ changeChar: vi.fn(() => true) }))
 vi.mock('src/ts/storage/orphanAssets', () => ({ purgeOrphanAssets: vi.fn() }))
 

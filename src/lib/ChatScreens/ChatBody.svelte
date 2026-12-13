@@ -15,7 +15,7 @@
     import type { MarkdownRenderMode, simpleCharacterArgument } from "../../ts/parser/types"
     import { createChatBodyRenderController } from "./chatBodyRenderController.svelte";
     import type { RevenantChatTranslationRecovery, RevenantChatTranslationRecoverySnapshot } from "src/ts/process/revenant/recovery";
-    import { getLLMTranslationCacheRevision } from "src/ts/translator/translator";
+    import { getLLMTranslationCacheRevision } from "src/ts/translator/translationCache";
     import { getChatBodyRenderCache, setChatBodyRenderCache, waitForChatBodyRenderCacheCommit } from "./chatBodyRenderCache";
     import { createLatestTaskQueue } from "./latestTaskQueue";
     import { StreamingMarkdownBlockRenderer, type StreamingMarkdownRender } from "./streamingMarkdownBlocks";

@@ -1,4 +1,6 @@
 import { databaseToEntities, entitiesToDatabase, diffEntities, createEntityDelta } from '../shared/entities.mjs'
+import { hash } from 'node:crypto'
+import { hashedStorageKey, llmTranslateCachePrefix } from '../shared/cacheStorage.mjs'
 import { createEntityService } from './entityService.js'
 // @vitest-environment node
 import { openDatabase } from './sqlite.js'
@@ -601,6 +603,22 @@ describe('relational chat content CAS', () => {
         expect(afterRestart.value.message).toEqual(reordered.message)
     })
 
+    it('reads and patches chat fields independently of message payloads', () => {
+        const { store, sqlite } = createStore()
+        const modelBinding = { main: 'before' }
+        const chat = { ...sampleDatabase().characters[0].chats[0], modelBinding,
+            hypaV3Data: { summaries: [{ text: 'summary' }] }, bindedPersona: 'p' }
+        store.replaceFromProjection({ characters: [{ chaId: 'c', chats: [chat] }] })
+        sqlite.prepare('UPDATE messages SET payload = ?').run(Buffer.from([0xd9]))
+        const read = (field: string) => store.getChatProjection('c', chat.id, field)
+        expect(read('hypaSummaries')).toEqual(['summary'])
+        expect(read('persona')).toEqual(['p'])
+        const next = { modelBinding: { main: 'after' } }
+        store.commitChatDelta('c', chat.id, createDelta(read('modelBinding'), next))
+        expect(read('modelBinding')).toEqual(next)
+        expect(() => read('inlays')).toThrow()
+    })
+
     it('reads the newest messages with their offset in the full chat', () => {
         const { store } = createStore()
         const message = Array.from({ length: 5 }, (_, index) => ({ chatId: `message-${index}`, data: String(index) }))
@@ -767,6 +785,10 @@ describe('relational chat content CAS', () => {
 })
 
 
+function translationKey(text: string) {
+    return hashedStorageKey(llmTranslateCachePrefix, hash('sha256', text))
+}
+
 describe('cleanup reference snapshot', () => {
     it('scans persisted chats including server-only characters, trash, greetings, swipes, summaries and chat variables', () => {
         const { store } = createStore()
@@ -782,7 +804,8 @@ describe('cleanup reference snapshot', () => {
         expect(inlays.used).toEqual([true, true, true, true, true, false])
         expect(Object.keys(inlays).sort()).toEqual(['kind', 'scannedAt', 'used'])
         const candidates = ['{{inlay::greeting}}', 'alternate', '{{inlayed::server}}', '{{inlayeddata::swipe}}', 'summary', '{{inlay::trash}}', 'comment', '{{inlay::variable}}', 'unused']
-        const translations = store.scanContentReferences('translation', candidates)
+        const keys = candidates.map(translationKey)
+        const translations = store.scanContentReferences('translation-cache', keys)
         expect(translations.used).toEqual([true, true, true, true, true, true, false, false, false])
         expect(Object.keys(translations).sort()).toEqual(['kind', 'scannedAt', 'used'])
         expect(JSON.stringify(translations)).not.toContain('summary')
@@ -796,7 +819,7 @@ describe('cleanup reference snapshot', () => {
         store.replaceFromProjection(sampleDatabase())
         sqlite.prepare('UPDATE messages SET payload = ?').run(Buffer.from([0xd9]))
         expect(() => store.scanContentReferences('inlay', ['known'])).toThrow()
-        expect(() => store.scanContentReferences('translation', ['known'])).toThrow()
+        expect(() => store.scanContentReferences('translation-cache', ['known'])).toThrow()
     })
 })
 
@@ -808,10 +831,10 @@ it('protects hidden folder references without disclosing hidden messages, ids, o
         ],
         characterOrder: [{ id: 'private', name: 'Private', localOnly: true, data: ['hidden-character'] }],
     })
-    const result = store.scanContentReferences('translation', ['unused', 'secret greeting'])
-    expect(result.used).toEqual([false, true])
-    const wire = JSON.stringify(result)
+    const key = translationKey('secret greeting')
+    const hashed = store.scanContentReferences('translation-cache', [key, 'unrelated'])
+    expect(hashed.used).toEqual([true, false])
+    const wire = JSON.stringify(hashed)
     for (const value of ['secret', 'hidden', 'private', 'totalMessages', 'keys']) expect(wire).not.toContain(value)
     expect(store.scanContentReferences('inlay', ['hidden-image', 'unused']).used).toEqual([true, false])
-    expect(() => store.scanContentReferences('translation')).toThrow('Invalid content reference candidates')
 })

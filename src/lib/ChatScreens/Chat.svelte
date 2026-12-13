@@ -74,7 +74,7 @@
     import { ParseMarkdown } from "../../ts/parser/parser"
     import type { CbsConditions } from "../../ts/parser/cbsCore"
     import type { simpleCharacterArgument } from "../../ts/parser/types"
-    import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
+    import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translationCache"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
     import { getCurrentCharacter, getCurrentChat, getStickyChatToolbarVariant, type Chat, type MessageGenerationInfo } from "../../ts/storage/database.svelte"
     import Textarea from "../UI/components/Textarea.svelte"

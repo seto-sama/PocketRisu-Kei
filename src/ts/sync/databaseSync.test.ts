@@ -134,3 +134,17 @@ it('turns a chat-only invalidation into a character-scoped entity read', async (
     expect(state.getEntitySnapshot).toHaveBeenCalledWith([{ kind: 'character', id: 'character' }])
     expect(state.syncedDatabase).toHaveBeenCalledOnce()
 })
+
+it.each([true, false])('only fetches changed chat bodies already in use (placeholder %s)', async placeholder => {
+    const stub = { id: 'room', name: 'Updated', _stub: true }
+    state.database = database(placeholder ? { ...chat(), _placeholder: true, message: [] } : chat())
+    state.getEntitySnapshot.mockResolvedValueOnce({
+        initialized: true,
+        entries: [{ target: { kind: 'character', id: 'character' }, value: database(stub).characters[0] }],
+    })
+    state.fetchChatState.mockResolvedValueOnce({ chat: { ...chat(), note: 'updated' } })
+    await reconcileServerDatabase(new Set(['character\u0000room']), false, new Set(), { entities: [] })
+    expect(state.fetchChatState).toHaveBeenCalledTimes(placeholder ? 0 : 1)
+    const installed = state.syncedDatabase.mock.calls[0][0].characters[0].chats[0]
+    expect(installed).toMatchObject(placeholder ? { name: 'Updated', _placeholder: true } : { note: 'updated' })
+})

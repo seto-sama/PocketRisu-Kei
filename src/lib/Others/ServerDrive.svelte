@@ -493,7 +493,7 @@
             let importable = false
             if (!pick && /\.(png|jpe?g)$/i.test(entry.name)) {
                 const { getCharacterImageFormat } = await import('src/ts/characterCards')
-                importable = !!await getCharacterImageFormat(new Uint8Array(await file.arrayBuffer()))
+                importable = !!await getCharacterImageFormat(file)
                 signal.throwIfAborted()
             }
             preview = { entry, file, importable }

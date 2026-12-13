@@ -64,6 +64,12 @@ describe('character snapshots', () => {
         expect(DBState.db.characters[1].chats[0].message[0].data).toBe('original')
     })
 
+    it('can snapshot a card without traversing chat bodies', () => {
+        const chat = { get message() { throw new Error('unexpected message read') } }
+        DBState.db = { characters: [{ name: 'card', chats: [chat] }] } as any
+        expect(getCharacterByIndex(0, { snapshot: true, omitChats: true })).toMatchObject({ name: 'card', chats: [] })
+    })
+
     it('keeps whole-database snapshots inclusive and detached', () => {
         DBState.db = {
             characters: [{ name: 'character', chats: [] }],

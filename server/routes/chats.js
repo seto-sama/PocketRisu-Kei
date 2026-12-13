@@ -1,4 +1,7 @@
-import { isChatHidden } from '../privacyGuardFilter.js';
+import { pipeline } from 'node:stream/promises';
+import { setImmediate } from 'node:timers/promises';
+import { chatProjectionBatchSize, chatProjections } from '../../shared/chatProjections.mjs';
+import { createHiddenChatFilter } from '../privacyGuardFilter.js';
 import { CanonicalChatCommitError } from '../chatStore.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
 
@@ -12,15 +15,58 @@ function installChatsRoutes(app, {
     getSyncClientIdFromRequest,
 }) {
     const sendChatNotFound = res => sendApiError(res, 404, codes.CHAT_NOT_FOUND);
-    const isGuardedChat = (chaId, chatId) => isPrivacyGuardActive()
-        && isChatHidden(appDataStore.exportFolderProjection(), chaId, chatId);
+    const hiddenChatFilter = () => isPrivacyGuardActive()
+        ? createHiddenChatFilter(appDataStore.exportFolderProjection()) : null;
+
+    async function chatBatch(req, res, next) {
+        if (!await checkAuth(req, res)) return;
+        const targets = req.body?.targets;
+        if (!Array.isArray(targets) || !targets.length || targets.length > chatProjectionBatchSize
+            || targets.some(t => typeof t?.chaId !== 'string' || !t.chaId || typeof t.chatId !== 'string' || !t.chatId)) {
+            return res.status(400).json({ error: 'Invalid chat targets' });
+        }
+        await ensureCanonicalStorage();
+        const hidden = hiddenChatFilter();
+        if (hidden && targets.some(({ chaId, chatId }) => hidden(chaId, chatId))) return sendChatNotFound(res);
+        res.setHeader('Cache-Control', 'private, no-store');
+        next();
+    }
+
+    app.post('/api/chat-content/export', chatBatch, async (req, res) => {
+        const { targets } = req.body;
+        if (targets.some(({ chaId, chatId }) => !appDataStore.hasChat(chaId, chatId))) return sendChatNotFound(res);
+        async function* rows() {
+            for (const { chaId, chatId } of targets) {
+                const state = appDataStore.getChatState(chaId, chatId);
+                if (!state) throw new Error('Chat removed during export');
+                yield JSON.stringify(state.chat) + '\n';
+                await setImmediate();
+            }
+        }
+        res.type('application/x-ndjson');
+        await pipeline(rows(), res);
+    });
+
+    app.post('/api/chat-content/project', chatBatch, (req, res) => {
+        const { field, targets } = req.body;
+        if (typeof field !== 'string' || !Object.hasOwn(chatProjections, field)) {
+            return res.status(400).json({ error: 'Invalid chat projection' });
+        }
+        const results = [];
+        for (const { chaId, chatId } of targets) {
+            const row = appDataStore.getChatProjection(chaId, chatId, field);
+            if (row === undefined) return sendChatNotFound(res);
+            results.push(row);
+        }
+        res.json(results);
+    });
 
     app.get('/api/chat-content/:chaId/:chatId', async (req, res) => {
         if (!await checkAuth(req, res)) { return; }
         const { chaId, chatId } = req.params;
 
         await ensureCanonicalStorage();
-        if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
+        if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res);
         res.setHeader('Cache-Control', 'private, no-store');
         if (req.query.tail !== undefined) {
             const count = Number(req.query.tail);
@@ -55,7 +101,7 @@ function installChatsRoutes(app, {
                 return res.status(400).json({ error: 'Chat changes required' });
             }
 
-            if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
+            if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res);
 
             const commit = await canonicalChatService.commitUserDelta({
                 characterId: chaId,

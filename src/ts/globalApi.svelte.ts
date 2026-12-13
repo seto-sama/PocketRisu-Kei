@@ -1029,10 +1029,14 @@ export class LocalWriter {
 }
 
 export class VirtualWriter {
-    buf = new AppendableBuffer()
+    private parts: Blob[] = []
 
     write(data: Uint8Array): void {
-        this.buf.append(data)
+        this.parts.push(new Blob([data as BlobPart]))
+    }
+
+    get blob(): Blob {
+        return new Blob(this.parts)
     }
 
     close(): void {

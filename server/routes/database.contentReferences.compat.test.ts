@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { afterAll, expect, test } from 'vitest'
 import { databaseToInitialEntities, entitiesToDatabase } from '../../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
@@ -28,7 +29,8 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
   const projection = await (await client.fetch('/api/cosmos/bootstrap', { headers })).json() as any
   expect(entitiesToDatabase(projection.entries).characters).toEqual([])
 
-  for (const [kind, candidate] of [['translation', secret], ['inlay', 'private-image']]) {
+  const translationKey = `cache/llm-translate/${hash('sha256', secret)}.json`
+  for (const [kind, candidate] of [['translation-cache', translationKey], ['inlay', 'private-image']]) {
     const response = await client.fetch('/api/database/content-references', {
       method: 'POST', headers, body: JSON.stringify({ kind, candidates: [candidate, 'unused'] }),
     })
@@ -37,11 +39,15 @@ test('reference scans protect hidden content without enumerating it over HTTP', 
     expect(await response.json()).toEqual({ kind, scannedAt: expect.any(Number), used: [true, false] })
   }
   const invalid = await client.fetch('/api/database/content-references', {
-    method: 'POST', headers, body: JSON.stringify({ kind: 'translation' }),
+    method: 'POST', headers, body: JSON.stringify({ kind: 'translation-cache' }),
   })
   expect(invalid.status).toBe(400)
+  const rawText = await client.fetch('/api/database/content-references', {
+    method: 'POST', headers, body: JSON.stringify({ kind: 'translation', candidates: [secret] }),
+  })
+  expect(rawText.status).toBe(400)
   const unauthenticated = await fetch(`http://127.0.0.1:${server.port}/api/database/content-references`, {
-    method: 'POST', headers, body: JSON.stringify({ kind: 'translation', candidates: [] }),
+    method: 'POST', headers, body: JSON.stringify({ kind: 'translation-cache', candidates: [] }),
   })
   expect(unauthenticated.status).toBe(401)
   expect(await unauthenticated.json()).toMatchObject({ code: 'AUTH_REQUIRED' })

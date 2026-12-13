@@ -1,15 +1,19 @@
+import { charXEntry, charXMetadata, isStoredCardAsset } from './storage/charx'
+import { CardAssetBatch, inspectCardAssets, readCardAssets } from './storage/cardAssets'
+import { forageStorage } from './storage/autoStorage'
+import { JsonRecord, jsonObjectBlob } from './jsonExport'
 import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
 import { overlayState } from "./stores.svelte"
 import { alertCardExport, alertClear, alertConfirm, alertError, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
-import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
+import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, getCharacterByIndex, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
 import { isSupportedPromptPresetJSON } from "./preset/presetFiles"
 import { importPresets } from "./preset/transfer"
-import { checkNullish, isKnownUri, selectSingleImportFile, sleep } from "./util"
+import { checkNullish, isKnownUri, selectFileByDom, sleep } from "./util"
 import { language } from "src/lang"
 import { createEntityId } from 'src/ts/id';
 import { changeChar, characterFormatUpdate, migrateEmotionImagesToAssets } from "./characters"
-import { AppendableBuffer, BlankWriter, checkCharOrder, type LocalWriter, readImage, requestImmediateSave, saveAsset, VirtualWriter } from "./globalApi.svelte"
+import { AppendableBuffer, BlankWriter, checkCharOrder, type LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from "./globalApi.svelte"
 import { exportPresetFile, showExportAssetProgress } from './preset/export'
 import { compressImage, getImageType } from "./media"
 import { AddonSettingsTab, openAddonSettings, openSettings, SettingsRoute } from "./routing"
@@ -52,10 +56,14 @@ function isCurrentCharacterCard(value:any):boolean{
     return value?.spec === 'chara_card_v2' || value?.spec === 'chara_card_v3'
 }
 
-export async function getCharacterImageFormat(data:Uint8Array):Promise<'png'|'charx'|null>{
-    const chunks = getImageType(data) === 'PNG' ? PngChunk.read(data, ['chara', 'ccv3']) : {}
-    if(chunks.chara || chunks.ccv3) return 'png'
-    const archive = new zip.ZipReader(new zip.Uint8ArrayReader(data))
+export async function getCharacterImageFormat(data: Uint8Array | Blob): Promise<'png' | 'charx' | null> {
+    const header = data instanceof Uint8Array ? data : new Uint8Array(await data.slice(0, 12).arrayBuffer())
+    if (getImageType(header) === 'PNG') {
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
+        const chunks = PngChunk.read(bytes, ['chara', 'ccv3'])
+        if (chunks.chara || chunks.ccv3) return 'png'
+    }
+    const archive = new zip.ZipReader(data instanceof Uint8Array ? new zip.Uint8ArrayReader(data) : new zip.BlobReader(data))
     try {
         const entries = await archive.getEntries()
         return entries.some(entry => !entry.directory && entry.filename === 'card.json') ? 'charx' : null
@@ -75,7 +83,6 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
     // Module CharX carries no marker inside the card; only the exported file name tells it apart.
     let type = /\.module\.charx$/i.test(name) ? 'module' : getFileType(name)
     if(type === 'image' && /\.(png|jpe?g)$/i.test(name)){
-        data = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
         const format = await getCharacterImageFormat(data)
         if(!format) return rejectUnsupportedImport()
         name = `${name}.${format}`
@@ -103,12 +110,12 @@ export async function importFile(name:string, data:Uint8Array|File):Promise<bool
         return true
     }
     if(type !== 'preset' && type !== 'module') return rejectUnsupportedImport()
-    const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
     if(type === 'preset'){
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
         if(await importPresets('prompt', [{ name, data: bytes }])){
             openSettings(SettingsRoute.PromptPreset)
         }
-    } else if(await importModule({ name, data: bytes })){
+    } else if(await importModule({ name, data })){
         openAddonSettings(AddonSettingsTab.Module)
     }
     return true
@@ -184,7 +191,6 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
                 lorebook = md.lorebook
             }
         }
-        await importer.done()
         const v = await importCharacterCardSpec(card, undefined, 'normal', importer.assets, lorebook, f.returnCharacter)
         if(!v){
             return v === null ? null : undefined
@@ -207,40 +213,12 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
     let readedChara = ''
     let readedCCv3 = ''
     let img:Uint8Array
-    let pngChunks = 0
-    let readedPngChunks = 0
-
-    {
-
-        let readData:File | Uint8Array | ReadableStream<Uint8Array>
-        if(f.data instanceof ReadableStream){
-            const tee = f.data.tee()
-            f.data = tee[0]
-            readData = tee[1]
-        }
-        else{
-            readData = f.data
-        }
-
-        const prereader = PngChunk.readGenerator(readData, {
-
-        })
-
-        for await(const chunk of prereader){
-            if(chunk instanceof AppendableBuffer){
-                break
-            }
-            if(chunk.key.startsWith('chara-ext-asset_')){
-                pngChunks++
-            }
-        }
-    }
-
-
+    let loadedAssets = 0
     const readGenerator = PngChunk.readGenerator(f.data, {
         returnTrimed: true
     })
     const assets:{[key:string]:string} = {}
+    const pngAssets = new CardAssetBatch()
     for await (const chunk of readGenerator){
         if(!chunk){
             continue
@@ -265,20 +243,12 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
         if(chunk.key.startsWith('chara-ext-asset_')){
             const assetIndex = chunk.key.replace('chara-ext-asset_:', '').replace('chara-ext-asset_', '')
             const assetData = base64ToBytes(chunk.value)
-            if(pngChunks === 0){
-                alertWait('Loading... (Loaded ' + readedPngChunks + ' Assets)')
-            }
-            else{
-                alertProgress('Loading... (Loading Assets)', readedPngChunks / pngChunks * 100)
-            }
-
-            readedPngChunks++
-
-            const assetId = await saveAsset(assetData)
-            assets[assetIndex] = assetId
+            assets[assetIndex] = await pngAssets.add(assetData)
+            alertWait(`Loading... (Assets ${++loadedAssets})`)
         }
     }
 
+    await pngAssets.flush()
     if(!readedChara && !readedCCv3){
         alertError(language.unsupportedFileType)
         return
@@ -485,8 +455,7 @@ export async function characterURLImport() {
 
 
 export async function exportChar(charaID:number):Promise<string> {
-    const db = getDatabase({snapshot: true})
-    let char = structuredClone(db.characters[charaID])
+    const char = getCharacterByIndex(charaID, { snapshot: true, omitChats: true })
 
     if(!char.image){
         char.image = await saveAsset(await readDefaultAvatarImage())
@@ -584,6 +553,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
     if(card.spec === 'chara_card_v3'){
         const data = card.data //required for type checking
         if(data.assets){
+            const inlineAssets = new CardAssetBatch()
             for(let i=0;i<data.assets.length;i++){
                 alertProgress(`Loading... (Assets)`, i / data.assets.length * 100)
                 if(i % 100 === 0){
@@ -614,7 +584,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
                 else if(data.assets[i].uri.startsWith('data:')){
                     const b64 = data.assets[i].uri.split(',')[1]
                     if(b64.length < 50 * 1024 * 1024){
-                        imgp = await saveAsset(base64ToBytes(b64))
+                        imgp = await inlineAssets.add(base64ToBytes(b64))
                     }
                     else{
                         alertError('Data URI too large')
@@ -642,6 +612,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
                     })
                 }
             }
+            await inlineAssets.flush()
         }
 
         if(risuext){
@@ -974,16 +945,33 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
     }
     migrateEmotionImagesToAssets(char)
     try{
-        let img = await readAvatarImageOrDefault(char.image)
-        char.image = ''
-        img = type === 'png' ? (await reencodeImage(img)) : img
-        const localWriter = arg.writer ?? new VirtualWriter()
-        const writer = (type === 'charx' || type === 'charxJpeg') ? (new CharXWriter(localWriter)) : type === 'json' ? (new BlankWriter()) : (new PngChunk.streamWriter(img, localWriter))
-        await writer.init()
-        if(writer instanceof CharXWriter && type === 'charxJpeg'){
-            await writer.writeJpeg(img)
+        const avatar = char.image
+        char = { ...char, image: '' }
+        const card = spec === 'v3' ? createBaseV3(char) : null
+        const archive = type === 'charx' || type === 'charxJpeg'
+        const assets = (card?.data.assets ?? []).filter(asset =>
+            asset.uri === 'ccdefault:' ? type !== 'png' : !isKnownUri(asset.uri))
+        const required = assets.filter(asset => asset.uri !== 'ccdefault:')
+        const keys = required.map(asset => asset.uri)
+        const names = new Map(required.map(asset => [asset.uri, asset.name]))
+        let serverZip = false
+        let avatarKey: string | null = null
+        let sizes: Map<string, number> | undefined
+        if (archive && keys.length && keys.every(isStoredCardAsset)) {
+            const stored = [...new Set(isStoredCardAsset(avatar) ? [...keys, avatar] : keys)]
+            const compress = getDatabase().imageCompression
+            const info = await inspectCardAssets(stored, names, compress)
+            sizes = info.sizes
+            // WebP, AVIF and non-images pass through even when compression is enabled.
+            serverZip = !info.needsCompression && (!compress || !!sizes.get(avatar))
+            if (serverZip && sizes.get(avatar)) avatarKey = avatar
         }
-        let assetIndex = 0
+        const img = avatarKey && type === 'charx' ? new Uint8Array() : await readAvatarImageOrDefault(avatar)
+        const localWriter = arg.writer ?? new VirtualWriter()
+        const writer = archive ? new CharXWriter(localWriter) : type === 'json' ? new BlankWriter()
+            : new PngChunk.streamWriter(await reencodeImage(img), localWriter)
+        await writer.init()
+        if (writer instanceof CharXWriter && type === 'charxJpeg') await writer.writeJpeg(img)
         if(spec === 'v2'){
             // V2 cards carry no assets; createBaseV2 leaves them out on purpose.
             const card = await createBaseV2(char)
@@ -996,179 +984,76 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
 
             await writer.write("chara", bytesToBase64(utf8ToBytes(JSON.stringify(card))))
         }
-        else if(spec === 'v3'){
-            const card = createBaseV3(char)
-            const seenPaths = new Set<string>()
-            const totalAssets = (card.data.assets ?? []).filter(asset => asset.uri !== 'ccdefault:' && !isKnownUri(asset.uri)).length
-            let completedAssets = 0
-            onProgress('Loading... (Adding Assets)', 0, totalAssets)
-            if(card.data.assets && card.data.assets.length > 0){
-                for(let i=0;i<card.data.assets.length;i++){
-                    let key = card.data.assets[i].uri
-                    const isPrimaryAvatar = key === 'ccdefault:'
-                    let rData:Uint8Array
-                    if(key === 'ccdefault:' && type !== 'png'){
-                        key = char.image
-                        rData = img
+        else if (card) {
+            const used = new Set<string>()
+            const entries = archive ? assets.map(asset => {
+                const entry = charXEntry(asset, asset.uri === 'ccdefault:' ? avatarKey : asset.uri, used)
+                asset.uri = 'embeded://' + entry.path
+                return entry
+            }) : []
+            let completed = 0
+            const progress = () => onProgress('Loading... (Adding Assets)', completed, keys.length)
+            progress()
+            if (!serverZip) {
+                const source = readCardAssets(keys, names, sizes)
+                for (const [index, asset] of assets.entries()) {
+                    const entry = entries[index]
+                    const primary = entry ? entry.key === null : asset.uri === 'ccdefault:'
+                    const original = primary ? img : (await source.next()).value
+                    if (!original) throw new Error('Missing card asset')
+                    const data = await compressImage(original)
+                    if (writer instanceof CharXWriter) {
+                        await writer.write(entry.metaPath, utf8ToBytes(charXMetadata(original)), 6)
+                        await writer.write(entry.path, data)
+                    } else if (type === 'png') {
+                        asset.uri = `__asset:${index + 1}`
+                        await writer.write(`chara-ext-asset_:${index + 1}`, bytesToBase64(data))
+                    } else {
+                        asset.uri = 'data:application/octet-stream;base64,' + bytesToBase64(data)
                     }
-                    else if(isKnownUri(key)){
-                        continue
-                    }
-                    else{
-                        rData = await readImage(key)
-                    }
-                    assetIndex++
-                    if(type === 'png'){
-                        const b64encoded = bytesToBase64(await compressImage(rData))
-                        card.data.assets[i].uri = `__asset:${assetIndex}`
-                        await writer.write("chara-ext-asset_:" + assetIndex, b64encoded)
-                    }
-                    else if(type === 'json'){
-                        const b64encoded = bytesToBase64(await compressImage(rData))
-                        card.data.assets[i].uri = `data:application/octet-stream;base64,${b64encoded}`
-                    }
-                    else{
-                        let type = 'other'
-                        let itype = 'other'
-                        switch(card.data.assets[i].type){
-                            case 'emotion':
-                                type = 'emotion'
-                                break
-                            case 'background':
-                                type = 'background'
-                                break
-                            case 'user_icon':
-                                type = 'user_icon'
-                                break
-                            case 'icon':
-                                type = 'icon'
-                                break
-                        }
-                        switch(card.data.assets[i].ext){
-                            case 'png':
-                            case 'jpg':
-                            case 'jpeg':
-                            case 'gif':
-                            case 'webp':
-                            case 'avif':
-                                itype = 'image'
-                                break
-                            case 'mp3':
-                            case 'wav':
-                            case 'ogg':
-                            case 'flac':
-                                itype = 'audio'
-                                break
-                            case 'mp4':
-                            case 'webm':
-                            case 'mov':
-                            case 'avi':
-                            case 'mkv':
-                                itype = 'video'
-                                break
-                            case 'mmd':
-                            case 'obj':
-                                itype = 'model'
-                                break
-                            case 'safetensors':
-                            case 'cpkt':
-                            case 'onnx':
-                                itype = 'ai'
-                                break
-                            case 'otf':
-                            case 'ttf':
-                            case 'woff':
-                            case 'woff2':
-                                itype = 'fonts'
-                                break
-                            case 'js':
-                            case 'ts':
-                            case 'lua':
-                                itype = 'code'
-                        }
-
-                        let path = ''
-                        let name = card.data.assets[i].name || `asset_${assetIndex}`
-                        if(name.length > 100){
-                            name = name.substring(0,100)
-                        }
-                        const ext = card.data.assets[i].ext === 'unknown' ? 'png' : card.data.assets[i].ext
-                        const baseDir = card.data.assets[i].ext === 'unknown'
-                            ? `assets/${type}/image`
-                            : `assets/${type}/${itype}`
-
-                        let uniqueName = name
-                        let suffix = 0
-                        while(seenPaths.has(`${baseDir}/${uniqueName}.${ext}`)){
-                            suffix++
-                            uniqueName = `${name}_${suffix}`
-                        }
-                        path = `${baseDir}/${uniqueName}.${ext}`
-                        seenPaths.add(path)
-
-                        card.data.assets[i].uri = 'embeded://' + path
-                        const imageType = getImageType(rData)
-                        const metaPath = `x_meta/${uniqueName}.json`
-                        if(imageType === 'PNG' && writer instanceof CharXWriter){
-                            const metadatas:Record<string,string> = {}
-                            const gen = PngChunk.readGenerator(rData)
-                            for await (const chunk of gen){
-                                if(!chunk || chunk instanceof AppendableBuffer){
-                                    continue
-                                }
-                                metadatas[chunk.key] = chunk.value
-                            }
-                            if(Object.keys(metadatas).length > 0){
-                                await writer.write(metaPath, utf8ToBytes(JSON.stringify(metadatas, null, 4)), 6)
-                            }
-                            else{
-                                await writer.write(metaPath, utf8ToBytes(JSON.stringify({
-                                    'type': imageType
-                                })), 6)
-                            }
-                        }
-                        else{
-                            await writer.write(metaPath, utf8ToBytes(JSON.stringify({
-                                'type': imageType
-                            })), 6)
-                        }
-                        await writer.write(path, await compressImage(rData))
-                    }
-                    if (!isPrimaryAvatar) {
-                        completedAssets++
-                        onProgress('Loading... (Adding Assets)', completedAssets, totalAssets)
+                    if (!primary) {
+                        completed++
+                        progress()
                     }
                 }
             }
-            if(type === 'json'){
-                await exportPresetFile(fileName, JSON.stringify(card, null, 4))
+            if (type === 'json') {
+                await exportPresetFile(fileName, jsonObjectBlob({ ...card, data: new JsonRecord(card.data) }))
                 return
             }
-
-            onProgress('Loading... (Writing)', completedAssets, totalAssets)
-
-            if(type === 'charx' || type === 'charxJpeg'){
-                const md:RisuModule = {
+            if (archive) {
+                const extension = card.data.extensions.risuai
+                const md: RisuModule = {
                     name: `${char.name} Module`,
                     description: "Module for " + char.name,
                     id: createEntityId(),
-                    trigger: card.data.extensions.risuai.triggerscript ?? [],
-                    regex: card.data.extensions.risuai.customScripts ?? [],
+                    trigger: extension.triggerscript ?? [],
+                    regex: extension.customScripts ?? [],
                     lorebook: char.globalLore ?? [],
                 }
-                delete card.data.extensions.risuai.triggerscript
-                delete card.data.extensions.risuai.customScripts
-                await writer.write("module.risum", await encodeModuleLegacy(md))
-                await writer.write("card.json", utf8ToBytes(JSON.stringify(card, null, 4)))
-            }
-            else{
+                delete extension.triggerscript
+                delete extension.customScripts
+                const module = await encodeModuleLegacy(md)
+                if (serverZip) {
+                    await forageStorage.realStorage.exportCharX(entries, card, module, avatarKey ? new Uint8Array() : img,
+                        chunk => localWriter.write(chunk), (done, total) => {
+                            const percent = total ? Math.floor(done / total * 100) : 100
+                            if (arg.onProgress) arg.onProgress(language.exportAssetsPreparing, percent)
+                            else alertProgress(language.exportAssetsPreparing, percent)
+                        })
+                    await localWriter.close()
+                } else {
+                    await writer.write("module.risum", module)
+                    await writer.write("card.json", utf8ToBytes(JSON.stringify(card, null, 4)))
+                }
+            } else {
                 await writer.write("ccv3", bytesToBase64(utf8ToBytes(JSON.stringify(card))))
             }
         }
-        await writer.end()
+        if (!serverZip) await writer.end()
 
         if(!arg.writer){
-            await exportPresetFile(fileName, (localWriter as VirtualWriter).buf.buffer)
+            await exportPresetFile(fileName, (localWriter as VirtualWriter).blob)
         }
 
     }
@@ -1569,12 +1454,10 @@ export async function exportModule(module:RisuModule){
     })
 }
 
-export async function importModule(input?:{name:string, data:Uint8Array}):Promise<boolean>{
-    const f = input ?? await selectSingleImportFile()
-    if(!f){
-        return false
-    }
-    let fileData = f.data
+export async function importModule(input?:{name:string, data:Uint8Array | File}):Promise<boolean>{
+    const f = input ?? (await selectFileByDom(['*']))[0]
+    if (!f) return false
+    const fileData = 'data' in f ? f.data : f
     const fileName = f.name.toLowerCase()
     const db = getDatabase()
     if(fileName.endsWith('.charx')){
@@ -1603,7 +1486,8 @@ export async function importModule(input?:{name:string, data:Uint8Array}):Promis
     }
     if(fileName.endsWith('.risum')){
         try {
-            const module = await readModule(fileData, prepareImportedModule)
+            const bytes = fileData instanceof Uint8Array ? fileData : new Uint8Array(await fileData.arrayBuffer())
+            const module = await readModule(bytes, prepareImportedModule)
             if(!module){
                 return false
             }

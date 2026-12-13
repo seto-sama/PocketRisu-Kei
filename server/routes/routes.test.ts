@@ -1,3 +1,6 @@
+import { hash } from 'node:crypto'
+import { ZipReader, Uint8ArrayReader } from '../utils/zip.js'
+import { Uint8ArrayWriter } from '@zip.js/zip.js/lib/zip-core-custom.js'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { request as httpRequest } from 'node:http'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -5,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { getAssetUrl, getAssetDataUrl, decodeAssetBatch } from '../../src/ts/storage/assetTransport'
+import { getAssetUrl, getAssetDataUrl, decodeAssetBatch, encodeAssetBatch } from '../../src/ts/storage/assetTransport'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
@@ -170,6 +173,16 @@ describe('server route composition', () => {
             body: binary ? encode({ operations }) : JSON.stringify({ operations }),
         })
     }
+
+    const project = (field: string, id = chatId) => fetch(base + '/api/chat-content/project', {
+        method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ field, targets: [{ chaId: characterId, chatId: id }] }),
+    })
+
+    const exportRows = (id = chatId) => fetch(base + '/api/chat-content/export', {
+        method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ targets: [{ chaId: characterId, chatId: id }] }),
+    })
 
     async function readChat() {
         const response = await fetch(chatPath(), { headers })
@@ -418,6 +431,107 @@ describe('server route composition', () => {
         expect((await setLimit(defaultLimit)).status).toBe(200)
     })
 
+    it('stores verified card assets and streams a CharX with intact paths, metadata and module', async () => {
+        const binary = { ...headers, 'content-type': 'application/octet-stream' }
+        const image = Buffer.from([255, 216, 255, 217])
+        const key = `assets/${hash('sha256', image)}.png`
+        const upload = (path: string) => fetch(base + '/api/assets/card-batch', {
+            method: 'PUT', headers: binary, body: encodeAssetBatch([{ key: path, value: image }]),
+        })
+        expect((await upload('assets/wrong.png')).status).toBe(400)
+        expect((await upload(key)).ok).toBe(true)
+        const sizes = await fetch(base + '/api/assets/card-info?images=1', {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify(['assets/missing.png', key]),
+        })
+        expect(await sizes.json()).toEqual({ sizes: [null, image.length], needsCompression: true })
+        const path = 'assets/icon/image/main.png'
+        const card = { data: { assets: [{ uri: 'embeded://' + path }] } }
+        const module = Uint8Array.of(1, 2, 3)
+        const archive = (source: string, filename = path) => fetch(base + '/api/assets/charx', {
+            method: 'POST', headers: binary, body: encodeBinaryMessage({
+                entries: [{ key: source, path: filename, metaPath: 'x_meta/main.json' }], card, avatarLength: 0,
+            }, module),
+        })
+        expect((await archive('cache/private')).status).toBe(400)
+        expect((await archive(key, 'assets/../bad')).status).toBe(400)
+        expect((await archive('assets/missing.png')).status).toBe(404)
+        const response = await archive(key)
+        expect(response.ok).toBe(true)
+        const zip = new ZipReader(new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer())))
+        try {
+            const files = new Map<string, Uint8Array>()
+            for (const entry of await zip.getEntries()) {
+                if (!entry.directory) files.set(entry.filename, await entry.getData(new Uint8ArrayWriter()))
+            }
+            const json = (name: string) => JSON.parse(new TextDecoder().decode(files.get(name)))
+            expect(json('card.json')).toEqual(card)
+            expect(json('x_meta/main.json')).toEqual({ type: 'JPEG' })
+            expect(files.get(path)).toEqual(new Uint8Array(image))
+            expect(files.get('module.risum')).toEqual(module)
+        } finally {
+            await zip.close()
+            await fetch(base + getAssetUrl(key), { method: 'DELETE', headers })
+        }
+    })
+
+    it('validates translation uploads, streams multiple pages and clears only translations', async () => {
+        const url = base + '/api/assets/translation-cache'
+        const upload = (data: unknown) => fetch(url, {
+            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: JSON.stringify(data),
+        })
+        const vector = { key: 'sample', value: { content: 'fragment', embedding: [1, 0] } }
+        const storageKey = 'cache/hypa-vector/sample.json'
+        const body = JSON.stringify(vector)
+        const vectorUrl = base + getAssetUrl(storageKey)
+        expect((await fetch(base + getAssetDataUrl(storageKey), { method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body })).ok).toBe(true)
+        expect((await upload({ good: 'ok', bad: 42 })).status).toBe(422)
+        expect((await fetch(url, { headers })).status).toBe(204)
+        const data = Object.fromEntries(Array.from({ length: 401 }, (_, i) => [String(i), '한글 ' + i]))
+        data['"\n'] = 'escaped\n🌱'
+        expect(await (await upload({ ...data, empty: '  ' })).json()).toEqual({ count: 402, failed: 1 })
+        expect(await (await fetch(url, { headers })).json()).toEqual(data)
+        const updates = await fetch(url, {
+            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream', accept: 'application/x-ndjson' },
+            body: JSON.stringify({ 0: 'changed' }),
+        })
+        expect((await updates.text()).trim().split('\n').map(line => JSON.parse(line))).toEqual([
+            { type: 'update', data: { processed: 1, total: 1, count: 1, failed: 0 } }, { type: 'done' },
+        ])
+        expect(await (await fetch(url, { headers })).json()).toEqual({ ...data, 0: 'changed' })
+        expect((await fetch(url, { method: 'DELETE', headers: { 'risu-auth': headers['risu-auth'] } })).status).toBe(400)
+        expect((await fetch(url, { method: 'DELETE', headers })).status).toBe(204)
+        expect((await fetch(url, { headers })).status).toBe(204)
+        const metadata = await fetch(base + '/api/assets/hypa-metadata', { headers })
+        expect(await metadata.json()).toEqual([{ storageKey, bytes: Buffer.byteLength(body), cacheKey: 'sample', content: 'fragment' }])
+        await fetch(vectorUrl, { method: 'DELETE', headers })
+    })
+
+    it('reads cache batches and rejects mixed namespace deletes before changing any entries', async () => {
+        const url = base + '/api/assets/batch'
+        const keys = ['cache/llm-translate/a.json', 'cache/hypa-vector/b.json']
+        const entries = keys.map(key => ({ key, value: Buffer.from(JSON.stringify({ key, value: '한글' })) }))
+        const remove = (items: string[]) => fetch(url, {
+            method: 'DELETE', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify(items),
+        })
+        for (const { key, value } of entries) {
+            expect((await fetch(base + getAssetDataUrl(key), {
+                method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: value,
+            })).status).toBe(200)
+        }
+        expect((await remove([...keys, 'inlay/invalid'])).status).toBe(400)
+        const read = await fetch(url, {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify([keys[1], 'cache/hypa-vector/missing', keys[0], keys[1]]),
+        })
+        const result = decodeAssetBatch(new Uint8Array(await read.arrayBuffer()))
+        expect(result.map(({ key, value }) => ({ key, value: Buffer.from(value) }))).toEqual([entries[1], entries[0], entries[1]])
+        expect(await (await remove(keys)).json()).toEqual({ count: 2 })
+        for (const key of keys) expect((await fetch(base + getAssetDataUrl(key), { headers })).status).toBe(204)
+    })
+
     it.each([
         { key: 'assets/삭제 &.bin', body: Buffer.from(inlayBytes), decode: (bytes: Uint8Array) => bytes, expected: inlayBytes },
         { key: 'inlay/delete-test', body: encodeInlayAsset({ ext: 'png', name: '이미지', type: 'image', mime: 'image/png' }, inlayBytes),
@@ -646,6 +760,29 @@ describe('server route composition', () => {
         expect(await conflict.json()).toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
     })
 
+    it('projects only requested fields and applies a binding delta without touching messages', async () => {
+        const initial = await readChat()
+        const hypaV3Data = { summaries: [{ text: 'summary', extra: 1 }, { text: ' ' }] }
+        const modelBinding = { main: 'first', sub: 'other' }
+        expect((await patchChat(initial, { ...initial, hypaV3Data, modelBinding })).status).toBe(200)
+        expect(await (await project('hypaSummaries')).json()).toEqual([['summary']])
+        const [base] = await (await project('modelBinding')).json()
+        expect(base).toEqual({ modelBinding })
+        const updated = { modelBinding: { ...modelBinding, main: 'second' } }
+        expect((await patchChat(base, updated)).status).toBe(200)
+        expect(await readChat()).toEqual({ ...initial, hypaV3Data, ...updated })
+        const withRefs = { ...updated, bindedPersona: 'persona-1', message: [
+            { chatId: 'ref', role: 'user', data: '{{inlay::a}} {{inlayed::a}} {{inlayeddata::b}}' },
+        ] }
+        expect((await patchChat(await readChat(), { ...initial, hypaV3Data, ...withRefs })).status).toBe(200)
+        expect(await (await project('inlays')).json()).toEqual([['a', 'b']])
+        expect(await (await project('persona')).json()).toEqual([['persona-1']])
+        expect(await (await exportRows()).json()).toEqual(await readChat())
+        expect((await exportRows('absent')).status).toBe(404)
+        expect((await project('message')).status).toBe(400)
+        expect((await project('hypaSummaries', 'absent')).status).toBe(404)
+    })
+
     it('serves the newest messages with their offset', async () => {
         const initial = await readChat()
         const message = ['one', 'two', 'three'].map(data => ({ chatId: `tail-${data}`, role: 'user', data }))
@@ -861,6 +998,8 @@ describe('server route composition', () => {
         })).status).toBe(200)
         expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
         expect(await visibleCharacters()).toEqual([])
+        expect((await project('hypaSummaries')).status).toBe(404)
+        expect((await exportRows()).status).toBe(404)
         expect(await listInlays()).not.toContain('inlay/guard-inlay')
         expect(await cookieLogin()).toBe('incorrect')
         expect(await listPrivateDrive()).toBe(404)

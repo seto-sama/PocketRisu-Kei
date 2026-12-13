@@ -1,3 +1,4 @@
+import { cacheBatches, cacheDeleteBatchSize, hashedStorageKey } from '../../../shared/cacheStorage.mjs'
 import { Buffer } from 'buffer'
 import { sha256Hex } from "src/ts/hash";
 import { forageStorage } from "./autoStorage";
@@ -23,21 +24,10 @@ function encodeKeyComponent(value: string) {
         .replace(/=+$/g, "");
 }
 
-async function readPersistentBytes(storageKey: string): Promise<Uint8Array | null> {
-    await ensureStorageReady();
-    return await forageStorage.getItem(storageKey) ?? null;
-}
-
-async function writePersistentBytes(storageKey: string, value: Uint8Array): Promise<void> {
-    await ensureStorageReady();
-    await forageStorage.setItem(storageKey, value);
-}
-
 export async function readPersistentJson<T>(storageKey: string): Promise<T | null> {
-    const data = await readPersistentBytes(storageKey);
-    if (!data) {
-        return null;
-    }
+    await ensureStorageReady();
+    const data = await forageStorage.getItem(storageKey);
+    if (!data) return null;
     return JSON.parse(decoder.decode(data)) as T;
 }
 
@@ -59,7 +49,18 @@ export async function readPersistentJsonBatch<T>(storageKeys: string[]): Promise
 }
 
 export async function writePersistentJson<T>(storageKey: string, value: T): Promise<void> {
-    await writePersistentBytes(storageKey, encoder.encode(JSON.stringify(value)));
+    await ensureStorageReady();
+    await forageStorage.setItem(storageKey, encoder.encode(JSON.stringify(value)));
+}
+
+export async function removePersistentKeys<T>(
+    items: T[], keyOf: (item: T) => string, onRemoved?: (batch: T[], processed: number) => void,
+) {
+    await ensureStorageReady();
+    for (const { batch, processed } of cacheBatches(items, cacheDeleteBatchSize)) {
+        await forageStorage.realStorage.removeCacheKeys(batch.map(keyOf));
+        onRemoved?.(batch, processed);
+    }
 }
 
 export async function removePersistentKey(storageKey: string): Promise<void> {
@@ -83,28 +84,28 @@ export async function listPersistentKeyPage(
     return await forageStorage.keyPage(prefix, options);
 }
 
+export async function listPersistentKeySizes(prefix: string): Promise<Map<string, number>> {
+    const { keys, sizes } = await listPersistentKeyPage(prefix, { withBytes: true });
+    if (!sizes || sizes.length !== keys.length || sizes.some(size => !Number.isSafeInteger(size) || size < 0)) {
+        throw new Error('Missing or invalid storage entry sizes');
+    }
+    return new Map(keys.map((key, index) => [key, sizes[index]]));
+}
+
 export async function* readPersistentJsonBatches<T>(
     prefix: string,
     options?: { search?: KeySearch },
 ): AsyncGenerator<{ keys: string[]; values: Map<string, T>; read: number; total: number }> {
     const storageKeys = await listPersistentKeys(prefix, { search: options?.search });
-    for (let offset = 0; offset < storageKeys.length; offset += 200) {
-        const keys = storageKeys.slice(offset, offset + 200);
+    for (const { batch: keys, processed } of cacheBatches(storageKeys)) {
         const values = await readPersistentJsonBatch<T>(keys);
-        yield { keys, values, read: offset + keys.length, total: storageKeys.length };
+        yield { keys, values, read: processed, total: storageKeys.length };
     }
-}
-
-export async function clearPersistentPrefix(prefix: string): Promise<void> {
-    const keys = await listPersistentKeys(prefix);
-    const results = await Promise.allSettled(keys.map((key) => removePersistentKey(key)));
-    const failed = results.find(result => result.status === 'rejected');
-    if (failed) throw failed.reason;
 }
 
 export async function makeHashedStorageKey(prefix: string, rawKey: string): Promise<string> {
     const hash = await sha256Hex(encoder.encode(rawKey));
-    return `${prefix}${hash}.json`;
+    return hashedStorageKey(prefix, hash);
 }
 
 export function makeEncodedStorageKey(prefix: string, rawKey: string): string {

@@ -9,6 +9,7 @@ import {
     convertStubsToPlaceholders,
     fetchChatFromServer,
     getFetchedChatState,
+    isHydrating,
     mergeHydratedChatWithMetadata,
     type FetchedChatState,
 } from '../storage/chatStorage'
@@ -104,7 +105,7 @@ export async function reconcileServerDatabase(
     }
     const snapshot = await forageStorage.getEntitySnapshot(targets && !refresh.reconnect && !refreshAllChats ? [...targets.values()] : undefined)
     if (!snapshot.initialized) return
-    const local = structuredClone(getDatabase({ snapshot: true })) as Database
+    const local = getDatabase({ snapshot: true })
     const remote = entitiesToDatabase(targets && !refresh.reconnect && !refreshAllChats
         ? mergeEntityEntries(databaseToEntities(local), snapshot.entries) : snapshot.entries) as Database
     const localCharacters = new Map<string, Character>(
@@ -133,9 +134,11 @@ export async function reconcileServerDatabase(
                     terminalCanonicalChats.has(chatKey),
                 )
                 : true
+            const loaded = localChat && !localChat._placeholder
             const shouldHydrate = (
                 changedChats.has(chatKey) && acceptsTargetedCanonical
-            ) || ((refreshAllChats || refresh.reconnect) && localChat && !localChat._placeholder)
+                && (loaded || generationProjectionActive || isHydrating(character.chaId, remoteChat.id))
+            ) || ((refreshAllChats || refresh.reconnect) && loaded)
 
             if (shouldHydrate) {
                 const full = await fetchChatFromServer(character.chaId, remoteChat.id)
@@ -152,7 +155,7 @@ export async function reconcileServerDatabase(
             }
 
             // Preserve a hydrated local body until a targeted canonical fetch.
-            if (localChat && !localChat._placeholder) {
+            if (loaded) {
                 character.chats[index] = localChat
             }
         }

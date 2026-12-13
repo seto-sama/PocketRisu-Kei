@@ -669,13 +669,14 @@ export function getCurrentCharacter(options:getDatabaseOptions = {}):character{
     return getCharacterByIndex(selIdState.selId, options)
 }
 
-export function getCharacterByIndex(index:number,options:getDatabaseOptions = {}):character{
+export function getCharacterByIndex(index:number,options:getDatabaseOptions & { omitChats?: boolean } = {}):character{
     const db = getDatabase()
     if(!db.characters){
         db.characters = []
     }
     const char = db.characters?.[index]
-    return options.snapshot && char ? $state.snapshot(char) as character : char
+    if (!options.snapshot || !char) return char
+    return $state.snapshot(options.omitChats ? { ...char, chats: [] } : char) as character
 }
 
 export function setCharacterByIndex(index:number,char:character){

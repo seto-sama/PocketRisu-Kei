@@ -45,3 +45,8 @@ export function getImageType(arr: Uint8Array): ImageType {
 
     return 'Unknown'
 }
+
+export function needsImageCompression(data: Uint8Array) {
+    const type = getImageType(data)
+    return type !== 'Unknown' && type !== 'WEBP' && type !== 'AVIF'
+}

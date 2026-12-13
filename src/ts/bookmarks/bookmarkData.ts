@@ -40,7 +40,7 @@ export function applyBookmarkCompatibility(
     chat: Chat,
     data?: BookmarkCompatibilityData,
 ): Chat {
-    const compatible = structuredClone(chat)
+    const compatible = { ...chat }
     compatible.bookmarks = [...(data?.bookmarks ?? [])]
     if (data?.bookmarkNames && Object.keys(data.bookmarkNames).length > 0) {
         compatible.bookmarkNames = { ...data.bookmarkNames }

@@ -1,13 +1,15 @@
-import { decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
+import type { CharXEntry } from './charx'
+import type { chatProjections } from '../../../shared/chatProjections.mjs'
+import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
-import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
+import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage } from '../network/binaryMessage'
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
-import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
+import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
-import { normalizeChat, type Message } from "./database.svelte"
+import { normalizeChat, type Chat, type Message } from "./database.svelte"
 import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
@@ -101,11 +103,15 @@ export interface PatchItemResult {
     chatGuardRejected?: boolean
 }
 
+export type ChatProjection = {
+    [K in keyof typeof chatProjections]: K extends 'modelBinding' ? Pick<Chat, K> : string[]
+}
+
 export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
 
 export type KeySearch = { query: string; field?: string; caseSensitive?: boolean }
 export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
-export type KeyPage = { keys: string[]; total: number; bytes?: number; matched?: number }
+export type KeyPage = { keys: string[]; total: number; bytes?: number; sizes?: number[]; matched?: number }
 
 export interface DatabaseSnapshot<T = unknown> {
     database: T | null
@@ -378,6 +384,7 @@ export class NodeStorage{
         return {
             keys: data.content,
             total: typeof data.total === 'number' ? data.total : data.content.length,
+            ...Array.isArray(data.sizes) ? { sizes: data.sizes } : {},
             ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
             ...typeof data.matched === 'number' ? { matched: data.matched } : {},
         }
@@ -494,7 +501,7 @@ export class NodeStorage{
     }
 
     // Cleanup reads must not advance the autosave baseline.
-    async scanContentReferences(kind: ContentReferenceKind, candidates: string[]) {
+    async scanContentReferences(kind: ContentScanKind, candidates: string[]) {
         const response = await this.authFetch('/api/database/content-references', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -593,6 +600,103 @@ export class NodeStorage{
         const nextRevision = data.revision as number | undefined
         this.rememberDbVersion(nextEtag, nextRevision)
         return { success: true, etag: nextEtag, revision: nextRevision }
+    }
+
+    async cardAssetInfo(keys: string[], inspectImages = false): Promise<{ sizes: (number | null)[], needsCompression: boolean }> {
+        const response = await this.authFetch('/api/assets/card-info' + (inspectImages ? '?images=1' : ''), {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(keys),
+        })
+        if (!response.ok) throw await storageRequestError('cardAssetInfo', response)
+        const { sizes, needsCompression } = await response.json()
+        if (typeof needsCompression !== 'boolean' || !Array.isArray(sizes) || sizes.length !== keys.length
+            || sizes.some(size => size !== null && (!Number.isSafeInteger(size) || size < 0))) {
+            throw new Error('Invalid card asset sizes')
+        }
+        return { sizes, needsCompression }
+    }
+
+    async saveCardAssets(entries: AssetEntry[]) {
+        const body = encodeAssetBatch(entries)
+        const response = await this.authFetch('/api/assets/card-batch', {
+            method: 'PUT', headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE }, body,
+        }, saveRequestPolicy(body.length))
+        if (!response.ok) throw await storageRequestError('saveCardAssets', response)
+        if ((await response.json()).count !== entries.length) throw new Error('Incomplete card asset upload')
+    }
+
+    async exportCharX(entries: CharXEntry[], card: object, module: Uint8Array, avatar: Uint8Array,
+        write: (chunk: Uint8Array) => void | Promise<void>, progress: (done: number, total: number) => void) {
+        const body = encodeBinaryMessage({ entries, card, avatarLength: avatar.length }, [avatar, module])
+        const response = await this.authFetch('/api/assets/charx', {
+            method: 'POST', headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE }, body,
+        })
+        if (!response.ok) throw await storageRequestError('exportCharX', response)
+        const total = Number(response.headers.get('x-asset-bytes'))
+        const reader = response.body!.getReader()
+        let received = 0
+        try {
+            while (true) {
+                const { value, done } = await reader.read()
+                if (done) break
+                await write(value)
+                received += value.length
+                progress(Math.min(received, total), total)
+            }
+        } finally {
+            await reader.cancel().catch(() => {})
+        }
+    }
+
+    async exportTranslations(progress?: (done: number, total: number) => void) {
+        const response = await this.authFetch('/api/assets/translation-cache')
+        if (!response.ok) throw await storageRequestError('exportTranslations', response)
+        if (response.status === 204) return null
+        const total = Number(response.headers.get('x-cache-count'))
+        let done = 0
+        // The server writes one escaped property per line. Keep the bytes encoded.
+        const stream = response.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, i + 1)) done++
+                progress?.(Math.min(done, total), total)
+                controller.enqueue(chunk)
+            },
+        }))
+        const blob = await new Response(stream).blob()
+        return done ? blob : null
+    }
+
+    async importTranslations(file: Blob, progress?: (done: number, total: number) => void) {
+        const response = await this.authFetch('/api/assets/translation-cache', {
+            method: 'PUT', body: file,
+            headers: { 'content-type': 'application/octet-stream', accept: 'application/x-ndjson' },
+        })
+        if (response.status === 422) throw new Error(language.invalidTranslationCacheFile)
+        let result = { count: 0, failed: 0 }
+        await readProgressiveJson<typeof result & { processed: number, total: number }>(response, update => {
+            result = { count: update.count, failed: update.failed }
+            progress?.(update.processed, update.total)
+        })
+        return result
+    }
+
+    async clearTranslations() {
+        const response = await this.authFetch('/api/assets/translation-cache', { method: 'DELETE' })
+        if (!response.ok) throw await storageRequestError('clearTranslations', response)
+    }
+
+    async *hypaMetadata(): AsyncGenerator<{ storageKey: string, bytes: number, content?: string, cacheKey?: string }[]> {
+        const response = await this.authFetch('/api/assets/hypa-metadata')
+        if (!response.ok) throw await storageRequestError('hypaMetadata', response)
+        yield* readNdjson(response)
+    }
+
+    async removeCacheKeys(keys: string[]) {
+        const body = JSON.stringify(keys)
+        const response = await this.authFetch('/api/assets/batch', {
+            method: 'DELETE', headers: { 'content-type': 'application/json' }, body,
+        }, saveRequestPolicy(body.length))
+        if (!response.ok) throw await storageRequestError('removeCacheKeys', response)
+        if ((await response.json()).count !== keys.length) throw new Error('Incomplete cache batch')
     }
 
     async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {
@@ -1028,6 +1132,35 @@ export class NodeStorage{
         const chat = normalizeChat(decoded)
         if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
+    }
+
+    async *exportChats(targets: { chaId: string, chatId: string }[]): AsyncGenerator<Chat> {
+        const response = await this.authFetch('/api/chat-content/export', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ targets }),
+        }, CHAT_CONTENT_READ_POLICY)
+        if (!response.ok) throw await storageRequestError('exportChats', response)
+        let index = 0
+        for await (const chat of readNdjson(response)) {
+            if (chat?.id !== targets[index++]?.chatId || !Array.isArray(chat.message)) throw new Error('Invalid chat export')
+            yield normalizeChat(chat)
+        }
+        if (index !== targets.length) throw new Error('Incomplete chat export')
+    }
+
+    async fetchChatProjections<K extends keyof ChatProjection>(
+        field: K, targets: { chaId: string, chatId: string }[],
+    ): Promise<ChatProjection[K][]> {
+        const response = await this.authFetch('/api/chat-content/project', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ field, targets }),
+        }, CHAT_CONTENT_READ_POLICY)
+        if (!response.ok) throw await storageRequestError('fetchChatProjections', response)
+        const rows = await response.json()
+        if (!Array.isArray(rows) || rows.length !== targets.length) throw new Error('Incomplete chat projection')
+        return rows
     }
 
     async fetchChatTail(chaId: string, chatId: string, count: number): Promise<{ messages: Message[], offset: number } | null> {

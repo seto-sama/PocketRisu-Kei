@@ -12,6 +12,8 @@ const missingItem = (item: string) => `${appendKoreanJosa(item, "이/가")} 없�
 const emptyItem = (item: string) => `${appendKoreanJosa(item, "이/가")} 비어 있습니다.`;
 
 const countWithSize = (count: number, size: number) => formatWithSize(`${count.toLocaleString()}개`, size);
+const unusedTranslations = (count: number, size: number) => `미사용 번역 캐시 항목 ${countWithSize(count, size)}`;
+const unusedVectors = (count: number, size: number) => `미사용 하이파메모리 벡터 ${countWithSize(count, size)}`;
 
 const deleteConfirm = (name: string) => `${deletionTarget(name)} 삭제하시겠습니까?`;
 const permanentDeleteConfirm = (name: string, again = false) => `${again ? "정말로 " : ""}${deletionTarget(name)} 영구 삭제하시겠습니까?`;
@@ -1541,10 +1543,11 @@ export const languageKorean = {
   clearTranslationCacheSuccess: "번역 캐시를 모두 지웠습니다.",
   clearTranslationCacheConfirm: irreversible(deleteConfirm("모든 번역 캐시 항목")),
   cleanupUnusedTranslationCache: "미사용 번역 캐시 삭제",
-  cleanupUnusedTranslationCacheConfirm:
-    "현재 채팅이나 HypaV3 요약에 원문이 더 이상 존재하지 않는 번역 캐시 항목을 삭제합니다. 번역 캐시를 정리할까요?",
-  cleanupUnusedTranslationCacheSuccess: (count: number) =>
-    `미사용 번역 캐시 항목 ${count}개를 삭제했습니다.`,
+  cleanupUnusedTranslationCacheConfirm: (count: number, size: number) =>
+    irreversible(deleteConfirm(unusedTranslations(count, size))),
+  cleanupUnusedTranslationCacheSuccess: (count: number, size: number) =>
+    `${unusedTranslations(count, size)}를 삭제했습니다.`,
+  cleanupUnusedTranslationCacheNoop: "정리할 미사용 번역 캐시 항목이 없습니다.",
   cleanupUnusedTranslationCacheProgressScanningChats: "모든 채팅 원문을 확인하는 중...",
   cleanupUnusedTranslationCacheProgressLoadingCache: "번역 캐시를 불러오는 중...",
   cleanupUnusedTranslationCacheProgressDeleting: (current: number, total: number) =>
@@ -2049,6 +2052,7 @@ export const languageKorean = {
   serverBackupRestoring: "서버 백업에서 복원 중...",
   browserDownloadStarted: "다운로드를 시작합니다.",
   exportAssetsPreparing: "에셋을 정리하는 중",
+  exportMissingAssets: (names: string) => `다음 에셋이 없어 내보내지 않았습니다: ${names}. 에셋을 다시 넣거나 목록에서 지운 뒤 다시 시도하세요.`,
   serverBackupDeleteConfirm: (filename: string) => irreversible(deleteConfirm(`"${filename}" 백업`)),
   serverBackupDeleteSuccess: "백업이 삭제되었습니다.",
   bootstrap: {
@@ -2300,11 +2304,12 @@ export const languageKorean = {
   storageHypaCleanupHeader: (size: number, count: number) =>
     `${count}개 벡터 · ${formatBytes(size)}`,
   storageHypaCleanup_btn: "미사용 벡터 삭제",
-  storageHypaCleanuping: "HypaMemory를 확인하고 미사용 벡터를 정리하는 중...",
-  storageHypaCleanupConfirm:
-    "모든 채팅을 확인하여 현재 HypaMemory 요약에서 참조하지 않는 벡터 캐시를 삭제할까요?",
-  storageHypaCleanupDone: (count: number, reclaimed: number) =>
-    `미사용 벡터 ${count}개를 삭제했습니다 (${formatBytes(reclaimed)}).`,
+  storageHypaScanning: "하이파메모리 요약에서 사용하지 않는 벡터를 찾는 중...",
+  storageHypaDeleting: "미사용 벡터를 삭제하는 중...",
+  storageHypaCleanupConfirm: (count: number, size: number) =>
+    irreversible(deleteConfirm(unusedVectors(count, size))),
+  storageHypaCleanupDone: (count: number, size: number) =>
+    `${unusedVectors(count, size)}를 삭제했습니다.`,
   storageHypaCleanupNoop: "정리할 미사용 하이파메모리 벡터가 없습니다.",
   storageHypaCleanupFailed: "HypaMemory 벡터 정리 실패",
 

@@ -21,14 +21,9 @@
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
     import { uiState } from 'src/ts/stores.svelte'
-    import { getDatabase, type Chat } from 'src/ts/storage/database.svelte'
-    import { fetchChatFromServer } from 'src/ts/storage/chatStorage'
-    import { readPersistentJsonBatches, removePersistentKey } from 'src/ts/storage/persistentKv'
-    import {
-        hypaVectorCache,
-        hypaVectorCachePrefix,
-        type memoryVector,
-    } from 'src/ts/process/memory/hypamemory'
+    import { getDatabase } from 'src/ts/storage/database.svelte'
+    import { collectChatValues } from 'src/ts/storage/chatProjections'
+    import { prepareUnusedHypaCleanup } from 'src/ts/process/memory/hypamemory'
     import { changeChar } from 'src/ts/characters'
     import { language } from 'src/lang'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
@@ -94,7 +89,7 @@
     let optimizeMessage = $state('')
 
     let walCleanupOpen = $state(false)
-    let hypaCleanupOpen = $state(false)
+    let hypaCleanupMessage = $state('')
 
     let showFullDisk = $state(false)
 
@@ -190,71 +185,21 @@
     }
 
     async function runHypaCleanup() {
-        const ok = await alertConfirm(language.storageHypaCleanupConfirm)
-        if (!ok) return
-        hypaCleanupOpen = true
+        hypaCleanupMessage = language.storageHypaScanning
         try {
-            const db = getDatabase()
-            const currentSummaries: string[] = []
-
-            const getFullChat = async (chat: Chat, charId: string, chatIndex: number) => {
-                if (!chat._placeholder) return chat
-                if (!chat.id) throw new Error(`Missing chat id while scanning ${charId} #${chatIndex}`)
-                const fullChat = await fetchChatFromServer(charId, chat.id, { trackBaseline: false })
-                if (!fullChat) throw new Error(`Failed to load chat while scanning ${charId}/${chat.id}`)
-                return fullChat
-            }
-
-            for (const char of db.characters ?? []) {
-                for (let chatIndex = 0; chatIndex < (char.chats?.length ?? 0); chatIndex++) {
-                    const fullChat = await getFullChat(char.chats[chatIndex], char.chaId, chatIndex)
-                    for (const summary of fullChat.hypaV3Data?.summaries ?? []) {
-                        if (summary.text?.trim()) currentSummaries.push(summary.text)
-                    }
-                }
-            }
-
-            const unused: { storageKey: string; cacheKey: string; bytes: number }[] = []
-            for await (const { keys, values } of readPersistentJsonBatches<{ key: string; value: memoryVector }>(hypaVectorCachePrefix)) {
-                for (const storageKey of keys) {
-                    const payload = values.get(storageKey)
-                    if (!payload?.value?.content) {
-                        unused.push({ storageKey, cacheKey: payload?.key ?? '', bytes: 0 })
-                        continue
-                    }
-                    const referenced = currentSummaries.some((summary) =>
-                        summary === payload.value.content || summary.includes(payload.value.content)
-                    )
-                    if (referenced) continue
-                    unused.push({
-                        storageKey,
-                        cacheKey: payload.key,
-                        bytes: new TextEncoder().encode(JSON.stringify(payload)).byteLength,
-                    })
-                }
-            }
-
-            const BATCH_SIZE = 50
-
-            for (let i = 0; i < unused.length; i += BATCH_SIZE) {
-                const batch = unused.slice(i, i + BATCH_SIZE)
-                await Promise.all(batch.map(async ({ storageKey, cacheKey }) => {
-                    await removePersistentKey(storageKey)
-                    if (cacheKey) hypaVectorCache.delete(cacheKey)
-                }))
-            }
-
-            const reclaimed = unused.reduce((sum, item) => sum + item.bytes, 0)
-            if (unused.length > 0) {
-                notifySuccess(language.storageHypaCleanupDone(unused.length, reclaimed))
-            } else {
-                notifySuccess(language.storageHypaCleanupNoop)
-            }
+            const summaries = await collectChatValues(getDatabase().characters, 'hypaSummaries')
+            const plan = await prepareUnusedHypaCleanup(summaries)
+            hypaCleanupMessage = ''
+            if (!plan) return notifySuccess(language.storageHypaCleanupNoop)
+            if (!await alertConfirm(language.storageHypaCleanupConfirm(plan.count, plan.bytes))) return
+            hypaCleanupMessage = language.storageHypaDeleting
+            await plan.remove()
+            notifySuccess(language.storageHypaCleanupDone(plan.count, plan.bytes))
             await loadStats()
         } catch (err) {
             notifyError(language.storageHypaCleanupFailed + ': ' + (err instanceof Error ? err.message : String(err)))
         } finally {
-            hypaCleanupOpen = false
+            hypaCleanupMessage = ''
         }
     }
 
@@ -580,7 +525,7 @@
             <Button
                 variant="outline"
                 onclick={runHypaCleanup}
-                disabled={hypaCleanupOpen || loading || (stats?.prefixes['cache/hypa-vector/']?.count ?? 0) === 0}
+                disabled={!!hypaCleanupMessage || loading || (stats?.prefixes['cache/hypa-vector/']?.count ?? 0) === 0}
             >
                 <SparklesIcon />
                 {language.storageHypaCleanup_btn}
@@ -741,4 +686,4 @@
 
 <ProgressDialog open={optimizeOpen} title={language.storageOptimize} message={optimizeMessage} />
 <ProgressDialog open={walCleanupOpen} title={language.storageWalCleanup_btn} message={language.storageWalCleanuping} />
-<ProgressDialog open={hypaCleanupOpen} title={language.storageHypaCleanup} message={language.storageHypaCleanuping} />
+<ProgressDialog open={!!hypaCleanupMessage} title={language.storageHypaCleanup} message={hypaCleanupMessage} />
