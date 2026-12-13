@@ -14,6 +14,7 @@
         promptPresetParameterItems,
     } from "src/ts/setting/promptPresetSettingsData.svelte";
     import type { SettingItem } from "src/ts/setting/types";
+    import { notifyError } from "src/ts/alert.svelte";
     import { selectSingleImageFile } from "src/ts/util";
     import Button from "../../UI/components/Button.svelte";
     import { ImageIcon, XIcon } from "@lucide/svelte";
@@ -33,18 +34,24 @@
         if (!targetPresetId) return;
         const selected = await selectSingleImageFile();
         if (!selected) return;
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        const image = new Image();
-        // @ts-expect-error Uint8Array buffer type is incompatible with BlobPart's ArrayBuffer
-        image.src = URL.createObjectURL(new Blob([selected.data], { type: 'image/png' }));
-        await image.decode();
-        canvas.width = 48;
-        canvas.height = 48;
-        context.drawImage(image, 0, 0, 48, 48);
-        const targetPreset = DBState.db.botPresets.find(preset => preset.id === targetPresetId);
-        if (targetPreset) targetPreset.image = canvas.toDataURL('image/jpeg', 0.7);
+        const url = URL.createObjectURL(new Blob([selected.data as BlobPart]));
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const targetPreset = DBState.db.botPresets.find(preset => preset.id === targetPresetId);
+            if (!targetPreset) return;
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 48;
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Unable to get 2D context');
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            targetPreset.image = canvas.toDataURL('image/jpeg', 0.7);
+        } catch (error) {
+            notifyError(error, { description: selected.name, source: 'uploadIcon' });
+        } finally {
+            URL.revokeObjectURL(url);
+        }
     }
 </script>
 
