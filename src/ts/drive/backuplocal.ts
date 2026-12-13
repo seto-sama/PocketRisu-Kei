@@ -123,7 +123,7 @@ export async function finishBackupRestore(result: BackupRestoreResult) {
     ].filter(Boolean).join(' and ')
     const warnings = [
         failures ? `${failures} could not be restored from cold storage.` : '',
-        result.skippedSaveBlocks?.length ? `RisuAI SaveKV data is not supported and was left out: ${result.skippedSaveBlocks.join(', ')}.` : '',
+        result.skippedSaveBlocks?.length ? `Unsupported or damaged RisuAI blocks were skipped: ${result.skippedSaveBlocks.join(', ')}.` : '',
     ].filter(Boolean).join(' ')
     if (warnings) {
         alertError(`Warning: ${warnings} The restored save may be incomplete. The app will now reload.`)
