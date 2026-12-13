@@ -6,7 +6,7 @@ vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() 
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
-import { decodeAssetBatch, encodeAssetBatch } from './assetTransport'
+import { encodeAssetBatch } from './assetTransport'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 
@@ -305,18 +305,11 @@ describe('storage request integration', () => {
         expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
     })
 
-    it('sends cache writes as binary batches and rejects incomplete delete acknowledgements', async () => {
-        const entries = [{ key: 'cache/one', value: bytes }, { key: 'cache/two', value: bytes }]
-        fetchMock.mockResolvedValueOnce(Response.json({ count: entries.length }))
-        await storage.mutateCacheBatch({ entries })
-        const [url, write] = fetchMock.mock.calls[0]
-        expect(url).toBe('/api/assets/batch')
-        expect(write.method).toBe('PUT')
-        expect(decodeAssetBatch(write.body)).toEqual(entries)
-        const remove = entries.map(entry => entry.key)
+    it('rejects incomplete cache delete acknowledgements', async () => {
+        const remove = ['cache/one', 'cache/two']
         fetchMock.mockResolvedValueOnce(Response.json({ count: 1 }))
-        await expect(storage.mutateCacheBatch({ remove })).rejects.toThrow('Incomplete cache batch')
-        expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'DELETE', body: JSON.stringify(remove) })
+        await expect(storage.removeCacheKeys(remove)).rejects.toThrow('Incomplete cache batch')
+        expect(fetchMock.mock.calls[0]).toMatchObject(['/api/assets/batch', { method: 'DELETE', body: JSON.stringify(remove) }])
     })
 
     it('reads batches of stored assets through the binary asset protocol', async () => {
@@ -564,4 +557,18 @@ describe('NodeStorage entity transport', () => {
         expect(decode(request.body)).toEqual({ entries: databaseToEntities(database), chats: [], expectedRevision: 0 })
         expect(new Headers(request.headers).get('content-type')).toBe('application/octet-stream')
     })
+})
+
+it('downloads translation JSON and reports progress on uploaded batches', async () => {
+    const json = '{"example":"한글"\n,"other":"🌱"\n}'
+    const progress = vi.fn()
+    fetchMock.mockResolvedValueOnce(new Response(json, { headers: { 'x-cache-count': '2' } }))
+    const blob = await storage.exportTranslations(progress)
+    expect(await blob!.text()).toEqual(json)
+    expect(progress).toHaveBeenLastCalledWith(2, 2)
+    fetchMock.mockResolvedValueOnce(new Response(
+        '{"type":"update","data":{"processed":2,"total":2,"count":1,"failed":1}}\n{"type":"done"}\n',
+    ))
+    expect(await storage.importTranslations(blob!, progress)).toEqual({ count: 1, failed: 1 })
+    expect(fetchMock.mock.calls[1][1].body).toBe(blob)
 })

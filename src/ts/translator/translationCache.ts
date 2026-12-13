@@ -1,9 +1,10 @@
-import { cacheBatches, llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
+import { forageStorage } from '../storage/autoStorage'
+import { llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
 import { language } from '../../lang'
 import { isUsableTranslationResult } from '../process/revenant/recovery/translationRecovery'
 import {
-    listPersistentKeys, listPersistentKeyPage, listPersistentKeySizes, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch,
-    readPersistentJsonBatches, removePersistentKey, removePersistentKeys, writePersistentJson, writePersistentJsonBatch,
+    listPersistentKeyPage, listPersistentKeySizes, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch,
+    readPersistentJsonBatches, removePersistentKey, removePersistentKeys, writePersistentJson,
 } from '../storage/persistentKv'
 import { scanDatabaseContent } from '../storage/scanDatabaseContent'
 import { recordPatchUndo } from '../undo'
@@ -87,8 +88,17 @@ async function storeLLMTranslation(key: string, value: string): Promise<boolean>
     return true
 }
 
+type CacheProgress = (processed: number, total: number) => void
+
+function invalidateTranslations() {
+    llmTranslateCache.clear()
+    notifyLLMTranslationCacheChanged(null, null)
+}
+
 export async function clearLLMCache() {
-    await removeLLMCacheStorageKeys(await listPersistentKeys(llmTranslateCachePrefix))
+    await forageStorage.Init()
+    await forageStorage.realStorage.clearTranslations()
+    invalidateTranslations()
 }
 
 export async function getLLMCache(text: string): Promise<string | null> {
@@ -111,15 +121,9 @@ export async function copyLLMCache(sourceKey: string, targetKey: string): Promis
     return sourceKey === targetKey || await storeLLMTranslation(targetKey, cached)
 }
 
-export async function exportLLMCacheAsJSON(): Promise<Record<string, string>> {
-    const entries = new Map(llmTranslateCache)
-    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix)) {
-        for (const payload of values.values()) {
-            if (!payload || entries.has(payload.key) || !isUsableTranslationResult(payload.value)) continue
-            entries.set(payload.key, payload.value)
-        }
-    }
-    return Object.fromEntries(entries)
+export async function exportLLMCacheAsJSON(onProgress?: CacheProgress) {
+    await forageStorage.Init()
+    return forageStorage.realStorage.exportTranslations(onProgress)
 }
 
 export async function searchLLMCache(partialKey: string): Promise<LLMCacheEntry[]> {
@@ -158,37 +162,18 @@ async function removeLLMCacheStorageKeys(keys: string[], onProgress?: (processed
     try {
         await removePersistentKeys(keys, key => key, (_, done) => onProgress?.(done))
     } finally {
-        // Storage keys are hashes. Discard the read-through cache even after a partial failure.
-        llmTranslateCache.clear()
-        notifyLLMTranslationCacheChanged(null, null)
+        invalidateTranslations()
     }
 }
 
-export async function importLLMCacheFromJSON(
-    data: Record<string, string>,
-    onProgress?: (processed: number, total: number) => void,
-): Promise<{ count: number, failed: number }> {
-    let count = 0
-    let failed = 0
-    const entries = Object.entries(data)
-    onProgress?.(0, entries.length)
-    for (const { batch, processed } of cacheBatches(entries)) {
-        const valid = batch.filter(([key, value]) => validCacheEntry(key, value))
-        failed += batch.length - valid.length
-        if (valid.length) {
-            try {
-                const writes = await Promise.all(valid.map(([key, value]) => translationCacheWrite(key, value)))
-                await writePersistentJsonBatch(writes)
-                for (const [key, value] of valid) llmTranslateCache.set(key, value)
-                count += valid.length
-            } catch {
-                failed += valid.length
-            }
-        }
-        onProgress?.(processed, entries.length)
+export async function importLLMCacheFromJSON(file: Blob, onProgress?: CacheProgress) {
+    await forageStorage.Init()
+    try {
+        return await forageStorage.realStorage.importTranslations(file, onProgress)
+    } finally {
+        // A disconnected upload may already have committed some batches.
+        invalidateTranslations()
     }
-    if (count) notifyLLMTranslationCacheChanged(null, null)
-    return { count, failed }
 }
 
 export async function listLLMCacheEntries({ limit, offset, search }: { limit: number, offset: number, search: string }) {

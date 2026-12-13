@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({ db: {} as Record<string, any> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
 vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
 const storage = vi.hoisted(() => ({
-    Init: vi.fn(), keyPage: vi.fn(), getItems: vi.fn(), realStorage: { mutateCacheBatch: vi.fn() },
+    Init: vi.fn(), realStorage: { hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() },
 }))
 vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: storage }))
 vi.mock('src/ts/storage/persistentKv', async importOriginal => ({
@@ -45,18 +45,16 @@ describe('Hypa embedding infrastructure', () => {
 
     it('previews only unreferenced vectors and evicts them only on confirmation', async () => {
         const entries = ['kept', 'unused'].map(key => {
-            const value = { content: key, embedding: [1, 0] }
-            hypaVectorCache.set(key, value)
-            return { key, value: new TextEncoder().encode(JSON.stringify({ key, value })) }
+            hypaVectorCache.set(key, { content: key, embedding: [1, 0] })
+            return { cacheKey: key, storageKey: key, content: key, bytes: 123 }
         })
-        storage.keyPage.mockResolvedValueOnce({ keys: entries.map(e => e.key), sizes: entries.map(e => e.value.length) })
-        storage.getItems.mockResolvedValueOnce(entries)
+        storage.realStorage.hypaMetadata.mockReturnValueOnce([entries])
         const plan = await prepareUnusedHypaCleanup(['a kept fragment'])
-        expect(plan).toMatchObject({ count: 1, bytes: entries[1].value.length })
-        expect(storage.realStorage.mutateCacheBatch).not.toHaveBeenCalled()
+        expect(plan).toMatchObject({ count: 1, bytes: entries[1].bytes })
+        expect(storage.realStorage.removeCacheKeys).not.toHaveBeenCalled()
         expect(hypaVectorCache.size).toBe(2)
         await plan!.remove()
-        expect(storage.realStorage.mutateCacheBatch).toHaveBeenCalledExactlyOnceWith({ remove: ['unused'] })
+        expect(storage.realStorage.removeCacheKeys).toHaveBeenCalledExactlyOnceWith(['unused'])
         expect([...hypaVectorCache.keys()]).toEqual(['kept'])
     })
 

@@ -1,4 +1,6 @@
 export const cacheBatchSize = 200
+export const cacheDeleteBatchSize = 5000
+export const hypaVectorCachePrefix = 'cache/hypa-vector/'
 export const llmTranslateCachePrefix = 'cache/llm-translate/'
 
 export function hashedStorageKey(prefix, digest) {
@@ -9,9 +11,9 @@ export function hashedStorageKey(prefix, digest) {
  * @template T
  * @param {T[]} items
  */
-export function* cacheBatches(items) {
-    for (let offset = 0; offset < items.length; offset += cacheBatchSize) {
-        const batch = items.slice(offset, offset + cacheBatchSize)
+export function* cacheBatches(items, size = cacheBatchSize) {
+    for (let offset = 0; offset < items.length; offset += size) {
+        const batch = items.slice(offset, offset + size)
         yield { batch, processed: offset + batch.length }
     }
 }

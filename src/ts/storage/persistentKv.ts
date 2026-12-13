@@ -1,4 +1,4 @@
-import { cacheBatches, hashedStorageKey } from '../../../shared/cacheStorage.mjs'
+import { cacheBatches, cacheDeleteBatchSize, hashedStorageKey } from '../../../shared/cacheStorage.mjs'
 import { Buffer } from 'buffer'
 import { sha256Hex } from "src/ts/hash";
 import { forageStorage } from "./autoStorage";
@@ -53,19 +53,12 @@ export async function writePersistentJson<T>(storageKey: string, value: T): Prom
     await forageStorage.setItem(storageKey, encoder.encode(JSON.stringify(value)));
 }
 
-export async function writePersistentJsonBatch<T>(entries: { key: string, value: T }[]) {
-    await ensureStorageReady();
-    await forageStorage.realStorage.mutateCacheBatch({
-        entries: entries.map(({ key, value }) => ({ key, value: encoder.encode(JSON.stringify(value)) })),
-    });
-}
-
 export async function removePersistentKeys<T>(
     items: T[], keyOf: (item: T) => string, onRemoved?: (batch: T[], processed: number) => void,
 ) {
     await ensureStorageReady();
-    for (const { batch, processed } of cacheBatches(items)) {
-        await forageStorage.realStorage.mutateCacheBatch({ remove: batch.map(keyOf) });
+    for (const { batch, processed } of cacheBatches(items, cacheDeleteBatchSize)) {
+        await forageStorage.realStorage.removeCacheKeys(batch.map(keyOf));
         onRemoved?.(batch, processed);
     }
 }
@@ -100,10 +93,10 @@ export async function listPersistentKeySizes(prefix: string): Promise<Map<string
 }
 
 export async function* readPersistentJsonBatches<T>(
-    source: string | string[],
+    prefix: string,
     options?: { search?: KeySearch },
 ): AsyncGenerator<{ keys: string[]; values: Map<string, T>; read: number; total: number }> {
-    const storageKeys = Array.isArray(source) ? source : await listPersistentKeys(source, { search: options?.search });
+    const storageKeys = await listPersistentKeys(prefix, { search: options?.search });
     for (const { batch: keys, processed } of cacheBatches(storageKeys)) {
         const values = await readPersistentJsonBatch<T>(keys);
         yield { keys, values, read: processed, total: storageKeys.length };

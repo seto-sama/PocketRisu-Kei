@@ -1,6 +1,9 @@
-import { binaryBodyParser, decodeBinaryRequest } from '../../utils/binaryHttp.js';
+import express from 'express';
+import { pipeline } from 'node:stream/promises';
+import { createProgressiveJson } from '../../utils/progressiveJson.js';
+import { binaryBodyParser } from '../../utils/binaryHttp.js';
 import { decodeAssetKey } from '../../assetStore.js';
-import { encodeAssetBatch, decodeAssetBatch } from '../../../src/ts/storage/assetTransport.ts';
+import { encodeAssetBatch } from '../../../src/ts/storage/assetTransport.ts';
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../../../src/ts/network/binaryMessage.ts';
 import { installAssetMediaRoutes } from './media.js';
 import { installInlaysRoutes } from './inlays.js';
@@ -25,17 +28,43 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
         res.set('Cache-Control', 'no-store').json(await assetStore.list(options));
     });
 
+    app.get('/api/assets/translation-cache', authenticated, async (_req, res) => {
+        const total = assetStore.translationCount();
+        res.set('Cache-Control', 'private, no-store');
+        if (!total) return res.sendStatus(204);
+        res.set('x-cache-count', String(total)).type('application/json');
+        await pipeline(assetStore.exportTranslations(), res);
+    });
+
+    app.get('/api/assets/hypa-metadata', authenticated, async (_req, res) => {
+        res.set('Cache-Control', 'private, no-store').type('application/x-ndjson');
+        await pipeline(assetStore.hypaMetadata(), res);
+    });
+
+    app.put('/api/assets/translation-cache', ...writable,
+        express.text({ type: 'application/octet-stream', limit: '512mb' }), async (req, res) => {
+            let data;
+            try { data = JSON.parse(req.body); } catch { /* Invalid file. */ }
+            req.body = undefined;
+            const keys = data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data) : null;
+            if (!keys || keys.some(key => typeof data[key] !== 'string')) return res.sendStatus(422);
+            const progress = createProgressiveJson(req, res);
+            try {
+                progress.finish(await assetStore.importTranslations(data, keys, progress));
+            } catch (error) {
+                progress.fail(error);
+            }
+        });
+
+    app.delete('/api/assets/translation-cache', ...writable, async (_req, res) => {
+        await assetStore.clearTranslations();
+        res.sendStatus(204);
+    });
+
     app.post('/api/assets/batch', authenticated, async (req, res) => {
         const entries = await assetStore.readMany(req.body);
         res.set('Cache-Control', 'no-store').type(BINARY_MESSAGE_CONTENT_TYPE)
             .send(Buffer.from(encodeAssetBatch(entries)));
-    });
-
-    app.put('/api/assets/batch', ...writable, binaryBodyParser('2gb'), async (req, res) => {
-        const entries = decodeBinaryRequest(req, res, decodeAssetBatch);
-        if (!entries) return;
-        await assetStore.mutateCacheBatch({ entries });
-        res.json({ count: entries.length });
     });
 
     app.delete('/api/assets/batch', ...writable, async (req, res) => {

@@ -423,24 +423,59 @@ describe('server route composition', () => {
         expect((await setLimit(defaultLimit)).status).toBe(200)
     })
 
-    it('writes cache batches and rejects mixed namespace deletes before changing any entries', async () => {
+    it('validates translation uploads, streams multiple pages and clears only translations', async () => {
+        const url = base + '/api/assets/translation-cache'
+        const upload = (data: unknown) => fetch(url, {
+            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: JSON.stringify(data),
+        })
+        const vector = { key: 'sample', value: { content: 'fragment', embedding: [1, 0] } }
+        const storageKey = 'cache/hypa-vector/sample.json'
+        const body = JSON.stringify(vector)
+        const vectorUrl = base + getAssetUrl(storageKey)
+        expect((await fetch(base + getAssetDataUrl(storageKey), { method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body })).ok).toBe(true)
+        expect((await upload({ good: 'ok', bad: 42 })).status).toBe(422)
+        expect((await fetch(url, { headers })).status).toBe(204)
+        const data = Object.fromEntries(Array.from({ length: 401 }, (_, i) => [String(i), '한글 ' + i]))
+        data['"\n'] = 'escaped\n🌱'
+        expect(await (await upload({ ...data, empty: '  ' })).json()).toEqual({ count: 402, failed: 1 })
+        expect(await (await fetch(url, { headers })).json()).toEqual(data)
+        const updates = await fetch(url, {
+            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream', accept: 'application/x-ndjson' },
+            body: JSON.stringify({ 0: 'changed' }),
+        })
+        expect((await updates.text()).trim().split('\n').map(line => JSON.parse(line))).toEqual([
+            { type: 'update', data: { processed: 1, total: 1, count: 1, failed: 0 } }, { type: 'done' },
+        ])
+        expect(await (await fetch(url, { headers })).json()).toEqual({ ...data, 0: 'changed' })
+        expect((await fetch(url, { method: 'DELETE', headers: { 'risu-auth': headers['risu-auth'] } })).status).toBe(400)
+        expect((await fetch(url, { method: 'DELETE', headers })).status).toBe(204)
+        expect((await fetch(url, { headers })).status).toBe(204)
+        const metadata = await fetch(base + '/api/assets/hypa-metadata', { headers })
+        expect(await metadata.json()).toEqual([{ storageKey, bytes: Buffer.byteLength(body), cacheKey: 'sample', content: 'fragment' }])
+        await fetch(vectorUrl, { method: 'DELETE', headers })
+    })
+
+    it('reads cache batches and rejects mixed namespace deletes before changing any entries', async () => {
         const url = base + '/api/assets/batch'
         const keys = ['cache/llm-translate/a.json', 'cache/hypa-vector/b.json']
         const entries = keys.map(key => ({ key, value: Buffer.from(JSON.stringify({ key, value: '한글' })) }))
-        const write = (items: typeof entries) => fetch(url, {
-            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
-            body: encodeAssetBatch(items),
-        })
         const remove = (items: string[]) => fetch(url, {
             method: 'DELETE', headers: { ...headers, 'content-type': 'application/json' },
             body: JSON.stringify(items),
         })
-        expect(await (await write(entries)).json()).toEqual({ count: 2 })
-        expect((await remove([...keys, 'inlay/invalid'])).status).toBe(400)
         for (const { key, value } of entries) {
-            const response = await fetch(base + getAssetDataUrl(key), { headers })
-            expect(await response.text()).toBe(value.toString())
+            expect((await fetch(base + getAssetDataUrl(key), {
+                method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: value,
+            })).status).toBe(200)
         }
+        expect((await remove([...keys, 'inlay/invalid'])).status).toBe(400)
+        const read = await fetch(url, {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify([keys[1], 'cache/hypa-vector/missing', keys[0], keys[1]]),
+        })
+        const result = decodeAssetBatch(new Uint8Array(await read.arrayBuffer()))
+        expect(result.map(({ key, value }) => ({ key, value: Buffer.from(value) }))).toEqual([entries[1], entries[0], entries[1]])
         expect(await (await remove(keys)).json()).toEqual({ count: 2 })
         for (const key of keys) expect((await fetch(base + getAssetDataUrl(key), { headers })).status).toBe(204)
     })

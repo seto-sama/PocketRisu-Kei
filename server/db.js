@@ -36,6 +36,10 @@ const chunkStore = createChunkStore(db);
 
 const sql = db.createTagStore();
 const queryKvList = prepareKvPrefixQuery('SELECT key FROM kv', 'all');
+const queryKvPage = prepareKvPrefixQuery('SELECT key, value FROM kv', 'all', ' ORDER BY key LIMIT ?', 'key > ?');
+export function kvPage(prefix, after, limit) {
+    return queryKvPage(prefix, after, limit);
+}
 const queryKvCount = prepareKvPrefixQuery('SELECT COUNT(*) AS total FROM kv', 'get');
 const queryKvRecent = prepareKvPrefixQuery(
     'SELECT key FROM kv', 'all', ' ORDER BY updated_at DESC, rowid DESC LIMIT ? OFFSET ?'

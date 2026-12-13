@@ -23,7 +23,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvSize, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes, snapshotSetUsage, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvPage, kvSize, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes, snapshotSetUsage, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -505,7 +505,7 @@ installFileFormatRoutes(app, {
 
 installAssetRoutes(app, {
     assetStore: createAssetStore({
-        sqliteDb, kvGet, kvSet, kvDel, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes,
+        sqliteDb, kvGet, kvSet, kvDel, kvDelPrefix, kvPage, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes,
         inlayService, queueStorageOperation, appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
     }),
     inlayService,

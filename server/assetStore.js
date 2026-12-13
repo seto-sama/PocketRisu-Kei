@@ -1,5 +1,7 @@
 import { withTransaction } from './sqlite.js';
-import { cacheBatchSize } from '../shared/cacheStorage.mjs';
+import { hash } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
+import { cacheBatches, cacheBatchSize, cacheDeleteBatchSize, hashedStorageKey, llmTranslateCachePrefix, hypaVectorCachePrefix } from '../shared/cacheStorage.mjs';
 import { createHiddenInlayFilter } from './privacyGuardFilter.js';
 import { codes, createApiError } from './utils/apiErrors.js';
 import { decodeInlayAsset } from '../src/ts/storage/inlayTransport.ts';
@@ -16,7 +18,7 @@ function decodeAssetKey(hexKey) {
 }
 
 function createAssetStore({
-    sqliteDb, kvGet, kvSet, kvDel, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes,
+    sqliteDb, kvGet, kvSet, kvDel, kvDelPrefix, kvPage, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes,
     inlayService, queueStorageOperation,
     appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
 }) {
@@ -44,8 +46,16 @@ function createAssetStore({
         return kvGet(key);
     }
 
+    // These JSON caches use inline KV values and never reference chunk manifests.
+    const inlineCacheKey = key => typeof key === 'string' && !key.includes('\0')
+        && (key.startsWith(llmTranslateCachePrefix) || key.startsWith(hypaVectorCachePrefix));
+
     async function readMany(keys) {
         if (!Array.isArray(keys)) throw createApiError(codes.INVALID_FILE_PATH, 400);
+        if (keys.length && keys.every(inlineCacheKey)) {
+            return sqliteDb.prepare(`SELECT kv.key, kv.value FROM json_each(?) AS requested
+                CROSS JOIN kv ON kv.key = requested.value ORDER BY requested.key`).all(JSON.stringify(keys));
+        }
         const entries = [];
         for (const key of keys) {
             const value = await read(key);
@@ -93,7 +103,7 @@ function createAssetStore({
 
     function mutateCacheBatch({ entries, remove }) {
         const items = entries ?? remove;
-        if (!Array.isArray(items) || !items.length || items.length > cacheBatchSize) {
+        if (!Array.isArray(items) || !items.length || items.length > (entries ? cacheBatchSize : cacheDeleteBatchSize)) {
             throw createApiError(codes.INVALID_FILE_PATH, 400);
         }
         for (const item of items) {
@@ -101,6 +111,10 @@ function createAssetStore({
             if (target(key).prefix || !key.startsWith('cache/')) throw createApiError(codes.INVALID_FILE_PATH, 400);
         }
         return queueStorageOperation(() => withTransaction(sqliteDb, () => {
+            if (remove && remove.every(inlineCacheKey)) {
+                sqliteDb.prepare('DELETE FROM kv WHERE key IN (SELECT value FROM json_each(?))').run(JSON.stringify(remove));
+                return;
+            }
             for (const item of items) {
                 if (entries) kvSet(item.key, item.value);
                 else kvDel(item);
@@ -152,7 +166,69 @@ function createAssetStore({
         };
     }
 
-    return { read, readMany, write, remove, list, mutateCacheBatch };
+    // Finish each SQLite statement before yielding to the socket.
+    async function* cachePages(prefix) {
+        let after = '';
+        const decoder = new TextDecoder();
+        while (true) {
+            const rows = kvPage(prefix, after, cacheBatchSize);
+            if (!rows.length) return;
+            yield rows.map(({ key, value }) => {
+                let payload;
+                try { payload = JSON.parse(decoder.decode(value)); } catch { /* Legacy invalid cache entry. */ }
+                return { key, bytes: value.byteLength, payload };
+            });
+            if (rows.length < cacheBatchSize) return;
+            after = rows.at(-1).key;
+            await setImmediate();
+        }
+    }
+
+    async function* exportTranslations() {
+        let first = true;
+        for await (const page of cachePages(llmTranslateCachePrefix)) {
+            let chunk = '';
+            for (const { payload } of page) {
+                if (typeof payload?.key !== 'string' || typeof payload.value !== 'string' || !payload.value.trim()) continue;
+                chunk += (first ? '{' : ',') + JSON.stringify(payload.key) + ':' + JSON.stringify(payload.value) + '\n';
+                first = false;
+            }
+            if (chunk) yield chunk;
+        }
+        yield first ? '{}' : '}';
+    }
+
+    async function* hypaMetadata() {
+        for await (const page of cachePages(hypaVectorCachePrefix)) {
+            yield JSON.stringify(page.map(({ key, bytes, payload }) => ({
+                storageKey: key, bytes, cacheKey: payload?.key, content: payload?.value?.content,
+            }))) + '\n';
+        }
+    }
+
+    async function importTranslations(data, keys, progress) {
+        let count = 0;
+        for (const { batch, processed } of cacheBatches(keys)) {
+            const entries = batch.filter(key => key.trim() && data[key].trim()).map(key => ({
+                key: hashedStorageKey(llmTranslateCachePrefix, hash('sha256', key)),
+                value: Buffer.from(JSON.stringify({ key, value: data[key] })),
+            }));
+            if (entries.length) {
+                try {
+                    await mutateCacheBatch({ entries });
+                    count += entries.length;
+                } catch { /* Rolled back batches are included in failed. */ }
+            }
+            if (!await progress.update({ processed, total: keys.length, count, failed: processed - count })) break;
+        }
+        return { count, failed: keys.length - count };
+    }
+
+    return {
+        read, readMany, write, remove, list, mutateCacheBatch, exportTranslations, importTranslations, hypaMetadata,
+        translationCount: () => kvCount(llmTranslateCachePrefix),
+        clearTranslations: () => queueStorageOperation(() => kvDelPrefix(llmTranslateCachePrefix)),
+    };
 }
 
 export { createAssetStore, decodeAssetKey };

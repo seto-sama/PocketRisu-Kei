@@ -132,15 +132,21 @@
         }
     }
 
+    function cacheProgress(title: string) {
+        alertProgress(title, 0);
+        return (done: number, total: number) => alertProgress(title, total ? done / total * 100 : 100, {
+            detail: `${done} / ${total}`,
+        });
+    }
+
     async function exportCache() {
-        alertWait(language.loading);
         try {
-            const cache = await exportLLMCacheAsJSON();
-            if (Object.keys(cache).length === 0) {
+            const cache = await exportLLMCacheAsJSON(cacheProgress(language.exportTranslationCache));
+            if (!cache) {
                 alertNormal(language.exportTranslationCacheEmpty);
                 return;
             }
-            await downloadFile("translation_cache.json", JSON.stringify(cache, null, 2));
+            await downloadFile("translation_cache.json", cache);
             notifySuccess(language.browserDownloadStarted);
         } catch (error: any) {
             alertError(error?.message ?? String(error));
@@ -151,18 +157,8 @@
         try {
             const files = await selectFileByDom(["*"]);
             if (!files?.length) return;
-            const data = JSON.parse(await files[0].text());
-            if (typeof data !== "object" || data === null || Array.isArray(data)
-                || Object.values(data).some((value) => typeof value !== "string")) {
-                alertError(language.invalidTranslationCacheFile);
-                return;
-            }
             if (!await alertConfirm(language.importTranslationCacheConfirm)) return;
-            const { count, failed } = await importLLMCacheFromJSON(data, (processed, total) => {
-                alertProgress(language.importTranslationCache, total ? processed / total * 100 : 100, {
-                    detail: `${processed} / ${total}`,
-                });
-            });
+            const { count, failed } = await importLLMCacheFromJSON(files[0], cacheProgress(language.importTranslationCache));
             if (failed) {
                 alertError(language.importTranslationCacheFailed.replace("{0}", String(count)).replace("{1}", String(failed)));
             } else {
@@ -175,8 +171,8 @@
 
     async function clearCache() {
         if (!await alertConfirm(language.clearTranslationCacheConfirm)) return;
-        alertWait(language.loading);
         try {
+            alertWait(language.deleteAll);
             await clearLLMCache();
             expandedCacheEntries = {};
             originalVisibleCacheEntries = {};

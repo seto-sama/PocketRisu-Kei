@@ -1,3 +1,4 @@
+import { hypaVectorCachePrefix } from '../../shared/cacheStorage.mjs';
 import { checkpointDatabases, vacuumDatabase, withTransaction } from '../sqlite.js';
 import { db as sqliteDb, kvBytes, kvCount, reclaimableChunkBytes, kvListWithSizes, kvDel, checkpointWal, estimateVacuumRequiredBytes, gcChunks } from '../db.js';
 import { categorizeSaveTree, measureDatabasePages, measureSaveTree } from '../storageUsage.js';
@@ -22,7 +23,6 @@ function installMaintenanceRoutes(app, {
     queueStorageOperation,
     databaseFiles = [{ db: sqliteDb, schema: 'main' }],
 }) {
-    const HYPA_VECTOR_PREFIX = 'cache/hypa-vector/';
     // risuai.db is measured per table by measureDatabasePages instead.
     const sideDatabases = databaseFiles.filter(({ db }) => db !== sqliteDb);
 
@@ -195,7 +195,7 @@ function installMaintenanceRoutes(app, {
                 sideDatabases: { bytes: side.bytes, reclaimable: side.reclaimable },
                 storage,
                 prefixes: {
-                    [HYPA_VECTOR_PREFIX]: { totalSize: kvBytes(HYPA_VECTOR_PREFIX), count: kvCount(HYPA_VECTOR_PREFIX) },
+                    [hypaVectorCachePrefix]: { totalSize: kvBytes(hypaVectorCachePrefix), count: kvCount(hypaVectorCachePrefix) },
                 },
                 kvRows,
                 kvTotalBytes,

@@ -14,12 +14,15 @@ export async function* readNdjson(response: Response): AsyncGenerator<any> {
                 buffer += decoder.decode()
                 break
             }
-            buffer += decoder.decode(value, { stream: true })
-            const lines = buffer.split('\n')
-            buffer = lines.pop() ?? ''
-            for (const line of lines) {
+            const chunk = decoder.decode(value, { stream: true })
+            let start = 0
+            for (let end = chunk.indexOf('\n'); end !== -1; end = chunk.indexOf('\n', start)) {
+                const line = buffer + chunk.slice(start, end)
+                buffer = ''
+                start = end + 1
                 if (line.trim()) yield JSON.parse(line)
             }
+            buffer += chunk.slice(start)
         }
         if (buffer.trim()) yield JSON.parse(buffer)
     } finally {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cacheBatchSize, llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
+import { cacheDeleteBatchSize, llmTranslateCachePrefix } from '../../../shared/cacheStorage.mjs'
 
 const mocks = vi.hoisted(() => ({
     db: { translatorType: 'llm', translator: 'ko', translatorInputLanguage: 'en', characters: [] },
@@ -9,8 +9,9 @@ const mocks = vi.hoisted(() => ({
     completeRevenantTranslation: vi.fn(),
     readPersistentJsonBatch: vi.fn(async () => new Map()),
     writePersistentJson: vi.fn(),
+    importTranslations: vi.fn(), clearTranslations: vi.fn(),
     keyPage: vi.fn(),
-    mutateCacheBatch: vi.fn(),
+    removeCacheKeys: vi.fn(),
     scanContentReferences: vi.fn(),
 }))
 
@@ -57,8 +58,9 @@ vi.mock('../util', () => ({ getNodetextToSentence: vi.fn() }))
 vi.mock('../notificationSound', () => ({ playNotificationSound: vi.fn() }))
 vi.mock('../storage/autoStorage', () => ({ forageStorage: {
     Init: vi.fn(),
+
     keyPage: mocks.keyPage,
-    realStorage: { mutateCacheBatch: mocks.mutateCacheBatch, scanContentReferences: mocks.scanContentReferences },
+    realStorage: { importTranslations: mocks.importTranslations, clearTranslations: mocks.clearTranslations, removeCacheKeys: mocks.removeCacheKeys, scanContentReferences: mocks.scanContentReferences },
 } }))
 vi.mock('../storage/persistentKv', async importOriginal => ({
     ...await importOriginal<typeof import('../storage/persistentKv')>(),
@@ -71,7 +73,7 @@ vi.mock('../storage/persistentKv', async importOriginal => ({
 }))
 
 import {
-    prepareUnusedLLMCacheCleanup, copyLLMCache, getLLMCache, importLLMCacheFromJSON, listLLMCacheEntries,
+    clearLLMCache, prepareUnusedLLMCacheCleanup, copyLLMCache, getLLMCache, importLLMCacheFromJSON, listLLMCacheEntries,
     setLLMCache, subscribeLLMTranslationCache,
 } from './translationCache'
 import { runPromptTranslator, runTranslator, translate, translateHTML, translateVox } from './translator'
@@ -235,21 +237,20 @@ describe('translation lifecycle', () => {
         expect(mocks.writePersistentJson).not.toHaveBeenCalled()
     })
 
-    it('counts rejected entries and failed writes while importing the remaining batches', async () => {
-        const data = Object.fromEntries(Array.from({ length: cacheBatchSize + 1 }, (_, i) => ['bulk-' + i, 'result-' + i]))
-        data[' '] = 'blank source'
-        const progress = vi.fn()
+    it('invalidates local translations after a partial server import and a full clear', async () => {
+        await setLLMCache('bulk', 'previous')
+        mocks.importTranslations.mockResolvedValueOnce({ count: 1, failed: 1 })
         const changed = vi.fn()
         const unsubscribe = subscribeLLMTranslationCache(changed)
-        mocks.mutateCacheBatch.mockRejectedValueOnce(new Error('offline'))
         try {
-            const total = Object.keys(data).length
-            expect(await importLLMCacheFromJSON(data, progress)).toEqual({ count: 1, failed: total - 1 })
-            expect(progress).toHaveBeenNthCalledWith(1, 0, total)
-            expect(progress).toHaveBeenLastCalledWith(total, total)
-            expect(await getLLMCache('bulk-0')).toBeNull()
-            expect(await getLLMCache('bulk-' + cacheBatchSize)).toBe('result-' + cacheBatchSize)
-            expect(changed).toHaveBeenCalledExactlyOnceWith(null, null)
+            expect(await importLLMCacheFromJSON(new Blob(['{}']))).toEqual({ count: 1, failed: 1 })
+            mocks.readPersistentJsonBatch.mockResolvedValueOnce(new Map([
+                ['bulk', { key: 'bulk', value: 'updated' }],
+            ]))
+            expect(await getLLMCache('bulk')).toBe('updated')
+            await clearLLMCache()
+            expect(await getLLMCache('bulk')).toBeNull()
+            expect(changed).toHaveBeenCalledTimes(2)
         } finally {
             unsubscribe()
         }
@@ -260,26 +261,26 @@ describe('translation lifecycle', () => {
         mocks.keyPage.mockResolvedValueOnce({ keys: [key], sizes: [55] })
         mocks.scanContentReferences.mockResolvedValueOnce({ keys: [key] })
         expect(await prepareUnusedLLMCacheCleanup(vi.fn())).toBeNull()
-        expect(mocks.mutateCacheBatch).not.toHaveBeenCalled()
+        expect(mocks.removeCacheKeys).not.toHaveBeenCalled()
     })
 
     it('protects used keys, stops on a failed delete batch and refreshes the cache once', async () => {
-        const keys = Array.from({ length: cacheBatchSize * 2 + 2 }, (_, i) =>
+        const keys = Array.from({ length: cacheDeleteBatchSize * 2 + 2 }, (_, i) =>
             llmTranslateCachePrefix + String(i).padStart(64, '0') + '.json')
         mocks.keyPage.mockResolvedValueOnce({ keys, sizes: keys.map((_, i) => i ? 2 : 999) })
         mocks.scanContentReferences.mockResolvedValueOnce({ keys: [keys[0]] })
-        mocks.mutateCacheBatch.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('interrupted'))
+        mocks.removeCacheKeys.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('interrupted'))
         const progress = vi.fn()
         const changed = vi.fn()
         const unsubscribe = subscribeLLMTranslationCache(changed)
         try {
             const plan = await prepareUnusedLLMCacheCleanup(vi.fn())
             expect(plan).toMatchObject({ count: keys.length - 1, bytes: 2 * (keys.length - 1) })
-            expect(mocks.mutateCacheBatch).not.toHaveBeenCalled()
+            expect(mocks.removeCacheKeys).not.toHaveBeenCalled()
             await expect(plan!.remove(progress)).rejects.toThrow('interrupted')
-            expect(mocks.mutateCacheBatch).toHaveBeenCalledTimes(2)
-            expect(mocks.mutateCacheBatch.mock.calls[0][0].remove).toEqual(keys.slice(1, cacheBatchSize + 1))
-            expect(progress).toHaveBeenCalledExactlyOnceWith(cacheBatchSize)
+            expect(mocks.removeCacheKeys).toHaveBeenCalledTimes(2)
+            expect(mocks.removeCacheKeys.mock.calls[0][0]).toEqual(keys.slice(1, cacheDeleteBatchSize + 1))
+            expect(progress).toHaveBeenCalledExactlyOnceWith(cacheDeleteBatchSize)
             mocks.readPersistentJsonBatch.mockResolvedValue(new Map([
                 ['remaining-key', { key: 'remaining-key', value: 'stored' }],
             ]))

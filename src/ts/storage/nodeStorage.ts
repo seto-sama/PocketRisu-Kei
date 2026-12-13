@@ -601,18 +601,56 @@ export class NodeStorage{
         return { success: true, etag: nextEtag, revision: nextRevision }
     }
 
-    async mutateCacheBatch(batch: { entries: AssetEntry[] } | { remove: string[] }) {
-        const write = 'entries' in batch
-        const body = write ? encodeAssetBatch(batch.entries) : JSON.stringify(batch.remove)
+    async exportTranslations(progress?: (done: number, total: number) => void) {
+        const response = await this.authFetch('/api/assets/translation-cache')
+        if (!response.ok) throw await storageRequestError('exportTranslations', response)
+        if (response.status === 204) return null
+        const total = Number(response.headers.get('x-cache-count'))
+        let done = 0
+        // The server writes one escaped property per line. Keep the bytes encoded.
+        const stream = response.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, i + 1)) done++
+                progress?.(Math.min(done, total), total)
+                controller.enqueue(chunk)
+            },
+        }))
+        const blob = await new Response(stream).blob()
+        return done ? blob : null
+    }
+
+    async importTranslations(file: Blob, progress?: (done: number, total: number) => void) {
+        const response = await this.authFetch('/api/assets/translation-cache', {
+            method: 'PUT', body: file,
+            headers: { 'content-type': 'application/octet-stream', accept: 'application/x-ndjson' },
+        })
+        if (response.status === 422) throw new Error(language.invalidTranslationCacheFile)
+        let result = { count: 0, failed: 0 }
+        await readProgressiveJson<typeof result & { processed: number, total: number }>(response, update => {
+            result = { count: update.count, failed: update.failed }
+            progress?.(update.processed, update.total)
+        })
+        return result
+    }
+
+    async clearTranslations() {
+        const response = await this.authFetch('/api/assets/translation-cache', { method: 'DELETE' })
+        if (!response.ok) throw await storageRequestError('clearTranslations', response)
+    }
+
+    async *hypaMetadata(): AsyncGenerator<{ storageKey: string, bytes: number, content?: string, cacheKey?: string }[]> {
+        const response = await this.authFetch('/api/assets/hypa-metadata')
+        if (!response.ok) throw await storageRequestError('hypaMetadata', response)
+        yield* readNdjson(response)
+    }
+
+    async removeCacheKeys(keys: string[]) {
+        const body = JSON.stringify(keys)
         const response = await this.authFetch('/api/assets/batch', {
-            method: write ? 'PUT' : 'DELETE',
-            headers: { 'content-type': write ? BINARY_MESSAGE_CONTENT_TYPE : 'application/json' },
-            body,
+            method: 'DELETE', headers: { 'content-type': 'application/json' }, body,
         }, saveRequestPolicy(body.length))
-        if (!response.ok) throw await storageRequestError('mutateCacheBatch', response)
-        if ((await response.json()).count !== (write ? batch.entries.length : batch.remove.length)) {
-            throw new Error('Incomplete cache batch')
-        }
+        if (!response.ok) throw await storageRequestError('removeCacheKeys', response)
+        if ((await response.json()).count !== keys.length) throw new Error('Incomplete cache batch')
     }
 
     async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {
