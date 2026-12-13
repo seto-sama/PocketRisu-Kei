@@ -4,6 +4,7 @@ import type { simpleCharacterArgument } from "../parser/types";
 import { risuChatParser } from "../parser/cbsParser";
 import { sha256Hex } from "src/ts/hash";
 import { LuaEngine, LuaFactory } from "wasmoon";
+import luaWasmUrl from "wasmoon/dist/glue.wasm?url";
 import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
 import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
 import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
@@ -795,7 +796,7 @@ export async function recoverRevenantLuaJobsForChat(
 }
 
 async function makeLuaFactory(){
-    const _luaFactory = new LuaFactory()
+    const _luaFactory = new LuaFactory(import.meta.env.SSR ? undefined : luaWasmUrl)
     async function mountFile(name:string){
         let code = ''
         for(let i = 0; i < 3; i++){
