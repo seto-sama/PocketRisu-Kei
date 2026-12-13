@@ -174,7 +174,7 @@
             notifyError(language.errors.onlyOneChat)
             return
         }
-        if (!await alertConfirm(`${language.removeConfirm}${chat.name}`)) return
+        if (!await alertConfirm(language.deleteConfirm(chat.name))) return
         if (chara.chaId !== characterId || !chara.chats.some(item => item.id === chatId)) return
         try {
             await deleteChat(characterId, chatId)
@@ -206,7 +206,7 @@
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={() => { void removeChat(chat) }}>
                     <TrashIcon />
-                    <span>{language.remove}</span>
+                    <span>{language.delete}</span>
                 </DropdownMenuItem>
             </PopupButton>
         {:else}
@@ -369,7 +369,7 @@
                     overlayState.moduleListOpen = true
                 }}>
                     <PackageIcon class="shrink-0" />
-                    <span class="truncate">{language.modules}</span>
+                    <span class="truncate">{language.module.plural}</span>
                 </Button>
             {/if}
         {/if}

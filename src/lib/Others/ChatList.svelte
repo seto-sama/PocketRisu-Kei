@@ -92,7 +92,7 @@
         }
         const characterId = character.chaId;
         const chat = character.chats[index];
-        if (!chat || !(await alertConfirm(`${language.removeConfirm}${chat.name}`))) return;
+        if (!chat || !(await alertConfirm(language.deleteConfirm(chat.name)))) return;
         try {
             await deleteChatWithUndo(characterId, chat.id);
         } catch (error) {

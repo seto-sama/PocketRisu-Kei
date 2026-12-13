@@ -359,7 +359,7 @@ describe('PartialEditManager', () => {
 
         expect(messages[0].data).toBe('keep this\n\ndelete this')
         const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
-            .find(button => button.textContent?.trim() === language.partialEdit.deleteYes)!
+            .find(button => button.textContent?.trim() === language.yes)!
         confirm.click()
         await tick()
 

@@ -264,7 +264,7 @@
                 return
             }
             await requestImmediateSave({ characterIds: [currentCharacter.chaId] })
-            notifySuccess(language.chatImagesAddedToAssets.replace('{{count}}', String(added)))
+            notifySuccess(language.chatImagesAddedToAssets(added))
         }
         catch (error) {
             alertError(error)
@@ -339,21 +339,21 @@
         }
         actions.push({
             id: 'message',
-            label: language.removeMessageOnly,
+            label: language.deleteMessageOnly,
             variant: 'destructive',
         })
         if(cascadeCount > 1){
             actions.push({
                 id: 'cascade',
-                label: language.removeMessageAndAfter.replace('{}', cascadeCount.toString()),
+                label: language.deleteMessageAndAfter.replace('{}', cascadeCount.toString()),
                 variant: 'destructive',
             })
         }
-        const sel = await alertConfirmMulti(language.removeChat, actions)
+        const sel = await alertConfirmMulti(language.deleteMessageConfirm, actions)
         if(sel < 0) return
         const selectedAction = actions[sel]
         if(!selectedAction) return
-        if(DBState.db.confirmMessageDelete && !(await alertConfirm(language.removeConfirm + selectedAction.label))){
+        if(DBState.db.confirmMessageDelete && !(await alertConfirm(language.confirmMessageDeletion(selectedAction.label)))){
             return
         }
         const currentCharacter = DBState.db.characters[selIdState.selId]
@@ -1484,7 +1484,7 @@
         <TrashIcon />
 
         {#if showNames}
-            <span>{language.remove}</span>
+            <span>{language.delete}</span>
         {/if}
     </ChatAdaptiveAction>
     {/if}
@@ -1592,7 +1592,7 @@
 
         <DropdownMenuItem disabled={generationOwned} class={isBookmarked ? 'button-icon-bookmark text-primary' : 'button-icon-bookmark'} onSelect={toggleBookmark}>
             <BookmarkIcon />
-            <span>{language.bookmark}</span>
+            <span>{language.bookmark.singular}</span>
         </DropdownMenuItem>
 
     <DropdownMenuItem disabled={generationOwned} onSelect={async () => {

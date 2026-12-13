@@ -658,7 +658,7 @@
                             </DropdownMenu.Item>
                             <DropdownMenu.Item onSelect={togglePreview} disabled={busy}>
                                 {#if previewing}<SquarePenIcon />{:else}<EyeIcon />{/if}
-                                <span>{previewing ? language.popupEditorEdit : language.popupEditorPreview}</span>
+                                <span>{previewing ? language.edit : language.popupEditorPreview}</span>
                             </DropdownMenu.Item>
                         {/if}
                         <DropdownMenu.Item onSelect={() => (wordWrap = !wordWrap)} disabled={busy}>
@@ -691,7 +691,7 @@
                             {language.send}
                         {:else}
                             <SaveIcon />
-                            {language.popupEditorSave}
+                            {language.save}
                         {/if}
                     </Button>
                 {/if}

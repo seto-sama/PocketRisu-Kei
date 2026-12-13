@@ -105,7 +105,7 @@
     }
 
     async function remove(id: string, name: string) {
-        const ok = await alertConfirm(`${language.removeConfirm}${name}`);
+        const ok = await alertConfirm(language.deleteConfirm(name));
         if (!ok) return;
         removeApiKey(id);
     }
@@ -137,7 +137,7 @@
             </div>
             <div class="flex justify-end gap-2">
                 <Button variant="outline" size="sm" onclick={closeForm}>{language.cancel}</Button>
-                <Button variant="primary" size="sm" onclick={save}>{language.apiKeyFormSave}</Button>
+                <Button variant="primary" size="sm" onclick={save}>{language.save}</Button>
             </div>
         </div>
     {/snippet}
@@ -167,7 +167,7 @@
                         <button class="text-subtext risu-interactive-accent" title={language.edit} onclick={() => openEdit(entry.id)}>
                             <SquarePenIcon size={18} />
                         </button>
-                        <button class="text-subtext risu-interactive-danger" title={language.remove} onclick={() => remove(entry.id, entry.name)}>
+                        <button class="text-subtext risu-interactive-danger" title={language.delete} onclick={() => remove(entry.id, entry.name)}>
                             <TrashIcon size={18} />
                         </button>
                     </div>

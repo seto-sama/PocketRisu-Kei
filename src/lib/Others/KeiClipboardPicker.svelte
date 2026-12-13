@@ -171,7 +171,7 @@
                             </IconButton>
                             <IconButton
                                 tone="destructive"
-                                title={language.remove}
+                                title={language.delete}
                                 onclick={() => removeKeiClipboardEntry(entry)}
                             >
                                 <Trash2Icon />

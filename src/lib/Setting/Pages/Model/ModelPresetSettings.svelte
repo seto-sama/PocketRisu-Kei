@@ -146,7 +146,7 @@
     async function remove(id: string) {
         const preset = DBState.db.modelPresets.find(preset => preset.id === id);
         if (!preset) return;
-        const ok = await alertConfirm(`${language.removeConfirm}${preset.name}`);
+        const ok = await alertConfirm(language.deleteConfirm(preset.name));
         if (!ok) return;
         const result = removePresetItem(DBState.db.modelPresets, -1, id, 0);
         if (!result.changed) return;

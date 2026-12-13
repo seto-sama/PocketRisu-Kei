@@ -1518,7 +1518,7 @@ import { isMobile } from 'src/ts/platform'
                                     DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].modules ??= []
                                     openModuleList = true
                                 }}>
-                                    <PackageIcon /><span>{language.modules}</span>
+                                    <PackageIcon /><span>{language.module.plural}</span>
                                 </DropdownMenu.Item>
                                 {#if activeOnboarding}
                                     <DropdownMenu.Item onSelect={() => { onboardingOpen = true }}>

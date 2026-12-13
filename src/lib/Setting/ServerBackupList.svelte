@@ -191,7 +191,7 @@
                             onclick={() => downloadBackup(backup)}>
                             <DownloadIcon />
                         </IconButton>
-                        <IconButton tone="destructive" title={language.serverBackupDelete} aria-label={language.serverBackupDelete} disabled={loading}
+                        <IconButton tone="destructive" title={language.delete} aria-label={language.delete} disabled={loading}
                             onclick={() => deleteBackup(backup)}>
                             <TrashIcon />
                         </IconButton>

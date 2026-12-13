@@ -147,7 +147,7 @@
 
     async function deletePreset(index: number) {
         const target = presets[index]
-        if (!target || !await alertConfirm(`${language.removeConfirm}${target.name}`)) return
+        if (!target || !await alertConfirm(language.deleteConfirm(target.name))) return
         withPresetUndo(['imageReferencePresets', 'imageReferencePresetIds'], () => removeNAIReferencePreset(DBState.db, index))
     }
 

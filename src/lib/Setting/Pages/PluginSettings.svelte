@@ -314,14 +314,13 @@
             </IconButton>
 
             <IconButton
-                title={language.removePlugin}
-                aria-label={language.removePlugin}
+                title={language.deletePlugin}
+                aria-label={language.deletePlugin}
                 tone="destructive"
                 onclick={async (e) => {
                     e.stopPropagation()
                     const v = await alertConfirm(
-                        language.removeConfirm +
-                            (plugin.displayName ?? plugin.name),
+                        language.deleteConfirm(plugin.displayName ?? plugin.name),
                     );
                     if (v) {
                         try {

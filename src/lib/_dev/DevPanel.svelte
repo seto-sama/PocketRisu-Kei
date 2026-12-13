@@ -129,7 +129,7 @@ function hello(): string {
     }
 
     async function triggerConfirm() {
-        const ok = await alertConfirm('정말 이 캐릭터를 삭제하시겠습니까?');
+        const ok = await alertConfirm(language.deleteConfirm(language.character));
         setResult(`alertConfirm 결과: ${ok ? 'YES' : 'NO'}`);
         if (ok) notifySuccess('삭제 완료 (시뮬레이션)');
         else notifyInfo('취소됨');
@@ -176,7 +176,7 @@ function hello(): string {
     async function triggerConfirmMulti2() {
         // 메시지 삭제 패턴 — destructive variant 명시.
         const idx = await alertConfirmMulti(
-            '이 메시지를 삭제하시겠습니까?',
+            language.deleteMessageConfirm,
             [
                 { label: '이 메시지만 삭제', variant: 'destructive' },
                 { label: '이후 메시지까지 삭제', variant: 'destructive' },
@@ -337,7 +337,7 @@ function hello(): string {
     async function deleteNestedItem(idx: number) {
         const name = nestedItems[idx];
         // Dialog parent stays open during alertConfirm child overlay.
-        const ok = await alertConfirm(`"${name}"을 삭제하시겠습니까?`);
+        const ok = await alertConfirm(language.deleteConfirm(name));
         if (ok) {
             nestedItems = nestedItems.filter((_, i) => i !== idx);
             notifySuccess(`"${name}" 삭제됨`);

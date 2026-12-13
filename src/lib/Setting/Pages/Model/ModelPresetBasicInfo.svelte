@@ -253,9 +253,9 @@
             />
             <SettingLayout
                 variant="row"
-                title={language.presetDelete}
+                title={language.delete}
                 description={language.help.modelPresetDeleteHelp}
-                actionLabel={language.presetDelete}
+                actionLabel={language.delete}
                 actionVariant="destructive"
                 onAction={() => onDelete(preset.id)}
             />

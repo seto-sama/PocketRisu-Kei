@@ -450,7 +450,7 @@
             {#snippet control()}
                 <Button variant="destructive" size="default" onclick={clearUsage} disabled={loading || loadingMore}>
                     <Trash2Icon />
-                    {language.systemLogsClearAll}
+                    {language.deleteAll}
                 </Button>
             {/snippet}
         </SettingLayout>
@@ -636,7 +636,7 @@
                             {#snippet control()}<button
                                 class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
                                 onclick={() => deleteEntry(entry)}
-                                aria-label={language.remove}
+                                aria-label={language.delete}
                             >
                                 <Trash2Icon size={18} />
                             </button>{/snippet}

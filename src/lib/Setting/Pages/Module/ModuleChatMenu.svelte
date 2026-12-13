@@ -123,7 +123,7 @@
 </script>
 
 <PresetPickerLayout
-    title={language.modules}
+    title={language.module.plural}
     titleHelpKey={folderManagement ? undefined : 'chatModulesInfo'}
     folders={moduleTags}
     itemFolderIds={DBState.db.modules.map((rmodule) => rmodule.tagIds)}

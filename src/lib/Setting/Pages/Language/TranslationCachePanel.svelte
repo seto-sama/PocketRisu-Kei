@@ -313,7 +313,7 @@
                 {#snippet control()}
                     <Button variant="destructive" size="default" onclick={clearCache} disabled={cacheLoading || cacheTotal === 0}>
                         <Trash2Icon />
-                        {language.systemLogsClearAll}
+                        {language.deleteAll}
                     </Button>
                 {/snippet}
             </SettingLayout>
@@ -393,7 +393,7 @@
                                     <div class="flex justify-end">
                                         <Button variant="destructive" size="sm" onclick={() => deleteTranslationCacheEntry(entry)}>
                                             <Trash2Icon />
-                                            <span>{language.remove}</span>
+                                            <span>{language.delete}</span>
                                         </Button>
                                     </div>
                                 </div>

@@ -24,6 +24,7 @@ export const helpEs = {
         "additionalText": "El texto que se agregará a la Descripción del Personaje solo cuando la IA crea que es necesario, por lo que puedes poner textos largos aquí. Sepáralo con doble salto de línea.",
         "topP": "Top P es un umbral de probabilidad para el muestreo de núcleo. El modelo considera los resultados de los tokens con la masa de probabilidad top_p.",
         "sayNothing": "Si está habilitado, ingresará 'no decir nada' cuando no se haya ingresado ninguna cadena.",
+        "ccv3Format": "Para la mayoría de las exportaciones, usa CHARX-JPEG o CHARX.",
         "imageCompression": "Si está habilitado, comprimirá las imágenes al exportar el personaje. Si las imágenes animadas no funcionan, intenta desactivar esta opción.",
         "gptVisionQuality": "Controla el nivel de detalle o la resolución multimedia de las imágenes de entrada. Una calidad mayor reconoce detalles más finos, pero usa más tokens de entrada y puede aumentar la latencia.",
         "genTimes": "Número total de generaciones de la respuesta principal. Después de la primera respuesta, la acción normal de regenerar se ejecuta automática y secuencialmente. Si una generación llama a una herramienta, se detienen las regeneraciones automáticas restantes; tampoco se reproduce TTS en ellas. Los valores más altos aumentan las solicitudes y el coste.",

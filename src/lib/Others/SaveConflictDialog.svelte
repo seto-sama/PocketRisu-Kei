@@ -302,7 +302,7 @@
         {/each}
     </div>
     {#snippet footer()}
-        <Button variant="outline" onclick={cancel}>{language.saveConflict.cancel}</Button>
+        <Button variant="outline" onclick={cancel}>{language.cancel}</Button>
         <Button variant="primary" disabled={!canSubmit} onclick={submit}>{activeDialog?.submitLabel ?? language.saveConflict.save}</Button>
     {/snippet}
 </Dialog>

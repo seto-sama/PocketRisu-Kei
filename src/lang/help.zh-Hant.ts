@@ -24,6 +24,7 @@ export const helpZhHant = {
         "additionalText": "只有當 AI 認為有必要時，才會將額外描述加入至角色描述中。您可以在此處放置較長的文本。使用雙換行進行內容分隔。",
         "topP": "Top P 是核心採樣（Nucleus Sampling）的機率閾值，模型只會考慮總機率品質達到 top_p 的 Token 結果。",
         "sayNothing": "啟用後，如果使用者沒有輸入對話內容，系統會自動填入 ’say nothing‘。",
+        "ccv3Format": "一般建議使用 CHARX-JPEG 或 CHARX 格式。",
         "imageCompression": "啟用後，在匯出角色時會壓縮圖片。如果動畫圖片無法顯示，請嘗試關閉此選項。",
         "gptVisionQuality": "設定圖片輸入使用的細節層級或媒體解析度。品質越高，越能辨識細節，但會使用更多輸入 Token，並可能增加延遲。",
         "genTimes": "主回應生成的總次數。首次回應後會依序自動執行一般重新生成操作。任一生成呼叫工具時會停止剩餘的自動重新生成，且自動重新生成不會播放 TTS。數值越高，請求次數與費用越高。",

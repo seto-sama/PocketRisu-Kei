@@ -20,7 +20,7 @@
     <SettingTabs
         tabs={[
             { label: language.plugin, value: 0 },
-            { label: language.modules, value: 1 },
+            { label: language.module.plural, value: 1 },
             { label: 'MCP', value: 2 },
         ]}
         bind:selected={settingsMenu.addon}

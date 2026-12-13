@@ -129,7 +129,7 @@
             value = value.filter((_, triggerIndex) => triggerIndex !== index)
             addingEffectForIndex = -1
             if (selectedIndex === index) selectedIndex = 0
-        }, language.triggerRemoved, language.removeConfirm + (trigger.comment || 'Unnamed Trigger'))
+        }, language.triggerDeleted, language.deleteConfirm(trigger.comment || 'Unnamed Trigger'))
     }
 
     const getTriggerTypeLabel = (type: triggerscript['type']) => {
@@ -207,7 +207,7 @@
             openedEffects.delete(effect)
             value = [...value]
             pruneOpenedEffects()
-        }, language.triggerEffectRemoved, language.removeConfirm + (language.triggerDesc[effect.type] || effect.type))
+        }, language.triggerEffectDeleted, language.deleteConfirm(language.triggerDesc[effect.type] || effect.type))
     }
 
     const pruneOpenedEffects = () => {
@@ -410,7 +410,7 @@
                             className="no-sort"
                             tone="destructive"
                             data-disclosure-action="delete"
-                            aria-label={language.remove}
+                            aria-label={language.delete}
                             onclick={(event) => {
                                 event.stopPropagation()
                                 removeTriggerAt(i)

@@ -24,6 +24,7 @@ export const helpDe = {
         "additionalText": "Der Text, der nur dann zur Charakterbeschreibung hinzugefügt wird, wenn die KI dies für erforderlich hält. Sie können hier lange Texte einfügen. Trennen Sie diese durch doppelte Zeilenumbrüche.",
         "topP": "Top P ist ein Wahrscheinlichkeitsschwellenwert für das Nucleus-Sampling. Das Modell berücksichtigt die Ergebnisse der Tokens mit top_p Wahrscheinlichkeitsmasse.",
         "sayNothing": "Wenn aktiviert, wird 'sag nichts' eingegeben, wenn keine Zeichenfolge eingegeben wurde.",
+        "ccv3Format": "Für die meisten Exporte empfehlen wir CHARX-JPEG oder CHARX.",
         "imageCompression": "Wenn aktiviert, werden Bilder beim Exportieren des Charakters komprimiert. Wenn animierte Bilder nicht funktionieren, versuchen Sie, diese Option zu deaktivieren.",
         "gptVisionQuality": "Legt den Detailgrad oder die Medienauflösung für Bildeingaben fest. Höhere Qualität erkennt feinere Details, benötigt aber mehr Eingabe-Tokens und kann die Latenz erhöhen.",
         "genTimes": "Gesamtzahl der Hauptantwort-Generierungen. Nach der ersten Antwort wird die normale Neugenerierung automatisch und nacheinander ausgeführt. Ruft eine Generierung ein Werkzeug auf, werden die verbleibenden automatischen Neugenerierungen gestoppt; dabei wird kein TTS abgespielt. Höhere Werte erhöhen Anfragen und Kosten.",

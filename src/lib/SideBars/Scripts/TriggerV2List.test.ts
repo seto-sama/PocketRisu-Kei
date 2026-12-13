@@ -51,7 +51,7 @@ describe('Trigger V2 effect picker', () => {
             await expect.poll(() => triggers().length).toBe(3);
             const expected = JSON.parse(JSON.stringify(triggers())) as triggerscript[];
 
-            const button = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.removeAll}"]`)!;
+            const button = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.deleteAll}"]`)!;
             button.click();
             await expect.poll(() => triggers().length).toBe(1);
             expect(triggers()[0].effect[0].type).toBe('v2Header');

@@ -490,7 +490,7 @@
                 aria-orientation="horizontal"
                 data-sidebar-menu-key={menuKey}
                 data-sortable-no-scale
-                title={editMode ? language.sidebarMenuRemoveDivider : undefined}
+                title={editMode ? language.sidebarMenuDeleteDivider : undefined}
                 {@attach contextAction((event) => removeSidebarMenuDivider(menuKey, event))}
               >
                 <div class="h-px w-10 bg-selected"></div>

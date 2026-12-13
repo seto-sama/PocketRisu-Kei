@@ -91,7 +91,7 @@ export function deletePromptBlockWithUndo(index: number): boolean {
             restored = true
         }
         await requestImmediateSave({ requireSuccess: true })
-    }, language.promptBlockRemoved)
+    }, language.promptBlockDeleted)
     void requestImmediateSave()
     return true
 }
@@ -132,7 +132,7 @@ export async function deletePluginWithUndo(name: string): Promise<void> {
             await loadPlugins()
             await requestImmediateSave({ requireSuccess: true })
         },
-        message: language.pluginRemoved,
+        message: language.pluginDeleted,
     })
     void requestImmediateSave()
     await unloaded

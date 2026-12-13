@@ -75,9 +75,9 @@
 
 {#snippet chatFolderFooter()}
     <div class="w-full flex justify-end">
-        <Button variant="destructive" size="sm" title={language.remove} onclick={removeChatFolder}>
+        <Button variant="destructive" size="sm" title={language.delete} onclick={removeChatFolder}>
             <TrashIcon />
-            {language.remove}
+            {language.delete}
         </Button>
     </div>
 {/snippet}

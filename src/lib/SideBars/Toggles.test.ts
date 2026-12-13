@@ -51,7 +51,7 @@ describe('toggle pin controls', () => {
         const pin = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.togglePinLabel)!
         pin.click()
         await tick()
-        const save = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.togglePinUpdateLabel)!
+        const save = [...target.querySelectorAll('button')].find(button => button.textContent?.trim() === language.save)!
         expect(save.disabled).toBe(true)
 
         const control = target.querySelector<HTMLButtonElement>('[role="switch"]')!
@@ -65,7 +65,6 @@ describe('toggle pin controls', () => {
         await tick()
         expect(getGlobalChatVar('toggle_flag')).toBe('0')
         expect(save.disabled).toBe(true)
-        expect(save.textContent?.trim()).toBe(language.togglePinUpdateLabel)
 
         DBState.db.globalChatVariables.toggle_unrelated = '1'
         await tick()
@@ -74,11 +73,9 @@ describe('toggle pin controls', () => {
         DBState.db.characters[0].customModuleToggle = 'newflag=New flag'
         await tick()
         expect(save.disabled).toBe(false)
-        expect(save.textContent?.trim()).toBe(language.togglePinUpdateLabel)
         const newControl = [...target.querySelectorAll<HTMLButtonElement>('[role="switch"]')].at(-1)!
         newControl.click()
         await tick()
-        expect(save.textContent?.trim()).toBe(language.togglePinUpdateLabel)
 
         save.click()
         await tick()

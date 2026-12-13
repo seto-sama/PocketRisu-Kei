@@ -103,7 +103,7 @@
     async function deletePreset(index: number) {
         if (ttsPresets.length <= 1) return notifyError(language.errors.onlyOnePreset);
         const preset = ttsPresets[index];
-        if (!preset || !await alertConfirm(`${language.removeConfirm}${preset.name}`)) return;
+        if (!preset || !await alertConfirm(language.deleteConfirm(preset.name))) return;
         withPresetUndo(['ttsPresets'], () => removeTTSPreset(DBState.db, index));
     }
 

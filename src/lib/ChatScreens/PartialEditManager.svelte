@@ -103,8 +103,8 @@
     let selectionTimer: ReturnType<typeof setTimeout> | null = null;
     let focusTimer: ReturnType<typeof setTimeout> | null = null;
     const editActions = [
-        { action: 'edit', Icon: PencilIcon, help: 'editButtonTooltip' },
-        { action: 'delete', Icon: Trash2Icon, help: 'deleteButtonTooltip' },
+        { action: 'edit', Icon: PencilIcon },
+        { action: 'delete', Icon: Trash2Icon },
     ] as const;
 
     function emptyMatchingState() {
@@ -699,14 +699,14 @@
 </script>
 
 {#snippet editButtons(onAction: (action: EditAction) => void)}
-    {#each editActions as { action, Icon, help }}
+    {#each editActions as { action, Icon }}
         <Tooltip size="compact">
             {#snippet trigger(props)}
                 <button
                     {...props}
                     type="button"
                     class={`partial-edit-btn partial-edit-btn-${action}`}
-                    aria-label={language.partialEdit[help]}
+                    aria-label={language[action]}
                     onclick={(event) => {
                         event.stopPropagation();
                         event.preventDefault();
@@ -716,7 +716,7 @@
                     <Icon />
                 </button>
             {/snippet}
-            {language.partialEdit[help]}
+            {language[action]}
         </Tooltip>
     {/each}
 {/snippet}
@@ -819,11 +819,11 @@
         {/each}
         {#snippet footer()}
             <Button variant="outline" size="sm" onclick={cancelInteraction}>
-                <span>{language.partialEdit.deleteNo}</span>
+                <span>{language.no}</span>
             </Button>
             <Button variant="destructive" size="sm" onclick={handleConfirmDelete}>
                 <Trash2Icon size={12} />
-                <span>{language.partialEdit.deleteYes}</span>
+                <span>{language.yes}</span>
             </Button>
         {/snippet}
     </Dialog>
@@ -870,7 +870,7 @@
                 onclick={cancelInteraction}
                 title={language.partialEdit.cancelShortcut}
             >
-                <span>{language.partialEdit.cancel}</span>
+                <span>{language.cancel}</span>
             </Button>
             <Button
                 variant="primary"
@@ -880,7 +880,7 @@
                 title={language.partialEdit.saveShortcut}
             >
                 <SaveIcon />
-                <span>{language.partialEdit.save}</span>
+                <span>{language.save}</span>
             </Button>
         {/snippet}
     </Dialog>

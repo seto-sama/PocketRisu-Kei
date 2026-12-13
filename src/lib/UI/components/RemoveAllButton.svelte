@@ -18,8 +18,8 @@
         void removeWithUndo(
             undoLists ?? [list],
             onRemove ?? (() => { list.splice(0); }),
-            language.allItemsRemoved,
-            language.removeAllConfirm.replace('{{target}}', target),
+            language.allItemsDeleted,
+            language.deleteAllConfirm(target),
             { confirm: true },
         );
     }
@@ -28,8 +28,8 @@
 <IconButton
     {className}
     tone="destructive"
-    title={language.removeAll}
-    aria-label={language.removeAll}
+    title={language.deleteAll}
+    aria-label={language.deleteAll}
     disabled={disabled || value.length === 0}
     onclick={removeAll}
 >

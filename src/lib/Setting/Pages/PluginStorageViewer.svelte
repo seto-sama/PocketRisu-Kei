@@ -298,7 +298,7 @@
             <Trash2Icon />
             {isFiltered
                 ? language.pluginStorageBulkDeleteShown
-                : language.pluginStorageBulkDeleteAll}
+                : language.deleteAll}
         </Button>
         {/snippet}
     </SettingLayout>
@@ -350,7 +350,7 @@
                 </div>
                 {#snippet control()}<button
                     class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
-                    aria-label={language.remove}
+                    aria-label={language.delete}
                     onclick={(e) => { e.stopPropagation(); removeEntry(entry) }}
                 >
                     <Trash2Icon size={18} />

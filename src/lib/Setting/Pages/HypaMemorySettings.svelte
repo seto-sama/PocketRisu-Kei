@@ -118,7 +118,7 @@
     async function removePreset(index: number) {
         if (DBState.db.hypaV3Presets.length <= 1) return notifyError(language.hypaV3Settings.presetRequiredError);
         const target = DBState.db.hypaV3Presets[index];
-        if (!await alertConfirm(`${language.removeConfirm}${target.name}`)) return;
+        if (!await alertConfirm(language.deleteConfirm(target.name))) return;
         const result = removePresetItem(DBState.db.hypaV3Presets, DBState.db.hypaV3PresetId, index);
         if (!result.changed) return;
         withPresetUndo(['hypaV3Presets'], () => {

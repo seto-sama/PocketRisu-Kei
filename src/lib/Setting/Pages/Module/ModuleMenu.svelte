@@ -177,7 +177,7 @@
             }}>
                 <FolderPlusIcon />
             </IconButton>
-            <RemoveAllButton value={currentModule.lorebook} target={`${language.module} ${language.loreBook}`} className="" onRemove={() => {
+            <RemoveAllButton value={currentModule.lorebook} target={`${language.module.singular} ${language.loreBook}`} className="" onRemove={() => {
                 currentModule.lorebook.splice(0);
                 openedLoreRefs = new Set();
             }} />
@@ -204,7 +204,7 @@
                     currentModule.regex = await importRegex(currentModule.regex)
                 }}><UploadIcon /></IconButton>
             </IconButtonGroup>
-            <RemoveAllButton value={currentModule.regex} target={`${language.module} ${language.regexScript}`} />
+            <RemoveAllButton value={currentModule.regex} target={`${language.module.singular} ${language.regexScript}`} />
         </ActionBar>
     </div>
 {/if}

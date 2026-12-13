@@ -74,6 +74,7 @@
     } | null>(null)
     let deleteTargets = $state<DriveEntry[]>([])
     let emptyTrashOpen = $state(false)
+    let confirmingAgain = $state(false)
     let properties = $state<DriveEntry | null>(null)
     let metadataLoading = $state(false)
     let nameOpen = $state(false)
@@ -93,7 +94,12 @@
     const inTrash = $derived(currentPath === trashPath || currentPath.startsWith(trashPath + '/'))
     const inPrivate = $derived(isDrivePrivatePath(currentPath))
     const deleteActionLabel = $derived(emptyTrashOpen ? language.emptyTrash
-        : inTrash ? language.serverDrive.deleteForever : language.serverDrive.moveToTrash)
+        : inTrash ? language.deletePermanently : language.serverDrive.moveToTrash)
+    const needsSecondConfirmation = $derived((emptyTrashOpen || inTrash) && !confirmingAgain)
+    const deleteDescription = $derived(emptyTrashOpen
+        ? language.serverDrive.emptyTrashConfirm(confirmingAgain)
+        : inTrash ? language.serverDrive.deleteForeverConfirm(deleteTargets.length, confirmingAgain)
+        : language.serverDrive.trashConfirm(deleteTargets.length))
     const addressRoot = $derived(inTrash ? trashPath : inPrivate ? privatePath : '')
     const addressRootDepth = $derived(addressRoot ? 1 : 0)
     let pathBeforeSpecialFolder = ''
@@ -411,10 +417,15 @@
     function closeDeleteDialog() {
         deleteTargets = []
         emptyTrashOpen = false
+        confirmingAgain = false
     }
 
     async function deleteSelection() {
         if (disabled || (!deleteTargets.length && !emptyTrashOpen)) return
+        if (needsSecondConfirmation) {
+            confirmingAgain = true
+            return
+        }
         busy = true
         const targets = [...deleteTargets]
         const emptyTrash = emptyTrashOpen
@@ -678,7 +689,7 @@
                 entries = [...entries.filter(entry => entry.path !== saved.path), saved]
                 completed++
             }
-            notifySuccess(language.serverDrive.uploadComplete.replace('{count}', String(completed)))
+            notifySuccess(language.serverDrive.uploadComplete(completed))
         } catch (error) {
             if (!controller.signal.aborted) notifyError(error)
         } finally {
@@ -859,7 +870,7 @@
                                                 {#if inTrash}
                                                     <ContextMenu.Item disabled={!selectedEntries.length} onSelect={() => { void restoreSelection() }}><ArchiveRestoreIcon size={16} />{language.serverDrive.restoreFromTrash}</ContextMenu.Item>
                                                     <ContextMenu.Item disabled={!selectedEntries.length} onSelect={async () => { for (const selected of selectedEntries) await download(selected) }}><DownloadIcon size={16} />{language.download}</ContextMenu.Item>
-                                                    <ContextMenu.Item disabled={!selectedEntries.length} variant="destructive" onSelect={askDelete}><Trash2Icon size={16} />{language.serverDrive.deleteForever}</ContextMenu.Item>
+                                                    <ContextMenu.Item disabled={!selectedEntries.length} variant="destructive" onSelect={askDelete}><Trash2Icon size={16} />{language.deletePermanently}</ContextMenu.Item>
                                                     <ContextMenu.Separator />
                                                     <ContextMenu.Item disabled={selectedEntries.length !== 1} onSelect={() => showProperties(entry)}><InfoIcon size={16} />{language.serverDrive.metadata}</ContextMenu.Item>
                                                 {:else}
@@ -935,11 +946,11 @@
 
 <Dialog open={deleteTargets.length > 0 || emptyTrashOpen} onOpenChange={(open) => { if (!open) closeDeleteDialog() }} onConfirm={() => { void deleteSelection() }} closable={false} role="alertdialog" size="sm">
     {#snippet title()}{deleteActionLabel}{/snippet}
-    {#snippet description()}{emptyTrashOpen ? language.serverDrive.emptyTrashConfirm : (inTrash ? language.serverDrive.deleteForeverConfirm : language.serverDrive.trashConfirm).replace('{count}', String(deleteTargets.length))}{/snippet}
+    {#snippet description()}<span aria-live="polite">{deleteDescription}</span>{/snippet}
     {#if deleteTargets.length}<ul class="max-h-40 overflow-y-auto text-sm">{#each deleteTargets as entry (entry.path)}<li class="break-all">{entry.name}</li>{/each}</ul>{/if}
     {#snippet footer()}
         <Button variant="outline" onclick={closeDeleteDialog}>{language.cancel}</Button>
-        <Button variant="destructive" disabled={disabled} onclick={() => { void deleteSelection() }}>{deleteActionLabel}</Button>
+        <Button variant="destructive" disabled={disabled} onclick={() => { void deleteSelection() }}>{needsSecondConfirmation ? language.confirm : deleteActionLabel}</Button>
     {/snippet}
 </Dialog>
 

@@ -98,7 +98,7 @@
 
     async function deletePreset(index: number) {
         const preset = presets[index];
-        if (!preset || !(await alertConfirm(`${language.removeConfirm}${preset.name}`))) return;
+        if (!preset || !(await alertConfirm(language.deleteConfirm(preset.name)))) return;
         const result = removePresetItem(presets, selectedItemIndex, index, 0);
         if (!result.changed) return;
         withPresetUndo(['modelPresets'], () => {

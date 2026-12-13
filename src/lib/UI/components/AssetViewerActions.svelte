@@ -29,7 +29,7 @@
     </IconButton>
 {/if}
 {#if onDelete}
-    <IconButton tone="destructive" onclick={() => runAction('delete', onDelete)} title={language.inlayGallery.inlayDelete} className="text-maintext">
+    <IconButton tone="destructive" onclick={() => runAction('delete', onDelete)} title={language.delete} className="text-maintext">
         <Trash2Icon />
     </IconButton>
 {/if}

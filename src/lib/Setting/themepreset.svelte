@@ -59,7 +59,7 @@
             notifyError(language.errors.onlyOnePreset);
             return;
         }
-        if (!await alertConfirm(`${language.removeConfirm}${preset.name}`)) return;
+        if (!await alertConfirm(language.deleteConfirm(preset.name))) return;
         saveCurrentThemePreset();
         const result = removePresetItem(DBState.db.themePresets, DBState.db.themePresetsId, index);
         if (!result.changed) return;

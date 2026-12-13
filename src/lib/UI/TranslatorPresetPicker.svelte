@@ -74,7 +74,7 @@
             return
         }
         const target = presets[index]
-        if (!target || !await alertConfirm(`${language.removeConfirm}${target.name}`)) return
+        if (!target || !await alertConfirm(language.deleteConfirm(target.name))) return
         const removed = withPresetUndo(['translatorPresets'], () => removeTranslatorPreset(DBState.db, index))
         if (removed) onDeleted?.(target)
     }

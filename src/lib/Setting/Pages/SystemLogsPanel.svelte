@@ -361,7 +361,7 @@
         </Button>
         <Button variant="destructive" size="default" onclick={handleClearAll}>
             <Trash2Icon />
-            <span class="hidden sm:inline">{language.systemLogsClearAll}</span>
+            <span class="hidden sm:inline">{language.deleteAll}</span>
         </Button>
         {/snippet}
     </SettingLayout>
@@ -450,11 +450,11 @@
                             <div class="pt-1 flex gap-2">
                                 <Button variant="outline" size="sm" onclick={() => copyEntry(entry)}>
                                     <CopyIcon />
-                                    <span>{language.systemLogsCopyEntry}</span>
+                                    <span>{language.copy}</span>
                                 </Button>
                                 <Button variant="destructive" size="sm" onclick={() => deleteEntry(entry)}>
                                     <Trash2Icon />
-                                    <span>{language.systemLogsDeleteEntry}</span>
+                                    <span>{language.delete}</span>
                                 </Button>
                             </div>
                         </div>

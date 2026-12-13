@@ -128,7 +128,7 @@
                         void removeWithUndo([value], () => {
                             openedScripts.delete(customscript)
                             value = removeRegexScriptGroup(value, group)
-                        }, language.regexScriptRemoved, language.removeConfirm + customscript.comment)
+                        }, language.regexScriptDeleted, language.deleteConfirm(customscript.comment))
                     }} />
             {/if}
         {/each}

@@ -218,7 +218,7 @@
     deletingAsset = true
     try {
       const protectReferences = specialFilter === 'orphan-message'
-      if (!(await alertConfirm(language.inlayGallery.inlayDeleteConfirm.replace('{name}', name)))) return
+      if (!(await alertConfirm(language.deleteConfirm(name)))) return
       if (protectReferences) {
         const result = await refreshReferenceScan()
         if ((result.refCounts[id] ?? 0) > 0) {
@@ -250,7 +250,7 @@
     const protectReferences = specialFilter === 'orphan-message'
     const ids = allItems.filter((item) => selection.has(item.id)).map((item) => item.id)
     try {
-      if (!(await alertConfirm(language.inlayGallery.inlayDeleteMultipleConfirm.replace('{count}', ids.length.toString())))) return
+      if (!(await alertConfirm(language.inlayGallery.inlayDeleteMultipleConfirm(ids.length)))) return
       const references = protectReferences ? await refreshReferenceScan() : null
       for (const id of ids) {
         if (references && (references.refCounts[id] ?? 0) > 0) {
@@ -509,7 +509,7 @@
                   <div class="flex gap-1.5 justify-end">
                     <ImageOverlayButton label={language.download} icon={DownloadIcon}
                       onclick={() => downloadInlayAsset(item.id)} />
-                    <ImageOverlayButton label={language.inlayGallery.inlayDelete} icon={Trash2Icon}
+                    <ImageOverlayButton label={language.delete} icon={Trash2Icon}
                       tone="destructive" onclick={() => deleteAsset(item.id, item.name)} />
                   </div>
                 </div>

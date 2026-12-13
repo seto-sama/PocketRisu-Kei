@@ -193,9 +193,9 @@
             />
             <SettingLayout
                 variant="row"
-                title={language.remove}
+                title={language.delete}
                 description={language.help.personaDelete}
-                actionLabel={language.remove}
+                actionLabel={language.delete}
                 actionVariant="destructive"
                 actionDisabled={DBState.db.personas.length <= 1}
                 onAction={async () => { await deleteUserPersona(DBState.db.selectedPersona); }}

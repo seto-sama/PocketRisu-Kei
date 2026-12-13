@@ -175,16 +175,12 @@
             {#if cardExportType2 === 'preset' && (activePromptPreset?.image || (activePromptPreset?.regex?.length ?? 0) > 0)}
                 <span class="text-danger text-sm">Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.</span>
             {/if}
-        {:else if alertState.current.submsg !== 'module'}
-            <span class="text-subtext text-sm">{language.ccv3Desc}</span>
-            {#if cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
-                <span class="text-danger text-sm">{language.notCharxWarn}</span>
-            {/if}
+        {:else if alertState.current.submsg !== 'module' && cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
+            <span class="text-danger text-sm">{language.notCharxWarn}</span>
         {/if}
     {:else if cardExportType === 'json'}
         <span class="text-subtext text-sm">{language.jsonDesc}</span>
     {:else if cardExportType === 'ccv2'}
-        <span class="text-subtext text-sm">{language.ccv2Desc}</span>
         <span class="text-danger text-sm">{language.v2Warning}</span>
     {/if}
     <!-- '' is the native format; radio items need a non-empty value. -->
@@ -209,6 +205,7 @@
     </RadioGroup.Root>
     {#if alertState.current.submsg === '' && cardExportType === ''}
         <span class="text-maintext mt-4">{language.format}</span>
+        <span class="text-subtext text-sm">{language.help.ccv3Format}</span>
         <Select bind:value={cardExportType2} className="mt-2">
             <SelectOption value="charx">CHARX</SelectOption>
             <SelectOption value="charxJpeg">CHARX-JPEG</SelectOption>

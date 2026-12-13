@@ -535,12 +535,12 @@ export async function removeChar(index:number,name:string, type:'normal'|'perman
     activeCharacterRemovalCount++
     try{
         if(type !== 'permanentForce'){
-            const conf = await alertConfirm(language.removeConfirm + name)
+            const conf = await alertConfirm(language.deleteConfirm(name))
             if(!conf){
                 return
             }
             if(type === 'permanent'){
-                const conf2 = await alertConfirm(language.removeConfirm2 + name)
+                const conf2 = await alertConfirm(language.confirmPermanentDeletionAgain(name))
                 if(!conf2){
                     return
                 }
@@ -594,7 +594,7 @@ export async function emptyCharacterTrash(){
         }
 
         const confirmed = await alertConfirm(
-            language.emptyTrashConfirm.replace('{count}', trashedCount.toString())
+            language.emptyTrashConfirm(trashedCount)
         )
         if(!confirmed){
             return false

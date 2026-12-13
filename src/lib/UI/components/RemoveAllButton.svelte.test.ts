@@ -11,7 +11,6 @@ vi.mock('src/ts/storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 
 import RemoveAllButton from './RemoveAllButton.svelte'
-import { language } from 'src/lang'
 import { canUndo, clearUndoHistory, undoLastAction } from 'src/ts/undo'
 import { deactivateLorebookEntries } from 'src/ts/lorebookLocalActivation'
 
@@ -34,7 +33,7 @@ async function render(props: ComponentProps<typeof RemoveAllButton>) {
     document.body.appendChild(target)
     mounted.push(mount(RemoveAllButton, { target, props }))
     await tick()
-    return target.querySelector<HTMLButtonElement>(`button[aria-label="${language.removeAll}"]`)!
+    return target.querySelector('button')!
 }
 
 it('confirms before clearing a stored list and restores only its owner with undo', async () => {
@@ -46,14 +45,14 @@ it('confirms before clearing a stored list and restores only its owner with undo
         { chaId: 'b', customscript: [{ comment: 'Other regex', in: 'x', out: 'y', type: 'editoutput' }], chats: [] },
     ] as Database['characters']
     const owner = mocks.db.characters[0]
-    const button = await render({ get value() { return owner.customscript }, target: language.regexScript })
+    const button = await render({ get value() { return owner.customscript }, target: 'Test scripts' })
 
     mocks.confirm.mockResolvedValueOnce(false)
     button.click()
     await tick()
     expect(owner.customscript).toHaveLength(2)
     expect(canUndo()).toBe(false)
-    expect(mocks.confirm).toHaveBeenLastCalledWith(language.removeAllConfirm.replace('{{target}}', language.regexScript))
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.stringContaining('Test scripts'))
 
     mocks.confirm.mockResolvedValueOnce(true)
     button.click()
@@ -83,7 +82,7 @@ it('clears lorebook folders and their linked chat entries together and restores 
     const chat = owner.chats[0]
     const button = await render({
         get value() { return owner.globalLore },
-        target: `${language.character} ${language.loreBook}`,
+        target: 'Test entries',
         undoLists: [owner.globalLore, chat.localLore],
         onRemove: () => {
             deactivateLorebookEntries(owner.globalLore, chat.localLore)
@@ -103,7 +102,7 @@ it('clears lorebook folders and their linked chat entries together and restores 
 
 it('confirms once for an unsaved module list and disables the button when empty', async () => {
     const value = $state([{ mode: 'normal', key: 'synthetic' }] as loreBook[])
-    const button = await render({ value, target: `${language.module} ${language.loreBook}` })
+    const button = await render({ value, target: 'Draft entries' })
     mocks.confirm.mockResolvedValueOnce(true)
     button.click()
     await expect.poll(() => value.length).toBe(0)

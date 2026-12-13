@@ -66,7 +66,7 @@
     async function deleteBookmarkAt(index: number) {
         const bookmark = bookmarks[index]
         if (!bookmark) return
-        if (!await alertConfirm(`${language.removeConfirm}${bookmark.name}`)) return
+        if (!await alertConfirm(language.deleteConfirm(bookmark.name))) return
         void runBookmarkMutation(bookmark, () => deleteBookmark(bookmark))
     }
 
@@ -96,7 +96,7 @@
 </script>
 
 <PresetPickerLayout
-    title={language.bookmarks}
+    title={language.bookmark.plural}
     folders={tags}
     itemFolderIds={bookmarks.map(bookmark => bookmark.tagIds)}
     organizationKind="tag"

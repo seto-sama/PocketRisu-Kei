@@ -199,7 +199,7 @@
                         onclick={updatePin}
                     >
                         <SaveIcon class="shrink-0" />
-                        <span class="truncate">{isDirty ? dirtyCount : language.togglePinUpdateLabel}</span>
+                        <span class="truncate">{isDirty ? dirtyCount : language.save}</span>
                     </Button>
                 </span>
             {/snippet}

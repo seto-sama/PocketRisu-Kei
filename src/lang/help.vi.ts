@@ -24,6 +24,7 @@ export const helpVi = {
         "additionalText": "Văn bản sẽ được thêm vào Mô tả nhân vật chỉ khi AI cho rằng cần thiết, vì vậy bạn có thể đặt văn bản dài ở đây. Phân tách bằng hai dòng mới.",
         "topP": "Top P là ngưỡng xác suất cho việc lấy mẫu hạt nhân. Mô hình xem xét kết quả của các token với khối lượng xác suất top_p.",
         "sayNothing": "Nếu được bật, nó sẽ nhập 'say nothing' khi không có chuỗi nào được nhập.",
+        "ccv3Format": "Trong hầu hết các trường hợp, hãy dùng CHARX-JPEG hoặc CHARX.",
         "imageCompression": "Nếu được bật, nó sẽ nén hình ảnh khi xuất nhân vật. Nếu hình ảnh động không hoạt động, hãy thử tắt tùy chọn này.",
         "gptVisionQuality": "Đặt mức chi tiết hoặc độ phân giải phương tiện cho ảnh đầu vào. Chất lượng cao hơn nhận biết chi tiết tốt hơn nhưng dùng nhiều token đầu vào hơn và có thể tăng độ trễ.",
         "genTimes": "Tổng số lần tạo phản hồi chính. Sau phản hồi đầu tiên, thao tác tạo lại thông thường được tự động chạy tuần tự. Nếu một lần tạo gọi công cụ, các lần tạo lại tự động còn lại sẽ dừng; TTS cũng không phát cho các lần tạo lại tự động. Giá trị cao hơn làm tăng số yêu cầu và chi phí.",

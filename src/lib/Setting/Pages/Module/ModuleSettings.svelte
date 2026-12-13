@@ -233,7 +233,7 @@
 
     async function deleteModule(index: number) {
         const rmodule = DBState.db.modules[index]
-        if (!rmodule || !await alertConfirm(`${language.removeConfirm}${rmodule.name}`)) return
+        if (!rmodule || !await alertConfirm(language.deleteConfirm(rmodule.name))) return
 
         deleteModuleWithUndo(rmodule.id)
     }
@@ -280,7 +280,7 @@
 
 </script>
 {#if mode === 0}
-    <SettingPage title={embedded ? undefined : view === 'mcp' ? 'MCP' : language.modules}>
+    <SettingPage title={embedded ? undefined : view === 'mcp' ? 'MCP' : language.module.plural}>
 
     <SettingLayout variant="search" className="mb-4">
         <Input className="min-w-0 grow" placeholder={language.search} bind:value={moduleSearch} />
@@ -389,7 +389,7 @@
                                     <DownloadIcon />
                                 </IconButton>
                             {/if}
-                            <IconButton tone="destructive" title={language.remove} onclick={(e) => {
+                            <IconButton tone="destructive" title={language.delete} onclick={(e) => {
                                 e.stopPropagation()
                                 void deleteModule(index)
                             }}>

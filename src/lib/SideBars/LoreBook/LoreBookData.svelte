@@ -122,8 +122,8 @@
         const deactivates = !isChild && !!value.id && !!localLore?.some(e => e.id === value.id)
         const hasChildren = value.mode === 'folder' && externalLoreBooks.some(e => e.folder === value.key)
         const confirmMessage = hasChildren
-            ? language.folderRemoveConfirm
-            : language.removeConfirm + (isChild ? getParentLoreName(value) : (value.comment || 'Unnamed Folder'))
+            ? language.folderDeleteConfirm
+            : language.deleteConfirm(isChild ? getParentLoreName(value) : (value.comment || 'Unnamed Folder'))
         void removeWithUndo(deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks], () => {
             if(!open){
                 onClose()
@@ -132,7 +132,7 @@
                 deactivateLocally(value)
             }
             onRemove()
-        }, language.lorebookRemoved, confirmMessage)
+        }, language.lorebookDeleted, confirmMessage)
     }
 
     function addLorebookToFolder() {
@@ -218,7 +218,7 @@
         {/if}
         <DropdownMenuItem variant="destructive" onSelect={() => { void removeEntry() }}>
             <TrashIcon />
-            <span>{language.remove}</span>
+            <span>{language.delete}</span>
         </DropdownMenuItem>
     </PopupButton>
 {/snippet}
@@ -286,7 +286,7 @@
                 {@render alwaysActiveAction()}
             {/if}
             {#if !mobile}
-                <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={removeEntry}>
+                <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={removeEntry}>
                     <TrashIcon />
                 </IconButton>
             {:else}
