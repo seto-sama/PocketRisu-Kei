@@ -6,7 +6,7 @@ vi.mock('./client', () => ({
     createRevenantGenerationAuth: vi.fn(async () => 'auth'),
     getRevenantGenerationMetadata: vi.fn(),
     getRevenantGenerationSyncClientId: vi.fn(() => 'client'),
-    requestRevenantJobCancel: vi.fn(async () => new Response()),
+    requestRevenantJobCancel: vi.fn(async () => {}),
     setRevenantGenerationLocallyObserved: vi.fn(),
     trackRevenantGenerationJob: vi.fn(),
 }))

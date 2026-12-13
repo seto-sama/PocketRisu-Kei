@@ -149,21 +149,21 @@ export async function submitRevenantProviderResult(
     }
 }
 
-export async function requestRevenantJobCancel(jobId: string): Promise<Response> {
-    return fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/cancel`, {
+export async function requestRevenantJobCancel(jobId: string): Promise<void> {
+    const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/cancel`, {
         method: 'POST',
         headers: await createRevenantGenerationHeaders(),
         keepalive: true,
     })
+    if (!response.ok) {
+        throw new Error(`Failed to cancel generation job: ${response.status}`)
+    }
 }
 
 export async function cancelRevenantGeneration(messageChatId: string): Promise<void> {
     const jobId = revenantJobIds.get(messageChatId)
     if (!jobId) return
-    const response = await requestRevenantJobCancel(jobId)
-    if (!response.ok) {
-        throw new Error(`Failed to cancel generation job: ${response.status}`)
-    }
+    await requestRevenantJobCancel(jobId)
     setRevenantGenerationLocallyObserved(jobId, false)
 }
 

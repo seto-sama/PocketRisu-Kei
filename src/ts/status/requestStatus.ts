@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity'
-import { clearRequestStatusAction, setRequestStatusAction } from "./requestStatusActions"
+import { clearRequestStatusAction, setRequestStatusActions, type RequestStatusActions } from "./requestStatusActions"
 
 export type RequestPhase =
     | 'connecting'
@@ -132,7 +132,7 @@ function update(id: string, fn: (e: RequestStatusEntry) => RequestStatusEntry): 
     if (current) requestStatuses.set(id, fn(current))
 }
 
-export interface StartStatusInit {
+export interface StartStatusInit extends RequestStatusActions {
     kind: RequestKind
     label: string
     chatId?: string
@@ -140,7 +140,6 @@ export interface StartStatusInit {
     phase?: RequestPhase
     now: number
     abortSignal?: AbortSignal
-    onActivate?: () => void
 }
 
 const abortBindings = new Map<string, () => void>()
@@ -164,7 +163,7 @@ function bindAbortSignal(id: string, signal?: AbortSignal): void {
 }
 
 export function startStatus(id: string, init: StartStatusInit): void {
-    setRequestStatusAction(id, init.onActivate)
+    setRequestStatusActions(id, init)
     requestStatuses.set(id, {
         id,
         chatId: init.chatId,

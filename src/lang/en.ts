@@ -2436,6 +2436,7 @@ export const languageEnglish = {
 
     showRequestStatus: "Show request status",
     requestStatus: {
+        cancelRequest: "Cancel request",
         connecting: "Connecting…",
         thinking: "Thinking…",
         responding: "Responding…",

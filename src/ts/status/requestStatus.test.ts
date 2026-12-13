@@ -19,7 +19,7 @@ import {
     STATUS_TICK_MS,
     STATUS_ABANDON_MS,
 } from './requestStatus'
-import { activateRequestStatus, hasRequestStatusAction } from './requestStatusActions'
+import { activateRequestStatus, getRequestCancellation, hasRequestStatusAction } from './requestStatusActions'
 
 beforeEach(() => {
     vi.useFakeTimers()
@@ -81,7 +81,7 @@ describe('request lifecycle', () => {
 
     it('registers a request and releases its action when cleared', () => {
         const onActivate = vi.fn()
-        startStatus('g1', { kind: 'main', label: 'gpt', chatId: 'c1', now: 100, onActivate })
+        startStatus('g1', { kind: 'main', label: 'gpt', chatId: 'c1', now: 100, onActivate, onCancel: vi.fn() })
         const e = requestStatuses.get('g1')!
         expect(e).toMatchObject({ phase: 'connecting', label: 'gpt', chatId: 'c1', startedAt: 100 })
         expect(hasRequestStatusAction('g1')).toBe(true)
@@ -91,6 +91,21 @@ describe('request lifecycle', () => {
         clearStatus('g1')
         expect(hasRequestStatusAction('g1')).toBe(false)
         expect(activateRequestStatus('g1')).toBe(false)
+        expect(getRequestCancellation('g1')).toBeUndefined()
+    })
+
+    it('keeps a request live when server cancellation fails so the user can try again', async () => {
+        const controller = new AbortController()
+        const onServerCancel = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined)
+        startStatus('g1', {
+            kind: 'main', label: 'Synthetic', now: 100, onServerCancel,
+            abortSignal: controller.signal, onCancel: () => controller.abort(),
+        })
+
+        await expect(getRequestCancellation('g1')!()).rejects.toThrow('Offline')
+        expect(controller.signal.aborted).toBe(false)
+        await getRequestCancellation('g1')!()
+        expect(requestStatuses.get('g1')?.phase).toBe('aborted')
     })
 
     it.each([false, true])('honors cancellation (aborted before start: %s)', alreadyAborted => {

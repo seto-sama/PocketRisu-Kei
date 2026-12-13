@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getRequestCancellation } from '../../status/requestStatusActions'
+import { finishRevenantWorkflow } from './workflow/workflow'
+import { requestRevenantJobCancel } from './transport/client'
 import { clearStatus, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from '../../status/requestStatus'
 import {
     bindRevenantTerminalOutcome,
@@ -9,6 +12,9 @@ import {
     resolveRevenantTerminalRequestOutcome,
     revenantTerminalRequestOutcome,
 } from './jobStatus'
+
+vi.mock('./workflow/workflow', () => ({ finishRevenantWorkflow: vi.fn() }))
+vi.mock('./transport/client', () => ({ requestRevenantJobCancel: vi.fn() }))
 
 afterEach(async () => {
     await settleRequestStatusTokenization()
@@ -35,7 +41,9 @@ describe('revenantTerminalRequestOutcome', () => {
 
     it('composes the caller terminal hook with the shared outcome resolver', () => {
         let observed = ''
+        const cancel = vi.fn()
         const target = {
+            onRequestStatusCancel: cancel,
             onRevenantTerminal: (terminal: any) => { observed = terminal.status },
         }
         const lifecycle = bindRevenantTerminalOutcome(target)
@@ -43,6 +51,7 @@ describe('revenantTerminalRequestOutcome', () => {
         target.onRevenantTerminal({ status: 'cancelled' } as any)
 
         expect(observed).toBe('cancelled')
+        expect(cancel).toHaveBeenCalledOnce()
         expect(lifecycle.resolve('done')).toBe('aborted')
     })
 
@@ -93,4 +102,15 @@ describe('revenantTerminalRequestOutcome', () => {
             endedAt: 20,
         })
     })
+})
+
+it('targets the recovered workflow or standalone job belonging to the selected toast', async () => {
+    const request = { roomId: 'room', kind: 'main' as const, startedAt: Date.now() }
+    registerRevenantRequestStatus({ ...request, statusId: 'a', jobId: 'first', workflowId: 'workflow' })
+    registerRevenantRequestStatus({ ...request, statusId: 'b', jobId: 'second' })
+    await getRequestCancellation('a')!()
+    expect(finishRevenantWorkflow).toHaveBeenCalledWith('workflow', 'cancelled')
+    expect(requestRevenantJobCancel).not.toHaveBeenCalled()
+    await getRequestCancellation('b')!()
+    expect(requestRevenantJobCancel).toHaveBeenCalledWith('second')
 })

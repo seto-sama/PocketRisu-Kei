@@ -4,7 +4,7 @@ import type { ImageGenerationOptions } from '../../../imageGeneration/options'
 import { endStatus, setStatusProgress, startStatus } from '../../../status/requestStatus'
 import type { RevenantWorkflow } from '../types'
 import { createRevenantGenerationAuth } from '../transport/client'
-import { beginImageGenerationWorkflow, getRevenantWorkflow } from './workflow'
+import { beginImageGenerationWorkflow, finishRevenantWorkflow, getRevenantWorkflow } from './workflow'
 import { serviceComfyBridgeJob, type ComfyBridgeJobStatus } from './comfyBridge'
 import { sleep } from '../../../sleep'
 
@@ -41,6 +41,7 @@ export function observeRevenantServerImageActions(workflow: RevenantWorkflow): v
         const reportStatus = getDatabase().showRequestStatus !== false
         if (reportStatus) {
             startStatus(statusId, {
+                onServerCancel: () => finishRevenantWorkflow(workflow.workflowId, 'cancelled'),
                 kind: 'image',
                 label: getCurrentImageGenerationPreset(getDatabase()).name,
                 chatId: workflow.roomId,
@@ -108,6 +109,7 @@ async function observe(
             phase: 'connecting',
             now: Date.now(),
             onActivate,
+            onServerCancel: () => finishRevenantWorkflow(initial.workflowId, 'cancelled'),
         })
     }
     try {

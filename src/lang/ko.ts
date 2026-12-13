@@ -2532,6 +2532,7 @@ export const languageKorean = {
 
   showRequestStatus: "요청 상태 표시",
   requestStatus: {
+    cancelRequest: "요청 취소",
     connecting: "요청 중…",
     thinking: "사고 중…",
     responding: "응답 중…",

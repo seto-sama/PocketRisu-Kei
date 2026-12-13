@@ -91,6 +91,7 @@ export interface PromptTranslatorOptions {
     regenerate?: boolean
     cache?: boolean
     onRequestStatusActivate?: () => void
+    onRequestStatusCancel?: () => void
 }
 
 export async function runPromptTranslator(
@@ -105,12 +106,8 @@ export async function runPromptTranslator(
         to: languages.to,
         from: languages.from,
         signal,
-        preset: options.preset,
-        modelPresetId: options.modelPresetId,
+        ...options,
         cacheKey: text,
-        regenerate: options.regenerate,
-        cache: options.cache,
-        onRequestStatusActivate: options.onRequestStatusActivate,
     })
 }
 
@@ -442,7 +439,18 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
     return translatedHTML
 }
 
-async function translateLLM(text:string, arg:{to:string, from:string, regenerate?:boolean,cache?:boolean,translatorNote?:string, signal?:AbortSignal, target?:RevenantChatMessageTranslationTarget|null, onCacheState?:(cached:boolean) => void, preset?:TranslatorPreset, modelPresetId?:string, cacheKey?:string, onRequestStatusActivate?:() => void, onSnapshot?:(text:string) => void}):Promise<string>{
+interface TranslationOptions extends Partial<PromptTranslatorOptions> {
+    to: string
+    from: string
+    translatorNote?: string
+    signal?: AbortSignal
+    target?: RevenantChatMessageTranslationTarget | null
+    onCacheState?: (cached: boolean) => void
+    cacheKey?: string
+    onSnapshot?: (text: string) => void
+}
+
+async function translateLLM(text: string, arg: TranslationOptions): Promise<string> {
     // Capture the owner before cache awaits; the user may switch characters meanwhile.
     const currentChar = getDatabase().characters[selIdState.selId]
     const cacheKey = arg.cacheKey ?? text
@@ -523,6 +531,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
         noMultiGen: true,
         modelPresetOverrideId: arg.modelPresetId,
         onRequestStatusActivate: arg.onRequestStatusActivate,
+        onRequestStatusCancel: arg.onRequestStatusCancel,
         revenantOperationContext: shouldCache ? revenantRequest.operationContext : undefined,
         // Cached translations keep the final success until the cache write; ephemeral ones are acked automatically.
         revenantAuxiliaryResultPolicy: shouldCache ? 'retain-success' : undefined,

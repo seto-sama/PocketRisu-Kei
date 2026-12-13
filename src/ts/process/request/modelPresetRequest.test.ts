@@ -57,6 +57,9 @@ import type { ModelPreset } from 'src/ts/preset/types'
 import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer } from 'src/ts/model/types'
 import { clearStatus, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from 'src/ts/status/requestStatus'
 import { configureRevenantGenerationClient, trackRevenantGenerationJob } from '../revenant/transport/client'
+import { getRequestCancellation } from 'src/ts/status/requestStatusActions'
+import { registerRevenantRequestStatus, finishRevenantJobRequestStatus } from '../revenant/jobStatus'
+import * as workflows from '../revenant/workflow/workflow'
 import { collectStreamingText } from './shared'
 import * as triggers from '../triggers'
 import { callTool } from '../mcp/mcp'
@@ -111,14 +114,50 @@ describe('plugin-backed ModelPreset dispatch', () => {
         delete mockDb.showRequestStatus
     })
 
-    test('restarts hooks from the original prompt after failure and banned output', async () => {
-        const preset = pluginPreset()
-        Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2, banCharacterset: ['Hangul'] })
+    function registerTestProvider() {
         v3ProviderModels.push({
             id: 'pluginmodel:::test-provider', name: 'Test provider',
             provider: LLMProvider.AsIs, format: LLMFormat.Plugin,
             flags: [LLMFlags.hasFullSystemPrompt], parameters: [], tokenizer: LLMTokenizer.Unknown,
         })
+    }
+
+    test.each([false, true])('toast cancellation stops translation retries (workflow %s)', async (workflow) => {
+        registerTestProvider()
+        const preset = pluginPreset()
+        Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2 })
+        const finish = vi.spyOn(workflows, 'finishRevenantWorkflow').mockResolvedValue()
+        const dialog = new AbortController()
+        const provider = vi.fn(async () => {
+            if (workflow) registerRevenantRequestStatus({
+                statusId: 'translation', jobId: 'job', workflowId: 'workflow',
+                roomId: 'room', kind: 'translate', startedAt: Date.now(),
+            })
+            await getRequestCancellation('translation')!()
+            return { success: false, content: 'Interrupted' }
+        })
+        pluginRuntime.providers.set('test-provider', provider)
+        try {
+            await requestChatData({
+                formated: [{ role: 'user', content: 'Synthetic' }], bias: {}, tools: [],
+                chatId: 'translation', modelPresetOverrideId: preset.id,
+                onRequestStatusCancel: () => dialog.abort(),
+            }, 'translate', dialog.signal)
+            expect(provider).toHaveBeenCalledOnce()
+            expect(dialog.signal.aborted).toBe(true)
+            expect(finish).toHaveBeenCalledTimes(workflow ? 1 : 0)
+        } finally {
+            finish.mockRestore()
+            finishRevenantJobRequestStatus('job', { status: 'cancelled' })
+            delete mockDb.modelPresets
+            delete mockDb.requestRetrys
+        }
+    })
+
+    test('restarts hooks from the original prompt after failure and banned output', async () => {
+        const preset = pluginPreset()
+        Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2, banCharacterset: ['Hangul'] })
+        registerTestProvider()
         const prompts: string[] = []
         pluginRuntime.providers.set('test-provider', async args => {
             prompts.push(args.prompt_chat[0].content)

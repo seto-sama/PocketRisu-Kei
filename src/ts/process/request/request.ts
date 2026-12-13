@@ -61,13 +61,14 @@ import {
     startStatus, appendText, observeText, endStatus, hasRequestStatus, markPhase, setStatusTokenCounter, addBadge,
     type RequestKind,
 } from "src/ts/status/requestStatus";
-import { setRequestStatusAction } from "src/ts/status/requestStatusActions";
+import { updateRequestStatusActions } from "src/ts/status/requestStatusActions";
 import type {
     RevenantJobCreatedHandler,
     RevenantOperationContext,
 } from "../revenant";
 import {
     appendRevenantJobRequestText,
+    bindRevenantRequestCancellation,
     observeRevenantJobRequestText,
     bindRevenantTerminalOutcome,
 } from "../revenant/jobStatus";
@@ -110,6 +111,7 @@ export interface requestDataArgument{
     moduleId?: string
     modelPresetOverrideId?: string
     onRequestStatusActivate?: () => void
+    onRequestStatusCancel?: () => void
     revenantOperationContext?:RevenantOperationContext
     revenantAuxiliaryResultPolicy?:Exclude<RevenantAuxiliaryResultPolicy, 'automatic'>
     revenantDispatchPolicy?:import('../revenant').RevenantDispatchPolicy
@@ -170,8 +172,19 @@ function applyOutputRepetitionDetection(
     return limit === undefined ? stream : cancelOnOutputRepetition(stream, limit, onDetected)
 }
 
+function cancellableRequest(signal: AbortSignal | null, cancel?: () => void) {
+    if (signal && cancel) return { signal, cancel }
+    const controller = new AbortController()
+    return {
+        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+        cancel: () => controller.abort(),
+    }
+}
+
 export async function requestChatData(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal=null):Promise<requestDataResponse> {
     const db = getDatabase()
+    const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
+    abortSignal = request.signal
     const tools = arg.tools ?? (await getTools())
 
     if(arg.escape){
@@ -222,6 +235,7 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
 
         const da = await requestChatDataMain({
             ...arg,
+            onRequestStatusCancel: request.cancel,
             formated,
             tools,
         }, model, abortSignal)
@@ -322,10 +336,12 @@ async function executeModelPresetRequest(
     abortSignal: AbortSignal | null,
     model: ModelModeExtended,
 ): Promise<requestDataResponse> {
+    const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
     const createdJobIds:string[] = []
     const callerOnJobCreated = arg.onRevenantJobCreated
     const targ:RequestDataArgumentExtended = {
         ...arg,
+        onRequestStatusCancel: request.cancel,
         onRevenantJobCreated: (jobId, createdAt) => {
             createdJobIds.push(jobId)
             callerOnJobCreated?.(jobId, createdAt)
@@ -354,7 +370,7 @@ async function executeModelPresetRequest(
         }
     }
 
-    const response = await requestModelPreset(targ, preset, abortSignal, model)
+    const response = await requestModelPreset(targ, preset, request.signal, model)
     const completesMainResult = !targ.previewBody && model === 'model' && targ.chatId
         && (targ.revenantWorkflowId || targ.revenantClientAction?.workflowId)
     const completeMainResult = (content: string) => submitRevenantProviderResult(targ.chatId, content)
@@ -511,6 +527,7 @@ async function requestPluginPreset(
             now: Date.now(),
             abortSignal: abortSignal ?? undefined,
             onActivate: arg.onRequestStatusActivate,
+            onCancel: arg.onRequestStatusCancel,
         }))
     }
 
@@ -1025,14 +1042,19 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                 now: startedAt,
                 abortSignal: abortSignal ?? undefined,
                 onActivate: arg.onRequestStatusActivate,
+                onCancel: arg.onRequestStatusCancel,
             }))
             const startObservedRequestStatus = (startedAt: number) => {
                 if (statusJobId && hasRequestStatus(genId)) {
-                    setRequestStatusAction(genId, arg.onRequestStatusActivate)
-                    safeStatus(() => markPhase(genId, 'connecting', startedAt))
+                    updateRequestStatusActions(genId, {
+                        onActivate: arg.onRequestStatusActivate,
+                        onCancel: arg.onRequestStatusCancel,
+                    })
+                    safeStatus(() => markPhase(genId, 'connecting', startedAt, abortSignal ?? undefined))
                     return
                 }
                 startRequestStatus(startedAt)
+                if (statusJobId) bindRevenantRequestCancellation(statusJobId)
             }
             if (arg.revenantDispatchPolicy || arg.revenantWorkflowDependency) {
                 arg.onRevenantProviderStarted = combineProviderStartedHandlers(

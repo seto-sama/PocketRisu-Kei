@@ -2379,6 +2379,7 @@ export const languageChineseTraditional = {
     sidebarMenuShowIcon: "顯示圖示",
     showRequestStatus: "顯示請求狀態",
     requestStatus: {
+        cancelRequest: "取消請求",
         connecting: "連線中…",
         thinking: "思考中…",
         responding: "回應中…",

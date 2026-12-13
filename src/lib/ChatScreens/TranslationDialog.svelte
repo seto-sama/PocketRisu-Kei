@@ -55,6 +55,7 @@
                 regenerate: true,
                 cache: false,
                 onRequestStatusActivate: () => { open = true },
+                onRequestStatusCancel: () => abortController.abort(),
             }, abortController.signal)
         }
         catch(error) {

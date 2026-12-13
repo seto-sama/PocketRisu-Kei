@@ -1,3 +1,4 @@
+import { updateRequestStatusActions } from '../../status/requestStatusActions'
 import type { RevenantGenerationTerminal, RevenantJobStatus } from './types'
 import {
     appendText,
@@ -40,6 +41,22 @@ function rememberTerminalWorkflow(
     }
 }
 
+export function bindRevenantRequestCancellation(jobId: string): void {
+    const session = requestStatusSessions.get(jobId)
+    if (!session) return
+    const { statusId, workflowId } = session
+    updateRequestStatusActions(statusId, {
+        async onServerCancel() {
+            if (workflowId) {
+                const { finishRevenantWorkflow } = await import('./workflow/workflow')
+                return finishRevenantWorkflow(workflowId, 'cancelled')
+            }
+            const { requestRevenantJobCancel } = await import('./transport/client')
+            return requestRevenantJobCancel(jobId)
+        },
+    })
+}
+
 export function registerRevenantRequestStatus(input: {
     jobId: string
     statusId: string
@@ -68,6 +85,9 @@ export function registerRevenantRequestStatus(input: {
             phase: 'connecting',
             now: input.startedAt,
         })
+    }
+    if (hasRequestStatus(input.statusId)) {
+        bindRevenantRequestCancellation(input.jobId)
     }
     const terminal = input.workflowId
         ? terminalWorkflowOutcomes.get(input.workflowId)
@@ -179,11 +199,13 @@ export function resolveRevenantTerminalRequestOutcome(
 
 export function bindRevenantTerminalOutcome(target: {
     onRevenantTerminal?: (terminal: RevenantGenerationTerminal) => void
+    onRequestStatusCancel?: () => void
 }) {
     let durableStatus: RevenantJobStatus | undefined
     const caller = target.onRevenantTerminal
     target.onRevenantTerminal = terminal => {
         durableStatus = terminal.status
+        if (terminal.status === 'cancelled') target.onRequestStatusCancel?.()
         caller?.(terminal)
     }
     return {

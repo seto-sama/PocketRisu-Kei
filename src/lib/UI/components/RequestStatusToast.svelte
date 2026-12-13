@@ -1,9 +1,11 @@
 <script lang="ts">
+    import { setOverlayLayer } from 'src/ts/gui/overlayStack'
+    import * as ContextMenu from './context-menu'
     import { requestStatuses, isTerminalPhase, type RequestPhase, type RequestKind } from 'src/ts/status/requestStatus'
     import { language } from 'src/lang'
     import { RotateCwIcon } from '@lucide/svelte'
     import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
-    import { activateRequestStatus, hasRequestStatusAction } from 'src/ts/status/requestStatusActions'
+    import { activateRequestStatus, hasRequestStatusAction, getRequestCancellation } from 'src/ts/status/requestStatusActions'
 
     let { id }: { id: string } = $props()
 
@@ -74,6 +76,29 @@
     const spinning = $derived(entry ? !isTerminalPhase(entry.phase) && entry.phase !== 'stalled' : false)
     const actionable = $derived(hasRequestStatusAction(id) || !!entry?.chatId)
 
+    let card = $state<HTMLButtonElement>()
+    setOverlayLayer(() => {
+        const toaster = card?.closest('[data-sonner-toaster]')
+        const layer = toaster && Number(getComputedStyle(toaster).zIndex)
+        return layer ? layer + 1 : undefined
+    })
+
+    let cancelling = $state(false)
+    const cancel = $derived(entry && !isTerminalPhase(entry.phase) ? getRequestCancellation(id) : undefined)
+
+    async function cancelRequest() {
+        if (!cancel || cancelling) return
+        cancelling = true
+        try {
+            await cancel()
+        } catch (error) {
+            const { alertError } = await import('src/ts/alert.svelte')
+            alertError(error)
+        } finally {
+            cancelling = false
+        }
+    }
+
     function openResponse(event: MouseEvent) {
         event.stopPropagation()
         if (activateRequestStatus(id)) return
@@ -82,52 +107,64 @@
 </script>
 
 {#if entry}
-    <button
-        type="button"
-        class="rs-card {accentClass(entry.phase)}"
-        class:rs-actionable={actionable}
-        disabled={!actionable}
-        aria-label={`${PHASE_LABEL[entry.phase]} ${KIND_LABEL[entry.kind]}`}
-        onclick={openResponse}
-    >
-        <div class="rs-body">
-            <div class="rs-row1">
-                <span class="rs-dot" class:rs-dot-success={entry.phase === 'done'}
-                      class:rs-dot-danger={entry.phase === 'failed'}
-                      class:rs-dot-muted={entry.phase === 'stalled' || entry.phase === 'aborted'}
-                      class:rs-breathe={spinning}></span>
+    <ContextMenu.Root>
+        <ContextMenu.Trigger disabled={!cancel}>
+            <button
+                bind:this={card}
+                type="button"
+                class="rs-card {accentClass(entry.phase)}"
+                class:rs-actionable={actionable}
+                disabled={!actionable && !cancel}
+                aria-label={`${PHASE_LABEL[entry.phase]} ${KIND_LABEL[entry.kind]}`}
+                onclick={openResponse}
+            >
+                <div class="rs-body">
+                    <div class="rs-row1">
+                        <span class="rs-dot" class:rs-dot-success={entry.phase === 'done'}
+                              class:rs-dot-danger={entry.phase === 'failed'}
+                              class:rs-dot-muted={entry.phase === 'stalled' || entry.phase === 'aborted'}
+                              class:rs-breathe={spinning}></span>
 
-                {#if entry.phase === 'retrying'}
-                    <RotateCwIcon size={12} class="text-primary rs-spin shrink-0" />
-                {/if}
+                        {#if entry.phase === 'retrying'}
+                            <RotateCwIcon size={12} class="text-primary rs-spin shrink-0" />
+                        {/if}
 
-                <span class="rs-phase {phaseColor(entry.phase)}">{PHASE_LABEL[entry.phase]}</span>
-                <span class="rs-chip">{KIND_LABEL[entry.kind]}</span>
-                <span class="rs-elapsed">{elapsedStr(entry)}</span>
+                        <span class="rs-phase {phaseColor(entry.phase)}">{PHASE_LABEL[entry.phase]}</span>
+                        <span class="rs-chip">{KIND_LABEL[entry.kind]}</span>
+                        <span class="rs-elapsed">{elapsedStr(entry)}</span>
 
-                {#if entry.retryAttempt}
-                    <span class="rs-retry">#{entry.retryAttempt}</span>
-                {/if}
-                {#if right}
-                    <span class="rs-right">{right.label} <b>{right.value}</b></span>
-                {/if}
-            </div>
+                        {#if entry.retryAttempt}
+                            <span class="rs-retry">#{entry.retryAttempt}</span>
+                        {/if}
+                        {#if right}
+                            <span class="rs-right">{right.label} <b>{right.value}</b></span>
+                        {/if}
+                    </div>
 
-            {#if entry.error}
-                <div class="rs-detail rs-error truncate">{entry.error} · {entry.label}</div>
-            {:else if detail}
-                <div class="rs-detail truncate">{detail}</div>
-            {/if}
+                    {#if entry.error}
+                        <div class="rs-detail rs-error truncate">{entry.error} · {entry.label}</div>
+                    {:else if detail}
+                        <div class="rs-detail truncate">{detail}</div>
+                    {/if}
 
-            {#each entry.badges as badge (badge.key)}
-                <div class="rs-badge-row"
-                     class:rs-badge-success={badge.tone === 'success'}
-                     class:rs-badge-warn={badge.tone === 'warn'}>
-                    {badge.text}
+                    {#each entry.badges as badge (badge.key)}
+                        <div class="rs-badge-row"
+                             class:rs-badge-success={badge.tone === 'success'}
+                             class:rs-badge-warn={badge.tone === 'warn'}>
+                            {badge.text}
+                        </div>
+                    {/each}
                 </div>
-            {/each}
-        </div>
-    </button>
+            </button>
+        </ContextMenu.Trigger>
+        {#if cancel}
+            <ContextMenu.Content>
+                <ContextMenu.Item variant="destructive" disabled={cancelling} onSelect={cancelRequest}>
+                    {rs?.cancelRequest ?? 'Cancel request'}
+                </ContextMenu.Item>
+            </ContextMenu.Content>
+        {/if}
+    </ContextMenu.Root>
 {/if}
 
 <style>
