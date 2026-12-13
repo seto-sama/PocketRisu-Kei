@@ -77,4 +77,6 @@ export const helpVi = {
         "customQuotesSingleTrailing": "Ký tự dùng ở cuối dấu nháy đơn. Ví dụ: ', ’, 』",
         "maxThoughtTagDepth": "Độ sâu tối đa được phép khi các thẻ suy nghĩ như `<thought>...</thought>` lồng nhau trong nội dung phản hồi. Thông thường nên đặt 1–3. Đặt `0` để tắt xử lý thẻ suy nghĩ.",
         "modelPresetToolUseHelp": "Cho phép mô hình này gọi công cụ (MCP). Tắt streaming khi công cụ đang chạy.",
+        chatLoadInitialPages: "Số tin nhắn trò chuyện gần đây được hiển thị khi mở màn hình trò chuyện. Giá trị cao hơn hiển thị thêm lịch sử ngay lập tức nhưng có thể làm chat dài mở nặng hơn.",
+        chatLoadAdditionalPages: "Số tin nhắn cũ được hiển thị thêm mỗi khi bạn cuộn lên đầu. Giá trị cao hơn giảm số lần tải lặp lại nhưng mỗi lần tải có thể nặng hơn.",
     }

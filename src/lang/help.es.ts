@@ -77,4 +77,6 @@ export const helpEs = {
         "customQuotesSingleTrailing": "Carácter que se usa al final de las comillas simples. Ejemplos: ', ’, 』",
         "maxThoughtTagDepth": "Profundidad máxima permitida para anidar etiquetas de pensamiento como `<thought>...</thought>` en el cuerpo de la respuesta. Normalmente se recomienda 1–3. `0` desactiva el manejo de estas etiquetas.",
         "modelPresetToolUseHelp": "Permite que este modelo invoque herramientas (MCP). El streaming se desactiva durante la ejecución de herramientas.",
+        chatLoadInitialPages: "Cantidad de mensajes recientes que se renderizan al abrir una pantalla de chat. Los valores más altos muestran más historial de inmediato, pero pueden hacer más pesada la apertura de chats largos.",
+        chatLoadAdditionalPages: "Cantidad de mensajes antiguos que se renderizan cada vez que te desplazas hasta arriba. Los valores más altos reducen las cargas repetidas, pero pueden hacer más pesada cada carga.",
     }

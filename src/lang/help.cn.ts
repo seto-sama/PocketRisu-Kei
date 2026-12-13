@@ -77,4 +77,6 @@ export const helpCn = {
         "customQuotesSingleTrailing": "单引号结尾使用的字符。例如：', ’, 』",
         "maxThoughtTagDepth": "响应正文中，像 `<thought>...</thought>` 这样的思维标签嵌套时允许的最大深度。通常建议设为 1～3。设为 0 会禁用思维标签处理。",
         "modelPresetToolUseHelp": "允许此模型调用工具（MCP）。工具运行时会关闭流式传输。",
+        chatLoadInitialPages: "打开聊天界面时初始渲染的最近聊天消息数量。数值越高，能立即显示更多历史，但打开长聊天时可能更卡。",
+        chatLoadAdditionalPages: "每次向上滚动到顶部时额外渲染的旧聊天消息数量。数值越高，重复加载次数越少，但每次加载可能更重。",
     }

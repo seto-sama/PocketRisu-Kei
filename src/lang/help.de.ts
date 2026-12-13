@@ -77,4 +77,6 @@ export const helpDe = {
         "customQuotesSingleTrailing": "Zeichen am Ende einfacher Anführungszeichen. Beispiele: ', ’, 』",
         "maxThoughtTagDepth": "Maximale erlaubte Verschachtelungstiefe für Gedanken-Tags wie `<thought>...</thought>` im Antworttext. Üblicherweise werden 1–3 empfohlen. `0` deaktiviert die Verarbeitung von Gedanken-Tags.",
         "modelPresetToolUseHelp": "Erlaubt diesem Modell, Werkzeuge (MCP) aufzurufen. Während der Werkzeugausführung ist Streaming deaktiviert.",
+        chatLoadInitialPages: "Anzahl der neuesten Chatnachrichten, die beim Öffnen eines Chats gerendert werden. Höhere Werte zeigen sofort mehr Verlauf, können lange Chats aber schwerer öffnen lassen.",
+        chatLoadAdditionalPages: "Anzahl älterer Chatnachrichten, die jedes Mal zusätzlich gerendert werden, wenn Sie nach oben scrollen. Höhere Werte reduzieren wiederholtes Laden, können aber jeden Ladevorgang schwerer machen.",
     }
