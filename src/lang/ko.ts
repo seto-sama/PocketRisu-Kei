@@ -2052,6 +2052,7 @@ export const languageKorean = {
   serverBackupRestoring: "서버 백업에서 복원 중...",
   browserDownloadStarted: "다운로드를 시작합니다.",
   exportAssetsPreparing: "에셋을 정리하는 중",
+  exportMissingAssets: (names: string) => `다음 에셋이 없어 내보내지 않았습니다: ${names}. 에셋을 다시 넣거나 목록에서 지운 뒤 다시 시도하세요.`,
   serverBackupDeleteConfirm: (filename: string) => irreversible(deleteConfirm(`"${filename}" 백업`)),
   serverBackupDeleteSuccess: "백업이 삭제되었습니다.",
   bootstrap: {

@@ -1,40 +1,26 @@
-import { Buffer } from 'buffer'
-export async function doLossyCompression(imageData: Uint8Array): Promise<Buffer> {
-    return new Promise((resolve) => {
-        const base64Image = 'data:image/png;base64,' + Buffer.from(imageData).toString('base64')
+export async function encodeCanvasImage(data: Uint8Array, format: 'image/webp' | 'image/jpeg', maxSide = Infinity, quality?: number) {
+    const url = URL.createObjectURL(new Blob([data as BlobPart]))
+    try {
         const image = new Image()
-        image.onload = () => {
-            const canvas = document.createElement('canvas')
-            const context = canvas.getContext('2d')
-            if (!context) {
-                throw new Error('Unable to get 2D context')
-            }
+        image.src = url
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Unable to get 2D context')
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        const encode = (type: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality))
+        let blob = await encode(format)
+        if (format === 'image/webp' && blob?.type !== format) blob = await encode('image/jpeg')
+        if (!blob) throw new Error('Image encoding failed')
+        return new Uint8Array(await blob.arrayBuffer())
+    } finally {
+        URL.revokeObjectURL(url)
+    }
+}
 
-            let { width, height } = image
-            if (width > 3000 || height > 3000) {
-                const aspectRatio = width / height
-                if (width > height) {
-                    width = 3000
-                    height = Math.round(width / aspectRatio)
-                } else {
-                    height = 3000
-                    width = Math.round(height * aspectRatio)
-                }
-            }
-
-            canvas.width = width
-            canvas.height = height
-            context.drawImage(image, 0, 0, width, height)
-
-            let base64 = canvas.toDataURL('image/webp', 0.75)
-
-            if (base64.indexOf('data:image/webp') != 0) {
-                base64 = canvas.toDataURL('image/jpeg', 0.75)
-            }
-
-            const array = Buffer.from(base64.split(',')[1], 'base64')
-            resolve(array)
-        }
-        image.src = base64Image
-    })
+export function doLossyCompression(data: Uint8Array) {
+    return encodeCanvasImage(data, 'image/webp', 3000, 0.75)
 }

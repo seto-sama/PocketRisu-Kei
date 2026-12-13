@@ -1931,6 +1931,7 @@ export const languageEnglish = {
     serverBackupRestoring: "Restoring backup from server...",
     browserDownloadStarted: "The download has been handed to your browser. Check progress and completion in the browser’s download list.",
     exportAssetsPreparing: "Preparing assets...",
+    exportMissingAssets: (names: string) => `Export stopped because these assets are missing: ${names}. Re-add them or remove them from the asset list, then try again.`,
     serverBackupDeleteConfirm: (filename: string) => irreversible(deleteConfirm(`backup "${filename}"`)),
     serverBackupDeleteSuccess: "Backup deleted.",
     bootstrap: {

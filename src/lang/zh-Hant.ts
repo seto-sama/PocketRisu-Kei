@@ -2056,6 +2056,7 @@ export const languageChineseTraditional = {
     pluginCreated: "已建立外掛。",
     pluginUpdated: "已更新外掛。",
     exportAssetsPreparing: "正在準備資源…",
+    exportMissingAssets: (names: string) => `以下資源遺失，已停止匯出：${names}。請重新加入資源或從清單中移除後再試一次。`,
     unsupportedRemoteSave: "PocketRisu Kei 不處理遠端資料。請在 RisuAI 停用遠端儲存，等候儲存完成後再建立並匯入新備份。",
     cornerBracketStyling: "直角引號樣式",
     keiClipboard: "使用 Keiboard",

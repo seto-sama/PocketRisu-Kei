@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
     alertClear: vi.fn(),
     alertConfirm: vi.fn(),
     saveAsset: vi.fn(async () => 'saved-asset'),
-    db: { characters: [], modules: [], statics: { imports: 0 } },
+    db: { characters: [], modules: [], statics: { imports: 0 }, imageCompression: false },
+    storage: { cardAssetInfo: vi.fn(), exportCharX: vi.fn() },
+    getItems: vi.fn(),
     cardData: '',
     setAlert: vi.fn(),
     alertProgress: vi.fn(),
@@ -19,6 +21,9 @@ const mocks = vi.hoisted(() => ({
     sleep: vi.fn(async (_ms: number) => {}),
 }))
 
+vi.mock('./storage/autoStorage', () => ({
+    forageStorage: { Init: vi.fn(), realStorage: mocks.storage, getItems: mocks.getItems },
+}))
 vi.mock('./globalApi.svelte', () => {
     class AppendableBuffer {
         private chunks: Uint8Array[] = []
@@ -44,6 +49,8 @@ vi.mock('./globalApi.svelte', () => {
         LocalWriter: class {},
         VirtualWriter: class {
             buf = new AppendableBuffer()
+            get blob() { return new Blob([this.buf.buffer]) }
+            close() {}
             write(data: Uint8Array) { this.buf.append(data) }
         },
         checkCharOrder: vi.fn(),
@@ -107,7 +114,6 @@ vi.mock('./process/processzip', () => ({
         cardData = mocks.cardData
         assets = {}
         async parse() {}
-        async done() {}
     },
     CharXWriter: class {
         writer: { write(data: Uint8Array): void }
@@ -191,6 +197,37 @@ describe('character export downloads', () => {
 
         expect(progressAlerts()).toEqual([])
         expect(mocks.downloadFile.mock.calls[0][0]).toMatch(new RegExp(`${extension.replace('.', '\\.')}$`))
+    })
+
+    it('packages stored assets on the server without fetching them individually', async () => {
+        const char = character([['a/b', 'assets/a.png', 'png'], ['a_b', 'assets/b.png', 'png']])
+        char.image = 'assets/avatar.png'
+        mocks.storage.cardAssetInfo.mockResolvedValueOnce({ sizes: [1, 1, 4], needsCompression: false })
+        mocks.storage.exportCharX.mockImplementationOnce(async (entries, card, _module, _avatar, write) => {
+            expect(entries.map(entry => entry.key)).toEqual(['assets/a.png', 'assets/b.png', 'assets/avatar.png'])
+            expect(new Set(entries.map(entry => entry.path)).size).toBe(3)
+            expect(card.data.assets.map(asset => asset.uri)).toEqual(entries.map(entry => 'embeded://' + entry.path))
+            await write(Uint8Array.of(1, 2))
+        })
+        await exportCharacterCard(char, 'charx', { spec: 'v3' })
+        expect(mocks.alertError.mock.calls).toEqual([])
+        expect(mocks.readImage).not.toHaveBeenCalled()
+        const blob = mocks.downloadFile.mock.calls[0][1] as Blob
+        expect(new Uint8Array(await blob.arrayBuffer())).toEqual(Uint8Array.of(1, 2))
+    })
+
+    it('keeps image conversion and source order for batch-loaded inline JSON assets', async () => {
+        const char = character([['a', 'assets/a.png', 'png'], ['b', 'assets/b.png', 'png']])
+        mocks.storage.cardAssetInfo.mockResolvedValueOnce({ sizes: [1, 1], needsCompression: false })
+        mocks.getItems.mockResolvedValueOnce([
+            { key: 'assets/b.png', value: Uint8Array.of(2) }, { key: 'assets/a.png', value: Uint8Array.of(1) },
+        ])
+        mocks.compressImage.mockImplementationOnce(async () => Uint8Array.of(3))
+        await exportCharacterCard(char, 'json', { spec: 'v3' })
+        expect(mocks.alertError.mock.calls).toEqual([])
+        const blob = mocks.downloadFile.mock.calls[0][1] as Blob
+        const assets = JSON.parse(await blob.text()).data.assets
+        expect(assets.slice(0, 2).map(asset => asset.uri.split(',')[1])).toEqual(['Aw==', 'Ag=='])
     })
 
     it('exports with the default avatar when the saved image cannot be read', async () => {
@@ -312,7 +349,7 @@ describe('character export downloads', () => {
         await exportModule(module)
 
         expect(progressAlerts()).toEqual([])
-        expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.module.charx', expect.any(Uint8Array))
+        expect(mocks.downloadFile).toHaveBeenCalledWith('Test Module.module.charx', expect.any(Blob))
     })
 
     it('does not download or report success when legacy module asset generation fails', async () => {

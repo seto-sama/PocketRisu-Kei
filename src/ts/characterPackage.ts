@@ -454,7 +454,7 @@ export async function exportCharacterPackage(
                 }
             })
             const charxPath = `character/${charName}.charx`
-            await zipWriter.write(charxPath, virtualWriter.buf.buffer)
+            await zipWriter.write(charxPath, virtualWriter.blob)
             manifest.character.file = charxPath
         }
 
