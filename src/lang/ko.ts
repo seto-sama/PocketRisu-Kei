@@ -2133,16 +2133,14 @@ export const languageKorean = {
   searchSettingsHint: "설정 이름이나 키워드로 검색하세요",
   connectionManagement: "연결 관리",
   deviceList: "기기 목록",
-  deviceListEmpty: "현재 접속 중인 기기가 없습니다.",
+  deviceListEmpty: "로그인한 기기가 없습니다.",
+  sessionDescription: "현재 로그인 중인 기기 목록입니다. 7일간 접속하지 않으면 로그인이 해제됩니다.",
+  sessionLoginTime: "최초 접속 시각",
+  sessionLastAccess: "최근 접속 시각",
+  sessionRevoke: "로그아웃",
+  sessionRevokeConfirm: "이 기기에서 로그아웃할까요? 비밀번호를 다시 입력해야 합니다.",
   sessionCurrentDevice: "현재 기기",
   sessionUnknownDevice: "알 수 없는 기기",
-  sessionLastSeen: (seconds: number) => {
-    if (seconds < 10) return "방금 전";
-    if (seconds < 60) return `${seconds}초 전`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}분 전`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}시간 전`;
-    return `${Math.floor(seconds / 86400)}일 전`;
-  },
   remoteAccess: "원격 접속",
   remoteAccessOpen: "원격 접속 열기",
   remoteAccessClose: "원격 접속 닫기",

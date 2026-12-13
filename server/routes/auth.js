@@ -3,29 +3,22 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import nodeCrypto from 'node:crypto';
 import { codes as API_ERROR_CODES, sendApiError } from '../utils/apiErrors.js';
 import express from 'express';
-import { AUTH_TOKEN_LIFETIME_SECONDS } from '../../shared/authToken.mjs';
-import { getSyncClientIdFromRequest } from '../syncHub.js';
 
-function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadcastPrivacyGuardChanged }) {
+function installAuthRoutes(app, { auth, privacyGuard, broadcastPrivacyGuardChanged }) {
     const {
-        sessionFile: SESSION_FILE,
+        saveSessions, setCookie,
         sessions,
         loginBlockedUntil,
         LOGIN_FAILURE_WINDOW_MS,
         jwtSecret,
         authState,
         checkAuth,
-        parseSessionCookie,
+        cookieSession, createSession, removeSession,
         passwordPath,
         isValidSetupToken,
         consumeSetupToken,
     } = auth;
     const parseAuthBody = express.json({ limit: '16kb' });
-    function saveSessions() {
-        try { writeFileSync(SESSION_FILE, JSON.stringify([...sessions])) }
-        catch { /* Session persistence is best-effort. */ }
-    }
-
     const LOGIN_FAILURE_LIMIT = 10;
 
     const LOGIN_LOCK_MS = 30 * 60 * 1000;
@@ -73,35 +66,27 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         validate: { xForwardedForHeader: false }
     });
 
-    function createServerJwt() {
-        const now = Math.floor(Date.now() / 1000)
+    function sendLogin(res, session) {
         const header = { alg: 'HS256', typ: 'JWT' }
-        const payload = { iat: now, exp: now + AUTH_TOKEN_LIFETIME_SECONDS }
+        const payload = { sid: session.id, iat: session.lastSeenAt / 1000, exp: session.expiresAt / 1000 }
         const headerB64 = Buffer.from(JSON.stringify(header)).toString('base64url')
         const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url')
         const sig = nodeCrypto.createHmac('sha256', jwtSecret)
             .update(`${headerB64}.${payloadB64}`)
             .digest('base64url')
-        return `${headerB64}.${payloadB64}.${sig}`
+        res.set('Cache-Control', 'no-store').json({
+            status: 'success',
+            token: `${headerB64}.${payloadB64}.${sig}`,
+            expiresInMs: session.expiresAt - Date.now(),
+        })
     }
 
-    app.get('/api/auth/test', async(req, res) => {
-
-        if(!authState.password){
-            res.send({status: 'unset'})
-        }
-        else if(!await checkAuth(req, res, true)){
-            // Privacy guard disables session-cookie fallback.
-            const sessionToken = parseSessionCookie(req)
-            if (!privacyGuard.isEnabled() && sessionToken && (sessions.get(sessionToken) ?? 0) > Date.now()) {
-                res.send({status: 'success', token: createServerJwt()})
-            } else {
-                res.send({status: 'incorrect'})
-            }
-        }
-        else{
-            res.send({status: 'success', token: createServerJwt()})
-        }
+    app.get('/api/auth/test', async (req, res) => {
+        if (!authState.password) return res.json({status: 'unset'})
+        if (await checkAuth(req, res, true)) return sendLogin(res, req.authSession)
+        const session = !privacyGuard.isEnabled() && cookieSession(req, res)
+        if (session) return sendLogin(res, session)
+        res.json({status: 'incorrect'})
     })
 
     function passwordMatches(password) {
@@ -124,7 +109,8 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
             return;
         }
         if(passwordMatches(req.body?.password)){
-            res.send({status:'success', token: createServerJwt()})
+            const session = createSession(req, res)
+            sendLogin(res, session)
         }
         else{
             rejectInvalidPassword(req, res)
@@ -150,46 +136,30 @@ function installAuthRoutes(app, { auth, syncClientDevices, privacyGuard, broadca
         else rejectInvalidPassword(req, res)
     })
 
-    app.post('/api/auth/token/refresh', async (req, res) => {
-        if (!await checkAuth(req, res, false, {allowExpired: true})) return
-        res.json({ token: createServerJwt() })
-    })
-
     app.post('/api/auth/session', async (req, res) => {
         if (!await checkAuth(req, res)) return
-        const clientSessionId = getSyncClientIdFromRequest(req)
-        if (clientSessionId) {
-            console.log('[Session] Sync client session registered')
-        }
-        const now = Date.now()
-        const existingToken = parseSessionCookie(req)
-        const token = existingToken && (sessions.get(existingToken) ?? 0) > now
-            ? existingToken
-            : nodeCrypto.randomBytes(32).toString('hex')
-        const maxAge = 7 * 24 * 60 * 60 // seconds
-        const expiresAt = now + maxAge * 1000
-        sessions.set(token, expiresAt)
-        for (const [t, sessionExpiresAt] of sessions) {
-            if (sessionExpiresAt <= now) sessions.delete(t)
-        }
-        saveSessions()
-        res.setHeader('Set-Cookie', `risu-session=${token}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}; Path=/`)
-        res.json({
-            ok: true,
-        })
+        if (!res.hasHeader('Set-Cookie')) setCookie(res, req.authSession)
+        res.json({ ok: true })
     })
 
     app.get('/api/auth/active-devices', async (req, res) => {
         if (!await checkAuth(req, res)) return
-        const currentClientId = String(getSyncClientIdFromRequest(req))
         res.json({
-            devices: [...syncClientDevices].map(([clientId, entry]) => ({
-                id: nodeCrypto.createHash('sha256').update(clientId).digest('hex'),
-                device: entry.device,
-                connectedAt: entry.connectedAt,
-                current: clientId === currentClientId,
-            })).sort((a, b) => Number(b.current) - Number(a.current) || b.connectedAt - a.connectedAt),
+            devices: [...sessions.values()]
+                .filter(session => session.expiresAt > Date.now())
+                .map(({ id, device, createdAt, lastSeenAt }) => ({
+                    id, device, createdAt, lastSeenAt, current: id === req.authSession.id,
+                })).sort((a, b) => Number(b.current) - Number(a.current) || b.createdAt - a.createdAt),
         })
+    })
+
+    app.delete('/api/auth/active-devices/:id', async (req, res) => {
+        if (!await checkAuth(req, res)) return
+        const { id } = req.params
+        removeSession(id)
+        saveSessions()
+        if (id === req.authSession.id) res.clearCookie('risu-session')
+        res.sendStatus(204)
     })
 
     app.post('/api/auth/set-password', (req, res, next) => {

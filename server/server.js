@@ -246,7 +246,6 @@ const {
 
 const syncHub = createSyncHub({ getRevision: () => appDataStore.getState().revision });
 const {
-    syncClientDevices,
     isSyncClientConnected,
     broadcastDatabaseInvalidated,
     broadcastBookmarksInvalidated,
@@ -385,7 +384,8 @@ function isAuthorizedUpgrade(req, reqUrl) {
         ? req.headers['risu-auth'][0]
         : req.headers['risu-auth'];
     const auth = reqUrl.searchParams.get('risu-auth') || (typeof header === 'string' ? header : '');
-    return checkAuth({ headers: { 'risu-auth': auth } }, null, true);
+    req.headers['risu-auth'] = auth;
+    return checkAuth(req, null, true);
 }
 
 function setupGenerationWebSocket(server) {
@@ -403,6 +403,7 @@ function setupGenerationWebSocket(server) {
                     return;
                 }
                 syncWsServer.handleUpgrade(req, socket, head, (ws) => {
+                    auth.trackSocket(ws, req.authSession);
                     syncWsServer.emit('connection', ws, req, clientId);
                 });
                 return;
@@ -429,6 +430,7 @@ function setupGenerationWebSocket(server) {
             }
 
             wsServer.handleUpgrade(req, socket, head, (ws) => {
+                auth.trackSocket(ws, req.authSession);
                 wsServer.emit('connection', ws, req, jobId);
             });
         } catch {
@@ -452,7 +454,6 @@ async function commitRevenantWorkflowInput({ characterId, roomId, input }) {
 
 installAuthRoutes(app, {
     auth,
-    syncClientDevices,
     privacyGuard,
     broadcastPrivacyGuardChanged,
 });

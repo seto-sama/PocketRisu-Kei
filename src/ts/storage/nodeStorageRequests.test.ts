@@ -24,7 +24,6 @@ let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
     storage = new NodeStorage()
-    vi.spyOn(storage as any, 'checkAuth').mockResolvedValue(undefined)
     vi.spyOn(storage, 'createAuth').mockResolvedValue('auth-token')
     fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -65,7 +64,7 @@ it('encodes list filters as URL queries including Unicode search and preserves a
         withBytes: '1', q: '한글 &', field: 'name', caseSensitive: '1' })
 })
 
-it('hands existing backups and assets to the browser after refreshing only the session cookie', async () => {
+it('prepares a session cookie for browser downloads', async () => {
     const downloads: { url: string, name: string }[] = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
         downloads.push({ url: this.getAttribute('href')!, name: this.download })
@@ -330,10 +329,14 @@ describe('storage request integration', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
-    it('reauthenticates expired tokens but returns other authentication failures', async () => {
+    it('retries with fresh credentials after token expiry but does not retry a rejected password', async () => {
+        vi.mocked(storage.createAuth).mockResolvedValueOnce('expired').mockResolvedValueOnce('fresh')
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'AUTH_TOKEN_EXPIRED' }), { status: 401 }))
             .mockResolvedValueOnce(new Response(bytes))
         expect(new Uint8Array(await storage.getItem('assets/a.png'))).toEqual(bytes)
+
+        expect(fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get('risu-auth')))
+            .toEqual(['expired', 'fresh'])
 
         fetchMock.mockClear()
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'AUTH_INVALID_PASSWORD' }), { status: 401 }))
@@ -390,7 +393,7 @@ it('bounds auth preflight without dispatching a late chat request', async () => 
     vi.useFakeTimers()
     try {
         let finishAuth: () => void
-        vi.mocked((storage as any).checkAuth).mockImplementation(() => new Promise<void>(resolve => { finishAuth = resolve }))
+        vi.mocked(storage.createAuth).mockImplementation(() => new Promise<string>(resolve => { finishAuth = () => resolve('auth-token') }))
         const failed = expect(storage.fetchChatState('c', 'chat')).rejects.toMatchObject({ name: 'TimeoutError' })
         await vi.advanceTimersByTimeAsync(30_000)
         await failed

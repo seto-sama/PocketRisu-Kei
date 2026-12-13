@@ -2004,16 +2004,14 @@ export const languageEnglish = {
     searchSettingsHint: "Search by setting name or keyword",
     connectionManagement: "Connection Management",
     deviceList: "Devices",
-    deviceListEmpty: "No devices are currently connected.",
+    deviceListEmpty: "No signed-in devices.",
+    sessionDescription: "Tabs sharing a cookie appear together. Sign in again with your password after 7 days of inactivity.",
+    sessionLoginTime: "First access",
+    sessionLastAccess: "Last access",
+    sessionRevoke: "Log out",
+    sessionRevokeConfirm: "Log out this device? All tabs sharing its cookie will need to sign in again.",
     sessionCurrentDevice: "Current device",
     sessionUnknownDevice: "Unknown device",
-    sessionLastSeen: (seconds: number) => {
-        if (seconds < 10) return "Just now";
-        if (seconds < 60) return `${seconds} seconds ago`;
-        if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
-        if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
-        return `${Math.floor(seconds / 86400)} days ago`;
-    },
     remoteAccess: "Remote Access",
     remoteAccessOpen: "Open Remote Access",
     remoteAccessClose: "Close Remote Access",

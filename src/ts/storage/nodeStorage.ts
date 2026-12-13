@@ -15,7 +15,6 @@ import { readNdjson, readProgressiveJson } from '../network/ndjson'
 import { CHAT_CONTENT_READ_POLICY, ConflictError, saveRequestPolicy, storageRequestError, StorageRequestError } from './storageRequest'
 export { ConflictError } from './storageRequest'
 import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
-import { AUTH_TOKEN_LIFETIME_SECONDS } from '../../../shared/authToken.mjs'
 import { PLUGIN_STORAGE_EXCLUSION_HEADER } from '../../../shared/pluginStorageExclusion.mjs'
 import { type createDelta } from '../../../shared/guardedDelta.mjs'
 import { applyChatReadDelta, readChatSyncCursor, type ChatReadBaseline, type ChatSyncCursor } from './chatReadDelta'
@@ -219,11 +218,7 @@ export class NodeStorage{
     _lastDbRevision: number | null = null
     private chatEtags = new Map<string, string>()
     // Page-wide authentication avoids duplicate password prompts.
-    private static authChecked = false
     private static cachedJwt: { token: string; expiresAt: number } | null = null
-    private static sessionInitialized = false
-    private static sessionPending: Promise<void> | null = null
-    private static refreshPending: Promise<string> | null = null
     private static authPending: Promise<void> | null = null
     private pluginStorageExclusionHeader = ''
 
@@ -232,81 +227,13 @@ export class NodeStorage{
     }
 
     async createAuth(): Promise<string> {
-        const now = Date.now()
-        if (NodeStorage.cachedJwt && NodeStorage.cachedJwt.expiresAt - now > 30_000) {
-            return NodeStorage.cachedJwt.token
-        }
-
-        if (!NodeStorage.cachedJwt) {
-            await this.checkAuth()
-            if (!NodeStorage.cachedJwt) {
-                throw new Error('Node auth unavailable')
-            }
-            return NodeStorage.cachedJwt.token
-        }
-
-        const token = await this._refreshToken()
-        if (token) return token
-
-        NodeStorage.cachedJwt = null
-        NodeStorage.authChecked = false
         await this.checkAuth()
-        if (!NodeStorage.cachedJwt) {
-            throw new Error('Node auth unavailable')
-        }
+        if (!NodeStorage.cachedJwt) throw new Error('Node auth unavailable')
         return NodeStorage.cachedJwt.token
     }
 
-    // Asset elements cannot attach JWT headers, so they need a session cookie.
-    private async initSession(authToken: string) {
-        if (NodeStorage.sessionInitialized) return
-        if (NodeStorage.sessionPending) return NodeStorage.sessionPending
-        NodeStorage.sessionPending = this._doInitSession(authToken)
-        return NodeStorage.sessionPending
-    }
-
-    private async _doInitSession(authToken: string) {
-        try {
-            const res = await authRequest('/api/auth/session', {
-                method: 'POST',
-                headers: {
-                    'risu-auth': authToken,
-                    'x-sync-client-id': NodeStorage.sessionId,
-                },
-            })
-            if (res.ok) {
-                await res.arrayBuffer()
-                NodeStorage.sessionInitialized = true
-            }
-        } catch {
-            // Retry session creation on the next authenticated request.
-        } finally {
-            NodeStorage.sessionPending = null
-        }
-    }
-
-    private async _refreshToken(): Promise<string> {
-        if (NodeStorage.refreshPending) return NodeStorage.refreshPending
-        NodeStorage.refreshPending = this._doRefreshToken()
-        try { return await NodeStorage.refreshPending }
-        finally { NodeStorage.refreshPending = null }
-    }
-
-    private static cacheJwt(token: string) {
-        NodeStorage.cachedJwt = { token, expiresAt: Date.now() + AUTH_TOKEN_LIFETIME_SECONDS * 1000 }
-    }
-
-    private async _doRefreshToken(): Promise<string> {
-        const res = await authRequest('/api/auth/token/refresh', {
-            method: 'POST',
-            headers: { 'risu-auth': NodeStorage.cachedJwt?.token ?? '' }
-        })
-        if (res.ok) {
-            const data = await res.json()
-            NodeStorage.cacheJwt(data.token)
-            return data.token
-        }
-        return ''
+    private static cacheJwt(token: string, expiresInMs: number) {
+        NodeStorage.cachedJwt = { token, expiresAt: Date.now() + expiresInMs }
     }
 
     private async loginWithPassword(password: string) {
@@ -323,8 +250,7 @@ export class NodeStorage{
         }
 
         const data = await response.json()
-        if (data.token) NodeStorage.cacheJwt(data.token)
-        NodeStorage.authChecked = true
+        if (data.token) NodeStorage.cacheJwt(data.token, data.expiresInMs)
     }
 
     private async shouldRetryAuth(response: Response) {
@@ -347,7 +273,6 @@ export class NodeStorage{
         idleTimeoutMs?: number
     } = {}): Promise<Response> {
         const request = async (signal: AbortSignal | null | undefined) => {
-            await this.checkAuth()
             const headers = new Headers(init.headers)
             headers.set('risu-auth', await this.createAuth())
             headers.set('x-sync-client-id', NodeStorage.sessionId)
@@ -355,7 +280,6 @@ export class NodeStorage{
             signal?.throwIfAborted()
             const response = await fetch(input, { ...init, headers, signal })
             if (policy.retryAuth !== false && await this.shouldRetryAuth(response)) {
-                NodeStorage.authChecked = false
                 NodeStorage.cachedJwt = null
                 return this.authFetch(input, { ...init, signal }, { retryAuth: false })
             }
@@ -473,10 +397,8 @@ export class NodeStorage{
     }
 
     private async checkAuth() {
-        if (NodeStorage.authChecked && NodeStorage.cachedJwt) {
-            await this.initSession(NodeStorage.cachedJwt.token)
-            return
-        }
+        if (NodeStorage.cachedJwt && NodeStorage.cachedJwt.expiresAt > Date.now()) return
+        NodeStorage.cachedJwt = null
         if (NodeStorage.authPending) return NodeStorage.authPending
 
         NodeStorage.authPending = this._doCheckAuth()
@@ -488,55 +410,37 @@ export class NodeStorage{
     }
 
     private async _doCheckAuth() {
-        if(!NodeStorage.authChecked){
-            const data = await (await authRequest('/api/auth/test',{
+        const data = await (await authRequest('/api/auth/test', {})).json()
+        if(data.status === 'unset'){
+            const setupToken = readSetupToken()
+            if(!setupToken){
+                throw new Error(language.nodeSetupLinkRequired)
+            }
+            const input = await digestPassword(await alertPassword(language.setNodePassword))
+            const response = await authRequest('/api/auth/set-password',{
+                method: "POST",
+                body:JSON.stringify({
+                    password: input,
+                    setupToken,
+                }),
                 headers: {
-                    'risu-auth': NodeStorage.cachedJwt?.token ?? ''
+                    'content-type': 'application/json'
                 }
-            })).json()
-
-            if(data.status === 'unset'){
-                const setupToken = readSetupToken()
-                if(!setupToken){
-                    throw new Error(language.nodeSetupLinkRequired)
-                }
-                const input = await digestPassword(await alertPassword(language.setNodePassword))
-                const response = await authRequest('/api/auth/set-password',{
-                    method: "POST",
-                    body:JSON.stringify({
-                        password: input,
-                        setupToken,
-                    }),
-                    headers: {
-                        'content-type': 'application/json'
-                    }
-                })
-
-                if(response.status < 200 || response.status >= 300){
-                    throw await apiRequestError(response, 'Failed to set node password')
-                }
-
-                await response.arrayBuffer()
-                clearSetupToken()
-                await this.loginWithPassword(input)
-                if (!NodeStorage.cachedJwt) throw new Error('Node auth unavailable')
-                await this.initSession(NodeStorage.cachedJwt.token)
-                return
+            })
+            if(response.status < 200 || response.status >= 300){
+                throw await apiRequestError(response, 'Failed to set node password')
             }
-            else if(data.status === 'incorrect'){
-                const input = await digestPassword(await alertPassword(language.inputNodePassword))
-                await this.loginWithPassword(input)
-                if (!NodeStorage.cachedJwt) throw new Error('Node auth unavailable')
-                await this.initSession(NodeStorage.cachedJwt.token)
-                return
-            }
-            else{
-                if (data.token) NodeStorage.cacheJwt(data.token)
-                NodeStorage.authChecked = true
-            }
+            await response.arrayBuffer()
+            clearSetupToken()
+            await this.loginWithPassword(input)
+            return
         }
-        if (!NodeStorage.cachedJwt) throw new Error('Node auth unavailable')
-        await this.initSession(NodeStorage.cachedJwt.token)
+        if(data.status === 'incorrect'){
+            const input = await digestPassword(await alertPassword(language.inputNodePassword))
+            await this.loginWithPassword(input)
+            return
+        }
+        if (data.token) NodeStorage.cacheJwt(data.token, data.expiresInMs)
     }
 
     setDbEtag(etag: string | null) {
@@ -751,7 +655,6 @@ export class NodeStorage{
     }
 
     private async startCookieDownload(url: string): Promise<void> {
-        // Refresh only the download cookie, without registering a sync client.
         const response = await authRequest('/api/auth/session', {
             method: 'POST',
             headers: { 'risu-auth': await this.createAuth() },

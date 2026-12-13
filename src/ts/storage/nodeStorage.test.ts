@@ -26,7 +26,7 @@ it('shares one login across storage instances, so a retry after a wrong password
         if (url === '/api/auth/test') return Response.json({ status: 'incorrect' })
         if (url === '/api/auth/login') {
             return JSON.parse(String(init.body)).password === await sha256Hex('right')
-                ? Response.json({ status: 'success', token: 'jwt' })
+                ? Response.json({ status: 'success', token: 'jwt', expiresInMs: 60000 })
                 : Response.json({ code: 'AUTH_INVALID_PASSWORD' }, { status: 401 })
         }
         return Response.json({ ok: true })
@@ -50,8 +50,7 @@ it('retries shared authentication after header and response-body timeouts', asyn
         const fetchMock = vi.fn()
             .mockImplementationOnce(() => new Promise(() => {}))
             .mockResolvedValueOnce(new Response(new ReadableStream()))
-            .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok', token: 'token' })))
-            .mockResolvedValueOnce(new Response('{}'))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok', token: 'token', expiresInMs: 60000 })))
         vi.stubGlobal('fetch', fetchMock)
 
         for (let attempt = 0; attempt < 2; attempt++) {

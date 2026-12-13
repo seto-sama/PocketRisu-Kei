@@ -5,7 +5,8 @@
     import SettingPage from "../../UI/components/SettingPage.svelte";
     import { forageStorage } from "src/ts/globalApi.svelte";
     import { getSyncClientId } from "src/ts/storage/nodeStorage";
-    import { alertConfirm } from "src/ts/alert.svelte";
+    import { alertConfirm, alertError } from "src/ts/alert.svelte";
+    import Tooltip from "../../UI/components/Tooltip.svelte";
     import Button from "../../UI/components/Button.svelte";
     import Input from "../../UI/components/Input.svelte";
     import Alert from "../../UI/components/Alert.svelte";
@@ -17,7 +18,8 @@
     type ActiveDevice = {
         id: string;
         device: { name: string; type: 'desktop' | 'mobile' };
-        connectedAt: number;
+        createdAt: number;
+        lastSeenAt: number;
         current: boolean;
     };
 
@@ -82,9 +84,18 @@
         }
     }
 
-    function lastSeenText(timestamp: number) {
-        const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-        return language.sessionLastSeen(seconds);
+    async function revokeSession(session: ActiveDevice) {
+        if (!await alertConfirm(language.sessionRevokeConfirm)) return;
+        try {
+            const res = await fetch(`/api/auth/active-devices/${session.id}`, {
+                method: 'DELETE', headers: await authHeaders(),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (session.current) location.reload();
+            else await fetchActiveDevices();
+        } catch (error) {
+            alertError(error);
+        }
     }
 
     async function setTunnelActive(active: boolean) {
@@ -152,6 +163,7 @@
         <span class="font-medium">{language.deviceList}</span>
     </div>
 
+    <p class="text-subtext text-sm mb-3">{language.sessionDescription}</p>
     {#if !devicesLoading && activeDevices.length === 0}
         <EmptyState title={language.deviceListEmpty} description="" layout="section" density="compact" />
     {:else if !devicesLoading}
@@ -165,19 +177,23 @@
                             <MonitorIcon size={20} />
                         {/if}
                     </div>
-                    <div class="flex flex-1 items-center gap-2 min-w-0">
-                        <span class="text-maintext truncate">
-                            {session.device.name === 'Unknown device' ? language.sessionUnknownDevice : session.device.name}
-                        </span>
+                    <div class="flex flex-1 flex-wrap items-center gap-2 min-w-0">
+                        <Tooltip>
+                            {#snippet trigger(props)}
+                                <button {...props} type="button" class="text-maintext truncate cursor-help">
+                                    {session.device.name === 'Unknown device' ? language.sessionUnknownDevice : session.device.name}
+                                </button>
+                            {/snippet}
+                            <div>{language.sessionLoginTime} {new Date(session.createdAt).toLocaleString()}</div>
+                            <div>{language.sessionLastAccess} {new Date(session.lastSeenAt).toLocaleString()}</div>
+                        </Tooltip>
                         {#if session.current}
                             <span class="text-xs text-subtext bg-darkbg border border-darkborderc rounded px-1.5 py-0.5 shrink-0">
                                 {language.sessionCurrentDevice}
                             </span>
                         {/if}
                     </div>
-                    <span class="text-subtext text-sm text-center shrink-0 w-20 sm:w-28">
-                        {lastSeenText(session.connectedAt)}
-                    </span>
+                    <Button variant="outline" size="sm" onclick={() => revokeSession(session)}>{language.sessionRevoke}</Button>
                 </div>
             {/each}
         </div>
