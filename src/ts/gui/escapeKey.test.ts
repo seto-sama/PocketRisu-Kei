@@ -49,6 +49,7 @@ describe('Escape requests', () => {
         const last = document.createElement('button')
         first.dataset.risuDialogClose = ''
         last.dataset.risuDialogClose = ''
+        last.dataset.state = 'closed'
         const firstClose = vi.fn()
         const lastClose = vi.fn()
         first.addEventListener('click', firstClose)

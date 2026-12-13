@@ -94,6 +94,7 @@ describe('Dialog', () => {
         const input = document.querySelector<HTMLInputElement>('[data-testid="kept"]')
         expect(input?.value).toBe('draft')
         expect(input?.closest('[role="dialog"]')?.hasAttribute('hidden')).toBe(true)
+        expect(input?.closest('[role="dialog"]')?.hasAttribute('inert')).toBe(true)
         await expect.poll(() => document.body.style.overflow).not.toBe('hidden')
     })
 

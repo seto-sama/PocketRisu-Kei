@@ -1273,6 +1273,7 @@ export const languageKorean = {
   modules: "모듈",
   noModules: missingItem("설치된 모듈"),
   createModule: "모듈 만들기",
+  editModule: "모듈 편집",
   basicInfo: "기본 정보",
   importModule: "모듈 불러오기",
   moduleTagManagement: "모듈 태그 관리",

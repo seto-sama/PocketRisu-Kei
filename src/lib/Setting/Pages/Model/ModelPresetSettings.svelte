@@ -304,7 +304,7 @@
 
 <SettingPage title={language.modelPresetMenu}>
     {#if editingId}
-        <Button variant="ghost" size="sm" className="mb-4 self-start" onclick={() => { editingId = null }}>
+        <Button data-risu-dialog-close variant="ghost" size="sm" className="mb-4 self-start" onclick={() => { editingId = null }}>
             <ArrowLeftIcon/>
             <span class="ml-1">{language.backToList}</span>
         </Button>

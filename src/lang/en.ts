@@ -1211,6 +1211,7 @@ export const languageEnglish = {
     modules: "Modules",
     noModules: "No modules has been installed.",
     createModule: "Create Module",
+    editModule: "Edit Module",
     basicInfo: "Basic Info",
     importModule: "Import Module",
     moduleTagManagement: "Manage module tags",

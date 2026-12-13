@@ -292,6 +292,7 @@
             style={overlayStyle}
         />
         <Dialog.Content
+            inert={!open}
             bind:ref={contentRef}
             {forceMount}
             child={keepMounted ? keptContent : undefined}

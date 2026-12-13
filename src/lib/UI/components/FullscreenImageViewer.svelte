@@ -167,6 +167,7 @@
         <button
             type="button"
             class="absolute right-3 z-10 w-11 h-11 rounded-md bg-transparent risu-interactive-surface flex items-center justify-center text-maintext transition-colors"
+            data-risu-dialog-autofocus
             onclick={onNext}
             aria-label={language.inlayGallery.inlayNextImage}
         >

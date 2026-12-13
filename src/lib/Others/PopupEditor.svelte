@@ -48,8 +48,7 @@
         toggle?:PreviewToggleDefinition
     }
 
-    let saving = $state(false)
-    let confirmingClose = $state(false)
+    let busy = $state(false)
     let wordWrap = $state(true)
     let previewing = $state(false)
     let previewVariables:PreviewVariable[] = $state([])
@@ -145,26 +144,24 @@
     }
 
     async function requestClose() {
-        if (saving || confirmingClose) return
-        if (popUpEditorStore.commitMode !== 'submit') {
-            await commitController.flush(popUpEditorStore.value, popUpEditorStore.commitMode)
-            popUpEditorStore.originalValue = popUpEditorStore.value
-        }
-        if (popUpEditorStore.value !== popUpEditorStore.originalValue) {
-            confirmingClose = true
-            try {
+        if (busy) return
+        busy = true
+        try {
+            if (popUpEditorStore.commitMode !== 'submit') {
+                await commitController.flush(popUpEditorStore.value, popUpEditorStore.commitMode)
+            } else if (popUpEditorStore.value !== popUpEditorStore.originalValue) {
                 if (!await alertConfirm(language.popupEditorDiscardConfirm)) return
-            } finally {
-                confirmingClose = false
             }
+            closeEditor()
+        } finally {
+            busy = false
         }
-        closeEditor()
     }
 
     async function requestSubmit() {
-        if ((!popUpEditorStore.onCommit && !popUpEditorStore.onSubmit) || saving) return
+        if ((!popUpEditorStore.onCommit && !popUpEditorStore.onSubmit) || busy) return
 
-        saving = true
+        busy = true
         try {
             let canClose = await commitController.flush(popUpEditorStore.value, popUpEditorStore.commitMode)
             if (canClose === false) return
@@ -173,7 +170,7 @@
             }
             if (canClose !== false) closeEditor()
         } finally {
-            saving = false
+            busy = false
         }
     }
 
@@ -418,7 +415,7 @@
             <IconButton
                 title={language.cbsDocumentationMenu}
                 data-risu-help
-                disabled={saving}
+                disabled={busy}
                 onclick={() => (documentationOpen = true)}
             >
                 <BookOpenIcon />
@@ -647,7 +644,7 @@
                                 variant="outline"
                                 aria-label={language.tools}
                                 title={language.tools}
-                                disabled={saving}
+                                disabled={busy}
                             >
                                 <MenuIcon />
                             </Button>
@@ -655,22 +652,22 @@
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content side="top" align="start" class="min-w-44">
                         {#if popUpEditorStore.mode === 'cbs'}
-                            <DropdownMenu.Item onSelect={openSearch} disabled={saving}>
+                            <DropdownMenu.Item onSelect={openSearch} disabled={busy}>
                                 <SearchIcon />
                                 <span>{language.search}</span>
                             </DropdownMenu.Item>
-                            <DropdownMenu.Item onSelect={togglePreview} disabled={saving}>
+                            <DropdownMenu.Item onSelect={togglePreview} disabled={busy}>
                                 {#if previewing}<SquarePenIcon />{:else}<EyeIcon />{/if}
                                 <span>{previewing ? language.popupEditorEdit : language.popupEditorPreview}</span>
                             </DropdownMenu.Item>
                         {/if}
-                        <DropdownMenu.Item onSelect={() => (wordWrap = !wordWrap)} disabled={saving}>
+                        <DropdownMenu.Item onSelect={() => (wordWrap = !wordWrap)} disabled={busy}>
                             <TextWrapIcon />
                             <span>{language.popupEditorWordWrap}</span>
                             {#if wordWrap}<CheckIcon class="ml-auto" />{/if}
                         </DropdownMenu.Item>
                         {#if popUpEditorStore.formatJson && popUpEditorStore.onCommit}
-                            <DropdownMenu.Item onSelect={formatJson} disabled={saving}>
+                            <DropdownMenu.Item onSelect={formatJson} disabled={busy}>
                                 <AlignLeftIcon />
                                 <span>{language.popupEditorFormatJson}</span>
                             </DropdownMenu.Item>
@@ -680,12 +677,12 @@
             </div>
             <div class="ml-auto flex items-center gap-2">
                 {#if !popUpEditorStore.hideCancel}
-                    <Button size="sm" variant="outline" onclick={() => void requestClose()} disabled={saving || confirmingClose}>
+                    <Button size="sm" variant="outline" onclick={() => void requestClose()} disabled={busy}>
                         {popUpEditorStore.onCommit ? language.cancel : language.close}
                     </Button>
                 {/if}
                 {#if popUpEditorStore.onCommit || popUpEditorStore.onSubmit}
-                    <Button size="sm" variant="primary" onclick={requestSubmit} disabled={saving}>
+                    <Button size="sm" variant="primary" onclick={requestSubmit} disabled={busy}>
                         {#if popUpEditorStore.submitKind === 'download'}
                             <DownloadIcon />
                             {language.download}

@@ -498,6 +498,7 @@
                     className="text-subtext"
                     title={language.backToList}
                     aria-label={language.backToList}
+                    data-risu-dialog-close
                     onclick={finishEditingModule}
                 >
                     <Undo2Icon />

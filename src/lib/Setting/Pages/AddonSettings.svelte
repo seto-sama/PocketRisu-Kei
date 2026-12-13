@@ -15,7 +15,7 @@
     })
 </script>
 
-<SettingPage title={embedded ? undefined : language.addons}>
+<SettingPage title={embedded ? undefined : moduleMode === 2 ? language.editModule : language.addons}>
     {#if moduleMode === 0}
     <SettingTabs
         tabs={[
