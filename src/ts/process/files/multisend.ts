@@ -1,3 +1,4 @@
+import { notifyError } from 'src/ts/alert.svelte'
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
@@ -229,14 +230,12 @@ export async function postChatFile(query:string|{
             case 'webm':
             case 'mpeg':
             case 'avi':{
-                const postData = await postInlayAsset(file)
-                if(!postData){
-                    continue
+                try {
+                    const data = await postInlayAsset(file)
+                    if (data) results.push({ data, type: 'asset' })
+                } catch (error) {
+                    notifyError(error, { description: file.name, source: 'postChatFile' })
                 }
-                results.push({
-                    data: postData,
-                    type: 'asset'
-                })
                 break
             }
             case 'txt':{
