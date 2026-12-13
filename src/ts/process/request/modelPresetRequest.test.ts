@@ -48,6 +48,7 @@ import {
     modelPresetRequestFailurePolicy,
     requestModelPresetData,
     requestChatDataMain,
+    requestChatData,
     resolvePresetStreaming,
     testModelPreset,
 } from './request'
@@ -57,6 +58,7 @@ import { LLMFlags, LLMFormat, LLMProvider, LLMTokenizer } from 'src/ts/model/typ
 import { clearStatus, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from 'src/ts/status/requestStatus'
 import { configureRevenantGenerationClient, trackRevenantGenerationJob } from '../revenant/transport/client'
 import { collectStreamingText } from './shared'
+import * as triggers from '../triggers'
 import { callTool } from '../mcp/mcp'
 
 function pluginPreset(): ModelPreset {
@@ -107,6 +109,43 @@ describe('plugin-backed ModelPreset dispatch', () => {
         pluginRuntime.providers.clear()
         v3ProviderModels.length = 0
         delete mockDb.showRequestStatus
+    })
+
+    test('restarts hooks from the original prompt after failure and banned output', async () => {
+        const preset = pluginPreset()
+        Object.assign(mockDb, { modelPresets: [preset], requestRetrys: 2, banCharacterset: ['Hangul'] })
+        v3ProviderModels.push({
+            id: 'pluginmodel:::test-provider', name: 'Test provider',
+            provider: LLMProvider.AsIs, format: LLMFormat.Plugin,
+            flags: [LLMFlags.hasFullSystemPrompt], parameters: [], tokenizer: LLMTokenizer.Unknown,
+        })
+        const prompts: string[] = []
+        pluginRuntime.providers.set('test-provider', async args => {
+            prompts.push(args.prompt_chat[0].content)
+            return { success: prompts.length > 1, content: prompts.length === 2 ? '가' : 'ok' }
+        })
+        pluginRuntime.replacerbeforeRequest.add(messages => {
+            messages[0].content += 'B'
+            return messages
+        })
+        const trigger = vi.spyOn(triggers, 'runTrigger').mockImplementation(async (_char, _mode, arg) => {
+            const messages = JSON.parse(arg.displayData)
+            messages[0].content += 'T'
+            return { displayData: JSON.stringify(messages) } as never
+        })
+        try {
+            await requestChatData({
+                formated: [{ role: 'user', content: 'A' }], bias: {}, tools: [], currentChar: {} as never,
+                currentChat: { id: 'origin', modelBinding: { main: preset.id, sub: preset.id } } as never,
+            }, 'memory')
+            expect(prompts).toEqual(['ABT', 'ABT', 'ABT'])
+        } finally {
+            trigger.mockRestore()
+            pluginRuntime.replacerbeforeRequest.clear()
+            delete mockDb.modelPresets
+            delete mockDb.requestRetrys
+            delete mockDb.banCharacterset
+        }
     })
 
     test('resolves an auxiliary request from its captured chat instead of the current selection', async () => {
