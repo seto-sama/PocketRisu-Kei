@@ -234,4 +234,4 @@ function createChunkStore(db, opts = {}) {
     };
 }
 
-export { createChunkStore, encodeChunk, CHUNK_MARKER };
+export { createChunkStore, encodeChunk, decodeChunk, CODEC_ZSTD, CHUNK_MARKER };

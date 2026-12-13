@@ -1,3 +1,4 @@
+import { UI_EFFECTS_ACTION } from './postprocessSteps.js';
 import { canExecuteServerProviderAction } from './providerActions.js';
 import { resolveRevenantPostprocessRecipe } from './generation.js';
 
@@ -262,33 +263,31 @@ function createRevenantPostprocessWorker(options) {
                     continue;
                 }
 
-                let currentChat = triggerStep.metadata.chat;
-
-                const foregroundEffects = [
-                    ...(outputStep.metadata.foregroundEffects || []),
-                    ...(triggerStep.metadata.foregroundEffects || []),
-                ];
-                const finalMessage = currentChat.message[findLastActiveResponseIndex(currentChat.message)];
-                if (recipe.database?.notification && finalMessage?.data) {
-                    foregroundEffects.push({ kind: 'notification', text: finalMessage.data });
-                }
-                if (
-                    recipe.database?.ttsEnabled
-                    && recipe.database?.ttsAutoSpeech
-                    && finalMessage?.data
-                ) {
-                    foregroundEffects.push({ kind: 'tts', text: finalMessage.data });
-                }
-                if (triggerStep.metadata?.resend === true) {
-                    foregroundEffects.push({ kind: 'chat.resend' });
-                }
-                const postIgpWorkflow = getGenerationWorkflow(workflow.workflowId);
-                let foregroundStep = postIgpWorkflow?.steps
+                let foregroundStep = postTriggerWorkflow?.steps
                     ?.find(step => step.key === 'postprocess');
                 if (foregroundStep?.status === 'pending'
                     && claimGenerationWorkflowStep(workflow.workflowId, 'postprocess', 'pending')) {
-                    const actionId = 'postprocess.ui-effects';
-                    const response = foregroundStep.metadata?.responses?.[actionId];
+                    let currentChat = triggerStep.metadata.chat;
+
+                    const foregroundEffects = [
+                        ...(outputStep.metadata.foregroundEffects || []),
+                        ...(triggerStep.metadata.foregroundEffects || []),
+                    ];
+                    const finalMessage = currentChat.message[findLastActiveResponseIndex(currentChat.message)];
+                    if (recipe.database?.notification && finalMessage?.data) {
+                        foregroundEffects.push({ kind: 'notification', text: finalMessage.data });
+                    }
+                    if (
+                        recipe.database?.ttsEnabled
+                        && recipe.database?.ttsAutoSpeech
+                        && finalMessage?.data
+                    ) {
+                        foregroundEffects.push({ kind: 'tts', text: finalMessage.data });
+                    }
+                    if (triggerStep.metadata?.resend === true) {
+                        foregroundEffects.push({ kind: 'chat.resend' });
+                    }
+                    const response = foregroundStep.metadata?.responses?.[UI_EFFECTS_ACTION];
                     const acknowledged = response !== undefined;
                     if (foregroundEffects.length > 0 && !acknowledged) {
                         updateGenerationWorkflowStep(workflow.workflowId, 'postprocess', {
@@ -298,10 +297,9 @@ function createRevenantPostprocessWorker(options) {
                                 ...(foregroundStep.metadata?.responses
                                     ? { responses: foregroundStep.metadata.responses }
                                     : {}),
-                                chat: currentChat,
                                 action: {
                                     schemaVersion: 1,
-                                    actionId,
+                                    actionId: UI_EFFECTS_ACTION,
                                     kind: 'ui.effects',
                                     payload: { effects: foregroundEffects, chat: currentChat },
                                 },
@@ -317,9 +315,7 @@ function createRevenantPostprocessWorker(options) {
                             status: 'completed',
                             metadata: {
                                 schemaVersion: 1, chat: currentChat, foregroundEffects,
-                                ...(foregroundStep.metadata?.responses
-                                    ? { responses: foregroundStep.metadata.responses }
-                                    : {}),
+                                ...(acknowledged ? { responses: { [UI_EFFECTS_ACTION]: true } } : {}),
                             },
                         });
                     }

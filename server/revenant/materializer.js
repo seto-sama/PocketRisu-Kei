@@ -1,3 +1,4 @@
+import { CHAT_SNAPSHOT_STEPS, POSTPROCESS_STEPS } from './postprocessSteps.js';
 import { applyRevenantStageTimingToMessage } from './generationTiming.js';
 import { applyGeneratedMessage } from './postprocessPipeline.js';
 import { resolveRevenantPostprocessRecipe } from './generation.js';
@@ -19,7 +20,7 @@ class RevenantMaterializationError extends Error {
 }
 
 function completedServerChat(steps) {
-    for (const key of ['message.materialize', 'postprocess', 'trigger.output', 'output.transform']) {
+    for (const key of CHAT_SNAPSHOT_STEPS.toReversed()) {
         const step = steps.get(key);
         if (step?.status === 'completed' && step.metadata?.chat?.id && Array.isArray(step.metadata.chat.message)) {
             return step.metadata.chat;
@@ -30,7 +31,7 @@ function completedServerChat(steps) {
 
 function completedServerMutationPatch(steps) {
     const patch = {};
-    for (const key of ['output.transform', 'trigger.output', 'postprocess']) {
+    for (const key of POSTPROCESS_STEPS) {
         const step = steps.get(key);
         if (step?.status !== 'completed') continue;
         for (const scope of ['character', 'database']) {
@@ -82,7 +83,6 @@ function createRevenantMaterializer(options) {
         replaceGenerationJobEvents = () => false,
         setGenerationJobProjection = () => false,
         setGenerationJobProjectionError = () => false,
-        updateGenerationWorkflowStep,
     } = repository;
     const { canonicalChatService } = options;
 
@@ -188,14 +188,6 @@ function createRevenantMaterializer(options) {
         }
         chat.isStreaming = false;
 
-        const responses = steps.get('message.materialize')?.metadata?.responses;
-        updateGenerationWorkflowStep(workflow.workflowId, 'message.materialize', {
-            status: 'running',
-            metadata: {
-                schemaVersion: 1, chat,
-                ...(responses ? { responses } : {}),
-            },
-        });
         const commit = await commitGenerationResult({
             job,
             workflow,

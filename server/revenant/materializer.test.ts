@@ -90,7 +90,6 @@ describe('revenant canonical materializer', () => {
                 return true
             },
             readGenerationJobRaw: () => Buffer.alloc(0),
-            updateGenerationWorkflowStep: vi.fn(),
         }
         const service = createRevenantMaterializer({
             repository,
@@ -149,7 +148,6 @@ describe('revenant canonical materializer', () => {
             getGenerationWorkflowInputChat: () => stored,
             getEarlierRecoverableGenerationWorkflowJob: () => undefined,
             markGenerationMaterialized: () => { materialized = true; return true },
-            updateGenerationWorkflowStep: vi.fn(),
         }
         const commitGenerationResult = vi.fn(async (input: any) => {
             await input.finalize()
@@ -176,14 +174,6 @@ describe('revenant canonical materializer', () => {
                 database: { personaPrompt: 'server persona' },
             },
         }))
-        expect(repository.updateGenerationWorkflowStep).toHaveBeenCalledWith(
-            'workflow-1',
-            'message.materialize',
-            {
-                status: 'running',
-                metadata: { schemaVersion: 1, chat: expect.any(Object) },
-            },
-        )
         expect(materialized).toBe(true)
     })
 
@@ -333,7 +323,6 @@ describe('revenant canonical materializer', () => {
             getEarlierRecoverableGenerationWorkflowJob: () => undefined,
             markGenerationMaterialized: vi.fn(() => true),
             readGenerationJobRaw: vi.fn(() => Buffer.alloc(10)),
-            updateGenerationWorkflowStep: vi.fn(),
         }
         const publishCurrent = vi.fn(async () => true)
         const service = createRevenantMaterializer({

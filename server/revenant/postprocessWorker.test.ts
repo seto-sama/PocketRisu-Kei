@@ -53,8 +53,8 @@ describe('revenant postprocess worker', () => {
             roomId: 'room-1', chatId: 'generated-1', status: 'generated', createdAt: 1,
         }
         const steps: Record<string, { status: string, metadata?: any }> = {
-            'output.transform': { status: 'completed', metadata: { text: 'answer', chat, foregroundEffects: [] } },
-            'trigger.output': { status: 'completed', metadata: { chat, foregroundEffects: [] } },
+            'output.transform': { status: 'completed', metadata: { text: 'answer', foregroundEffects: [] } },
+            'trigger.output': { status: 'completed', metadata: { foregroundEffects: [] } },
             'postprocess': { status: 'completed', metadata: { chat } },
             'message.materialize': { status: 'pending' },
         }
@@ -274,7 +274,6 @@ describe('revenant postprocess worker', () => {
         expect(steps.postprocess).toMatchObject({
             status: 'waiting_client',
             metadata: {
-                chat,
                 action: {
                     kind: 'ui.effects',
                     payload: {

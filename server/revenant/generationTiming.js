@@ -1,8 +1,4 @@
-const OTHER_STEP_KEYS = [
-    'output.transform',
-    'trigger.output',
-    'postprocess',
-];
+import { POSTPROCESS_STEPS } from './postprocessSteps.js';
 
 function stepDuration(workflow, stepKey) {
     const step = workflow.steps.find(candidate => candidate.key === stepKey);
@@ -23,7 +19,7 @@ function resolveRevenantStageTiming(workflow, generationInfo = {}, modelComplete
         && modelCompletedAt >= modelStep.startedAt
         ? modelCompletedAt - modelStep.startedAt
         : stepDuration(workflow, 'model.main');
-    const otherDuration = OTHER_STEP_KEYS.reduce(
+    const otherDuration = POSTPROCESS_STEPS.reduce(
         (total, stepKey) => total + (stepDuration(workflow, stepKey) || 0),
         0,
     );

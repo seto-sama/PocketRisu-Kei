@@ -1,3 +1,5 @@
+import { CHAT_SNAPSHOT_STEPS, POSTPROCESS_STEPS, UI_EFFECTS_ACTION } from '../postprocessSteps.js';
+import { encodeChunk, decodeChunk, CODEC_ZSTD } from '../../chunkStore.js';
 import { isUniqueConstraintError, withTransaction } from '../../sqlite.js';
 import { encodeGenerationRequest, decodeGenerationRequest } from '../protocol.js';
 import { generationJournalStore } from '../generationJournal.js';
@@ -12,6 +14,29 @@ const CLIENT_ACTION_LEASE_MS = 5 * 60 * 1000;
 
 const sql = db.createTagStore();
 const jsonOrNull = value => (value ? JSON.stringify(value) : null);
+
+// SQLite keeps legacy and incompressible JSON as TEXT. Only Zstd frames use BLOB.
+function encodeSnapshot(value) {
+    const json = JSON.stringify(value);
+    const { data, codec } = encodeChunk(Buffer.from(json));
+    return codec === CODEC_ZSTD ? data : json;
+}
+
+function decodeSnapshot(value) {
+    return JSON.parse(typeof value === 'string'
+        ? value
+        : decodeChunk({ data: value, codec: CODEC_ZSTD }).toString('utf8'));
+}
+
+// Restart recovery patches unfinished steps with SQLite JSON functions.
+function hasCompletedChat(step) {
+    return step.status === 'completed' && step.metadata?.chat;
+}
+
+function encodeStepMetadata(step) {
+    return hasCompletedChat(step) ? encodeSnapshot(step.metadata) : jsonOrNull(step.metadata);
+}
+
 const getJobRow = jobId => sql.get`SELECT * FROM kometes WHERE komet_id = ${jobId}`;
 const allJobIds = () => sql.all`SELECT komet_id, zodiac_id FROM kometes`;
 const setRawBytes = (rawBytes, jobId) => sql.run`UPDATE kometes SET raw_bytes = ${rawBytes} WHERE komet_id = ${jobId}`;
@@ -77,7 +102,7 @@ function rowToWorkflowStep(row) {
         kind: row.kind,
         recoveryPolicy: row.recovery_policy,
         status: row.status,
-        metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
+        metadata: row.metadata ? decodeSnapshot(row.metadata) : undefined,
         startedAt: row.started_at || undefined,
         completedAt: row.completed_at || undefined,
         updatedAt: row.updated_at,
@@ -129,7 +154,7 @@ function getGenerationWorkflowInputChat(workflowId) {
     const snapshot = sql.get`
         SELECT input_chat FROM hesperides WHERE zodiac_id = ${workflowId}
     `;
-    return snapshot?.input_chat ? JSON.parse(snapshot.input_chat) : undefined;
+    return snapshot?.input_chat ? decodeSnapshot(snapshot.input_chat) : undefined;
 }
 
 function getGenerationWorkflow(workflowId, includeSteps = true) {
@@ -182,7 +207,7 @@ function claimGenerationWorkflowStep(workflowId, stepKey, expectedStatus = 'pend
 }
 
 function parseStepMetadata(row) {
-    return row?.metadata ? JSON.parse(row.metadata) : {};
+    return row?.metadata ? decodeSnapshot(row.metadata) : {};
 }
 
 function claimGenerationWorkflowClientAction(
@@ -316,7 +341,7 @@ function createGenerationWorkflow(input) {
             if (inputChat) {
                 sql.run`
                     INSERT INTO hesperides (zodiac_id, input_chat)
-                    VALUES (${input.workflowId}, ${JSON.stringify(inputChat)})
+                    VALUES (${input.workflowId}, ${encodeSnapshot(inputChat)})
                 `;
             }
             for (const step of input.plan) {
@@ -326,7 +351,7 @@ function createGenerationWorkflow(input) {
                         status, metadata, started_at, completed_at, updated_at
                     ) VALUES (
                         ${input.workflowId}, ${step.key}, ${step.order}, ${step.kind}, ${step.recoveryPolicy},
-                        ${step.status}, ${jsonOrNull(step.metadata)},
+                        ${step.status}, ${encodeStepMetadata(step)},
                         CASE WHEN ${step.status} = 'completed' THEN ${now} ELSE NULL END,
                         CASE WHEN ${step.status} IN ('completed', 'skipped') THEN ${now} ELSE NULL END,
                         ${now}
@@ -372,31 +397,59 @@ function updateGenerationWorkflowStep(
                     status, metadata, started_at, completed_at, updated_at
                 )
                 SELECT ${workflowId}, ${stepKey}, COALESCE(MAX(step_order), -1) + 1, ${dynamic.kind}, ${dynamic.recoveryPolicy},
-                    ${update.status}, ${jsonOrNull(update.metadata)}, ${startedAt}, ${terminal ? now : null}, ${now}
+                    ${update.status}, ${encodeStepMetadata(update)}, ${startedAt}, ${terminal ? now : null}, ${now}
                 FROM zodiac_steps WHERE zodiac_id = ${workflowId}
             `;
         } else {
-            const metadata = update.metadata ? JSON.stringify(update.metadata) : null;
-            updateWorkflowStep(update.status, metadata, now, workflowId, stepKey);
+            updateWorkflowStep(update.status, encodeStepMetadata(update), now, workflowId, stepKey);
         }
+        const index = POSTPROCESS_STEPS.indexOf(stepKey);
+        if (index > 0 && hasCompletedChat(update)) discardStepChat(workflowId, POSTPROCESS_STEPS[index - 1]);
         touchWorkflow(now, workflowId);
     });
     return true;
 }
 
+function discardStepChat(workflowId, stepKey) {
+    const metadata = parseStepMetadata(getWorkflowStepRow(workflowId, stepKey));
+    const payload = metadata.action?.payload;
+    const response = metadata.responses?.[UI_EFFECTS_ACTION];
+    if (!metadata.chat && !payload?.chat && !response?.chat) return;
+    delete metadata.chat;
+    delete payload?.chat;
+    delete response?.chat;
+    sql.run`
+        UPDATE zodiac_steps SET metadata = ${JSON.stringify(metadata)}
+        WHERE zodiac_id = ${workflowId} AND step_key = ${stepKey}
+    `;
+}
+
+function releaseWorkflowSnapshots(workflowId) {
+    sql.run`DELETE FROM hesperides WHERE zodiac_id = ${workflowId}`;
+    for (const key of CHAT_SNAPSHOT_STEPS) discardStepChat(workflowId, key);
+}
+
+function releaseCancelledSnapshots(workflowId) {
+    const pending = sql.get`
+        SELECT 1 FROM kometes WHERE zodiac_id = ${workflowId}
+          AND komet_type = 'model' AND materialized_at IS NULL LIMIT 1
+    `;
+    if (!pending) releaseWorkflowSnapshots(workflowId);
+}
+
 function finishGenerationWorkflow(workflowId, status) {
     const now = Date.now();
-    let changed = false;
-    withTransaction(db, () => {
-        changed = finishWorkflow(status, now, workflowId).changes === 1;
-        if (changed) sql.run`
+    return withTransaction(db, () => {
+        if (!finishWorkflow(status, now, workflowId).changes) return false;
+        if (status === 'completed') releaseWorkflowSnapshots(workflowId);
+        sql.run`
             UPDATE zodiac_executions
             SET status = 'failed', recipe = '{}', error = 'workflow_completed',
                 completed_at = ${now}, updated_at = ${now}
             WHERE zodiac_id = ${workflowId} AND status = 'queued'
         `;
+        return true;
     });
-    return changed;
 }
 
 function cancelGenerationWorkflow(workflowId, terminalStatus = 'cancelled') {
@@ -459,6 +512,7 @@ function cancelGenerationWorkflow(workflowId, terminalStatus = 'cancelled') {
             WHERE zodiac_id = ${workflowId}
               AND status NOT IN ('completed', 'skipped', 'failed')
         `;
+        if (terminalStatus === 'cancelled') releaseCancelledSnapshots(workflowId);
     });
     return { changed: true, jobs };
 }
@@ -1032,20 +1086,22 @@ function listGenerationJobsNeedingProjection(limit = 200, schemaVersion = 1) {
 }
 
 function markGenerationMaterialized(jobId) {
-    const job = getJobRow(jobId);
-    const result = sql.run`
-        UPDATE kometes
-        SET materialized_at = ${Date.now()}, updated_at = ${Date.now()}
-        WHERE komet_id = ${jobId}
-    `;
-    if (result.changes === 1) {
+    return withTransaction(db, () => {
+        const job = sql.get`
+            UPDATE kometes
+            SET materialized_at = ${Date.now()}, updated_at = ${Date.now()}
+            WHERE komet_id = ${jobId}
+            RETURNING komet_type, status, zodiac_id
+        `;
+        if (!job) return false;
         updateGenerationJobWorkflowStep(
             jobId,
-            job?.komet_type !== 'model' && job?.status !== 'generated'
-                ? 'failed'
-                : 'completed',
+            job.komet_type !== 'model' && job.status !== 'generated' ? 'failed' : 'completed',
         );
-        if (job?.komet_type === 'model' && job.zodiac_id) {
+        if (job.komet_type !== 'model' || !job.zodiac_id) return true;
+        if (getWorkflowRow(job.zodiac_id)?.status === 'cancelled') {
+            releaseCancelledSnapshots(job.zodiac_id);
+        } else {
             updateGenerationWorkflowStep(
                 job.zodiac_id,
                 'message.materialize',
@@ -1053,8 +1109,8 @@ function markGenerationMaterialized(jobId) {
                 { kind: 'message.materialize', recoveryPolicy: 'resume' },
             );
         }
-    }
-    return result.changes === 1;
+        return true;
+    });
 }
 
 function pruneRetainedGenerationJobs(retentionMs = GENERATION_RETENTION_MS) {
