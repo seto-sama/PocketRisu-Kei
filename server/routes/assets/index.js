@@ -1,3 +1,4 @@
+import { installCardRoutes } from './cards.js';
 import express from 'express';
 import { pipeline } from 'node:stream/promises';
 import { createProgressiveJson } from '../../utils/progressiveJson.js';
@@ -15,6 +16,7 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
     const writable = [authenticated, (req, res, next) => {
         if (requireSyncClientId(req, res)) next();
     }];
+    installCardRoutes(app, { assetStore, authenticated, writable });
     const assetKey = (req, _res, next) => {
         req.assetKey = decodeAssetKey(req.params.hexKey);
         next();

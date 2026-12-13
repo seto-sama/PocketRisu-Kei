@@ -1,3 +1,5 @@
+import { needsImageCompression } from '../src/ts/media/imageType.ts';
+import { cardBatchCount, isStoredCardAsset, maxCardAssetBytes } from '../src/ts/storage/charx.ts';
 import { withTransaction } from './sqlite.js';
 import { hash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
@@ -52,7 +54,7 @@ function createAssetStore({
 
     async function readMany(keys) {
         if (!Array.isArray(keys)) throw createApiError(codes.INVALID_FILE_PATH, 400);
-        if (keys.length && keys.every(inlineCacheKey)) {
+        if (keys.length && keys.every(key => inlineCacheKey(key) || isStoredCardAsset(key))) {
             return sqliteDb.prepare(`SELECT kv.key, kv.value FROM json_each(?) AS requested
                 CROSS JOIN kv ON kv.key = requested.value ORDER BY requested.key`).all(JSON.stringify(keys));
         }
@@ -99,6 +101,27 @@ function createAssetStore({
             if (prefix === 'inlay_info/') return inlayService.deleteInlaySidecar(id);
             kvDel(key);
         });
+    }
+
+    function cardInfo(keys, inspectImages = false) {
+        if (!Array.isArray(keys) || !keys.every(isStoredCardAsset)) throw createApiError(codes.INVALID_FILE_PATH, 400);
+        const rows = sqliteDb.prepare(`SELECT length(kv.value) AS size,
+            CASE WHEN ? THEN substr(kv.value, 1, 12) END AS header FROM json_each(?) AS requested
+            LEFT JOIN kv ON kv.key = requested.value ORDER BY requested.key`).all(Number(inspectImages), JSON.stringify(keys));
+        return {
+            sizes: rows.map(row => row.size),
+            needsCompression: rows.some(row => row.header && needsImageCompression(row.header)),
+        };
+    }
+
+    function saveCardAssets(entries) {
+        if (!entries.length || entries.length > cardBatchCount || entries.some(({ key, value }) =>
+            value.length > maxCardAssetBytes || key !== `assets/${hash('sha256', value)}.png`)) {
+            throw createApiError(codes.INVALID_FILE_PATH, 400);
+        }
+        return queueStorageOperation(() => withTransaction(sqliteDb, () => {
+            for (const { key, value } of entries) kvSet(key, value);
+        }));
     }
 
     function mutateCacheBatch({ entries, remove }) {
@@ -225,7 +248,7 @@ function createAssetStore({
     }
 
     return {
-        read, readMany, write, remove, list, mutateCacheBatch, exportTranslations, importTranslations, hypaMetadata,
+        read, readMany, write, remove, list, cardInfo, saveCardAssets, mutateCacheBatch, exportTranslations, importTranslations, hypaMetadata,
         translationCount: () => kvCount(llmTranslateCachePrefix),
         clearTranslations: () => queueStorageOperation(() => kvDelPrefix(llmTranslateCachePrefix)),
     };

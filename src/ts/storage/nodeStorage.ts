@@ -1,8 +1,9 @@
+import type { CharXEntry } from './charx'
 import type { chatProjections } from '../../../shared/chatProjections.mjs'
 import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
-import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
+import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage } from '../network/binaryMessage'
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
@@ -599,6 +600,51 @@ export class NodeStorage{
         const nextRevision = data.revision as number | undefined
         this.rememberDbVersion(nextEtag, nextRevision)
         return { success: true, etag: nextEtag, revision: nextRevision }
+    }
+
+    async cardAssetInfo(keys: string[], inspectImages = false): Promise<{ sizes: (number | null)[], needsCompression: boolean }> {
+        const response = await this.authFetch('/api/assets/card-info' + (inspectImages ? '?images=1' : ''), {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(keys),
+        })
+        if (!response.ok) throw await storageRequestError('cardAssetInfo', response)
+        const { sizes, needsCompression } = await response.json()
+        if (typeof needsCompression !== 'boolean' || !Array.isArray(sizes) || sizes.length !== keys.length
+            || sizes.some(size => size !== null && (!Number.isSafeInteger(size) || size < 0))) {
+            throw new Error('Invalid card asset sizes')
+        }
+        return { sizes, needsCompression }
+    }
+
+    async saveCardAssets(entries: AssetEntry[]) {
+        const body = encodeAssetBatch(entries)
+        const response = await this.authFetch('/api/assets/card-batch', {
+            method: 'PUT', headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE }, body,
+        }, saveRequestPolicy(body.length))
+        if (!response.ok) throw await storageRequestError('saveCardAssets', response)
+        if ((await response.json()).count !== entries.length) throw new Error('Incomplete card asset upload')
+    }
+
+    async exportCharX(entries: CharXEntry[], card: object, module: Uint8Array, avatar: Uint8Array,
+        write: (chunk: Uint8Array) => void | Promise<void>, progress: (done: number, total: number) => void) {
+        const body = encodeBinaryMessage({ entries, card, avatarLength: avatar.length }, [avatar, module])
+        const response = await this.authFetch('/api/assets/charx', {
+            method: 'POST', headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE }, body,
+        })
+        if (!response.ok) throw await storageRequestError('exportCharX', response)
+        const total = Number(response.headers.get('x-asset-bytes'))
+        const reader = response.body!.getReader()
+        let received = 0
+        try {
+            while (true) {
+                const { value, done } = await reader.read()
+                if (done) break
+                await write(value)
+                received += value.length
+                progress(Math.min(received, total), total)
+            }
+        } finally {
+            await reader.cancel().catch(() => {})
+        }
     }
 
     async exportTranslations(progress?: (done: number, total: number) => void) {

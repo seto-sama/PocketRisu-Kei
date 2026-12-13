@@ -1,3 +1,6 @@
+import { hash } from 'node:crypto'
+import { ZipReader, Uint8ArrayReader } from '../utils/zip.js'
+import { Uint8ArrayWriter } from '@zip.js/zip.js/lib/zip-core-custom.js'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { request as httpRequest } from 'node:http'
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -426,6 +429,50 @@ describe('server route composition', () => {
         expect(await changed.json()).toMatchObject({ maxBytes: 2 * mebibyte, minBytes: mebibyte, currentBytes: expect.any(Number) })
         expect(await storedLimit()).toBe(2 * mebibyte)
         expect((await setLimit(defaultLimit)).status).toBe(200)
+    })
+
+    it('stores verified card assets and streams a CharX with intact paths, metadata and module', async () => {
+        const binary = { ...headers, 'content-type': 'application/octet-stream' }
+        const image = Buffer.from([255, 216, 255, 217])
+        const key = `assets/${hash('sha256', image)}.png`
+        const upload = (path: string) => fetch(base + '/api/assets/card-batch', {
+            method: 'PUT', headers: binary, body: encodeAssetBatch([{ key: path, value: image }]),
+        })
+        expect((await upload('assets/wrong.png')).status).toBe(400)
+        expect((await upload(key)).ok).toBe(true)
+        const sizes = await fetch(base + '/api/assets/card-info?images=1', {
+            method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify(['assets/missing.png', key]),
+        })
+        expect(await sizes.json()).toEqual({ sizes: [null, image.length], needsCompression: true })
+        const path = 'assets/icon/image/main.png'
+        const card = { data: { assets: [{ uri: 'embeded://' + path }] } }
+        const module = Uint8Array.of(1, 2, 3)
+        const archive = (source: string, filename = path) => fetch(base + '/api/assets/charx', {
+            method: 'POST', headers: binary, body: encodeBinaryMessage({
+                entries: [{ key: source, path: filename, metaPath: 'x_meta/main.json' }], card, avatarLength: 0,
+            }, module),
+        })
+        expect((await archive('cache/private')).status).toBe(400)
+        expect((await archive(key, 'assets/../bad')).status).toBe(400)
+        expect((await archive('assets/missing.png')).status).toBe(404)
+        const response = await archive(key)
+        expect(response.ok).toBe(true)
+        const zip = new ZipReader(new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer())))
+        try {
+            const files = new Map<string, Uint8Array>()
+            for (const entry of await zip.getEntries()) {
+                if (!entry.directory) files.set(entry.filename, await entry.getData(new Uint8ArrayWriter()))
+            }
+            const json = (name: string) => JSON.parse(new TextDecoder().decode(files.get(name)))
+            expect(json('card.json')).toEqual(card)
+            expect(json('x_meta/main.json')).toEqual({ type: 'JPEG' })
+            expect(files.get(path)).toEqual(new Uint8Array(image))
+            expect(files.get('module.risum')).toEqual(module)
+        } finally {
+            await zip.close()
+            await fetch(base + getAssetUrl(key), { method: 'DELETE', headers })
+        }
     })
 
     it('validates translation uploads, streams multiple pages and clears only translations', async () => {
