@@ -66,7 +66,7 @@ function imageWorkflow(status: 'active' | 'completed' = 'active', label = 'Novel
 }
 
 describe('server-owned image workflow observer', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => vi.resetAllMocks())
     afterEach(() => {
         vi.unstubAllGlobals()
         vi.useRealTimers()
@@ -92,7 +92,7 @@ describe('server-owned image workflow observer', () => {
 
         expect(statusMocks.startStatus).toHaveBeenCalledWith('operation-1', expect.objectContaining({ label }))
         expect(fetchMock).toHaveBeenCalledWith(
-            '/api/image-generation/kometes/workflow-image%3Aimage-generation%3Aoperation-1',
+            '/api/generation/images/kometes/workflow-image%3Aimage-generation%3Aoperation-1',
             { headers: { 'risu-auth': 'auth' } },
         )
         expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('/client-action/claim'))).toBe(true)
@@ -118,6 +118,8 @@ describe('server-owned image workflow observer', () => {
             prompt,
             name: 'Scene sketch',
             orientation: 'landscape',
+            characters: [{ prompt: 'red hair', x: 0.2 }],
+            use_coords: false,
         })).resolves.toBe('{{inlayed::asset-id}}')
 
         expect(workflowMocks.beginImageGenerationWorkflow).toHaveBeenCalledWith({
@@ -126,6 +128,8 @@ describe('server-owned image workflow observer', () => {
             prompt,
             name: 'Scene sketch',
             orientation: 'landscape',
+            characters: [{ prompt: 'red hair', x: 0.2 }],
+            use_coords: false,
             negativePrompt: '',
             label: 'NovelAI',
             messageId: 'room-1',
@@ -167,9 +171,7 @@ describe('server-owned image workflow observer', () => {
         await sequence
         expect(statusMocks.endStatus).toHaveBeenCalledTimes(2)
         expect(workflowMocks.beginImageGenerationWorkflow.mock.calls.map(([request]) => request.prompt)).toEqual(['smile', 'angry'])
-        workflowMocks.beginImageGenerationWorkflow.mockResolvedValue(imageWorkflow('completed'))
-        await generateImageWorkflowSequence([requests[0]], { onStart: queued })
-        expect(queued.mock.calls).toEqual([[2], [1], [0]])
+        expect(queued.mock.calls).toEqual([[2], [1]])
     })
 
     it.each([false, true])('waits between sequence requests and respects cancellation during the wait (cancel: %s)', async cancel => {

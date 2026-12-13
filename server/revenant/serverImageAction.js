@@ -1,6 +1,7 @@
 import nodeCrypto from 'node:crypto';
 import { formatComfyUIPrompt, formatNovelAIPrompt } from '../imagePromptFormatting.js';
 import { flattenCharacterPrompts } from '../../src/ts/imageGeneration/characterPrompts.ts';
+import { parseImageGenerationOptions } from '../../src/ts/imageGeneration/options.ts';
 import {
     getEnabledNAIReferencePresetIds,
     getNAIPreciseReferenceVersion,
@@ -44,8 +45,7 @@ function imageInlayId(jobId) {
         .update(`pocketrisu:image-inlay:${jobId}`)
         .digest()
         .subarray(0, 16);
-    // Keep the ID deterministic for workflow recovery while matching the UUID
-    // shape used by regular inlay assets. Mark it as a name-based UUID (v5).
+    // Use a deterministic UUID v5 so workflow recovery reuses the inlay.
     bytes[6] = (bytes[6] & 0x0f) | 0x50;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     const hex = bytes.toString('hex');
@@ -66,7 +66,6 @@ function createServerImageActions(options) {
         inlayService,
         getVips,
         kvGet,
-        kvSet,
         onWorkflowUpdated,
     } = options;
     const {
@@ -139,6 +138,7 @@ function createServerImageActions(options) {
 
     async function executeServerImageAction({ workflow, action }) {
         const payload = action?.payload || {};
+        const imageOptions = parseImageGenerationOptions(payload);
         const imageContext = workflow.context?.kind === 'image-generation' ? workflow.context : undefined;
         const target = payload.target || (imageContext
             ? imageContext.target
@@ -147,18 +147,24 @@ function createServerImageActions(options) {
                 roomId: workflow.roomId,
             });
         if (!target?.characterId || !target?.roomId) throw new Error('Image generation target is missing');
-        const database = appDataStore.exportProjection({ includeMessages: false });
-        const config = currentServerImageGenerationSettings(database);
+        const settings = appDataStore.getEntity({ kind: 'settings' });
+        const imageGenerationPresets = appDataStore.getEntity({
+            kind: 'collection', field: 'imageGenerationPresets',
+        });
+        const config = currentServerImageGenerationSettings({ ...settings, imageGenerationPresets });
         const provider = config.settings.sdProvider;
         const seed = imageGenerationSeed(provider, payload.seed);
         const jobId = `${workflow.workflowId}:${action.actionId}`;
         let references;
         if (provider === 'novelai') {
-            const character = database.characters?.find(item => item?.chaId === target.characterId);
+            const imageReferencePresets = appDataStore.getEntity({
+                kind: 'collection', field: 'imageReferencePresets',
+            });
+            const character = appDataStore.getEntity({ kind: 'character', id: target.characterId });
             const chat = character?.chats?.find(item => item?.id === target.roomId);
             const model = config.settings.NAIImgModel;
-            const resolved = resolveNAIReferencePresets(database.imageReferencePresets, getEnabledNAIReferencePresetIds(
-                database.imageReferencePresetIds, chat?.imageReferencePresetIds,
+            const resolved = resolveNAIReferencePresets(imageReferencePresets, getEnabledNAIReferencePresetIds(
+                settings.imageReferencePresetIds, chat?.imageReferencePresetIds,
             ), model);
             const referenceVersion = getNAIPreciseReferenceVersion(model);
             const fallbackImage = character?.image;
@@ -198,7 +204,11 @@ function createServerImageActions(options) {
             apiKey: config.apiKey,
             prompt: requestPrompt,
             negativePrompt,
-            orientation: payload.orientation,
+            ...imageOptions,
+            characters: imageOptions.characters?.map(character => ({
+                ...character,
+                prompt: formatNovelAIPrompt(character.prompt, config.settings.animaArtistTagCompatibility === true),
+            })),
             seed,
             references,
             bridgeId: payload.bridgeId || workflow.context?.comfyBridgeId,
@@ -211,20 +221,18 @@ function createServerImageActions(options) {
         }
         const inlayId = imageInlayId(jobId);
         const requestedName = payload.name ?? imageContext?.name;
+        const now = Date.now();
         await writeInlayFile(inlayId, encoded.ext, encoded.buffer, {
             name: typeof requestedName === 'string' && requestedName ? requestedName : inlayId,
             type: 'image',
             width: encoded.width,
             height: encoded.height,
+            meta: {
+                createdAt: now, updatedAt: now,
+                charId: target.characterId, chatId: target.roomId,
+                imageGeneration: { prompt: requestPrompt, negativePrompt, seed, preset: imageContext?.preset },
+            },
         });
-        const now = Date.now();
-        kvSet(`inlay_meta/${inlayId}`, Buffer.from(JSON.stringify({
-            createdAt: now,
-            updatedAt: now,
-            charId: target.characterId,
-            chatId: target.roomId,
-            imageGeneration: { prompt: requestPrompt, negativePrompt, seed, preset: imageContext?.preset },
-        })));
         const reference = `{{inlayed::${inlayId}}}`;
         const projection = imageContext
             ? imageContext.projection || 'append'

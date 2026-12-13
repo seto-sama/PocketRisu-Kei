@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCanonicalChatService } from './chatStore.js'
 import { createAppDataStore } from './appDataStore.js'
+import { createBookmarkStore } from './bookmarkStore.js'
 import { openDatabase } from './sqlite.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { createDelta } from '../shared/guardedDelta.mjs'
@@ -19,8 +20,9 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
     openDatabases.push(sqlite)
     const store = createAppDataStore(sqlite)
     store.replaceFromProjection({ characters: [{ chaId: 'character-1', chats: [initialChat] }] })
-    const commit = async ({ characterId, chatId, chat, expectedEtag }: any) =>
-        store.commitChat(characterId, chatId, chat, expectedEtag)
+    const commit = async ({ characterId, chatId, chat, expectedEtag, changes }: any) => changes === undefined
+        ? store.commitChat(characterId, chatId, chat, expectedEtag)
+        : store.commitChatDelta(characterId, chatId, changes)
     const service = createCanonicalChatService({
         queueStorageOperation: (operation: () => Promise<any>) => operation(),
         loadChat: async (characterId: string, chatId: string) => store.getChatState(characterId, chatId),
@@ -32,6 +34,7 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
     const stored = () => store.getChatState('character-1', initialChat.id)
     return {
         store,
+        bookmarks: createBookmarkStore(sqlite),
         stored: () => stored()?.chat,
         replaceStored: (chat: any) => store.commitChat('character-1', chat.id, chat, stored()?.etag),
         service,
@@ -39,6 +42,26 @@ function createServiceHarness(initialChat: any, overrides: Record<string, any> =
 }
 
 describe('canonical chat service', () => {
+    it('ingests carried bookmarks and prunes server-deleted messages through the shared commit boundary', async () => {
+        const initial = room({ message: [{ chatId: 'one', data: 'Synthetic body' }] })
+        const publishChatCommitted = vi.fn()
+        const harness = createServiceHarness(initial, { publishChatCommitted })
+        await harness.service.commitServerMutation({
+            characterId: 'character-1', chatId: initial.id,
+            mutate: (chat: any) => ({ ...chat, bookmarks: ['one', 'missing'], bookmarkTagIds: { one: ['tag'] } }),
+        })
+        expect(harness.stored()).toEqual(initial)
+        expect(harness.bookmarks.catalog().entries).toMatchObject([
+            { messageId: 'one', preview: 'Synthetic body', tagIds: ['tag'] },
+        ])
+        await harness.service.commitServerMutation({
+            characterId: 'character-1', chatId: initial.id,
+            mutate: (chat: any) => ({ ...chat, message: [] }),
+        })
+        expect(harness.bookmarks.catalog().entries).toEqual([])
+        expect(publishChatCommitted.mock.calls.map(([event]) => event.bookmarksChanged)).toEqual([true, true])
+    })
+
     it('rejects duplicate message IDs from server mutations as bad requests', async () => {
         const initial = room({ message: [{ chatId: 'message-1', role: 'user', data: 'hello' }] })
         const duplicate = { ...initial, message: [...initial.message, { ...initial.message[0], data: 'duplicate' }] }
@@ -55,33 +78,42 @@ describe('canonical chat service', () => {
         const edited = { ...base, note: 'edited', isStreaming: true, _stub: true, _placeholder: true, bookmarks: ['message'], bookmarkNames: { message: 'name' }, bookmarkTagIds: { message: ['tag'] } }
         const harness = createServiceHarness(base)
         const input = { characterId: 'character-1', chatId: 'room-1', changes: createDelta(base, edited) }
-        const result = kind === 'user'
-            ? await harness.service.commitUserDelta(input)
-            : await harness.service.commitServerMutation({
+        await (kind === 'user'
+            ? harness.service.commitUserDelta(input)
+            : harness.service.commitServerMutation({
                 characterId: input.characterId, chatId: input.chatId, mutate: () => edited,
-            })
-        expect(result.chat).toEqual({ ...base, note: 'edited' })
+            }))
+        expect(harness.stored()).toEqual({ ...base, note: 'edited' })
     })
 
     it('applies a deletion over a concurrently committed image without a historical version', async () => {
         const base = room({ message: [{ chatId: 'old', role: 'user', data: 'old' }] })
         const current = { ...base, message: [...base.message, { chatId: 'image', role: 'char', data: 'image' }] }
         const harness = createServiceHarness(current)
-        const result = await harness.service.commitUserDelta({
+        await harness.service.commitUserDelta({
             characterId: 'character-1', chatId: 'room-1',
             changes: createDelta(base, { ...base, message: [] }),
         })
-        expect(result.chat.message).toEqual([current.message[1]])
-        expect(harness.stored()).toEqual(result.chat)
+        expect(harness.stored().message).toEqual([current.message[1]])
     })
 
     it('rejects edits to the same message and keeps the failed batch out of persistence', async () => {
-        const base = room({ note: 'before', message: [{ chatId: 'same', role: 'user', data: 'old' }] })
-        const current = { ...base, message: [{ ...base.message[0], data: 'remote' }] }
+        const base = room({ note: 'before', message: [
+            { chatId: 'same', role: 'user', data: 'old' },
+            { chatId: 'independent', role: 'char', data: 'old' },
+        ] })
+        const current = { ...base, message: [{ ...base.message[0], data: 'remote' }, base.message[1]] }
         const harness = createServiceHarness(current)
+        const independent = { ...base.message[1], data: 'local' }
+        await harness.service.commitUserDelta({
+            characterId: 'character-1', chatId: 'room-1',
+            changes: createDelta(base, { ...base, message: [base.message[0], independent] }),
+        })
+        current.message[1] = independent
+        expect(harness.stored()).toEqual(current)
         await expect(harness.service.commitUserDelta({
             characterId: 'character-1', chatId: 'room-1',
-            changes: createDelta(base, { ...base, note: 'local', message: [{ ...base.message[0], data: 'local' }] }),
+            changes: createDelta(base, { ...base, note: 'local', message: [{ ...base.message[0], data: 'local' }, base.message[1]] }),
         })).rejects.toMatchObject({ httpStatus: 409, code: 'CHAT_CONTENT_CHANGED' })
         expect(harness.stored()).toEqual(current)
     })
@@ -152,15 +184,14 @@ describe('canonical chat service', () => {
         })
         const harness = createServiceHarness(initial)
 
-        const result = await harness.service.commitUserDelta({
+        await harness.service.commitUserDelta({
             characterId: 'character-1',
             chatId: 'room-1',
             changes: createDelta(initial, submitted),
             originClientId: 'client-a',
         })
 
-        expect(result.chat).toEqual({ ...submitted, name: 'canonical name', folderId: null })
-        expect(harness.stored()).toEqual(result.chat)
+        expect(harness.stored()).toEqual({ ...submitted, name: 'canonical name', folderId: null })
     })
 
     it('treats an identical user-edit retry after a lost response as idempotent', async () => {
@@ -174,7 +205,7 @@ describe('canonical chat service', () => {
             changes: createDelta(before, alreadyCommitted),
         })
 
-        expect(result.chat).toEqual(alreadyCommitted)
+        expect(result.changed).toBe(false)
         expect(harness.stored()).toEqual(alreadyCommitted)
     })
 
@@ -190,7 +221,7 @@ describe('canonical chat service', () => {
         })
         store = harness.store
 
-        await expect(harness.service.commitUserDelta({
+        await expect(harness.service.commitGenerationInput({
             characterId: 'character-1',
             chatId: 'room-1',
             changes: createDelta(base, { ...base, note: 'mine' }),

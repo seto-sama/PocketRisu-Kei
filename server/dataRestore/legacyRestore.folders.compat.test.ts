@@ -1,17 +1,9 @@
 import { describe, test, expect, afterAll } from 'vitest'
-import { Packr } from 'msgpackr'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
-import { encodeBackup } from '../testSupport/compat/encode.js'
+import { encodeBackup, encodeRisuSaveLegacy } from '../testSupport/compat/encode.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
 import { decodeRisuDat } from '../testSupport/compat/normalize.js'
-
-const MAGIC_RAW = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7])
-const packr = new Packr({ useRecords: false })
-
-function encodeRisuSave(data: unknown): Buffer {
-    return Buffer.concat([MAGIC_RAW, packr.encode(data)])
-}
 
 function buildBackupWithOrphanFolderId(): Buffer {
     const character = {
@@ -55,7 +47,7 @@ function buildBackupWithOrphanFolderId(): Buffer {
         selectedCharacter: 0,
     }
 
-    const dbBin = encodeRisuSave(database)
+    const dbBin = encodeRisuSaveLegacy(database)
     return encodeBackup([{ name: 'database.risudat', data: dbBin }])
 }
 

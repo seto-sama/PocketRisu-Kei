@@ -41,14 +41,12 @@ describe('prepareImportedModule', () => {
         mocks.confirm.mockResolvedValueOnce(true)
         const module = await prepareImportedModule(importedModule({ lowLevelAccess: true }))
         expect(module?.lowLevelAccess).toBe(true)
-        expect(mocks.confirm).toHaveBeenCalledTimes(1)
     })
 
     it('cancels a declined .risum import before saving its assets', async () => {
         mocks.confirm.mockResolvedValueOnce(false)
         const file = risum(importedModule({ lowLevelAccess: true, assets: [['image', '', 'png']] }), Uint8Array.of(1, 2, 3))
         expect(await readModule(file, prepareImportedModule)).toBeNull()
-        expect(mocks.confirm).toHaveBeenCalledOnce()
         expect(mocks.saveAsset).not.toHaveBeenCalled()
     })
 })

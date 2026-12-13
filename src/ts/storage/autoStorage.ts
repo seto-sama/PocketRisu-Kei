@@ -1,12 +1,14 @@
+import { entitiesToDatabase } from '../../../shared/entities.mjs'
 import { isDebugEnabled } from 'src/ts/debug'
 import {
     NodeStorage,
-    type DatabaseProjection,
+    type DatabaseSnapshot,
+    type EntityPatch,
+    type EntityTarget,
     type ExportBackupOptions,
     type BackupProgress,
     type ServerBackupEntry,
     type PatchItemResult,
-    type DeltaPatch,
     type FileFormat,
     type PluginStorageNamespace,
     type PluginStorageRequest,
@@ -16,9 +18,10 @@ import {
 
 export class AutoStorage{
     realStorage:NodeStorage
+    private bootstrapRevision: number | null = null
 
-    async setItem(key:string, value:Uint8Array, etag?:string):Promise<string|null> {
-        await this.realStorage.setItem(key, value, etag)
+    async setItem(key:string, value:Uint8Array):Promise<string|null> {
+        await this.realStorage.setItem(key, value)
         return null
     }
     async getItem(key:string):Promise<Uint8Array> {
@@ -82,9 +85,22 @@ export class AutoStorage{
         return this.realStorage.decodeFile(format, bytes)
     }
 
-    async getDatabaseProjection<T = unknown>(): Promise<DatabaseProjection<T>> {
+    async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
+        const snapshot = await this.getEntitySnapshot()
+        return { ...snapshot, database: snapshot.initialized ? entitiesToDatabase(snapshot.entries) as T : null }
+    }
+
+    async getEntitySnapshot(targets?: EntityTarget[]) {
         await this.Init()
-        return this.realStorage.getDatabaseProjection<T>()
+        return this.realStorage.getEntityBootstrap(targets)
+    }
+
+    getBootstrapRevision() { return this.bootstrapRevision }
+
+    markBootstrapApplied(revision: number) {
+        if (Number.isSafeInteger(revision) && (this.bootstrapRevision === null || revision >= this.bootstrapRevision)) {
+            this.bootstrapRevision = revision
+        }
     }
 
     async getPluginStorageStartupStats() {
@@ -101,14 +117,14 @@ export class AutoStorage{
         this.realStorage.setPluginStorageExclusion(exclusion)
     }
 
-    async initializeDatabase<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
+    async initializeEntities<T>(database: T, expectedRevision = 0): Promise<PatchItemResult> {
         await this.Init()
-        return this.realStorage.initializeDatabase(database, expectedRevision)
+        return this.realStorage.initializeEntities(database, expectedRevision)
     }
 
-    async patchDatabase(patchData: DeltaPatch): Promise<PatchItemResult> {
+    async patchEntities(patchData: EntityPatch): Promise<PatchItemResult> {
         await this.Init()
-        return this.realStorage.patchDatabase(patchData)
+        return this.realStorage.patchEntities(patchData)
     }
 
     getDbEtag(): string | null {
@@ -124,7 +140,6 @@ export class AutoStorage{
     }
 
     async getItems(keys: string[]) { return this.realStorage.getItems(keys) }
-    async setItems(entries: {key: string, value: Uint8Array}[]) { return this.realStorage.setItems(entries) }
 
     async saveServerBackup(note = '', onProgress?: (progress: BackupProgress) => void) {
         await this.Init()

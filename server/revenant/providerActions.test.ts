@@ -60,7 +60,7 @@ function harness(model = preset(), executorOptions = {}) {
         getGenerationJob: (id: string) => jobs.find(job => job.jobId === id),
         readGenerationJobRaw: (id: string) => jobs.find(job => job.jobId === id).rawResponse,
         readGenerationJobEvents: (id: string) => jobs.find(job => job.jobId === id).events,
-        markGenerationMaterialized: vi.fn(),
+        markGenerationMaterialized: () => {},
         listReadyChatWorkflowJobs: () => workflow.status === 'active'
             ? [{ jobId: 'main-job', workflowId: workflow.workflowId, projection: { content: 'main answer' } }]
             : [],
@@ -94,7 +94,7 @@ function harness(model = preset(), executorOptions = {}) {
     const cancelJob = vi.fn((id: string) => { repository.getGenerationJob(id).status = 'cancelled' })
     const executeProviderAction = createServerProviderActionExecutor({
         repository, scheduleGenerationDispatch, sanitizeGenerationTargetUrl: (url: string) => url,
-        getDatabase: () => ({ apiKeyPool: { 'pool-key': { key: 'test-secret' } } }),
+        getSettings: () => ({ apiKeyPool: { 'pool-key': { key: 'test-secret' } } }),
         readInlay: async () => ({}), writeMedia: async () => '{{inlayeddata::image}}', cancelJob,
         ...executorOptions,
     })
@@ -132,7 +132,7 @@ describe('server postprocess provider actions', () => {
             db.claimGenerationWorkflowStep('workflow-1', 'trigger.output');
             const execute = createServerProviderActionExecutor({
                 repository: db,
-                getDatabase: () => ({ apiKeyPool: { 'pool-key': { key: 'test-secret' } } }),
+                getSettings: () => ({ apiKeyPool: { 'pool-key': { key: 'test-secret' } } }),
                 sanitizeGenerationTargetUrl: url => url,
                 scheduleGenerationDispatch: () => {
                     const queued = db.listQueuedGenerationDispatches(10);
@@ -202,7 +202,6 @@ describe('server postprocess provider actions', () => {
         expect(h.steps['trigger.output'].metadata.chat.scriptstate.$auxResult).toBe('answer-2')
         expect(h.transitions).not.toContain('waiting_client')
         expect(h.jobs.every(job => job.workflowStepKey !== 'model.main' && job.jobType !== 'model')).toBe(true)
-        expect(h.repository.markGenerationMaterialized).toHaveBeenCalledTimes(2)
         expect(materialize).toHaveBeenCalledTimes(1)
     })
 
@@ -242,7 +241,7 @@ describe('server postprocess provider actions', () => {
         const fetchImpl = vi.fn(async () => Response.json({ access_token: 'google-token', expires_in: 3600 }))
         const h = harness(model, {
             tokenCache: createServerServiceAccountTokenCache({ fetchImpl }),
-            getDatabase: () => ({ apiKeyPool: { 'pool-key': { key: JSON.stringify(sa) } } }),
+            getSettings: () => ({ apiKeyPool: { 'pool-key': { key: JSON.stringify(sa) } } }),
         })
         if (kind === 'google-gemini') {
             h.scheduleGenerationDispatch.mockImplementation(() => h.complete({

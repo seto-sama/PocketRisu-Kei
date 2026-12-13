@@ -16,6 +16,7 @@ import {
 import { encodeBackupEntry as backupEntry, encodeRisuSaveBlocks } from '../testSupport/compat/encode'
 
 const temporaryDirectories = new Set<string>()
+const databases = new Set<ReturnType<typeof openDatabase>>()
 
 async function makeTemporaryDirectory(prefix: string): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), prefix))
@@ -25,6 +26,8 @@ async function makeTemporaryDirectory(prefix: string): Promise<string> {
 
 afterEach(async () => {
     vi.unstubAllGlobals()
+    for (const db of databases) if (db.isOpen) db.close()
+    databases.clear()
     await Promise.all([...temporaryDirectories].map((directory) =>
         rm(directory, { recursive: true, force: true }),
     ))
@@ -45,6 +48,7 @@ function coldStorageBuffer(value: unknown): Buffer {
 
 function freshDb() {
     const db = openDatabase(':memory:')
+    databases.add(db)
     db.exec(
         'CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)',
     )
@@ -318,12 +322,25 @@ describe('createBackupRestoreService', () => {
             backupEntry('database.risudat', Buffer.from('database')),
         ])
         async function* chunks() { yield backup }
-        try {
-            expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({ assetsRestored: 1 })
-            expect(await readFile(join(harness.inlayDir, 'image.png'))).toEqual(media)
-            await expect(access(join(harness.inlayDir, 'raw.json'))).rejects.toThrow()
-            await expect(access(join(harness.inlayDir, 'raw.meta.json'))).rejects.toThrow()
-        } finally { harness.db.close() }
+        expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({ assetsRestored: 1 })
+        expect(await readFile(join(harness.inlayDir, 'image.png'))).toEqual(media)
+        await expect(access(join(harness.inlayDir, 'raw.json'))).rejects.toThrow()
+        await expect(access(join(harness.inlayDir, 'raw.meta.json'))).rejects.toThrow()
+    })
+
+    it.each([false, true])('converts legacy inlay metadata into files regardless of archive order: %s', async metadataFirst => {
+        const harness = await fullRestoreHarness(async () => ({ install() {} }))
+        const meta = { createdAt: 1, updatedAt: 2, charId: 'character', chatId: 'chat',
+            imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123 } }
+        const metadata = [backupEntry('inlay_meta/image', Buffer.from(JSON.stringify(meta))),
+            backupEntry('inlay_sidecar/image', Buffer.from('{"ext":"png","name":"named image","type":"image"}'))]
+        const media = backupEntry('inlay/image.png', Buffer.from('image'))
+        const entries = metadataFirst ? [...metadata, media] : [media, ...metadata.reverse()]
+        async function* chunks() { yield Buffer.concat([...entries, backupEntry('database.risudat', Buffer.from('database'))]) }
+        await harness.service.importBackupFromSource(chunks())
+        expect(JSON.parse(await readFile(join(harness.inlayDir, 'image.meta.json'), 'utf8')))
+            .toMatchObject({ ext: 'png', name: 'named image', meta })
+        expect(harness.db.prepare("SELECT key FROM kv WHERE key LIKE 'inlay_meta/%'").all()).toEqual([])
     })
 
     it('restores staged plugin, character, and chat data without retaining cold storage', async () => {
@@ -460,15 +477,13 @@ describe('createBackupRestoreService', () => {
             backupEntry('coldstorage_trash-id.json', Buffer.from(JSON.stringify('deleted value'))),
         ])
         async function* chunks() { yield backup }
-        try {
-            expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({
-                coldStorageFailed: 0, pluginStorageColdFailed: 2,
-            })
-            expect(harness.db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%'").all())
-                .toEqual([{ key: 'coldstorage/missing-id' }])
-            const stored = store.exportProjection().pluginCustomStorage
-            expect(stored).toEqual(expected)
-        } finally { harness.db.close() }
+        expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({
+            coldStorageFailed: 0, pluginStorageColdFailed: 2,
+        })
+        expect(harness.db.prepare("SELECT key FROM kv WHERE key LIKE 'coldstorage/%'").all())
+            .toEqual([{ key: 'coldstorage/missing-id' }])
+        const stored = store.exportProjection().pluginCustomStorage
+        expect(stored).toEqual(expected)
     })
 
     it('rolls back database, cold storage, assets, and inlays when installation fails', async () => {
@@ -496,16 +511,31 @@ describe('createBackupRestoreService', () => {
             yield backupEntry(`coldstorage/${coldId}.json`, Buffer.from(JSON.stringify({ new: true })))
             yield backupEntry('database.risudat', Buffer.from('database'))
         }
-        try {
-            await expect(harness.service.importBackupFromSource(chunks())).rejects.toThrow('projection install failed')
-            expect(Buffer.from(harness.get.get('assets/old.png').value)).toEqual(Buffer.from('old'))
-            expect(harness.get.get('assets/new.png')).toBeUndefined()
-            expect(Buffer.from(harness.get.get('coldstorage/old-cold-id').value)).toEqual(oldColdValue)
-            expect(harness.get.get(`coldstorage/${coldId}`)).toBeUndefined()
-            expect(harness.db.prepare('SELECT value FROM canonical_projection WHERE id = 1').get().value).toBe('old projection')
-            expect(await readFile(join(harness.inlayDir, 'old.png'))).toEqual(Buffer.from('old inlay'))
-            await expect(access(join(harness.inlayDir, 'new.png'))).rejects.toThrow()
-        } finally { harness.db.close() }
+        await expect(harness.service.importBackupFromSource(chunks())).rejects.toThrow('projection install failed')
+        expect(Buffer.from(harness.get.get('assets/old.png').value)).toEqual(Buffer.from('old'))
+        expect(harness.get.get('assets/new.png')).toBeUndefined()
+        expect(Buffer.from(harness.get.get('coldstorage/old-cold-id').value)).toEqual(oldColdValue)
+        expect(harness.get.get(`coldstorage/${coldId}`)).toBeUndefined()
+        expect(harness.db.prepare('SELECT value FROM canonical_projection WHERE id = 1').get().value).toBe('old projection')
+        expect(await readFile(join(harness.inlayDir, 'old.png'))).toEqual(Buffer.from('old inlay'))
+        await expect(access(join(harness.inlayDir, 'new.png'))).rejects.toThrow()
+    })
+
+    it('refuses to swap inlays while compression is running', async () => {
+        const createBackupAndRotate = vi.fn()
+        const harness = await fullRestoreHarness(async () => ({ install() {} }), {
+            createBackupAndRotate,
+            isInlayCompressionRunning: () => true,
+        })
+        await writeFile(join(harness.inlayDir, 'old.png'), Buffer.from('old inlay'))
+        async function* chunks() {
+            yield backupEntry('inlay/new.png', Buffer.from('new inlay'))
+            yield backupEntry('database.risudat', Buffer.from('database'))
+        }
+        await expect(harness.service.importBackupFromSource(chunks()))
+            .rejects.toMatchObject({ statusCode: 409 })
+        expect(createBackupAndRotate).not.toHaveBeenCalled()
+        expect(await readdir(harness.inlayDir)).toEqual(['old.png'])
     })
 
     it.each([
@@ -634,10 +664,8 @@ describe('encrypted account backup restore', () => {
             ...(markerFirst ? [accountMarker, databaseEntry] : [databaseEntry, accountMarker]),
         ])
         async function* chunks() { for (let offset = 0; offset < buffer.length; offset += 7) yield buffer.subarray(offset, offset + 7) }
-        try {
-            expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({ assetsRestored: 1 })
-            expect(harness.get.get('assets/encryption.risudat')).toBeUndefined()
-            expect(Buffer.from(harness.get.get('assets/image.png').value)).toEqual(Buffer.from('asset'))
-        } finally { harness.db.close() }
+        expect(await harness.service.importBackupFromSource(chunks())).toMatchObject({ assetsRestored: 1 })
+        expect(harness.get.get('assets/encryption.risudat')).toBeUndefined()
+        expect(Buffer.from(harness.get.get('assets/image.png').value)).toEqual(Buffer.from('asset'))
     })
 })

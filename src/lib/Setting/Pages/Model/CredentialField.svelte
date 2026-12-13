@@ -109,6 +109,6 @@
     />
     {#snippet footer()}
         <Button variant="outline" onclick={() => { showSaveDialog = false; pendingName = ''; }}>{language.cancel}</Button>
-        <Button variant="default" disabled={!pendingName.trim()} onclick={confirmSave}>{language.apiKeyFormSave}</Button>
+        <Button variant="default" disabled={!pendingName.trim()} onclick={confirmSave}>{language.save}</Button>
     {/snippet}
 </Dialog>

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+    type ModelPresetProfileTarget,
     applyProfileSnapshotUpdate,
     createModelPresetFromProfile,
     diffProfileSnapshot,
@@ -7,28 +8,28 @@ import {
     refreshModelPresetProfile,
     replaceModelPresetProfile,
 } from './profileUpdate'
+import { createTestModelPreset, createTestProfileSnapshot } from './adapter/__testFixtures'
 import { resolveSnapshot } from './registry/snapshot'
 import { compileModelPreset } from './runtime/compilePreset'
 import type {
     BaseProviderDefinition,
     ModelPreset,
     ModelProfile,
-    RegistryCache,
     ResolvedModelProfileSnapshot,
 } from './types'
 
-function makeRegistry(profiles: ModelProfile[], baseProviders: BaseProviderDefinition[]): RegistryCache {
-    const baseMap: Record<string, BaseProviderDefinition> = {}
-    for (const b of baseProviders) baseMap[b.id] = b
-    const profileMap: Record<string, ModelProfile> = {}
-    for (const p of profiles) profileMap[p.id] = p
+function makeTarget(profile = makeProfile(), base = makeBaseProvider()): ModelPresetProfileTarget {
     return {
-        schemaVersion: 4,
-        registries: {
-            synthetic: {
-                fetchedAt: 0,
-                baseProviders: baseMap,
-                profiles: profileMap,
+        registryId: 'synthetic',
+        profileId: profile.id,
+        registry: {
+            schemaVersion: 4,
+            registries: {
+                synthetic: {
+                    fetchedAt: 0,
+                    baseProviders: { [base.id]: base },
+                    profiles: { [profile.id]: profile },
+                },
             },
         },
     }
@@ -87,58 +88,18 @@ function makeProfile(overrides: Partial<ModelProfile> = {}): ModelProfile {
     }
 }
 
-function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}): ResolvedModelProfileSnapshot {
-    return {
-        profileId: 'demo:standard',
-        providerBaseId: 'demo',
-        adapterKind: 'openai-compatible',
-        auth: { kind: 'bearer', fields: ['apiKey'] },
-        endpoint: { kind: 'static', url: 'https://demo.test/v1/chat/completions' },
-        modelId: 'demo-fast',
-        schema: [
-            {
-                key: 'apiKey',
-                type: 'string',
-                label: 'API Key',
-                secret: true,
-                mapsTo: { target: 'auth', path: 'apiKey' },
-            },
-            {
-                key: 'modelId',
-                type: 'string',
-                label: 'Model ID',
-                mapsTo: { target: 'body', path: 'model' },
-            },
-        ],
-        uiSchema: {
-            groups: [{ id: 'credentials', label: 'Credentials', order: 1 }],
-            fields: [
-                { key: 'apiKey', widget: 'secret', visibility: 'basic', group: 'credentials' },
-                { key: 'modelId', widget: 'text', visibility: 'basic', group: 'credentials' },
-            ],
-        },
-        defaults: {},
-        headerTemplate: { 'Content-Type': 'application/json' },
-        capabilities: ['streaming'],
-        ...overrides,
-    }
+function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}) {
+    const { requestSchema, uiSchema } = makeBaseProvider()
+    return createTestProfileSnapshot({ schema: requestSchema, uiSchema, ...overrides })
 }
 
-function makePreset(overrides: Partial<ModelPreset> = {}): ModelPreset {
-    return {
-        id: 'preset-1',
-        name: 'My Preset',
+function makePreset(overrides: Partial<ModelPreset> = {}) {
+    return createTestModelPreset({
         profileSnapshot: makeSnapshot(),
         userValues: { apiKey: 'sk-test', modelId: 'demo-fast' },
-        sourceProfile: {
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
-            fetchedAt: 100,
-        },
-        createdAt: 100,
-        updatedAt: 100,
+        sourceProfile: { registryId: 'synthetic', profileId: 'demo:standard', fetchedAt: 100 },
         ...overrides,
-    }
+    })
 }
 
 describe('ModelPreset profile lifecycle', () => {
@@ -156,13 +117,8 @@ describe('ModelPreset profile lifecycle', () => {
                 fields: [{ key: 'verbosity', widget: 'select', visibility: 'basic' }],
             },
         })
-        const registry = makeRegistry([profile], [makeBaseProvider()])
 
-        const preset = createModelPresetFromProfile({
-            registry,
-            registryId: 'synthetic',
-            profileId: profile.id,
-        }, {
+        const preset = createModelPresetFromProfile(makeTarget(profile), {
             id: 'new-preset',
             apiKeyRef: 'key-1',
             abilityDefaults: {
@@ -192,12 +148,8 @@ describe('ModelPreset profile lifecycle', () => {
     })
 
     test('keeps transient plugin-style creations snapshot-only', () => {
-        const registry = makeRegistry([makeProfile()], [makeBaseProvider()])
-
         const preset = createModelPresetFromProfile({
-            registry,
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
+            ...makeTarget(),
             transient: true,
         }, {
             id: 'plugin-preset',
@@ -226,7 +178,6 @@ describe('ModelPreset profile lifecycle', () => {
                 fields: [{ key: 'verbosity', widget: 'select', visibility: 'basic' }],
             },
         })
-        const registry = makeRegistry([profile], [makeBaseProvider()])
         const original = makePreset({
             userValues: {
                 apiKey: 'sk-test',
@@ -235,11 +186,7 @@ describe('ModelPreset profile lifecycle', () => {
             },
         })
 
-        const result = replaceModelPresetProfile(original, {
-            registry,
-            registryId: 'synthetic',
-            profileId: profile.id,
-        }, {
+        const result = replaceModelPresetProfile(original, makeTarget(profile), {
             now: () => 950,
         })
 
@@ -277,20 +224,9 @@ describe('ModelPreset profile lifecycle', () => {
                 fields: [{ key: 'verbosity', widget: 'number-input', visibility: 'basic' }],
             },
         })
-        const registry = makeRegistry([profile], [makeBaseProvider()])
-        const currentSnapshot = makeSnapshot({
-            schema: [
-                ...makeSnapshot().schema,
-                { key: 'verbosity', type: 'string', label: 'Verbosity' },
-            ],
-            uiSchema: {
-                groups: [],
-                fields: [
-                    ...makeSnapshot().uiSchema.fields,
-                    { key: 'verbosity', widget: 'text', visibility: 'basic' },
-                ],
-            },
-        })
+        const currentSnapshot = makeSnapshot()
+        currentSnapshot.schema.push({ key: 'verbosity', type: 'string', label: 'Verbosity' })
+        currentSnapshot.uiSchema.fields.push({ key: 'verbosity', widget: 'text', visibility: 'basic' })
         const original = makePreset({
             profileSnapshot: currentSnapshot,
             userValues: {
@@ -301,11 +237,7 @@ describe('ModelPreset profile lifecycle', () => {
             orphanValues: { older: 'kept' },
         })
 
-        const result = replaceModelPresetProfile(original, {
-            registry,
-            registryId: 'synthetic',
-            profileId: profile.id,
-        })
+        const result = replaceModelPresetProfile(original, makeTarget(profile))
 
         expect(result?.droppedKeys).toEqual(['verbosity'])
         expect(result?.preset.userValues).toEqual({
@@ -332,20 +264,18 @@ describe('ModelPreset profile lifecycle', () => {
             schema: [],
             uiSchema: { groups: [], fields: [] },
         })
-        const registry = makeRegistry([profile], [makeBaseProvider({
+        const target = makeTarget(profile, makeBaseProvider({
             id: 'fixed-plugin',
             adapterKind: 'plugin',
             authKinds: ['none'],
             requestSchema: [],
             uiSchema: { groups: [], fields: [] },
-        })])
+        }))
 
-        const snapshot = resolveSnapshot(registry, profile.id)
+        const snapshot = resolveSnapshot(target.registry, profile.id)
         expect(isUsableModelProfileSnapshot(snapshot)).toBe(true)
         const preset = createModelPresetFromProfile({
-            registry,
-            registryId: 'synthetic',
-            profileId: profile.id,
+            ...target,
             transient: true,
         }, {
             id: 'fixed-preset',
@@ -364,25 +294,14 @@ describe('ModelPreset profile lifecycle', () => {
     })
 
     test('refuses snapshots missing runtime connection metadata', () => {
-        const registry = makeRegistry(
-            [makeProfile({ endpoint: null as any })],
-            [makeBaseProvider({ requestSchema: [], uiSchema: { groups: [], fields: [] } })],
+        const target = makeTarget(
+            makeProfile({ endpoint: null }),
+            makeBaseProvider({ requestSchema: [], uiSchema: { groups: [], fields: [] } }),
         )
-
-        const snapshot = resolveSnapshot(registry, 'demo:standard')
+        const snapshot = resolveSnapshot(target.registry, target.profileId)
         expect(isUsableModelProfileSnapshot(snapshot)).toBe(false)
-        expect(createModelPresetFromProfile({
-            registry,
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
-        }, {
-            id: 'invalid',
-        })).toBeUndefined()
-        expect(replaceModelPresetProfile(makePreset(), {
-            registry,
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
-        })).toBeUndefined()
+        expect(createModelPresetFromProfile(target, { id: 'invalid' })).toBeUndefined()
+        expect(replaceModelPresetProfile(makePreset(), target)).toBeUndefined()
     })
 })
 
@@ -408,13 +327,8 @@ describe('refreshModelPresetProfile', () => {
                 }],
             },
         })
-        const registry = makeRegistry([profile], [makeBaseProvider()])
 
-        const result = refreshModelPresetProfile(preset, {
-            registry,
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
-        }, { now: () => 900 })
+        const result = refreshModelPresetProfile(preset, makeTarget(profile), { now: () => 900 })
 
         expect(result?.preset.profileSnapshot.uiSchema.fields).toContainEqual(
             expect.objectContaining({
@@ -439,12 +353,9 @@ describe('refreshModelPresetProfile', () => {
 
     test('keeps transient plugin presets self-contained', () => {
         const preset = makePreset({ sourceProfile: undefined })
-        const registry = makeRegistry([makeProfile()], [makeBaseProvider()])
 
         const result = refreshModelPresetProfile(preset, {
-            registry,
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
+            ...makeTarget(),
             transient: true,
         })
 
@@ -453,13 +364,9 @@ describe('refreshModelPresetProfile', () => {
 
     test('backfills source metadata for a legacy self-contained preset', () => {
         const preset = makePreset({ sourceProfile: undefined })
-        const registry = makeRegistry([makeProfile({ updatedAt: 700 })], [makeBaseProvider()])
+        const profile = makeProfile({ updatedAt: 700 })
 
-        const result = refreshModelPresetProfile(preset, {
-            registry,
-            registryId: 'synthetic',
-            profileId: 'demo:standard',
-        }, { now: () => 800 })
+        const result = refreshModelPresetProfile(preset, makeTarget(profile), { now: () => 800 })
 
         expect(result?.preset.sourceProfile).toEqual({
             registryId: 'synthetic',
@@ -471,12 +378,10 @@ describe('refreshModelPresetProfile', () => {
 
     test('returns undefined when the exact source registry has no matching profile', () => {
         const preset = makePreset()
-        const registry = makeRegistry([makeProfile()], [makeBaseProvider()])
 
         expect(refreshModelPresetProfile(preset, {
-            registry,
+            ...makeTarget(),
             registryId: 'missing',
-            profileId: 'demo:standard',
         })).toBeUndefined()
     })
 })
@@ -618,9 +523,7 @@ describe('diffProfileSnapshot', () => {
 
 describe('applyProfileSnapshotUpdate', () => {
     test('keeps user values whose schema field survives unchanged', () => {
-        const preset = makePreset({
-            userValues: { apiKey: 'sk-test', modelId: 'demo-fast' },
-        })
+        const preset = makePreset()
         const latestSnapshot = makeSnapshot()
         const result = applyProfileSnapshotUpdate(preset, latestSnapshot, { now: () => 200 })
         expect(result.preset.userValues).toEqual({ apiKey: 'sk-test', modelId: 'demo-fast' })
@@ -631,20 +534,9 @@ describe('applyProfileSnapshotUpdate', () => {
     })
 
     test('moves user values to orphanValues when schema field is removed', () => {
-        const preset = makePreset({
-            userValues: { apiKey: 'sk-test', modelId: 'demo-fast', removedKey: 'gone' },
-            profileSnapshot: makeSnapshot({
-                schema: [
-                    ...makeSnapshot().schema,
-                    {
-                        key: 'removedKey',
-                        type: 'string',
-                        label: 'Removed',
-                        mapsTo: { target: 'body', path: 'removed' },
-                    },
-                ],
-            }),
-        })
+        const preset = makePreset()
+        preset.profileSnapshot.schema.push({ key: 'removedKey', type: 'string', label: 'Removed' })
+        preset.userValues.removedKey = 'gone'
         const latestSnapshot = makeSnapshot()
         const result = applyProfileSnapshotUpdate(preset, latestSnapshot, { now: () => 300 })
         expect(result.preset.userValues).toEqual({ apiKey: 'sk-test', modelId: 'demo-fast' })
@@ -655,20 +547,9 @@ describe('applyProfileSnapshotUpdate', () => {
     })
 
     test('moves user values to orphanValues when field type changes', () => {
-        const preset = makePreset({
-            userValues: { apiKey: 'sk-test', modelId: 'demo-fast' },
-        })
-        const latestSnapshot = makeSnapshot({
-            schema: [
-                makePreset().profileSnapshot.schema[0],
-                {
-                    key: 'modelId',
-                    type: 'integer',
-                    label: 'Model ID',
-                    mapsTo: { target: 'body', path: 'model' },
-                },
-            ],
-        })
+        const preset = makePreset()
+        const latestSnapshot = makeSnapshot()
+        latestSnapshot.schema.find(field => field.key === 'modelId')!.type = 'integer'
         const result = applyProfileSnapshotUpdate(preset, latestSnapshot, { now: () => 400 })
         expect(result.preset.userValues).toEqual({ apiKey: 'sk-test' })
         expect(result.preset.orphanValues).toEqual({ modelId: 'demo-fast' })
@@ -679,17 +560,8 @@ describe('applyProfileSnapshotUpdate', () => {
 
     test('reports new field keys added in the latest snapshot', () => {
         const preset = makePreset()
-        const latestSnapshot = makeSnapshot({
-            schema: [
-                ...makeSnapshot().schema,
-                {
-                    key: 'reasoning',
-                    type: 'string',
-                    label: 'Reasoning Effort',
-                    mapsTo: { target: 'body', path: 'reasoning_effort' },
-                },
-            ],
-        })
+        const latestSnapshot = makeSnapshot()
+        latestSnapshot.schema.push({ key: 'reasoning', type: 'string', label: 'Reasoning Effort' })
         const result = applyProfileSnapshotUpdate(preset, latestSnapshot)
         expect(result.newFieldKeys).toEqual(['reasoning'])
         expect(result.preset.userValues).toEqual({ apiKey: 'sk-test', modelId: 'demo-fast' })
@@ -699,21 +571,13 @@ describe('applyProfileSnapshotUpdate', () => {
         const preset = makePreset()
         const latestSnapshot = makeSnapshot()
 
-        const explicit = applyProfileSnapshotUpdate(preset, latestSnapshot, {
-            now: () => 500,
-            sourceProfile: {
-                registryId: 'custom',
-                profileId: 'demo:standard',
-                fetchedAt: 500,
-            },
-        })
-        expect(explicit.preset.sourceProfile).toEqual({
-            registryId: 'custom',
-            profileId: 'demo:standard',
-            fetchedAt: 500,
-        })
+        const sourceProfile = { registryId: 'custom', profileId: 'demo:standard', fetchedAt: 500 }
+        const explicit = applyProfileSnapshotUpdate(preset, latestSnapshot, { sourceProfile: { ...sourceProfile }, now: () => 500 })
+        expect(explicit.preset.sourceProfile).toEqual(sourceProfile)
 
-        const bumped = applyProfileSnapshotUpdate(preset, latestSnapshot, { now: () => 600 })
+        let currentTime = 600
+        const bumped = applyProfileSnapshotUpdate(preset, latestSnapshot, { now: () => currentTime++ })
+        expect(bumped.preset.updatedAt).toBe(600)
         expect(bumped.preset.sourceProfile).toEqual({
             registryId: 'synthetic',
             profileId: 'demo:standard',
@@ -737,53 +601,18 @@ describe('applyProfileSnapshotUpdate', () => {
         expect(result.preset.sourceProfile).toBeUndefined()
     })
 
-    test('uses one timestamp for sourceProfile fallback and updatedAt', () => {
-        let currentTime = 900
-        const result = applyProfileSnapshotUpdate(
-            makePreset(),
-            makeSnapshot(),
-            { now: () => currentTime++ },
-        )
-        expect(result.preset.sourceProfile?.fetchedAt).toBe(900)
-        expect(result.preset.updatedAt).toBe(900)
-    })
-
     test('accumulates orphan values across consecutive updates', () => {
-        const initialSnapshot = makeSnapshot({
-            schema: [
-                ...makeSnapshot().schema,
-                {
-                    key: 'legacyA',
-                    type: 'string',
-                    label: 'A',
-                    mapsTo: { target: 'body', path: 'a' },
-                },
-                {
-                    key: 'legacyB',
-                    type: 'string',
-                    label: 'B',
-                    mapsTo: { target: 'body', path: 'b' },
-                },
-            ],
-        })
+        const legacyA = { key: 'legacyA', type: 'string', label: 'A' } as const
+        const legacyB = { key: 'legacyB', type: 'string', label: 'B' } as const
+        const { schema } = makeSnapshot()
         const preset = makePreset({
-            profileSnapshot: initialSnapshot,
+            profileSnapshot: makeSnapshot({ schema: [...schema, legacyA, legacyB] }),
             userValues: { apiKey: 'sk', modelId: 'm', legacyA: 'a-value', legacyB: 'b-value' },
         })
 
         const afterFirst = applyProfileSnapshotUpdate(
             preset,
-            makeSnapshot({
-                schema: [
-                    ...makeSnapshot().schema,
-                    {
-                        key: 'legacyB',
-                        type: 'string',
-                        label: 'B',
-                        mapsTo: { target: 'body', path: 'b' },
-                    },
-                ],
-            }),
+            makeSnapshot({ schema: [...schema, legacyB] }),
             { now: () => 800 },
         ).preset
         expect(afterFirst.orphanValues).toEqual({ legacyA: 'a-value' })
@@ -799,32 +628,19 @@ describe('applyProfileSnapshotUpdate', () => {
     test('resolved registry snapshot feeds applyProfileSnapshotUpdate end-to-end', () => {
         const preset = makePreset()
         const presetBefore = structuredClone(preset)
-        const registry = makeRegistry(
-            [
-                makeProfile({
-                    schema: [
-                        {
-                            key: 'reasoning',
-                            type: 'string',
-                            label: 'Reasoning Effort',
-                            enum: [
-                                { value: 'low', label: 'Low' },
-                                { value: 'high', label: 'High' },
-                            ],
-                            mapsTo: { target: 'body', path: 'reasoning_effort' },
-                        },
-                    ],
-                    uiSchema: {
-                        groups: [],
-                        fields: [
-                            { key: 'reasoning', widget: 'select', visibility: 'advanced' },
-                        ],
-                    },
-                }),
-            ],
-            [makeBaseProvider()],
-        )
-        const latestSnapshot = resolveSnapshot(registry, 'demo:standard')
+        const profile = makeProfile({
+            schema: [{
+                key: 'reasoning', type: 'string', label: 'Reasoning Effort',
+                enum: [{ value: 'low', label: 'Low' }, { value: 'high', label: 'High' }],
+                mapsTo: { target: 'body', path: 'reasoning_effort' },
+            }],
+            uiSchema: {
+                groups: [],
+                fields: [{ key: 'reasoning', widget: 'select', visibility: 'advanced' }],
+            },
+        })
+        const { registry, profileId } = makeTarget(profile)
+        const latestSnapshot = resolveSnapshot(registry, profileId)
         const result = applyProfileSnapshotUpdate(preset, latestSnapshot, {
             now: () => 1000,
             sourceProfile: {

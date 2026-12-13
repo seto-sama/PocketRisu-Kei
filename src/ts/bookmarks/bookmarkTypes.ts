@@ -1,5 +1,3 @@
-import type { PresetTag } from '../preset/tags'
-
 export interface BookmarkCatalogEntry {
     characterId: string
     chatId: string
@@ -13,7 +11,6 @@ export interface BookmarkCatalogEntry {
 
 export interface BookmarkCatalog {
     revision: number
-    tags: PresetTag[]
     entries: BookmarkCatalogEntry[]
 }
 
@@ -35,7 +32,6 @@ export interface BookmarkCompatibilityResult {
         chatId: string
         data: BookmarkCompatibilityData
     }>
-    tags: PresetTag[]
 }
 
 export interface GlobalBookmarkEntry extends BookmarkCatalogEntry {

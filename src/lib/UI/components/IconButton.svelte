@@ -1,7 +1,7 @@
 <script lang="ts" module>
     export type IconButtonSize = 'xs' | 'sm' | 'default' | 'lg' | 'xl';
     export type IconButtonTone = 'default' | 'destructive';
-    export type IconButtonActiveColor = 'maintext' | 'primary';
+    export type IconButtonActiveColor = 'maintext' | 'primary' | 'scoped';
     export const iconButtonSizeValues: Record<IconButtonSize, {
         icon: number;
         cell: number;
@@ -63,7 +63,7 @@
     const classes = $derived(cn(
         'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-subtext transition-colors disabled:pointer-events-none disabled:opacity-30',
         tone === 'destructive' ? 'risu-interactive-danger' : 'risu-interactive-accent',
-        active && (activeColor === 'primary' ? 'text-primary' : 'text-maintext'),
+        active && (activeColor === 'primary' ? 'text-primary' : activeColor === 'scoped' ? 'text-scoped' : 'text-maintext'),
         classAttr,
         className,
     ));

@@ -73,7 +73,7 @@
     {#snippet footer()}
         <div class="flex w-full items-center justify-between gap-2">
             <Button variant="outline" onclick={() => { positions = positions.map(() => undefined) }}>{language.reset}</Button>
-            <Button variant="primary" onclick={save}>{language.characterPositionSave}</Button>
+            <Button variant="primary" onclick={save}>{language.save}</Button>
         </div>
     {/snippet}
 </Dialog>

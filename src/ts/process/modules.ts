@@ -1,8 +1,9 @@
+import { readCardAssets } from '../storage/cardAssets'
 import { language } from "src/lang"
 import { bytesToUtf8, utf8ToBytes } from "../util/bytes"
 import { alertClear, alertConfirm, alertError, alertWait } from "../alert.svelte"
 import { getCurrentCharacter, getCurrentChat, getDatabase, type character, type Chat, type customscript, type loreBook, type triggerscript } from "../storage/database.svelte"
-import { AppendableBuffer, readImage, saveAsset } from "../globalApi.svelte"
+import { AppendableBuffer, saveAsset } from "../globalApi.svelte"
 import { sleep } from "../util"
 import { createEntityId } from "../id"
 import { compressImage } from '../media'
@@ -15,6 +16,7 @@ import { removeTriggerCode } from '../../../shared/triggerCode.mjs'
 import { logRemovedTriggerCode } from '../triggerCodeLog'
 import { updateLorebooks } from './lorebookUpgrade'
 import { pickFields } from '../util/pickFields'
+import { migrateStoredTriggers } from './triggerDeprecatedV2Migration'
 
 export interface MCPModule{
     url: string
@@ -70,17 +72,14 @@ export async function encodeModuleLegacy(
     if(assets.length > 0){
         onProgress?.(0, assets.length)
     }
-    for(let i=0;i<assets.length;i++){
-        const asset = assets[i]
+    let completed = 0
+    const names = new Map(assets.map(([name, key]) => [key, name]))
+    for await (const rData of readCardAssets(assets.map(asset => asset[1]), names)) {
         writeByte(1)
-        let rData = await readImage(asset[1])
-        if(!rData){
-            rData = new Uint8Array(0)
-        }
         const encoded = await encodeRPack(await compressImage(rData))
         writeLength(encoded.length)
         apb.append(encoded)
-        onProgress?.(i + 1, assets.length)
+        onProgress?.(++completed, assets.length)
     }
 
     writeByte(0)
@@ -243,7 +242,7 @@ export async function prepareImportedModule(source:RisuModule):Promise<RisuModul
     }
     module.id = createEntityId()
     const { triggers, removed } = removeTriggerCode(module.trigger, `module "${module.name}"`)
-    module.trigger = triggers
+    module.trigger = migrateStoredTriggers(triggers)
     logRemovedTriggerCode(removed)
     if (Array.isArray(module.lorebook)) module.lorebook = updateLorebooks(module.lorebook)
     return normalizePresetTagFields(module)

@@ -3,13 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../workflow/requestStatus', () => ({ observeRevenantWorkflowRequests: vi.fn() }))
 
 vi.mock('./client', () => ({
-    createRevenantCancellationHeaders: vi.fn(),
     createRevenantGenerationAuth: vi.fn(async () => 'auth'),
     getRevenantGenerationMetadata: vi.fn(),
     getRevenantGenerationSyncClientId: vi.fn(() => 'client'),
+    requestRevenantJobCancel: vi.fn(async () => new Response()),
     setRevenantGenerationLocallyObserved: vi.fn(),
     trackRevenantGenerationJob: vi.fn(),
-    trackRevenantGenerationWorkflow: vi.fn(),
 }))
 
 vi.mock('./journalSocket', () => ({
@@ -118,11 +117,10 @@ describe('subscribeRecoverableGeneration', () => {
         subscribeRecoverableGeneration(job, { onContent, onProgress, onDone })
         await expect.poll(() => onDone).toHaveBeenCalledOnce()
 
-        // The snapshot renders once at its boundary; the live tail may coalesce.
         const contents = onContent.mock.calls.map(call => call[0])
         expect(contents[0]).toBe('ab')
         expect(contents.at(-1)).toBe('ab가d')
-        expect(onProgress.mock.calls.at(-1)?.[0].response).toBe('ab가d')
+        expect(onProgress.mock.calls.map(([progress]) => progress.response)).toEqual(contents)
     })
 
     it('reports a throwing handler without waiting for the live stream to end', async () => {

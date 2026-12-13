@@ -40,7 +40,7 @@ vi.mock('src/ts/process/memory/hypamemory', () => ({
 }))
 
 vi.mock('src/ts/process/index.svelte', () => ({
-    doingChat: { set: vi.fn() },
+    chatProcessState: { busy: false, stage: 0 },
     sendChat: vi.fn(),
 }))
 
@@ -51,6 +51,10 @@ vi.mock('src/ts/util', () => ({
     selectMultipleFile: vi.fn(),
 }))
 
+vi.mock('src/ts/alert.svelte', () => ({ notifyError: vi.fn() }))
+import { notifyError } from 'src/ts/alert.svelte'
+import { postInlayAsset } from './inlays'
+import { selectMultipleFile } from 'src/ts/util'
 import { postChatFile } from './multisend'
 
 function deferred() {
@@ -69,6 +73,14 @@ beforeEach(() => {
 })
 
 describe('postChatFile', () => {
+    it('keeps successful attachments in order when one image fails', async () => {
+        vi.mocked(selectMultipleFile).mockResolvedValueOnce(['a.png', 'b.png', 'c.png'].map(name => ({ name, data: new Uint8Array() })))
+        const error = new Error('decode failed')
+        vi.mocked(postInlayAsset).mockResolvedValueOnce('a').mockRejectedValueOnce(error).mockResolvedValueOnce('c')
+        expect(await postChatFile('')).toEqual([{ type: 'asset', data: 'a' }, { type: 'asset', data: 'c' }])
+        expect(notifyError).toHaveBeenCalledExactlyOnceWith(error, expect.objectContaining({ description: 'b.png' }))
+    })
+
     it.each([
         {
             name: 'context.txt',

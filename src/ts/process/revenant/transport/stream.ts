@@ -1,12 +1,11 @@
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeGenerationRequest } from './protocol'
 import {
-    createRevenantCancellationHeaders,
     createRevenantGenerationAuth,
     getRevenantGenerationMetadata,
     getRevenantGenerationSyncClientId,
+    requestRevenantJobCancel,
     setRevenantGenerationLocallyObserved,
     trackRevenantGenerationJob,
-    trackRevenantGenerationWorkflow,
 } from './client'
 import { openRevenantJournalSocket } from './journalSocket'
 import {
@@ -34,7 +33,7 @@ const defaultGenerationHeartbeatSec = 15
 
 interface RecoveryProjectionSnapshot {
     content: string
-    progress?: DecodedChatProgress
+    progress: DecodedChatProgress
 }
 
 class GenerationJobRegistrationError extends Error {
@@ -62,8 +61,7 @@ export function subscribeRecoverableGeneration(
     const controller = new AbortController()
     let terminal: RevenantGenerationTerminal | undefined
     let usage: AdapterUsage | undefined
-    let latestContent = ''
-    let latestProgress: RecoveryProjectionSnapshot['progress']
+    let latest: RecoveryProjectionSnapshot | undefined
     let catchingUp = true
     // Paced like a local stream so a one-event-per-token tail cannot force a render per token.
     let snapshots!: ReadableStreamDefaultController<RecoveryProjectionSnapshot>
@@ -76,19 +74,18 @@ export function subscribeRecoverableGeneration(
             while (true) {
                 const next = await reader.read()
                 if (next.done || controller.signal.aborted) return
-                if (next.value.progress) handlers.onProgress?.(next.value.progress)
+                handlers.onProgress?.(next.value.progress)
                 if (next.value.content) handlers.onContent(next.value.content)
             }
         } catch (error) {
-            // A failing handler ends the subscription and its journal stream.
             if (controller.signal.aborted) return
             controller.abort()
             handlers.onError?.(error)
         }
     })()
     const publishLatest = () => {
-        if (catchingUp || controller.signal.aborted) return
-        snapshots.enqueue({ content: latestContent, progress: latestProgress })
+        if (catchingUp || controller.signal.aborted || !latest) return
+        snapshots.enqueue(latest)
     }
     const finishCatchUp = () => {
         if (!catchingUp) return
@@ -105,19 +102,11 @@ export function subscribeRecoverableGeneration(
     void openRecoverableJournalStream(job, controller.signal, value => {
         terminal = value
     }, finishCatchUp, handlers.onProviderStarted)
-        .then(stream => foldRecoverableEvents(
-            job,
-            stream,
-            content => {
-                latestContent = content
-                publishLatest()
-            },
-            progress => {
-                if (progress.usage) usage = progress.usage
-                latestProgress = progress
-                publishLatest()
-            },
-        ))
+        .then(stream => foldRecoverableEvents(job, stream, snapshot => {
+            if (snapshot.progress.usage) usage = snapshot.progress.usage
+            latest = snapshot
+            publishLatest()
+        }))
         .then(
             () => finish(() => handlers.onDone(terminal, usage)),
             error => finish(() => handlers.onError?.(error)),
@@ -138,8 +127,7 @@ export async function readRecoverableGenerationContent(
 async function foldRecoverableEvents(
     job: RecoverableJournalJob,
     stream: ReadableStream<Uint8Array>,
-    onContent?: (content: string) => void,
-    onProgress?: (progress: DecodedChatProgress) => void,
+    onSnapshot?: (snapshot: RecoveryProjectionSnapshot) => void,
 ): Promise<string> {
     if (job.responseStatus !== undefined
         && (job.responseStatus < 200 || job.responseStatus >= 300)) {
@@ -150,16 +138,13 @@ async function foldRecoverableEvents(
     if (job.projection?.source === 'provider') {
         await stream.cancel()
         const content = job.projection.content
-        onContent?.(content)
-        onProgress?.({ thinking: '', response: content })
+        onSnapshot?.({ content, progress: { thinking: '', response: content } })
         return content
     }
     const projection = createDecodedChatProjection()
     for await (const event of readDecodedChatEvents(stream)) {
         projection.apply(event)
-        onProgress?.(projection.progress())
-        const content = projection.content()
-        if (content) onContent?.(content)
+        onSnapshot?.({ content: projection.content(), progress: projection.progress() })
     }
     return projection.content() || (job.projection?.content ?? '')
 }
@@ -296,7 +281,6 @@ export async function fetchViaGenerationJob(url: string, arg: {
     }
     arg.onJobCreated?.(jobId, createdAt)
     setRevenantGenerationLocallyObserved(jobId, true)
-    trackRevenantGenerationWorkflow(jobId, workflowId ?? arg.generationRequest.workflow?.workflowId)
     if (workflowId) {
         observeRevenantWorkflowRequests(workflowId, arg.signal)
     }
@@ -312,13 +296,6 @@ export async function fetchViaGenerationJob(url: string, arg: {
         !arg.generationRequest.workflow?.workflowId,
         arg.responseDecoder ? 'events' : undefined,
     )
-}
-
-async function deleteGenerationJob(jobId: string): Promise<void> {
-    return fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}`, {
-        method: 'DELETE',
-        headers: await createRevenantCancellationHeaders(),
-    }).then(() => {}, () => {})
 }
 
 function openGenerationJobResponse(
@@ -377,7 +354,7 @@ function openGenerationJobResponse(
                 setRevenantGenerationLocallyObserved(jobId, false)
             },
             onCancelRequested() {
-                if (cancelJobOnAbort) void deleteGenerationJob(jobId)
+                if (cancelJobOnAbort) void requestRevenantJobCancel(jobId).catch(() => {})
             },
         })
     })

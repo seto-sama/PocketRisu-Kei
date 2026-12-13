@@ -37,7 +37,7 @@ import { normalizePresetTagState, type PresetTag, type PresetTagFields } from '.
 import { clonePresetWithNewId, duplicatePresetItem } from '../preset/collection';
 import { cloneChatValue } from './chatWorkingCopy';
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs';
-import { removeDatabaseTriggerCode } from '../../../shared/triggerCode.mjs';
+import { migrateDatabaseTriggers } from '../process/triggerDeprecatedV2Migration';
 import { logRemovedTriggerCode } from '../triggerCodeLog';
 
 export { pocketKeiVer } from '../version'
@@ -255,28 +255,8 @@ export function normalizePromptTemplate(
 
 export function setDatabase(data:Database){
     ensureDatabaseIds(data)
-    logRemovedTriggerCode(removeDatabaseTriggerCode(data))
     data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays);
     normalizePresetTagState(data)
-    delete (data as Database & { modelRegistrySeen?: unknown }).modelRegistrySeen
-    const legacyInstructData = data as Database & {
-        instructChatTemplate?: unknown
-        JinjaTemplate?: unknown
-        useInstructPrompt?: unknown
-    }
-    delete legacyInstructData.instructChatTemplate
-    delete legacyInstructData.JinjaTemplate
-    delete legacyInstructData.useInstructPrompt
-    for (const preset of data.botPresets ?? []) {
-        const legacyPreset = preset as botPreset & {
-            instructChatTemplate?: unknown
-            JinjaTemplate?: unknown
-            useInstructPrompt?: unknown
-        }
-        delete legacyPreset.instructChatTemplate
-        delete legacyPreset.JinjaTemplate
-        delete legacyPreset.useInstructPrompt
-    }
     data.promptTemplate = normalizePromptTemplate(data.promptTemplate, data)
     fillPromptPresetDefaults(data)
     if(checkNullish(data.characters)){
@@ -657,6 +637,7 @@ export function setDatabase(data:Database){
 }
 
 function installDatabase(data: Database) {
+    logRemovedTriggerCode(migrateDatabaseTriggers(data))
     normalizePromptPresetSelection(data)
     for (const character of data.characters ?? []) {
         initializeChatSelection(character)
@@ -688,21 +669,14 @@ export function getCurrentCharacter(options:getDatabaseOptions = {}):character{
     return getCharacterByIndex(selIdState.selId, options)
 }
 
-export function setCurrentCharacter(char:character){
-    initializeChatSelection(char, true)
-    if(!DBState.db.characters){
-        DBState.db.characters = []
-    }
-    DBState.db.characters[selIdState.selId] = char
-}
-
-export function getCharacterByIndex(index:number,options:getDatabaseOptions = {}):character{
+export function getCharacterByIndex(index:number,options:getDatabaseOptions & { omitChats?: boolean } = {}):character{
     const db = getDatabase()
     if(!db.characters){
         db.characters = []
     }
     const char = db.characters?.[index]
-    return options.snapshot && char ? $state.snapshot(char) as character : char
+    if (!options.snapshot || !char) return char
+    return $state.snapshot(options.omitChats ? { ...char, chats: [] } : char) as character
 }
 
 export function setCharacterByIndex(index:number,char:character){
@@ -841,6 +815,7 @@ export interface Database{
     waifuWidth:number
     botPresets:botPreset[]
     promptPresetTags?:PresetTag[]
+    bookmarkTags?: PresetTag[]
     activePromptPresetId:string
     themePresets:themePreset[]
     themePresetTags?:PresetTag[]
@@ -1018,6 +993,7 @@ export interface Database{
     reasoningEffort:number
     bulkEnabling:boolean
     showTranslationLoading: boolean
+    showTranslationWithSource?: boolean
     showPreviousChatSwipeButtons: boolean
     returnCSSError:boolean
     useExperimentalGoogleTranslator:boolean
@@ -1128,8 +1104,6 @@ export interface SeparateParameters{
     adaptive_thinking_effort?: 'low' | 'medium' | 'high' | 'max'
     verbosity?:number
 }
-
-type OutputModal = 'image'|'audio'|'video'
 
 export interface customscript{
     comment: string;
@@ -1492,7 +1466,6 @@ export interface CharacterOnboarding{
     floatingButton?:boolean
 }
 
-// Keep chat-stub helpers testable without Svelte while preserving existing imports.
 export type { ChatStub } from './chatStub'
 export { isChatStub }
 

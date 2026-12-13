@@ -81,8 +81,14 @@ function installTunnelRoutes(app, {
         });
     });
 
-    app.post('/api/tunnel/start', async (req, res) => {
+    app.put('/api/tunnel/status', async (req, res) => {
         if (!await checkAuth(req, res)) return;
+        const active = req.body?.active;
+        if (typeof active !== 'boolean') return res.status(400).json({ error: 'active must be a boolean' });
+        if (!active) {
+            stopTunnel();
+            return res.json({ status: 'off' });
+        }
         if (TUNNEL_DISABLED) return res.status(403).json({ error: 'Tunnel is disabled via RISU_TUNNEL_DISABLED' });
         if (tunnelState.tunnelStatus === 'running' || tunnelState.tunnelStatus === 'starting' || tunnelState.tunnelStatus === 'downloading') {
             return res.status(409).json({ error: 'Tunnel is already ' + tunnelState.tunnelStatus });
@@ -172,12 +178,6 @@ function installTunnelRoutes(app, {
             tunnelState.tunnelProcess = null;
         }
     }
-
-    app.post('/api/tunnel/stop', async (req, res) => {
-        if (!await checkAuth(req, res)) return;
-        stopTunnel();
-        res.json({ status: 'off' });
-    });
 }
 
 export { installTunnelRoutes };

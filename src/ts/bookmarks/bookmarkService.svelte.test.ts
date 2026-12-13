@@ -5,16 +5,15 @@ const mocks = vi.hoisted(() => ({
     putBookmark: vi.fn(),
     patchBookmark: vi.fn(),
     deleteBookmark: vi.fn(),
-    replaceBookmarkTags: vi.fn(),
-    mergeBookmarkTags: vi.fn(),
     fetchBookmarkCompatibility: vi.fn(),
 }))
+const dbState = vi.hoisted(() => ({ db: { bookmarkTags: [] as { id: string, name: string }[] } }))
 
 vi.mock('../storage/autoStorage', () => ({ forageStorage: { realStorage: mocks } }))
+vi.mock('../stores.svelte', () => ({ DBState: dbState }))
 
 const catalog = {
     revision: 1,
-    tags: [],
     entries: [{
         characterId: 'character-1', chatId: 'room-1', messageId: 'message-1',
         name: 'Saved', preview: 'Body', sortOrder: 0, tagIds: [],
@@ -27,6 +26,7 @@ describe('server bookmark client', () => {
     beforeEach(async () => {
         vi.clearAllMocks()
         vi.resetModules()
+        dbState.db.bookmarkTags = [{ id: 'tag-1', name: 'Tag' }, { id: 'tag-2', name: 'Unused' }]
         service = await import('./bookmarkService.svelte')
     })
 
@@ -75,9 +75,9 @@ describe('server bookmark client', () => {
                 data: {
                     bookmarks: ['message-1'],
                     bookmarkNames: { 'message-1': 'Saved' },
+                    bookmarkTagIds: { 'message-1': ['tag-1'] },
                 },
             }],
-            tags: [{ id: 'tag-1', name: 'Tag' }],
         })
         const source = {
             id: 'room-1', name: 'Room', note: '', localLore: [],
@@ -91,7 +91,31 @@ describe('server bookmark client', () => {
         ])
         expect(result.chats[0].bookmarks).toEqual(['message-1'])
         expect(result.chats[0].bookmarkNames).toEqual({ 'message-1': 'Saved' })
+        expect(result.chats[0].bookmarkTagIds).toEqual({ 'message-1': ['tag-1'] })
         expect(result.tags).toEqual([{ id: 'tag-1', name: 'Tag' }])
         expect(source.bookmarks).toBeUndefined()
+        mocks.fetchBookmarkCatalog.mockResolvedValue(catalog)
+        await service.finalizeImportedBookmarks(result.chats)
+        for (const key of ['bookmarks', 'bookmarkNames', 'bookmarkTagIds']) {
+            expect(result.chats[0]).not.toHaveProperty(key)
+        }
+    })
+
+    it('merges imported tags by id and re-issues ids whose name differs', () => {
+        const idMap = service.mergeBookmarkTagsForImport([
+            { id: 'tag-1', name: 'Tag' },
+            { id: 'tag-2', name: 'Renamed' },
+            { id: 'tag-3', name: 'New' },
+        ])
+
+        expect(idMap['tag-1']).toBe('tag-1')
+        expect(idMap['tag-2']).not.toBe('tag-2')
+        expect(idMap['tag-3']).toBe('tag-3')
+        expect(dbState.db.bookmarkTags).toEqual([
+            { id: 'tag-1', name: 'Tag' },
+            { id: 'tag-2', name: 'Unused' },
+            { id: idMap['tag-2'], name: 'Renamed' },
+            { id: 'tag-3', name: 'New' },
+        ])
     })
 })

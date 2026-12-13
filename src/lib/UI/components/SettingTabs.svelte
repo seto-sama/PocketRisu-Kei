@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Tabs, mergeProps } from 'bits-ui';
     import { cn } from 'src/lib/utils';
     import Tooltip from './Tooltip.svelte';
     import type { Snippet } from 'svelte';
@@ -39,25 +40,31 @@
 {/snippet}
 
 {#snippet tabButton(tab: Tab, props: Record<string, unknown> = {})}
-        <button
-            {...props}
-            role="tab"
-            aria-selected={selected === tab.value}
-            class="relative px-4 py-2 text-sm whitespace-nowrap shrink-0 transition-colors
-                {selected === tab.value
-                    ? 'text-maintext'
-                    : 'text-subtext risu-interactive-foreground'}"
-            onclick={() => selected = tab.value}
-        >
-            {tab.label}
-            {#if selected === tab.value}
-                <span class="absolute bottom-0 left-0 right-0 h-0.5 bg-primary"></span>
-            {/if}
-        </button>
+    <Tabs.Trigger value={String(tab.value)}>
+        {#snippet child({ props: tabProps })}
+            <button
+                {...mergeProps(props, tabProps)}
+                class="relative px-4 py-2 text-sm whitespace-nowrap shrink-0 transition-colors
+                    {selected === tab.value
+                        ? 'text-maintext'
+                        : 'text-subtext risu-interactive-foreground'}"
+            >
+                {tab.label}
+                {#if selected === tab.value}
+                    <span class="absolute bottom-0 left-0 right-0 h-0.5 bg-primary"></span>
+                {/if}
+            </button>
+        {/snippet}
+    </Tabs.Trigger>
 {/snippet}
 
-<div class={cn("flex w-full items-center gap-2 border-b border-darkborderc mb-4", className)}>
-    <div class="setting-tabs flex min-w-0 flex-1 overflow-x-auto" role="tablist">
+<Tabs.Root
+    value={String(selected)}
+    onValueChange={(value) => selected = Number(value)}
+    activationMode="manual"
+    class={cn("flex w-full items-center gap-2 border-b border-darkborderc mb-4", className)}
+>
+    <Tabs.List class="setting-tabs flex min-w-0 flex-1 overflow-x-auto">
         {#each tabs as tab}
             {#if tab.contextMenu}
                 <MiniSettingsPopup onOpen={tab.onContextMenuOpen}>
@@ -70,11 +77,11 @@
                 {@render tabContent(tab)}
             {/if}
         {/each}
-    </div>
+    </Tabs.List>
     {#if control}
         <div class="flex shrink-0 items-center">{@render control()}</div>
     {/if}
-</div>
+</Tabs.Root>
 
 <style>
     .setting-tabs {

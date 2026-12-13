@@ -12,7 +12,6 @@ import {
     runHookPipeline,
     type BeforeTTSContext,
     type BeforeTTSResult,
-    type AfterTTSContext,
     type AfterTTSResult,
 } from "./ttsHooks";
 

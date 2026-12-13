@@ -1,3 +1,4 @@
+import { readPngText, decodePngText } from './media/pngText'
 import { Buffer } from 'buffer';
 import crc32 from 'crc/crc32';
 import { AppendableBuffer, VirtualWriter, type LocalWriter } from './globalApi.svelte';
@@ -16,9 +17,6 @@ class StreamChunkWriter{
     }
     async init(){
         let pos = 8
-        let newData:Uint8Array[] = []
-
-
         const data = this.data
         await this.pushData(data.slice(0,8))
 
@@ -94,42 +92,7 @@ class StreamChunkWriter{
 }
 
 export const PngChunk = {
-    read: (data:Uint8Array, chunkName:string[], arg:{checkCrc?:boolean} = {}) => {
-        let pos = 8
-        let chunks:{[key:string]:string} = {}
-        while(pos < data.length){
-            const len = data[pos] * 0x1000000 + data[pos+1] * 0x10000 + data[pos+2] * 0x100 + data[pos+3]
-            const type = data.slice(pos+4,pos+8)
-            const typeString = new TextDecoder().decode(type)
-            if(arg.checkCrc){
-                const crc = data[pos+8+len] * 0x1000000 + data[pos+9+len] * 0x10000 + data[pos+10+len] * 0x100 + data[pos+11+len]
-                const crcCheck = crc32(data.slice(pos+4,pos+8+len) as Buffer)
-                if(crc !== crcCheck){
-                    throw new Error('crc check failed')
-                }
-            }
-            if(typeString === 'IEND'){
-                break
-            }
-            if(typeString === 'tEXt'){
-                const chunkData = data.slice(pos+8,pos+8+len)
-                let key=''
-                let value=''
-                for(let i=0;i<70;i++){
-                    if(chunkData[i] === 0){
-                        key = new TextDecoder().decode(chunkData.slice(0,i))
-                        value = new TextDecoder().decode(chunkData.slice(i + 1))
-                        break
-                    }
-                }
-                if(chunkName.includes(key)){
-                    chunks[key] = value
-                }
-            }
-            pos += 12 + len
-        }
-        return chunks
-    },
+    read: readPngText,
 
     readGenerator: async function*(data:File|Uint8Array|ReadableStream<Uint8Array>, arg:{checkCrc?:boolean,returnTrimed?:boolean} = {}):AsyncGenerator<
         {key:string,value:string}|AppendableBuffer,null
@@ -153,7 +116,7 @@ export const PngChunk = {
 
         async function slice(start:number,end:number):Promise<Uint8Array> {
             if(data instanceof Uint8Array){
-                return data.slice(start,end)
+                return data.subarray(start,end)
             }
             else{
                 while(end > readableStreamData.length()){
@@ -199,17 +162,8 @@ export const PngChunk = {
                 break
             }
             else if(typeString === 'tEXt'){
-                const chunkData = await slice(pos+8,pos+8+len)
-                let key=''
-                let value=''
-                for(let i=0;i<70;i++){
-                    if(chunkData[i] === 0){
-                        key = new TextDecoder().decode(chunkData.slice(0,i))
-                        value = new TextDecoder().decode(chunkData.slice(i+1))
-                        break
-                    }
-                }
-                yield {key,value}
+                const text = decodePngText(await slice(pos + 8, pos + 8 + len))
+                if (text) yield text
             }
             else{
                 await appendTrimed(await slice(pos,pos+12+len))

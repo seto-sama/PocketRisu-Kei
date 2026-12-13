@@ -473,6 +473,15 @@
   outline: none;
 }
 
+/* Long-press surfaces: keep iOS callouts and text selection from cancelling the press. */
+@media (pointer: coarse) {
+  [data-tooltip-trigger],
+  [data-context-action] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
 @media (forced-colors: active) {
   :focus-visible {
     outline: 2px solid CanvasText;
@@ -954,6 +963,27 @@ html {
 .risu-chat[data-risu-custom-html-visible="false"] *::before,
 .risu-chat[data-risu-custom-html-visible="false"] *::after {
   animation-play-state: paused !important;
+}
+
+.x-risu-bilingual-source {
+  opacity: 0.6;
+}
+
+.x-risu-bilingual-line {
+  display: block;
+  margin-bottom: 0.25em;
+}
+
+.x-risu-bilingual-stack {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+[data-chat-translation-loading] {
+  filter: blur(3px);
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
 }
 
 .x-risu-tool-call {

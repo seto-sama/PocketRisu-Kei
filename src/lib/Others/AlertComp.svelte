@@ -6,6 +6,7 @@
     import { isCharacterHasAssets } from 'src/ts/characterCards';
     import Input from '../UI/components/Input.svelte';
     import Button from '../UI/components/Button.svelte';
+    import { RadioGroup } from 'bits-ui';
     import Dialog from '../UI/components/Dialog.svelte';
     import ConfirmationDialogs from './ConfirmationDialogs.svelte';
     import ProgressDialog from '../UI/components/ProgressDialog.svelte';
@@ -15,8 +16,6 @@
     import { language } from 'src/lang';
     import Switch from "../UI/components/Switch.svelte";
     import { getActiveBotPreset, pocketKeiVer } from "src/ts/storage/database.svelte";
-    import Textarea from "../UI/components/Textarea.svelte";
-    import IconButton from "../UI/components/IconButton.svelte";
     import TogglePresetList from "../UI/TogglePresetList.svelte";
     import { alertClear, alertState, notifyError, setAlert } from "src/ts/alert.svelte";
     import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
@@ -24,7 +23,6 @@
     import { getDetailedOSLabel, getFallbackOSLabel, getRisuEnvironmentLabel } from "src/ts/platform";
     import { PRODUCT_NAME } from "src/ts/branding";
     import RequestDiagnosticsModal from "./RequestDiagnosticsModal.svelte";
-    import { overlayLayer } from 'src/ts/gui/overlayStack';
 
     let showDetails = $state(false);
     let translatedStackTrace = $state('');
@@ -152,80 +150,86 @@
     }}
 />
 
-{#if alertState.current.type === 'cardexport'}
-    <div {@attach overlayLayer} class="risu-modal-backdrop risu-layer-overlay flex flex-col items-center justify-center" role="button" tabindex="0" onclick={cancelCardExport}>
-        <div class="bg-darkbg rounded-md p-4 max-w-full flex flex-col w-2xl" role="button" tabindex="0" onclick={(e) => {
-            e.stopPropagation()
-        }}>
-            <h1 class="font-bold text-2xl w-full">
-                <span>
-                    {language.shareExport}
-                </span>
-                <IconButton size="lg" className="float-right" onclick={cancelCardExport}>
-                    <XIcon />
-                </IconButton>
-            </h1>
-            <span class="text-maintext mt-4">{language.type}</span>
-            {#if cardExportType === ''}
-                {#if alertState.current.submsg === 'preset'}
-                    {const activePromptPreset = $derived(getActiveBotPreset())}
-                    {#if cardExportType2 === 'preset' && (activePromptPreset?.image || (activePromptPreset?.regex?.length ?? 0) > 0)}
-                        <span class="text-danger text-sm">Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.</span>
-                    {/if}
-                {:else if alertState.current.submsg !== 'module'}
-                    <span class="text-subtext text-sm">{language.ccv3Desc}</span>
-                    {#if cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
-                        <span class="text-danger text-sm">{language.notCharxWarn}</span>
-                    {/if}
-                {/if}
-            {:else if cardExportType === 'json'}
-                <span class="text-subtext text-sm">{language.jsonDesc}</span>
-            {:else if cardExportType === 'ccv2'}
-                <span class="text-subtext text-sm">{language.ccv2Desc}</span>
-                <span class="text-danger text-sm">{language.v2Warning}</span>
-            {/if}
-            <div class="flex items-center flex-wrap mt-2">
-                {#if alertState.current.submsg === 'preset'}
-                    <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {cardExportType = ''}}>Risupreset</Button>
-                {:else if alertState.current.submsg === 'module'}
-                    <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {cardExportType = ''}}>RisuM</Button>
-                {:else}
-                    <Button variant={cardExportType === '' ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === '' ? '' : 'text-subtext'}" aria-pressed={cardExportType === ''} onclick={() => {
-                        cardExportType = ''
-                        cardExportType2 = 'charxJpeg'
-                    }}>Character Card V3</Button>
-                    <Button variant={cardExportType === 'ccv2' ? 'primary' : 'outline'} className="ml-2 h-auto min-h-14 flex-1 px-2 py-4 {cardExportType === 'ccv2' ? '' : 'text-subtext'}" aria-pressed={cardExportType === 'ccv2'} onclick={() => {cardExportType = 'ccv2'}}>Character Card V2</Button>
-                {/if}
-            </div>
-            {#if alertState.current.submsg === '' && cardExportType === ''}
-                <span class="text-maintext mt-4">{language.format}</span>
-                <Select bind:value={cardExportType2} className="mt-2">
-                    <SelectOption value="charx">CHARX</SelectOption>
-                    <SelectOption value="charxJpeg">CHARX-JPEG</SelectOption>
-                    <SelectOption value="">PNG</SelectOption>
-                    <SelectOption value="json">JSON</SelectOption>
-                </Select>
-                <div class="mt-4 flex items-center justify-between gap-4">
-                    <div class="flex min-w-0 flex-col">
-                        <span class="text-maintext">{language.imageCompression}</span>
-                        <span class="text-subtext text-sm">{language.help.imageCompression}</span>
-                    </div>
-                    <Switch className="shrink-0" bind:checked={DBState.db.imageCompression} />
-                </div>
-            {/if}
-            <Button className="mt-4" onclick={() => {
-                setAlert({
-                    type: 'none',
-                    msg: JSON.stringify({
-                        type: cardExportType,
-                        type2: cardExportType2
-                    })
-                })
-            }}>{language.export}</Button>
-        </div>
-    </div>
+{#snippet exportTypeOption(value: string, label: string)}
+    {const selected = $derived((cardExportType || 'native') === value)}
+    <RadioGroup.Item {value}>
+        {#snippet child({ props })}
+            <Button {...props} variant={selected ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {selected ? '' : 'text-subtext'}">{label}</Button>
+        {/snippet}
+    </RadioGroup.Item>
+{/snippet}
 
-{/if}
+<Dialog
+    open={alertState.current.type === 'cardexport'}
+    size="lg"
+    onRequestClose={cancelCardExport}
+    bodyClass="flex flex-col"
+>
+    {#snippet title()}
+        {language.shareExport}
+    {/snippet}
+    <span class="text-maintext">{language.type}</span>
+    {#if cardExportType === ''}
+        {#if alertState.current.submsg === 'preset'}
+            {const activePromptPreset = $derived(getActiveBotPreset())}
+            {#if cardExportType2 === 'preset' && (activePromptPreset?.image || (activePromptPreset?.regex?.length ?? 0) > 0)}
+                <span class="text-danger text-sm">Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.</span>
+            {/if}
+        {:else if alertState.current.submsg !== 'module' && cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
+            <span class="text-danger text-sm">{language.notCharxWarn}</span>
+        {/if}
+    {:else if cardExportType === 'json'}
+        <span class="text-subtext text-sm">{language.jsonDesc}</span>
+    {:else if cardExportType === 'ccv2'}
+        <span class="text-danger text-sm">{language.v2Warning}</span>
+    {/if}
+    <!-- '' is the native format; radio items need a non-empty value. -->
+    <RadioGroup.Root
+        value={cardExportType || 'native'}
+        onValueChange={(type) => {
+            cardExportType = type === 'native' ? '' : type
+            if (cardExportType === '' && alertState.current.submsg === '') cardExportType2 = 'charxJpeg'
+        }}
+        orientation="horizontal"
+        aria-label={language.type}
+        class="mt-2 flex flex-wrap items-center gap-2"
+    >
+        {#if alertState.current.submsg === 'preset'}
+            {@render exportTypeOption('native', 'Risupreset')}
+        {:else if alertState.current.submsg === 'module'}
+            {@render exportTypeOption('native', 'RisuM')}
+        {:else}
+            {@render exportTypeOption('native', 'Character Card V3')}
+            {@render exportTypeOption('ccv2', 'Character Card V2')}
+        {/if}
+    </RadioGroup.Root>
+    {#if alertState.current.submsg === '' && cardExportType === ''}
+        <span class="text-maintext mt-4">{language.format}</span>
+        <span class="text-subtext text-sm">{language.help.ccv3Format}</span>
+        <Select bind:value={cardExportType2} className="mt-2">
+            <SelectOption value="charx">CHARX</SelectOption>
+            <SelectOption value="charxJpeg">CHARX-JPEG</SelectOption>
+            <SelectOption value="">PNG</SelectOption>
+            <SelectOption value="json">JSON</SelectOption>
+        </Select>
+        <div class="mt-4 flex items-center justify-between gap-4">
+            <div class="flex min-w-0 flex-col">
+                <span class="text-maintext">{language.imageCompression}</span>
+                <span class="text-subtext text-sm">{language.help.imageCompression}</span>
+            </div>
+            <Switch className="shrink-0" bind:checked={DBState.db.imageCompression} />
+        </div>
+    {/if}
+    <Button className="mt-4" onclick={() => {
+        setAlert({
+            type: 'none',
+            msg: JSON.stringify({
+                type: cardExportType,
+                type2: cardExportType2
+            })
+        })
+    }}>{language.export}</Button>
+</Dialog>
 
 <Dialog
     open={alertState.current.type === 'addchar'}

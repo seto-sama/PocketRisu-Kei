@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const TABLE_CATEGORIES = new Map([
-    ...['characters', 'chats', 'messages', 'bookmarks', 'bookmark_meta', 'bookmark_tags', 'bookmark_tag_bindings',
+    ...['characters', 'chats', 'messages', 'bookmarks', 'bookmark_meta', 'bookmark_tag_bindings',
         'root_fields', 'presets', 'modules', 'plugins', 'personas', 'data_state', 'data_migrations', 'keiboard']
         .map(table => [table, 'mainData']),
     ['plugin_storage', 'pluginData'],
@@ -16,7 +16,6 @@ const KV_CATEGORIES = [
     ['translationCache', 'cache/llm-translate/*'],
     ['snapshots', 'database/dbbackup-*'],
 ];
-// Aggregate all key-prefix totals in one pass without grouping rows.
 const KV_CONTENT_SQL = `SELECT ${KV_CATEGORIES.map(([category, pattern]) =>
     `COALESCE(SUM(CASE WHEN key GLOB '${pattern}' THEN LENGTH(value) END), 0) AS ${category}`).join(', ')},
     COALESCE(SUM(LENGTH(value)), 0) AS total FROM kv`;

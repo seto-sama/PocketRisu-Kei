@@ -669,7 +669,7 @@ export class FileSystemClient extends MCPClientLike {
                 let fileCount = 0;
                 let dirCount = 0;
                 
-                for await (const [name, handle] of dirHandle.entries()) {
+                for await (const [, handle] of dirHandle.entries()) {
                     if (handle.kind === 'file') fileCount++;
                     else dirCount++;
                 }
@@ -734,7 +734,7 @@ export class FileSystemClient extends MCPClientLike {
             }
 
             const duplicates: string[] = [];
-            for (const [hash, paths] of hashMap) {
+            for (const paths of hashMap.values()) {
                 if (paths.length > 1) {
                     duplicates.push(`Duplicate content (${paths.length} files):`);
                     paths.forEach(p => duplicates.push(`  ${p}`));

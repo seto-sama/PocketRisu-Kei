@@ -25,6 +25,7 @@
         type RangeResultWithContext
     } from 'src/ts/parser/partialEdit';
     import type { ChatScrollController } from './chatScroll';
+    import { splitBilingualSelection, type BilingualSelection } from 'src/ts/translator/bilingual';
 
     interface Props {
         screenRoot: HTMLElement | null;
@@ -45,6 +46,7 @@
         messageId: string | null;
         messageData: string;
         translatedView: boolean;
+        bilingualView: boolean;
         chatRoot: HTMLElement;
         bodyRoot: HTMLElement;
     }
@@ -71,7 +73,6 @@
     const MATCH_PREVIEW_MAX_LENGTH = 150;
 
     let isEditing = $state(false);
-    let editText = $state('');
     let textareaWrapperRef: HTMLDivElement | null = $state(null);
     let isConfirmingDelete = $state(false);
     let showMatchFailedModal = $state(false);
@@ -79,6 +80,14 @@
     type EditAction = 'edit' | 'delete';
     type MatchingMode = EditAction | null;
     type EditSource = 'original' | 'translation';
+    interface EditSide {
+        type: EditSource;
+        data: string;
+        translationKey: string | null;
+        matches: RangeResultWithContext[];
+        range: RangeResult | null;
+        text: string;
+    }
     let matchingState = $state(emptyMatchingState());
     let matchingRequest: object | null = null;
 
@@ -87,25 +96,28 @@
     let currentHoveredBlock: HTMLElement | null = null;
     let dragButtonWrapper = $state<HTMLDivElement | null>(null);
     let currentDragSelectedText = '';
+    let currentDragSelection: BilingualSelection | null = null;
     let rafId: number | null = null;
     let lastMouseX = 0;
     let lastMouseY = 0;
     let selectionTimer: ReturnType<typeof setTimeout> | null = null;
     let focusTimer: ReturnType<typeof setTimeout> | null = null;
     const editActions = [
-        { action: 'edit', Icon: PencilIcon, help: 'editButtonTooltip' },
-        { action: 'delete', Icon: Trash2Icon, help: 'deleteButtonTooltip' },
+        { action: 'edit', Icon: PencilIcon },
+        { action: 'delete', Icon: Trash2Icon },
     ] as const;
 
     function emptyMatchingState() {
         return {
             mode: null as MatchingMode,
-            foundMatches: [] as RangeResultWithContext[],
-            selectedRange: null as RangeResult | null,
-            sourceType: 'original' as EditSource,
-            sourceData: '',
-            translationKey: null as string | null,
+            action: 'edit' as EditAction,
+            sides: [] as EditSide[],
+            choosing: 0,
         };
+    }
+
+    function sideLabel(side: EditSide) {
+        return side.type === 'original' ? language.partialEdit.originalLabel : language.partialEdit.translationLabel;
     }
 
     function matchConfidenceVariant(confidence: number): BadgeVariant {
@@ -160,6 +172,7 @@
             messageId: messageRef.chatId ?? null,
             messageData: messageRef.data,
             translatedView: chatRoot.dataset.partialEditTranslated === 'true',
+            bilingualView: chatRoot.dataset.partialEditBilingual === 'true',
             chatRoot,
             bodyRoot,
         };
@@ -193,6 +206,7 @@
         if (!currentMessage || currentMessage.data !== target.messageData) return false;
         if (requireDom && (!screenRoot || target.chatRoot.dataset.partialEditDisabled === 'true' ||
             (target.chatRoot.dataset.partialEditTranslated === 'true') !== target.translatedView ||
+            (target.chatRoot.dataset.partialEditBilingual === 'true') !== target.bilingualView ||
             !target.chatRoot.isConnected || !target.bodyRoot.isConnected ||
             !screenRoot.contains(target.chatRoot) || !target.chatRoot.contains(target.bodyRoot))) return false;
         return true;
@@ -307,6 +321,7 @@
     function hideDragButton() {
         if (dragButtonWrapper) dragButtonWrapper.style.display = 'none';
         currentDragSelectedText = '';
+        currentDragSelection = null;
         if (!hasOpenInteraction() && !currentHoveredBlock) activeTarget = null;
     }
 
@@ -327,7 +342,6 @@
         isEditing = false;
         isConfirmingDelete = false;
         showMatchFailedModal = false;
-        editText = '';
         matchingState = emptyMatchingState();
         activeTarget = null;
         if (removeButtons) {
@@ -356,11 +370,18 @@
         return response ? await response : null;
     }
 
+    function bilingualSelectionOf(selected: HTMLElement | BilingualSelection): BilingualSelection {
+        if (!(selected instanceof HTMLElement)) return selected;
+        const range = document.createRange();
+        range.selectNodeContents(selected);
+        return splitBilingualSelection(range);
+    }
+
     async function findAndProcessMatches(
         mode: EditAction,
-        elementOrText: HTMLElement | string | null,
+        selected: HTMLElement | string | BilingualSelection | null,
     ) {
-        if (!elementOrText || !ensureValidTarget()) return;
+        if (!selected || !ensureValidTarget()) return;
         clearTimers();
         const options = mode === 'edit'
             ? { extendToEOL: false, snapStartToPrevEOL: false }
@@ -369,36 +390,48 @@
         const target = activeTarget;
         if (!target) return;
         const request = matchingRequest = {};
-        const isTextSelection = typeof elementOrText === 'string';
-        const selection = isTextSelection ? elementOrText : elementOrText.outerHTML;
+        const bilingual = target.bilingualView && typeof selected !== 'string'
+            ? bilingualSelectionOf(selected)
+            : null;
+        const isTextSelection = typeof selected === 'string';
+        const selection = typeof selected === 'string' ? selected
+            : selected instanceof HTMLElement ? selected.outerHTML
+            : null;
         try {
             const translationContext = target.translatedView
                 ? await getTranslationContext(target)
                 : null;
             if (matchingRequest !== request || activeTarget !== target) return;
             if (!ensureValidTarget()) return;
-            const sourceData = translationContext?.data ?? target.messageData;
-            const foundMatches = isTextSelection
-                ? findAllOriginalRangesFromText(sourceData, selection, options)
-                : findAllOriginalRangesFromHtml(sourceData, selection, options);
+            const side = (type: EditSource, data: string, query: string, html = false): EditSide => ({
+                type,
+                data,
+                translationKey: type === 'translation' ? translationContext?.key ?? null : null,
+                matches: html
+                    ? findAllOriginalRangesFromHtml(data, query, options)
+                    : findAllOriginalRangesFromText(data, query, options),
+                range: null,
+                text: '',
+            });
+            let sides: EditSide[];
+            if (bilingual) {
+                sides = [side('original', target.messageData, bilingual.original)];
+                if (translationContext) sides.push(side('translation', translationContext.data, bilingual.translation));
+            } else if (selection !== null) {
+                sides = [translationContext
+                    ? side('translation', translationContext.data, selection, !isTextSelection)
+                    : side('original', target.messageData, selection, !isTextSelection)];
+            } else {
+                return;
+            }
             matchingState = {
                 ...emptyMatchingState(),
-                sourceType: translationContext ? 'translation' : 'original',
-                sourceData,
-                translationKey: translationContext?.key ?? null,
-                foundMatches,
+                action: mode,
+                sides: sides.filter(item => item.matches.length > 0),
             };
 
-            if (foundMatches.length === 0) {
-                showMatchFailedModal = true;
-            } else {
-                const highConfidenceMatches = foundMatches.filter(
-                    match => match.confidence >= HIGH_CONFIDENCE_THRESHOLD,
-                );
-                const candidates = highConfidenceMatches.length === 1 ? highConfidenceMatches : foundMatches;
-                if (candidates.length === 1) selectMatch(candidates[0], mode);
-                else matchingState.mode = mode;
-            }
+            if (matchingState.sides.length === 0) showMatchFailedModal = true;
+            else advanceMatching();
             hideBlockButton();
             hideDragButton();
         } catch {
@@ -410,24 +443,38 @@
         }
     }
 
-    function selectMatch(match: RangeResultWithContext, mode: EditAction) {
+    // Settles each side's match in turn, asking only when a side has several plausible ones.
+    function advanceMatching() {
         if (!ensureValidTarget()) return;
-        matchingState.selectedRange = match;
-        matchingState.mode = null;
-        if (mode === 'edit') {
-            editText = matchingState.sourceData.slice(match.start, match.end);
-            isEditing = true;
-            focusTimer = setTimeout(() => {
-                textareaWrapperRef?.querySelector('textarea')?.focus();
-            }, 10);
-        } else {
-            isConfirmingDelete = true;
+        for (const [index, side] of matchingState.sides.entries()) {
+            if (side.range) continue;
+            const confident = side.matches.filter(match => match.confidence >= HIGH_CONFIDENCE_THRESHOLD);
+            const candidates = confident.length === 1 ? confident : side.matches;
+            if (candidates.length > 1) {
+                matchingState.choosing = index;
+                matchingState.mode = matchingState.action;
+                return;
+            }
+            side.range = candidates[0];
         }
+        matchingState.mode = null;
+        if (matchingState.action === 'delete') {
+            isConfirmingDelete = true;
+            return;
+        }
+        for (const side of matchingState.sides) side.text = side.data.slice(side.range!.start, side.range!.end);
+        isEditing = true;
+        focusTimer = setTimeout(() => {
+            textareaWrapperRef?.querySelector('textarea')?.focus();
+        }, 10);
     }
 
     function selectMatchAtIndex(index: number) {
-        const match = matchingState.foundMatches[index];
-        if (match && matchingState.mode) selectMatch(match, matchingState.mode);
+        const side = matchingState.sides[matchingState.choosing];
+        const match = side?.matches[index];
+        if (!match || !matchingState.mode) return;
+        side.range = match;
+        advanceMatching();
     }
 
     function cancelInteraction() {
@@ -452,41 +499,52 @@
         }
     }
 
-    function saveNewData(newData: string) {
+    function dispatchTranslationSave(target: PartialEditTarget, translation: { key: string; data: string }) {
+        target.chatRoot.dispatchEvent(new CustomEvent('risu-partial-edit-translation-save', { detail: translation }));
+    }
+
+    function saveSides(update: (side: EditSide) => string) {
         if (!ensureValidTarget() || !activeTarget) return;
         const target = activeTarget;
         const message = getCurrentMessage(target);
-        if (!message) {
+        if (!message || matchingState.sides.some(side => !side.range)) {
             resetInteraction();
             return;
         }
-        const sourceType = matchingState.sourceType;
-        const translationKey = matchingState.translationKey;
+        const updated = matchingState.sides.map(side => ({ side, data: update(side) }));
+        const original = updated.find(({ side, data }) => side.type === 'original' && data !== side.data)?.data;
+        const translationSide = updated.find(({ side }) => side.type === 'translation' && side.translationKey);
+        const translation = translationSide
+            ? { key: translationSide.side.translationKey!, data: translationSide.data }
+            : undefined;
         void preserveTargetPosition(target, () => {
             resetInteraction();
-            if (sourceType === 'translation' && translationKey) {
-                target.chatRoot.dispatchEvent(new CustomEvent('risu-partial-edit-translation-save', {
-                    detail: { key: translationKey, data: newData },
-                }));
+            if (original === undefined) {
+                if (translation) dispatchTranslationSave(target, translation);
                 return;
             }
+            // The chat carries the translation over to the edited source's cache key.
+            const handled = !target.chatRoot.dispatchEvent(new CustomEvent('risu-partial-edit-original-save', {
+                cancelable: true,
+                detail: { data: original, translation },
+            }));
+            if (handled) return;
+            if (translation) dispatchTranslationSave(target, translation);
             const character = DBState.db.characters[target.characterIndex];
             const chat = character.chats[target.chatPage];
-            editMessageWithUndo(character, chat, message, newData);
+            editMessageWithUndo(character, chat, message, original);
             invalidateChatMessageRender(target.messageIndex);
         });
     }
 
     function handleSave() {
-        if (!matchingState.selectedRange || !ensureValidTarget()) return;
-        saveNewData(replaceRange(matchingState.sourceData, matchingState.selectedRange, editText));
+        if (!matchingState.sides.length || !ensureValidTarget()) return;
+        saveSides(side => replaceRange(side.data, side.range!, side.text));
     }
 
     function handleConfirmDelete() {
-        if (!matchingState.selectedRange || !ensureValidTarget()) return;
-        let newData = replaceRange(matchingState.sourceData, matchingState.selectedRange, '');
-        newData = newData.replace(/\n{3,}/g, '\n\n').trim();
-        saveNewData(newData);
+        if (!matchingState.sides.length || !ensureValidTarget()) return;
+        saveSides(side => replaceRange(side.data, side.range!, '').replace(/\n{3,}/g, '\n\n').trim());
     }
 
     function handleKeydown(e: KeyboardEvent) {
@@ -569,6 +627,7 @@
                 return;
             }
             currentDragSelectedText = selectedText;
+            currentDragSelection = target.bilingualView ? splitBilingualSelection(range) : null;
             showDragButton(getLastRangeRect(range) ?? rect, target);
         }, 150);
     }
@@ -632,7 +691,7 @@
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ['data-partial-edit-disabled', 'data-partial-edit-translated'],
+            attributeFilter: ['data-partial-edit-disabled', 'data-partial-edit-translated', 'data-partial-edit-bilingual'],
         });
         return () => observer.disconnect();
     });
@@ -640,14 +699,14 @@
 </script>
 
 {#snippet editButtons(onAction: (action: EditAction) => void)}
-    {#each editActions as { action, Icon, help }}
+    {#each editActions as { action, Icon }}
         <Tooltip size="compact">
             {#snippet trigger(props)}
                 <button
                     {...props}
                     type="button"
                     class={`partial-edit-btn partial-edit-btn-${action}`}
-                    aria-label={language.partialEdit[help]}
+                    aria-label={language[action]}
                     onclick={(event) => {
                         event.stopPropagation();
                         event.preventDefault();
@@ -657,7 +716,7 @@
                     <Icon />
                 </button>
             {/snippet}
-            {language.partialEdit[help]}
+            {language[action]}
         </Tooltip>
     {/each}
 {/snippet}
@@ -669,7 +728,7 @@
 {/if}
 {#if dragButtonWrapper}
     <Portal target={dragButtonWrapper}>
-        {@render editButtons(action => findAndProcessMatches(action, currentDragSelectedText))}
+        {@render editButtons(action => findAndProcessMatches(action, currentDragSelection ?? currentDragSelectedText))}
     </Portal>
 {/if}
 
@@ -681,7 +740,14 @@
     {/if}
 {/snippet}
 
-{#snippet MatchSelectionModal(matches: RangeResultWithContext[], dialogTitle: string)}
+{#snippet SideLabel(side: EditSide)}
+    <div class="flex items-center gap-2 text-sm text-subtext">
+        <span>{sideLabel(side)}</span>
+        {@render MatchConfidenceBadge(side.range, 'ml-auto')}
+    </div>
+{/snippet}
+
+{#snippet MatchSelectionModal(side: EditSide, dialogTitle: string)}
     <Dialog
         open={true}
         size="lg"
@@ -692,12 +758,12 @@
     >
         {#snippet title()}{dialogTitle}{/snippet}
         {#snippet headerActions()}
-            <Badge variant="secondary">{matches.length} {language.partialEdit.matchesFound}</Badge>
+            <Badge variant="secondary">{side.matches.length} {language.partialEdit.matchesFound}</Badge>
         {/snippet}
 
         <div class="match-list">
-            {#each matches as match, i}
-                {const matchedText = $derived(matchingState.sourceData.slice(match.start, match.end))}
+            {#each side.matches as match, i}
+                {const matchedText = $derived(side.data.slice(match.start, match.end))}
                 <button type="button" class="match-item" onclick={() => selectMatchAtIndex(i)}>
                     <div class="match-meta">
                         <span class="text-sm text-subtext">
@@ -736,28 +802,37 @@
         {#snippet title()}{language.partialEdit.deleteModalTitle}{/snippet}
         {#snippet description()}{language.partialEdit.deleteConfirmMessage}{/snippet}
         {#snippet headerActions()}
-            {@render MatchConfidenceBadge(matchingState.selectedRange)}
+            {#if matchingState.sides.length === 1}
+                {@render MatchConfidenceBadge(matchingState.sides[0].range)}
+            {/if}
         {/snippet}
-        {#if matchingState.selectedRange}
-            {const matchedText = $derived(matchingState.sourceData.slice(matchingState.selectedRange.start, matchingState.selectedRange.end))}
-            <div class="partial-delete-preview">
-                {matchedText.slice(0, 200)}{matchedText.length > 200 ? '...' : ''}
-            </div>
-        {/if}
+        {#each matchingState.sides as side}
+            {#if side.range}
+                {const matchedText = $derived(side.data.slice(side.range.start, side.range.end))}
+                {#if matchingState.sides.length > 1}
+                    {@render SideLabel(side)}
+                {/if}
+                <div class="partial-delete-preview">
+                    {matchedText.slice(0, 200)}{matchedText.length > 200 ? '...' : ''}
+                </div>
+            {/if}
+        {/each}
         {#snippet footer()}
             <Button variant="outline" size="sm" onclick={cancelInteraction}>
-                <span>{language.partialEdit.deleteNo}</span>
+                <span>{language.no}</span>
             </Button>
             <Button variant="destructive" size="sm" onclick={handleConfirmDelete}>
                 <Trash2Icon size={12} />
-                <span>{language.partialEdit.deleteYes}</span>
+                <span>{language.yes}</span>
             </Button>
         {/snippet}
     </Dialog>
 {/if}
 
-{#if matchingState.mode}
-    {@render MatchSelectionModal(matchingState.foundMatches, matchingState.mode === 'edit' ? language.partialEdit.selectMatch : language.partialEdit.selectDeleteMatch)}
+{#if matchingState.mode && matchingState.sides[matchingState.choosing]}
+    {const side = $derived(matchingState.sides[matchingState.choosing])}
+    {const prompt = $derived(matchingState.mode === 'edit' ? language.partialEdit.selectMatch : language.partialEdit.selectDeleteMatch)}
+    {@render MatchSelectionModal(side, matchingState.sides.length > 1 ? `${prompt} (${sideLabel(side)})` : prompt)}
 {/if}
 
 {#if isEditing}
@@ -770,16 +845,23 @@
     >
         {#snippet title()}{language.partialEdit.editModalTitle}{/snippet}
         {#snippet headerActions()}
-            {@render MatchConfidenceBadge(matchingState.selectedRange)}
+            {#if matchingState.sides.length === 1}
+                {@render MatchConfidenceBadge(matchingState.sides[0].range)}
+            {/if}
         {/snippet}
-        <div {@attach attachPartialEditTextarea}>
-            <Textarea
-                bind:value={editText}
-                fullwidth
-                size="sm"
-                actionBar={false}
-                commitMode="input"
-            />
+        <div class="flex flex-col gap-2" {@attach attachPartialEditTextarea}>
+            {#each matchingState.sides as side, index}
+                {#if matchingState.sides.length > 1}
+                    {@render SideLabel(side)}
+                {/if}
+                <Textarea
+                    bind:value={matchingState.sides[index].text}
+                    fullwidth
+                    size="sm"
+                    actionBar={false}
+                    commitMode="input"
+                />
+            {/each}
         </div>
         {#snippet footer()}
             <Button
@@ -788,7 +870,7 @@
                 onclick={cancelInteraction}
                 title={language.partialEdit.cancelShortcut}
             >
-                <span>{language.partialEdit.cancel}</span>
+                <span>{language.cancel}</span>
             </Button>
             <Button
                 variant="primary"
@@ -798,7 +880,7 @@
                 title={language.partialEdit.saveShortcut}
             >
                 <SaveIcon />
-                <span>{language.partialEdit.save}</span>
+                <span>{language.save}</span>
             </Button>
         {/snippet}
     </Dialog>

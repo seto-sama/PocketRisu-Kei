@@ -1,3 +1,4 @@
+import { jsonObjectBlob } from "src/ts/jsonExport";
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
@@ -24,10 +25,10 @@ export async function processScript(char:character, data:string, mode:ScriptMode
 }
 
 export function exportRegex(script:customscript[]){
-    const data = Buffer.from(JSON.stringify({
+    const data = jsonObjectBlob({
         type: 'regex',
         data: script
-    }), 'utf-8')
+    })
     downloadFile(`regexscript_export.json`,data)
     notifySuccess(language.browserDownloadStarted)
 }
@@ -91,7 +92,9 @@ function getScriptCache(hash:string){
 }
 
 export async function processScriptFull(char:character|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){
-    if (mode !== 'editprocess' && hasLuaEditListener(char, mode)) {
+    // A loading chat is an empty placeholder; its display Lua runs once messages and variables arrive.
+    const chatLoading = mode === 'editdisplay' && getCurrentChat()?._placeholder === true
+    if (mode !== 'editprocess' && !chatLoading && hasLuaEditListener(char, mode)) {
         data = await runLuaEditTrigger(char, mode, data, { index:chatID })
     }
 

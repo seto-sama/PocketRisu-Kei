@@ -13,7 +13,7 @@ export async function createClient(port: number, password: string): Promise<Risu
   const base = `http://127.0.0.1:${port}`
   const clientId = randomUUID()
 
-  const loginRes = await fetch(`${base}/api/login`, {
+  const loginRes = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ password }),

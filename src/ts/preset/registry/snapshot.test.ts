@@ -122,4 +122,39 @@ describe('resolveSnapshot', () => {
         expect(() => resolveSnapshot(malformed, 'broken'))
             .toThrow(RegistryBaseProviderNotFoundError)
     })
+
+    test('drops null entries while preserving valid base and profile schema fields', () => {
+        const registry = {
+            schemaVersion: 4,
+            registries: {
+                custom: {
+                    fetchedAt: 0,
+                    baseProviders: {
+                        p: {
+                            id: 'p',
+                            adapterKind: 'openai-compatible',
+                            requestSchema: [null, { key: 'a', type: 'string' }],
+                            uiSchema: { groups: [null, { id: 'base' }], fields: [null, { key: 'a' }] },
+                        },
+                    },
+                    profiles: {
+                        x: {
+                            id: 'x',
+                            providerBaseId: 'p',
+                            schema: [null, { key: 'b', type: 'string' }],
+                            uiSchema: { groups: [null, { id: 'profile' }], fields: [null, { key: 'b' }] },
+                        },
+                    },
+                },
+            },
+        } as unknown as RegistryCache
+
+        const snapshot = resolveSnapshot(registry, 'x')
+
+        expect(snapshot.schema).toEqual([{ key: 'a', type: 'string' }, { key: 'b', type: 'string' }])
+        expect(snapshot.uiSchema).toEqual({
+            groups: [{ id: 'base' }, { id: 'profile' }],
+            fields: [{ key: 'a' }, { key: 'b' }],
+        })
+    })
 })

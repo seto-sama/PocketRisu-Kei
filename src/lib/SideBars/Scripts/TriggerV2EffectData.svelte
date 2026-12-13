@@ -155,7 +155,7 @@
     {/snippet}
     {#snippet actions()}
         {#if removable}
-            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={(event) => {
+            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={(event) => {
                 event.stopPropagation();
                 onRemove();
             }}>

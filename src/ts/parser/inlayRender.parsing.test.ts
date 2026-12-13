@@ -91,6 +91,7 @@ describe('inlay parsing', () => {
             const img = root.querySelector('img')!
             expect(img.getAttribute('width')).toBe('1200')
             expect(img.getAttribute('height')).toBe('800')
+            expect(img.getAttribute('style')).toContain('aspect-ratio: 1200 / 800')
 
             storeMocks.DBState.db.preloadChatImages = true
             await preloadInlayAssets(token)

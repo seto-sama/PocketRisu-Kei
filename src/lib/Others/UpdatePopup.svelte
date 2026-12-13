@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { updatePopupStore, dismissUpdatePopup, type UpdateInfo } from "src/ts/update";
+    import { updateState, dismissUpdatePopup, type UpdateInfo } from "src/ts/update.svelte";
     import { language } from "src/lang";
     import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
     import { ArrowUpCircleIcon, CopyIcon, CheckIcon } from "@lucide/svelte";
@@ -7,7 +7,7 @@
     import Button from "../UI/components/Button.svelte";
     import Help from "./Help.svelte";
 
-    const info: UpdateInfo | null = $derived($updatePopupStore);
+    const info: UpdateInfo | null = $derived(updateState.popup);
 
     // Titles are language keys, resolved at render: this component mounts before the saved language loads.
     const updateCommands = [

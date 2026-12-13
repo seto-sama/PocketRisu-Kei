@@ -77,7 +77,9 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     // Tool-enabled requests are not cacheable; also guard against custom bodies.
     if (args.body.tools !== undefined || args.body.toolConfig !== undefined) return null
     const key = buildGeminiCacheKey(args.cache.chatKey, args.cache.task, args.cache.presetId)
-    if (isGeminiCacheSessionDisabled(key)) return null
+    if (isGeminiCacheSessionDisabled(key) || isGeminiCacheSessionDisabled(unsupportedModelKey(key, args.modelId))) {
+        return null
+    }
     const cachedContentsUrl = deriveCachedContentsUrl(args.url)
     if (!cachedContentsUrl) return null
     // The cache model must match the chat URL's Studio or Vertex resource shape.
@@ -148,6 +150,11 @@ function beginTurn(args: Parameters<typeof beginGeminiCacheTurn>[0]): GeminiCach
     }
 }
 
+// A preset can switch to a model that supports caching, so this rejection is per model.
+function unsupportedModelKey(key: string, modelId: string): string {
+    return `${key}::${modelId}`
+}
+
 // Generations prevent older turns' late create/extend results from restoring stale state.
 const cacheKeyGeneration = new Map<string, number>()
 
@@ -215,9 +222,14 @@ async function runPostResponse(args: {
             return
         }
         if (!result.ok || !result.name) {
-            // A create 403 means this project/key cannot use cachedContents.
+            // These create failures mean cachedContents is unusable for this project/key or model.
             if (result.status === 403) {
                 disableGeminiCacheSession(args.key, 'cache creation returned 403 (project/key cannot use cachedContents)')
+            } else if (result.unsupported) {
+                disableGeminiCacheSession(
+                    unsupportedModelKey(args.key, args.modelId),
+                    'model does not support explicit context caching',
+                )
             }
             console.warn('[gemini-cache] cache creation failed', result.status)
             return

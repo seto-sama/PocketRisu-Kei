@@ -7,7 +7,7 @@ import { selIdState } from "../stores.svelte";
 import { alertInput, alertMd, alertNormal, alertSelect } from "../alert.svelte";
 import { sayTTS } from "./tts";
 import { risuChatParser } from "../parser/cbsParser";
-import { sendChat } from "./index.svelte";
+import { sendChatBatch } from "./chatBatch";
 import { loadLoreBookV3Prompt } from "./lorebook.svelte";
 import { runTrigger } from "./triggers";
 
@@ -22,6 +22,10 @@ export async function processMultiCommand(command:string) {
             quoteDepth = !quoteDepth
         }
         else if(char === '|' && quoteDepth === false){
+            if(command.startsWith('|||', i)){
+                i += 2
+                continue
+            }
             splited.push(command.slice(lastIndex, i))
             lastIndex = i+1
         }
@@ -161,22 +165,10 @@ async function processCommand(command:string, pipe:string):Promise<false | strin
             return pipe
         }
         case 'multisend':{
-            const splited = arg.split('|||')
-            let clearMode = false
-            if(splited[0] && splited[0].trim() === 'clear'){
-                clearMode = true
-                splited.shift()
-            }
-            for(const e of splited){
-                if(clearMode){
-                    currentChat.message = []
-                }
-                currentChat.message.push(ensureMessageId({
-                    role: 'user',
-                    data: e
-                }))
-                await sendChat(-1)
-            }
+            const messages = arg.split('|||')
+            const clear = messages[0].trim() === 'clear'
+            if(clear) messages.shift()
+            await sendChatBatch(messages, { clear })
             return ''
         }
         case 'setvar':{

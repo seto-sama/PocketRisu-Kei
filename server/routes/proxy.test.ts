@@ -17,6 +17,11 @@ describe('proxy routes', () => {
     installProxyRoutes(app, {
         checkAuth: async () => true,
         outboundPolicy,
+        resolveProviderAuth: async (auth: { serviceAccountJson: string } | undefined, headers: Record<string, string>) => {
+            if (!auth) return
+            if (auth.serviceAccountJson !== 'valid') throw new Error('Service account JSON is not valid JSON')
+            headers.authorization = 'Bearer server-token'
+        },
     })
     const errors: unknown[] = []
     app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -188,6 +193,23 @@ describe('proxy routes', () => {
                 body: [...Buffer.from(testCase.body)],
             })
         }
+    })
+
+    it('authenticates service-account requests on the server before forwarding', async () => {
+        const seen = vi.fn()
+        handleUpstream = (req, res) => { seen(req.headers.authorization); res.end('ok') }
+        const providerAuth = (serviceAccountJson: string) => encodeURIComponent(JSON.stringify({
+            kind: 'google-service-account', serviceAccountJson,
+        }))
+
+        const ok = await fetch(url, { headers: { 'risu-provider-auth': providerAuth('valid') } })
+        expect(ok.status).toBe(200)
+        expect(seen).toHaveBeenCalledWith('Bearer server-token')
+
+        seen.mockClear()
+        const rejected = await fetch(url, { headers: { 'risu-provider-auth': providerAuth('broken') } })
+        expect(rejected.status).toBe(401)
+        expect(seen).not.toHaveBeenCalled()
     })
 
     it('rejects unconfigured local destinations before making a request', async () => {

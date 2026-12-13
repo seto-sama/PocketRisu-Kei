@@ -4,8 +4,10 @@ import { mount, tick, unmount } from 'svelte';
 import TriggerV2List from './TriggerV2List.svelte';
 import type { triggerscript } from 'src/ts/process/triggers';
 import { language } from 'src/lang';
-import { alertConfirm } from 'src/ts/alert.svelte';
 import { DBState } from 'src/ts/stores.svelte';
+import TriggerListHarness from './TriggerListHarness.test.svelte';
+import * as globalApi from 'src/ts/globalApi.svelte';
+import { clearUndoHistory, undoLastAction } from 'src/ts/undo';
 
 vi.mock('src/ts/alert.svelte', async (importOriginal) => ({
     ...await importOriginal<typeof import('src/ts/alert.svelte')>(),
@@ -20,42 +22,49 @@ afterEach(async () => {
 });
 
 describe('Trigger V2 effect picker', () => {
-    test('allows deleting the last trigger and adding one again', async () => {
+    test('initializes an empty stored list and restores events after row deletion and bulk clear', async () => {
+        clearUndoHistory();
+        const save = vi.spyOn(globalApi, 'requestImmediateSave').mockResolvedValue(undefined);
+        DBState.db = { modules: [], characters: [{ chaId: 'synthetic-character', triggerscript: [], chats: [] }] } as never;
         const target = document.createElement('div');
         document.body.appendChild(target);
-        const value: triggerscript[] = [
-            {
-                comment: '',
-                type: 'manual',
-                conditions: [],
-                effect: [{ type: 'v2Header', code: '', indent: 0 }],
-            },
-            { comment: 'Last event', type: 'manual', conditions: [], effect: [] },
-        ];
-        // An unstored list falls back to confirming instead of offering undo.
-        DBState.db = { modules: [], characters: [] } as never;
-        mounted.push(mount(TriggerV2List, { target, props: { value } }));
-        await tick();
+        mounted.push(mount(TriggerListHarness, { target }));
+        try {
+            const triggers = () => DBState.db.characters[0].triggerscript;
+            const addButton = () => target.querySelector<HTMLButtonElement>(`[data-action-bar] button[aria-label="${language.add}"]`)!;
+            await expect.poll(() => triggers().length).toBe(1);
+            expect(triggers()[0].effect[0].type).toBe('v2Header');
+            expect(target.querySelector('[data-trigger-v2-index]')).toBeNull();
 
-        const removeButton = target.querySelector<HTMLButtonElement>('[data-disclosure-action="delete"]');
-        expect(removeButton).toBeTruthy();
-        expect(removeButton!.disabled).toBe(false);
+            addButton().click();
+            await expect.poll(() => triggers().length).toBe(2);
+            expect(target.querySelector('[data-trigger-v2-index="1"]')).toBeTruthy();
 
-        vi.mocked(alertConfirm).mockResolvedValueOnce(false);
-        removeButton!.click();
-        await tick();
-        expect(target.querySelector('[data-trigger-v2-index="1"]')).toBeTruthy();
+            target.querySelector<HTMLButtonElement>('[data-disclosure-action="delete"]')!.click();
+            await expect.poll(() => triggers().length).toBe(1);
+            expect(target.querySelector('[data-trigger-v2-index]')).toBeNull();
+            expect(triggers()[0].effect[0].type).toBe('v2Header');
 
-        removeButton!.click();
-        await expect.poll(() => target.querySelector('[data-trigger-v2-index]')).toBeNull();
-        expect(target.textContent).toContain(language.noTriggerScripts);
+            addButton().click();
+            await expect.poll(() => triggers().length).toBe(2);
+            addButton().click();
+            await expect.poll(() => triggers().length).toBe(3);
+            const expected = JSON.parse(JSON.stringify(triggers())) as triggerscript[];
 
-        const addButton = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.add}"]`);
-        expect(addButton).toBeTruthy();
-        addButton!.click();
-        await tick();
-        expect(target.querySelector('[data-trigger-v2-index="1"]')).toBeTruthy();
-        expect(target.textContent).not.toContain(language.noTriggerScripts);
+            const button = target.querySelector<HTMLButtonElement>(`button[aria-label="${language.deleteAll}"]`)!;
+            button.click();
+            await expect.poll(() => triggers().length).toBe(1);
+            expect(triggers()[0].effect[0].type).toBe('v2Header');
+            expect(target.querySelector('[data-trigger-v2-index]')).toBeNull();
+            await expect.poll(() => button.disabled).toBe(true);
+
+            expect(await undoLastAction()).toBe(true);
+            expect(triggers()).toEqual(expected);
+            await expect.poll(() => target.querySelectorAll('[data-trigger-v2-index]').length).toBe(2);
+        } finally {
+            save.mockRestore();
+            clearUndoHistory();
+        }
     });
 
     test('renders every Lorebook V2 action in the action select', async () => {

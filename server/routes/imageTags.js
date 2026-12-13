@@ -2,7 +2,7 @@ import { createImageTagService } from '../imageTags.js';
 
 function installImageTagRoutes(app, { checkAuth }) {
     const service = createImageTagService();
-    app.get('/api/image-tags', async (req, res) => {
+    app.get('/api/generation/images/tags', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const query = req.query.q;
         if (typeof query !== 'string' || query.length > 200) {

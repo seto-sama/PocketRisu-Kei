@@ -173,7 +173,7 @@
             { label: language.requestLogsClearPayload, variant: 'destructive' },
             { label: language.requestLogsClearAll, variant: 'destructive' },
         ]
-        const selection = await alertConfirmMulti(language.systemLogsClearAll, actions)
+        const selection = await alertConfirmMulti(language.deleteAll, actions)
         if (selection < 0) return
         const scope = selection === 0 ? 'payload' : 'all'
         const confirmation = scope === 'payload'
@@ -284,7 +284,7 @@
         {#snippet control()}
         <Button variant="destructive" size="default" onclick={handleClearRequestLogs}>
             <Trash2Icon />
-            <span class="hidden sm:inline">{language.systemLogsClearAll}</span>
+            <span class="hidden sm:inline">{language.deleteAll}</span>
         </Button>
         {/snippet}
     </SettingLayout>
@@ -359,12 +359,12 @@
                                 {#if detail.payloadAvailable !== false}
                                     <Button variant="outline" size="sm" onclick={() => copyRequestLog(detail)}>
                                         <CopyIcon />
-                                        <span>{language.systemLogsCopyEntry}</span>
+                                        <span>{language.copy}</span>
                                     </Button>
                                 {/if}
                                 <Button variant="destructive" size="sm" onclick={() => deleteRequestLog(log)}>
                                     <Trash2Icon />
-                                    <span>{language.systemLogsDeleteEntry}</span>
+                                    <span>{language.delete}</span>
                                 </Button>
                             </div>
                         </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { jsonArrayBlob } from "src/ts/jsonExport";
     import { SvelteSet } from "svelte/reactivity";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { PlusIcon, DownloadIcon, UploadIcon, TrashIcon, XIcon } from "@lucide/svelte";
@@ -12,6 +13,7 @@
     import IconButton from "../../UI/components/IconButton.svelte";
     import IconButtonGroup from "../../UI/components/IconButtonGroup.svelte";
     import ActionBar from "../../UI/components/ActionBar.svelte";
+    import RemoveAllButton from "../../UI/components/RemoveAllButton.svelte";
     import DisclosureList from "../../UI/components/DisclosureList.svelte";
     import Sortable, { type Options, type SortableEvent } from "sortablejs";
     import { selectFileByDom, sleep, sortableOptions } from "src/ts/util";
@@ -21,6 +23,7 @@
     import TriggerV2EffectData from "./TriggerV2EffectData.svelte";
     import SortableList from "../../UI/components/SortableList.svelte";
     import { createTriggerV2Effect, effectCategories } from "./triggerV2EffectRegistry";
+    import { createV2HeaderTrigger } from "./triggerScriptMode";
     import {
         appendTriggerV2Effect,
         ensureTriggerV2ElseBlocks,
@@ -32,10 +35,9 @@
     interface Props {
         value?: triggerscript[];
         lowLevelAble?: boolean;
-        undoSource?: triggerscript[];
     }
 
-    let { value = $bindable([]), lowLevelAble = false, undoSource }: Props = $props();
+    let { value = $bindable([]), lowLevelAble = false }: Props = $props();
     let selectedIndex = $state(0)
     let selectedCategory = $state('Control')
     let triggerListElement = $state<HTMLDivElement | null>(null)
@@ -58,14 +60,7 @@
     }
 
     $effect(() => {
-        if (!value || value.length === 0) {
-            value = [{
-                comment: '',
-                type: 'start',
-                conditions: [],
-                effect: [],
-            }]
-        }
+        if (!value || value.length === 0) value = [createV2HeaderTrigger()]
         if (selectedIndex >= value.length) selectedIndex = Math.max(0, value.length - 1)
         if (selectedIndex < 0) selectedIndex = 0
 
@@ -129,13 +124,13 @@
     const removeTriggerAt = (index: number) => {
         const trigger = value?.[index]
         if (!trigger || index === 0) return
-        void removeWithUndo([undoSource ?? value], () => {
+        void removeWithUndo([value], () => {
             openedTriggers.delete(trigger)
             for (const effect of trigger.effect) openedEffects.delete(effect)
             value = value.filter((_, triggerIndex) => triggerIndex !== index)
             addingEffectForIndex = -1
             if (selectedIndex === index) selectedIndex = 0
-        }, language.triggerRemoved, language.removeConfirm + (trigger.comment || 'Unnamed Trigger'))
+        }, language.triggerDeleted, language.deleteConfirm(trigger.comment || 'Unnamed Trigger'))
     }
 
     const getTriggerTypeLabel = (type: triggerscript['type']) => {
@@ -208,12 +203,12 @@
     const removeEffectAt = (triggerIndex: number, effectIndex: number) => {
         const effect = value[triggerIndex]?.effect[effectIndex]
         if (!effect) return
-        void removeWithUndo([undoSource ?? value], () => {
+        void removeWithUndo([value], () => {
             value[triggerIndex].effect = removeTriggerV2Effect(value[triggerIndex].effect, effectIndex)
             openedEffects.delete(effect)
             value = [...value]
             pruneOpenedEffects()
-        }, language.triggerEffectRemoved, language.removeConfirm + (language.triggerDesc[effect.type] || effect.type))
+        }, language.triggerEffectDeleted, language.deleteConfirm(language.triggerDesc[effect.type] || effect.type))
     }
 
     const pruneOpenedEffects = () => {
@@ -416,7 +411,7 @@
                             className="no-sort"
                             tone="destructive"
                             data-disclosure-action="delete"
-                            aria-label={language.remove}
+                            aria-label={language.delete}
                             onclick={(event) => {
                                 event.stopPropagation()
                                 removeTriggerAt(i)
@@ -564,7 +559,7 @@
             <PlusIcon />
         </IconButton>
         <IconButton aria-label={language.export} title={language.export} onclick={() => {
-            const jsonData = JSON.stringify(value.slice(1), null, 2)
+            const jsonData = jsonArrayBlob(value.slice(1))
             downloadFile(`triggers-${Date.now()}.json`, jsonData)
         }}>
             <DownloadIcon />
@@ -573,5 +568,12 @@
             <UploadIcon />
         </IconButton>
     </IconButtonGroup>
+    <RemoveAllButton value={value} target={language.triggerScript} disabled={value.length <= 1} onRemove={() => {
+        value = value.slice(0, 1)
+        openedTriggers.clear()
+        openedEffects.clear()
+        selectedIndex = 0
+        addingEffectForIndex = -1
+    }} />
 </ActionBar>
 </div>

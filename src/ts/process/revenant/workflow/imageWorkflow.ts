@@ -1,6 +1,6 @@
 import { getDatabase } from '../../../storage/database.svelte'
 import { getCurrentImageGenerationPreset } from '../../../imageGeneration/presets'
-import type { ImageOrientation } from '../../../imageGeneration/orientation'
+import type { ImageGenerationOptions } from '../../../imageGeneration/options'
 import { endStatus, setStatusProgress, startStatus } from '../../../status/requestStatus'
 import type { RevenantWorkflow } from '../types'
 import { createRevenantGenerationAuth } from '../transport/client'
@@ -18,7 +18,7 @@ const serverActionObservations = new Set<string>()
 
 async function readServerImageJob(jobId: string): Promise<ServerImageJobStatus | undefined> {
     const headers = { 'risu-auth': await createRevenantGenerationAuth() }
-    const response = await fetch(`/api/image-generation/kometes/${encodeURIComponent(jobId)}`, { headers })
+    const response = await fetch(`/api/generation/images/kometes/${encodeURIComponent(jobId)}`, { headers })
     if (!response.ok) return undefined
     const job = await response.json() as ServerImageJobStatus
     if (job.provider === 'comfyui' && job.bridgeRequest
@@ -200,9 +200,7 @@ export async function generateImageThroughWorkflow(arg: {
     roomId: string | undefined
     prompt: string
     negativePrompt?: string
-    name?: string
-    orientation?: ImageOrientation
-}): Promise<string> {
+} & ImageGenerationOptions): Promise<string> {
     if (!arg.roomId) throw new Error('Image generation requires a chat ID')
     const preset = getCurrentImageGenerationPreset(getDatabase())
     const workflow = await beginImageGenerationWorkflow({

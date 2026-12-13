@@ -1,18 +1,20 @@
 import type { Tokenizer } from '@huggingface/tokenizers'
+import type { Tiktoken } from '@dqbd/tiktoken'
 
 export type EncodedTokens = number[] | Uint32Array | Int32Array
 
-// Served from public/ in the browser and read from dist/ by the server.
-const jsonTokenizerFiles: Readonly<Record<string, string>> = Object.freeze({
+// JSON paths map to .zst assets; source/license notices: public/licenses/THIRD_PARTY_NOTICES.txt.
+export const jsonTokenizerFiles: Readonly<Record<string, string>> = Object.freeze({
     claude: 'token/claude/claude.json',
     llama3: 'token/llama/llama3.json',
+    // Modified Gemma 3 conversion preserves IDs/byte fallback (Transformers v4.50 merges).
+    // Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0.
     gemma: 'token/gemma3/tokenizer.json',
     deepseek: 'token/deepseek/tokenizer.json',
 })
 
 export interface TokenizerSources {
-    // The browser builds o200k from bundled ranks; Node uses tiktoken's own encoding data.
-    loadTiktoken(): Promise<{ encode(text: string): EncodedTokens }>
+    loadTiktoken(): Promise<Pick<Tiktoken, 'encode'>>
     loadTokenizerConfig(file: string): Promise<object>
 }
 
@@ -23,9 +25,7 @@ function memoizeUntilFailure<T>(load: (key: string) => Promise<T>) {
         if (!value) {
             value = load(key)
             pending.set(key, value)
-            value.catch(() => {
-                if (pending.get(key) === value) pending.delete(key)
-            })
+            value.catch(() => pending.delete(key))
         }
         return value
     }
@@ -40,8 +40,7 @@ export function createTokenEncoder(sources: TokenizerSources) {
 
     return async function encodeWithTokenizer(text: string, tokenizer: string): Promise<EncodedTokens> {
         const file = Object.hasOwn(jsonTokenizerFiles, tokenizer) ? jsonTokenizerFiles[tokenizer] : undefined
-        // Names without a bundled vocabulary (tik, legacy and unknown stored names) count with o200k.
-        if (!file) return (await tiktoken('o200k_base')).encode(text)
+        if (!file) return (await tiktoken('o200k_base')).encode(text, [], [])
         return (await jsonTokenizer(file)).encode(text, { add_special_tokens: false }).ids
     }
 }

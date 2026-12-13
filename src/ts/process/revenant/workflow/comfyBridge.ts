@@ -92,7 +92,7 @@ async function nodeMutation(
     bytes?: Uint8Array,
 ) {
     const response = await fetch(
-        `/api/image-generation/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`,
+        `/api/generation/images/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`,
         {
             method: 'POST',
             headers: {

@@ -142,6 +142,16 @@
             </div>
         {/if}
         {#if mdViewport.current || settingsMenu.index !== -1}
+            <button data-risu-dialog-close class="absolute z-10 top-2 right-2 risu-interactive-accent text-maintext" onclick={() => {
+                if(mdViewport.current){
+                    uiState.settingsOpen = false
+                }
+                else{
+                    settingsMenu.index = -1
+                }
+            }}>
+                <CircleXIcon size={DBState.db.settingsCloseButtonSize} />
+            </button>
             {#key settingsMenu.index}
                 <div class="grow py-6 px-4 flex flex-col text-maintext overflow-y-auto relative rs-setting-cont-4 risu-list-action-scroll-root risu-surface-light min-w-0">
                     <div class="w-full max-w-2xl mx-auto flex flex-col">
@@ -181,16 +191,6 @@
                     </div>
             </div>
             {/key}
-            <button data-risu-dialog-close class="absolute top-2 right-2 risu-interactive-accent text-maintext" onclick={() => {
-                if(mdViewport.current){
-                    uiState.settingsOpen = false
-                }
-                else{
-                    settingsMenu.index = -1
-                }
-            }}>
-                <CircleXIcon size={DBState.db.settingsCloseButtonSize} />
-            </button>
         {/if}
     </div>
 </div>

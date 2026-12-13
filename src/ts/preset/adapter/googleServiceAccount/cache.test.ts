@@ -1,277 +1,93 @@
 import { describe, expect, test } from 'vitest'
-import { createServiceAccountTokenCache } from './cache'
-import type { AccessTokenResult, ExchangeServiceAccountInput } from './token'
-import { makeServiceAccountFixture } from './__testFixtures'
-
-interface ExchangeCall {
-    scope: string | undefined
-    abortSignal: AbortSignal | undefined
-}
-
-function makeExchanger(opts: {
-    waitFor?: Promise<void>
-    expiresInSeconds?: number
-    issuedAtMs: number
-    accessToken?: string
-    failOnce?: boolean
-}) {
-    const calls: ExchangeCall[] = []
-    let failedOnce = false
-    let counter = 0
-    const exchange = async (input: ExchangeServiceAccountInput) => {
-        calls.push({ scope: input.scope, abortSignal: input.abortSignal })
-        if (opts.failOnce && !failedOnce) {
-            failedOnce = true
-            throw new Error('simulated fetch failure')
-        }
-        await opts.waitFor
-        counter += 1
-        return {
-            accessToken: opts.accessToken ?? `token-${counter}`,
-            tokenType: 'Bearer',
-            expiresInSeconds: opts.expiresInSeconds ?? 3600,
-            issuedAtMs: opts.issuedAtMs,
-        }
-    }
-    return { exchange, calls }
-}
+import { makeServiceAccountFixture, makeTokenCacheFixture } from './__testFixtures'
 
 describe('createServiceAccountTokenCache', () => {
-    test('fetches a token on first call and reuses it within TTL', async () => {
-        let nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
+    const serviceAccount = makeServiceAccountFixture()
 
-        const first = await cache.getAccessToken({ serviceAccount: sa })
-        expect(first.accessToken).toBe('token-1')
-        expect(first.expiresAtMs).toBe(nowMs + 3600 * 1000)
-        expect(calls).toHaveLength(1)
+    test.each([
+        { remaining: 61, expected: 'token-1' },
+        { remaining: 60, expected: 'token-2' },
+        { remaining: 59, expected: 'token-2' },
+    ])('refreshes within the 60s window ($remaining seconds left)', async ({ remaining, expected }) => {
+        let now = 1_000_000
+        const { cache } = makeTokenCacheFixture(() => now)
+        const first = await cache.getAccessToken({ serviceAccount })
+        expect(first).toMatchObject({ accessToken: 'token-1', expiresAtMs: now + 3_600_000 })
 
-        nowMs += 10_000
-        const second = await cache.getAccessToken({ serviceAccount: sa })
-        expect(second.accessToken).toBe('token-1')
-        expect(calls).toHaveLength(1)
+        now = first.expiresAtMs - remaining * 1000
+        expect((await cache.getAccessToken({ serviceAccount })).accessToken).toBe(expected)
     })
 
-    test('refreshes when within 60s of expiry (skew buffer)', async () => {
-        let nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-
-        const first = await cache.getAccessToken({ serviceAccount: sa })
-        expect(first.accessToken).toBe('token-1')
-
-        nowMs += (3600 - 59) * 1000
-        const second = await cache.getAccessToken({ serviceAccount: sa })
-        expect(calls).toHaveLength(2)
-        expect(second.accessToken).toBe('token-2')
+    test('shares one token exchange across concurrent requests for the same key', async () => {
+        const { cache, exchange } = makeTokenCacheFixture()
+        const results = await Promise.all(Array.from({ length: 3 }, () => cache.getAccessToken({ serviceAccount })))
+        expect(results.map(result => result.accessToken)).toEqual(['token-1', 'token-1', 'token-1'])
+        expect(exchange).toHaveBeenCalledTimes(1)
     })
 
-    test('does NOT refresh when 61s remain (outside skew)', async () => {
-        let nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-
-        await cache.getAccessToken({ serviceAccount: sa })
-        nowMs += (3600 - 61) * 1000
-        const second = await cache.getAccessToken({ serviceAccount: sa })
-        expect(calls).toHaveLength(1)
-        expect(second.accessToken).toBe('token-1')
+    const otherAccount = makeServiceAccountFixture({ clientEmail: 'other@example.test' })
+    test.each([
+        { key: 'scope', other: { serviceAccount, scope: 'scope-b' } },
+        { key: 'account', other: { serviceAccount: otherAccount, scope: 'scope-a' } },
+    ])('keeps tokens separate by $key', async ({ other }) => {
+        const { cache, exchange } = makeTokenCacheFixture()
+        const original = { serviceAccount, scope: 'scope-a' }
+        const first = await cache.getAccessToken(original)
+        const second = await cache.getAccessToken(other)
+        expect(exchange).toHaveBeenCalledWith(expect.objectContaining(original))
+        expect(exchange).toHaveBeenCalledWith(expect.objectContaining(other))
+        expect(second.accessToken).not.toBe(first.accessToken)
+        expect(await cache.getAccessToken(original)).toEqual(first)
     })
 
-    test('single-flights concurrent requests for same key', async () => {
-        const nowMs = 1_000_000
-        let releaseExchange!: () => void
-        const exchangeGate = new Promise<void>(resolve => { releaseExchange = resolve })
-        const { exchange, calls } = makeExchanger({
-            issuedAtMs: nowMs,
-            expiresInSeconds: 3600,
-            waitFor: exchangeGate,
-        })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-
-        const requests = Promise.all([
-            cache.getAccessToken({ serviceAccount: sa }),
-            cache.getAccessToken({ serviceAccount: sa }),
-            cache.getAccessToken({ serviceAccount: sa }),
-        ])
-        expect(calls).toHaveLength(1)
-        releaseExchange()
-        const [a, b, c] = await requests
-        expect(calls).toHaveLength(1)
-        expect(a.accessToken).toBe('token-1')
-        expect(b.accessToken).toBe('token-1')
-        expect(c.accessToken).toBe('token-1')
-    })
-
-    test('uses separate cache entries per scope', async () => {
-        const nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-
-        const a = await cache.getAccessToken({ serviceAccount: sa, scope: 'scope-a' })
-        const b = await cache.getAccessToken({ serviceAccount: sa, scope: 'scope-b' })
-        expect(calls).toHaveLength(2)
-        expect(calls[0].scope).toBe('scope-a')
-        expect(calls[1].scope).toBe('scope-b')
-        expect(a.accessToken).not.toBe(b.accessToken)
-    })
-
-    test('uses separate cache entries per service account', async () => {
-        const nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa1 = makeServiceAccountFixture({ clientEmail: 'a@svc.iam.gserviceaccount.com' })
-        const sa2 = makeServiceAccountFixture({ clientEmail: 'b@svc.iam.gserviceaccount.com' })
-
-        await cache.getAccessToken({ serviceAccount: sa1 })
-        await cache.getAccessToken({ serviceAccount: sa2 })
-        expect(calls).toHaveLength(2)
-    })
-
-    test('retries after a failed exchange (does not cache failure)', async () => {
-        let nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({
-            issuedAtMs: nowMs,
-            expiresInSeconds: 3600,
-            failOnce: true,
-        })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-
-        await expect(cache.getAccessToken({ serviceAccount: sa })).rejects.toThrow(
-            'simulated fetch failure',
-        )
-        const second = await cache.getAccessToken({ serviceAccount: sa })
-        expect(calls).toHaveLength(2)
-        expect(second.accessToken).toBe('token-1')
+    test('retries after a failed exchange', async () => {
+        const { cache, exchange } = makeTokenCacheFixture()
+        exchange.mockRejectedValueOnce(new Error('simulated fetch failure'))
+        await expect(cache.getAccessToken({ serviceAccount })).rejects.toThrow('simulated fetch failure')
+        await expect(cache.getAccessToken({ serviceAccount })).resolves.toMatchObject({ accessToken: 'token-1' })
     })
 
     test('clear() drops cached tokens', async () => {
-        const nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-
-        await cache.getAccessToken({ serviceAccount: sa })
+        const { cache } = makeTokenCacheFixture()
+        const first = await cache.getAccessToken({ serviceAccount })
         cache.clear()
-        await cache.getAccessToken({ serviceAccount: sa })
-        expect(calls).toHaveLength(2)
+        const second = await cache.getAccessToken({ serviceAccount })
+        expect(second.accessToken).not.toBe(first.accessToken)
     })
 
-    test('never forwards the caller AbortSignal into the shared token exchange', async () => {
-        const nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
+    const aborted = { kind: 'aborted', retryable: false, fallbackEligible: false }
+
+    test('aborting one caller leaves the shared refresh available to another', async () => {
+        const { cache, exchange } = makeTokenCacheFixture()
         const controller = new AbortController()
-
-        await cache.getAccessToken({ serviceAccount: sa, abortSignal: controller.signal })
-        expect(calls).toHaveLength(1)
-        expect(calls[0].abortSignal).toBeUndefined()
-    })
-
-    test('aborting one caller does NOT cancel a concurrent caller sharing the same refresh', async () => {
-        const nowMs = 1_000_000
-        let releaseExchange!: () => void
-        const exchangeGate = new Promise<void>(resolve => { releaseExchange = resolve })
-        const { exchange, calls } = makeExchanger({
-            issuedAtMs: nowMs,
-            expiresInSeconds: 3600,
-            waitFor: exchangeGate,
-        })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-        const aController = new AbortController()
-
-        const aPromise = cache.getAccessToken({ serviceAccount: sa, abortSignal: aController.signal })
-        const bPromise = cache.getAccessToken({ serviceAccount: sa })
-
-        aController.abort()
-
-        await expect(aPromise).rejects.toMatchObject({
-            kind: 'aborted',
-            retryable: false,
-            fallbackEligible: false,
-        })
-        releaseExchange()
-        const bResult = await bPromise
-        expect(bResult.accessToken).toBe('token-1')
-        expect(calls).toHaveLength(1)
-    })
-
-    test('rejects with an aborted ModelPresetAdapterError when caller signal is pre-aborted', async () => {
-        const nowMs = 1_000_000
-        const { exchange } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-        const controller = new AbortController()
+        const first = cache.getAccessToken({ serviceAccount, abortSignal: controller.signal })
+        const second = cache.getAccessToken({ serviceAccount })
         controller.abort()
 
-        await expect(
-            cache.getAccessToken({ serviceAccount: sa, abortSignal: controller.signal }),
-        ).rejects.toMatchObject({
-            kind: 'aborted',
-            retryable: false,
-            fallbackEligible: false,
-        })
+        await expect(first).rejects.toMatchObject(aborted)
+        await expect(second).resolves.toMatchObject({ accessToken: 'token-1' })
+        expect(exchange).toHaveBeenCalledTimes(1)
+        expect(exchange.mock.calls[0][0].abortSignal).toBeUndefined()
     })
 
-    test('pre-aborted signal does NOT start a token exchange (round-2 finding)', async () => {
-        const nowMs = 1_000_000
-        const { exchange, calls } = makeExchanger({ issuedAtMs: nowMs, expiresInSeconds: 3600 })
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
-        const controller = new AbortController()
-        controller.abort()
-
-        await expect(
-            cache.getAccessToken({ serviceAccount: sa, abortSignal: controller.signal }),
-        ).rejects.toMatchObject({ kind: 'aborted' })
-
-        // A cancelled request must not waste a token exchange or risk an unhandled rejection.
-        expect(calls).toHaveLength(0)
+    test('rejects an already aborted request without starting an exchange', async () => {
+        const { cache, exchange } = makeTokenCacheFixture()
+        await expect(cache.getAccessToken({ serviceAccount, abortSignal: AbortSignal.abort() }))
+            .rejects.toMatchObject(aborted)
+        expect(exchange).not.toHaveBeenCalled()
     })
 
-    test('retries cleanly after an aborted caller leaves a failed shared exchange', async () => {
-        // Handle rejection after the only caller aborts to prevent unhandledRejection.
-        const nowMs = 1_000_000
-        let rejectExchange: (err: unknown) => void = () => undefined
-        let attempts = 0
-        const exchange = (): Promise<AccessTokenResult> => {
-            attempts += 1
-            if (attempts > 1) {
-                return Promise.resolve({
-                    accessToken: 'recovered-token',
-                    tokenType: 'Bearer',
-                    expiresInSeconds: 3600,
-                    issuedAtMs: nowMs,
-                })
-            }
-            return new Promise((_resolve, reject) => { rejectExchange = reject })
-        }
-        const cache = createServiceAccountTokenCache({ now: () => nowMs, exchange })
-        const sa = makeServiceAccountFixture()
+    test('retries after the only caller aborts and the background exchange fails', async () => {
+        const { cache, exchange } = makeTokenCacheFixture()
+        let rejectExchange!: (error: Error) => void
+        exchange.mockReturnValueOnce(new Promise((_, reject) => { rejectExchange = reject }))
         const controller = new AbortController()
-
-        const callerPromise = cache.getAccessToken({
-            serviceAccount: sa,
-            abortSignal: controller.signal,
-        })
+        const caller = cache.getAccessToken({ serviceAccount, abortSignal: controller.signal })
         controller.abort()
-        await expect(callerPromise).rejects.toMatchObject({ kind: 'aborted' })
+        await expect(caller).rejects.toMatchObject(aborted)
 
         rejectExchange(new Error('background exchange failure'))
         await Promise.resolve()
-
-        await expect(cache.getAccessToken({ serviceAccount: sa })).resolves.toMatchObject({
-            accessToken: 'recovered-token',
-        })
-        expect(attempts).toBe(2)
+        await expect(cache.getAccessToken({ serviceAccount })).resolves.toMatchObject({ accessToken: 'token-1' })
     })
 })

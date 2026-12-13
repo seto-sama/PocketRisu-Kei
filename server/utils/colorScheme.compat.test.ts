@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest'
+import { entitiesToDatabase } from '../../shared/entities.mjs'
 import { spawnServer } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
-import { encodeBackup } from '../testSupport/compat/encode.js'
+import { encodeBackup, encodeRisuSaveLegacy } from '../testSupport/compat/encode.js'
 import { decodeRisuDat } from '../testSupport/compat/normalize.js'
 import { defaultColorScheme } from './colorScheme.js'
-import { encodeRisuSaveLegacy } from './risuSave.js'
 
 test('backup endpoints serialize compatible active and saved colors without altering stored settings', async () => {
     const entries = decodeBackup(createSeedBackup())
@@ -17,15 +17,16 @@ test('backup endpoints serialize compatible active and saved colors without alte
     db.colorScheme = active
     db.colorSchemeName = 'custom'
     db.themePresets = [{ name: 'Saved', colorScheme: saved, colorSchemeName: 'custom' }]
-    databaseEntry.data = Buffer.from(encodeRisuSaveLegacy(db))
+    databaseEntry.data = encodeRisuSaveLegacy(db)
     const server = await spawnServer()
     try {
         const client = await createClient(server.port, server.password)
         expect((await client.importBackup(encodeBackup(entries))).ok).toBe(true)
         const readStored = async () => {
-            const response = await client.fetch('/api/database')
+            const response = await client.fetch('/api/cosmos/bootstrap')
             expect(response.ok).toBe(true)
-            return response.json()
+            const projection = await response.json() as any
+            return entitiesToDatabase(projection.entries)
         }
         const before = await readStored()
         const check = (bytes: Buffer) => {
@@ -42,11 +43,11 @@ test('backup endpoints serialize compatible active and saved colors without alte
             expect(response.ok).toBe(true)
             check(Buffer.from(await response.arrayBuffer()))
         }
-        const save = await client.fetch('/api/backup/server/save', { method: 'POST' })
+        const save = await client.fetch('/api/backup/server', { method: 'POST' })
         expect(save.ok).toBe(true)
         const done = (await save.text()).trim().split('\n').map(line => JSON.parse(line)).find(event => event.type === 'done')
         expect(done?.ok).toBe(true)
-        const download = await client.fetch(`/api/backup/server/download/${done.filename}`)
+        const download = await client.fetch(`/api/backup/server/${done.filename}`)
         expect(download.ok).toBe(true)
         check(Buffer.from(await download.arrayBuffer()))
         expect(await readStored()).toEqual(before)

@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
-import { clearGuiHtmlRenderCache, getParsedGuiHtml } from './guiHtmlRenderCache'
+import { describe, expect, it } from 'vitest'
+import { getParsedGuiHtml } from './guiHtmlRenderCache'
 
 describe('guiHtmlRenderCache', () => {
-    beforeEach(clearGuiHtmlRenderCache)
-
     it('shares parsed DOM for identical expanded HTML', () => {
         const first = getParsedGuiHtml('<div class="paper">same</div>')
         const second = getParsedGuiHtml('<div class="paper">same</div>')

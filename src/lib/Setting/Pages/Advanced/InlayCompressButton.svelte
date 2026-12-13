@@ -1,77 +1,29 @@
 <script lang="ts">
-    import { formatBytes } from 'src/ts/util/bytes'
+    import { LoaderCircleIcon } from '@lucide/svelte';
     import { language } from "src/lang";
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
-    import { alertConfirm, alertNormal } from "src/ts/alert.svelte";
-    import { getSyncClientId } from "src/ts/storage/nodeStorage";
+    import Button from 'src/lib/UI/components/Button.svelte';
+    import { alertConfirm } from "src/ts/alert.svelte";
     import { DBState } from "src/ts/stores.svelte";
+    import {
+        formatInlaySizeChange,
+        inlayCompressionState,
+        startInlayCompression,
+    } from 'src/ts/media/inlayCompression.svelte';
 
-    let compressing = $state(false);
-    let progress = $state('');
-
-
-    function formatSizeChange(savedBytes: number): string {
-        if (savedBytes === 0) return '0 B';
-        return `${savedBytes > 0 ? '-' : '+'}${formatBytes(Math.abs(savedBytes))}`;
-    }
+    const progress = $derived(inlayCompressionState.running
+        ? `${inlayCompressionState.current} / ${inlayCompressionState.total} (${language.inlaySizeChange} ${formatInlaySizeChange(inlayCompressionState.totalSaved)})`
+        : '');
+    const compressing = $derived(inlayCompressionState.requesting || inlayCompressionState.running);
 
     async function compressAll() {
-        const confirmed = await alertConfirm(language.inlayCompressConfirm);
-        if (!confirmed) return;
-
-        compressing = true;
-        progress = '';
-
-        try {
-            const res = await fetch('/api/inlays/compress', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-sync-client-id': getSyncClientId(),
-                },
-                body: JSON.stringify({
-                    size: DBState.db.inlayImageSize,
-                    format: DBState.db.inlayImageFormat,
-                    lossy: DBState.db.inlayImageLossy,
-                    quality: DBState.db.inlayImageQuality,
-                }),
-            });
-
-            const reader = res.body?.getReader();
-            if (!reader) throw new Error('No response body');
-
-            const decoder = new TextDecoder();
-            let buffer = '';
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-
-                for (const line of lines) {
-                    if (!line.startsWith('data: ')) continue;
-                    const data = JSON.parse(line.slice(6));
-
-                    if (data.type === 'progress') {
-                        progress = `${data.current} / ${data.total} (${language.inlaySizeChange} ${formatSizeChange(data.totalSaved)})`;
-                    } else if (data.type === 'done') {
-                        await alertNormal(
-                            `${language.inlayCompressDone}: ${data.compressed}${language.inlayCompressCount}, ${language.inlaySizeChange} ${formatSizeChange(data.totalSaved)}`
-                        );
-                    } else if (data.type === 'error') {
-                        await alertNormal(`Error: ${data.message}`);
-                    }
-                }
-            }
-        } catch (e) {
-            await alertNormal(`Error: ${e?.message || e}`);
-        } finally {
-            compressing = false;
-            progress = '';
-        }
+        if (!await alertConfirm(language.inlayCompressConfirm)) return;
+        await startInlayCompression({
+            size: DBState.db.inlayImageSize,
+            format: DBState.db.inlayImageFormat,
+            lossy: DBState.db.inlayImageLossy,
+            quality: DBState.db.inlayImageQuality,
+        });
     }
 </script>
 
@@ -79,7 +31,11 @@
     variant="row"
     title={language.inlayCompressAll}
     description={progress ? `${language.help.inlayCompressAllDesc} ${progress}` : language.help.inlayCompressAllDesc}
-    actionLabel={compressing ? language.inlayCompressing : language.inlayCompressAction}
-    onAction={compressAll}
-    actionDisabled={compressing}
-/>
+>
+    {#snippet control()}
+        <Button variant="outline" size="sm" onclick={compressAll} disabled={compressing}>
+            {#if compressing}<LoaderCircleIcon class="animate-spin" size={16} />{/if}
+            {compressing ? language.inlayCompressing : language.inlayCompressAction}
+        </Button>
+    {/snippet}
+</SettingLayout>

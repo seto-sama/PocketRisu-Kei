@@ -428,36 +428,6 @@ export function asBuffer(arr: Uint8Array<ArrayBufferLike> | ArrayBufferLike): Ui
     }
 }
 
-export class Semaphore {
-    private available: number
-    private readonly max: number
-    private waiting: Array<() => void> = []
-
-    constructor(max: number) {
-        this.available = max
-        this.max = max
-    }
-
-    async acquire(): Promise<void> {
-        if (this.available > 0) {
-            this.available -= 1
-            return
-        }
-        await new Promise<void>(resolve => this.waiting.push(resolve))
-    }
-
-    release(): void {
-        const next = this.waiting.shift()
-        if (next) {
-            next()
-            return
-        }
-        if (this.available < this.max) {
-            this.available += 1
-        }
-    }
-}
-
 let agoFormatter: Intl.RelativeTimeFormat | null = null;
 
 export function makeAgoText(time: number): string {

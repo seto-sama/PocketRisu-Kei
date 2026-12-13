@@ -2,6 +2,7 @@ import type { Chat } from './database.svelte'
 import { applyDelta, createDelta, valuesEqual as chatValuesEqual } from '../../../shared/guardedDelta.mjs'
 import { reconcilePendingChanges } from './patchRebase'
 import { assertChatIdentity, chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
+import type { ChatSyncCursor } from './chatReadDelta'
 
 export function cloneChatValue<T>(value: T): T {
     try {
@@ -32,7 +33,7 @@ type DirtyChat = ChatWorkingCopyTarget & {
 }
 
 const dirtyChats = new Map<string, DirtyChat>()
-const serverChats = new Map<string, { chat: Chat, etag?: string }>()
+const serverChats = new Map<string, { chat: Chat, etag?: string, sync?: ChatSyncCursor }>()
 const syncAppliedChats = new WeakMap<object, Chat>()
 let nextRevision = 1
 
@@ -141,9 +142,14 @@ export function rebaseChatWorkingCopy(characterId: string, chatId: string, baseE
     })
 }
 
-export function recordChatServerState(characterId: string, chat: Chat, etag?: string) {
+export function recordChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
+    return adoptChatServerState(characterId, cloneChatValue(chat), etag, sync)
+}
+
+/** Like recordChatServerState, but keeps `chat` itself; the caller must not touch it again. */
+export function adoptChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
     const key = chatWorkingCopyKey(characterId, chat.id)
-    const state = { chat: cloneChatValue(chat), etag }
+    const state = { chat, etag, sync }
     serverChats.set(key, state)
     return state
 }

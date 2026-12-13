@@ -1,48 +1,24 @@
 import { describe, expect, test } from 'vitest'
-import type { ModelPreset, ResolvedModelProfileSnapshot } from '../types'
+import { createTestModelPreset, createTestProfileSnapshot } from './__testFixtures'
+import type { ModelPreset } from '../types'
 import { parseResponsesStreamEvent, previewResponsesRequest } from './openaiResponses'
 
-function makeSnapshot(): ResolvedModelProfileSnapshot {
-    return {
-        profileId: 'openai-responses:official',
-        providerBaseId: 'openai-responses',
-        adapterKind: 'openai-responses',
-        auth: { kind: 'bearer', fields: ['apiKey'] },
-        endpoint: { kind: 'static', url: 'https://api.openai.test/v1/responses' },
-        modelId: 'gpt-5.6-sol',
-        schema: [
-            {
-                key: 'apiKey',
-                type: 'string',
-                label: 'API Key',
-                secret: true,
-                mapsTo: { target: 'auth', path: 'apiKey' },
-            },
-            {
-                key: 'modelId',
-                type: 'string',
-                label: 'Model ID',
-                default: 'gpt-5.6-sol',
-                mapsTo: { target: 'body', path: 'model' },
-            },
-        ],
-        uiSchema: { groups: [], fields: [] },
-        defaults: {},
-        headerTemplate: { 'Content-Type': 'application/json' },
-        capabilities: ['vision'],
-    }
-}
-
 function makePreset(): ModelPreset {
-    return {
+    return createTestModelPreset({
         id: 'responses-preset',
         name: 'OpenAI Responses',
-        profileSnapshot: makeSnapshot(),
-        userValues: {},
+        profileSnapshot: createTestProfileSnapshot({
+            profileId: 'openai-responses:official',
+            providerBaseId: 'openai-responses',
+            adapterKind: 'openai-responses',
+            endpoint: { kind: 'static', url: 'https://api.openai.test/v1/responses' },
+            modelId: 'gpt-5.6-sol',
+            capabilities: ['vision'],
+        }),
         gptVisionQuality: 'low',
         createdAt: 0,
         updatedAt: 0,
-    }
+    })
 }
 
 describe('OpenAI Responses Vision Quality', () => {

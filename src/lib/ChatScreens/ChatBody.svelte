@@ -1,5 +1,7 @@
 <script lang="ts">
     import isEqual from "fast-deep-equal"
+    import { getChatBackground } from './chatBackground'
+    import { INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens'
     import { DBState } from 'src/ts/stores.svelte'
     import { alertError } from "../../ts/alert.svelte"
     import { onDestroy, tick, untrack } from 'svelte'
@@ -11,9 +13,9 @@
     import { trimMarkdown } from "../../ts/parser/htmlSanitize"
     import type { CbsConditions } from "../../ts/parser/cbsCore"
     import type { MarkdownRenderMode, simpleCharacterArgument } from "../../ts/parser/types"
-    import { createChatBodyRenderController, translationLoadingHTML } from "./chatBodyRenderController.svelte";
+    import { createChatBodyRenderController } from "./chatBodyRenderController.svelte";
     import type { RevenantChatTranslationRecovery, RevenantChatTranslationRecoverySnapshot } from "src/ts/process/revenant/recovery";
-    import { getLLMTranslationCacheRevision } from "src/ts/translator/translator";
+    import { getLLMTranslationCacheRevision } from "src/ts/translator/translationCache";
     import { getChatBodyRenderCache, setChatBodyRenderCache, waitForChatBodyRenderCacheCommit } from "./chatBodyRenderCache";
     import { createLatestTaskQueue } from "./latestTaskQueue";
     import { StreamingMarkdownBlockRenderer, type StreamingMarkdownRender } from "./streamingMarkdownBlocks";
@@ -30,8 +32,7 @@
         retranslate: boolean
         onTranslationTaskChange?: (delta:1|-1) => void
         onTranslationCancelAvailabilityChange?: (cancel: (() => void) | null) => void
-        onTranslationLayoutChange?: () => (() => void) | null
-        onBodyReplace?: () => (() => void) | null
+        onBodyReplace?: (followLayout: boolean) => (() => void) | null
         bodyRoot?: HTMLElement|null
         modelShortName: string
         translationRevision?: number
@@ -45,6 +46,7 @@
         autoTranslationSuppressed?: boolean
         translationCacheOnly?: boolean
         lastOutputAutoTranslationCandidate?: boolean
+        showTranslationSource?: boolean
         adjacentSwipeMessages?: readonly string[]
     }
 
@@ -58,7 +60,6 @@
         retranslate = $bindable(false),
         onTranslationTaskChange = () => {},
         onTranslationCancelAvailabilityChange = () => {},
-        onTranslationLayoutChange = () => null,
         onBodyReplace = () => null,
         bodyRoot,
         modelShortName = '',
@@ -73,6 +74,7 @@
         autoTranslationSuppressed = false,
         translationCacheOnly = false,
         lastOutputAutoTranslationCandidate = false,
+        showTranslationSource = false,
         adjacentSwipeMessages = [],
     }: Props =  $props()
 
@@ -100,6 +102,7 @@
         renderRevision: string
         translationCacheKey: string | null | undefined
         translated: boolean
+        showTranslationSource: boolean
         role: string | null
         firstMessage: boolean
     } | null = null
@@ -122,6 +125,7 @@
         autoTranslationSuppressed: boolean
         translationCacheOnly: boolean
         lastOutputAutoTranslationCandidate: boolean
+        showTranslationSource: boolean
         postRenderStateUpdates?: Array<() => void>
         streamingRender?: StreamingMarkdownRender
     }
@@ -131,8 +135,8 @@
     }
     let currentMarkParsingPromise: Promise<ChatBodyRenderResult> | null = null
     let currentMarkParsingRequest: MarkParsingRequest | null = null
-    let currentMarkParsingSettled = false
     let committedRender = $state<ChatBodyRenderResult | null>(null)
+    let translationPreview = $state.raw<{ promise: Promise<ChatBodyRenderResult>, html: string } | null>(null)
     let committedRenderPromise: Promise<ChatBodyRenderResult> | null = null
     let stopInlayPreloadObservation = () => {}
     let stopInlayPlaceholderObservation = () => {}
@@ -142,6 +146,7 @@
         (delta) => onTranslationTaskChange(delta),
         (cancel) => onTranslationCancelAvailabilityChange(cancel),
     )
+    const background = getChatBackground()
     const streamingBlockRenderer = new StreamingMarkdownBlockRenderer()
     const runMarkParsingRequest = async (request: MarkParsingRequest): Promise<ChatBodyRenderResult> => {
         const preloadImages = isChatImagePreloadingEnabled() && !request.streaming
@@ -163,7 +168,6 @@
         ChatBodyRenderResult
     >(runMarkParsingRequest)
     onDestroy(() => {
-        finishTranslationLayoutHold()
         stopInlayPreloadObservation()
         stopInlayPlaceholderObservation()
         markParsingQueue.destroy()
@@ -201,6 +205,7 @@
         const requestStreaming = requestContext?.streaming ?? isStreamingDisplay
         const requestRole = requestContext?.role ?? role
         const requestFirstMessage = requestContext?.firstMessage ?? firstMessage
+        const requestShowTranslationSource = requestContext?.showTranslationSource ?? showTranslationSource
         if (!requestStreaming) streamingBlockRenderer.reset()
         const isCurrentRenderRequest = () =>
             requestContext === undefined || currentMarkParsingRequest === requestContext
@@ -255,6 +260,7 @@
             && completedRender.renderRevision === requestRenderRevision
             && completedRender.translationCacheKey === recoveryCacheKey
             && completedRender.translated === requestTranslated
+            && completedRender.showTranslationSource === requestShowTranslationSource
             && completedRender.role === requestRole
             && completedRender.firstMessage === requestFirstMessage
         ) {
@@ -284,6 +290,7 @@
                 renderRevision: requestRenderRevision,
                 translationCacheKey: recoveryCacheKey,
                 translated: persistentRender.translated,
+                showTranslationSource: requestShowTranslationSource,
                 role: requestRole,
                 firstMessage: requestFirstMessage,
             }
@@ -306,7 +313,7 @@
         let renderResultReady = false
         let translatedStateUpdate:boolean|null = null
         let mode = 'notrim' as const
-        let parsedOriginalForLanguageDetection: string | null = null
+        let parsedOriginal: string | null = null
         try {
             if((!isEqual(lastCharArg, charArg))
                 || (chatID !== lastChatId)
@@ -322,10 +329,10 @@
                         && !requestTranslated
                         && !requestAutoTranslationSuppressed
                     ) {
-                        parsedOriginalForLanguageDetection = await parseMessageMarkdown(data, mode)
+                        parsedOriginal = await parseMessageMarkdown(data, mode)
                         effectiveLastOutputAutoTranslationEligible =
                             isRenderedTextLikelyDifferentFromUiLanguage(
-                                trimMarkdown(parsedOriginalForLanguageDetection),
+                                trimMarkdown(parsedOriginal),
                                 DBState.db.language,
                             )
                     }
@@ -382,6 +389,13 @@
                 renderTranslated = false
             }
             if(DBState.db.translator && !requestStreaming && (requestRetranslate || renderTranslated)){
+                // A remounted message has no previous DOM for the loading blur.
+                if (translationRecoveryPending && !untrack(() => committedRender)) {
+                    parsedOriginal ??= await parseMessageMarkdown(data, mode)
+                    if (isCurrentRenderRequest() && currentMarkParsingPromise) {
+                        await commitRender({ html: parsedOriginal }, currentMarkParsingPromise)
+                    }
+                }
                 const recoveryHasResult = await revenantTranslationRecovery.waitForResult(
                     recoverySnapshot,
                 )
@@ -398,6 +412,12 @@
                         translationCacheKey,
                         parseMarkdown: parseMessageMarkdown,
                         translationTaskKey: currentTranslationTaskKey,
+                        showSource: requestShowTranslationSource,
+                        onPreview: DBState.db.showTranslationLoading ? undefined : html => {
+                            if (isCurrentRenderRequest() && currentMarkParsingPromise) {
+                                translationPreview = { promise: currentMarkParsingPromise, html }
+                            }
+                        },
                     })
                     lastParsedQueue = transResult
                     currentParsedTranslated = true
@@ -446,9 +466,9 @@
                 }
                 else {
                     if (requestContext) requestContext.streamingRender = undefined
-                    if (parsedOriginalForLanguageDetection !== null) {
+                    if (parsedOriginal !== null) {
                         streamingBlockRenderer.reset()
-                        marked = parsedOriginalForLanguageDetection
+                        marked = parsedOriginal
                     }
                     else {
                         marked = await streamingBlockRenderer.renderFinal(
@@ -499,6 +519,7 @@
                     renderRevision: settledRenderRevision,
                     translationCacheKey: recoveryCacheKey,
                     translated: currentParsedTranslated,
+                    showTranslationSource: requestShowTranslationSource,
                     role: requestRole,
                     firstMessage: requestFirstMessage,
                 }
@@ -568,14 +589,16 @@
             autoTranslationSuppressed,
             translationCacheOnly,
             lastOutputAutoTranslationCandidate,
+            showTranslationSource,
         }
         if (
             currentMarkParsingPromise
             && skipNextTranslatedRender === translatedState
             && currentMarkParsingRequest?.cacheRevision === request.cacheRevision
+            && currentMarkParsingRequest.renderRevision === request.renderRevision
+            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
         ) {
             skipNextTranslatedRender = null
-            // Update the active request in place so revisions settled this tick apply to its cached HTML.
             Object.assign(currentMarkParsingRequest, request)
             return currentMarkParsingPromise
         }
@@ -597,14 +620,10 @@
             && currentMarkParsingRequest.firstMessage === request.firstMessage
             && currentMarkParsingRequest.autoTranslationSuppressed === request.autoTranslationSuppressed
             && currentMarkParsingRequest.lastOutputAutoTranslationCandidate === request.lastOutputAutoTranslationCandidate
-            && (!currentMarkParsingSettled || (
-                currentMarkParsingRequest.renderRevision === request.renderRevision
-                && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
-            ))
+            && currentMarkParsingRequest.showTranslationSource === request.showTranslationSource
+            && currentMarkParsingRequest.renderRevision === request.renderRevision
+            && currentMarkParsingRequest.renderCacheKey === request.renderCacheKey
         ) {
-            // Reuse matching work; an in-flight render can also adopt the room's latest revision and cache key.
-            currentMarkParsingRequest.renderRevision = request.renderRevision
-            currentMarkParsingRequest.renderCacheKey = request.renderCacheKey
             return currentMarkParsingPromise
         }
         const previousRequest = currentMarkParsingRequest
@@ -613,7 +632,6 @@
             && previousRequest.chatId === request.chatId
             && previousRequest.role === request.role
         currentMarkParsingRequest = request
-        currentMarkParsingSettled = false
         const promise = request.streaming || completesStreaming
             ? markParsingQueue.enqueue(request)
             : (() => {
@@ -622,9 +640,6 @@
                 return runMarkParsingRequest(request)
             })()
         currentMarkParsingPromise = promise
-        void promise.finally(() => {
-            if (currentMarkParsingPromise === promise) currentMarkParsingSettled = true
-        })
         void promise.then(async () => {
             // Wait for HTML to commit before publishing bindable state, avoiding a duplicate parse.
             await tick()
@@ -644,56 +659,50 @@
             : () => {}
     })
 
-    const translationInFlight = $derived(
-        translationPending || retranslate || (translated && !lastParsedTranslated)
-    )
-    let previousTranslationInFlight: boolean | null = null
-    let releaseTranslationLayoutHold: (() => void) | null = null
-    let translationLayoutHoldFrame = 0
-    function finishTranslationLayoutHold() {
-        cancelAnimationFrame(translationLayoutHoldFrame)
-        translationLayoutHoldFrame = 0
-        releaseTranslationLayoutHold?.()
-        releaseTranslationLayoutHold = null
-    }
-
-    $effect.pre(() => {
-        const inFlight = translationInFlight
-        const changed = previousTranslationInFlight !== null && previousTranslationInFlight !== inFlight
-        previousTranslationInFlight = inFlight
-        if (!changed) return
-        untrack(() => {
-            finishTranslationLayoutHold()
-            releaseTranslationLayoutHold = onTranslationLayoutChange()
-            // Chained render microtasks finish before the next frame and paint.
-            translationLayoutHoldFrame = requestAnimationFrame(finishTranslationLayoutHold)
-        })
+    const previewHtml = $derived(!DBState.db.showTranslationLoading && translationPreview?.promise === markParsingResult ? translationPreview?.html : null)
+    const translationLoading = $derived(DBState.db.showTranslationLoading
+        && (translationPending || retranslate || (translated && !lastParsedTranslated)))
+    $effect(() => {
+        const root = bodyRoot
+        if (!root || !translationLoading) return
+        root.setAttribute('aria-busy', 'true')
+        root.setAttribute('data-chat-translation-loading', '')
+        return () => {
+            root.removeAttribute('aria-busy')
+            root.removeAttribute('data-chat-translation-loading')
+        }
     })
+
+    async function commitRender(result: ChatBodyRenderResult, promise: Promise<ChatBodyRenderResult>) {
+        // A cached inlay can beat the module CSS that constrains its size.
+        if (background?.pending && result.html.includes(INLAY_VIEWER_ID_ATTRIBUTE)) {
+            while (background.pending) await background.pending
+        }
+        if (committedRenderPromise !== promise || renderController.isDisposed()) return
+        stopInlayPlaceholderObservation()
+        const finishingPreview = Boolean(previewHtml)
+        const preservePosition = finishingPreview || (committedRender && !isStreamingDisplay)
+        const releaseBodyReplaceHold = preservePosition
+            ? untrack(() => onBodyReplace(finishingPreview))
+            : null
+        translationPreview = null
+        committedRender = result
+        await tick()
+        if (finishingPreview) releaseBodyReplaceHold?.()
+        else if (releaseBodyReplaceHold) {
+            // Browser layout clamps scroll after the swap, so release after that frame.
+            requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
+        }
+        if (committedRenderPromise !== promise || renderController.isDisposed()) return
+        checkImg()
+        if (bodyRoot) stopInlayPlaceholderObservation = resolveInlayPlaceholders(bodyRoot)
+    }
 
     $effect(() => {
         const promise = markParsingResult
-        stopInlayPlaceholderObservation()
-        stopInlayPlaceholderObservation = () => {}
         committedRenderPromise = promise
         checkImg()
-        void promise.then(async (result) => {
-            if (committedRenderPromise !== promise) return
-            const releaseBodyReplaceHold = committedRender && !isStreamingDisplay
-                ? untrack(onBodyReplace)
-                : null
-            committedRender = result
-            await tick()
-            if (releaseBodyReplaceHold) {
-                // Browser layout clamps scroll after the swap, so release after that frame.
-                requestAnimationFrame(() => requestAnimationFrame(releaseBodyReplaceHold))
-            }
-            if (committedRenderPromise !== promise) return
-            checkImg()
-            if (bodyRoot) {
-                const cleanupPlaceholders = resolveInlayPlaceholders(bodyRoot)
-                stopInlayPlaceholderObservation = cleanupPlaceholders
-            }
-        }, () => {})
+        void promise.then(result => commitRender(result, promise), () => {})
     })
 
     // Keep the fallback cache nonreactive so DOM updates wait for committedRender.
@@ -702,8 +711,8 @@
     }
 </script>
 
-{#if DBState.db.showTranslationLoading && (translationPending || retranslate || (translated && !lastParsedTranslated))}
-    {@html addMetadataToElement(trimMarkdown(translationLoadingHTML), modelShortName)}
+{#if previewHtml}
+    {@html addMetadataToElement(trimMarkdown(previewHtml), modelShortName)}
 {:else if committedRender}
     {#if committedRender.streamingRender && committedRender.streamingRender.stableBlocks.length > 0}
         {#each committedRender.streamingRender.stableBlocks as block (block.key)}

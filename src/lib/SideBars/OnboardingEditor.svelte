@@ -84,7 +84,7 @@
                                 <GripVerticalIcon class="size-4 shrink-0" aria-hidden="true" />
                                 <span class="text-xs font-medium uppercase tracking-wider">{language.onboardingQuestion} {i + 1}</span>
                             </div>
-                            <IconButton size="sm" tone="destructive" title={language.remove} aria-label={language.remove} onclick={() => { character.onboarding.questions.splice(i, 1) }}>
+                            <IconButton size="sm" tone="destructive" title={language.delete} aria-label={language.delete} onclick={() => { character.onboarding.questions.splice(i, 1) }}>
                                 <TrashIcon />
                             </IconButton>
                         </div>
@@ -118,7 +118,7 @@
                                     <div class="flex items-center gap-2">
                                         <Input size="sm" className="min-w-0 flex-1" bind:value={option.label} placeholder={language.onboardingOptionLabel} />
                                         <Input size="sm" className="min-w-0 flex-1" bind:value={option.value} placeholder={option.label || language.onboardingOptionValue} />
-                                        <IconButton size="sm" tone="destructive" title={language.remove} aria-label={language.remove} onclick={() => { question.options.splice(j, 1) }}>
+                                        <IconButton size="sm" tone="destructive" title={language.delete} aria-label={language.delete} onclick={() => { question.options.splice(j, 1) }}>
                                             <XIcon />
                                         </IconButton>
                                     </div>

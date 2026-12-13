@@ -1,18 +1,60 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import nodeCrypto from 'node:crypto';
-import { binaryBodyParser } from './utils/binaryHttp.js';
-import { encodeInlayAsset, decodeInlayAsset } from '../src/ts/storage/inlayTransport.ts';
-import { isInlayMediaType, getInlayThumbnailScale } from '../shared/inlayTypes.mjs';
-import { getImageType } from '../src/ts/media/imageType.ts';
+import { encodeInlayAsset } from '../src/ts/storage/inlayTransport.ts';
+import { normalizeInlayInfo } from '../src/ts/storage/inlayInfo.ts';
+import { isInlayMediaType } from '../shared/inlayTypes.mjs';
 import { normalizeInlayExt } from './utils/mime.js';
+import { createInlayImageCodec } from './inlayImageCodec.js';
+import { createInlayCompressionPool } from './inlayCompressionPool.js';
 
-function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
+function createInlayService({
+    inlayDir, getVips, getMimeFromExt,
+    createCompressionPool = createInlayCompressionPool,
+    onCompressionUpdate = () => {},
+}) {
     const thumbnailDirs = {
         image: path.join(inlayDir, '.image-thumbnails'),
         video: path.join(inlayDir, '.video-thumbnails'),
     };
     const thumbnailJobs = new Map();
+    const inlayOperations = new Map();
+    const compressionSources = new Map();
+    const { normalizeInlayImageSettings, encodeInlayImageBuffer, encodeThumbnail } = createInlayImageCodec(getVips);
+    let compressionStatus = {
+        running: false, current: 0, total: 0, compressed: 0, skipped: 0, totalSaved: 0, error: null,
+    };
+
+    function getCompressionStatus() {
+        return { ...compressionStatus };
+    }
+
+    function updateCompressionStatus(update) {
+        compressionStatus = { ...compressionStatus, ...update };
+        onCompressionUpdate(getCompressionStatus());
+    }
+
+    function queueInlayOperation(id, operation) {
+        const previous = inlayOperations.get(id) || Promise.resolve();
+        const current = previous.then(operation, operation);
+        inlayOperations.set(id, current);
+        return current.finally(() => {
+            if (inlayOperations.get(id) === current) inlayOperations.delete(id);
+        });
+    }
+
+    async function writeFileAtomically(filePath, data) {
+        const stagingDir = path.join(inlayDir, '.staging');
+        await fs.mkdir(stagingDir, { recursive: true });
+        await fs.mkdir(path.dirname(filePath), { recursive: true });
+        const temporaryPath = path.join(stagingDir, nodeCrypto.randomUUID());
+        try {
+            await fs.writeFile(temporaryPath, data);
+            await fs.rename(temporaryPath, filePath);
+        } finally {
+            await fs.unlink(temporaryPath).catch(() => {});
+        }
+    }
 
     function isSafeInlayId(id) {
         return typeof id === 'string' && id.length > 0 && !id.includes('\0')
@@ -52,16 +94,6 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
 
     async function ensureInlayDir() {
         await fs.mkdir(inlayDir, { recursive: true });
-    }
-
-    function normalizeInlayInfo(id, info) {
-        return {
-            ext: normalizeInlayExt(info?.ext),
-            name: typeof info?.name === 'string' ? info.name : id,
-            type: typeof info?.type === 'string' ? info.type : 'image',
-            height: typeof info?.height === 'number' ? info.height : undefined,
-            width: typeof info?.width === 'number' ? info.width : undefined,
-        };
     }
 
     async function readInlaySidecar(id) {
@@ -109,38 +141,56 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
     }
 
     async function writeInlaySidecar(id, info) {
-        await ensureInlayDir();
-        await fs.writeFile(getInlaySidecarPath(id), JSON.stringify(normalizeInlayInfo(id, info)));
+        return queueInlayOperation(id, () => replaceInlaySidecar(id, info));
     }
 
-    async function deleteInlayRawFile(id) {
-        const filePath = await resolveInlayFilePath(id);
-        if (filePath) await fs.unlink(filePath).catch(() => {});
+    async function replaceInlaySidecar(id, info) {
+        compressionSources.delete(id);
+        const current = await readInlaySidecar(id);
+        await writeFileAtomically(getInlaySidecarPath(id), JSON.stringify(normalizeInlayInfo(id, { ...current, ...info })));
+    }
+
+    async function deleteInlaySidecar(id) {
+        return queueInlayOperation(id, async () => {
+            compressionSources.delete(id);
+            await fs.unlink(getInlaySidecarPath(id)).catch(() => {});
+        });
     }
 
     async function removeThumbnailCaches(id) {
-        // An in-flight build could otherwise recreate the deleted thumbnail.
-        await Promise.allSettled(Object.keys(thumbnailDirs).map(type => (
-            thumbnailJobs.get(`${type}:${id}`)
-        )));
         await Promise.all(Object.keys(thumbnailDirs).map(type => (
             fs.unlink(getThumbnailPath(id, type)).catch(() => {})
         )));
     }
 
     async function writeInlayFile(id, ext, buffer, info = null, options = {}) {
-        await ensureInlayDir();
-        await deleteInlayRawFile(id);
-        if (!options.preserveThumbnails) await removeThumbnailCaches(id);
+        return queueInlayOperation(id, () => replaceInlayFile(id, ext, buffer, info, options));
+    }
+
+    async function replaceInlayFile(id, ext, buffer, info, options) {
+        compressionSources.delete(id);
         const normalizedExt = normalizeInlayExt(ext);
-        await fs.writeFile(getInlayFilePath(id, normalizedExt), Buffer.from(buffer));
-        await writeInlaySidecar(id, { ...(info || {}), ext: normalizedExt });
+        const filePath = getInlayFilePath(id, normalizedExt);
+        const previousPath = await resolveInlayFilePath(id);
+        await writeFileAtomically(filePath, Buffer.from(buffer));
+        try {
+            await replaceInlaySidecar(id, { ...normalizeInlayInfo(id, info), ext: normalizedExt });
+        } catch (error) {
+            if (filePath !== previousPath) await fs.unlink(filePath).catch(() => {});
+            throw error;
+        }
+        if (previousPath && previousPath !== filePath) await fs.unlink(previousPath).catch(() => {});
+        if (!options.preserveThumbnails) await removeThumbnailCaches(id);
     }
 
     async function deleteInlayFile(id) {
-        await deleteInlayRawFile(id);
-        await removeThumbnailCaches(id);
-        await fs.unlink(getInlaySidecarPath(id)).catch(() => {});
+        return queueInlayOperation(id, async () => {
+            compressionSources.delete(id);
+            const filePath = await resolveInlayFilePath(id);
+            if (filePath) await fs.unlink(filePath).catch(() => {});
+            await removeThumbnailCaches(id);
+            await fs.unlink(getInlaySidecarPath(id)).catch(() => {});
+        });
     }
 
     async function listInlayFiles() {
@@ -184,6 +234,7 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
             type: sidecar?.type || 'image',
             height: sidecar?.height,
             width: sidecar?.width,
+            meta: sidecar?.meta,
         };
         return Buffer.from(encodeInlayAsset({ ...info, mime: file.mime }, file.buffer).buffer);
     }
@@ -206,68 +257,7 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
         return total;
     }
 
-    const INLAY_IMAGE_SIZE_PIXELS = Object.freeze({
-        '1k': 1024 * 1024,
-        '2k': 2048 * 2048,
-        '4k': 4096 * 4096,
-        'original': Number.POSITIVE_INFINITY,
-    });
-    const INLAY_WEBP_EFFORT = 5;
-
-    function normalizeInlayImageSettings(input) {
-        const size = Object.hasOwn(INLAY_IMAGE_SIZE_PIXELS, input?.size) ? input.size : '1k';
-        const format = input?.format === 'png' ? 'png' : 'webp';
-        const lossy = input?.lossy !== false;
-        const rawQuality = Number(input?.quality);
-        const quality = Number.isFinite(rawQuality)
-            ? Math.min(1, Math.max(0.01, rawQuality > 1 ? rawQuality / 100 : rawQuality))
-            : 0.85;
-        return { size, format, lossy, quality };
-    }
-
-    async function encodeImageBuffer(buffer, { format, options, getScale }) {
-        const vips = await getVips();
-        const source = vips.Image.newFromBuffer(buffer);
-        let rotated = null;
-        let image = null;
-        try {
-            rotated = source.autorot();
-            const scale = getScale(rotated.width, rotated.height);
-            image = scale < 1 ? rotated.resize(scale, { kernel: vips.Kernel.lanczos3 }) : rotated;
-            return {
-                buffer: Buffer.from(image.writeToBuffer(`.${format}`, options)),
-                ext: format,
-                width: image.width,
-                height: image.height,
-            };
-        } finally {
-            if (image && image !== rotated) image.delete();
-            if (rotated) rotated.delete();
-            source.delete();
-        }
-    }
-
-    function encodeInlayImageBuffer(buffer, settings) {
-        const maxPixels = INLAY_IMAGE_SIZE_PIXELS[settings.size];
-        return encodeImageBuffer(buffer, {
-            format: settings.format,
-            options: settings.format === 'png' ? { Q: 100 }
-                : settings.lossy
-                    ? { Q: Math.round(settings.quality * 100), effort: INLAY_WEBP_EFFORT }
-                    : { lossless: true, effort: INLAY_WEBP_EFFORT },
-            getScale: (width, height) => Math.min(1, Math.sqrt(maxPixels / (width * height))),
-        });
-    }
-
-    const THUMB_QUALITY = 75;
     const THUMB_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
-
-    function encodeThumbnail(buffer) {
-        if (getImageType(buffer) === 'Unknown') throw new Error('Unsupported thumbnail image');
-        return encodeImageBuffer(buffer, {
-            format: 'webp', options: { Q: THUMB_QUALITY }, getScale: getInlayThumbnailScale,
-        });
-    }
 
     async function ensureThumbnail(id, type, frameBuffer = null) {
         const jobKey = `${type}:${id}`;
@@ -275,7 +265,7 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
         if (pending) return pending;
         const canGenerate = type === 'image' || frameBuffer !== null;
 
-        const job = (async () => {
+        const job = queueInlayOperation(id, async () => {
             const sidecar = await readInlaySidecar(id);
             if (sidecar?.type !== type) return null;
             if (type === 'image' && !THUMB_IMAGE_EXTS.has(sidecar.ext)) return null;
@@ -290,22 +280,15 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
 
             if (!canGenerate) return null;
 
-            const thumbnailDir = path.dirname(thumbnailPath);
-            await fs.mkdir(thumbnailDir, { recursive: true });
-            const temporaryBase = `${id}.${process.pid}.${nodeCrypto.randomBytes(6).toString('hex')}`;
-            const temporaryPath = path.join(thumbnailDir, `${temporaryBase}.tmp.webp`);
             try {
                 const input = frameBuffer || await fs.readFile(source.filePath);
                 const thumbnail = await encodeThumbnail(input);
-                await fs.writeFile(temporaryPath, thumbnail.buffer);
-                await fs.rename(temporaryPath, thumbnailPath);
+                await writeFileAtomically(thumbnailPath, thumbnail.buffer);
                 return { filePath: thumbnailPath, stat: await fs.stat(thumbnailPath) };
             } catch {
                 return null;
-            } finally {
-                await fs.unlink(temporaryPath).catch(() => {});
             }
-        })();
+        });
         if (!canGenerate) return job;
 
         const trackedJob = job.finally(() => thumbnailJobs.delete(jobKey));
@@ -313,42 +296,73 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
         return trackedJob;
     }
 
-    async function compressInlays(settings, onProgress = () => {}) {
-        const compressibleExts = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'avif']);
-        const files = await listInlayFiles();
-        const imageFiles = [];
-        for (const entry of files) {
-            if (!compressibleExts.has(entry.ext)) continue;
-            const sidecar = await readInlaySidecar(entry.id);
-            if (sidecar && sidecar.type !== 'image') continue;
-            imageFiles.push({ ...entry, sidecar });
-        }
-
-        let compressed = 0;
-        let skipped = 0;
-        let totalSaved = 0;
-        for (let i = 0; i < imageFiles.length; i++) {
-            const entry = imageFiles[i];
-            try {
-                const original = await fs.readFile(entry.filePath);
-                const encoded = await encodeInlayImageBuffer(original, settings);
-                await writeInlayFile(entry.id, encoded.ext, encoded.buffer, {
-                    ...(entry.sidecar || {}),
-                    ext: encoded.ext,
-                    width: encoded.width,
-                    height: encoded.height,
+    async function compressInlayImage(id, settings, encode, compressibleExts) {
+        const source = await queueInlayOperation(id, async () => {
+            const sidecar = await readInlaySidecar(id);
+            if (sidecar && sidecar.type !== 'image') return null;
+            const original = await readInlayFile(id, sidecar);
+            if (!original || !compressibleExts.has(original.ext)) return null;
+            const snapshot = { original, sidecar };
+            compressionSources.set(id, snapshot);
+            return snapshot;
+        });
+        if (!source) return null;
+        try {
+            // Encoding runs outside the queue so deletion need not wait for it.
+            const encoded = await encode(source.original.buffer, settings);
+            return await queueInlayOperation(id, async () => {
+                if (compressionSources.get(id) !== source) return null;
+                await replaceInlayFile(id, encoded.ext, encoded.buffer, {
+                    ...(source.sidecar || {}), width: encoded.width, height: encoded.height,
                 }, { preserveThumbnails: true });
-                totalSaved += original.length - encoded.buffer.length;
-                compressed++;
-            } catch {
-                skipped++;
-            }
-            onProgress({
-                type: 'progress', current: i + 1, total: imageFiles.length,
-                compressed, skipped, totalSaved,
+                return source.original.buffer.length - encoded.buffer.length;
             });
+        } finally {
+            if (compressionSources.get(id) === source) compressionSources.delete(id);
         }
-        return { total: imageFiles.length, compressed, skipped, totalSaved };
+    }
+
+    async function compressInlays(settings) {
+        if (compressionStatus.running) throw new Error('Inlay compression is already running');
+        let pool;
+        let error = null;
+        try {
+            updateCompressionStatus({
+                running: true, current: 0, total: 0, compressed: 0, skipped: 0, totalSaved: 0, error: null,
+            });
+            const compressibleExts = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'avif']);
+            // Fixed up front so images added during the run are left alone.
+            const imageFiles = [...new Set((await listInlayFiles())
+                .filter(entry => compressibleExts.has(entry.ext))
+                .map(entry => entry.id))];
+            updateCompressionStatus({ total: imageFiles.length });
+            pool = createCompressionPool(imageFiles.length);
+            let next = 0;
+            await Promise.all(pool.encoders.map(async encode => {
+                while (next < imageFiles.length) {
+                    const id = imageFiles[next++];
+                    try {
+                        const saved = await compressInlayImage(id, settings, encode, compressibleExts);
+                        if (saved === null) compressionStatus.skipped++;
+                        else {
+                            compressionStatus.totalSaved += saved;
+                            compressionStatus.compressed++;
+                        }
+                    } catch {
+                        compressionStatus.skipped++;
+                    }
+                    updateCompressionStatus({ current: compressionStatus.current + 1 });
+                }
+            }));
+            const { total, compressed, skipped, totalSaved } = compressionStatus;
+            return { total, compressed, skipped, totalSaved };
+        } catch (caught) {
+            error = caught?.message || 'Inlay compression failed';
+            throw caught;
+        } finally {
+            await pool?.close();
+            updateCompressionStatus({ running: false, error });
+        }
     }
 
     return {
@@ -357,12 +371,13 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
         normalizeInlayExt,
         ensureInlayDir,
         getInlaySidecarPath,
+        readInlaySidecar,
         getInlayFileInfo,
         readInlayFile,
-        decodeInlayAsset,
         readInlayAssetPayload,
         readInlayInfoPayload,
         writeInlaySidecar,
+        deleteInlaySidecar,
         writeInlayFile,
         deleteInlayFile,
         listInlayFiles,
@@ -372,65 +387,8 @@ function createInlayService({ inlayDir, getVips, getMimeFromExt }) {
         encodeThumbnail,
         ensureThumbnail,
         compressInlays,
+        getCompressionStatus,
     };
 }
 
-function installInlaysRoutes(app, { sessionAuthMiddleware, requireSyncClientId, inlayService }) {
-    const { normalizeInlayImageSettings, encodeInlayImageBuffer, compressInlays } = inlayService;
-
-    app.post('/api/inlays/encode-webp', sessionAuthMiddleware, binaryBodyParser('2gb'), async (req, res) => {
-        if (!requireSyncClientId(req, res)) return;
-        try {
-            if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-                return res.status(400).json({ error: 'Image body required' });
-            }
-            const settings = normalizeInlayImageSettings({
-                size: 'original',
-                format: 'webp',
-                lossy: req.headers['x-inlay-lossy'] !== '0',
-                quality: req.headers['x-inlay-quality'],
-            });
-            const encoded = await encodeInlayImageBuffer(req.body, settings);
-            res.setHeader('Content-Type', 'image/webp');
-            res.setHeader('Content-Length', encoded.buffer.length);
-            return res.send(encoded.buffer);
-        } catch (error) {
-            return res.status(400).json({ error: error?.message || 'Image encoding failed' });
-        }
-    });
-
-    app.post('/api/inlays/:id/video-thumbnail', sessionAuthMiddleware, binaryBodyParser('2mb'), async (req, res) => {
-        if (!requireSyncClientId(req, res)) return;
-        if (!inlayService.isSafeInlayId(req.params.id) || !Buffer.isBuffer(req.body) || req.body.length === 0) {
-            return res.status(400).json({ error: 'Video id and thumbnail body required' });
-        }
-        try {
-            const thumbnail = await inlayService.ensureThumbnail(req.params.id, 'video', req.body);
-            if (!thumbnail) return res.status(400).json({ error: 'Video thumbnail could not be saved' });
-            return res.status(204).end();
-        } catch (error) {
-            return res.status(400).json({ error: error?.message || 'Video thumbnail could not be saved' });
-        }
-    });
-
-    app.post('/api/inlays/compress', sessionAuthMiddleware, async (req, res) => {
-        if (!requireSyncClientId(req, res)) return;
-        const settings = normalizeInlayImageSettings(req.body);
-        res.writeHead(200, {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive',
-        });
-
-        const send = data => res.write(`data: ${JSON.stringify(data)}\n\n`);
-        try {
-            const result = await compressInlays(settings, send);
-            send({ type: 'done', ...result });
-        } catch (error) {
-            send({ type: 'error', message: error?.message || 'Unknown error' });
-        }
-        res.end();
-    });
-}
-
-export { createInlayService, installInlaysRoutes };
+export { createInlayService };

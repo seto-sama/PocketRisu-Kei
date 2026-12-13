@@ -11,8 +11,7 @@
     import { language } from "src/lang";
     import { uiState, selIdState } from "src/ts/stores.svelte";
     import { DBState } from "src/ts/stores.svelte";
-    import IconButton from "../UI/components/IconButton.svelte";
-    import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
+    import IconTabs from "../UI/components/IconTabs.svelte";
 
     interface Props {
         devTool: boolean;
@@ -22,36 +21,28 @@
     let { devTool, onDevToolChange }: Props = $props();
     const character = $derived(DBState.db.characters[selIdState.selId]);
     const canEdit = $derived(character?.type !== "character" || character.license !== "private");
+    const isCharacter = $derived(character?.type === "character");
 
-    function selectSubMenu(index: number) {
-        uiState.charConfigSubMenu = index;
+    const tabs = $derived([
+        ...(canEdit ? [
+            { value: "0", icon: UserIcon },
+            { value: "1", icon: SmileIcon },
+            { value: "3", icon: BookIcon },
+            ...(isCharacter ? [{ value: "4", icon: BracesIcon }] : []),
+            { value: "2", icon: ActivityIcon },
+            ...(isCharacter ? [{ value: "6", icon: Share2Icon }] : []),
+        ] : []),
+        { value: "devtool", icon: WrenchIcon, label: language.devTools, className: "ml-auto" },
+    ]);
+
+    function selectTab(value: string) {
+        if (value === "devtool") {
+            onDevToolChange(true);
+            return;
+        }
+        uiState.charConfigSubMenu = Number(value);
         onDevToolChange(false);
     }
 </script>
 
-<IconButtonGroup size="xl" className="relative bottom-2 mb-2 h-8 min-h-8 w-full items-start">
-    {#if canEdit}
-        <div class="flex h-8 items-start">
-            <IconButton active={uiState.charConfigSubMenu === 0 && !devTool} onclick={() => selectSubMenu(0)}><UserIcon /></IconButton>
-            <IconButton active={uiState.charConfigSubMenu === 1 && !devTool} onclick={() => selectSubMenu(1)}><SmileIcon /></IconButton>
-            <IconButton active={uiState.charConfigSubMenu === 3 && !devTool} onclick={() => selectSubMenu(3)}><BookIcon /></IconButton>
-            {#if character?.type === "character"}
-                <IconButton active={uiState.charConfigSubMenu === 4 && !devTool} onclick={() => selectSubMenu(4)}><BracesIcon /></IconButton>
-            {/if}
-            <IconButton active={uiState.charConfigSubMenu === 2 && !devTool} onclick={() => selectSubMenu(2)}><ActivityIcon /></IconButton>
-            {#if character?.type === "character"}
-                <IconButton active={uiState.charConfigSubMenu === 6 && !devTool} onclick={() => selectSubMenu(6)}><Share2Icon /></IconButton>
-            {/if}
-        </div>
-    {/if}
-
-    <IconButton
-        className="ml-auto"
-        active={devTool}
-        aria-label={language.devTools}
-        title={language.devTools}
-        onclick={() => onDevToolChange(true)}
-    >
-        <WrenchIcon />
-    </IconButton>
-</IconButtonGroup>
+<IconTabs value={devTool ? "devtool" : String(uiState.charConfigSubMenu)} {tabs} onValueChange={selectTab} />

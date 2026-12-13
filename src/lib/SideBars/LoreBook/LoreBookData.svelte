@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import { TrashIcon, LinkIcon, SunIcon, MoonIcon, BookCopyIcon, FolderIcon, FolderOpenIcon, PlusIcon, PencilIcon } from "@lucide/svelte";
     import { createEntityId } from 'src/ts/id';
     import { language } from "../../../lang";
@@ -22,6 +23,7 @@
     import PopupButton from "../../UI/PopupButton.svelte";
     import { Item as DropdownMenuItem } from "../../UI/components/dropdown-menu";
     import { mdViewport } from "src/ts/gui/breakpoints";
+    import { deactivateLorebookEntries } from "src/ts/lorebookLocalActivation";
 
     interface Props {
         value: loreBook;
@@ -79,12 +81,8 @@
         getCurrentChat().localLore.push(childLore)
     }
     function deactivateLocally(book: loreBook){
-        if(!book.id) return
-        const chat = getCurrentChat()
-        const childLore = chat?.localLore?.find(e => e.id === book.id)
-        if(childLore){
-            chat.localLore = chat.localLore.filter(e => e.id !== book.id)
-        }
+        const localLore = getCurrentChat()?.localLore
+        if (localLore) deactivateLorebookEntries([book], localLore)
     }
     function toggleLocalActive(check: boolean, book: loreBook){
         if(check){
@@ -124,8 +122,8 @@
         const deactivates = !isChild && !!value.id && !!localLore?.some(e => e.id === value.id)
         const hasChildren = value.mode === 'folder' && externalLoreBooks.some(e => e.folder === value.key)
         const confirmMessage = hasChildren
-            ? language.folderRemoveConfirm
-            : language.removeConfirm + (isChild ? getParentLoreName(value) : (value.comment || 'Unnamed Folder'))
+            ? language.folderDeleteConfirm
+            : language.deleteConfirm(isChild ? getParentLoreName(value) : (value.comment || 'Unnamed Folder'))
         void removeWithUndo(deactivates ? [externalLoreBooks, localLore] : [externalLoreBooks], () => {
             if(!open){
                 onClose()
@@ -134,7 +132,7 @@
                 deactivateLocally(value)
             }
             onRemove()
-        }, language.lorebookRemoved, confirmMessage)
+        }, language.lorebookDeleted, confirmMessage)
     }
 
     function addLorebookToFolder() {
@@ -192,7 +190,7 @@
         active={value.alwaysActive || value.selective}
         aria-label={value.alwaysActive ? language.alwaysActive : value.selective ? language.selective : language.activationKeys}
         onclick={toggleActivation}
-        oncontextmenu={toggleSelective}
+        {@attach contextAction(toggleSelective)}
     >
         {#if value.alwaysActive}
             <SunIcon />
@@ -220,7 +218,7 @@
         {/if}
         <DropdownMenuItem variant="destructive" onSelect={() => { void removeEntry() }}>
             <TrashIcon />
-            <span>{language.remove}</span>
+            <span>{language.delete}</span>
         </DropdownMenuItem>
     </PopupButton>
 {/snippet}
@@ -288,7 +286,7 @@
                 {@render alwaysActiveAction()}
             {/if}
             {#if !mobile}
-                <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={removeEntry}>
+                <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={removeEntry}>
                     <TrashIcon />
                 </IconButton>
             {:else}

@@ -113,6 +113,7 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
         body: realBody,
         signal: requestSignal,
         requestTimeoutMs: arg.requestTimeoutMs,
+        serverProviderAuth: arg.serverProviderAuth,
     })
     try {
         const revenantRequest = arg.generationRequest
@@ -181,7 +182,8 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
             }
         }
 
-        if (arg.llmExecutionPolicy?.providerRoute === 'server') {
+        // Service account tokens exist only on the server.
+        if (arg.llmExecutionPolicy?.providerRoute === 'server' || arg.serverProviderAuth) {
             return withFetchLog(await fetchProxy())
         }
         if (arg.llmExecutionPolicy?.providerRoute === 'direct') {

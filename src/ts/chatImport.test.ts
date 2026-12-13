@@ -31,7 +31,7 @@ describe('JSON chat import', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.save.mockResolvedValue(undefined)
-        mocks.mergeTags.mockResolvedValue({ 'old-tag': 'new-tag' })
+        mocks.mergeTags.mockReturnValue({ 'old-tag': 'new-tag' })
         mocks.finalizeBookmarks.mockResolvedValue(undefined)
     })
 
@@ -62,7 +62,6 @@ describe('JSON chat import', () => {
             firstImportIds.map((chatId: string) => ({ characterId: 'character-1', chatId })),
             target.chats.slice(0, 2).map((chat: any) => ({ characterId: 'character-1', chatId: chat.id })),
         ])
-        expect(mocks.mergeTags).not.toHaveBeenCalled()
     })
 
     it('remaps imported folders and bookmark tags', async () => {

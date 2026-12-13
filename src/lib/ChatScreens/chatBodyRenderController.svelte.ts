@@ -1,21 +1,25 @@
+import { createLatestTaskQueue } from './latestTaskQueue'
 import { createSubscriber } from 'svelte/reactivity'
 import { DBState } from '../../ts/stores.svelte'
 import { ParseMarkdown, postTranslationParse } from '../../ts/parser/parser'
 import type { CbsConditions } from '../../ts/parser/cbsCore'
 import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
-import {
-    getLLMCache,
-    subscribeLLMTranslationCache,
-    translateHTML,
-} from '../../ts/translator/translator'
+import { composeBilingualHtml } from '../../ts/translator/bilingual'
+import { getLLMCache, subscribeLLMTranslationCache } from '../../ts/translator/translationCache'
+import { translateHTML } from '../../ts/translator/translator'
 import {
     hasTranslationPlaceholders,
     maskUntranslatable,
+    type MaskedTranslationSource,
+    stripIncompleteTranslationPlaceholder,
 } from '../../ts/translator/translationMask'
 
 type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<string>
 
+type SnapshotListener = (text: string) => void
+
 interface SharedTranslationTask {
+    progress: { latest?: string, listeners: Set<SnapshotListener> }
     cacheKey: string | null
     promise: Promise<string>
     abortController: AbortController
@@ -62,8 +66,6 @@ export function subscribeSharedTranslationTaskChanges(listener: () => void) {
 export function hasSharedTranslationTask(translationTaskKey: string): boolean {
     return Boolean(translationTaskKey && sharedTranslationTasks.has(translationTaskKey))
 }
-
-export const translationLoadingHTML = `<div style="display:flex;justify-content:center;align-items:center;height:48px;"><div style="animation: spin 1s linear infinite; border-radius: 50%; height: 32px; width: 32px; border: 2px solid var(--risu-theme-primary); border-top-color: transparent;"></div></div><style>@keyframes spin { to { transform: rotate(360deg); } }</style>`
 
 export function createChatBodyRenderController(
     onTranslationTaskChange: (delta: 1 | -1) => void,
@@ -152,10 +154,11 @@ export function createChatBodyRenderController(
     }
 
     async function runTranslationTask(
-        task: (signal: AbortSignal) => Promise<string>,
+        task: (signal: AbortSignal, publish?: SnapshotListener) => Promise<string>,
         cacheKey: string | null,
         regenerate: boolean,
         translationTaskKey: string,
+        onSnapshot?: SnapshotListener,
     ): Promise<string> {
         // Rendering derives asynchronously; await before mutating task state.
         await Promise.resolve()
@@ -186,16 +189,25 @@ export function createChatBodyRenderController(
         updateTranslationCanceller()
         activeTranslationTasks += 1
         onTranslationTaskChange(1)
+        const progress: SharedTranslationTask['progress'] = matchingSharedTask?.progress ?? { listeners: new Set() }
+        if (onSnapshot) {
+            progress.listeners.add(onSnapshot)
+            if (progress.latest) onSnapshot(progress.latest)
+        }
         try {
             let taskPromise: Promise<string>
             if (matchingSharedTask) {
                 taskPromise = matchingSharedTask.promise
             }
             else {
-                taskPromise = task(abortController.signal)
+                taskPromise = task(abortController.signal, onSnapshot ? snapshot => {
+                    progress.latest = snapshot
+                    progress.listeners.forEach(listener => listener(snapshot))
+                } : undefined)
                 if (DBState.db.translatorType === 'llm' && translationTaskKey) {
                     const nextSharedTask: SharedTranslationTask = {
                         cacheKey,
+                        progress,
                         promise: taskPromise,
                         abortController,
                     }
@@ -218,6 +230,7 @@ export function createChatBodyRenderController(
             return result
         }
         finally {
+            if (onSnapshot) progress.listeners.delete(onSnapshot)
             translationAbortControllers.delete(abortController)
             updateTranslationCanceller()
             // dispose() already released every task reported to the parent.
@@ -250,61 +263,56 @@ export function createChatBodyRenderController(
         translationCacheKey: string | null
         parseMarkdown: ParseMessageMarkdown
         translationTaskKey: string
+        showSource?: boolean
+        onPreview?: SnapshotListener
     }): Promise<string> {
-        let html: string
-        if (
-            DBState.db.translatorType === 'llm'
-            && DBState.db.translateBeforeHTMLFormatting
-        ) {
-            const masked = maskUntranslatable(options.data)
-            const cacheKey = options.translationCacheKey ?? masked.source
-            const translatedData = await runTranslationTask(
-                (signal) => translateHTML(
-                    masked.source,
-                    false,
-                    options.charArg,
-                    options.chatId,
-                    options.retranslate,
-                    signal,
+        const llm = DBState.db.translatorType === 'llm'
+        const beforeHtml = llm && DBState.db.translateBeforeHTMLFormatting
+        let source = options.translationCacheKey
+        let restore: MaskedTranslationSource['restore'] = translated => translated
+        if (beforeHtml || source == null || (llm && hasTranslationPlaceholders(source))) {
+            const original = beforeHtml
+                ? options.data
+                : await options.parseMarkdown(options.data, 'pretranslate')
+            const masked = llm ? maskUntranslatable(original) : { source: original, restore }
+            source = beforeHtml ? masked.source : source ?? masked.source
+            restore = masked.restore
+        }
+
+        function format(text: string) {
+            return beforeHtml ? options.parseMarkdown(text, 'notrim') : postTranslationParse(text)
+        }
+
+        let finished = false
+        const previews = llm && options.onPreview ? createLatestTaskQueue(async (text: string) => {
+            const preview = restore(stripIncompleteTranslationPlaceholder(text), 'preview')
+            if (!preview.trim()) return
+            const html = await format(preview)
+            if (!finished && !disposed && html.trim()) options.onPreview?.(html)
+        }) : null
+        const input = source
+        let translated: string
+        try {
+            translated = await runTranslationTask(
+                (signal, publish) => translateHTML(
+                    input, false, options.charArg, options.chatId, options.retranslate, signal, publish,
                 ),
-                cacheKey,
+                llm ? options.translationCacheKey ?? input : null,
                 options.retranslate,
                 options.translationTaskKey,
+                previews ? snapshot => {
+                    // Incomplete markup can fail to parse until a later snapshot.
+                    if (!disposed) void previews.enqueue(snapshot).catch(() => {})
+                } : undefined,
             )
-            // Outside the shared task, so a rejoining body restores its own elements.
-            html = await options.parseMarkdown(masked.restore(translatedData), 'notrim')
+        } finally {
+            finished = true
+            previews?.destroy()
         }
-        else {
-            const llm = DBState.db.translatorType === 'llm'
-            let marked = options.translationCacheKey
-            let restore = (translated: string) => translated
-            // A masked known key needs the current render to restore from.
-            if (marked == null || (llm && hasTranslationPlaceholders(marked))) {
-                const rendered = await options.parseMarkdown(options.data, 'pretranslate')
-                const masked = llm
-                    ? maskUntranslatable(rendered)
-                    : { source: rendered, restore }
-                marked ??= masked.source
-                restore = masked.restore
-            }
-            const source = marked
-            const cacheKey = llm ? source : null
-            const translated = await runTranslationTask(
-                (signal) => translateHTML(
-                    source,
-                    false,
-                    options.charArg,
-                    options.chatId,
-                    options.retranslate,
-                    signal,
-                ),
-                cacheKey,
-                options.retranslate,
-                options.translationTaskKey,
-            )
-            html = await postTranslationParse(restore(translated))
-        }
-        return html
+        const html = await format(restore(translated))
+        if (!beforeHtml || !options.showSource) return html
+        const sourceHtml = await options.parseMarkdown(options.data, 'notrim')
+        return composeBilingualHtml(sourceHtml, html, DBState.db.translator)
     }
 
     function isTranslationBusy(

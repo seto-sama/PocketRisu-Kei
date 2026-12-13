@@ -5,6 +5,7 @@ import RequestLogsPanel from './RequestLogsPanel.svelte';
 import {
     clearFetchLogs,
     clearServerFetchLogs,
+    deleteServerFetchLog,
     getServerFetchLogById,
     getServerFetchLogs,
 } from 'src/ts/globalApi.svelte';
@@ -55,6 +56,7 @@ beforeEach(() => {
     vi.mocked(notifyError).mockReset();
     vi.mocked(clearFetchLogs).mockReset();
     vi.mocked(clearServerFetchLogs).mockReset();
+    vi.mocked(deleteServerFetchLog).mockReset();
 });
 
 afterEach(async () => {
@@ -77,19 +79,20 @@ async function search(target: HTMLElement, query: string) {
     await tick();
 }
 
-const hasRow = (target: HTMLElement, text: string) =>
-    Array.from(target.querySelectorAll('button')).some(button => button.textContent?.includes(text));
+const findRow = (target: HTMLElement, text: string) =>
+    Array.from(target.querySelectorAll('button')).find(button => button.textContent?.includes(text));
 
-async function clickClearRequestLogs(target: HTMLElement) {
-    const button = Array.from(target.querySelectorAll('button')).find(button =>
-        button.textContent?.includes(language.systemLogsClearAll));
-    expect(button).toBeDefined();
-    button!.click();
+const hasRow = (target: HTMLElement, text: string) => !!findRow(target, text);
+
+async function clickAction(target: HTMLElement, label: string) {
+    const button = Array.from(target.querySelectorAll('button')).find(button => button.textContent?.trim() === label);
+    if (!button) throw new Error(`Missing action: ${label}`);
+    button.click();
     await tick();
 }
 
 describe('request log empty states', () => {
-    test('shows retained metadata when the payload has been evicted', async () => {
+    test('allows deleting retained metadata after the payload has been evicted', async () => {
         vi.mocked(getServerFetchLogs).mockResolvedValue(page);
         vi.mocked(getServerFetchLogById).mockResolvedValue({
             ...page.content[0],
@@ -101,15 +104,15 @@ describe('request log empty states', () => {
 
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
-        const row = Array.from(target.querySelectorAll('button')).find(button =>
-            button.textContent?.includes('Visible model'));
-        expect(row).toBeDefined();
-        row!.click();
+        findRow(target, 'Visible model')!.click();
 
         await expect.poll(() => target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc);
         expect(target.textContent).toContain('https://example.test/chat');
-        expect(target.textContent).toContain(language.systemLogsDeleteEntry);
-        expect(target.textContent).not.toContain(language.systemLogsCopyEntry);
+
+        await clickAction(target, language.delete);
+        await expect.poll(() => hasRow(target, 'Visible model')).toBe(false);
+        expect(deleteServerFetchLog).toHaveBeenCalledExactlyOnceWith(page.content[0].id);
+        expect(clearServerFetchLogs).not.toHaveBeenCalled();
     });
 
     test('searches on the server and restores the full list when the query is cleared', async () => {
@@ -152,7 +155,7 @@ describe('request log clearing', () => {
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
 
-        await clickClearRequestLogs(target);
+        await clickAction(target, language.deleteAll);
 
         await expect.poll(() => clearServerFetchLogs).toHaveBeenCalledWith('payload');
         expect(clearFetchLogs).not.toHaveBeenCalled();
@@ -172,7 +175,7 @@ describe('request log clearing', () => {
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
 
-        await clickClearRequestLogs(target);
+        await clickAction(target, language.deleteAll);
 
         await expect.poll(() => target.textContent).toContain(language.noRequestLogs);
         expect(getServerFetchLogs).toHaveBeenCalledTimes(2);
@@ -186,7 +189,7 @@ describe('request log clearing', () => {
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
 
-        await clickClearRequestLogs(target);
+        await clickAction(target, language.deleteAll);
         await expect.poll(() => alertConfirmMulti).toHaveBeenCalledOnce();
         await tick();
 
@@ -204,7 +207,7 @@ describe('request log clearing', () => {
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
 
-        await clickClearRequestLogs(target);
+        await clickAction(target, language.deleteAll);
         await expect.poll(() => alertConfirm).toHaveBeenCalledOnce();
         await tick();
 
@@ -234,19 +237,13 @@ describe('request log clearing', () => {
 
         const target = await renderPanel();
         await expect.poll(() => target.textContent).toContain('Visible model');
-        const clickLogRow = () => {
-            const row = Array.from(target.querySelectorAll('button')).find(button =>
-                button.textContent?.includes('Visible model'));
-            expect(row).toBeDefined();
-            row!.click();
-        };
-        clickLogRow();
+        findRow(target, 'Visible model')!.click();
         await expect.poll(() => getServerFetchLogById).toHaveBeenCalledOnce();
 
-        await clickClearRequestLogs(target);
+        await clickAction(target, language.deleteAll);
         await expect.poll(() => getServerFetchLogs).toHaveBeenCalledTimes(2);
 
-        clickLogRow();
+        findRow(target, 'Visible model')!.click();
         await expect.poll(() => target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc);
         expect(getServerFetchLogById).toHaveBeenCalledTimes(2);
 
@@ -263,7 +260,7 @@ describe('request log clearing', () => {
         expect(target.textContent).toContain(language.requestDiagnostics.noRequestLogDesc);
         expect(target.textContent).not.toContain('old request payload');
         expect(target.textContent).not.toContain('old response payload');
-        expect(target.textContent).not.toContain(language.systemLogsCopyEntry);
+        expect(target.textContent).not.toContain('old request headers');
     });
 });
 

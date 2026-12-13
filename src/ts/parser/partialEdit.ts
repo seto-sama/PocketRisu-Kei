@@ -395,7 +395,7 @@ export function findAllOriginalRangesFromText(
         }
 
         const refinedPositions = new Set<number>();
-        for (const [candPos, candDist] of Array.from(uniqueCandidates.entries())) {
+        for (const candPos of Array.from(uniqueCandidates.keys())) {
             const refineStart = Math.max(0, candPos - Math.floor(step / 2));
             const refineEnd = Math.min(mdN.length - plN.length, candPos + Math.floor(step / 2));
             
@@ -406,10 +406,7 @@ export function findAllOriginalRangesFromText(
                 const seg = mdN.slice(i, i + plN.length);
                 const d = editDistance(plN, seg, CUTOFF);
                 if (d <= threshold) {
-                    const existing = uniqueCandidates.get(i);
-                    if (!existing || d < existing) {
-                        uniqueCandidates.set(i, d);
-                    }
+                    uniqueCandidates.set(i, d);
                 }
             }
         }

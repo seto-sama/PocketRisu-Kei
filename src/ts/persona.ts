@@ -97,7 +97,7 @@ export async function deleteUserPersona(index: number) {
     const db = getDatabase()
     const persona = db.personas[index]
     if (!persona || db.personas.length === 1) return false
-    if (!await alertConfirm(`${language.removeConfirm}${persona.name}`)) return false
+    if (!await alertConfirm(language.deleteConfirm(persona.name))) return false
 
     saveUserPersona()
     const result = removePresetItem(db.personas, db.selectedPersona, index)

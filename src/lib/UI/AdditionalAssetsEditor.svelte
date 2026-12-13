@@ -210,7 +210,7 @@
                 if(excluded){
                     onExcludedPathsChange?.(excludedPaths.filter((path) => path !== asset[1]));
                 }
-            }, language.assetRemoved, `${language.removeConfirm}${asset[0]}`);
+            }, language.assetDeleted, language.deleteConfirm(asset[0]));
             if(!removed){
                 return;
             }

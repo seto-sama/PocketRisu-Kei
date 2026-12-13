@@ -3,6 +3,7 @@ import { Buffer } from 'buffer'
 import fc from 'fast-check'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { encodeInlayAsset, decodeInlayAsset } from '../../storage/inlayTransport'
+import { normalizeInlayInfo } from '../../storage/inlayInfo'
 import type { InlayAsset } from './inlays'
 
 let inlays!: typeof import('./inlays')
@@ -10,7 +11,7 @@ let inlays!: typeof import('./inlays')
 describe('inlay viewer helpers', () => {
     test('builds canonical references and direct asset URLs', () => {
         expect(inlays.buildInlayReference('asset-id')).toBe('{{inlayed::asset-id}}')
-        expect(inlays.getInlayAssetUrl('asset-id')).toBe('/api/asset/696e6c61792f61737365742d6964')
+        expect(inlays.getInlayAssetUrl('asset-id')).toBe('/api/assets/696e6c61792f61737365742d6964')
     })
 
     test('normalizes download names and replaces unsafe characters', () => {
@@ -31,22 +32,20 @@ vi.mock('./videoThumbnail', () => ({ createVideoThumbnail: createVideoThumbnailM
 const fakeCtx = {
     drawImage: vi.fn(),
 }
+let canvasEncodeFails = false
 const origCreateElement = document.createElement.bind(document)
 vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: any) => {
     const el = origCreateElement(tag, options)
     if (tag === 'canvas') {
         ;(el as HTMLCanvasElement).getContext = (() => fakeCtx) as any
         ;(el as HTMLCanvasElement).toBlob = ((cb: BlobCallback, type?: string) => {
-            cb(new Blob(['fake-image'], { type: type || 'image/png' }))
+            cb(canvasEncodeFails ? null : new Blob(['fake-image'], { type: type || 'image/png' }))
         }) as any
     }
     return el
 })
 
-const { nodeStorageMap, inlayMetaMap } = vi.hoisted(() => ({
-    nodeStorageMap: new Map<string, Uint8Array>(),
-    inlayMetaMap: new Map<string, any>(),
-}))
+const { nodeStorageMap } = vi.hoisted(() => ({ nodeStorageMap: new Map<string, Uint8Array>() }))
 
 vi.mock('src/ts/storage/nodeStorage', () => {
     class MockConflictError extends Error {
@@ -65,6 +64,11 @@ vi.mock('src/ts/storage/nodeStorage', () => {
         saveInlayVideoThumbnail = saveVideoThumbnailMock
         async setItem(key: string, value: Uint8Array) {
             nodeStorageMap.set(key, value)
+            if (key.startsWith('inlay/')) {
+                const id = key.slice('inlay/'.length)
+                const info = normalizeInlayInfo(id, decodeInlayAsset(value).metadata)
+                nodeStorageMap.set(`inlay_info/${id}`, new TextEncoder().encode(JSON.stringify(info)))
+            }
         }
         async encodeInlayWebp() {
             return new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' })
@@ -74,6 +78,7 @@ vi.mock('src/ts/storage/nodeStorage', () => {
         }
         async removeItem(key: string) {
             nodeStorageMap.delete(key)
+            if (key.startsWith('inlay/')) nodeStorageMap.delete(`inlay_info/${key.slice('inlay/'.length)}`)
         }
         async keys(prefix = '') {
             const ks = [...nodeStorageMap.keys()]
@@ -84,11 +89,6 @@ vi.mock('src/ts/storage/nodeStorage', () => {
                 .filter((key) => nodeStorageMap.has(key))
                 .map((key) => ({ key, value: Buffer.from(nodeStorageMap.get(key)!) }))
         }
-        async setItems(entries: {key: string, value: Uint8Array}[]) {
-            for (const entry of entries) {
-                nodeStorageMap.set(entry.key, entry.value)
-            }
-        }
     }
     return {
         ConflictError: MockConflictError,
@@ -96,21 +96,6 @@ vi.mock('src/ts/storage/nodeStorage', () => {
         NodeStorage: MockNodeStorage,
     }
 })
-
-vi.mock('src/ts/process/files/inlayMeta', () => ({
-    getInlayMeta: vi.fn(async (id: string) => inlayMetaMap.get(id) ?? null),
-    getInlayMetasBatch: vi.fn(async (ids: string[]) => Object.fromEntries(
-        ids
-            .filter((id) => inlayMetaMap.has(id))
-            .map((id) => [id, inlayMetaMap.get(id)])
-    )),
-    setInlayMeta: vi.fn(async (id: string, meta: any) => { inlayMetaMap.set(id, meta) }),
-    removeInlayMeta: vi.fn(async (id: string) => { inlayMetaMap.delete(id) }),
-    buildInlayMeta: vi.fn((existing: any) => ({
-        createdAt: existing?.createdAt ?? Date.now(),
-        updatedAt: Date.now(),
-    })),
-}))
 
 vi.mock('src/ts/id', () => ({
     createEntityId: vi.fn(() => 'test-uuid-1234'),
@@ -143,27 +128,19 @@ vi.mock(
         }) as typeof import('src/ts/util'),
 )
 
-function makeImage(w: number, h: number): HTMLImageElement {
-    const img = new Image()
-    Object.defineProperty(img, 'width', { get: () => w })
-    Object.defineProperty(img, 'height', { get: () => h })
-    Object.defineProperty(img, 'onload', {
-        set(fn: () => void) {
-            fn?.()
-        },
-        get() {
-            return null
-        },
-    })
-    return img
+function stubDecodedImage(width: number, height: number) {
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(width)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(height)
+    return new Blob(['image'], { type: 'image/jpeg' })
 }
 
 beforeEach(async () => {
     vi.clearAllMocks()
+    canvasEncodeFails = false
     createVideoThumbnailMock.mockReset().mockResolvedValue(null)
     saveVideoThumbnailMock.mockReset().mockResolvedValue(undefined)
     nodeStorageMap.clear()
-    inlayMetaMap.clear()
     getDatabaseMock.mockReturnValue({
         characters: [],
         inlayImageCompression: true,
@@ -291,13 +268,13 @@ describe('getCharacterChatIndex', () => {
 })
 
 describe('listInlayExplorerItems', () => {
-    test('returns lightweight explorer items without loading full asset body', async () => {
-        inlayMetaMap.set('img-1', {
+    test('combines sidecar file information and generation metadata into explorer items', async () => {
+        const imageMeta = {
             charId: 'char-1',
             chatId: 'chat-1',
             createdAt: 10,
             updatedAt: 20,
-        })
+        }
 
         await inlays.setInlayAsset('img-1', {
             data: new Blob(['img-data'], { type: 'image/png' }),
@@ -306,6 +283,7 @@ describe('listInlayExplorerItems', () => {
             name: 'thumb-image.png',
             type: 'image',
             width: 256,
+            meta: imageMeta,
         })
 
         const infoOnlyValue = new TextEncoder().encode(JSON.stringify({
@@ -329,6 +307,7 @@ describe('listInlayExplorerItems', () => {
             hasMeta: true,
             name: 'thumb-image.png',
             type: 'image',
+            meta: expect.objectContaining({ charId: 'char-1', chatId: 'chat-1', createdAt: 10 }),
         })
 
         expect(byId['audio-1']).toMatchObject({
@@ -414,11 +393,8 @@ describe('fitInlayImageSize', () => {
 
 describe('writeInlayImage', () => {
     test('stores image asset with correct metadata and returns id', async () => {
-        const imgObj = makeImage(200, 100)
-
-        const result = await inlays.writeInlayImage(imgObj, {
+        const result = await inlays.writeInlayImage(stubDecodedImage(200, 100), {
             name: 'photo.jpg',
-            ext: 'jpg',
             id: 'custom-id',
         })
 
@@ -437,11 +413,8 @@ describe('writeInlayImage', () => {
 
     test('stores the original-size image as PNG when compression is disabled', async () => {
         getDatabaseMock.mockReturnValue({ characters: [], inlayImageCompression: false })
-        const imgObj = makeImage(200, 100)
-
-        const result = await inlays.writeInlayImage(imgObj, {
+        const result = await inlays.writeInlayImage(stubDecodedImage(200, 100), {
             name: 'photo.jpg',
-            ext: 'jpg',
             id: 'lossless-id',
         })
 
@@ -467,9 +440,7 @@ describe('writeInlayImage', () => {
             inlayImageLossy: true,
             inlayImageQuality: 0.85,
         })
-        const imgObj = makeImage(3000, 2000)
-
-        await inlays.writeInlayImage(imgObj, { id: 'png-2k' })
+        await inlays.writeInlayImage(stubDecodedImage(3000, 2000), { id: 'png-2k' })
 
         const stored = await inlays.getInlayAssetBlob('png-2k')
         expect(stored).toMatchObject({ ext: 'png', type: 'image' })
@@ -477,15 +448,22 @@ describe('writeInlayImage', () => {
     })
 
     test('generates uuid when no id is provided', async () => {
-        const imgObj = makeImage(50, 50)
-
-        const result = await inlays.writeInlayImage(imgObj)
+        const result = await inlays.writeInlayImage(stubDecodedImage(50, 50))
         expect(result).toBe('test-uuid-1234')
 
         const stored = await inlays.getInlayAssetBlob('test-uuid-1234')
         expect(stored!.name).toBe('test-uuid-1234')
     })
 
+    test('rejects images the browser cannot decode or encode without storing them', async () => {
+        vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('EncodingError'))
+        await expect(inlays.writeInlayImage(new Blob(['not an image']), { id: 'broken' })).rejects.toThrow('decode')
+
+        canvasEncodeFails = true
+        await expect(inlays.writeInlayImage(stubDecodedImage(200, 100), { id: 'empty' })).rejects.toThrow('encode')
+        expect(await inlays.getInlayAssetBlob('broken')).toBeNull()
+        expect(await inlays.getInlayAssetBlob('empty')).toBeNull()
+    })
 })
 
 describe('set -> get round-trip', () => {
@@ -516,13 +494,16 @@ describe('set -> remove -> get', () => {
 
 
 describe('inlay reference scan', () => {
-    test('protects references in unopened chats, alternate greetings, swipes and summaries', async () => {
+    test('protects references in unopened chats, alternate greetings, chat variables, swipes and summaries', async () => {
         getDatabaseMock.mockReturnValue({ characters: [{ chaId: 'char',
             firstMessage: '{{inlay::greeting}}', alternateGreetings: ['{{inlayed::alternate}}'],
-            chats: [{ id: 'unopened', _placeholder: true, message: [] }],
+            chats: [
+                { id: 'unopened', _placeholder: true, message: [] },
+                { id: 'opened', message: [], scriptstate: { $portrait: '{{inlay::variable}}', $turn: 3 } },
+            ],
         }] })
         scanReferencesMock.mockResolvedValue({ kind: 'inlay', scannedAt: 1, totalMessages: 1, refCounts: { used: 1, swipe: 1, summary: 1 } })
-        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts).toEqual({ greeting: 1, alternate: 1, used: 1, swipe: 1, summary: 1 })
+        expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts).toEqual({ greeting: 1, alternate: 1, variable: 1, used: 1, swipe: 1, summary: 1 })
         scanReferencesMock.mockResolvedValue({ kind: 'inlay', scannedAt: 2, totalMessages: 1, refCounts: { 'new-reference': 1 } })
         expect((await inlays.scanInlayReferences(['used', 'swipe', 'summary', 'new-reference'])).refCounts['new-reference']).toBe(1)
     })

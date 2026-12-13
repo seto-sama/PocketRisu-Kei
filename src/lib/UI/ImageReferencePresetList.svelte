@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch'
     import { language } from 'src/lang'
     import { alertConfirm, notifySuccess } from 'src/ts/alert.svelte'
     import { requestImmediateSave } from 'src/ts/globalApi.svelte'
@@ -146,7 +147,7 @@
 
     async function deletePreset(index: number) {
         const target = presets[index]
-        if (!target || !await alertConfirm(`${language.removeConfirm}${target.name}`)) return
+        if (!target || !await alertConfirm(language.deleteConfirm(target.name))) return
         withPresetUndo(['imageReferencePresets', 'imageReferencePresetIds'], () => removeNAIReferencePreset(DBState.db, index))
     }
 
@@ -212,7 +213,7 @@
                     class="mr-1 flex shrink-0 items-center"
                     role="presentation"
                     onclick={(event) => event.stopPropagation()}
-                    oncontextmenu={(event) => toggleGlobal(preset, event)}
+                    {@attach contextAction((event) => toggleGlobal(preset, event))}
                 >
                     <Switch
                         checked={enabled}

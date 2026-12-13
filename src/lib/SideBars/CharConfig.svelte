@@ -41,6 +41,7 @@
     import AvatarFallback from "../UI/AvatarFallback.svelte";
     import TTSPresetBinding from "../UI/TTSPresetBinding.svelte";
     import { removeWithUndo } from "src/ts/listUndo";
+    import RemoveAllButton from "../UI/components/RemoveAllButton.svelte";
 
     let pkgIncludeCharacter = $state(true)
     let pkgIncludeChats = $state(true)
@@ -58,7 +59,7 @@
 
     function removeAlternateGreeting(index: number) {
         const greetings = DBState.db.characters[selIdState.selId].alternateGreetings
-        void removeWithUndo([greetings], () => greetings.splice(index, 1), language.alternateGreetingRemoved, language.removeConfirm + `${language.altGreet} ${index + 1}`)
+        void removeWithUndo([greetings], () => greetings.splice(index, 1), language.alternateGreetingDeleted, language.deleteConfirm(`${language.altGreet} ${index + 1}`))
     }
 
     function reorderAlternateGreetings(orderedIndexes: string[]) {
@@ -115,7 +116,7 @@
                                 <span aria-hidden="true">·</span>
                                 <TokenCount value={greeting} className="text-xs" />
                             </div>
-                            <IconButton size="sm" tone="destructive" title={language.remove} onclick={() => removeAlternateGreeting(i)}>
+                            <IconButton size="sm" tone="destructive" title={language.delete} onclick={() => removeAlternateGreeting(i)}>
                                 <TrashIcon />
                             </IconButton>
                         </div>
@@ -132,7 +133,7 @@
             onclick={() => removeChar(selIdState.selId, DBState.db.characters[selIdState.selId].name)}
         >
             <TrashIcon />
-            <span>{language.removeCharacter}</span>
+            <span>{language.deleteCharacter}</span>
         </Button>
     </div>
 {:else if licensed === 'private'}
@@ -208,11 +209,11 @@
                                 {#if !im}
                                     <AvatarFallback className="absolute inset-0 rounded-md" iconClass="h-2/5 w-2/5" />
                                 {/if}
-                                <ImageOverlayButton label={language.remove} icon={TrashIcon} tone="destructive"
+                                <ImageOverlayButton label={language.delete} icon={TrashIcon} tone="destructive"
                                     className="absolute right-2 bottom-2 z-10 opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100"
                                     onclick={() => {
                                         const ccAssets = (DBState.db.characters[selIdState.selId] as character).ccAssets
-                                        void removeWithUndo([ccAssets], () => ccAssets.splice(i, 1), language.assetRemoved, language.removeConfirm + ccAssets[i].name)
+                                        void removeWithUndo([ccAssets], () => ccAssets.splice(i, 1), language.assetDeleted, language.deleteConfirm(ccAssets[i].name))
                                     }} />
                             </div>
                         {/await}
@@ -308,6 +309,7 @@
                         DBState.db.characters[selIdState.selId].customscript = await importRegex(DBState.db.characters[selIdState.selId].customscript)
                     }}><UploadIcon /></IconButton>
                 </IconButtonGroup>
+                <RemoveAllButton value={DBState.db.characters[selIdState.selId].customscript} target={language.regexScript} />
             </ActionBar>
         </div>
 

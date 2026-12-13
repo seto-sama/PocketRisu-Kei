@@ -3,11 +3,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zip } from '../../../src/ts/process/zip'
 import { createImageGenerationJobService } from '../imageGenerationJobService.js'
 import { installImageGenerationJobRoutes } from './imageRoutes.js'
+import type { NAICharacterOptions } from '../../../src/ts/imageGeneration/options'
 
-function createImageJobs(app: any, deps: any) {
-    const service = createImageGenerationJobService({ logger: deps.logger })
-    installImageGenerationJobRoutes(app, { ...deps, service })
-    return service
+function createImageJobs() {
+    const routes = new Map<string, Function>()
+    const app = {
+        post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
+        get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
+    }
+    const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
+    installImageGenerationJobRoutes(app, {
+        checkProxyAuth: async () => true,
+        requireSyncClientId: () => true,
+        service,
+    })
+    return { routes, service }
 }
 
 function responseRecorder() {
@@ -57,17 +67,9 @@ describe('Node image generation jobs', () => {
     })
 
     it('keeps one NovelAI request for repeated deterministic job IDs', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
-            get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
-        }
         const upstream = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
         vi.stubGlobal('fetch', upstream)
-        const service = createImageJobs(app, {
-            checkProxyAuth: async () => true,
-            logger: { warn: vi.fn() },
-        })
+        const { routes, service } = createImageJobs()
         const request = {
             query: { includeResult: '1' },
             body: {
@@ -77,11 +79,11 @@ describe('Node image generation jobs', () => {
             },
         }
         const first = responseRecorder()
-        await routes.get('POST /api/image-generation/kometes')!(request, first)
+        await routes.get('POST /api/generation/images/kometes')!(request, first)
         await service.jobs.get(request.body.jobId).runPromise
 
         const second = responseRecorder()
-        await routes.get('POST /api/image-generation/kometes')!(request, second)
+        await routes.get('POST /api/generation/images/kometes')!(request, second)
 
         expect(upstream).toHaveBeenCalledTimes(1)
         const decoded = decodeBinaryMessage(second.body)
@@ -99,18 +101,10 @@ describe('Node image generation jobs', () => {
         ['portrait', 'portrait', 832, 1216],
         ['landscape', 'landscape', 1216, 832],
     ] as const)('builds a NovelAI request with %s orientation without changing saved dimensions', async (_name, orientation, width, height) => {
-        const routes = new Map<string, Function>()
-        const app = {
-            post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
-            get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
-        }
         const zipped = await createZip({ 'image.png': new Uint8Array([9, 8, 7]) })
         const upstream = vi.fn(async () => new Response(zipped, { status: 200 }))
         vi.stubGlobal('fetch', upstream)
-        const service = createImageJobs(app, {
-            checkProxyAuth: async () => true,
-            logger: { warn: vi.fn() },
-        })
+        const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
         const settings = {
             sdProvider: 'novelai',
             NAIImgModel: 'nai-diffusion-4-5-full',
@@ -144,16 +138,7 @@ describe('Node image generation jobs', () => {
     })
 
     it('keeps ComfyUI local and accepts only the bound browser bridge result', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
-            get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
-        }
-        const service = createImageJobs(app, {
-            checkProxyAuth: async () => true,
-            requireSyncClientId: () => true,
-            logger: { warn: vi.fn() },
-        })
+        const { routes, service } = createImageJobs()
         const result = service.executeImageGeneration({
             jobId: 'workflow:comfy',
             settings: { sdProvider: 'comfyui' },
@@ -173,10 +158,10 @@ describe('Node image generation jobs', () => {
         expect(service.publicJob(job)).not.toHaveProperty('bridgeRequest.baseUrl')
 
         const submittedRoute = routes.get(
-            'POST /api/image-generation/kometes/:jobId/comfy/submitted',
+            'POST /api/generation/images/kometes/:jobId/comfy/submitted',
         )!
         const completeRoute = routes.get(
-            'POST /api/image-generation/kometes/:jobId/comfy/complete',
+            'POST /api/generation/images/kometes/:jobId/comfy/complete',
         )!
         const wrongDevice = responseRecorder()
         await submittedRoute({
@@ -203,18 +188,10 @@ describe('Node image generation jobs', () => {
     })
 
     it('aborts active jobs at the Node process boundary', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
-            get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
-        }
         vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
             init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
         })))
-        const service = createImageJobs(app, {
-            checkProxyAuth: async () => true,
-            logger: { warn: vi.fn() },
-        })
+        const { routes, service } = createImageJobs()
         const request = {
             body: {
                 jobId: 'workflow-2:image-2',
@@ -222,7 +199,7 @@ describe('Node image generation jobs', () => {
                 spec: { apiKey: 'secret', body: { input: 'portrait' } },
             },
         }
-        await routes.get('POST /api/image-generation/kometes')!(request, responseRecorder())
+        await routes.get('POST /api/generation/images/kometes')!(request, responseRecorder())
         service.abortAll()
         await service.jobs.get(request.body.jobId).runPromise
 
@@ -230,15 +207,7 @@ describe('Node image generation jobs', () => {
     })
 
     it('aborts a pending ComfyUI bridge when its workflow is cancelled', async () => {
-        const routes = new Map<string, Function>()
-        const app = {
-            post: (path: string, ...handlers: Function[]) => routes.set(`POST ${path}`, handlers.at(-1)!),
-            get: (path: string, handler: Function) => routes.set(`GET ${path}`, handler),
-        }
-        const service = createImageJobs(app, {
-            checkProxyAuth: async () => true,
-            logger: { warn: vi.fn() },
-        })
+        const service = createImageGenerationJobService({ logger: { warn: vi.fn() } })
         const result = service.executeImageGeneration({
             jobId: 'workflow-cancel:image',
             settings: { sdProvider: 'comfyui', comfyConfig: { timeout: 120 } },
@@ -267,7 +236,7 @@ describe('NovelAI image requests', () => {
             legacyI2I?: boolean
             prompt?: string
             negativePrompt?: string
-        } = {},
+        } & NAICharacterOptions = {},
     ) {
         const zipped = await createZip({ 'image.png': new Uint8Array([1]) })
         const upstream = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(zipped, { status: 200 }))
@@ -281,6 +250,8 @@ describe('NovelAI image requests', () => {
             settings: { sdProvider: 'novelai', NAIImgModel: model, NAIImgConfig: config, NAII2I: options.legacyI2I },
             apiKey: 'secret', prompt: options.prompt ?? 'portrait', negativePrompt: options.negativePrompt ?? 'blur', seed: 1,
             references: { mode: options.mode, preciseReferences: options.preciseReferences, vibeReferences: options.vibeReferences },
+            characters: options.characters,
+            use_coords: options.use_coords,
         })
         return JSON.parse(String((upstream.mock.calls[0]?.[1] as RequestInit).body))
     }
@@ -316,13 +287,68 @@ describe('NovelAI image requests', () => {
         expect(v45.parameters.characterPrompts[0].center).toEqual({ x: 0.3, y: 0.7 })
     })
 
-    it('sends the fixed Medium values for every caller without touching saved High settings', async () => {
-        const request = await requestFor('nai-diffusion-5-full-medium')
+    it('uses fixed Medium settings, clears negatives and merges characters beyond the limit', async () => {
+        const request = await requestFor('nai-diffusion-5-full-medium', {
+            prompt: 'outdoors',
+            characters: Array.from({ length: 7 }, (_, index) => ({ prompt: `person ${index}`, negative: 'hat', x: 0, y: 0 })),
+        })
         expect(request.model).toBe('nai-diffusion-5-full-medium')
         expect(request.parameters).toMatchObject({
             steps: 14, sampler: 'k_euler_ancestral', cfg_rescale: 0, ucPreset: 0, scale: 6,
             negative_prompt: '',
             v4_negative_prompt: { caption: { base_caption: '' } },
+        })
+        expect(request.input).toBe('outdoors, person 6')
+        expect(request.parameters.characterPrompts).toHaveLength(6)
+        expect(request.parameters.characterPrompts.every(character => character.uc === '')).toBe(true)
+        expect(request.parameters.v4_negative_prompt.caption.char_captions.every(character => character.char_caption === '')).toBe(true)
+    })
+
+    it('uses structured prompts and continuous coordinates ahead of inline sections', async () => {
+        const request = await requestFor('nai-diffusion-4-5-full', {
+            prompt: 'outdoors, >>A1|inline character<<', negativePrompt: 'blur, >>inline negative<<',
+            characters: [
+                { prompt: 'red hair', negative: 'hat', x: 0.224, y: 0.9 },
+                { prompt: 'blue hair', x: 0, y: 0 },
+            ],
+        })
+        const centers = [{ x: 0.224, y: 0.9 }, { x: 0, y: 0 }]
+        expect(request.input).toBe('outdoors')
+        expect(request.parameters).toMatchObject({
+            negative_prompt: 'blur', use_coords: true,
+            characterPrompts: [
+                { prompt: 'red hair', uc: 'hat', center: centers[0], enabled: true },
+                { prompt: 'blue hair', uc: '', center: centers[1], enabled: true },
+            ],
+            v4_prompt: { use_coords: true, use_order: true, caption: { char_captions: [
+                { char_caption: 'red hair', centers: [centers[0]] },
+                { char_caption: 'blue hair', centers: [centers[1]] },
+            ] } },
+            v4_negative_prompt: { caption: { char_captions: [
+                { char_caption: 'hat', centers: [centers[0]] },
+                { char_caption: '', centers: [centers[1]] },
+            ] } },
+        })
+    })
+
+    it.each([
+        { characters: [{ prompt: 'smile', x: 0, y: 0 }], expected: false },
+        { characters: [{ prompt: 'smile', x: 0.3, y: 0 }], use_coords: false, expected: false },
+        { characters: [{ prompt: 'smile', x: 0, y: 0 }], use_coords: true, expected: true },
+    ])('honors automatic and explicit coordinate modes %j', async ({ expected, ...options }) => {
+        const request = await requestFor('nai-diffusion-5-full', options)
+        expect(request.parameters.use_coords).toBe(expected)
+        expect(request.parameters.v4_prompt.use_coords).toBe(expected)
+    })
+
+    it('uses an explicit empty character list to clear inline sections', async () => {
+        const { parameters } = await requestFor('nai-diffusion-5-full', {
+            prompt: '>>A1|smile<<', negativePrompt: '>>hat<<', characters: [],
+        })
+        expect(parameters).toMatchObject({
+            use_coords: false, characterPrompts: [],
+            v4_prompt: { use_coords: false, caption: { char_captions: [] } },
+            v4_negative_prompt: { caption: { char_captions: [] } },
         })
     })
 

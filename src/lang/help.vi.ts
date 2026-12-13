@@ -24,6 +24,7 @@ export const helpVi = {
         "additionalText": "Văn bản sẽ được thêm vào Mô tả nhân vật chỉ khi AI cho rằng cần thiết, vì vậy bạn có thể đặt văn bản dài ở đây. Phân tách bằng hai dòng mới.",
         "topP": "Top P là ngưỡng xác suất cho việc lấy mẫu hạt nhân. Mô hình xem xét kết quả của các token với khối lượng xác suất top_p.",
         "sayNothing": "Nếu được bật, nó sẽ nhập 'say nothing' khi không có chuỗi nào được nhập.",
+        "ccv3Format": "Trong hầu hết các trường hợp, hãy dùng CHARX-JPEG hoặc CHARX.",
         "imageCompression": "Nếu được bật, nó sẽ nén hình ảnh khi xuất nhân vật. Nếu hình ảnh động không hoạt động, hãy thử tắt tùy chọn này.",
         "gptVisionQuality": "Đặt mức chi tiết hoặc độ phân giải phương tiện cho ảnh đầu vào. Chất lượng cao hơn nhận biết chi tiết tốt hơn nhưng dùng nhiều token đầu vào hơn và có thể tăng độ trễ.",
         "genTimes": "Tổng số lần tạo phản hồi chính. Sau phản hồi đầu tiên, thao tác tạo lại thông thường được tự động chạy tuần tự. Nếu một lần tạo gọi công cụ, các lần tạo lại tự động còn lại sẽ dừng; TTS cũng không phát cho các lần tạo lại tự động. Giá trị cao hơn làm tăng số yêu cầu và chi phí.",
@@ -76,4 +77,6 @@ export const helpVi = {
         "customQuotesSingleTrailing": "Ký tự dùng ở cuối dấu nháy đơn. Ví dụ: ', ’, 』",
         "maxThoughtTagDepth": "Độ sâu tối đa được phép khi các thẻ suy nghĩ như `<thought>...</thought>` lồng nhau trong nội dung phản hồi. Thông thường nên đặt 1–3. Đặt `0` để tắt xử lý thẻ suy nghĩ.",
         "modelPresetToolUseHelp": "Cho phép mô hình này gọi công cụ (MCP). Tắt streaming khi công cụ đang chạy.",
+        chatLoadInitialPages: "Số tin nhắn trò chuyện gần đây được hiển thị khi mở màn hình trò chuyện. Giá trị cao hơn hiển thị thêm lịch sử ngay lập tức nhưng có thể làm chat dài mở nặng hơn.",
+        chatLoadAdditionalPages: "Số tin nhắn cũ được hiển thị thêm mỗi khi bạn cuộn lên đầu. Giá trị cao hơn giảm số lần tải lặp lại nhưng mỗi lần tải có thể nặng hơn.",
     }

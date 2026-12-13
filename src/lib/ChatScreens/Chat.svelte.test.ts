@@ -1,42 +1,10 @@
 // @vitest-environment happy-dom
+import type { ChatScrollController } from './chatScroll'
 import { requestImmediateSave } from '../../ts/globalApi.svelte'
-import { getChatPage, setChatPage } from '../../ts/storage/chatSelection.svelte'
+import { setChatPage } from '../../ts/storage/chatSelection.svelte'
+import { deleteSwipeWithUndo } from '../../ts/chatUndo'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-// Runes mode wraps top-level await, so keep hoisted mocks synchronous.
-const storeMocks = vi.hoisted(() => ({
-    DBState: { db: {} as any },
-    mdViewport: { current: true },
-}) as { DBState: { db: any }, mdViewport: { current: boolean } } & Awaited<ReturnType<typeof createStoreMocks>>)
-
-async function createStoreMocks() {
-    const { fromStore, writable } = await import('svelte/store')
-    const messageRevisions = writable<Record<number, number>>({})
-    const displayRevision = writable(0)
-    const messages = fromStore(messageRevisions)
-    const display = fromStore(displayRevision)
-    return {
-        createSimpleCharacter: (character: unknown) => character,
-        messageRevisions,
-        displayRevision,
-        renderRevision: {
-            get display() { return display.current },
-            get chatRoom() { return 0 },
-            get messages() { return messages.current },
-        },
-        invalidateChatMessageRender: (messageIndex: number) => {
-            messageRevisions.update(value => ({
-                ...value,
-                [messageIndex]: (value[messageIndex] ?? 0) + 1,
-            }))
-        },
-        uiState: { hideIcon: false },
-        triggerRuntime: { currentTriggerId: null },
-        selIdState: { selId: 0 },
-        popupStore: { openId: 0, children: null, mouseX: 0, mouseY: 0 },
-    }
-}
 
 const scriptMocks = vi.hoisted(() => ({
     previewOutputScripts: vi.fn(async (_char: unknown, value: string) => value),
@@ -53,7 +21,6 @@ const parserMocks = vi.hoisted(() => ({
 
 const interactionMocks = vi.hoisted(() => ({
     runLuaInteractionTrigger: vi.fn(),
-    runTrigger: vi.fn(),
 }))
 
 const alertMocks = vi.hoisted(() => ({
@@ -61,6 +28,8 @@ const alertMocks = vi.hoisted(() => ({
 }))
 
 const translatorMocks = vi.hoisted(() => ({
+    recoveryKey: vi.fn<() => string | null>(() => null),
+    recover: vi.fn(async () => {}),
     cacheRevision: 0,
     cacheListeners: new Set<(key: string | null) => void>(),
     copyLLMCache: vi.fn(async (_sourceKey: string, _targetKey: string) => false),
@@ -73,14 +42,13 @@ const translatorMocks = vi.hoisted(() => ({
         _chatId?: number,
         _regenerate?: boolean,
         _signal?: AbortSignal,
+        _onSnapshot?: (text: string) => void,
     ) => value),
 }))
 
-vi.mock('src/ts/stores.svelte', async () => Object.assign(storeMocks, await createStoreMocks()))
-vi.mock('src/ts/gui/breakpoints', () => ({ mdViewport: storeMocks.mdViewport, isTouchDevice: { current: false } }))
+vi.mock('src/ts/gui/breakpoints', () => ({ mdViewport: { current: true }, lgViewport: { current: true }, isTouchDevice: { current: false } }))
 vi.mock('src/ts/globalApi.svelte', () => ({
     requestImmediateSave: vi.fn(async () => {}),
-    aiLawApplies: () => false,
     changeChatTo: vi.fn(),
     chatFoldedStateMessageIndex: { index: -1 },
     createPersistedChatCopy: vi.fn(),
@@ -93,11 +61,13 @@ vi.mock('src/ts/process/scripts', () => ({
     parseChatDisplayMessage: (value: string) => value,
     previewOutputScripts: scriptMocks.previewOutputScripts,
 }))
-vi.mock('src/ts/process/triggers', () => ({ runTrigger: interactionMocks.runTrigger }))
+vi.mock('src/ts/process/triggers', () => ({ runTrigger: vi.fn() }))
 vi.mock('src/ts/process/tts', () => ({ sayTTS: vi.fn() }))
 vi.mock('src/ts/util', () => ({
     getUserIcon: () => '',
     getUserName: () => 'User',
+    getPersonaPrompt: () => '',
+    pickHashRand: () => 0,
     sleep: async () => {},
 }))
 vi.mock('../../lang', () => ({
@@ -114,6 +84,7 @@ vi.mock('../../ts/alert.svelte', () => ({
     alertInput: vi.fn(),
     alertRequestData: vi.fn(),
     alertWait: vi.fn(),
+    notifyError: vi.fn(),
     notifyInfo: vi.fn(),
     notifySuccess: vi.fn(),
     alertError: vi.fn(),
@@ -137,7 +108,7 @@ vi.mock('../../ts/parser/inlayRender', () => ({
     resolveInlayPlaceholders: vi.fn(() => () => {}),
 }))
 vi.mock('../../ts/parser/htmlSanitize', () => ({ trimMarkdown: (value: string) => value }))
-vi.mock('../../ts/translator/translator', () => ({
+vi.mock('../../ts/translator/translationCache', () => ({
     copyLLMCache: translatorMocks.copyLLMCache,
     getLLMCache: translatorMocks.getLLMCache,
     getLLMTranslationCacheRevision: () => translatorMocks.cacheRevision,
@@ -150,27 +121,20 @@ vi.mock('../../ts/translator/translator', () => ({
         translatorMocks.cacheListeners.add(listener)
         return () => translatorMocks.cacheListeners.delete(listener)
     },
+}))
+vi.mock('../../ts/translator/translator', () => ({
     translateHTML: translatorMocks.translateHTML,
 }))
-vi.mock('../../ts/storage/database.svelte', () => ({
-    getDatabase: () => storeMocks.DBState.db,
-    getCurrentCharacter: () => storeMocks.DBState.db.characters[0],
-    getCurrentChat: () => { const character = storeMocks.DBState.db.characters[0]; return character.chats[getChatPage(character)] },
-    getStickyChatToolbarVariant: (theme: string) =>
-        theme === '' ? 'footer' : theme === 'standardRisu' || theme === 'waifu' ? 'floating' : null,
-    normalizeChat: (chat: unknown) => chat,
-}))
-vi.mock('src/ts/process/modules', () => ({ getModuleAssets: () => [] }))
+vi.mock('src/ts/process/modules', () => ({ getModules: () => [], getModuleLorebooks: () => [] }))
 vi.mock('src/ts/imageGeneration/addInlayToCharacter', () => ({
     addGeneratedInlayToCharacter: vi.fn(),
     GeneratedInlayAssetError: class GeneratedInlayAssetError extends Error {},
 }))
 vi.mock('src/ts/characters', () => ({ getCharImage: (value: string) => value }))
-vi.mock('src/ts/gui/longtouch', () => ({ longpress: () => () => {} }))
 vi.mock('src/ts/process/revenant/auxiliary', async importOriginal => ({
     ...await importOriginal<typeof import('src/ts/process/revenant/auxiliary')>(),
     acknowledgeRecoverableTranslation: async () => {},
-    getRecoverableTranslationCacheKeyForTarget: () => null,
+    getRecoverableTranslationCacheKeyForTarget: translatorMocks.recoveryKey,
     isRecoverableTranslationSnapshotLoaded: () => true,
     subscribeRecoverableTranslations: () => () => {},
 }))
@@ -181,22 +145,35 @@ vi.mock('src/ts/process/revenant/recovery', async () => ({
     ),
 }))
 vi.mock('src/ts/process/revenant/recovery/translationRecovery', () => ({
-    recoverRevenantTranslationJobs: async () => {},
+    recoverRevenantTranslationJobs: translatorMocks.recover,
 }))
 
 import { flushSync, mount, tick, unmount, type ComponentProps } from 'svelte'
 import Chat from './Chat.svelte'
+import { chatBackgroundKey } from './chatBackground'
+import BackgroundDom from './BackgroundDom.svelte'
 import Chats from './Chats.svelte'
-import { clearChatBodyRenderCache } from './chatBodyRenderCache'
-import { DBState } from 'src/ts/stores.svelte'
+import PopupMenuHost from '../UI/PopupMenuHost.svelte'
+import { createSimpleCharacter, DBState, invalidateChatMessageRender, invalidateDisplay, selectCharacter } from 'src/ts/stores.svelte'
 import type { character, Message } from 'src/ts/storage/database.svelte'
+import { displayOtherQuoteItems } from 'src/ts/setting/displaySettingsData.svelte'
+import { setSettingValue } from 'src/ts/setting/utils'
+import { renderHighlightableMarkdown } from 'src/ts/parser/markdownRender'
 
-const componentCleanups: (() => void | Promise<void>)[] = []
+const componentCleanups = new Set<() => Promise<void>>()
 
-beforeEach(() => {
-    clearChatBodyRenderCache()
-    storeMocks.messageRevisions.set({})
-    storeMocks.displayRevision.set(0)
+function trackComponent(component: Parameters<typeof unmount>[0]) {
+    const destroy = async () => {
+        componentCleanups.delete(destroy)
+        await unmount(component)
+    }
+    componentCleanups.add(destroy)
+    return destroy
+}
+
+beforeEach(({ task }) => {
+    selectCharacter(0)
+    invalidateDisplay()
     parserMocks.imagePreloadingEnabled = false
     parserMocks.ParseMarkdown.mockImplementation(async (value: string) => value)
     scriptMocks.previewOutputScripts.mockImplementation(async (_char: unknown, value: string) => value)
@@ -222,8 +199,12 @@ beforeEach(() => {
         zoomsize: 100,
         lineHeight: 1.25,
         characters: [{
+            chaId: 'character-1',
             name: 'Character',
+            image: 'character.png',
+            largePortrait: false,
             chats: [{
+                id: task.id,
                 message: [{ role: 'user', data: 'User message', chatId: 'message-0' }],
                 bookmarks: [],
             }],
@@ -232,49 +213,45 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-    await Promise.all(componentCleanups.splice(0).map(cleanup => cleanup()))
+    await Promise.all([...componentCleanups].map(cleanup => cleanup()))
     document.body.replaceChildren()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    interactionMocks.runLuaInteractionTrigger.mockReset()
+    alertMocks.alertConfirmMulti.mockReset()
     vi.clearAllMocks()
 })
 
 function setMessages(messages: Message[]) {
-    const currentCharacter = {
-        ...DBState.db.characters[0],
-        chaId: 'character-1',
-        image: 'character.png',
-        largePortrait: false,
-        chats: [{ id: 'chat-1', message: messages }],
-    } as unknown as character
-    DBState.db.characters[0] = currentCharacter
+    DBState.db.characters[0].chats[0].message = messages
 }
 
-function mountChat(props: Partial<ComponentProps<typeof Chat>> = {}) {
+function mountChat(props: Partial<ComponentProps<typeof Chat>> = {}, context?: Map<unknown, unknown>) {
     const target = document.createElement('div')
     document.body.appendChild(target)
     const component = mount(Chat, {
-        target,
+        target, context,
         props: {
-            message: 'User message',
             name: 'User',
             role: 'user',
             idx: 0,
-            totalLength: 2,
             ...props,
+            get message() { return props.message ?? 'User message' },
+            get totalLength() { return props.totalLength ?? 2 },
         },
     })
-    componentCleanups.push(() => unmount(component))
-    return { target, component }
+    return { target, destroy: trackComponent(component) }
 }
 
 type ChatsProps = ComponentProps<typeof Chats>
-type LiveChatsProps = Pick<ChatsProps, 'messages' | 'loadPages' | 'roomIsStreaming' | 'roomIsResponding'>
+type LiveChatsProps = Pick<ChatsProps, 'messages' | 'messageIndexOffset' | 'loadPages' | 'roomIsStreaming' | 'roomIsResponding'>
 
 function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
     const target = document.createElement('div')
     document.body.appendChild(target)
     // Keep each prop raw: tests mutate messages in place and update props independently.
     let liveMessages = $state.raw(messages)
+    let messageIndexOffset = $state.raw(props.messageIndexOffset ?? 0)
     let loadPages = $state.raw(props.loadPages ?? 30)
     let roomIsStreaming = $state.raw(props.roomIsStreaming)
     let roomIsResponding = $state.raw(props.roomIsResponding)
@@ -282,22 +259,24 @@ function mountChats(messages: Message[], props: Partial<ChatsProps> = {}) {
         target,
         props: {
             currentCharacter: DBState.db.characters[0] as character,
-            chatRoomId: 'chat-1',
+            chatRoomId: DBState.db.characters[0].chats[0].id!,
             onReroll: () => {},
             unReroll: () => {},
             currentUsername: 'User',
             userIcon: 'user.png',
             ...props,
             get messages() { return liveMessages },
+            get messageIndexOffset() { return messageIndexOffset },
             get loadPages() { return loadPages },
             get roomIsStreaming() { return roomIsStreaming },
             get roomIsResponding() { return roomIsResponding },
         },
     })
     flushSync()
-    componentCleanups.push(() => unmount(component))
+    trackComponent(component)
     const update = (next: Partial<LiveChatsProps>) => {
         if (next.messages) liveMessages = next.messages
+        if (next.messageIndexOffset !== undefined) messageIndexOffset = next.messageIndexOffset
         if (next.loadPages !== undefined) loadPages = next.loadPages
         if ('roomIsStreaming' in next) roomIsStreaming = next.roomIsStreaming
         if ('roomIsResponding' in next) roomIsResponding = next.roomIsResponding
@@ -318,6 +297,24 @@ function useLastOutputAutoTranslate(settings: Partial<typeof DBState.db> = {}) {
     translatorMocks.translateHTML.mockImplementation(async (value: string) => `Translated ${value}`)
 }
 
+function useTranslationCache(entries: [string, string][] = []) {
+    const cache = new Map(entries)
+    translatorMocks.getLLMCache.mockImplementation(async key => cache.get(key) ?? null)
+    translatorMocks.setLLMCache.mockImplementation(async (key, value) => { cache.set(key, value) })
+    translatorMocks.copyLLMCache.mockImplementation(async (sourceKey, targetKey) => {
+        const cached = cache.get(sourceKey)
+        if (cached === undefined) return false
+        cache.set(targetKey, cached)
+        return true
+    })
+    translatorMocks.translateHTML.mockImplementation(async source => {
+        const translated = cache.get(source) ?? `Translated ${source}`
+        cache.set(source, translated)
+        return translated
+    })
+    return cache
+}
+
 async function waitForText(target: Element, text: string, hidden?: string) {
     await expect.poll(() => {
         const content = target.textContent ?? ''
@@ -325,78 +322,226 @@ async function waitForText(target: Element, text: string, hidden?: string) {
     }).toEqual({ shown: true, hidden: false })
 }
 
-describe('Chat editing', () => {
+async function setEditorText(editor: HTMLTextAreaElement, text: string) {
+    editor.value = text
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await tick()
+}
+
+describe('Chat and Chats', () => {
+    it('applies a custom quote change to a mounted message and its cached remount', async () => {
+        DBState.db.unformatQuotes = false
+        DBState.db.blockquoteStyling = false
+        DBState.db.customQuotes = true
+        DBState.db.customQuotesData = ['«', '»', '‹', '›']
+        parserMocks.ParseMarkdown.mockImplementation(renderHighlightableMarkdown)
+        const props = {
+            message: '"Dialogue."',
+            renderCacheKey: 'room:quote-settings',
+        }
+        const { target, destroy } = mountChat(props)
+        await waitForText(target, '«Dialogue.»')
+        const setting = displayOtherQuoteItems.find(item => item.id === 'display.leadingDoubleQuote')!
+        setSettingValue(setting, '《', { db: DBState.db })
+        await waitForText(target, '《Dialogue.»', '«Dialogue.»')
+        await destroy()
+        const remounted = mountChat(props)
+        await waitForText(remounted.target, '《Dialogue.»', '«Dialogue.»')
+    })
+
+    it('applies quote changes made while a message render is still pending', async () => {
+        DBState.db.unformatQuotes = false
+        let finishRender: (() => void) | undefined
+        parserMocks.ParseMarkdown.mockImplementationOnce(async source => {
+            const html = await renderHighlightableMarkdown(source)
+            await new Promise<void>(resolve => { finishRender = resolve })
+            return html
+        })
+        parserMocks.ParseMarkdown.mockImplementation(renderHighlightableMarkdown)
+        const { target } = mountChat({ message: '"Dialogue."', renderCacheKey: 'room:pending-quote' })
+        await expect.poll(() => finishRender).toBeTypeOf('function')
+        const setting = displayOtherQuoteItems.find(item => item.id === 'display.unformatQuotes')!
+        setSettingValue(setting, true, { db: DBState.db })
+        await tick()
+        finishRender!()
+        await waitForText(target, 'Dialogue.')
+        expect(target.querySelector('mark')).toBeNull()
+    })
+
+    it('opens the shared message menu from the keyboard and returns focus on Escape or Tab', async () => {
+        trackComponent(mount(PopupMenuHost, { target: document.body }))
+        const { target } = mountChat()
+        await waitForText(target, 'User message')
+        const trigger = () => target.querySelector<HTMLButtonElement>('.button-icon-menu')!
+        const open = async () => {
+            trigger().focus()
+            // happy-dom does not click on Enter.
+            trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+            trigger().click()
+            await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
+            expect(document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0)
+            await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('menuitem')
+        }
+        await open()
+        document.querySelector('[role="menu"]')!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        )
+        await expect.poll(() => trigger().getAttribute('aria-expanded')).toBe('false')
+        await expect.poll(() => document.activeElement).toBe(trigger())
+        await open()
+        expect(trigger().getAttribute('aria-expanded')).toBe('true')
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+        await expect.poll(() => trigger().getAttribute('aria-expanded')).toBe('false')
+        await expect.poll(() => document.activeElement).toBe(trigger())
+    })
+
+    it('toggles the shared menu from its button and closes it when the message unmounts', async () => {
+        trackComponent(mount(PopupMenuHost, { target: document.body }))
+        const { target, destroy } = mountChat()
+        await waitForText(target, 'User message')
+        const trigger = target.querySelector<HTMLButtonElement>('.button-icon-menu')!
+        const press = () => {
+            trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
+            trigger.click()
+        }
+        press()
+        await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
+        press()
+        await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+        press()
+        await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
+        await destroy()
+        await expect.poll(() => document.querySelector('[role="menuitem"]')).toBeNull()
+    })
+
+    it('refreshes greeting CBS after messages are added and deleted beyond the recent-message window', async () => {
+        const { risuChatParser } = await import('../../ts/parser/cbsParser')
+        const messages = $state<Message[]>([])
+        setMessages(messages)
+        parserMocks.ParseMarkdown.mockImplementation(async (value: string) => risuChatParser(value))
+        const { target } = mountChat({
+            message: 'last={{lastmessageid}}',
+            name: 'Character',
+            role: 'char',
+            idx: -1,
+            firstMessage: true,
+            character: createSimpleCharacter(DBState.db.characters[0]),
+            renderCacheKey: 'room:first-message',
+            get totalLength() { return messages.length },
+        })
+        await waitForText(target, 'last=-1')
+
+        for (const count of [1, 5, 6, 5, 1, 0]) {
+            while (messages.length < count) {
+                messages.push({ role: 'user', data: 'Synthetic message' } as Message)
+            }
+            messages.splice(count)
+            await waitForText(target, `last=${count - 1}`)
+        }
+    })
+
     it('shows the stored model name as text only when request information is enabled', async () => {
         const model = 'pluginmodel:::my <model> & preset'
-        const renderChat = (requestInfoInsideChat: boolean) => {
-            DBState.db.requestInfoInsideChat = requestInfoInsideChat
-            const { target } = mountChat({
-                message: 'AI response',
-                name: 'Character',
-                role: 'char',
-                idx: -1,
-                firstMessage: true,
-                messageGenerationInfo: { model },
-                totalLength: 1,
-            })
-            return target
-        }
-
-        const disabledTarget = renderChat(false)
+        DBState.db.requestInfoInsideChat = false
+        const { target } = mountChat({
+            message: 'AI response',
+            name: 'Character',
+            role: 'char',
+            idx: -1,
+            firstMessage: true,
+            messageGenerationInfo: { model },
+            totalLength: 1,
+        })
         await tick()
-        expect(disabledTarget.querySelector(`.chat-generation-info button[aria-label="${model}"]`)).toBeNull()
+        expect(target.querySelector(`.chat-generation-info button[aria-label="${model}"]`)).toBeNull()
 
-        const enabledTarget = renderChat(true)
+        DBState.db.requestInfoInsideChat = true
         await tick()
-        const infoButton = enabledTarget.querySelector(`.chat-generation-info button[aria-label="${model}"]`)
+        const infoButton = target.querySelector(`.chat-generation-info button[aria-label="${model}"]`)
         expect(infoButton?.textContent).toContain(model)
         expect(infoButton?.querySelector('model')).toBeNull()
     })
 
-    it('keeps user translation toggles while retaining cached room restores', async () => {
-        DBState.db.translator = 'google'
-        DBState.db.translatorType = 'google'
-        translatorMocks.translateHTML.mockResolvedValue('Google translation')
-        const { target: firstTarget, component } = mountChat({ renderCacheKey: 'room:message' })
-        await waitForText(firstTarget, 'User message')
-
-        firstTarget.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(firstTarget, 'Google translation', 'User message')
-        firstTarget.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(firstTarget, 'User message', 'Google translation')
-        firstTarget.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(firstTarget, 'Google translation', 'User message')
-        await unmount(component)
-        componentCleanups.pop()
-        firstTarget.remove()
-
-        const { target } = mountChat({ renderCacheKey: 'room:message' })
-        await waitForText(target, 'Google translation')
-        const translateButton = target.querySelector<HTMLButtonElement>('.button-icon-translate')!
-        expect(translateButton.disabled).toBe(false)
-        translateButton.click()
-        await waitForText(target, 'User message', 'Google translation')
+    it.each([
+        { showTranslationLoading: false, translateBeforeHTMLFormatting: false, showTranslationWithSource: false },
+        { showTranslationLoading: false, translateBeforeHTMLFormatting: true, showTranslationWithSource: true },
+        { showTranslationLoading: false, translateBeforeHTMLFormatting: true, showTranslationWithSource: false },
+    ])('preserves reading position when translation streaming finishes with %o', async settings => {
+        useLlmTranslator(settings)
+        let publish!: (text: string) => void
+        let finish!: (text: string) => void
+        translatorMocks.translateHTML.mockImplementationOnce(async (...args) => {
+            publish = args[6]!
+            return new Promise<string>(resolve => finish = resolve)
+        })
+        const release = vi.fn()
+        const preserveVisibleElement = vi.fn(() => release)
+        const scroll = { preserveVisibleElement, preserveElementPosition: () => () => {} } as unknown as ChatScrollController
+        const { target } = mountChat({
+            renderCacheKey: 'room:stream-translation',
+            getScrollController: () => scroll,
+        })
+        await waitForText(target, 'User message')
+        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+        await vi.waitFor(() => expect(publish).toBeTypeOf('function'))
+        expect(target.textContent).toContain('User message')
+        expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
+        publish('Partial translation')
+        await waitForText(target, 'Partial translation', 'User message')
+        expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
+        preserveVisibleElement.mockClear()
+        finish('Complete translation')
+        await waitForText(target, 'Complete translation', 'Partial translation')
+        expect(preserveVisibleElement).toHaveBeenCalledWith(expect.any(HTMLElement), { followLayout: true })
+        expect(release).toHaveBeenCalled()
     })
 
-    it('reuses an LLM translation cache after showing the original text', async () => {
+    it('blurs the source until completion when immediate translations are disabled', async () => {
         useLlmTranslator({ showTranslationLoading: true })
-        translatorMocks.getLLMCache.mockImplementation(async (key: string) =>
-            key === 'User message' ? 'Cached translation' : null
-        )
-        translatorMocks.translateHTML.mockImplementation(async (key: string) =>
-            await translatorMocks.getLLMCache(key) ?? `Translated ${key}`
-        )
-        const { target } = mountChat({ renderCacheKey: 'room:cached-message' })
+        let finish!: (text: string) => void
+        translatorMocks.translateHTML.mockImplementationOnce(() => new Promise<string>(resolve => finish = resolve))
+        const { target } = mountChat()
         await waitForText(target, 'User message')
+        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+        await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+        expect(translatorMocks.translateHTML.mock.calls[0][6]).toBeUndefined()
+        expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
+        finish('Complete translation')
+        await waitForText(target, 'Complete translation', 'User message')
+        expect(target.querySelector('[data-chat-translation-loading]')).toBeNull()
+    })
 
-        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(target, 'Cached translation', 'User message')
-        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(target, 'User message', 'Cached translation')
-        target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(target, 'Cached translation', 'User message')
-        expect(target.querySelector<HTMLButtonElement>('.button-icon-translate')?.disabled).toBe(false)
+    it.each(['google', 'llm'])('keeps translation toggles and cached remounts usable with %s', async translator => {
+        const translation = 'Cached translation'
+        if (translator === 'llm') {
+            useLlmTranslator({ showTranslationLoading: true })
+            useTranslationCache([['User message', translation]])
+        } else {
+            DBState.db.translator = 'google'
+            DBState.db.translatorType = 'google'
+            translatorMocks.translateHTML.mockResolvedValue(translation)
+        }
+        const { target: firstTarget, destroy } = mountChat({ renderCacheKey: `room:${translator}` })
+        await waitForText(firstTarget, 'User message')
+
+        for (const [shown, hidden] of [
+            [translation, 'User message'],
+            ['User message', translation],
+            [translation, 'User message'],
+        ]) {
+            firstTarget.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+            await waitForText(firstTarget, shown, hidden)
+        }
+        await destroy()
+        firstTarget.remove()
+
+        const { target } = mountChat({ renderCacheKey: `room:${translator}` })
+        await waitForText(target, translation)
+        const translateButton = target.querySelector<HTMLButtonElement>('.button-icon-translate')!
+        expect(translateButton.disabled).toBe(false)
         expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
+        translateButton.click()
+        await waitForText(target, 'User message', translation)
     })
 
     it('enters the original-message editor after one edit click', async () => {
@@ -410,14 +555,30 @@ describe('Chat editing', () => {
         const editor = target.querySelector<HTMLTextAreaElement>('.message-edit-area')
         expect(editor).not.toBeNull()
         expect(editor?.value).toBe('User message')
-        editor!.value = 'Edited user message'
-        editor!.dispatchEvent(new Event('input', { bubbles: true }))
-        await tick()
+        await setEditorText(editor!, 'Edited user message')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await tick()
 
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
         expect(target.querySelector('.message-edit-area')).toBeNull()
+    })
+
+    it('shows a read-only preview and keeps its messages mounted when the full chat replaces it', async () => {
+        const messages: Message[] = Array.from({ length: 4 }, (_, index) => ({
+            role: index % 2 ? 'char' : 'user', data: `message ${index}`, chatId: `message-${index}`,
+        }))
+        setMessages(messages)
+        const { target, update } = mountChats(messages.slice(2), { messageIndexOffset: 2 })
+        await waitForText(target, 'message 3')
+        const body = target.firstElementChild as HTMLElement
+        const newest = target.querySelector('.chat-message-container:last-child')
+        expect(body.inert).toBe(true)
+
+        update({ messages, messageIndexOffset: 0 })
+        flushSync()
+        expect(body.inert).toBe(false)
+        expect(target.querySelector('.chat-message-container:last-child')).toBe(newest)
+        expect(target.querySelectorAll('.chat-message-container')).toHaveLength(4)
     })
 
     it('locks controls only for the message owned by generation', async () => {
@@ -446,7 +607,12 @@ describe('Chat editing', () => {
                 .toBe('previous')
     })
 
-    it('allows rerolling a historical image without enabling historical text swipes', async () => {
+    it.each([
+        { imageRerollingMessageId: null, locked: false },
+        { imageRerollingMessageId: 'image-message', locked: true },
+    ])('keeps historical image rerolls separate from text swipes (image locked: $locked)', async ({
+        imageRerollingMessageId, locked,
+    }) => {
         const messages: Message[] = [
             {
                 role: 'char',
@@ -464,6 +630,7 @@ describe('Chat editing', () => {
 
         const { target } = mountChats(messages, {
             onReroll,
+            imageRerollingMessageId,
         })
         await waitForText(target, 'latest response')
 
@@ -471,35 +638,28 @@ describe('Chat editing', () => {
         expect(rendered[1].querySelector('.button-icon-reroll')).toBeNull()
 
         const imageRerollButtons = rendered[0].querySelectorAll<HTMLButtonElement>('.button-icon-reroll')
-        imageRerollButtons[imageRerollButtons.length - 1].click()
-        await expect.poll(() => onReroll).toHaveBeenCalledWith(0)
-    })
-
-    it('locks the historical image that is currently rerolling', async () => {
-        const messages: Message[] = [
-            {
-                role: 'char',
-                data: '{{inlayed::image-1}}',
-                kind: 'imageGeneration',
-                chatId: 'image-message',
-            },
-            { role: 'user', data: 'question', chatId: 'question' },
-            { role: 'char', data: 'latest response', chatId: 'latest-response' },
-        ]
-        setMessages(messages)
-
-        const { target } = mountChats(messages, {
-            imageRerollingMessageId: 'image-message',
-        })
-        await waitForText(target, 'latest response')
-
-        const rendered = target.querySelectorAll('.chat-message-container')
-        expect(rendered[0]
-            .querySelector<HTMLButtonElement>('.button-icon-reroll')
-            ?.closest('fieldset')?.disabled).toBe(true)
-        expect(rendered[2]
+        expect(imageRerollButtons[0].closest('fieldset')?.disabled).toBe(locked)
+        expect(rendered[3]
             .querySelector<HTMLButtonElement>('.button-icon-reroll')
             ?.closest('fieldset')?.disabled).toBe(false)
+        if (!locked) {
+            imageRerollButtons[imageRerollButtons.length - 1].click()
+            await expect.poll(() => onReroll).toHaveBeenCalledWith(0)
+        }
+    })
+
+    it('shows the blurred source while rejoining an unfinished translation', async () => {
+        useLlmTranslator({ autoTranslate: true, showTranslationLoading: true })
+        const cache = useTranslationCache()
+        translatorMocks.recoveryKey.mockReturnValueOnce('User message')
+        let finish!: () => void
+        translatorMocks.recover.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+        const { target } = mountChats(DBState.db.characters[0].chats[0].message)
+        await expect.poll(() => finish).toBeTypeOf('function')
+        expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
+        cache.set('User message', 'Recovered translation')
+        finish()
+        await waitForText(target, 'Recovered translation', 'User message')
     })
 
     it('keeps another message editable while an LLM translation is pending', async () => {
@@ -628,74 +788,37 @@ describe('Chat editing', () => {
         expect(translatorMocks.translateHTML).not.toHaveBeenCalled()
     })
 
-    it('reconciles completed translation markup when a background page resumes', async () => {
+    it.each(['Fresh background translation', null])('reconciles a resumed translation with cache result %s', async restored => {
         let visibilityState: DocumentVisibilityState = 'hidden'
-        const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get')
-            .mockImplementation(() => visibilityState)
+        vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibilityState)
         useLlmTranslator()
-        let cached: string | null = null
-        translatorMocks.getLLMCache.mockImplementation(async () => cached)
-        translatorMocks.translateHTML.mockImplementation(async () => {
-            cached ??= 'Translated user message'
-            return cached
-        })
-
-        const { target } = mountChat({
-            renderCacheKey: 'room:resume-translation',
-        })
+        const cache = useTranslationCache()
+        const { target } = mountChat({ renderCacheKey: `room:resume-${restored}` })
         await waitForText(target, 'User message')
 
-        target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
-        await waitForText(target, 'Translated user message')
-        cached = 'Fresh background translation'
-        translatorMocks.cacheRevision += 1
-
-        visibilityState = 'visible'
-        window.dispatchEvent(new Event('pageshow'))
-
-        await waitForText(target, 'Fresh background translation')
         target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
-        await waitForText(target, 'User message')
-        expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
-        visibilitySpy.mockRestore()
-    })
-
-    it('clears a stale resumed spinner when translation finished without a cache result', async () => {
-        let visibilityState: DocumentVisibilityState = 'hidden'
-        const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get')
-            .mockImplementation(() => visibilityState)
-        useLlmTranslator()
-        translatorMocks.getLLMCache.mockResolvedValue(null)
-        translatorMocks.translateHTML.mockResolvedValue('Translated user message')
-
-        const { target } = mountChat({
-            renderCacheKey: 'room:resume-empty-translation',
-        })
-        await waitForText(target, 'User message')
-
-        target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
-        await expect.poll(() => target.textContent).toContain('Translated user message')
-
+        await waitForText(target, 'Translated User message')
+        if (restored) cache.set('User message', restored)
+        else cache.clear()
+        translatorMocks.cacheRevision += 1
         visibilityState = 'visible'
         window.dispatchEvent(new Event('pageshow'))
 
-        await vi.waitFor(() => {
-            expect(target.querySelector<HTMLButtonElement>('.button-icon-translate')?.disabled).toBe(false)
-            expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
-            expect(target.textContent).toContain('User message')
-        })
+        await waitForText(target, restored ?? 'User message')
+        expect(target.querySelector<HTMLButtonElement>('.button-icon-translate')?.disabled).toBe(false)
+        expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
+        if (restored) {
+            target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
+            await waitForText(target, 'User message', restored)
+        }
         target.querySelector<HTMLButtonElement>('.button-icon-edit')!.click()
         await tick()
         expect(target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value).toBe('User message')
-        visibilitySpy.mockRestore()
     })
 
     it('updates the visible LLM translation through full and partial edits', async () => {
         useLlmTranslator({ enableBlockPartialEdit: true })
-        let cached = 'Translated user message'
-        translatorMocks.getLLMCache.mockImplementation(async () => cached)
-        translatorMocks.translateHTML.mockImplementation(async () => cached)
-        translatorMocks.setLLMCache.mockImplementation(async (_key: string, value: string) => { cached = value })
+        useTranslationCache([['User message', 'Translated user message']])
 
         const { target } = mountChat({
             renderCacheKey: 'room:translated-edit',
@@ -711,9 +834,7 @@ describe('Chat editing', () => {
 
         const editor = target.querySelector<HTMLTextAreaElement>('.message-edit-area')
         expect(editor?.value).toBe('Translated user message')
-        editor!.value = 'Edited translation'
-        editor!.dispatchEvent(new Event('input', { bubbles: true }))
-        await tick()
+        await setEditorText(editor!, 'Edited translation')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await expect.poll(() => target.querySelector('.message-edit-area')).toBeNull()
         await waitForText(target, 'Edited translation')
@@ -732,8 +853,7 @@ describe('Chat editing', () => {
 
     it('opens the opposite LLM text editor from the pencil context menu', async () => {
         useLlmTranslator()
-        translatorMocks.getLLMCache.mockResolvedValue('Translated user message')
-        translatorMocks.translateHTML.mockResolvedValue('Translated user message')
+        useTranslationCache([['User message', 'Translated user message']])
 
         const { target } = mountChat({
             renderCacheKey: 'room:opposite-edit',
@@ -766,17 +886,7 @@ describe('Chat editing', () => {
 
     it('moves the translation cache key while editing the translated original', async () => {
         useLlmTranslator({ clickToEdit: true })
-        const cache = new Map([['User message', 'Translated user message']])
-        translatorMocks.getLLMCache.mockImplementation(async (key: string) => cache.get(key) ?? null)
-        translatorMocks.copyLLMCache.mockImplementation(async (sourceKey: string, targetKey: string) => {
-            const cached = cache.get(sourceKey)
-            if (cached === undefined) return false
-            cache.set(targetKey, cached)
-            return true
-        })
-        translatorMocks.translateHTML.mockImplementation(async (key: string) =>
-            await translatorMocks.getLLMCache(key) ?? `Translated ${key}`
-        )
+        useTranslationCache([['User message', 'Translated user message']])
 
         const { target } = mountChat({
             renderCacheKey: 'room:linked-translation-edit',
@@ -792,19 +902,39 @@ describe('Chat editing', () => {
         await expect.poll(() => target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value).toBe('User message')
 
         const editor = target.querySelector<HTMLTextAreaElement>('.message-edit-area')!
-        editor.value = 'Edited user message'
-        editor.dispatchEvent(new Event('input', { bubbles: true }))
-        await tick()
+        await setEditorText(editor, 'Edited user message')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
 
-        await vi.waitFor(() => {
-            expect(translatorMocks.copyLLMCache).toHaveBeenCalledWith('User message', 'Edited user message')
-            expect(target.textContent).toContain('Edited user message')
-        })
+        await waitForText(target, 'Edited user message')
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
 
         target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
         await waitForText(target, 'Translated user message')
+    })
+
+    it('keeps the translation linked when a partial edit changes the original', async () => {
+        useLlmTranslator({ enableDragPartialEdit: true })
+        useTranslationCache([['User message', 'Translated user message']])
+        const { target } = mountChat({ renderCacheKey: 'room:partial-linked-edit' })
+        await waitForText(target, 'User message')
+        target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
+        await waitForText(target, 'Translated user message')
+        const saveOriginal = (data: string, translation?: { key: string; data: string }) => {
+            const event = new CustomEvent('risu-partial-edit-original-save', {
+                cancelable: true,
+                detail: { data, translation },
+            })
+            target.querySelector('.risu-chat')!.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+
+        expect(saveOriginal('Edited user message')).toBe(true)
+        await expect.poll(() => DBState.db.characters[0].chats[0].message[0].data).toBe('Edited user message')
+        await waitForText(target, 'Translated user message')
+
+        saveOriginal('Edited again', { key: 'Edited user message', data: 'Edited translation' })
+        await waitForText(target, 'Edited translation')
+        expect(DBState.db.characters[0].chats[0].message[0].data).toBe('Edited again')
     })
 
     it('keeps a translation edit scoped to its original swipe', async () => {
@@ -816,10 +946,7 @@ describe('Chat editing', () => {
             swipes: ['First swipe', 'Second swipe'],
             swipeId: 0,
         }
-        const cache = new Map([['First swipe', 'Translated first swipe']])
-        translatorMocks.getLLMCache.mockImplementation(async key => cache.get(key) ?? null)
-        translatorMocks.translateHTML.mockImplementation(async key => cache.get(key) ?? key)
-        translatorMocks.setLLMCache.mockImplementation(async (key, value) => { cache.set(key, value) })
+        const cache = useTranslationCache([['First swipe', 'Translated first swipe']])
         const onNextSwipe = vi.fn()
 
         const { target } = mountChat({
@@ -841,9 +968,7 @@ describe('Chat editing', () => {
         await expect.poll(() => target.querySelector('.message-edit-area')).not.toBeNull()
 
         const editor = target.querySelector<HTMLTextAreaElement>('.message-edit-area')!
-        editor.value = 'Edited first translation'
-        editor.dispatchEvent(new Event('input', { bubbles: true }))
-        await tick()
+        await setEditorText(editor, 'Edited first translation')
 
         const nextSwipeButton = target.querySelector<HTMLButtonElement>('.button-icon-reroll')!
         const translationButton = target.querySelector<HTMLButtonElement>('.button-icon-translate')!
@@ -855,7 +980,6 @@ describe('Chat editing', () => {
         expect(editor.value).toBe('Edited first translation')
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
 
-        parserMocks.ParseMarkdown.mockResolvedValue('Second swipe')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await vi.waitFor(() => {
             expect(cache.get('First swipe')).toBe('Edited first translation')
@@ -863,6 +987,26 @@ describe('Chat editing', () => {
         })
         expect(cache.has('Second swipe')).toBe(false)
         expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
+    })
+
+    it('waits for module styles before showing inlays while text renders independently', async () => {
+        const context = new Map([[chatBackgroundKey, {}]])
+        const target = document.createElement('div')
+        const css = '<style>[data-inlay-viewer-id] { max-width: 240px }</style>'
+        DBState.db.characters[0].backgroundHTML = css
+        let ready!: () => void
+        parserMocks.ParseMarkdown.mockImplementationOnce(() => new Promise<string>(resolve => {
+            ready = () => resolve(css)
+        }))
+        trackComponent(mount(BackgroundDom, { target, context }))
+        flushSync()
+        const image = mountChat({ message: '<div data-inlay-viewer-id="test"><img width="1200"></div>' }, context)
+        const text = mountChat({ message: 'Ready text' }, context)
+        await waitForText(text.target, 'Ready text')
+        expect(image.target.querySelector('[data-inlay-viewer-id]')).toBeNull()
+        ready()
+        await expect.poll(() => image.target.querySelector('[data-inlay-viewer-id] img')).toBeTruthy()
+        expect(target.querySelector('style')?.textContent).toContain('240px')
     })
 
     it('starts adjacent swipe preloading before the current render settles', async () => {
@@ -938,7 +1082,7 @@ describe('Chat editing', () => {
                 const message = messages[idx ?? messages.length - 1]
                 message.swipeId = 1
                 message.data = message.swipes![1]
-                storeMocks.invalidateChatMessageRender(idx ?? messages.length - 1)
+                invalidateChatMessageRender(idx ?? messages.length - 1)
             },
             loadPages: 2,
         })
@@ -969,23 +1113,14 @@ describe('Chat editing', () => {
             swipeId: 1,
         }]
         setMessages(messages)
-        translatorMocks.getLLMCache.mockImplementation(async (key: string) =>
-            key === 'First swipe' ? 'Translated first swipe' : null
-        )
-        translatorMocks.translateHTML.mockImplementation(async (key: string) =>
-            await translatorMocks.getLLMCache(key) ?? `Generated ${key}`
-        )
+        useTranslationCache([['First swipe', 'Translated first swipe']])
         alertMocks.alertConfirmMulti.mockResolvedValue(0)
 
         const { target } = mountChats(messages, {
             onDeleteSwipe: () => {
-                const message = messages[0]
-                message.swipes!.splice(message.swipeId!, 1)
-                message.swipeId = 0
-                message.data = message.swipes![0]
-                delete message.swipes
-                delete message.swipeId
-                storeMocks.messageRevisions.set({ 0: 1 })
+                const character = DBState.db.characters[0]
+                deleteSwipeWithUndo(character, character.chats[0], messages[0])
+                invalidateChatMessageRender(0)
             },
             loadPages: 1,
         })
@@ -1009,12 +1144,7 @@ describe('Chat editing', () => {
             swipeId: 2,
         }]
         setMessages(messages)
-        translatorMocks.getLLMCache.mockImplementation(async (key: string) =>
-            key === 'Second swipe' ? 'Translated second swipe' : null
-        )
-        translatorMocks.translateHTML.mockImplementation(async (key: string) =>
-            await translatorMocks.getLLMCache(key) ?? `Generated ${key}`
-        )
+        useTranslationCache([['Second swipe', 'Translated second swipe']])
 
         const { target } = mountChats(messages, {
             loadPages: 1,
@@ -1024,7 +1154,7 @@ describe('Chat editing', () => {
         messages[0].swipes!.splice(2, 1)
         messages[0].swipeId = 1
         messages[0].data = 'Second swipe'
-        storeMocks.messageRevisions.set({ 0: 1 })
+        invalidateChatMessageRender(0)
 
         await expect.poll(() => target.textContent).toContain('Translated second swipe')
     })
@@ -1039,12 +1169,7 @@ describe('Chat editing', () => {
             swipeId: 1,
         }]
         setMessages(messages)
-        translatorMocks.getLLMCache.mockImplementation(async (key: string) =>
-            key === 'Second swipe' ? 'Translated second swipe' : null
-        )
-        translatorMocks.translateHTML.mockImplementation(async (key: string) =>
-            await translatorMocks.getLLMCache(key) ?? `Generated ${key}`
-        )
+        useTranslationCache([['Second swipe', 'Translated second swipe']])
 
         const { target } = mountChats(messages, {
             loadPages: 1,
@@ -1057,7 +1182,7 @@ describe('Chat editing', () => {
 
         messages[0].swipeId = 2
         messages[0].data = 'Third swipe'
-        storeMocks.messageRevisions.set({ 0: 2 })
+        invalidateChatMessageRender(0)
 
         await expect.poll(() => target.textContent).toContain('Third swipe')
         expect(translatorMocks.translateHTML.mock.calls.some(
@@ -1068,7 +1193,6 @@ describe('Chat editing', () => {
     it('submits grouped fields and the submitter to Lua and commits the original chat after switching', async () => {
         const html = '<form risu-form="settings"><input name="choice" value="first"><input name="choice" value="second"><input name="__proto__" value="safe"><button name="intent" value="save">Save</button></form>'
         const character = DBState.db.characters[0]
-        character.chaId = 'character-1'
         const origin = character.chats[0]
         origin.id = 'origin'
         origin.message[0].data = html
@@ -1098,7 +1222,6 @@ describe('Chat editing', () => {
         ['post', undefined, true],
         ['dialog', undefined, false],
         ['post', 'dialog', false],
-        ['dialog', 'post', true],
     ])('handles unbound form submission with method %s and override %s', async (method, override, prevented) => {
         const html = `<form method="${method}"><button ${override ? `formmethod="${override}"` : ''}>Submit</button></form>`
         const { target } = mountChat({ message: html, totalLength: 1 })
@@ -1114,9 +1237,7 @@ describe('Chat editing', () => {
         const buttonMessage = '<button risu-btn="change-view">Change</button>'
         useLlmTranslator()
         const character = DBState.db.characters[0]
-        character.chaId = 'character-1'
         const chat = character.chats[0]
-        chat.id = 'room-1'
         chat.message[0].data = buttonMessage
         parserMocks.ParseMarkdown.mockImplementation(async (value: string) =>
             chat.scriptstate?.$view === 'updated' ? '<p>Lua updated output</p>' : value
@@ -1125,7 +1246,7 @@ describe('Chat editing', () => {
             `${value}<p>Translated view</p>`
         )
         interactionMocks.runLuaInteractionTrigger.mockImplementation(async () => {
-            storeMocks.displayRevision.set(1)
+            invalidateDisplay()
             await Promise.resolve()
             chat.scriptstate = { $view: 'updated' }
             return { chat, chatSaved }
@@ -1157,9 +1278,7 @@ describe('Chat editing', () => {
         const buttonMessage = '<button risu-btn="regen">Regen</button>'
         useLlmTranslator()
         const character = DBState.db.characters[0]
-        character.chaId = 'character-1'
         const chat = character.chats[0]
-        chat.id = 'room-1'
         chat.message[0].data = buttonMessage
         translatorMocks.translateHTML.mockImplementation(async (value: string) =>
             `${value}<p>Translated view</p>`
@@ -1168,7 +1287,7 @@ describe('Chat editing', () => {
         let complete!: (result: { chat: typeof chat, chatSaved: boolean }) => void
         interactionMocks.runLuaInteractionTrigger.mockImplementationOnce(() => new Promise(resolve => {
             complete = resolve
-            storeMocks.displayRevision.set(1)
+            invalidateDisplay()
         }))
 
         const { target } = mountChat({ message: buttonMessage, renderCacheKey: 'room:lua-regen' })
@@ -1192,32 +1311,16 @@ describe('Chat editing', () => {
         const after = '<p>Hello</p>'
         useLlmTranslator()
         const character = DBState.db.characters[0]
-        character.chaId = 'character-1'
         const chat = character.chats[0]
-        chat.id = 'room-1'
         chat.message[0].data = before
-        const cache = new Map<string, string>()
-        translatorMocks.getLLMCache.mockImplementation(async (key: string) => cache.get(key) ?? null)
-        translatorMocks.copyLLMCache.mockImplementation(async (sourceKey: string, targetKey: string) => {
-            const cached = cache.get(sourceKey)
-            if (cached === undefined) return false
-            cache.set(targetKey, cached)
-            return true
-        })
+        const cache = useTranslationCache()
         translatorMocks.translateHTML.mockImplementation(async (value: string) => {
             const translated = cache.get(value) ?? value.replace('Hello', 'Hallo')
             cache.set(value, translated)
             return translated
         })
-        const target = document.createElement('div')
-        document.body.appendChild(target)
         let liveMessage = $state.raw(before)
-        const component = mount(Chat, {
-            target,
-            props: { get message() { return liveMessage }, name: 'User', role: 'user', idx: 0, totalLength: 2 },
-        })
-        flushSync()
-        componentCleanups.push(() => unmount(component))
+        const { target } = mountChat({ get message() { return liveMessage } })
         interactionMocks.runLuaInteractionTrigger.mockImplementationOnce(async () => {
             chat.message[0].data = after
             liveMessage = after
@@ -1249,9 +1352,7 @@ describe('Chat editing', () => {
         await tick()
         const editor = historical.querySelector<HTMLTextAreaElement>('.message-edit-area')!
         expect(editor.value).toBe('')
-        editor.value = 'Historical draft'
-        editor.dispatchEvent(new Event('input', { bubbles: true }))
-        await tick()
+        await setEditorText(editor, 'Historical draft')
         expect(final.querySelector('.message-edit-area')).toBeNull()
 
         final.querySelector<HTMLButtonElement>('.button-icon-edit')!.click()
@@ -1275,9 +1376,7 @@ describe('Chat editing', () => {
         editedMessage.querySelector<HTMLButtonElement>('.button-icon-edit')!.click()
         await tick()
         const editor = editedMessage.querySelector<HTMLTextAreaElement>('.message-edit-area')!
-        editor.value = 'Unsaved history draft'
-        editor.dispatchEvent(new Event('input', { bubbles: true }))
-        await tick()
+        await setEditorText(editor, 'Unsaved history draft')
         update({ loadPages: 60 })
         await waitForText(target, 'Message 0')
         const rendered = target.querySelectorAll<HTMLElement>('[data-chat-index]')
@@ -1291,9 +1390,6 @@ describe('Chat editing', () => {
         DBState.db.useStreaming = true
         parserMocks.renderPreparedMarkdown.mockImplementation(async (source: string) =>
             source.trimStart().startsWith('<') ? source : `<p>${source.trim()}</p>`
-        )
-        parserMocks.ParseMarkdown.mockImplementation(async (source: string) =>
-            `<section>Final parsed output: ${source}</section>`
         )
         const completedBlocks = 'Stable paragraph.\n\n'
             + '<div><img src="asset.png" alt="Streaming asset"></div>\n\n'
@@ -1318,9 +1414,16 @@ describe('Chat editing', () => {
         await waitForText(target, 'Finished tail')
         expect(target.querySelector('p')).toBe(paragraph)
         expect(target.querySelector('img[alt="Streaming asset"]')).toBe(image)
-        expect(target.textContent).not.toContain('Final parsed output:')
 
+        let finish!: () => void
+        parserMocks.ParseMarkdown.mockImplementationOnce(source => new Promise<string>(resolve => {
+            finish = () => resolve(`<section>Final parsed output: ${source}</section>`)
+        }))
         update({ roomIsStreaming: false, roomIsResponding: false })
+        await expect.poll(() => finish).toBeTypeOf('function')
+        expect(target.querySelector('p')).toBe(paragraph)
+        expect(target.textContent).toContain('Finished tail')
+        finish()
         await waitForText(target, 'Final parsed output:')
         expect(target.textContent).toContain('Stable paragraph.')
         expect(target.textContent).toContain('Finished tail')

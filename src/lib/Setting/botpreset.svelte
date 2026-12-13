@@ -88,7 +88,7 @@
             notifyError(language.errors.onlyOnePreset)
             return
         }
-        if (!await alertConfirm(`${language.removeConfirm}${preset.name}`)) return
+        if (!await alertConfirm(language.deleteConfirm(preset.name))) return
 
         // Flush in-flight top-level edits before mutating the preset array.
         saveCurrentPreset()

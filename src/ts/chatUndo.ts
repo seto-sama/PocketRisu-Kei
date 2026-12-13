@@ -59,7 +59,7 @@ export function deleteMessages(character: character, chat: Chat, index: number, 
         chat.message.splice(position, 0, ...removed)
         await requestImmediateSave({ chatTargets: [target], requireSuccess: true })
         showChat(target)
-    }, messages.length === 1 ? language.messageRemoved : language.messagesRemoved.replace('{}', String(messages.length)))
+    }, messages.length === 1 ? language.messageDeleted : language.messagesDeleted.replace('{}', String(messages.length)))
     void requestImmediateSave({ chatTargets: [target] })
 }
 
@@ -92,11 +92,11 @@ export async function deleteChat(characterId: string, chatId: string): Promise<v
             selectCharacter(DBState.db.characters.indexOf(character))
             await createPersistedChat(character, chat, Math.min(index, character.chats.length))
         } else {
-            await saveChatToServer(characterId, character.chats.indexOf(chat), chatId, chat)
+            await saveChatToServer(characterId, chatId, chat)
         }
         await requestImmediateSave({ characterIds: [characterId], requireSuccess: true })
         showChat(target)
-    }, language.chatRemoved)
+    }, language.chatDeleted)
 }
 
 type MessageKey = keyof Message
@@ -159,7 +159,7 @@ export function deleteSwipeWithUndo(character: character, chat: Chat, message: M
     if (!removeActiveSwipe(message)) return false
     markChatWorkingCopyDirty(target.characterId, target.chatId)
     // The remaining swipe's metadata can replace chatId, and undo puts the old one back.
-    recordMessageUndo(target, message, swipeKeys, before, [message.chatId, previousId], language.rerollMessageRemoved)
+    recordMessageUndo(target, message, swipeKeys, before, [message.chatId, previousId], language.rerollMessageDeleted)
     void requestImmediateSave({ chatTargets: [target] })
     return true
 }

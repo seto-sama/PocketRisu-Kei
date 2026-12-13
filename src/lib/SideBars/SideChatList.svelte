@@ -26,6 +26,7 @@
     import { alertConfirm, alertError, notifySuccess, notifyError } from "src/ts/alert.svelte";
 
     import { language } from "src/lang";
+    import { focusAdjacentRow, isEventFromInteractiveChild } from "src/lib/utils";
     import Toggles from "./Toggles.svelte";
     import PersonaBind from "./PersonaBind.svelte";
     import PromptBind from "./PromptBind.svelte";
@@ -104,6 +105,12 @@
         folder.folded = !folder.folded
     }
 
+    function activateChatRow(event: KeyboardEvent, index: number) {
+        if (isEventFromInteractiveChild(event) || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        changeChatTo(index)
+    }
+
     function createNewFolder() {
         const folders = chara.chatFolders ?? []
         chara.chatFolders = [{
@@ -167,7 +174,7 @@
             notifyError(language.errors.onlyOneChat)
             return
         }
-        if (!await alertConfirm(`${language.removeConfirm}${chat.name}`)) return
+        if (!await alertConfirm(language.deleteConfirm(chat.name))) return
         if (chara.chaId !== characterId || !chara.chats.some(item => item.id === chatId)) return
         try {
             await deleteChat(characterId, chatId)
@@ -182,7 +189,6 @@
         className="no-sort ml-3 shrink-0"
         style={`margin-right:-${iconButtonEdgeInset(mobile ? 'lg' : 'default')}px`}
         onclick={(event) => event.stopPropagation()}
-        onkeydown={(event) => event.stopPropagation()}
     >
         {#if mobile}
             <PopupButton>
@@ -200,7 +206,7 @@
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={() => { void removeChat(chat) }}>
                     <TrashIcon />
-                    <span>{language.remove}</span>
+                    <span>{language.delete}</span>
                 </DropdownMenuItem>
             </PopupButton>
         {:else}
@@ -234,7 +240,8 @@
         </Button>
     </div>
 
-    <div class="flex flex-col mt-2 overflow-y-auto max-h-100" bind:this={listEle}>
+    <div class="flex flex-col mt-2 overflow-y-auto max-h-100" bind:this={listEle}
+        onkeydown={(event) => focusAdjacentRow(event, '.chat-folder-header, [data-tree-item]')}>
         <SortableList
             className="flex flex-col"
             handle=".chat-folder-header"
@@ -255,10 +262,9 @@
                     data-inline-rename-row
                     onclick={() => toggleChatFolder(i)}
                     onkeydown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault()
-                            toggleChatFolder(i)
-                        }
+                        if (isEventFromInteractiveChild(event) || (event.key !== 'Enter' && event.key !== ' ')) return
+                        event.preventDefault()
+                        toggleChatFolder(i)
                     }}
                     class="chat-folder-header risu-folder-header risu-interactive-surface text-maintext cursor-pointer"
                 >
@@ -296,12 +302,7 @@
                     {#each folderChats as chat (chat.id)}
                     {const chatIdx = $derived(chatIndexes.get(chat) ?? -1)}
                     {const renameController = $derived(new InlineEditableNameController())}
-                    <div role="button" tabindex="0" data-tree-item data-inline-rename-row data-risu-chat-idx={chatIdx} data-sortable-chat-id={chat.id} data-sortable-no-scale onclick={() => changeChatTo(chatIdx)} onkeydown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault()
-                            changeChatTo(chatIdx)
-                        }
-                    }} class="risu-interactive-surface risu-chats flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer" data-selected={chatIdx === getChatPage(chara) && !uiState.chatDeselected}>
+                    <div role="button" tabindex="0" data-tree-item data-inline-rename-row data-risu-chat-idx={chatIdx} data-sortable-chat-id={chat.id} data-sortable-no-scale onclick={() => changeChatTo(chatIdx)} onkeydown={(event) => activateChatRow(event, chatIdx)} class="risu-interactive-surface risu-chats flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer" data-selected={chatIdx === getChatPage(chara) && !uiState.chatDeselected}>
                         <InlineEditableName size="row" controller={renameController} bind:value={chat.name} editorLeadingInset="row" onActivate={() => changeChatTo(chatIdx)} />
                         {@render chatActions(chat, renameController)}
                     </div>
@@ -322,12 +323,7 @@
             {#each chara.chats as chat, i (chat.id)}
             {const renameController = $derived(new InlineEditableNameController())}
             {#if chat.folderId == null || isOrphanFolder(chat.folderId)}
-            <div role="button" tabindex="0" data-tree-item data-inline-rename-row data-risu-chat-idx={i} data-sortable-chat-id={chat.id} data-sortable-no-scale onclick={() => changeChatTo(i)} onkeydown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    changeChatTo(i)
-                }
-            }}
+            <div role="button" tabindex="0" data-tree-item data-inline-rename-row data-risu-chat-idx={i} data-sortable-chat-id={chat.id} data-sortable-no-scale onclick={() => changeChatTo(i)} onkeydown={(event) => activateChatRow(event, i)}
             class="risu-interactive-surface flex h-8 min-w-0 shrink-0 items-center rounded-md text-maintext px-2 py-0.5 cursor-pointer"
             data-selected={i === getChatPage(chara) && !uiState.chatDeselected}>
                 <InlineEditableName size="row" controller={renameController} bind:value={chara.chats[i].name} editorLeadingInset="row" onActivate={() => changeChatTo(i)} />
@@ -373,7 +369,7 @@
                     overlayState.moduleListOpen = true
                 }}>
                     <PackageIcon class="shrink-0" />
-                    <span class="truncate">{language.modules}</span>
+                    <span class="truncate">{language.module.plural}</span>
                 </Button>
             {/if}
         {/if}

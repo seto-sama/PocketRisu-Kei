@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DynamicGUI, LoadingStatusState, popupStore, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
+    import { DynamicGUI, LoadingStatusState, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
     import Sidebar from './lib/SideBars/Sidebar.svelte';
     import { DBState } from './ts/stores.svelte';
     import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
@@ -14,7 +14,7 @@
     import BookmarkList from './lib/Others/BookmarkList.svelte';
     import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte';
     import Settings from './lib/Setting/Settings.svelte';
-    import { showRealmInfoStore, importFile } from './ts/characterCards';
+    import { importFile } from './ts/characterCards';
     import { language } from './lang';
     import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
     import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
@@ -32,7 +32,7 @@
     import UpdatePopup from './lib/Others/UpdatePopup.svelte';
     import BootBackupPrompt from './lib/Others/BootBackupPrompt.svelte';
     import PluginMemoryPrompt from './lib/Others/PluginMemoryPrompt.svelte';
-    import PopupList from './lib/UI/PopupList.svelte';
+    import PopupMenuHost from './lib/UI/PopupMenuHost.svelte';
     import LoadingOverlay from './lib/Others/LoadingOverlay.svelte';
     import Toaster from './lib/UI/components/Toaster.svelte';
     import RequestStatusToaster from './lib/UI/components/RequestStatusToaster.svelte';
@@ -222,8 +222,8 @@
     <FolderSettingsDialog />
     <SaveConflictDialog />
     <AlertComp />
-    {#if $showRealmInfoStore}
-        <RealmPopUp bind:openedData={$showRealmInfoStore} />
+    {#if overlayState.realmInfo}
+        <RealmPopUp bind:openedData={overlayState.realmInfo} />
     {/if}
     {#if overlayState.presetListOpen}
         <Botpreset bind:open={overlayState.presetListOpen} />
@@ -283,12 +283,10 @@
     <UpdatePopup />
     <BootBackupPrompt />
     <PluginMemoryPrompt />
-    {#if popupStore.children}
-        <PopupList />
-    {/if}
     {#if popUpEditorStore.open}
         <PopupEditor />
     {/if}
+    <PopupMenuHost />
     <Toaster />
     <RequestStatusToaster />
 </main>

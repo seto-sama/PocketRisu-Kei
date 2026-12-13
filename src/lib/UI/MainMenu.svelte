@@ -5,19 +5,16 @@
     import GithubIcon from "./GithubIcon.svelte";
     import { getVersionString, openURL } from "src/ts/globalApi.svelte";
     import { language } from "src/lang";
-    import { getRisuHub, hubAdditionalHTML, showRealmInfoStore } from "src/ts/characterCards";
-    import RisuHubIcon from "./Realm/RealmHubIcon.svelte";
+    import RealmPreview from "./Realm/RealmPreview.svelte";
     import RealmTosGate from "./Realm/RealmTosGate.svelte";
     import { alertState } from "src/ts/alert.svelte";
     import Title from "./Title.svelte";
-    import { updateInfoStore, updatePopupStore } from "src/ts/update";
-    import { publicStatsStore } from "src/ts/publicStats";
+    import { updateState } from "src/ts/update.svelte";
+    import { publicStats } from "src/ts/publicStats.svelte";
     import Button from "./components/Button.svelte";
     import IconButton from "./components/IconButton.svelte";
     import IconButtonGroup from "./components/IconButtonGroup.svelte";
-    import HorizontalMasonry from "./HorizontalMasonry.svelte";
     import { readViewPreference, viewPreferenceKeys, writeViewPreference } from "src/ts/viewPreference";
-    import { filterMutedRealmCharacters, realmMuteStore } from "src/ts/realmMute";
 
     let realmOpen = $state(!DBState.db.hideRealm);
     let realmViewMode = $state<'list' | 'icons'>(
@@ -35,24 +32,24 @@
 <div class="h-full w-full flex flex-col overflow-y-auto items-center">
     <Title />
     <h3 class="text-subtext mt-1">v{getVersionString()}</h3>
-    {#if $updateInfoStore?.hasUpdate}
+    {#if updateState.info?.hasUpdate}
         <Button
           variant="success"
           size="sm"
           className="mt-1.5 rounded-full"
-          onclick={() => updatePopupStore.set($updateInfoStore)}
+          onclick={() => updateState.popup = updateState.info}
         >
-          {language.updateAvailable.replace('{{version}}', $updateInfoStore.latestVersion)}
+          {language.updateAvailable.replace('{{version}}', updateState.info.latestVersion)}
         </Button>
     {/if}
-    {#if !DBState.db.hidePublicStats && $publicStatsStore}
+    {#if !DBState.db.hidePublicStats && publicStats.current}
       <div class="mt-3 flex gap-2 flex-wrap justify-center">
         <span class="px-3 py-1 rounded-full text-xs bg-darkbg border border-selected text-subtext">
-          👥 {language.statsUsersToday.replace('{{count}}', $publicStatsStore.dau.toLocaleString())}
-          <span class="text-subtext/60">({language.statsYesterday.replace('{{count}}', $publicStatsStore.yesterdayDau.toLocaleString())})</span>
+          👥 {language.statsUsersToday.replace('{{count}}', publicStats.current.dau.toLocaleString())}
+          <span class="text-subtext/60">({language.statsYesterday.replace('{{count}}', publicStats.current.yesterdayDau.toLocaleString())})</span>
         </span>
         <span class="px-3 py-1 rounded-full text-xs bg-darkbg border border-selected text-subtext">
-          📊 {language.statsVisitsToday.replace('{{count}}', $publicStatsStore.visits.toLocaleString())}
+          📊 {language.statsVisitsToday.replace('{{count}}', publicStats.current.visits.toLocaleString())}
         </span>
       </div>
     {/if}
@@ -111,36 +108,7 @@
         {#if realmOpen && !alertState.tosAccepted}
           <RealmTosGate />
         {:else if realmOpen}
-          {#await getRisuHub({
-                search: '',
-                page: 0,
-                nsfw: false,
-                sort: 'recommended'
-            }) then charas}
-            {#if charas.length > 0}
-              {const visibleCharas = $derived(filterMutedRealmCharacters(charas, $realmMuteStore))}
-              {@html hubAdditionalHTML}
-              {#if realmViewMode === 'icons'}
-                <HorizontalMasonry itemCount={visibleCharas.length} className="py-2">
-                  {#snippet children(index)}
-                    <RisuHubIcon onClick={() => {
-                      $showRealmInfoStore = visibleCharas[index]
-                    }} chara={visibleCharas[index]} iconOnly />
-                  {/snippet}
-                </HorizontalMasonry>
-              {:else}
-              <div class="grid w-full grid-cols-1 gap-4 py-2 md:grid-cols-2">
-                  {#each visibleCharas as chara (chara.id)}
-                      <RisuHubIcon onClick={() => {
-                        $showRealmInfoStore = chara
-                      }} chara={chara} />
-                  {/each}
-              </div>
-              {/if}
-            {:else}
-              <div class="text-subtext">Failed to load {language.hub}...</div>
-            {/if}
-          {/await}
+          <RealmPreview viewMode={realmViewMode} />
         {/if}
       </div>
       <div class="mt-4 mb-4 w-full border-t border-t-selected"></div>

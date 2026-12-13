@@ -1,16 +1,33 @@
-/** @typedef {'inlay' | 'translation'} ContentReferenceKind */
+/** @typedef {'inlay' | 'translation-cache'} ContentScanKind */
+/** @typedef {ContentScanKind | 'translation'} ContentReferenceKind */
 
 import { maskTranslationSource } from './translationMask.mjs';
 
 export const inlayTokenRegex = /{{(inlay|inlayed|inlayeddata)::(.+?)}}/g;
 
-export function isContentReferenceKind(kind) {
-    return kind === 'inlay' || kind === 'translation';
+/**
+ * @param {string | Iterable<string>} data
+ * @returns {string[]}
+ */
+export function getInlayIds(data) {
+    const ids = new Set();
+    for (const source of typeof data === 'string' ? [data] : data) {
+        for (const match of source.matchAll(inlayTokenRegex)) ids.add(match[2]);
+    }
+    return [...ids];
 }
 
-/** @param {ContentReferenceKind} kind */
-export function createContentReferenceCollector(kind) {
-    if (!isContentReferenceKind(kind)) throw new Error('Invalid content reference kind');
+function isContentScanKind(kind) {
+    return kind === 'inlay' || kind === 'translation-cache';
+}
+
+/**
+ * @param {ContentReferenceKind} kind
+ * @param {(text: string) => string} [storageKey]
+ */
+export function createContentReferenceCollector(kind, storageKey) {
+    if (kind === 'translation-cache' && !storageKey) throw new Error('Missing cache key encoder');
+    if (kind !== 'translation' && !isContentScanKind(kind)) throw new Error('Invalid content reference kind');
     /** @type {Record<string, number>} */
     const refCounts = Object.create(null);
     /** @type {Set<string>} */
@@ -20,8 +37,11 @@ export function createContentReferenceCollector(kind) {
 
     function addText(text, isComment = false) {
         if (typeof text !== 'string') return;
-        if (kind === 'translation') {
-            if (!isComment && text.trim()) keys.add(maskTranslationSource(text).source);
+        if (kind !== 'inlay') {
+            if (!isComment && text.trim()) {
+                const source = maskTranslationSource(text).source;
+                keys.add(storageKey ? storageKey(source) : source);
+            }
         } else {
             for (const match of text.matchAll(pattern)) {
                 refCounts[match[2]] = (refCounts[match[2]] ?? 0) + 1;
@@ -37,6 +57,8 @@ export function createContentReferenceCollector(kind) {
             for (const swipe of message.swipes ?? []) addText(swipe, message.isComment);
         }
         for (const summary of chat?.hypaV3Data?.summaries ?? []) addText(summary.text);
+        // Chat variables can hold inlay tokens, but they are not translation sources.
+        if (kind === 'inlay') for (const value of Object.values(chat?.scriptstate ?? {})) addText(value);
     }
 
     function addCharacter(character) {
@@ -56,14 +78,14 @@ export function createContentReferenceCollector(kind) {
 
 /** Candidates are supplied by the caller; never enumerate server-only text/ids. */
 export function validateReferenceCandidates(kind, candidates) {
-    if (!isContentReferenceKind(kind) || !Array.isArray(candidates)
+    if (!isContentScanKind(kind) || !Array.isArray(candidates)
         || candidates.some(value => typeof value !== 'string')) {
         throw new Error('Invalid content reference candidates');
     }
 }
 
 export function matchContentReferences(result, candidates) {
-    const keys = result.kind === 'translation' ? new Set(result.keys) : null;
+    const keys = result.kind !== 'inlay' ? new Set(result.keys) : null;
     return {
         kind: result.kind,
         scannedAt: result.scannedAt,
@@ -81,7 +103,7 @@ export function validateContentReferences(value, kind, candidates) {
     }
     // Reconstruct from known candidates to exclude unexpected server properties.
     const known = candidates.filter((_, index) => value.used[index]);
-    return kind === 'translation'
+    return kind !== 'inlay'
         ? { kind, scannedAt: value.scannedAt, keys: known }
         : { kind, scannedAt: value.scannedAt, refCounts: Object.fromEntries(known.map(id => [id, 1])) };
 }

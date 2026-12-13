@@ -9,6 +9,7 @@
     import Button from '../UI/components/Button.svelte';
     import { iconButtonSizeValues } from '../UI/components/IconButton.svelte';
     import { ImageIcon, TrashIcon } from '@lucide/svelte';
+    import { RadioGroup } from 'bits-ui';
     import Select from '../UI/components/Select.svelte';
     import SelectOption from '../UI/components/SelectOption.svelte';
     import SettingRow from '../Setting/Wrappers/SettingRow.svelte';
@@ -74,9 +75,9 @@
 
 {#snippet chatFolderFooter()}
     <div class="w-full flex justify-end">
-        <Button variant="destructive" size="sm" title={language.remove} onclick={removeChatFolder}>
+        <Button variant="destructive" size="sm" title={language.delete} onclick={removeChatFolder}>
             <TrashIcon />
-            {language.remove}
+            {language.delete}
         </Button>
     </div>
 {/snippet}
@@ -121,14 +122,19 @@
                 {/if}
                 <SettingRow title={language.folderColor} className="border-0 py-0">
                     {#snippet control()}
-                        <div class="flex w-48 flex-nowrap justify-between">
+                        <RadioGroup.Root
+                            value={target.color || 'default'}
+                            onValueChange={(color) => updateTarget({ color })}
+                            orientation="horizontal"
+                            aria-label={language.folderColor}
+                            class="flex w-48 flex-nowrap justify-between"
+                        >
                             {#each folderColorOptions as color (color.value)}
-                                <button type="button" class="size-4.5 shrink-0 rounded-md border transition-colors {target.color === color.value || (!target.color && color.value === 'default') ? 'border-lightborderc' : 'border-darkborderc hover:border-lightborderc/70'}"
-                                    style:background-color={color.value === 'default' ? 'var(--risu-theme-darkbg)' : getFolderColorStyle(color.value).accent}
-                                    title={color.label} aria-label={color.label} aria-pressed={target.color === color.value || (!target.color && color.value === 'default')}
-                                    onclick={() => updateTarget({ color: color.value })}></button>
+                                <RadioGroup.Item value={color.value} title={color.label} aria-label={color.label}
+                                    class="size-4.5 shrink-0 rounded-md border border-darkborderc transition-colors hover:border-lightborderc/70 data-[state=checked]:border-lightborderc"
+                                    style="background-color: {color.value === 'default' ? 'var(--risu-theme-darkbg)' : getFolderColorStyle(color.value).accent}" />
                             {/each}
-                        </div>
+                        </RadioGroup.Root>
                     {/snippet}
                 </SettingRow>
                 <SettingRow title={language.hideFolderInPrivacyGuard} className="border-0 py-0">
@@ -139,13 +145,18 @@
             </div>
         </div>
         {#if mode === 'icon'}
-            <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1 rounded-md border border-darkborderc p-2 max-h-48 overflow-y-auto">
+            <RadioGroup.Root
+                value={target.icon ?? 'folder'}
+                onValueChange={(name) => updateTarget({ icon: name === 'folder' ? undefined : name })}
+                aria-label={language.folderModeIcon}
+                class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1 rounded-md border border-darkborderc p-2 max-h-48 overflow-y-auto"
+            >
                 {#each FOLDER_ICON_NAMES as name (name)}
                     {const Icon = $derived(FOLDER_ICONS[name])}
-                    <button type="button" class="flex aspect-square w-full items-center justify-center rounded-md {(target.icon ?? 'folder') === name ? 'bg-selected text-maintext' : 'text-subtext risu-interactive-surface'}"
-                        title={name} aria-label={name} aria-pressed={(target.icon ?? 'folder') === name} onclick={() => updateTarget({ icon: name === 'folder' ? undefined : name })}><Icon size={folderIconSize} /></button>
+                    <RadioGroup.Item value={name} title={name} aria-label={name}
+                        class="flex aspect-square w-full items-center justify-center rounded-md text-subtext risu-interactive-surface data-[state=checked]:bg-selected data-[state=checked]:text-maintext"><Icon size={folderIconSize} /></RadioGroup.Item>
                 {/each}
-            </div>
+            </RadioGroup.Root>
         {/if}
     {/if}
 </Dialog>

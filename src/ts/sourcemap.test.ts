@@ -1,87 +1,54 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { originalPositionFor, MockTraceMap } = vi.hoisted(() => {
-    const originalPositionFor = vi.fn()
-    const MockTraceMap = vi.fn(function MockTraceMap() {})
-
-    return {
-        originalPositionFor,
-        MockTraceMap
-    }
-})
-
-vi.mock('@jridgewell/trace-mapping', () => ({
-    originalPositionFor,
-    TraceMap: MockTraceMap
-}))
-
 import { translateStackTrace } from './sourcemap'
 
+const mapUrl = 'https://app.example.test/assets/synthetic.js.map'
+const sourceMap = {
+    version: 3,
+    sources: ['src/synthetic.ts'],
+    names: ['originalFunction'],
+    mappings: 'AAAAA;AACA',
+}
+
 describe('translateStackTrace', () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<typeof fetch>()
 
     beforeEach(() => {
-        originalPositionFor.mockReset()
-        MockTraceMap.mockClear()
         fetchMock.mockReset()
         vi.stubGlobal('fetch', fetchMock)
     })
+    afterEach(() => vi.unstubAllGlobals())
 
-    afterEach(() => {
-        vi.unstubAllGlobals()
+    it('maps named and unnamed frames, preserves unmapped frames, and shares the map fetch', async () => {
+        fetchMock.mockResolvedValue(Response.json(sourceMap))
+        const unmapped = '    at unknown (https://app.example.test/assets/synthetic.js:3:0)'
+
+        expect(await translateStackTrace(`Error: synthetic failure
+    at compiled (https://app.example.test/assets/synthetic.js:1:0)
+    at compiled (https://app.example.test/assets/synthetic.js:2:0)
+${unmapped}`)).toEqual({
+            stackTrace: `Error: synthetic failure
+    at originalFunction (src/synthetic.ts:1:0)
+    at src/synthetic.ts:2:0
+${unmapped}`,
+            didTranslate: true,
+        })
+        expect(fetchMock).toHaveBeenCalledExactlyOnceWith(mapUrl, expect.any(Object))
     })
 
-    it('returns translated stack frames when sourcemaps resolve', async () => {
-        fetchMock.mockResolvedValue({
-            ok: true,
-            json: async () => ({})
-        })
-        originalPositionFor.mockReturnValue({
-            source: 'src/lib/Others/AlertComp.svelte',
-            line: 214,
-            column: 15,
-            name: 'loadTranslatedTrace'
-        })
+    it.each([
+        ['missing map', () => new Response(null, { status: 404 })],
+        ['unmapped location', () => Response.json({ ...sourceMap, mappings: '' })],
+    ] as const)('preserves the original stack for a %s', async (_label, response) => {
+        fetchMock.mockResolvedValue(response())
+        const stackTrace = 'Error: synthetic failure\n    at compiled (https://app.example.test/assets/synthetic.js:1:0)'
 
-        const result = await translateStackTrace(`Error: boom
-    at loadTranslatedTrace (http://localhost:4173/assets/index-abc123.js:10:15)`)
-
-        expect(result).toEqual({
-            stackTrace: `Error: boom
-    at loadTranslatedTrace (src/lib/Others/AlertComp.svelte:214:15)`,
-            didTranslate: true
-        })
-        expect(fetchMock).toHaveBeenCalledWith('http://localhost:4173/assets/index-abc123.js.map', expect.any(Object))
-        expect(MockTraceMap).toHaveBeenCalledTimes(1)
-        expect(originalPositionFor).toHaveBeenCalledTimes(1)
+        expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
     })
 
-    it('falls back to the original stack trace when sourcemap fetch fails', async () => {
-        fetchMock.mockResolvedValue({
-            ok: false,
-            status: 404,
-            statusText: 'Not Found'
-        })
+    it('skips fetching when no frame has an HTTP JavaScript source', async () => {
+        const stackTrace = 'Error: synthetic failure\n    at originalFunction (webpack-internal://src/synthetic.ts:1:0)'
 
-        const stackTrace = `Error: boom
-    at loadTranslatedTrace (http://localhost:4173/assets/index-abc123.js:10:15)`
-        const result = await translateStackTrace(stackTrace)
-
-        expect(result).toEqual({
-            stackTrace,
-            didTranslate: false
-        })
-    })
-
-    it('falls back immediately when the stack trace has no sourcemap-backed frames', async () => {
-        const stackTrace = `Error: boom
-    at loadTranslatedTrace (webpack-internal://src/lib/Others/AlertComp.svelte:10:15)`
-        const result = await translateStackTrace(stackTrace)
-
+        expect(await translateStackTrace(stackTrace)).toEqual({ stackTrace, didTranslate: false })
         expect(fetchMock).not.toHaveBeenCalled()
-        expect(result).toEqual({
-            stackTrace,
-            didTranslate: false
-        })
     })
 })

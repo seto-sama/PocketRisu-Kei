@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { getInlayMeta, getInlayMetasBatch, setInlayMeta } from './inlayMeta'
+import { getInlayMeta, setInlayMeta } from './inlayMeta'
+import { getInlayInfosBatch } from './inlayInfo'
 
 const { storage } = vi.hoisted(() => ({
     storage: new Map<string, Uint8Array>(),
@@ -25,13 +26,6 @@ vi.mock('src/ts/storage/nodeStorage', () => ({
                 .map(key => ({ key, value: storage.get(key)! }))
         }
 
-        async removeItem(key: string) {
-            storage.delete(key)
-        }
-
-        async keys(prefix: string) {
-            return [...storage.keys()].filter(key => key.startsWith(prefix))
-        }
     },
 }))
 
@@ -53,11 +47,11 @@ describe('inlay image generation metadata', () => {
         }
         await setInlayMeta('seeded', meta)
         expect(await getInlayMeta('seeded')).toMatchObject(meta)
-        expect(await getInlayMetasBatch(['seeded'])).toMatchObject({ seeded: meta })
+        expect(await getInlayInfosBatch(['seeded'])).toMatchObject({ seeded: { meta } })
     })
 
-    test('drops an invalid legacy seed without dropping the prompts', async () => {
-        storage.set('inlay_meta/invalid-seed', new TextEncoder().encode(JSON.stringify({
+    test('drops an invalid seed without dropping the prompts', async () => {
+        storage.set('inlay_info/invalid-seed', new TextEncoder().encode(JSON.stringify({ meta: {
             createdAt: 1,
             updatedAt: 2,
             imageGeneration: {
@@ -65,7 +59,7 @@ describe('inlay image generation metadata', () => {
                 negativePrompt: 'negative',
                 seed: 'not-a-number',
             },
-        })))
+        } })))
 
         expect(await getInlayMeta('invalid-seed')).toMatchObject({
             imageGeneration: {

@@ -8,6 +8,7 @@ import { DBState, invalidateChatMessageRender } from '../../../stores.svelte'
 import {
     awaitChatGenerationCanonical,
     beginChatGenerationProjection,
+    isChatGenerationProjectionActive,
 } from '../../../storage/chatWorkingCopy'
 import { endStatus, hasRequestStatus, requestStatusIdForJob, type RequestKind } from '../../../status/requestStatus'
 import { recoverHypaV3SummaryJobs } from '../../memory/hypav3'
@@ -30,7 +31,6 @@ import {
     type RecoverableAuxiliaryJob,
     type RecoverableGenerationJob,
     type RevenantRerollSnapshot,
-    type RevenantWorkflow,
 } from '../types'
 import {
     finishRevenantWorkflow,
@@ -83,8 +83,10 @@ const recoveryStreamSubscriptions = new Map<string, {
     rerollSnapshot?: RevenantRerollSnapshot
 }>()
 
-function invalidateRecoveredMessage(character: character, messageIndex: number): void {
-    invalidateChatMessageRender(messageIndex)
+function stopRecoveryStream(jobId: string) {
+    const subscription = recoveryStreamSubscriptions.get(jobId)
+    recoveryStreamSubscriptions.delete(jobId)
+    subscription?.unsubscribe()
 }
 
 function resolveCurrentRecoveryTarget(options: {
@@ -93,7 +95,7 @@ function resolveCurrentRecoveryTarget(options: {
     messageChatId: string
     rerollTargetChatId?: string
     rerollTargetIndex?: number
-}): { character: character, chat: Chat, message: Message, messageIndex: number } | undefined {
+}) {
     const currentCharacter = DBState.db.characters.find(item =>
         item?.chaId === options.characterId)
     const currentChat = currentCharacter?.chats.find(item =>
@@ -111,12 +113,7 @@ function resolveCurrentRecoveryTarget(options: {
     }
     if (!currentMessage) return undefined
 
-    return {
-        character: currentCharacter,
-        chat: currentChat,
-        message: currentMessage,
-        messageIndex: currentChat.message.indexOf(currentMessage),
-    }
+    return { chat: currentChat, message: currentMessage }
 }
 
 export function configureRevenantGenerationChatRecovery(
@@ -131,10 +128,8 @@ export function clearRevenantRecoveryForChat(
     options: { preserveProjection?: boolean, cancelled?: boolean, failed?: boolean } = {},
 ): void {
     awaitChatGenerationCanonical(character.chaId, chat.id)
-    finishRevenantChatRequestStatuses(
-        chat.id,
-        options.cancelled ? 'aborted' : options.failed ? 'failed' : 'done',
-    )
+    const outcome = options.cancelled ? 'aborted' : options.failed ? 'failed' : 'done'
+    finishRevenantChatRequestStatuses(chat.id, outcome)
     for (const [jobId, subscription] of recoveryStreamSubscriptions) {
         if (
             subscription.characterId !== character.chaId
@@ -149,21 +144,20 @@ export function clearRevenantRecoveryForChat(
                 rerollTargetIndex: subscription.rerollSnapshot?.targetIndex,
             })
             const targetMessage = currentTarget?.message
-            applyCancelledGenerationProjection(chat, {
+            applyCancelledGenerationProjection(currentTarget?.chat ?? chat, {
                 messageChatId: subscription.messageChatId,
                 content: targetMessage?.recoveryDisplayData ?? '',
                 targetMessage,
                 rerollSnapshot: subscription.rerollSnapshot,
             })
         }
-        subscription.unsubscribe()
-        recoveryStreamSubscriptions.delete(jobId)
-        endStatus(
-            subscription.messageChatId,
-            options.cancelled ? 'aborted' : 'done',
-            { now: Date.now() },
-        )
+        stopRecoveryStream(jobId)
+        endStatus(subscription.messageChatId, outcome, { now: Date.now() })
     }
+    // Clearing the preview before canonical sync would flash the pre-detach fragment.
+    if (outcome === 'done' && !options.preserveProjection
+        && isChatGenerationProjectionActive(character.chaId, chat.id)
+        && chat.message.some(message => message.isRecovering && message.recoveryDisplayData)) return
     if (chat.isStreaming) chat.isStreaming = false
     for (const message of chat.message) {
         if (message.isRecovering !== undefined) delete message.isRecovering
@@ -407,6 +401,10 @@ export async function recoverRevenantGenerationsForChat(
         applyHypaMemoryCheckpoint(chat)
         const mainJobs = await listRecoverableGenerations()
         if (dependencies.isChatBusy()) return 0
+        const now = Date.now()
+        for (const [jobId, retryAt] of recoveryRetryAt) {
+            if (retryAt <= now) recoveryRetryAt.delete(jobId)
+        }
         const currentChatMainJobs = mainJobs.filter(job =>
             job.characterId === character.chaId
             && job.roomId === chat.id)
@@ -483,22 +481,13 @@ export async function recoverRevenantGenerationsForChat(
                 }
             }
         }
-        const isDetachedJobForCurrentChat = (job: {
-            jobId: string
-            characterId?: string
-            roomId?: string
-        }) =>
-            job.characterId === character.chaId
-            && job.roomId === chat.id
-            && !isRevenantGenerationLocallyObserved(job.jobId)
-
-        const jobs = mainJobs
-            .filter(isDetachedJobForCurrentChat)
+        const jobs = currentChatMainJobs
+            .filter(job => !isRevenantGenerationLocallyObserved(job.jobId))
             .sort((a, b) => a.createdAt - b.createdAt)
         jobs.filter(job => !job.workflowId).forEach(job => updateMainRecoveryStatus(job, chat.id))
         for (const job of jobs) {
             const messageChatId = job.chatId
-            if (Date.now() < (recoveryRetryAt.get(job.jobId) ?? 0)) break
+            if (recoveryRetryAt.has(job.jobId) && job.status !== 'cancelled') break
             const isActiveGeneration = isRevenantJobActive(job.status)
             // The workflow can turn terminal before its job and projection shut down, so active-only lookup may
             // return null; recover ownership from the job's workflow instead of treating this as a client edit.
@@ -560,39 +549,27 @@ export async function recoverRevenantGenerationsForChat(
                 role: 'char',
                 data: '',
             }
-            if (!isActiveGeneration && !job.workflowId) {
-                // Standalone main jobs have no server postprocess; recover here and ack via the shared consume route
-                // so a reload can't leave the message locked.
-                const recoveredContent = await readRecoverableGenerationContent(job)
+            const standalone = !job.workflowId
+            if (!isActiveGeneration && (standalone || job.status === 'cancelled')) {
+                const content = await readRecoverableGenerationContent(job)
+                stopRecoveryStream(job.jobId)
                 applyCancelledGenerationProjection(chat, {
                     messageChatId,
-                    content: recoveredContent,
+                    content,
                     targetMessage,
                     rerollSnapshot,
                 })
-                await consumeRevenantGenerationJob(job.jobId)
-                setRevenantGenerationLocallyObserved(job.jobId, false)
+                // Workflow jobs are consumed by server postprocessing.
+                if (standalone) {
+                    await consumeRevenantGenerationJob(job.jobId)
+                    setRevenantGenerationLocallyObserved(job.jobId, false)
+                }
                 endStatus(
                     requestStatusIdForJob(job),
-                    job.status === 'generated'
-                        ? 'done'
-                        : job.status === 'cancelled' ? 'aborted' : 'failed',
+                    job.status === 'generated' ? 'done' : job.status === 'cancelled' ? 'aborted' : 'failed',
                     { now: job.completedAt ?? Date.now() },
                 )
-                invalidateRecoveredMessage(character, Math.max(0, msgIndex))
-                recovered++
-                continue
-            }
-            if (job.status === 'cancelled') {
-                const recoveredContent = await readRecoverableGenerationContent(job)
-                applyCancelledGenerationProjection(chat, {
-                    messageChatId,
-                    content: recoveredContent,
-                    targetMessage,
-                    rerollSnapshot,
-                })
-                endStatus(requestStatusIdForJob(job), 'aborted', { now: job.completedAt ?? Date.now() })
-                invalidateRecoveredMessage(character, Math.max(0, msgIndex))
+                invalidateChatMessageRender(msgIndex)
                 recovered++
                 continue
             }
@@ -601,13 +578,8 @@ export async function recoverRevenantGenerationsForChat(
             const wasRecovering = message.isRecovering === true
             chat.isStreaming = true
             message.isRecovering = true
-            if (!hasLiveRecoveryStream) {
-                if (job.projection?.content) {
-                    message.recoveryDisplayData = job.projection.content
-                }
-                else {
-                    delete message.recoveryDisplayData
-                }
+            if (!hasLiveRecoveryStream && job.projection?.content) {
+                message.recoveryDisplayData = job.projection.content
             }
             Object.assign(message, {
                 saying: character.chaId,
@@ -626,11 +598,11 @@ export async function recoverRevenantGenerationsForChat(
                 || previousRecoveryDisplay !== message.recoveryDisplayData
                 || !targetMessage
             ) {
-                invalidateRecoveredMessage(character, msgIndex)
+                invalidateChatMessageRender(msgIndex)
                 await tick()
             }
             if (isActiveGeneration) {
-                if (!recoveryStreamSubscriptions.has(job.jobId)) {
+                if (!hasLiveRecoveryStream) {
                     const statusId = requestStatusIdForJob(job)
                     const unsubscribe = subscribeRecoverableGeneration(job, {
                         onProviderStarted: startedAt => startRecoveryStatus(
@@ -641,7 +613,7 @@ export async function recoverRevenantGenerationsForChat(
                             observeRevenantJobRequestText(job.jobId, progress)
                         },
                         onContent: content => {
-                            // Hydration can replace the captured objects; resolve the displayed ones per event to avoid writing a detached snapshot.
+                            // Hydration can replace the chat between events.
                             const currentTarget = resolveCurrentRecoveryTarget({
                                 characterId: character.chaId,
                                 roomId: chat.id,
@@ -649,16 +621,12 @@ export async function recoverRevenantGenerationsForChat(
                                 rerollTargetChatId: rerollSnapshot?.targetMessage.chatId,
                                 rerollTargetIndex: rerollSnapshot?.targetIndex,
                             })
-                            const liveCharacter = currentTarget?.character ?? character
-                            const liveChat = currentTarget?.chat ?? chat
-                            const liveMessage = currentTarget?.message ?? message
-                            const liveMessageIndex = currentTarget?.messageIndex ?? msgIndex
-                            if (liveMessage.recoveryDisplayData === content) return
-                            liveMessage.recoveryDisplayData = content
-                            liveMessage.isRecovering = true
+                            if (!currentTarget || !isChatGenerationProjectionActive(character.chaId, chat.id)) return
+                            const { message, chat: liveChat } = currentTarget
+                            if (message.recoveryDisplayData === content) return
+                            message.recoveryDisplayData = content
+                            message.isRecovering = true
                             liveChat.isStreaming = true
-                            // Same per-message invalidation as local edits and swipe navigation.
-                            invalidateRecoveredMessage(liveCharacter, liveMessageIndex)
                         },
                         onDone: (terminal, usage) => {
                             finishRevenantJobRequestStatus(
@@ -691,12 +659,7 @@ export async function recoverRevenantGenerationsForChat(
                 }
                 break
             }
-            const activeSubscription = recoveryStreamSubscriptions.get(job.jobId)
-            if (activeSubscription) {
-                activeSubscription.unsubscribe()
-                recoveryStreamSubscriptions.delete(job.jobId)
-            }
-            // The server postprocess worker completes terminal jobs; keep the raw preview until hydration, never re-running scripts.
+            stopRecoveryStream(job.jobId)
             recoveryRetryAt.set(job.jobId, Date.now() + 1000)
             break
         }

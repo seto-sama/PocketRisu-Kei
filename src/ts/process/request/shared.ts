@@ -104,22 +104,29 @@ export function buildGenerationRequest(
 }
 
 // Chunks hold full accumulated text, so the last first-key value is the final reply.
-export async function collectStreamingText(stream: ReadableStream<{ [key: string]: string }>): Promise<string> {
+export async function collectStreamingText(
+    stream: ReadableStream<{ [key: string]: string }>,
+    onSnapshot?: (text: string) => void,
+    signal?: AbortSignal,
+): Promise<string> {
     const reader = stream.getReader()
+    const cancel = () => { void reader.cancel(signal?.reason).catch(() => {}) }
+    if (signal?.aborted) cancel()
+    else signal?.addEventListener('abort', cancel, { once: true })
     let lastChunk = ''
-
-    while (true) {
-        const { done, value } = await reader.read()
-        if (value) {
+    try {
+        while (true) {
+            const { done, value } = await reader.read()
+            signal?.throwIfAborted()
+            if (done) return lastChunk
             const firstKey = Object.keys(value)[0]
             if (firstKey) {
                 lastChunk = value[firstKey] ?? lastChunk
+                onSnapshot?.(lastChunk)
             }
         }
-        if (done) {
-            break
-        }
+    } finally {
+        signal?.removeEventListener('abort', cancel)
+        reader.releaseLock()
     }
-
-    return lastChunk
 }

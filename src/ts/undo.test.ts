@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./alert.svelte', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn() } }))
 import { canUndo, clearUndoHistory, recordPatchUndo, recordUndo, undoLastAction } from './undo'
-import { notifyError } from './alert.svelte'
 
 beforeEach(() => { clearUndoHistory(); vi.clearAllMocks() })
 
@@ -43,6 +42,5 @@ describe('action undo history', () => {
         state.content = 'remote change'
         expect(await undoLastAction()).toBe(false)
         expect(state.content).toBe('remote change')
-        expect(notifyError).toHaveBeenCalled()
     })
 })

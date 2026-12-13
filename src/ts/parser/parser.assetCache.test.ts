@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
     DBState: { db: { hideAllImages: false, assetMaxDifference: 0 } as Database },
     getFileSrc: vi.fn(async (path: string) => `/resolved/${path}`),
     pickHashRand: vi.fn(() => 0.99),
+    processScriptFull: vi.fn(async (_char: unknown, data: string) => ({ data })),
+    getInlayInfosBatch: vi.fn(async () => ({})),
 }))
 vi.mock(import('../storage/database.svelte'), () => ({
     pocketKeiVer: 'test', getCurrentCharacter: () => null as character, getDatabase: () => mocks.DBState.db,
@@ -19,7 +21,11 @@ vi.mock(import('../stores.svelte'), () => ({
 vi.mock(import('../process/modules'), () => ({ getModuleAssets: () => [] }))
 vi.mock(import('../util'), async (importOriginal) => ({ ...await importOriginal(), pickHashRand: mocks.pickHashRand }))
 vi.mock(import('../process/scripts'), () => ({
-    processScriptFull: async (_char: unknown, data: string) => ({ data }),
+    processScriptFull: mocks.processScriptFull,
+}))
+vi.mock(import('../process/files/inlays'), () => ({
+    getInlayAssetUrl: (id: string) => `/inlay/${id}`,
+    getInlayInfosBatch: mocks.getInlayInfosBatch,
 }))
 
 import { prepareMarkdownSource } from './parser'
@@ -94,5 +100,16 @@ describe('character asset cache ownership', () => {
         }
         expect(await resolveBareAssetSrc('hatsune miku bored.png', char)).toBe('/resolved/bored.png')
         expect(await resolveBareAssetSrc('unknown', char)).toBeNull()
+    })
+})
+
+describe('inlay sizing', () => {
+    it('sizes inlays a display script adds before drawing them', async () => {
+        mocks.processScriptFull.mockImplementationOnce(async (_char: unknown, data: string) => ({ data: `${data}\n\n{{inlay::added}}` }))
+        mocks.getInlayInfosBatch.mockResolvedValueOnce({ added: { type: 'image', width: 1200, height: 800, ext: 'png', name: 'added' } })
+        const html = await prepareMarkdownSource('Naruto is truly a legend.', makeCharacter('inlay'))
+        const image = new DOMParser().parseFromString(html, 'text/html').querySelector('img')
+        expect(image?.getAttribute('style')).toContain('aspect-ratio: 1200 / 800')
+        expect(image?.getAttribute('loading')).toBe('lazy')
     })
 })

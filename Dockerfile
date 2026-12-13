@@ -1,10 +1,7 @@
-# ------------------------------------------------------------------------------------------
-
 FROM node:24.22.1-slim AS base
 WORKDIR /app
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-# Copy dependency-related file
 COPY package.json .
 COPY pnpm-lock.yaml .
 COPY pnpm-workspace.yaml .
@@ -12,22 +9,14 @@ COPY pnpm-workspace.yaml .
 RUN corepack enable
 RUN corepack install
 
-# ------------------------------------------------------------------------------------------
-
 FROM base AS deps
-# Install only prod deps
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --prod --frozen-lockfile
-
-# ------------------------------------------------------------------------------------------
 
 FROM deps AS builder
 COPY . .
-# Install including dev deps
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm build
-
-# ------------------------------------------------------------------------------------------
 
 FROM base AS runtime
 ARG TARGETARCH
@@ -51,8 +40,8 @@ COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/src ./src
 
 ENV NODE_ENV=production
+# Keep server backups inside the persistent save volume.
+ENV RISU_BACKUP_DIR=/app/save/backups
 EXPOSE 6001
 
 CMD ["node", "--run", "runserver"]
-
-# ------------------------------------------------------------------------------------------

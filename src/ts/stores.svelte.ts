@@ -5,6 +5,7 @@ import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
 import { lgViewport } from './gui/breakpoints'
 import type { language } from 'src/lang'
+import type { hubType } from './characterCards'
 
 // Below Tailwind's lg breakpoint the sidebar overlays the chat instead of docking.
 export const DynamicGUI = { get current() { return !lgViewport.current } }
@@ -48,6 +49,7 @@ export interface LoadingOverlayData {
 
 export const overlayState = $state({
     realmOpen: false,
+    realmInfo: null as hubType | null,
     presetListOpen: false,
     // Binding pickers pass an empty ID to clear the current chat's binding.
     presetSelectCallback: null as ((id: string) => void) | null,
@@ -263,18 +265,6 @@ export const bodyIntercepterStore = $state([] as {
     id: string,
     callback: (body: any, type: string) => Promise<any>
 }[])
-export const popupStore = $state({
-    children: null as null | import("svelte").Snippet,
-    mouseX: 0,
-    mouseY: 0,
-    openId: 0,
-})
-
-export function closePopup() {
-    popupStore.children = null
-    popupStore.openId = 0
-}
-
 export interface PopupEditorMetadata {
     label: string
     value: string

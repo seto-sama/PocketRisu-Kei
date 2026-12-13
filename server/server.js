@@ -5,12 +5,17 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import compression from 'compression';
-import { migrateCertificates } from './ssl/migrateCertificates.js';
+import { tokenizerAssetMiddleware } from './tokenizerAssets.js';
+import { migrateCertificates } from './migrations/migrateCertificates.js';
+import { migrateInlayInfo } from './migrations/inlayInfo.js';
 import { codes as API_ERROR_CODES, normalizeApiError } from './utils/apiErrors.js';
-import { createInlayService, installInlaysRoutes } from './inlay.js';
+import { createInlayService } from './inlay.js';
+import { createAssetStore } from './assetStore.js';
 import { createAuthService } from './auth.js';
 import { createSnapshotService } from './snapshots.js';
 import { createBackupLocation } from './backupLocation.js';
+import { createBackupSettings } from './backupSettings.js';
+import { installBackupStateRoutes } from './routes/backupState.js';
 import { createCanonicalStorage } from './canonicalStorage.js';
 import { createSyncHub, getSyncClientIdFromRequest, requireSyncClientId } from './syncHub.js';
 import { getMimeFromExt } from './utils/mime.js';
@@ -18,7 +23,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import nodeCrypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
+import { kvGet, kvSet, kvSetChunked, kvDel, kvDelPrefix, kvPage, kvSize, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes, snapshotSetUsage, checkpointWal, gcChunks, chunkStore, db as sqliteDb } from './db.js';
 import { checkpointDatabases } from './sqlite.js';
 import { createAppDataStore } from './appDataStore.js';
 import { createConfiguredLocalUrlProvider } from './configuredNetworkTargets.js';
@@ -52,7 +57,6 @@ import {
 import { createServerImageActions } from './revenant/serverImageAction.js';
 import { createCanonicalChatService } from './chatStore.js';
 import { createPrivacyGuard } from './privacyGuard.js';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
 import { createOutboundPolicy } from './outboundPolicy.js';
 import { createServerProviderActionExecutor } from './revenant/providerActions.js';
 import { createGenerationJobCancellationService } from './revenant/generationWorkflowService.js';
@@ -64,7 +68,8 @@ import { installProxyRoutes } from './routes/proxy.js';
 import { installFileFormatRoutes } from './routes/fileFormats.js';
 import { installAssetRoutes } from './routes/assets/index.js';
 import { installPluginStorageRoutes } from './routes/pluginStorage.js';
-import { installDatabaseRoutes } from './routes/database.js';
+import { installEntityRoutes } from './routes/entities.js';
+import { installDatabaseSupportRoutes } from './routes/database.js';
 import { installLogsRoutes } from './routes/logs.js';
 import { installBackupRoutes } from './routes/backup.js';
 import { installBookmarksRoutes } from './routes/bookmarks.js';
@@ -100,16 +105,7 @@ const clipboardStore = createClipboardStore(sqliteDb);
 
 installProcessHandlers();
 
-const MISSING_DATABASE_ETAG = '__missing_database__';
 let driveRoutes;
-
-function computeBufferEtag(buffer) {
-    return nodeCrypto.createHash('md5').update(buffer).digest('hex');
-}
-
-function computeDatabaseEtagFromObject(databaseObject) {
-    return computeBufferEtag(Buffer.from(encodeRisuSaveLegacy(databaseObject)));
-}
 
 const databaseFiles = [
     { db: sqliteDb, schema: 'main' },
@@ -126,17 +122,16 @@ function queueStorageOperation(operation) {
     return operationRun;
 }
 
+const backupLocation = createBackupLocation({ kvGet });
+const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
 const snapshots = createSnapshotService({
-    sqliteDb,
-    chunkStore,
-    kvGet,
-    kvSetChunked,
-    kvDel,
-    appDataStore,
-    bookmarkStore,
-    logger,
+    sqliteDb, chunkStore, kvGet, kvSet, kvSetChunked, kvDel, kvSize, kvList, snapshotSetUsage,
+    appDataStore, bookmarkStore, logger, backupLocation, queueStorageOperation,
+    prepareDatabaseExport: () => canonicalStorage.prepareDatabaseExport(),
+    normalizeLegacyDatabaseProjection: (...args) => canonicalStorage.normalizeLegacyDatabaseProjection(...args),
+    syncTrashRetention: () => canonicalStorage.syncTrashRetention(),
 });
-const { DB_BACKUP_PREFIX, createBackupAndRotate, scheduleBackupAndRotate } = snapshots;
+const { scheduleBackupAndRotate } = snapshots;
 
 const canonicalStorage = createCanonicalStorage({
     sqliteDb,
@@ -147,6 +142,7 @@ const canonicalStorage = createCanonicalStorage({
     checkpointWal,
     appDataStore,
     bookmarkStore,
+    snapshots,
     logger,
     scheduleBackupAndRotate,
     // Drive routes are installed later; trash cleanup re-arms once they exist.
@@ -166,7 +162,7 @@ const {
 
 function shouldCompress(req, res) {
     const url = req.originalUrl || req.url;
-    if (res.locals.skipCompression || url.startsWith('/api/backup/export') || url.startsWith('/api/backup/server/download/')) {
+    if (res.locals.skipCompression || url.startsWith('/api/backup/export')) {
         return false;
     }
 
@@ -178,7 +174,6 @@ function shouldCompress(req, res) {
     if (contentType.includes('application/x-ndjson')) {
         return false;
     }
-    // Already-compressed media: gzip only costs CPU.
     if (contentType.startsWith('image/') || contentType.startsWith('video/') || contentType.startsWith('audio/')) {
         return false;
     }
@@ -192,6 +187,7 @@ app.use(compression({
     filter: shouldCompress,
 }));
 if (!isDevelopment) {
+    app.use(tokenizerAssetMiddleware());
     app.use('/assets', express.static(path.join(process.cwd(), 'dist/assets'), {
         maxAge: '1y',
         immutable: true,
@@ -208,9 +204,6 @@ const auth = createAuthService({ savePath });
 const { checkAuth, checkDownloadAuth, sessionAuthMiddleware } = auth;
 const privacyGuard = createPrivacyGuard({ savePath });
 const isPrivacyGuardActive = () => privacyGuard.isEnabled();
-
-const backupLocation = createBackupLocation({ kvGet });
-const { backupState, DEFAULT_BACKUPS_DIR, BACKUP_FILENAME_REGEX } = backupLocation;
 
 const tunnelState = {
     tunnelProcess: null,
@@ -236,7 +229,9 @@ const inlayService = createInlayService({
     inlayDir: path.join(savePath, 'inlays'),
     getVips,
     getMimeFromExt,
+    onCompressionUpdate: status => syncHub.broadcastInlayCompressionUpdated(status),
 });
+migrateInlayInfo({ sqliteDb, kvList, kvGet, kvDel, inlayService });
 const {
     inlayDir,
     isSafeInlayId,
@@ -249,9 +244,8 @@ const {
     sumInlayFsBytes,
 } = inlayService;
 
-const syncHub = createSyncHub();
+const syncHub = createSyncHub({ getRevision: () => appDataStore.getState().revision });
 const {
-    syncClientDevices,
     isSyncClientConnected,
     broadcastDatabaseInvalidated,
     broadcastBookmarksInvalidated,
@@ -321,7 +315,6 @@ const {
     inlayService,
     getVips,
     kvGet,
-    kvSet,
     onWorkflowUpdated: broadcastRevenantWorkflowUpdated,
 });
 const revenantMaterializer = createRevenantMaterializer({
@@ -353,7 +346,7 @@ const executeServerProviderAction = createServerProviderActionExecutor({
     repository: generationDb,
     scheduleGenerationDispatch,
     sanitizeGenerationTargetUrl,
-    getDatabase: () => appDataStore.exportProjection({ includeMessages: false }),
+    getSettings: () => appDataStore.getEntity({ kind: 'settings' }),
     readInlay: async id => {
         const file = await readInlayFile(id);
         if (!file) return {};
@@ -391,7 +384,8 @@ function isAuthorizedUpgrade(req, reqUrl) {
         ? req.headers['risu-auth'][0]
         : req.headers['risu-auth'];
     const auth = reqUrl.searchParams.get('risu-auth') || (typeof header === 'string' ? header : '');
-    return checkAuth({ headers: { 'risu-auth': auth } }, null, true);
+    req.headers['risu-auth'] = auth;
+    return checkAuth(req, null, true);
 }
 
 function setupGenerationWebSocket(server) {
@@ -409,6 +403,7 @@ function setupGenerationWebSocket(server) {
                     return;
                 }
                 syncWsServer.handleUpgrade(req, socket, head, (ws) => {
+                    auth.trackSocket(ws, req.authSession);
                     syncWsServer.emit('connection', ws, req, clientId);
                 });
                 return;
@@ -435,6 +430,7 @@ function setupGenerationWebSocket(server) {
             }
 
             wsServer.handleUpgrade(req, socket, head, (ws) => {
+                auth.trackSocket(ws, req.authSession);
                 wsServer.emit('connection', ws, req, jobId);
             });
         } catch {
@@ -458,7 +454,6 @@ async function commitRevenantWorkflowInput({ characterId, roomId, input }) {
 
 installAuthRoutes(app, {
     auth,
-    syncClientDevices,
     privacyGuard,
     broadcastPrivacyGuardChanged,
 });
@@ -509,29 +504,30 @@ installFileFormatRoutes(app, {
 });
 
 installAssetRoutes(app, {
-    queueStorageOperation,
-    bookmarkStore,
-    appDataStore,
+    assetStore: createAssetStore({
+        sqliteDb, kvGet, kvSet, kvDel, kvDelPrefix, kvPage, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes,
+        inlayService, queueStorageOperation, appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
+    }),
     inlayService,
     sessionAuthMiddleware,
     checkAuth,
-    ensureCanonicalStorage,
-    MISSING_DATABASE_ETAG,
-    isPrivacyGuardActive,
-    computeBufferEtag,
     requireSyncClientId,
-    computeDatabaseEtagFromObject,
-    normalizeLegacyDatabaseProjection,
-    syncTrashRetention,
-    createBackupAndRotate,
-    broadcastDatabaseInvalidated,
 });
 
 installPluginStorageRoutes(app, {
     appDataStore, checkAuth, requireSyncClientId, queueStorageOperation, ensureCanonicalStorage,
 });
 
-installDatabaseRoutes(app, {
+installDatabaseSupportRoutes(app, {
+    appDataStore,
+    checkAuth,
+    queueStorageOperation,
+    ensureCanonicalStorage,
+    requireSyncClientId,
+    sessionAuthMiddleware,
+});
+
+installEntityRoutes(app, {
     appDataStore,
     checkAuth,
     queueStorageOperation,
@@ -541,12 +537,18 @@ installDatabaseRoutes(app, {
     syncTrashRetention,
     scheduleBackupAndRotate,
     broadcastDatabaseInvalidated,
-    sessionAuthMiddleware,
+    broadcastBookmarksInvalidated,
 });
 
 installLogsRoutes(app, {
     checkAuth,
     requireSyncClientId,
+});
+
+installBackupStateRoutes(app, {
+    snapshots,
+    backupSettings: createBackupSettings({ sqliteDb, kvGet, kvSet, snapshots, backupLocation, queueStorageOperation }),
+    checkAuth, requireSyncClientId, broadcastDatabaseInvalidated, broadcastBookmarksInvalidated,
 });
 
 installBackupRoutes(app, {
@@ -567,6 +569,7 @@ installBackupRoutes(app, {
     checkAuth,
     listInlayFiles,
     getInlaySidecarPath,
+    isInlayCompressionRunning: () => inlayService.getCompressionStatus().running,
     requireSyncClientId,
     queueStorageOperation,
     broadcastDatabaseInvalidated,
@@ -598,12 +601,9 @@ installChatsRoutes(app, {
     ensureCanonicalStorage,
     isPrivacyGuardActive,
     appDataStore,
-    loadCanonicalChat,
     requireSyncClientId,
     canonicalChatService,
     getSyncClientIdFromRequest,
-    bookmarkStore,
-    broadcastBookmarksInvalidated,
 });
 
 installMaintenanceRoutes(app, {
@@ -617,12 +617,6 @@ installMaintenanceRoutes(app, {
     requireSyncClientId,
     queueStorageOperation,
     databaseFiles,
-});
-
-installInlaysRoutes(app, {
-    sessionAuthMiddleware,
-    requireSyncClientId,
-    inlayService,
 });
 
 installSystemRoutes(app);
@@ -725,7 +719,7 @@ async function startServer() {
     }
 }
 
-for (const sig of ['SIGTERM', 'SIGINT']) {
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, async () => {
         console.log(`[Server] Received ${sig}, flushing pending data...`);
         await viteDevServer?.close();
@@ -744,6 +738,8 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 }
 
 (async () => {
+    const storageStartedAt = Date.now();
+    console.log('[Startup] Checking storage migrations...');
     try {
         await ensureCanonicalStorage();
     } catch (error) {
@@ -751,6 +747,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
         process.exitCode = 1;
         return;
     }
+    console.log(`[Startup] Storage ready (${((Date.now() - storageStartedAt) / 1000).toFixed(1)}s).`);
     try { await providerJobs.rebuildMissingGenerationProjections(); }
     catch (error) { logger.error('[GenerationJob] Initial projection rebuild failed:', error); }
     try { pruneRetainedGenerationJobs(); }
@@ -766,7 +763,6 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     // TRUNCATE shrinks the -wal file so journal_size_limit takes effect.
     setInterval(() => checkpointDatabases(databaseFiles, 'TRUNCATE'), 5 * 60 * 1000);
 
-    // VACUUM stays manual (needs ~2x free disk and stalls saves); freed pages are reused meanwhile.
     setInterval(() => {
         try { pruneRetainedGenerationJobs(); }
         catch (error) { logger.error('[GenerationJob] Retention cleanup failed:', error); }

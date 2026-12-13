@@ -1,5 +1,6 @@
 import { decode } from 'msgpackr';
 import { decodeLocalPluginStorageValue } from '../shared/localPluginStorageValue.mjs';
+import { entityToFields } from '../shared/entities.mjs';
 
 const STORED_ASSET_PREFIX = 'assets/';
 const ASSET_PATH_PATTERN = /assets(?:\/|\\+)[\w-]+\.\w+/g;
@@ -122,6 +123,14 @@ function collectDatabaseAssetBasenames(
     return references;
 }
 
+function collectStoredAssetBasenames(store, options = {}) {
+    const references = new Set();
+    for (const { target, value } of store.iterateEntities()) {
+        for (const basename of collectDatabaseAssetBasenames(entityToFields(target, value), options)) references.add(basename);
+    }
+    return references;
+}
+
 function collectPersistentPluginAssetBasenames(entries) {
     const references = new Set();
     for (const entry of entries) {
@@ -138,12 +147,6 @@ function collectPersistentPluginAssetBasenames(entries) {
     return references;
 }
 
-function collectProtectedAssetBasenames(dbObj, pluginStorage) {
-    const references = collectDatabaseAssetBasenames(dbObj);
-    for (const basename of collectPersistentPluginAssetBasenames(pluginStorage)) references.add(basename);
-    return references;
-}
-
 function findOrphanAssets(assetRows, protectedBasenames) {
     return assetRows.filter((asset) => !protectedBasenames.has(assetBasename(asset.key)));
 }
@@ -152,7 +155,7 @@ export {
     STORED_ASSET_PREFIX,
     assetBasename,
     collectDatabaseAssetBasenames,
+    collectStoredAssetBasenames,
     collectPersistentPluginAssetBasenames,
-    collectProtectedAssetBasenames,
     findOrphanAssets,
 };

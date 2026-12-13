@@ -2,6 +2,7 @@
     import { PinIcon, PinOffIcon, TriangleAlertIcon } from '@lucide/svelte'
     import PresetHeader from './components/PresetHeader.svelte'
     import Button from './components/Button.svelte'
+    import { contextAction } from 'src/ts/gui/longtouch'
 
     interface Props {
         label: string
@@ -56,7 +57,7 @@
         size="default"
         className={`w-full min-w-0 justify-start${disabled ? ' opacity-50 pointer-events-none' : ''} ${className}`}
         onclick={() => { if (!disabled) onOpen() }}
-        oncontextmenu={onEdit ? handleContextMenu : undefined}
+        {@attach onEdit && contextAction(handleContextMenu)}
     >
         {#if state === 'selected'}
             <PinIcon class="shrink-0" />

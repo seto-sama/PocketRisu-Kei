@@ -1,27 +1,26 @@
-import { Buffer } from 'buffer'
+import { JsonRecord, jsonRowsBlob } from '../jsonExport'
+import { exportChatRows } from './chatProjections'
 import { getDatabase } from "./database.svelte";
 import { downloadFile } from "../globalApi.svelte";
-import { notifySuccess } from "../alert.svelte";
+import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "src/lang";
 
-export async function exportAsDataset(){
-    const db = getDatabase()
-
-    let dataset = []
-    for(const char of db.characters){
-        for(const chat of char.chats){
-            
-            dataset.push({
-                name: char.name,
-                description: char.desc,
-                chats: chat.message,
-                lorebook: char.globalLore
-            })
-        }
+async function* datasetEntries() {
+    for await (const { owner, chat } of exportChatRows(getDatabase().characters)) {
+        yield new JsonRecord({
+            name: owner.name,
+            description: owner.desc,
+            chats: chat.message,
+            lorebook: owner.globalLore,
+        })
     }
+}
 
-    await downloadFile('dataset.json',Buffer.from(JSON.stringify(dataset, null,4), 'utf-8'))
-
-    notifySuccess(language.browserDownloadStarted)
-    
+export async function exportAsDataset() {
+    try {
+        await downloadFile('dataset.json', await jsonRowsBlob(datasetEntries()))
+        notifySuccess(language.browserDownloadStarted)
+    } catch (error) {
+        alertError(error)
+    }
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Snippet } from 'svelte';
     import SelectionParticles from "./SelectionParticles.svelte";
     import { ImageOffIcon } from "@lucide/svelte";
     import AvatarFallback from "./AvatarFallback.svelte";
@@ -10,6 +11,7 @@
         selected?: boolean;
         hideImage?: boolean;
         onclick?: () => void;
+        loading?: Snippet;
     }
 
     let {
@@ -19,6 +21,7 @@
         selected = false,
         hideImage = false,
         onclick = () => {},
+        loading,
     }: Props = $props();
 
     let deferredSrc = $state('');
@@ -106,4 +109,6 @@
         {/if}
     </span>
 </button>
+{:else}
+    {@render loading?.()}
 {/if}

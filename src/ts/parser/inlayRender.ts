@@ -28,8 +28,11 @@ function inlayContentHtml(id: string, cached: CachedInlayAsset, hideImages: bool
             return imageNoticeHtml('missingInlay', id)
         case 'image': {
             const dimensions = cached.dimensions
-            const sizeAttributes = dimensions ? ` width="${dimensions.width}" height="${dimensions.height}"` : ''
-            return `<img src="${url}"${sizeAttributes} role="button" tabindex="0"/>`
+            // Width and height alone left an unloaded lazy image 0 tall in Firefox.
+            const sizeAttributes = dimensions
+                ? ` width="${dimensions.width}" height="${dimensions.height}" style="aspect-ratio: ${dimensions.width} / ${dimensions.height}"`
+                : ''
+            return `<img src="${url}"${sizeAttributes} loading="lazy" role="button" tabindex="0"/>`
         }
         case 'video':
         case 'audio':
@@ -124,7 +127,6 @@ async function processInlayQueue() {
             const content = createInlayContent(id, cached)
             const img = content.querySelector('img')
             if (img) {
-                img.loading = 'lazy'
                 img.decoding = 'async'
                 img.style.animation = 'risu-fade-in calc(0.3s * var(--risu-animation-duration-multiplier)) ease-out'
             }
@@ -166,6 +168,10 @@ async function loadInlayImages(ids: readonly string[], load: (url: string) => Pr
         const cached = blobUrlCache.get(id)!
         if (cached.type === 'image' && await load(cached.url)) await classifyFailedInlayImage(id, cached.url)
     }))
+}
+
+export function resolveInlaySizes(data: string | readonly string[]): Promise<void> {
+    return ensureInlayAssetsCached(getInlayIds(data))
 }
 
 export function preloadInlayAssets(

@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { get } from 'svelte/store'
-import { requestStatuses } from '../../status/requestStatus'
+import { afterEach, describe, expect, it } from 'vitest'
+import { clearStatus, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from '../../status/requestStatus'
 import {
     bindRevenantTerminalOutcome,
     finishRevenantJobRequestStatus,
@@ -11,8 +10,10 @@ import {
     revenantTerminalRequestOutcome,
 } from './jobStatus'
 
-beforeEach(() => {
-    requestStatuses.set(new Map())
+afterEach(async () => {
+    await settleRequestStatusTokenization()
+    for (const id of requestStatuses.keys()) clearStatus(id)
+    stopStatusTimer()
     resetRevenantRequestStatusSessionsForTest()
 })
 
@@ -63,7 +64,7 @@ describe('revenantTerminalRequestOutcome', () => {
             { responseTokens: 17 },
         )
 
-        expect(get(requestStatuses).get('message-1')).toMatchObject({
+        expect(requestStatuses.get('message-1')).toMatchObject({
             phase: 'done',
             label: 'model',
             responseTokens: 17,
@@ -87,7 +88,7 @@ describe('revenantTerminalRequestOutcome', () => {
             startedAt: 10,
         })
 
-        expect(get(requestStatuses).get('message-fast')).toMatchObject({
+        expect(requestStatuses.get('message-fast')).toMatchObject({
             phase: 'done',
             endedAt: 20,
         })

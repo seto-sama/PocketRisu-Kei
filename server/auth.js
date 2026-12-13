@@ -1,13 +1,22 @@
 import path from 'node:path';
 import nodeCrypto from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, readFileSync, writeFileSync } from 'node:fs';
 import { codes as API_ERROR_CODES, sendApiError } from './utils/apiErrors.js';
 
+const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_FAILURE_WINDOW_MS = 5 * 60 * 1000;
 
-// Older session files stored { expiresAt } objects; the map itself holds numbers only.
-function storedSessionExpiresAt(session) {
-    return typeof session === 'number' ? session : session?.expiresAt ?? 0
+function connectedDevice(userAgent = '') {
+    if (/Windows/i.test(userAgent)) return { name: 'Windows', type: 'desktop' }
+    if (/iPhone|iPad|iPod/i.test(userAgent)) return { name: 'iPhone/iPad', type: 'mobile' }
+    if (/Android/i.test(userAgent)) return { name: 'Android', type: 'mobile' }
+    if (/Macintosh|Mac OS X/i.test(userAgent)) return { name: 'macOS', type: 'desktop' }
+    if (/Linux/i.test(userAgent)) return { name: 'Linux', type: 'desktop' }
+    return { name: 'Unknown device', type: 'desktop' }
+}
+
+function sessionId(token) {
+    return nodeCrypto.createHash('sha256').update(token).digest('hex')
 }
 
 function parseSessionCookie(req) {
@@ -54,17 +63,87 @@ function createAuthService({ savePath }) {
         writeFileSync(jwtSecretPath, jwtSecret, 'utf-8')
     }
 
-    // Image requests cannot send auth headers, so they use a session cookie.
     const sessionFile = path.join(savePath, '__sessions')
     const sessions = new Map()
-    try {
-        const raw = readFileSync(sessionFile, 'utf-8')
-        const now = Date.now()
-        for (const [token, storedSession] of JSON.parse(raw)) {
-            const expiresAt = storedSessionExpiresAt(storedSession)
-            if (expiresAt > now) sessions.set(token, expiresAt)
+    if (authState.password && existsSync(sessionFile)) {
+        try {
+            for (const [id, session] of JSON.parse(readFileSync(sessionFile, 'utf-8'))) {
+                if (session?.token && sessionId(session.token) === id
+                    && session.expiresAt === session.lastSeenAt + SESSION_LIFETIME_MS
+                    && session.expiresAt > Date.now()) {
+                    sessions.set(id, session)
+                }
+            }
+        } catch { sessions.clear() }
+    }
+
+    const sockets = new Map()
+    function removeSession(id) {
+        sessions.delete(id)
+        for (const ws of sockets.get(id) ?? []) ws.terminate()
+    }
+
+    function saveSessions() {
+        for (const [id, session] of sessions) {
+            if (session.expiresAt <= Date.now()) removeSession(id)
         }
-    } catch { /* file missing or corrupt – start fresh */ }
+        const temp = sessionFile + '.tmp'
+        writeFileSync(temp, JSON.stringify([...sessions]), { mode: 0o600 })
+        renameSync(temp, sessionFile)
+    }
+
+    function setCookie(res, session) {
+        res.cookie('risu-session', session.token, {
+            httpOnly: true, sameSite: 'strict', maxAge: session.expiresAt - Date.now(),
+        })
+    }
+
+    function createSession(req, res) {
+        const previous = cookieSession(req)
+        if (previous) removeSession(previous.id)
+        const token = nodeCrypto.randomBytes(32).toString('hex')
+        const createdAt = Math.floor(Date.now() / 1000) * 1000
+        const session = {
+            id: sessionId(token), token, createdAt, lastSeenAt: createdAt,
+            expiresAt: createdAt + SESSION_LIFETIME_MS,
+            device: connectedDevice(req.headers['user-agent']),
+        }
+        sessions.set(session.id, session)
+        saveSessions()
+        setCookie(res, session)
+        return session
+    }
+
+    function touchSession(req, res, session) {
+        const now = Math.floor(Date.now() / 1000) * 1000
+        if (now > session.lastSeenAt) {
+            session.lastSeenAt = now
+            session.expiresAt = now + SESSION_LIFETIME_MS
+            saveSessions()
+        }
+        if (res && !res.hasHeader('Set-Cookie') && parseSessionCookie(req) === session.token) {
+            setCookie(res, session)
+        }
+    }
+
+    function trackSocket(ws, session) {
+        const { id } = session
+        const clients = sockets.get(id) ?? new Set()
+        sockets.set(id, clients)
+        clients.add(ws)
+        let timer
+        function checkExpiry() {
+            const remaining = session.expiresAt - Date.now()
+            if (remaining <= 0) return ws.terminate()
+            timer = setTimeout(checkExpiry, remaining)
+        }
+        ws.once('close', () => {
+            clearTimeout(timer)
+            clients.delete(ws)
+            if (!clients.size) sockets.delete(id)
+        })
+        checkExpiry()
+    }
 
     const loginBlockedUntil = new Map();
     const loginBlockCleanupTimer = setInterval(() => {
@@ -75,17 +154,20 @@ function createAuthService({ savePath }) {
     }, LOGIN_FAILURE_WINDOW_MS);
     loginBlockCleanupTimer.unref?.();
 
-    function hasValidSession(req) {
+    function cookieSession(req, res) {
         const token = parseSessionCookie(req)
-        return !!token && (sessions.get(token) ?? 0) > Date.now()
+        const session = token && sessions.get(sessionId(token))
+        if (!session || session.expiresAt <= Date.now()) return null
+        if (res) touchSession(req, res, session)
+        return session
     }
 
     function sessionAuthMiddleware(req, res, next) {
-        if (hasValidSession(req)) return next()
+        if (cookieSession(req, res)) return next()
         res.status(401).end()
     }
 
-    async function checkAuth(req, res, returnOnlyStatus = false, {allowExpired = false} = {}){
+    async function checkAuth(req, res, returnOnlyStatus = false){
         const reject = (code) => {
             if(!returnOnlyStatus){
                 sendApiError(res, 401, code);
@@ -102,7 +184,7 @@ function createAuthService({ savePath }) {
             const jsonHeader = JSON.parse(Buffer.from(jsonHeaderB64, 'base64url').toString('utf-8'));
             const jsonPayload = JSON.parse(Buffer.from(jsonPayloadB64, 'base64url').toString('utf-8'));
 
-            if(!allowExpired && jsonPayload.exp < Math.floor(Date.now() / 1000)){
+            if(jsonPayload.exp <= Math.floor(Date.now() / 1000)){
                 return reject(API_ERROR_CODES.AUTH_TOKEN_EXPIRED)
             }
             if(jsonHeader.alg !== "HS256"){
@@ -116,6 +198,12 @@ function createAuthService({ savePath }) {
             if(expectedSig.length !== actualSig.length || !nodeCrypto.timingSafeEqual(expectedSig, actualSig)){
                 return reject(API_ERROR_CODES.AUTH_INVALID_TOKEN)
             }
+            const session = sessions.get(jsonPayload.sid)
+            if (!session || session.expiresAt <= Date.now() || jsonPayload.exp * 1000 > session.expiresAt) {
+                return reject(API_ERROR_CODES.AUTH_INVALID_TOKEN)
+            }
+            touchSession(req, res, session)
+            req.authSession = session
             return true
         } catch {
             return reject(API_ERROR_CODES.AUTH_INVALID_TOKEN)
@@ -123,7 +211,7 @@ function createAuthService({ savePath }) {
     }
 
     async function checkDownloadAuth(req, res) {
-        return hasValidSession(req) || await checkAuth(req, res)
+        return !!cookieSession(req, res) || await checkAuth(req, res)
     }
 
     return {
@@ -133,11 +221,11 @@ function createAuthService({ savePath }) {
         consumeSetupToken,
         setupLinkPath,
         jwtSecret,
-        sessionFile,
+        saveSessions, setCookie,
         sessions,
         loginBlockedUntil,
         LOGIN_FAILURE_WINDOW_MS,
-        parseSessionCookie,
+        cookieSession, createSession, removeSession, trackSocket,
         sessionAuthMiddleware,
         checkAuth,
         checkDownloadAuth,

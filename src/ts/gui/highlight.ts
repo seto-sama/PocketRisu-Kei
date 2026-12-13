@@ -77,7 +77,6 @@ function simpleCBSHighlightParser(text:string){
     const highlightMode: number[] = []
 
     const ranges:HighlightInt[] = []
-    const excludesRanges:[number,number][] = []
 
     text = text.toLowerCase()
 

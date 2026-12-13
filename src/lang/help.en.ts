@@ -70,6 +70,7 @@ export const helpEn = {
         additionalText: "The text that would be added to Character Description only when ai thinks its needed, so you can put long texts here. seperate with double newlines.",
         topP: "Top P is a probability threshold for nucleus sampling. model considers the results of the tokens with top_p probability mass.",
         sayNothing: "If enabled, it will input 'say nothing' when no string inputed.",
+        ccv3Format: "For most exports, use CHARX-JPEG or CHARX.",
         imageCompression: "If enabled, it will compress images when exporting character. if animated images doesn't works, try disabling this option.",
         disableGlobalLorebookRecursiveScanning: "Turns off lorebook recursive scanning. If recursive scanning is enabled in a character's individual settings, that setting takes precedence.",
         inlayImageCompression: "When enabled, new inlay images are compressed using the settings below. When disabled, they are saved as lossless PNG at their original size.",
@@ -239,7 +240,8 @@ export const helpEn = {
         requestInfoInsideChat: "Allow LLM request information such as sent prompts and token counts to be displayed inside the chat area.",
         stickyChatToolbar: "Keep the toolbar and request information visible while scrolling through the chat.",
         bulkEnabling: "Show buttons in the lorebook editor for enabling or disabling multiple entries at once.",
-        showTranslationLoading: "Show a loading indicator while message translation is in progress.",
+        showTranslationLoading: "Show translations as they stream in. Without streaming, the original stays visible. Turn this off to blur the message until translation finishes.",
+        showTranslationWithSource: "Show each translated paragraph under its source, with the source of each line of dialogue in parentheses after its translation. Untranslated parts show the source, and short labels inside HTML show only the translation. Right-click the translate button to flip this for one message.",
         autoScrollToNewMessage: "Automatically scroll to a newly arrived message.",
         newMessageButtonStyle: "Disable the \"new message\" button or choose where and how it appears.",
         createFolderOnBranch:

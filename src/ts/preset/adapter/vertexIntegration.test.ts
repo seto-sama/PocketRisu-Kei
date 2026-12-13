@@ -3,11 +3,10 @@ import { buildModelsDevRegistry } from '../registry/modelsDev'
 import { resolveSnapshot } from '../registry/snapshot'
 import { resolveModelPresetCredential } from '../runtime/credential'
 import type { ModelPreset } from '../types'
-import { buildPreparedRequest } from './buildRequest'
+import { previewGoogleChatRequest } from './googleGemini'
 import { createServiceAccountTokenCache } from './googleServiceAccount/cache'
 import type { ExchangeServiceAccountInput } from './googleServiceAccount/token'
 import { prepareAdapterRequest } from './resolveCredential'
-import { resolveWireModelId } from './wireInvariants'
 
 const VALID_SA_JSON = JSON.stringify({
     type: 'service_account',
@@ -134,20 +133,20 @@ describe('Vertex Gemini models.dev recipe integration', () => {
         },
     )
 
-    test('keeps an automatic models.dev profile pinned to its snapshot model', () => {
+    test('keeps an automatic models.dev profile pinned to its snapshot model', async () => {
         const preset = vertexPreset({
             location: 'us-central1',
+            serviceAccountJson: VALID_SA_JSON,
             // Automatic profiles omit modelId, so stray values cannot redirect the fixed model.
             modelId: 'gemini-2.5-flash',
         })
-        const base = buildPreparedRequest({
+        const prepared = await previewGoogleChatRequest(
             preset,
-            credential: { apiKey: 'ya29.token' },
-            serviceAccountJson: VALID_SA_JSON,
-        }).url
-        const model = resolveWireModelId(preset, { vendorName: 'Google Gemini' })
+            { messages: [{ role: 'user', content: 'Synthetic prompt' }] },
+            resolveModelPresetCredential(preset),
+        )
 
-        expect(`${base}/${encodeURIComponent(model)}:generateContent`).toBe(
+        expect(prepared.url).toBe(
             'https://us-central1-aiplatform.googleapis.com/v1/projects/demo/locations/us-central1/publishers/google/models/gemini-2.5-pro:generateContent',
         )
     })

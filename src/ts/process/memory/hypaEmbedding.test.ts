@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getPersistedHypaVectors, HypaProcesser, setPersistedHypaVector, hypaVectorCache, truncateErrorBody } from './hypamemory'
+import { prepareUnusedHypaCleanup, getPersistedHypaVectors, HypaProcesser, setPersistedHypaVector, hypaVectorCache, truncateErrorBody } from './hypamemory'
 import { readPersistentJsonBatch } from 'src/ts/storage/persistentKv'
 import { globalFetch } from 'src/ts/globalApi.svelte'
 import { createClientHypaEmbedder } from './hypaSelectionEmbedder'
@@ -10,7 +10,12 @@ import { getContextProvider } from './contextualEmbedding'
 const state = vi.hoisted(() => ({ db: {} as Record<string, any> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
 vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
-vi.mock('src/ts/storage/persistentKv', () => ({
+const storage = vi.hoisted(() => ({
+    Init: vi.fn(), realStorage: { hypaMetadata: vi.fn(), removeCacheKeys: vi.fn() },
+}))
+vi.mock('src/ts/storage/autoStorage', () => ({ forageStorage: storage }))
+vi.mock('src/ts/storage/persistentKv', async importOriginal => ({
+    ...await importOriginal<typeof import('src/ts/storage/persistentKv')>(),
     makeHashedStorageKey: vi.fn(async (_prefix: string, key: string) => key),
     readPersistentJsonBatch: vi.fn(async () => new Map()),
     writePersistentJson: vi.fn(async () => undefined),
@@ -37,6 +42,21 @@ describe('Hypa embedding infrastructure', () => {
     })
 
     const embedder = () => createClientHypaEmbedder(new TaskConcurrencyLimiter({ maxConcurrentTasks: 1 }))
+
+    it('previews only unreferenced vectors and evicts them only on confirmation', async () => {
+        const entries = ['kept', 'unused'].map(key => {
+            hypaVectorCache.set(key, { content: key, embedding: [1, 0] })
+            return { cacheKey: key, storageKey: key, content: key, bytes: 123 }
+        })
+        storage.realStorage.hypaMetadata.mockReturnValueOnce([entries])
+        const plan = await prepareUnusedHypaCleanup(['a kept fragment'])
+        expect(plan).toMatchObject({ count: 1, bytes: entries[1].bytes })
+        expect(storage.realStorage.removeCacheKeys).not.toHaveBeenCalled()
+        expect(hypaVectorCache.size).toBe(2)
+        await plan!.remove()
+        expect(storage.realStorage.removeCacheKeys).toHaveBeenCalledExactlyOnceWith(['unused'])
+        expect([...hypaVectorCache.keys()]).toEqual(['kept'])
+    })
 
     it('bounds the shared vector cache without losing persisted embeddings', async () => {
         for (let index = 0; index < 600; index++) {

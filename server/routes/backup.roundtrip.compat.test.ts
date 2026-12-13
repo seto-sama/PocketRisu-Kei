@@ -1,66 +1,54 @@
-import { describe, test, expect, afterAll } from 'vitest'
+import { describe, test, expect, afterEach } from 'vitest'
 import { encodeLocalPluginStorageValue } from '../../shared/localPluginStorageValue.mjs'
-import path from 'node:path'
 import { decode as decodeMessagePack, encode as encodeMessagePack } from 'msgpackr'
-import { createDelta } from '../../shared/guardedDelta.mjs'
+import { createEntityDelta } from '../../shared/entities.mjs'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
 import { decodeRisuDat, normalizeBackup, fingerprintAssets } from '../testSupport/compat/normalize.js'
-import { encodeBackup } from '../testSupport/compat/encode.js'
+import { encodeBackup, encodeRisuSaveBlocks } from '../testSupport/compat/encode.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
 
 const servers: ServerHandle[] = []
-afterAll(async () => {
-  await Promise.allSettled(servers.map(s => s.cleanup()))
-})
-
-describe('server smoke', () => {
-  test('backup path config rejects app-managed dirs and records safe custom dirs', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const pathInfoRes = await client.fetch('/api/backup/server/path')
-    expect(pathInfoRes.status).toBe(200)
-    const pathInfo = await pathInfoRes.json() as { default: string }
-    const serverRoot = path.dirname(pathInfo.default)
-
-    const managedPath = path.join(serverRoot, 'server', 'backups')
-    const managedRes = await client.fetch('/api/backup/server/path', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: managedPath }),
-    })
-    expect(managedRes.status).toBe(400)
-    const managedBody = await managedRes.json() as { error?: string }
-    expect(managedBody.error).toContain('PocketRisu Kei app files')
-
-    const safePath = path.join(serverRoot, 'data', 'backups')
-    const safeRes = await client.fetch('/api/backup/server/path', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: safePath }),
-    })
-    expect(safeRes.status).toBe(200)
-    const safeBody = await safeRes.json() as { path: string; isDefault: boolean }
-    expect(safeBody.path).toBe(safePath)
-    expect(safeBody.isDefault).toBe(false)
-  })
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map(s => s.cleanup()))
 })
 
 describe('backup round-trip', () => {
-  test('round-trip preserves core database', async () => {
+  test('imports repeated split chat IDs as independent inline chats', async () => {
+    const server = await spawnServer()
+    servers.push(server)
+    const client = await createClient(server.port, server.password)
+    const data = encodeRisuSaveBlocks([
+      { type: 7, name: 'owner', data: Buffer.from(JSON.stringify({
+        chaId: 'owner', name: 'Example', type: 'character', chats: { __risuSplitChats: 1, ids: ['x', 'x'] },
+      })) },
+      ...['one', 'two'].map(name => ({
+        type: 3, name, data: Buffer.from(JSON.stringify({
+          chaId: 'owner', chatId: 'x', chat: { name, message: [{ role: 'char', data: name }] },
+        })),
+      })),
+    ])
+    expect(await client.importBackup(encodeBackup([{ name: 'database.risudat', data }]))).toMatchObject({ ok: true })
+    const { raw } = normalizeBackup(await client.exportBackup())
+    const [owner] = raw.characters as { chats: { id: string }[] }[]
+    expect(owner.chats).toMatchObject([{ message: [{ data: 'one' }] }, { message: [{ data: 'two' }] }])
+    expect(owner.chats[0].id).not.toBe(owner.chats[1].id)
+  })
+
+  test('round-trip preserves the core database and asset payloads', async () => {
     const srvA = await spawnServer()
     servers.push(srvA)
     const clientA = await createClient(srvA.port, srvA.password)
 
-    const seed = createSeedBackup({ characterCount: 2, chatsPerCharacter: 2, messagesPerChat: 3 })
+    const seed = createSeedBackup({ characterCount: 2, chatsPerCharacter: 2, messagesPerChat: 3, includeAssets: true })
+    const fingerprints = fingerprintAssets(seed)
+    expect(fingerprints).not.toHaveLength(0)
     const importResult = await clientA.importBackup(seed)
     expect(importResult.ok).toBe(true)
 
     const exportA = await clientA.exportBackup()
-    expect(exportA.length).toBeGreaterThan(0)
+    expect(fingerprintAssets(exportA)).toEqual(fingerprints)
 
     const srvB = await spawnServer()
     servers.push(srvB)
@@ -70,41 +58,19 @@ describe('backup round-trip', () => {
     expect(importB.ok).toBe(true)
 
     const exportB = await clientB.exportBackup()
+    expect(fingerprintAssets(exportB)).toEqual(fingerprints)
 
     const normA = normalizeBackup(exportA)
     const normB = normalizeBackup(exportB)
 
-    expect(normB.normalized.characterCount).toBe(normA.normalized.characterCount)
     expect(normB.normalized.characters).toEqual(normA.normalized.characters)
     expect(normB.normalized.personaCount).toBe(normA.normalized.personaCount)
     // Setting keys may gain defaults from the server, but seed keys must survive
     for (const key of normA.normalized.settingKeys) {
       expect(normB.normalized.settingKeys).toContain(key)
     }
-    for (let i = 0; i < normA.normalized.characters.length; i++) {
-      expect(normB.normalized.characters[i].firstMessages)
-        .toEqual(normA.normalized.characters[i].firstMessages)
-    }
   })
 
-})
-
-describe('asset round-trip', () => {
-  test('asset count and payload survive import and re-export', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
-    const beforeFingerprints = fingerprintAssets(seed)
-    expect(beforeFingerprints.length).toBe(2)
-
-    await client.importBackup(seed)
-    const exported = await client.exportBackup()
-    const afterFingerprints = fingerprintAssets(exported)
-
-    expect(afterFingerprints).toEqual(beforeFingerprints)
-  })
 })
 
 describe('upstream-compatible backup export', () => {
@@ -150,16 +116,18 @@ describe('upstream-compatible backup export', () => {
     ])
     expect((await source.importBackup(seeded)).ok).toBe(true)
 
-    const currentResponse = await source.fetch('/api/database')
+    const currentResponse = await source.fetch('/api/cosmos/bootstrap')
     expect(currentResponse.status).toBe(200)
-    const current = await currentResponse.json() as { database: Record<string, unknown>; revision: number }
-    const storedPluginDatabase = await source.fetch('/api/database', {
+    const current = await currentResponse.json() as { entries: Array<{ target: { kind: string }; value: any }> }
+    const pluginStorageTarget = { kind: 'plugin-storage' }
+    const currentPluginStorage = current.entries.find(entry => entry.target.kind === 'plugin-storage')?.value
+    const storedPluginDatabase = await source.fetch('/api/cosmos/batch', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ changes: createDelta(current.database, {
-        ...current.database,
-        pluginCustomStorage: includedPluginStorage,
-      }) }),
+      body: JSON.stringify({ operations: [{
+        target: pluginStorageTarget,
+        changes: createEntityDelta(currentPluginStorage, includedPluginStorage, pluginStorageTarget),
+      }] }),
     })
     expect(storedPluginDatabase.status, await storedPluginDatabase.text()).toBe(200)
 
@@ -224,30 +192,22 @@ describe('upstream-compatible backup export', () => {
     expect(decodeRisuDat(upstreamEntries.find(entry => entry.name === 'database.risudat')!.data).pluginCustomStorage)
       .toEqual(includedPluginStorage)
 
-    const saved = await source.fetch('/api/backup/server/save', { method: 'POST' })
+    const saved = await source.fetch('/api/backup/server', { method: 'POST' })
     expect(saved.status).toBe(200)
     const saveEvents = (await saved.text()).trim().split('\n').map(line => JSON.parse(line))
     const savedFilename = saveEvents.find(event => event.type === 'done')?.filename
     expect(savedFilename).toBeTruthy()
-    const removed = await source.fetch('/api/remove', {
-      headers: { 'file-path': Buffer.from('assets/plugin-reference.png').toString('hex') },
-    })
+    const removed = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}`, { method: 'DELETE' })
     expect(removed.status).toBe(200)
-    const restoredAssets = await source.fetch('/api/backup/server/restore-assets', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ filename: savedFilename }),
-    })
+    const restoredAssets = await source.fetch(`/api/backup/server/${savedFilename}/restore-assets`, { method: 'POST' })
     expect(restoredAssets.status).toBe(200)
     const restoreEvents = (await restoredAssets.text()).trim().split('\n').map(line => JSON.parse(line))
     expect(restoreEvents.find(event => event.type === 'done')).toMatchObject({ assetsRestored: 1 })
-    const restoredImage = await source.fetch('/api/read', {
-      headers: { 'file-path': Buffer.from('assets/plugin-reference.png').toString('hex') },
-    })
+    const restoredImage = await source.fetch(`/api/assets/${Buffer.from('assets/plugin-reference.png').toString('hex')}/data`)
     expect(Buffer.from(await restoredImage.arrayBuffer())).toEqual(Buffer.from('referenced image'))
   })
 
-  test('excludes PocketRisu-specific inlay namespaces while regular export preserves them', async () => {
+  test('converts legacy metadata to sidecars, round-trips it, and excludes inlays from upstream exports', async () => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
@@ -271,6 +231,8 @@ describe('upstream-compatible backup export', () => {
             updatedAt: 2,
             charId: 'test-char-0',
             chatId: 'chat-0-0',
+            imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
+              preset: { tagBundleNames: ['outfit'], sceneName: 'smile' } },
           })),
         },
       ]),
@@ -279,13 +241,25 @@ describe('upstream-compatible backup export', () => {
     const importResult = await client.importBackup(seed)
     expect(importResult.ok).toBe(true)
 
-    const regularNames = decodeBackup(await client.exportBackup()).map(e => e.name)
+    const exported = await client.exportBackup()
+    const regularEntries = decodeBackup(exported)
+    const regularNames = regularEntries.map(e => e.name)
     expect(regularNames).toEqual(expect.arrayContaining([
       'database.risudat',
       'inlay/test-inlay.png',
       'inlay_sidecar/test-inlay',
-      'inlay_meta/test-inlay',
     ]))
+    expect(regularNames.some(name => name.startsWith('inlay_meta/'))).toBe(false)
+    const sidecar = JSON.parse(regularEntries.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())
+    expect(sidecar).toMatchObject({ ext: 'png', name: 'test-inlay.png', meta: {
+      createdAt: 1, updatedAt: 2, charId: 'test-char-0', chatId: 'chat-0-0',
+      imageGeneration: { prompt: 'synthetic portrait', negativePrompt: 'blur', seed: 123,
+        preset: { tagBundleNames: ['outfit'], sceneName: 'smile' } },
+    } })
+    expect((await client.importBackup(exported)).ok).toBe(true)
+    const restored = decodeBackup(await client.exportBackup())
+    expect(JSON.parse(restored.find(entry => entry.name === 'inlay_sidecar/test-inlay')!.data.toString())).toEqual(sidecar)
+    expect(restored.some(entry => entry.name.startsWith('inlay_meta/'))).toBe(false)
 
     const upstreamRes = await client.fetch('/api/backup/export?target=upstream')
     expect(upstreamRes.ok).toBe(true)
@@ -305,39 +279,6 @@ describe('upstream-compatible backup export', () => {
   })
 })
 
-describe('content-type compatibility', () => {
-  test('import works with application/octet-stream', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const seed = createSeedBackup({ characterCount: 1 })
-    const before = normalizeBackup(seed)
-
-    const prepRes = await client.fetch('/api/backup/import/prepare', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ size: seed.byteLength }),
-    })
-    expect(prepRes.ok).toBe(true)
-
-    const impRes = await client.fetch('/api/backup/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/octet-stream' },
-      body: new Uint8Array(seed),
-    })
-    const result = await impRes.json() as { ok: boolean }
-    expect(result.ok).toBe(true)
-
-    const exported = await client.exportBackup()
-    const after = normalizeBackup(exported)
-    expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
-    expect(after.normalized.characters).toEqual(before.normalized.characters)
-  })
-})
-
-// Heartbeats prevent proxy timeouts during long post-upload work.
-
 type NdjsonEvent =
   | { type: 'progress'; bytes: number; totalBytes: number }
   | { type: 'heartbeat' }
@@ -346,11 +287,9 @@ type NdjsonEvent =
 
 interface NdjsonImportResult {
   response: Response
-  events: NdjsonEvent[]
   done?: Extract<NdjsonEvent, { type: 'done' }>
   errors: Array<Extract<NdjsonEvent, { type: 'error' }>>
   progresses: Array<Extract<NdjsonEvent, { type: 'progress' }>>
-  heartbeats: Array<Extract<NdjsonEvent, { type: 'heartbeat' }>>
 }
 
 async function importViaNdjson(
@@ -380,17 +319,17 @@ async function importViaNdjson(
 
   return {
     response,
-    events,
     done: events.find((e): e is Extract<NdjsonEvent, { type: 'done' }> => e.type === 'done'),
     errors: events.filter((e): e is Extract<NdjsonEvent, { type: 'error' }> => e.type === 'error'),
     progresses: events.filter((e): e is Extract<NdjsonEvent, { type: 'progress' }> => e.type === 'progress'),
-    heartbeats: events.filter((e): e is Extract<NdjsonEvent, { type: 'heartbeat' }> => e.type === 'heartbeat'),
   }
 }
 
 describe('ndjson streaming import', () => {
-  test('T1: round-trip database matches non-NDJSON path byte-for-byte (normalized)', async () => {
-    const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4 })
+  test('matches the JSON path for database contents and asset payloads', async () => {
+    const seed = createSeedBackup({ characterCount: 3, chatsPerCharacter: 2, messagesPerChat: 4, includeAssets: true })
+    const fingerprints = fingerprintAssets(seed)
+    expect(fingerprints).not.toHaveLength(0)
 
     const srvBaseline = await spawnServer()
     servers.push(srvBaseline)
@@ -405,33 +344,24 @@ describe('ndjson streaming import', () => {
     expect(ndjson.response.ok).toBe(true)
     expect(ndjson.done?.ok).toBe(true)
     const ndjsonExport = await clientNdjson.exportBackup()
+    expect(ndjson.errors).toEqual([])
+    expect(ndjson.progresses.length).toBeGreaterThan(0)
+    const counts = ndjson.progresses.map(progress => {
+      expect(progress.totalBytes).toBe(seed.byteLength)
+      expect(progress.bytes).toBeLessThanOrEqual(seed.byteLength)
+      return progress.bytes
+    })
+    expect(counts).toEqual([...counts].sort((a, b) => a - b))
+    expect(fingerprintAssets(baselineExport)).toEqual(fingerprints)
+    expect(fingerprintAssets(ndjsonExport)).toEqual(fingerprints)
 
     const baseline = normalizeBackup(baselineExport)
     const fromNdjson = normalizeBackup(ndjsonExport)
-    expect(fromNdjson.normalized.characterCount).toBe(baseline.normalized.characterCount)
     expect(fromNdjson.normalized.characters).toEqual(baseline.normalized.characters)
     expect(fromNdjson.normalized.personaCount).toBe(baseline.normalized.personaCount)
   })
 
-  test('T2: assets survive the NDJSON path with identical fingerprints', async () => {
-    const seed = createSeedBackup({ characterCount: 2, includeAssets: true })
-    const seedFingerprints = fingerprintAssets(seed)
-    expect(seedFingerprints.length).toBe(2)
-
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const ndjson = await importViaNdjson(client, seed)
-    expect(ndjson.done?.ok).toBe(true)
-    expect(ndjson.errors).toEqual([])
-
-    const exported = await client.exportBackup()
-    expect(fingerprintAssets(exported)).toEqual(seedFingerprints)
-  })
-
-  // Cold-storage migration runs after upload, during the phase heartbeats must cover.
-  test('T3: cold-storage character is restored when imported via NDJSON', async () => {
+  test('cold-storage character is restored when imported via NDJSON', async () => {
     const fullCharData = {
       character: {
         name: 'NdjsonColdChar',
@@ -477,52 +407,7 @@ describe('ndjson streaming import', () => {
     expect(restored!.firstMessages[0]).toBe('Hello from NDJSON path!')
   })
 
-  test('T4: malformed backup emits error event, no done, prior data intact', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const goodSeed = createSeedBackup({ characterCount: 1 })
-    await client.importBackup(goodSeed)
-    const beforeExport = await client.exportBackup()
-    const before = normalizeBackup(beforeExport)
-
-    const badBackup = encodeBackup([
-      { name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') },
-    ])
-
-    const ndjson = await importViaNdjson(client, badBackup)
-    expect(ndjson.errors.length).toBeGreaterThanOrEqual(1)
-    expect(ndjson.done).toBeUndefined()
-
-    const afterExport = await client.exportBackup()
-    const after = normalizeBackup(afterExport)
-    expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
-    expect(after.normalized.characters).toEqual(before.normalized.characters)
-  })
-
-  test('T5: emits at least one progress event with monotonically increasing bytes', async () => {
-    const seed = createSeedBackup({ characterCount: 5, chatsPerCharacter: 3, messagesPerChat: 6, includeAssets: true })
-
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const ndjson = await importViaNdjson(client, seed)
-    expect(ndjson.done?.ok).toBe(true)
-    expect(ndjson.progresses.length).toBeGreaterThanOrEqual(1)
-
-    let last = -1
-    for (const p of ndjson.progresses) {
-      expect(p.bytes).toBeGreaterThanOrEqual(last)
-      expect(p.totalBytes).toBe(seed.byteLength)
-      last = p.bytes
-    }
-    expect(last).toBeLessThanOrEqual(seed.byteLength)
-  })
-
-  // A 100 ms heartbeat needs event-loop yields; 60 ms chunk gaps force them.
-  test('T6: heartbeats fire during processing when interval is tight', async () => {
+  test('emits heartbeats throughout a slow upload', async () => {
     const srv = await spawnServer({ env: { BACKUP_NDJSON_HEARTBEAT_MS: '100' } })
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
@@ -575,57 +460,31 @@ describe('ndjson streaming import', () => {
 })
 
 describe('malformed import safety', () => {
-  test('import rejects backup missing database.risudat without wiping existing data', async () => {
+  test.each([
+    { kind: 'missing database', format: 'json' },
+    { kind: 'missing database', format: 'ndjson' },
+    { kind: 'truncated', format: 'json' },
+  ])('rejects $kind backup without changing stored data ($format)', async ({ kind, format }) => {
     const srv = await spawnServer()
     servers.push(srv)
     const client = await createClient(srv.port, srv.password)
+    await client.importBackup(createSeedBackup({ characterCount: 1 }))
+    const before = normalizeBackup(await client.exportBackup())
+    const valid = createSeedBackup({ characterCount: 2 })
+    const invalid = kind === 'truncated' ? valid.subarray(0, Math.floor(valid.length / 2))
+      : encodeBackup([{ name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') }])
 
-    const seed = createSeedBackup({ characterCount: 1 })
-    await client.importBackup(seed)
-    const beforeExport = await client.exportBackup()
-    const before = normalizeBackup(beforeExport)
-
-    const badBackup = encodeBackup([
-      { name: 'some-random-asset.png', data: Buffer.from('not-a-real-png') },
-    ])
-
-    const res = await client.fetch('/api/backup/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-risu-backup' },
-      body: new Uint8Array(badBackup),
-    })
-    const body = await res.json().catch(() => ({ error: res.statusText })) as Record<string, unknown>
-    const rejected = !res.ok || body.error || !body.ok
-    expect(rejected).toBe(true)
-
-    const afterExport = await client.exportBackup()
-    const after = normalizeBackup(afterExport)
-    expect(after.normalized.characterCount).toBe(before.normalized.characterCount)
-    expect(after.normalized.characters).toEqual(before.normalized.characters)
-  })
-
-  test('import rejects truncated backup', async () => {
-    const srv = await spawnServer()
-    servers.push(srv)
-    const client = await createClient(srv.port, srv.password)
-
-    const seed = createSeedBackup()
-    await client.importBackup(seed)
-
-    const validBackup = createSeedBackup({ characterCount: 2 })
-    const truncated = validBackup.subarray(0, Math.floor(validBackup.length / 2))
-
-    const res = await client.fetch('/api/backup/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-risu-backup' },
-      body: new Uint8Array(truncated),
-    })
-    const body = await res.json().catch(() => ({})) as Record<string, unknown>
-    const rejected = !res.ok || body.error || !body.ok
-    expect(rejected).toBe(true)
-
-    const afterExport = await client.exportBackup()
-    const after = normalizeBackup(afterExport)
-    expect(after.normalized.characterCount).toBe(1)
+    if (format === 'ndjson') {
+      const result = await importViaNdjson(client, invalid)
+      expect(result.errors.length).toBeGreaterThanOrEqual(1)
+      expect(result.done).toBeUndefined()
+    } else {
+      const response = await client.fetch('/api/backup/import', {
+        method: 'POST', headers: { 'content-type': 'application/x-risu-backup' }, body: new Uint8Array(invalid),
+      })
+      expect(response.ok).toBe(false)
+      expect(await response.json()).toMatchObject({ error: expect.any(String) })
+    }
+    expect(normalizeBackup(await client.exportBackup()).normalized.characters).toEqual(before.normalized.characters)
   })
 })

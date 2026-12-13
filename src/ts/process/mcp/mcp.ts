@@ -1,6 +1,6 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { getDatabase } from "src/ts/storage/database.svelte";
-import { MCPClient, type JsonRPC, type MCPTool, type RPCToolCallContent } from "./mcplib";
+import { MCPClient, type MCPTool, type RPCToolCallContent } from "./mcplib";
 import { DBState } from "src/ts/stores.svelte";
 import { getModuleMcps } from "../modules";
 import { notifySuccess, notifyError } from "src/ts/alert.svelte";
@@ -27,7 +27,6 @@ export const builtInMCPIds = [
 export type BuiltInMCPId = typeof builtInMCPIds[number];
 
 export async function initializeMCPs(additionalMCPs?:string[]) {
-    const db = getDatabase()
     const mcpUrls = getModuleMcps()
     if(additionalMCPs && additionalMCPs.length > 0) {
         for(const mcp of additionalMCPs) {
@@ -278,7 +277,7 @@ export async function decodeToolCall(text:string):Promise<toolCallData|undefined
     if(text.endsWith('</tool_call>')){
         text = text.slice(0, -'</tool_call>'.length).trim();
     }
-    const [callId, callName] = text.split('\uf100');
+    const [callId] = text.split('\uf100');
     if(!callId) {
         return undefined;
     }

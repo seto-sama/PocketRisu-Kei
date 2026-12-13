@@ -20,11 +20,12 @@
     import { ensureMessageId } from 'src/ts/storage/messageIdentity';
     import { DBState, invalidateChatMessageRender, showPopupEditor } from 'src/ts/stores.svelte';
     import { getCharImage } from "../../ts/characters";
-    import { chatProcessStage, doingChat, recoverRevenantGenerationsForChat, sendChat } from "../../ts/process/index.svelte";
+    import { chatProcessState, recoverRevenantGenerationsForChat, sendChat } from "../../ts/process/index.svelte";
     import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation';
     import {
         chatHydrationFailures,
         chatHydrationKey,
+        chatPreviews,
         ensureChatHydrated,
         flushDirtyChatToServer,
     } from "../../ts/storage/chatStorage";
@@ -52,6 +53,7 @@ import { isMobile } from 'src/ts/platform'
         type PreparedChatReroll,
     } from 'src/ts/process/revenant/chatGeneration';
     import { runTrigger } from 'src/ts/process/triggers';
+    import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings';
     import { createEntityId } from 'src/ts/id';
     import { processMultiCommand } from 'src/ts/process/command';
     import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll';
@@ -60,9 +62,9 @@ import { isMobile } from 'src/ts/platform'
     import { getFirstInlayId } from 'src/ts/util/inlayTokens';
     import { loadChatDraft, scheduleSaveChatDraft, flushChatDraft, removeChatDraft } from 'src/ts/storage/chatDraft';
     import {
-        activeRevenantWorkflows,
+        getLocalRevenantWorkflow,
         beginImageGenerationWorkflow,
-        cancelRevenantWorkflow,
+        finishRevenantWorkflow,
         getActiveRevenantWorkflow,
         subscribeRevenantWorkflowSyncReady,
         subscribeRevenantWorkflowUpdates,
@@ -151,10 +153,19 @@ import { isMobile } from 'src/ts/platform'
     let activeOnboarding = $derived(currentChatReady ? getActiveOnboarding(currentCharacter) : null)
     let currentChatHydrationFailure = $derived(
         currentCharacter?.chaId && currentChatSlot?.id
-            ? $chatHydrationFailures.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
+            ? chatHydrationFailures.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
             : undefined,
     )
     let currentChat = $derived(currentChatReady ? currentChatSlot.message : [])
+    // Fetch the Lua runtime alongside the chat instead of after its first message renders.
+    $effect(() => {
+        if (currentCharacter && hasLuaTrigger(currentCharacter, currentChatSlot)) preloadLuaRuntime()
+    })
+    let currentChatPreview = $derived(
+        !currentChatReady && currentCharacter?.chaId && currentChatSlot?.id
+            ? chatPreviews.get(chatHydrationKey(currentCharacter.chaId, currentChatSlot.id))
+            : undefined,
+    )
     let currentChatFmIndex = $derived.by(() => {
         const index = currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1
         return Number.isInteger(index) && index >= 0 && index < (currentCharacter?.alternateGreetings.length ?? 0) ? index : -1
@@ -202,30 +213,36 @@ import { isMobile } from 'src/ts/platform'
         const request = ++inlayViewerRequest
         const roomKey = currentChatRoomKey
         const roomEntries = collectCurrentRoomInlayEntries()
-        const roomIds = [...new Set(roomEntries.map(entry => entry.id))]
+        const roomIds = [...new Set([...roomEntries.map(entry => entry.id), ...(target ? [target.id] : [])])]
+        const indexOfTarget = (entries: ChatInlayViewerEntry[]) => target
+            ? entries.findIndex(entry => entry.id === target.id
+                && entry.messageIndex === target.messageIndex
+                && entry.occurrence === target.occurrence)
+            : -1
         try {
             const items = await getInlayExplorerItemsBatch(roomIds)
             if (request !== inlayViewerRequest || roomKey !== currentChatRoomKey) return
             const imageEntries = roomEntries.filter(entry => items[entry.id]?.type === 'image')
+            const targetIndex = indexOfTarget(imageEntries)
+            inlayViewerItems = items
+            // A stale render's image stays open alone instead of jumping to another.
+            if (target && targetIndex < 0) return
             if (imageEntries.length === 0) {
                 closeInlayViewer()
                 return
             }
-            inlayViewerItems = items
             inlayViewerEntries = imageEntries
-            const targetIndex = target
-                ? imageEntries.findIndex(entry => entry.id === target.id
-                    && entry.messageIndex === target.messageIndex
-                    && entry.occurrence === target.occurrence)
-                : -1
             inlayViewerIndex = targetIndex >= 0
                 ? targetIndex
                 : Math.min(Math.max(0, fallbackIndex), imageEntries.length - 1)
         } catch (error) {
             console.warn('[InlayViewer] Failed to resolve room assets', error)
-            if (request === inlayViewerRequest && roomKey === currentChatRoomKey) {
+            const targetIndex = indexOfTarget(roomEntries)
+            if (request === inlayViewerRequest && roomKey === currentChatRoomKey && (!target || targetIndex >= 0)) {
                 inlayViewerEntries = roomEntries
-                inlayViewerIndex = Math.min(Math.max(0, fallbackIndex), roomEntries.length - 1)
+                inlayViewerIndex = targetIndex >= 0
+                    ? targetIndex
+                    : Math.min(Math.max(0, fallbackIndex), roomEntries.length - 1)
             }
         }
     }
@@ -324,6 +341,8 @@ import { isMobile } from 'src/ts/platform'
             const message = currentChatSlot?.message?.[entry.messageIndex]
             if (!message) return
             const next = removeChatInlayOccurrence(message.data, entry)
+            // A stale render's image has no token; going on could delete the message.
+            if (next === message.data) return
             if (!isEmptyChatInlayMessage(next)) {
                 editMessageWithUndo(currentCharacter, currentChatSlot, message, next)
                 invalidateChatMessageRender(entry.messageIndex)
@@ -483,9 +502,7 @@ import { isMobile } from 'src/ts/platform'
         historyInlayPreload = null
     })
 
-    let currentRevenantWorkflow = $derived($activeRevenantWorkflows.find(workflow =>
-        workflow.characterId === currentCharacter?.chaId
-        && workflow.roomId === currentChatSlot?.id))
+    let currentRevenantWorkflow = $derived(getLocalRevenantWorkflow(currentCharacter?.chaId, currentChatSlot?.id))
     let workflowCancellationIds = $state.raw<string[]>([])
     let workflowCancelInFlight = $derived(
         !!currentRevenantWorkflow
@@ -855,9 +872,9 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    async function scrollToMessage(index: number, exact = false){
+    async function scrollToMessage(index: number, skipLoadingVeil = false){
         // Request-status jumps skip the loading veil; bookmark/history navigation uses it.
-        if (!exact) isScrollingToMessage = true
+        if (!skipLoadingVeil) isScrollingToMessage = true
         try {
             const totalMessages = currentChat.length
             const neededLoadPages = totalMessages - index + 5
@@ -870,66 +887,24 @@ import { isMobile } from 'src/ts/platform'
             let element: Element | null = null;
             for(let i = 0; i < 50; i++){
                 element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
-                if(element && (!exact || chatScrollController)) break;
+                if(element && chatScrollController) break;
                 await sleep(100)
             }
-
-            if (exact) {
-                if (chatScreenRoot && element && chatScrollController) {
-                    chatScrollController.scrollToElement(element as HTMLElement, {
-                        block: 'start',
-                        behavior: 'instant',
-                        followLayout: true,
-                    })
-                }
-                return
-            }
-
-            const chatContainer = chatScreenRoot;
-            const preIndex = Math.max(0, index - 3)
-            const preElement = chatContainer?.querySelector(`[data-chat-index="${preIndex}"]`)
-            // Keep navigation inside chat; scrollIntoView can move an inflated page root.
-            if(chatContainer && preElement && !exact){
-                chatScrollController?.scrollToElement(preElement as HTMLElement, { block: 'start', behavior: 'instant' })
-            } else if(chatContainer && element){
-                chatScrollController?.scrollToElement(element as HTMLElement, { block: 'start', behavior: 'instant' })
-            }
-            await sleep(50)
-
-            if(element){
-                // Wait for images to load to prevent layout shift
-                if(chatContainer) {
-                    const images = Array.from(chatContainer.querySelectorAll('img'));
-                    const promises = images.map(img => {
-                        if (img.complete) return Promise.resolve();
-                        return new Promise(resolve => {
-                            img.onload = () => resolve(null);
-                            img.onerror = () => resolve(null);
-                        });
-                    });
-                    await Promise.race([
-                        Promise.all(promises),
-                        sleep(4000)
-                    ]);
-                }
-
-                if(chatContainer){
-                    chatScrollController?.scrollToElement(element as HTMLElement, { block: 'start', behavior: 'instant', followLayout: true })
-                    // Re-align after late image layout settles.
-                    await sleep(50)
-                    element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? element
-                    chatScrollController?.scrollToElement(element as HTMLElement, { block: 'start', behavior: 'instant', followLayout: true })
-                }
-
+            // Keep the target pinned through late image loads.
+            if (element && chatScrollController) {
+                chatScrollController.scrollToElement(element as HTMLElement, {
+                    behavior: 'instant',
+                    followLayout: true,
+                })
             }
         } finally {
-            if (!exact) isScrollingToMessage = false
+            if (!skipLoadingVeil) isScrollingToMessage = false
         }
     }
 
     async function send() {
         const selectedChar = selIdState.selId
-        if(currentRoomHasMainGeneration){
+        if(currentRoomHasMainGeneration || !currentChatReady){
             return
         }
 
@@ -1082,7 +1057,7 @@ import { isMobile } from 'src/ts/platform'
     }
 
     async function reroll(idx?: number, automatic = false): Promise<AutomaticRerollResult> {
-        if(currentRoomHasMainGeneration || currentRoomHasImageReroll) {
+        if(currentRoomHasMainGeneration || currentRoomHasImageReroll || !currentChatReady) {
             return failedGenerationAttempt()
         }
         const activeMessage = idx === undefined ? getLastActiveMessage() : currentChat[idx]
@@ -1096,15 +1071,10 @@ import { isMobile } from 'src/ts/platform'
         const rerollCharacter = DBState.db.characters[selectedChar]
         const rerollChat = rerollCharacter?.chats?.[getChatPage(rerollCharacter)]
         if (!rerollCharacter?.chaId || !rerollChat?.id) return failedGenerationAttempt()
-        // Flush the canonical edit before swapping in a reroll placeholder; otherwise autosave can persist
-        // the projection and make input.commit reject the original body with a misleading 409.
+        // Save the real edit before a reroll preview can enter autosave.
         await tick()
         try {
-            await flushDirtyChatToServer(
-                rerollCharacter.chaId,
-                getChatPage(rerollCharacter),
-                rerollChat,
-            )
+            await flushDirtyChatToServer(rerollCharacter.chaId, rerollChat)
         } catch (error) {
             alertError(error)
             return failedGenerationAttempt()
@@ -1252,7 +1222,7 @@ import { isMobile } from 'src/ts/platform'
                 alertError(error)
             }
         }
-        if(!detached) $doingChat = false
+        if(!detached) chatProcessState.busy = false
         releaseForegroundGeneration(foregroundContext)
         if(!detached){
             playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
@@ -1278,7 +1248,7 @@ import { isMobile } from 'src/ts/platform'
             currentCharacter?.chaId === workflow.characterId
             && currentChatSlot?.id === workflow.roomId
         try{
-            await cancelRevenantWorkflow(workflow.workflowId)
+            await finishRevenantWorkflow(workflow.workflowId, 'cancelled')
         }
         catch(error){
             console.error('[GenerationWorkflow] Failed to cancel workflow:', error)
@@ -1548,7 +1518,7 @@ import { isMobile } from 'src/ts/platform'
                                     DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].modules ??= []
                                     openModuleList = true
                                 }}>
-                                    <PackageIcon /><span>{language.modules}</span>
+                                    <PackageIcon /><span>{language.module.plural}</span>
                                 </DropdownMenu.Item>
                                 {#if activeOnboarding}
                                     <DropdownMenu.Item onSelect={() => { onboardingOpen = true }}>
@@ -1636,13 +1606,14 @@ import { isMobile } from 'src/ts/platform'
                             disabled={workflowCancelInFlight}
                             class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50" onclick={abortChat}
                     >
-                        <div class="loadmove chat-process-stage-{$chatProcessStage}"></div>
+                        <div class="loadmove chat-process-stage-{chatProcessState.stage}"></div>
                     </button>
                 {:else}
                     <button
                             onclick={send}
+                            disabled={!currentChatReady}
                             aria-label={willResend ? language.reroll : language.send}
-                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send"
+                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
                     >
                         {#if willResend}
                             <RefreshCcwIcon />
@@ -1719,7 +1690,7 @@ import { isMobile } from 'src/ts/platform'
         }}>
             <div class="chat-scroll-phase" data-chat-scroll-phase aria-hidden="true"></div>
 
-            {#if !currentChatReady}
+            {#if !currentChatReady && (currentChatHydrationFailure || !currentChatPreview)}
                 {#if currentChatHydrationFailure}
                     <div class="w-full flex justify-center mb-12">
                         <Alert variant="destructive" className="w-full max-w-xl">
@@ -1740,6 +1711,7 @@ import { isMobile } from 'src/ts/platform'
                 {/if}
             {:else}
 
+            {#if currentChatReady}
             {#if chatFoldedStateMessageIndex.index !== -1}
                 <button class="w-full flex justify-center max-w-full p-4">
                     <Button className="max-w-xl w-full" onclick={() => {
@@ -1798,6 +1770,7 @@ import { isMobile } from 'src/ts/platform'
                     role='char'
                     img={getCharImage(DBState.db.characters[selIdState.selId].image, 'css')}
                     idx={-1}
+                    totalLength={currentChat.length}
                     altGreeting={DBState.db.characters[selIdState.selId].alternateGreetings.length > 0 && (DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message.length === 0 || DBState.db.showPreviousChatSwipeButtons)}
                     disabled={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].firstMessageDisabled === true}
                     largePortrait={DBState.db.characters[selIdState.selId].largePortrait}
@@ -1820,11 +1793,13 @@ import { isMobile } from 'src/ts/platform'
 
                 />
             {/if}
+            {/if}
 
             <Chats
                 bind:this={chatsInstance}
                 getScrollController={getChatScrollController}
-                messages={currentChat}
+                messages={currentChatPreview?.messages ?? currentChat}
+                messageIndexOffset={currentChatPreview?.offset ?? 0}
                 loadPages={loadPages}
                 onReroll={reroll}
                 onNextSwipe={nextSwipe}
@@ -1972,6 +1947,11 @@ import { isMobile } from 'src/ts/platform'
     :global(.default-chat-screen[data-chat-direct-manipulation] > [data-chat-scroll-anchor]),
     :global(.default-chat-screen[data-chat-history-read] > [data-chat-scroll-anchor]) {
         overflow-anchor: none;
+    }
+
+    /* In history, the messages in view anchor so content settling above doesn't push them. */
+    :global(.default-chat-screen[data-chat-history-read] > :not([data-chat-scroll-anchor], [data-chat-scroll-phase])) {
+        overflow-anchor: auto;
     }
 
     .chat-process-stage-1{

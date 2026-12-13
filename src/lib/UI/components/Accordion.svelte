@@ -1,10 +1,9 @@
 <script lang="ts" module>
     export type AccordionVariant = 'card' | 'plain' | 'indent';
-
-    let _shAccordionId = 0;
 </script>
 
 <script lang="ts">
+    import { Collapsible } from 'bits-ui';
     import { ChevronDownIcon } from '@lucide/svelte';
     import { cn } from 'src/lib/utils';
     import type { Snippet } from 'svelte';
@@ -33,10 +32,6 @@
         bodyClass = '',
     }: Props = $props();
 
-    const uid = ++_shAccordionId;
-    const triggerId = `sh-acc-trigger-${uid}`;
-    const contentId = `sh-acc-content-${uid}`;
-
     const wrapperClass = $derived(
         variant === 'card'
             ? 'border border-darkborderc rounded-md overflow-hidden'
@@ -56,85 +51,48 @@
         'disabled:opacity-50 disabled:pointer-events-none';
 </script>
 
-<div class={cn(wrapperClass, className)}>
+{#snippet label()}
+    {#if trigger}
+        {@render trigger()}
+    {:else}
+        <span class="truncate">{name}</span>
+    {/if}
+{/snippet}
+
+{#snippet chevron()}
+    <ChevronDownIcon
+        size={16}
+        class={cn('shrink-0 transition-transform duration-150', open && 'rotate-180')}
+    />
+{/snippet}
+
+<Collapsible.Root bind:open {disabled} class={cn(wrapperClass, className)}>
     <div class="flex items-stretch transition-colors risu-interactive-surface">
         {#if extras}
-            <button
-                id={triggerId}
-                type="button"
-                {disabled}
-                aria-expanded={open}
-                aria-controls={contentId}
-                class={cn(triggerBase, 'min-w-0 pl-3 pr-0')}
-                onclick={() => (open = !open)}
-            >
-                {#if trigger}
-                    {@render trigger()}
-                {:else}
-                    <span class="truncate">{name}</span>
-                {/if}
-            </button>
+            <Collapsible.Trigger class={cn(triggerBase, 'min-w-0 pl-3 pr-0')}>
+                {@render label()}
+            </Collapsible.Trigger>
             <div class="pl-1 flex items-center shrink-0 [&_[data-risu-help]]:ml-0">
                 {@render extras()}
             </div>
-            <button
-                type="button"
-                {disabled}
+            <Collapsible.Trigger
                 aria-label={name}
-                aria-expanded={open}
-                aria-controls={contentId}
                 class="h-10 min-w-8 flex flex-1 items-center justify-end pl-2 pr-3 disabled:pointer-events-none disabled:opacity-50"
-                onclick={() => (open = !open)}
             >
-                <ChevronDownIcon
-                    size={16}
-                    class={cn(
-                        'shrink-0 transition-transform duration-150',
-                        open && 'rotate-180'
-                    )}
-                />
-            </button>
+                {@render chevron()}
+            </Collapsible.Trigger>
         {:else}
-            <button
-                id={triggerId}
-                type="button"
-                {disabled}
-                aria-expanded={open}
-                aria-controls={contentId}
-                class={cn(triggerBase, 'flex-1 min-w-0 justify-between px-3')}
-                onclick={() => (open = !open)}
-            >
+            <Collapsible.Trigger class={cn(triggerBase, 'flex-1 min-w-0 justify-between px-3')}>
                 <span class="flex-1 inline-flex items-center gap-2 min-w-0">
-                    {#if trigger}
-                        {@render trigger()}
-                    {:else}
-                        <span class="truncate">{name}</span>
-                    {/if}
+                    {@render label()}
                 </span>
-                <ChevronDownIcon
-                    size={16}
-                    class={cn(
-                        'shrink-0 transition-transform duration-150',
-                        open && 'rotate-180'
-                    )}
-                />
-            </button>
+                {@render chevron()}
+            </Collapsible.Trigger>
         {/if}
     </div>
-    <div
-        id={contentId}
-        role="region"
-        aria-labelledby={triggerId}
-        aria-hidden={!open}
-        inert={!open}
-        class="grid transition-[grid-template-rows] duration-150"
-        class:hidden={!open}
-        style:grid-template-rows={open ? '1fr' : '0fr'}
-    >
-        <div class="overflow-hidden">
-            <div class={cn(bodyInnerClass, bodyClass)}>
-                {@render children?.()}
-            </div>
+    <Collapsible.Content>
+        <div class={cn(bodyInnerClass, bodyClass)}>
+            {@render children?.()}
         </div>
-    </div>
-</div>
+    </Collapsible.Content>
+</Collapsible.Root>

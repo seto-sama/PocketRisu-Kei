@@ -10,7 +10,7 @@ export async function getChatFromIndex(characterIndex: number, chatIndex: number
     if (!chat) return null
     if (chat._placeholder) {
         if (!chat.id) return null
-        return fetchChatFromServer(character.chaId, chatIndex, chat.id)
+        return fetchChatFromServer(character.chaId, chat.id)
     }
     return $state.snapshot(chat)
 }
@@ -35,7 +35,7 @@ export async function setChatToIndex(characterIndex: number, chatIndex: number, 
     if (!isOpen) {
         const characterId = character.chaId
         const chatId = saved.id
-        await saveChatToServer(characterId, chatIndex, chatId, saved, {
+        await saveChatToServer(characterId, chatId, saved, {
             getChat: () => DBState.db.characters.find(item => item.chaId === characterId)
                 ?.chats.find(item => item.id === chatId),
         })

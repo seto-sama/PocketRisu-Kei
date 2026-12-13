@@ -3,7 +3,7 @@
     import type { Snippet } from 'svelte'
     import { createAttachmentKey } from 'svelte/attachments'
     import { cn } from 'src/lib/utils'
-    import { longpress } from 'src/ts/gui/longtouch'
+    import { LONG_PRESS_OWNER, longpress } from 'src/ts/gui/longtouch'
     import { provideOverlayLayer } from 'src/ts/gui/overlayLayer.svelte'
     import OverlayLayerRoot from './overlay/OverlayLayerRoot.svelte'
 
@@ -19,7 +19,6 @@
         disabled?: boolean
         overflowOnly?: boolean
         clickToOpen?: boolean
-        longPressToOpen?: boolean
         variant?: 'solid' | 'glass'
         size?: 'default' | 'compact'
     }
@@ -36,7 +35,6 @@
         disabled = false,
         overflowOnly = false,
         clickToOpen = false,
-        longPressToOpen = true,
         variant = 'solid',
         size = 'default',
     }: Props = $props()
@@ -68,8 +66,12 @@
 
     function attachInteraction(node: HTMLElement) {
         if (disabled) return
-        const stopLongPress = !clickToOpen && longPressToOpen
-            ? longpress(pinOpen, { pointerTypes: ['touch', 'pen'], preventClick: true })(node)
+        const stopLongPress = !clickToOpen
+            ? longpress(pinOpen, {
+                pointerTypes: ['touch', 'pen'],
+                preventClick: true,
+                shouldStart: () => !node.closest(LONG_PRESS_OWNER),
+            })(node)
             : undefined
         function handleClick(event: MouseEvent) {
             if (clickToOpen) {
@@ -157,13 +159,6 @@
 </Tooltip.Provider>
 
 <style>
-    @media (pointer: coarse) {
-        :global([data-tooltip-trigger]) {
-            -webkit-touch-callout: none;
-            user-select: none;
-        }
-    }
-
     :global(.tooltip-bubble) {
         --tooltip-arrow-depth: 7px;
         --tooltip-arrow-half-width: 6px;

@@ -1,5 +1,6 @@
 
 import type { SettingItem } from './types';
+import { invalidateDisplay } from '../stores.svelte';
 import { isPrivacyGuardActive } from '../platform';
 import { language } from 'src/lang';
 import { DEFAULT_PLUGIN_STORAGE_WARNING_MB, getPluginStorageWarningMB, setPluginStorageWarningMB } from '../plugins/pluginMemorySafety.svelte';
@@ -76,7 +77,7 @@ export const advancedSettingsItems: SettingItem[] = [
         id: 'adv.promptInfo', type: 'check', labelKey: 'promptInfoInsideChat', bindKey: 'promptInfoInsideChat',
         helpKey: 'promptInfoInsideChatDesc'
     },
-    { id: 'adv.cssErr', type: 'check', labelKey: 'returnCSSError', bindKey: 'returnCSSError', helpKey: 'returnCSSError' },
+    { id: 'adv.cssErr', type: 'check', labelKey: 'returnCSSError', bindKey: 'returnCSSError', onChange: invalidateDisplay, helpKey: 'returnCSSError' },
     { id: 'adv.toolUsage', type: 'check', labelKey: 'rememberToolUsage', bindKey: 'rememberToolUsage', helpKey: 'rememberToolUsage' },
     { id: 'adv.simpleTool', type: 'check', labelKey: 'simplifiedToolUse', bindKey: 'simplifiedToolUse', helpKey: 'simplifiedToolUse' },
 

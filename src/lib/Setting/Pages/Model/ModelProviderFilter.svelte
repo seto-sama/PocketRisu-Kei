@@ -160,7 +160,7 @@
 
     {#snippet footer()}
         <Button variant="primary" size="sm" onclick={saveDialog}>
-            {language.modelProviderFilterSave}
+            {language.save}
         </Button>
     {/snippet}
 </Dialog>

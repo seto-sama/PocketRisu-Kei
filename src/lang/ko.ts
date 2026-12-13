@@ -1,25 +1,40 @@
 import { helpKo } from "./help.ko";
-import { formatBytes } from "../ts/util/bytes";
+import { formatBytes, formatWithSize } from "../ts/util/bytes";
 import { appendKoreanJosa } from "./koreanJosa";
+import { createNoun } from "./noun";
 
+const noun = createNoun("ko");
+
+const systemCopyLabel = "OS 클립보드에 복사";
+const deleteLabel = "삭제";
+const deletionTarget = (name: string) => appendKoreanJosa(name?.trim() || "이 항목", "을/를");
 const missingItem = (item: string) => `${appendKoreanJosa(item, "이/가")} 없습니다.`;
 const emptyItem = (item: string) => `${appendKoreanJosa(item, "이/가")} 비어 있습니다.`;
+
+const countWithSize = (count: number, size: number) => formatWithSize(`${count.toLocaleString()}개`, size);
+const unusedTranslations = (count: number, size: number) => `미사용 번역 캐시 항목 ${countWithSize(count, size)}`;
+const unusedVectors = (count: number, size: number) => `미사용 하이파메모리 벡터 ${countWithSize(count, size)}`;
+
+const deleteConfirm = (name: string) => `${deletionTarget(name)} 삭제하시겠습니까?`;
+const permanentDeleteConfirm = (name: string, again = false) => `${again ? "정말로 " : ""}${deletionTarget(name)} 영구 삭제하시겠습니까?`;
+const irreversible = (prompt: string) => `${prompt} 이 작업은 되돌릴 수 없습니다.`;
 
 export const languageKorean = {
   serverDrive: {
     title: "서버 드라이브",
     upload: "파일 업로드",
     uploading: "업로드 중",
-    uploadComplete: "파일 {count}개를 업로드했습니다.",
+    uploadComplete: (count: number) => `파일 ${count}개를 업로드했습니다.`,
     newFolder: "새 폴더",
     rename: "이름 바꾸기",
     import: "Risu에 가져오기",
-    moveToTrash: "삭제",
-    trashConfirm: "선택한 항목 {count}개를 드라이브 휴지통으로 이동할까요?",
+    moveToTrash: deleteLabel,
+    trashConfirm: (count: number) => `선택한 항목 ${count}개를 드라이브 휴지통으로 이동할까요?`,
     restoreFromTrash: "복원",
-    deleteForever: "삭제",
-    deleteForeverConfirm: "선택한 항목 {count}개를 영구 삭제할까요? 삭제하면 복구할 수 없습니다.",
-    emptyTrashConfirm: "드라이브 휴지통의 모든 파일과 폴더를 영구 삭제할까요? 비우면 복구할 수 없습니다.",
+    deleteForeverConfirm: (count: number, again = false) =>
+      irreversible(permanentDeleteConfirm(`선택한 항목 ${count}개`, again)),
+    emptyTrashConfirm: (again = false) =>
+      irreversible(permanentDeleteConfirm("드라이브 휴지통의 모든 파일과 폴더", again)),
     refresh: "동기화",
     navigation: "폴더 이동",
     shortcuts: "즐겨찾기",
@@ -85,7 +100,6 @@ export const languageKorean = {
     insufficientStorage: "작업을 완료할 디스크 여유 공간이 부족합니다.",
     authRateLimited: "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
     authPasswordNotSet: "서버 비밀번호가 설정되지 않았습니다.",
-    authCryptoFailed: "비밀번호 해시에 실패했습니다.",
     authPasswordAlreadySet: "서버 비밀번호가 이미 설정되어 있습니다.",
     authSetupTokenInvalid: "설정 링크가 올바르지 않거나 이미 사용되었습니다. 서버 로그에 출력된 설정 링크를 열어 주세요.",
     authPasswordSaveFailed: "서버가 비밀번호를 저장하지 못했습니다.",
@@ -103,7 +117,6 @@ export const languageKorean = {
     invalidBackupFilename: "올바른 백업 파일명이 필요합니다.",
     invalidSnapshotKey: "올바른 스냅샷 키가 필요합니다.",
     databaseNotFound: "데이터베이스를 찾을 수 없습니다.",
-    bookmarkTagsLocalOnly: "종원 방지 모드에서는 북마크 태그를 편집할 수 없습니다.",
     revenantJobNotFound: "생성 작업을 찾을 수 없습니다.",
     revenantWorkflowNotFound: "생성 워크플로를 찾을 수 없습니다.",
     revenantClientActionNotFound: "대기 중인 워크플로 클라이언트 작업을 찾을 수 없습니다.",
@@ -496,9 +509,7 @@ export const languageKorean = {
     expression: "수식",
   },
   inlayGallery: {
-    inlayDeleteConfirm: '"{name}"을(를) 정말 삭제하시겠습니까?',
-    inlayDeleteMultipleConfirm:
-      "선택한 {count}개의 에셋을 정말 삭제하시겠습니까?",
+    inlayDeleteMultipleConfirm: (count: number) => deleteConfirm(`선택한 에셋 ${count}개`),
     inlayDeleteSelected: "선택 항목 삭제",
     inlayDeselectAll: "모두 선택 해제",
     inlayEmpty: "저장된 인레이 에셋이 없습니다",
@@ -512,7 +523,6 @@ export const languageKorean = {
     inlayMissing: "인레이 에셋을 찾지 못했습니다",
     inlaySelectAll: "모두 선택",
     inlayTotalAssets: "총 {count}개 에셋",
-    inlayDelete: "삭제",
     inlayLoadingMore: "불러오는 중...",
     inlaySort: "정렬",
     inlaySortUpdatedDesc: "최근 수정순",
@@ -617,7 +627,6 @@ export const languageKorean = {
     useServer: "서버 내용 사용",
     useLocal: "내 수정 사용",
     save: "선택한 내용 저장",
-    cancel: "취소",
     deleted: "삭제됨 / 없음",
     empty: "빈 문자열",
     changedOrder: "순서 변경",
@@ -665,14 +674,14 @@ export const languageKorean = {
   characterName: "캐릭터 이름",
   characterInfo: "캐릭터 정보",
   folderName: "폴더 이름",
-  folderRemoveConfirm:
-    "이 폴더에는 로어북이 포함되어 있습니다. 폴더와 그 안의 모든 항목을 삭제하시겠습니까?",
+  folderDeleteConfirm: `이 폴더에는 로어북이 포함되어 있습니다. ${deleteConfirm("이 폴더와 그 안의 모든 항목")}`,
   value: "값",
   reroll: "재생성",
   deleteRerollMessage: "이 스와이프만 삭제",
   rerollConfirm: "이 메시지를 재생성할까요?",
   chatList: "채팅 리스트",
-  removeChat: "이 메시지를 삭제하시겠습니까?",
+  deleteMessageConfirm: deleteConfirm("이 메시지"),
+  confirmMessageDeletion: (action: string) => `${action}\n정말로 삭제하시겠습니까?`,
   loreBook: "로어북",
   character: "캐릭터",
   characterList: "캐릭터 목록",
@@ -683,8 +692,13 @@ export const languageKorean = {
   globalLoreInfo: "캐릭터 로어북은 이 캐릭터의 모든 채팅에 적용됩니다.",
   group: "그룹",
   localLoreInfo: "챗 로어북은 이 채팅에만 적용됩니다.",
-  removeConfirm: "정말로 삭제하시겠습니까: ",
-  removeConfirm2: "정말로, 정말로 삭제하시겠습니까: ",
+  deleteAll: "전체 삭제",
+  newFolder: "새 폴더",
+  deleteAllConfirm: (target: string) => deleteConfirm(`${target} 전체`),
+  presetRegexScript: "프리셋 정규식 스크립트",
+  allItemsDeleted: "모든 항목을 삭제했습니다",
+  deleteConfirm,
+  confirmPermanentDeletionAgain: (name: string) => permanentDeleteConfirm(name, true),
   insertOrder: "배치 순서",
   activationKeys: "활성화 키",
   prompt: "프롬프트",
@@ -692,7 +706,7 @@ export const languageKorean = {
   loreBookToken: "로어북 최대 토큰",
   chatLoadInitialPages: "채팅 초기 로딩 개수",
   chatLoadAdditionalPages: "채팅 추가 로딩 개수",
-  removeCharacter: "캐릭터 삭제",
+  deleteCharacter: "캐릭터 삭제",
   exportCharacter: "캐릭터 엑스포트",
   characterPackage: "캐릭터 패키지",
   characterPackageExport: "패키지 내보내기",
@@ -747,7 +761,7 @@ export const languageKorean = {
   addInlayImageToAssets: "에셋에 넣기",
   addInlayImagePrompt: "이 인레이 이미지를 어디에 추가하시겠습니까?",
   inlayImageAddedToAssets: "인레이 이미지를 캐릭터에 추가했습니다.",
-  chatImagesAddedToAssets: "이미지 {{count}}개를 추가 에셋에 넣었습니다.",
+  chatImagesAddedToAssets: (count: number) => `이미지 ${count}개를 추가 에셋에 넣었습니다.`,
   noChatImagesAddedToAssets: "이 채팅에 새로 넣을 이미지가 없습니다.",
   translator: "번역기",
   disabled: "비활성화됨",
@@ -785,6 +799,8 @@ export const languageKorean = {
   backupLoadConfirm2:
     "정말로 백업을 불러오시겠습니까?\n현재 데이터가 전부 덮어씌워집니다.",
   backupSelectedFile: (filename: string) => `선택한 파일: ${filename}`,
+  preRestoreSnapshotNote: (source: string) => `복원 전: ${source}`,
+  preRestoreSnapshotFailed: "현재 데이터의 스냅샷을 저장하지 못했습니다. 그래도 복원하시겠습니까? 복원 후에는 현재 데이터를 되돌릴 수 없습니다.",
   others: "기타",
   advancedRequestTab: "리퀘스트",
   dataDisplay: "데이터 표시",
@@ -817,7 +833,7 @@ export const languageKorean = {
   imageStylePresetGenerationBinding: "생성 세팅 바인딩",
   imageStylePresetBindingNone: "바인딩 안 함",
   bindingNone: "바인딩 안 함",
-  imageStylePresetDeleteConfirm: "이 그림체 프리셋을 삭제할까요?",
+  imageStylePresetDeleteConfirm: deleteConfirm("이 그림체 프리셋"),
   imageStylePresetPositive: "긍정 프롬프트",
   imageStylePresetNegative: "부정 프롬프트",
   imageStylePresetTagView: "태그별 보기",
@@ -832,7 +848,6 @@ export const languageKorean = {
   characterPositionHelp: "프롬프트를 >>태그<< 형태로 감싸면 NovelAI 캐릭터 프롬프트로 전송되며, 캐릭터 위치를 지정할 수 있습니다.",
   characterPositionCharacter: (index: number) => `캐릭터 ${index}.`,
   characterPositionUnset: "미지정",
-  characterPositionSave: "저장",
   sdPresetGenerateHelp: "SD 스튜디오용 씬 프리셋 json 파일을 불러와 이미지를 자동으로 생성합니다.",
   sdPresetQueued: "프리셋 예약됨",
   sdPresetInvalid: "JSON 파일에서 생성 가능한 SDStudio 프롬프트를 찾을 수 없습니다.",
@@ -918,24 +933,24 @@ export const languageKorean = {
   noCharacters: missingItem("등록된 캐릭터"),
   autopilotScheduleEmpty: emptyItem("자동주행 예약 목록"),
   noMCP: missingItem("설치된 MCP"),
-  removeMessageOnly: "이 메시지만 삭제",
-  removeMessageAndAfter: "이후 메시지까지 삭제 ({}개)",
-  messageRemoved: "메시지 삭제됨",
-  messagesRemoved: "메시지 {}개 삭제됨",
-  chatRemoved: "채팅방 삭제됨",
+  deleteMessageOnly: "이 메시지만 삭제",
+  deleteMessageAndAfter: "이후 메시지까지 삭제 ({}개)",
+  messageDeleted: "메시지 삭제됨",
+  messagesDeleted: "메시지 {}개 삭제됨",
+  chatDeleted: "채팅방 삭제됨",
   undoAction: "되돌리기",
   actionUndone: "작업을 되돌렸어요",
   undoConflict: "이후 변경된 내용이 있어요. 새 변경 내용을 보호하기 위해 되돌리지 않았어요.",
-  promptBlockRemoved: "프롬프트 블록 삭제됨",
-  pluginRemoved: "플러그인 삭제됨",
+  promptBlockDeleted: "프롬프트 블록 삭제됨",
+  pluginDeleted: "플러그인 삭제됨",
   paletteChanged: "팔레트 변경됨",
-  alternateGreetingRemoved: "추가 첫 메시지 삭제됨",
-  regexScriptRemoved: "정규식 삭제됨",
-  lorebookRemoved: "로어북 삭제됨",
-  triggerRemoved: "트리거 삭제됨",
-  triggerEffectRemoved: "트리거 효과 삭제됨",
-  assetRemoved: "에셋 삭제됨",
-  rerollMessageRemoved: "스와이프 삭제됨",
+  alternateGreetingDeleted: "추가 첫 메시지 삭제됨",
+  regexScriptDeleted: "정규식 삭제됨",
+  lorebookDeleted: "로어북 삭제됨",
+  triggerDeleted: "트리거 삭제됨",
+  triggerEffectDeleted: "트리거 효과 삭제됨",
+  assetDeleted: "에셋 삭제됨",
+  rerollMessageDeleted: "스와이프 삭제됨",
   messageEdited: "메시지 저장됨",
   deletionUndoUnavailable: "원래 캐릭터나 채팅방을 찾을 수 없어요.",
   deletionDuringGeneration: "생성을 중지한 뒤 삭제하거나 복원해 주세요.",
@@ -1013,12 +1028,11 @@ export const languageKorean = {
   trimStartNewChat: "채팅 시작의 'Start New Chat' 메시지 제거",
   presetDuplicate: "복제하기",
   presetExport: "내보내기",
-  presetDelete: "삭제하기",
   presetDuplicated: "프리셋을 복제했습니다",
   presetDeleted: "프리셋을 삭제했습니다",
   presetTagDeleted: "태그를 삭제했습니다",
   presetTagsRemoved: "태그를 해제했습니다",
-  iconRemove: "아이콘 삭제",
+  iconRemove: "아이콘 제거",
   otherBots: "기타 봇",
   user: "유저",
   additionalAssets: "에셋",
@@ -1152,7 +1166,9 @@ export const languageKorean = {
   officialDiscordDesc: "리스AI에 대해 자유롭게 대화하세요.",
   persona: "페르소나",
   icon: "아이콘",
-  remove: "삭제",
+  delete: deleteLabel,
+  save: "저장",
+  remove: "제거",
   able: "활성화됨",
   assetWidth: "에셋 넓이",
   animationDurationMultiplier: "UI 애니메이션 시간 배율",
@@ -1256,19 +1272,16 @@ export const languageKorean = {
   postEndInnerFormat: "엔드 뒤 프롬프트",
   sendChatAsSystem: "시스템으로 채팅 보내기",
   utilOverride: "유틸리티 덮어쓰기",
-  template: "템플릿",
   chatAsOriginalOnSystem: "기존 역할로 보내기",
   exportAsDataset: "데이터셋으로 세이브 엑스포트",
   editTranslationDisplay: "번역문 수정",
   maxThoughtTagDepth: "Thought 태그 최대 깊이",
-  ccv2Desc: "Character Card V2은 챗봇 프로그램에서 자주 사용되는 포맷입니다.",
-  ccv3Desc: "Character Card V3은 발전된 기능을 제공하는 포맷입니다.",
   password: "비밀번호",
   license: "라이센스",
-  module: "모듈",
-  modules: "모듈",
+  module: noun("모듈"),
   noModules: missingItem("설치된 모듈"),
   createModule: "모듈 만들기",
+  editModule: "모듈 편집",
   basicInfo: "기본 정보",
   importModule: "모듈 불러오기",
   moduleTagManagement: "모듈 태그 관리",
@@ -1327,10 +1340,8 @@ export const languageKorean = {
   deletePermanently: "영구 삭제",
   trashEmpty: emptyItem("휴지통"),
   emptyTrash: "휴지통 비우기",
-  emptyTrashConfirm:
-    "휴지통의 캐릭터 {count}개를 모두 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-  emptyTrashConfirm2:
-    "진짜진짜 휴지통을 비우시겠습니까? 삭제한 캐릭터는 복구할 수 없습니다.",
+  emptyTrashConfirm: (count: number) => irreversible(permanentDeleteConfirm(`휴지통에 있는 캐릭터 ${count}개 전부`)),
+  emptyTrashConfirm2: "정말로 휴지통을 비우시겠습니까? 삭제한 캐릭터는 복구할 수 없습니다.",
   trashEmptied: "휴지통에서 캐릭터 {count}개를 영구 삭제했습니다.",
   shareExport: "공유/엑스포트",
   jsonDesc: "JSON은 데이터를 저장하고 불러오기 위한 일반적인 포맷입니다.",
@@ -1373,7 +1384,7 @@ export const languageKorean = {
   goCharacterOnImport: "임포트 후 캐릭터로 이동",
   format: "포맷",
   v2Warning:
-    "Character Card V2는 이전 버전의 챗봇 프로그램과 호환하기 위한 레거시 포맷입니다. 최신 기능과 일부 에셋은 포함되지 않을 수 있습니다. 가능하면 V3를 사용하세요.",
+    "Character Card V2는 다른 채팅 프론트엔드 호환용 포맷입니다. 최신 기능과 일부 에셋은 포함되지 않을 수 있습니다. 가능하면 V3를 사용하세요.",
   font: "폰트",
   customFont: "커스텀 폰트 이름",
   lineHeight: "줄간격",
@@ -1411,11 +1422,11 @@ export const languageKorean = {
   presetImport: "불러오기",
   presetFolderNamePrompt: "새 폴더 이름을 입력하세요",
   presetTagNamePrompt: "새 태그 이름을 입력하세요",
-  presetFolderDeleteConfirm: "이 폴더를 삭제하시겠습니까? 폴더 안의 프리셋은 미분류로 이동합니다.",
-  presetTagDeleteConfirm: "이 태그를 삭제하시겠습니까? 지정된 항목에서 태그가 제거됩니다.",
+  presetFolderDeleteConfirm: `${deleteConfirm("이 폴더")} 폴더 안의 프리셋은 미분류로 이동합니다.`,
+  presetTagDeleteConfirm: `${deleteConfirm("이 태그")} 지정된 항목에서 태그가 제거됩니다.`,
   presetFolderEmpty: "이 폴더에 프리셋이 없습니다",
   presetTagEmpty: "이 태그가 지정된 항목이 없습니다",
-  presetItemDeletePrompt: '프리셋 또는 태그를 삭제할까요?',
+  presetItemDeletePrompt: '"{}"에서 무엇을 삭제하시겠습니까?',
   presetRemoveTagAction: '\'{}\' 태그 제거',
   presetRemoveAllTagsAction: "모든 태그 제거",
   presetDeleteAction: "프리셋 삭제",
@@ -1423,7 +1434,7 @@ export const languageKorean = {
   personaDeleteAction: "페르소나 삭제",
   moduleDeleteAction: "모듈 삭제",
   chatSearch: "채팅 검색...",
-  chatFolderDeleteConfirm: "이 폴더를 삭제하시겠습니까? 폴더 안의 채팅은 미분류로 이동합니다.",
+  chatFolderDeleteConfirm: `${deleteConfirm("이 폴더")} 폴더 안의 채팅은 미분류로 이동합니다.`,
   chatFolderEmpty: missingItem("이 폴더에 채팅"),
   lorebookFolderEmpty: missingItem("이 폴더에 로어북"),
   modelPresets: "모델 프리셋",
@@ -1468,7 +1479,6 @@ export const languageKorean = {
   apiKeySelectNone: "선택 안 함",
   apiKeyDeletedOption: "삭제된 키",
   apiKeySave: "이 키 저장",
-  apiKeyFormSave: "저장",
   apiKeyNamePrompt: "저장할 키 이름을 입력하세요",
   parameters: "파라미터",
   sizeAndSpeed: "크기와 속도",
@@ -1531,21 +1541,20 @@ export const languageKorean = {
   exportTranslationCacheEmpty: missingItem("번역 캐시"),
   translationCacheEmptyDesc: "채팅 메시지를 번역하면 서버에 보관되어 여기에 표시됩니다.",
   clearTranslationCacheSuccess: "번역 캐시를 모두 지웠습니다.",
-  clearTranslationCacheConfirm:
-    "모든 번역 캐시 항목이 삭제됩니다. 되돌릴 수 없습니다. 계속하시겠습니까?",
+  clearTranslationCacheConfirm: irreversible(deleteConfirm("모든 번역 캐시 항목")),
   cleanupUnusedTranslationCache: "미사용 번역 캐시 삭제",
-  cleanupUnusedTranslationCacheConfirm:
-    "현재 채팅이나 HypaV3 요약에 원문이 더 이상 존재하지 않는 번역 캐시 항목을 삭제합니다. 번역 캐시를 정리할까요?",
-  cleanupUnusedTranslationCacheSuccess: (count: number) =>
-    `미사용 번역 캐시 항목 ${count}개를 삭제했습니다.`,
+  cleanupUnusedTranslationCacheConfirm: (count: number, size: number) =>
+    irreversible(deleteConfirm(unusedTranslations(count, size))),
+  cleanupUnusedTranslationCacheSuccess: (count: number, size: number) =>
+    `${unusedTranslations(count, size)}를 삭제했습니다.`,
+  cleanupUnusedTranslationCacheNoop: "정리할 미사용 번역 캐시 항목이 없습니다.",
   cleanupUnusedTranslationCacheProgressScanningChats: "모든 채팅 원문을 확인하는 중...",
   cleanupUnusedTranslationCacheProgressLoadingCache: "번역 캐시를 불러오는 중...",
   cleanupUnusedTranslationCacheProgressDeleting: (current: number, total: number) =>
     `미사용 번역 캐시 삭제 중... (${current}/${total})`,
   invalidTranslationCacheFile: "올바르지 않은 번역 캐시 파일입니다.",
   translationCacheSearchPlaceholder: "번역 캐시 검색...",
-  deleteTranslationCacheEntryConfirm:
-    "이 번역 캐시 항목을 삭제할까요? 되돌릴 수 없습니다.",
+  deleteTranslationCacheEntryConfirm: irreversible(deleteConfirm("이 번역 캐시 항목")),
   deleteTranslationCacheEntrySuccess: "번역 캐시 항목을 삭제했습니다.",
   translationCacheEntrySaved: "번역 캐시를 수정했습니다.",
   translationCacheShowOriginal: "원문 보기",
@@ -1629,10 +1638,9 @@ export const languageKorean = {
     searchPlaceholder: "#N, ID 또는 검색어 입력",
     filterMetrics: "지표 필터",
     summaryNumberLabel: "요약 #{0}",
-    deleteThisConfirmMessage: "이 요약을 삭제하시겠습니까?",
-    deleteAfterConfirmMessage: "이 요약 이후의 모든 요약을 삭제하시겠습니까?",
-    deleteAfterConfirmSecondMessage:
-      "이 작업은 되돌릴 수 없습니다. 정말 삭제하시겠습니까?",
+    deleteThisConfirmMessage: deleteConfirm("이 요약"),
+    deleteAfterConfirmMessage: deleteConfirm("이 요약 이후의 모든 요약"),
+    deleteAfterConfirmSecondMessage: "이 작업은 되돌릴 수 없습니다. 정말로 삭제하시겠습니까?",
     translationLabel: "번역",
     rerolledSummaryLabel: "재생성된 요약",
     rerolledTranslationLabel: "재생성된 요약 번역",
@@ -1676,7 +1684,8 @@ export const languageKorean = {
     addNewCategoryHint: "위의 + 버튼을 클릭해서 추가해보세요.",
   },
   bulkEnabling: "한번에 로어북 활성화 버튼",
-  showTranslationLoading: "번역 로딩 보이기",
+  showTranslationLoading: "번역문 바로 보기",
+  showTranslationWithSource: "원문과 번역문 함께 보기",
   cut: "잘라내기",
   copy: "복사",
   paste: "붙여넣기",
@@ -1709,10 +1718,10 @@ export const languageKorean = {
   keiClipboardSearch: "케이보드 기록 검색",
   keiClipboardEmpty: "아직 복사한 항목이 없습니다.",
   keiClipboardClear: "보드 비우기",
-  keiClipboardClearConfirm: "고정되지 않은 항목이 전부 사라집니다. 계속할까요?",
+  keiClipboardClearConfirm: deleteConfirm("고정되지 않은 모든 항목"),
   keiClipboardPin: "고정",
   keiClipboardUnpin: "고정 해제",
-  keiClipboardCopyToSystem: "OS 클립보드에 복사",
+  keiClipboardCopyToSystem: systemCopyLabel,
   keiClipboardHint: "Enter: 붙여넣기 · Shift+Delete: 삭제",
   keiClipboardSyncFailed: "케이보드를 동기화하지 못했습니다.",
   copiedToSystemClipboard: "OS 클립보드로 복사했습니다.",
@@ -1818,7 +1827,6 @@ export const languageKorean = {
   modelProviderFilterSearch: "프로바이더 검색",
   modelProviderFilterShowAll: "모두 보기",
   modelProviderFilterHideAll: "모두 숨기기",
-  modelProviderFilterSave: "저장",
   modelProviderFilterEmpty:
     "사용할 수 있는 프로바이더가 없습니다. 먼저 레지스트리를 동기화해 주세요.",
   modelProviderFilterProfileCount: (count: number) => `프로필 ${count}개`,
@@ -1858,7 +1866,7 @@ export const languageKorean = {
     reroll: "재생성",
     unreroll: "재생성 취소",
     translate: "번역",
-    remove: "삭제",
+    remove: deleteLabel,
     edit: "편집",
     settings: "설정",
     home: "홈",
@@ -1878,7 +1886,7 @@ export const languageKorean = {
     popupEditor: "팝업 에디터",
     undo: "되돌리기",
     keiClipboard: "케이보드 열기",
-    systemCopy: "OS 클립보드에 복사",
+    systemCopy: systemCopyLabel,
   },
   hypaMemoryV3Modal: "하이파 V3",
   promptInfoInsideChat: "채팅에 프롬프트 정보 추가하기",
@@ -1901,15 +1909,13 @@ export const languageKorean = {
   assetPromptIncluded: "에셋 프롬프트에 포함됨. 클릭하면 제외합니다.",
   assetPromptExcluded: "에셋 프롬프트에서 제외됨. 클릭하면 포함합니다.",
   useServerDriveForFileImport: "파일 불러오기 시 서버 드라이브 사용",
-  bookmarks: "북마크",
   noBookmarks: "북마크 없음",
   bookmarkAskNameOrDefault:
     "북마크 이름을 입력하세요. 입력하지 않으면 자동으로 할당됩니다.",
   bookmarkSearchPlaceholder: "북마크, 캐릭터, 채팅방 검색...",
   bookmarkTagNamePrompt: "북마크 태그 이름을 입력하세요",
   bookmarkTagRenamePrompt: "새 북마크 태그 이름을 입력하세요",
-  bookmarkTagDeleteConfirm:
-    "이 태그를 삭제하시겠습니까? 지정된 북마크에서 태그가 제거됩니다.",
+  bookmarkTagDeleteConfirm: `${deleteConfirm("이 태그")} 지정된 북마크에서 태그가 제거됩니다.`,
   bookmarkTargetMissing: "북마크한 메시지를 찾을 수 없습니다.",
   bookmarkOperationFailed: "북마크 작업에 실패했습니다.",
   hideErrorDetails: "오류 세부사항 숨기기",
@@ -1954,10 +1960,8 @@ export const languageKorean = {
   requestLogsFilterResult: "결과",
   requestLogsResultSuccess: "성공",
   requestLogsResultFailure: "실패",
-  requestLogsClearConfirm:
-    "서버에 보관된 모든 리퀘스트 로그의 응답 본문 및 메타데이터를 삭제할까요? 삭제 후에는 되돌릴 수 없으며, 채팅 화면에서도 해당 요청 정보를 확인할 수 없게 됩니다.",
-  requestLogsClearPayloadConfirm:
-    "서버에 보관된 모든 리퀘스트 로그의 응답 본문을 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.",
+  requestLogsClearConfirm: `${irreversible(deleteConfirm("서버에 보관된 모든 리퀘스트 로그의 응답 본문과 메타데이터"))} 채팅 화면에서도 해당 요청 정보를 확인할 수 없게 됩니다.`,
+  requestLogsClearPayloadConfirm: `${irreversible(deleteConfirm("서버에 보관된 모든 리퀘스트 로그의 응답 본문"))} 메타데이터는 유지됩니다.`,
   requestLogsClearPayload: "원문만 삭제",
   requestLogsClearAll: "메타데이터까지 삭제",
   usage: "사용량",
@@ -1971,8 +1975,8 @@ export const languageKorean = {
   usageEmpty: missingItem("기록된 사용량"),
   usageEmptyDesc: "리퀘스트를 보내면 서버에 보관되어 여기에 표시됩니다.",
   usageUnknownModel: "알 수 없는 모델",
-  usageClearConfirm: "저장된 모든 사용량 기록을 삭제할까요? 되돌릴 수 없습니다.",
-  usageDeleteConfirm: "이 사용량 기록을 삭제할까요?",
+  usageClearConfirm: irreversible(deleteConfirm("저장된 모든 사용량 기록")),
+  usageDeleteConfirm: deleteConfirm("이 사용량 기록"),
   usageDateFilter: "기간",
   usagePeriodDay: "최근 24시간",
   usagePeriodWeek: "최근 7일",
@@ -1988,7 +1992,7 @@ export const languageKorean = {
   disableFirstMessageConfirm: "첫 메시지를 비활성화할까요? 컨텍스트에서 제외됩니다.",
   disableAbove: "기억 한계선 긋기",
   disableAboveHelp: "해당 선 위의 모든 메시지를 컨텍스트에서 제거합니다.",
-  bookmark: "북마크",
+  bookmark: noun("북마크"),
   branch: "분기 생성",
   fetchLogConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 로그를 가져오려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
@@ -1996,6 +2000,8 @@ export const languageKorean = {
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 전체 데이터베이스에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   dbWriteConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 캐릭터, 채팅, 모듈, 설정 등 데이터베이스를 수정할 권한을 요청합니다. 허용하시겠습니까?`,
+  dbWriteAllowedNextWrite: (pluginName: string) =>
+    `플러그인 ${pluginName}의 데이터 수정을 허용했습니다. 묻는 동안 데이터가 바뀌었을 수 있어 대기 중이던 변경은 적용하지 않고 플러그인에 다시 시도하도록 알렸습니다.`,
   mainDomAccessConsent: (pluginName: string) =>
     `플러그인 ${appendKoreanJosa(pluginName, "이/가")} 메인 Document에 접근하려고 합니다. 민감한 정보가 노출될 수 있습니다. 허용하시겠습니까?`,
   replacerPermissionConsent: (pluginName: string) =>
@@ -2018,7 +2024,7 @@ export const languageKorean = {
   enablePlugin: "플러그인 켜기",
   disablePlugin: "플러그인 끄기",
   pluginApiUnsupported: "플러그인 V2는 지원이 종료되었습니다. 플러그인 V3을 사용해 주세요.",
-  removePlugin: "플러그인 삭제",
+  deletePlugin: "플러그인 삭제",
   updatePlugin: "플러그인 업데이트 설치",
   pluginCreated: "플러그인을 만들었습니다.",
   pluginUpdated: "플러그인을 업데이트했습니다.",
@@ -2043,12 +2049,11 @@ export const languageKorean = {
       ? `누락된 에셋 ${restored}개를 복원했습니다. 참조된 에셋 ${unavailable}개는 이 백업에 없습니다.`
       : `누락된 에셋 ${restored}개를 복원했습니다.`,
   serverBackupDownload: "다운로드",
-  serverBackupDelete: "삭제",
   serverBackupRestoring: "서버 백업에서 복원 중...",
   browserDownloadStarted: "다운로드를 시작합니다.",
   exportAssetsPreparing: "에셋을 정리하는 중",
-  serverBackupDeleteConfirm: (filename: string) =>
-    `"${filename}" 백업을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.`,
+  exportMissingAssets: (names: string) => `다음 에셋이 없어 내보내지 않았습니다: ${names}. 에셋을 다시 넣거나 목록에서 지운 뒤 다시 시도하세요.`,
+  serverBackupDeleteConfirm: (filename: string) => irreversible(deleteConfirm(`"${filename}" 백업`)),
   serverBackupDeleteSuccess: "백업이 삭제되었습니다.",
   bootstrap: {
     dataCorruptionDetected: (name: string, type: string) =>
@@ -2061,12 +2066,8 @@ export const languageKorean = {
       '이 손상된 모듈의 로어북 데이터만 초기화하시겠습니까?\n(다른 모듈이나 캐릭터 데이터는 영향받지 않습니다)\n"아니오"를 선택하면 데이터가 그대로 유지되지만 오류가 계속 발생할 수 있습니다.',
   },
   partialEdit: {
-    editButtonTooltip: "수정",
-    deleteButtonTooltip: "삭제",
     deleteModalTitle: "삭제 확인",
-    deleteConfirmMessage: "이 부분을 삭제하시겠습니까?",
-    deleteYes: "예",
-    deleteNo: "아니오",
+    deleteConfirmMessage: deleteConfirm("이 부분"),
     editModalTitle: "부분 수정",
     matchConfidence: (confidence: number) => `매칭 신뢰도 ${confidence}%`,
     matchFailedTitle: "부분 수정 불가",
@@ -2078,8 +2079,8 @@ export const languageKorean = {
     lineNumber: (line: number) => `약 ${line}줄째에 위치함`,
     saveShortcut: "저장 (Ctrl+Enter)",
     cancelShortcut: "취소 (Esc)",
-    save: "저장",
-    cancel: "취소",
+    originalLabel: "원문",
+    translationLabel: "번역문",
   },
   hamburgerButtonBottom: "메뉴 버튼을 사이드바 하단으로 이동",
   hideLeftBarCollapseButton: "메뉴바 접기 버튼 숨기기",
@@ -2088,13 +2089,11 @@ export const languageKorean = {
   togglePinLabel: "토글 바인드",
   togglePinSaved: "토글이 바인드 되었습니다.",
   togglePinUpdate: "토글 저장",
-  togglePinUpdateLabel: "저장",
   togglePinRemove: "토글 바인드를 해제할까요?",
   togglePinUnbind: "토글 바인드 해제",
   togglePinUnbound: "토글 바인드가 해제되었습니다.",
   togglePresetNamePrompt: "토글 프리셋 이름을 입력하세요",
-  togglePresetDeleteConfirm: (name: string) =>
-    `"${name}" 토글 프리셋을 삭제할까요?`,
+  togglePresetDeleteConfirm: (name: string) => deleteConfirm(`"${name}" 토글 프리셋`),
   togglePresetEmpty: "저장된 토글 프리셋이 없습니다.",
   togglePresetApplied: (name: string) => `"${name}" 프리셋이 적용되었습니다.`,
   togglePresetFilterCurrent: "이 프롬프트용",
@@ -2124,16 +2123,14 @@ export const languageKorean = {
   searchSettingsHint: "설정 이름이나 키워드로 검색하세요",
   connectionManagement: "연결 관리",
   deviceList: "기기 목록",
-  deviceListEmpty: "현재 접속 중인 기기가 없습니다.",
+  deviceListEmpty: "로그인한 기기가 없습니다.",
+  sessionDescription: "현재 로그인 중인 기기 목록입니다. 7일간 접속하지 않으면 로그인이 해제됩니다.",
+  sessionLoginTime: "최초 접속 시각",
+  sessionLastAccess: "최근 접속 시각",
+  sessionRevoke: "로그아웃",
+  sessionRevokeConfirm: "이 기기에서 로그아웃할까요? 비밀번호를 다시 입력해야 합니다.",
   sessionCurrentDevice: "현재 기기",
   sessionUnknownDevice: "알 수 없는 기기",
-  sessionLastSeen: (seconds: number) => {
-    if (seconds < 10) return "방금 전";
-    if (seconds < 60) return `${seconds}초 전`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}분 전`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}시간 전`;
-    return `${Math.floor(seconds / 86400)}일 전`;
-  },
   remoteAccess: "원격 접속",
   remoteAccessOpen: "원격 접속 열기",
   remoteAccessClose: "원격 접속 닫기",
@@ -2169,11 +2166,8 @@ export const languageKorean = {
   systemLogsSearchPlaceholder: "메시지, 소스, 플랫폼, 기기 ID로 검색",
   systemLogsLoadMore: "더 불러오기",
   systemLogsCopyAll: "보이는 항목 복사",
-  systemLogsCopyEntry: "복사",
-  systemLogsDeleteEntry: "삭제",
-  systemLogsDeleteConfirm: "로그를 삭제할까요?",
-  systemLogsClearAll: "전체 삭제",
-  systemLogsClearConfirm: "모든 로그를 삭제할까요? 되돌릴 수 없습니다.",
+  systemLogsDeleteConfirm: deleteConfirm("이 로그"),
+  systemLogsClearConfirm: irreversible(deleteConfirm("모든 로그")),
   systemLogsCopied: "클립보드에 복사됨",
   systemLogsFiltered: (shown: number, total: number) =>
     `${total}개 중 ${shown}개 표시`,
@@ -2192,11 +2186,9 @@ export const languageKorean = {
   pluginStorageSearch: "키 또는 값 검색...",
   pluginStorageEmpty: missingItem("저장된 항목"),
   pluginStorageLoadError: "저장소를 불러올 수 없습니다.",
-  popupEditorSave: "저장",
   popupEditorFormatJson: "JSON 정렬",
   popupEditorWordWrap: "자동 줄바꿈",
   popupEditorPreview: "미리보기",
-  popupEditorEdit: "편집하기",
   popupEditorPreviewVariables: "CBS 테스트",
   popupEditorPreviewNoVariables: "변경할 수 있는 CBS가 포함되어 있지 않습니다.",
   popupEditorPreviewEmpty: "미리보기할 내용이 없습니다.",
@@ -2230,12 +2222,13 @@ export const languageKorean = {
   pluginStorageDeleted: "삭제됨",
   pluginStorageSaved: (key: string) => `"${key}" 저장됨`,
   pluginStorageEmptyValue: "(빈 값)",
-  pluginStorageDeleteConfirm: (key: string) => `"${key}" 항목을 삭제할까요?`,
+  pluginStorageDeleteConfirm: (key: string) => deleteConfirm(`"${key}" 항목`),
   pluginStorageValuePreview: (preview: string) => `내용:\n${preview}`,
   pluginStorageBulkDeleteShown: "보이는 항목 삭제",
-  pluginStorageBulkDeleteAll: "전체 삭제",
-  pluginStorageBulkDeleteConfirm: (backend: string, n: number) => `${backend} 백엔드의 ${n}개 항목을 삭제합니다. 되돌릴 수 없습니다.`,
-  pluginStorageBulkDeleteAllConfirm: (backend: string, n: number) => `${backend} 백엔드의 모든 플러그인 데이터 ${n}개를 삭제합니다. 되돌릴 수 없습니다.`,
+  pluginStorageBulkDeleteConfirm: (backend: string, n: number) =>
+    irreversible(deleteConfirm(`${backend} 백엔드의 항목 ${n}개`)),
+  pluginStorageBulkDeleteAllConfirm: (backend: string, n: number) =>
+    irreversible(deleteConfirm(`${backend} 백엔드의 플러그인 데이터 ${n}개 전부`)),
   pluginStorageBulkDeleted: (n: number) => `${n}개 항목을 삭제했습니다`,
   systemLogsFilters: "필터",
   systemLogsFilterLevel: "레벨",
@@ -2275,7 +2268,7 @@ export const languageKorean = {
     `${formatBytes(dbSize)} 중 ${formatBytes(reclaim)} 회수 가능`,
   storageOptimizeBarUsed: "사용 중",
   storageOptimizeBarReclaimable: "회수 가능",
-  storageOptimizeConfirm: "지금 정리할까요? 서버 저장이 수 초간 멈춥니다.",
+  storageOptimizeConfirm: "남는 공간을 회수할까요? 서버 저장이 잠깐 멈춥니다.",
   storageOptimizeNeedsSpace: (need: number, free: number) =>
     `디스크 여유가 부족합니다. 약 ${formatBytes(need)} 필요, 여유 ${formatBytes(free)}.`,
   storageOptimizeDone: (reclaimed: number, ms: number) =>
@@ -2292,31 +2285,32 @@ export const languageKorean = {
   storageOrphanPurge: "고아 에셋 삭제",
   storageOrphanPurging: "고아 에셋을 삭제하는 중...",
   storageOrphanConfirm: (count: number, size: number) =>
-    `참조되지 않는 에셋 ${count.toLocaleString()}개(${formatBytes(size)})를 삭제할까요? 되돌릴 수 없습니다.`,
+    irreversible(deleteConfirm(`참조되지 않는 에셋 ${countWithSize(count, size)}`)),
   storageOrphanDone: (count: number, size: number) =>
-    `에셋 ${count.toLocaleString()}개를 삭제했습니다 (${formatBytes(size)}).`,
+    `에셋 ${countWithSize(count, size)}를 삭제했습니다.`,
   storageOrphanFailed: "고아 에셋 정리 실패",
   storageOrphanAutoClean: "시작할 때 자동 삭제",
 
   storageWalCleanup_btn: "WAL 정리",
   storageWalCleanuping: "WAL 정리 중...",
   storageWalCleanupConfirm: (walSize: number) =>
-    `WAL (${formatBytes(walSize)})을 지금 정리할까요? 서버 저장이 잠시 멈춥니다.`,
+    `${formatWithSize("WAL", walSize)}을 지금 정리할까요? 서버 저장이 잠시 멈춥니다.`,
   storageWalCleanupDone: (reclaimed: number, ms: number) =>
     `${formatBytes(reclaimed)} 회수 (${ms}ms).`,
   storageWalCleanupNoop: "WAL은 이미 깨끗합니다.",
   storageWalCleanupFailed: "WAL 정리 실패",
 
-  storageHypaCleanup: "HypaMemory 벡터 캐시 정리",
+  storageHypaCleanup: "하이파메모리 벡터 캐시 정리",
   storageHypaCleanupHeader: (size: number, count: number) =>
     `${count}개 벡터 · ${formatBytes(size)}`,
   storageHypaCleanup_btn: "미사용 벡터 삭제",
-  storageHypaCleanuping: "HypaMemory를 확인하고 미사용 벡터를 정리하는 중...",
-  storageHypaCleanupConfirm:
-    "모든 채팅을 확인하여 현재 HypaMemory 요약에서 참조하지 않는 벡터 캐시를 삭제할까요?",
-  storageHypaCleanupDone: (count: number, reclaimed: number) =>
-    `미사용 벡터 ${count}개를 삭제했습니다 (${formatBytes(reclaimed)}).`,
-  storageHypaCleanupNoop: "정리할 미사용 HypaMemory 벡터가 없습니다.",
+  storageHypaScanning: "하이파메모리 요약에서 사용하지 않는 벡터를 찾는 중...",
+  storageHypaDeleting: "미사용 벡터를 삭제하는 중...",
+  storageHypaCleanupConfirm: (count: number, size: number) =>
+    irreversible(deleteConfirm(unusedVectors(count, size))),
+  storageHypaCleanupDone: (count: number, size: number) =>
+    `${unusedVectors(count, size)}를 삭제했습니다.`,
+  storageHypaCleanupNoop: "정리할 미사용 하이파메모리 벡터가 없습니다.",
   storageHypaCleanupFailed: "HypaMemory 벡터 정리 실패",
 
 
@@ -2379,8 +2373,7 @@ export const languageKorean = {
   backupSnapshotPromote: "수동 스냅샷으로 보관",
   backupSnapshotPromoteDescription:
     "메모를 추가하면 회전되는 자동 스냅샷을 수동 스냅샷 목록으로 옮겨 직접 삭제할 때까지 보관합니다.",
-  backupSnapshotDeleteConfirm: (when: string) =>
-    `${when} 스냅샷을 삭제할까요? 되돌릴 수 없습니다.`,
+  backupSnapshotDeleteConfirm: (when: string) => irreversible(deleteConfirm(`${when} 스냅샷`)),
   backupSnapshotDeleted: "스냅샷이 삭제되었습니다.",
   backupSnapshotDeleteFailed: "스냅샷 삭제 실패",
   backupSnapshotLimits: (count: number, bytes: number) =>
@@ -2533,7 +2526,7 @@ export const languageKorean = {
   recentChatsSearchPlaceholder: "캐릭터 이름으로 검색...",
   sidebarMenuAddDivider: "구분선 추가",
   sidebarMenuExitEdit: "사이드바 메뉴 편집 닫기",
-  sidebarMenuRemoveDivider: "구분선 삭제",
+  sidebarMenuDeleteDivider: "구분선 삭제",
   sidebarMenuHideIcon: "아이콘 숨기기",
   sidebarMenuShowIcon: "아이콘 표시",
 

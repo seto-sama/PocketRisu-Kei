@@ -61,19 +61,10 @@ function setBackupNote(directory, kind, id, value) {
 }
 
 function deleteBackupNote(directory, kind, id) {
-    deleteBackupNotes(directory, kind, [id]);
-}
-
-function deleteBackupNotes(directory, kind, ids) {
     const notes = readBackupNotes(directory);
-    let changed = false;
-    for (const id of ids) {
-        const key = backupNoteKey(kind, id);
-        if (!(key in notes)) continue;
-        delete notes[key];
-        changed = true;
-    }
-    if (!changed) return;
+    const key = backupNoteKey(kind, id);
+    if (!(key in notes)) return;
+    delete notes[key];
     writeBackupNotes(directory, notes);
 }
 

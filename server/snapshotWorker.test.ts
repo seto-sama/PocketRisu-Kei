@@ -10,7 +10,7 @@ import { createAppDataStore } from './appDataStore.js'
 import { createBookmarkStore } from './bookmarkStore.js'
 import { createChunkStore } from './chunkStore.js'
 import { createRelationalSnapshot, trimSnapshots } from './snapshotWorker.js'
-import { decodeRisuSave } from './utils/risuSave.js'
+import { decodeSnapshotRecord } from './snapshotFormat.js'
 
 const directories: string[] = []
 
@@ -18,7 +18,7 @@ async function createFixture() {
     const directory = await mkdtemp(path.join(tmpdir(), 'snapshot-worker-'))
     directories.push(directory)
     const dbPath = path.join(directory, 'risuai.db')
-    const db = openDatabase(dbPath)
+    using db = openDatabase(dbPath)
     db.exec('PRAGMA journal_mode = WAL')
     db.exec(`
       CREATE TABLE kv (
@@ -44,7 +44,9 @@ async function createFixture() {
             }],
         }],
     })
-    db.close()
+    createBookmarkStore(db).upsertBookmarkEntry({
+        characterId: 'character-1', chatId: 'chat-1', messageId: 'message-1', name: 'captured by worker',
+    })
     return dbPath
 }
 
@@ -54,7 +56,7 @@ afterEach(async () => {
 })
 
 describe('relational snapshot worker', () => {
-    it('creates a compatible snapshot and rotates it by count', async () => {
+    it('creates an internal snapshot and rotates it by count', async () => {
         const dbPath = await createFixture()
         const options = {
             dbPath,
@@ -63,48 +65,41 @@ describe('relational snapshot worker', () => {
             maxBytes: 1024 * 1024,
         }
 
-        const first = createRelationalSnapshot(options)
+        createRelationalSnapshot(options)
         const second = createRelationalSnapshot(options)
 
-        const db = openDatabase(dbPath)
+        using db = openDatabase(dbPath)
         const chunkStore = createChunkStore(db)
         const rows = db.prepare(`
           SELECT key FROM kv WHERE key LIKE 'database/dbbackup-%'
         `).all() as Array<{ key: string }>
-        expect(rows).toHaveLength(1)
-        expect(rows[0].key).toBe(second.key)
+        expect(rows.map(row => row.key)).toEqual([second.key])
         expect(second.trim.removed).toBe(1)
-        const decoded = await decodeRisuSave(chunkStore.getValue(second.key))
-        expect(decoded.characters[0].chats[0].message).toHaveLength(20)
+        const decoded = decodeSnapshotRecord(chunkStore.getValue(second.key))
         const bookmarkStore = createBookmarkStore(db)
-        expect(bookmarkStore.restoreSnapshot(first.key)).toBe(false)
-        expect(bookmarkStore.restoreSnapshot(second.key)).toBe(true)
-        db.close()
+        const appDataStore = createAppDataStore(db)
+        const expected = appDataStore.exportProjection({ includeMessages: true })
+        appDataStore.replaceFromProjection({ characters: [] })
+        appDataStore.replaceSnapshot(decoded)
+        expect(appDataStore.exportProjection({ includeMessages: true })).toEqual(expected)
+        expect(decoded.bookmarks.entries).toMatchObject([{ characterId: 'character-1', messageId: 'message-1', name: 'captured by worker' }])
+        expect(bookmarkStore.getSnapshotCatalog(second.key)).toBeUndefined()
     })
 
     it('counts a chunk repeated within one snapshot once against the byte limit', async () => {
         const dbPath = await createFixture()
-        const db = openDatabase(dbPath)
+        using db = openDatabase(dbPath)
         const chunkStore = createChunkStore(db, { threshold: 256 })
-        createBookmarkStore(db)
         const keys = ['database/dbbackup-2.bin', 'database/dbbackup-1.bin']
         // Uniform bytes produce repeated chunks, so physical cost is below logical size.
         const values = [Buffer.alloc(256 * 1024, 7), Buffer.alloc(5000, 3)]
         keys.forEach((key, index) => chunkStore.putValue(key, values[index]))
-        const markerAndRawBytes = db.prepare(
-            `SELECT SUM(LENGTH(value)) AS n FROM kv WHERE key IN (${keys.map(() => '?').join(', ')})`,
-        ).get(...keys).n
-        const uniqueChunkBytes = db.prepare(`
-            SELECT SUM(LENGTH(data)) AS n FROM bones
-            WHERE hash IN (SELECT hash FROM skeletons WHERE manifest_key IN (${keys.map(() => '?').join(', ')}))
-        `).get(...keys).n
-        const budget = markerAndRawBytes + uniqueChunkBytes
+        const budget = chunkStore.keySetUsage(keys).bytes
         expect(budget).toBeLessThan(values[0].length)
 
         trimSnapshots(db, chunkStore, 'database/dbbackup-', 10, budget)
 
         keys.forEach((key, index) => expect(chunkStore.getValue(key)).toEqual(values[index]))
-        db.close()
     })
 
     it('runs in its own thread', async () => {

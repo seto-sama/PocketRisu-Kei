@@ -37,20 +37,22 @@ const quoteBracketEndingRegex = /[\p{Ps}\p{Pe}]$/u
 // Trailing tags, whitespace and closing quotes don't decide how a quote ends.
 const quoteTailRegex = /(?:<[^>]+>|[\s\uE9b1\uE9b3"'’”」』»》])+$/u
 const blockquoteBreakPlaceholder = '\uE9B4'
+const BLOCKQUOTE_MARK = 'blockquote'
+export const QUOTE_BLOCK_SELECTOR = `mark[risu-mark^="${BLOCKQUOTE_MARK}"]`
 const cornerBracketStyles = [
-    { regex: /「(.+?)」/gs, open: '「', close: '」', mark: 'blockquote2' },
+    { regex: /「(.+?)」/gs, open: '「', close: '」', mark: `${BLOCKQUOTE_MARK}2` },
     { regex: /『(.+?)』/gs, open: '『', close: '』', mark: 'cornerbracket2' },
     { regex: /«(.+?)»/gs, open: '«', close: '»', mark: 'cornerbracket2' },
     { regex: /《(.+?)》/gs, open: '《', close: '》', mark: 'cornerbracket2' },
 ] as const
 
-function shouldRenderAsBlockquote(content:string){
+export function shouldRenderAsBlockquote(content:string){
     const ending = content.replace(quoteTailRegex, '')
     return quoteBlockEndingRegex.test(ending) && !quoteBracketEndingRegex.test(ending)
 }
 
 function renderMarkedText(open:string, content:string, close:string, mark:string){
-    const trailingPlaceholder = mark.startsWith('blockquote') ? blockquoteBreakPlaceholder : ''
+    const trailingPlaceholder = mark.startsWith(BLOCKQUOTE_MARK) ? blockquoteBreakPlaceholder : ''
     return `<mark risu-mark="${mark}">${open}${content}${close}</mark>${trailingPlaceholder}`
 }
 
@@ -84,7 +86,7 @@ function styleQuotePairs(text:string){
         const content = text.slice(start + 1, end)
         const kind = text[start] === '\uE9b0' ? 2 : 1
         // Only the outermost quote may become a block; nested ones stay inline.
-        const mark = shouldRenderAsBlockquote(content) ? `blockquote${kind}` : `quote${kind}`
+        const mark = shouldRenderAsBlockquote(content) ? `${BLOCKQUOTE_MARK}${kind}` : `quote${kind}`
         result += text.slice(copied, start) + renderMarkedText(text[start], markQuoteSentinels(content), text[end], mark)
         copied = openers.lastIndex = end + 1
     }

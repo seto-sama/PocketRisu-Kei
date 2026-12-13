@@ -1,15 +1,11 @@
+import { normalizeInlayExt } from '../../shared/inlayTypes.mjs';
+
 const ASSET_EXT_MIME = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
     gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
     mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
     m4v: 'video/x-m4v', avi: 'video/x-msvideo',
     mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4',
-}
-
-function normalizeInlayExt(ext) {
-    if (typeof ext !== 'string') return 'bin';
-    const normalized = ext.trim().toLowerCase().replace(/^\.+/, '').replace(/[\/\\\0]/g, '');
-    return normalized || 'bin';
 }
 
 function detectMime(buf) {

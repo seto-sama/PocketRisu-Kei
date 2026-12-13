@@ -7,7 +7,7 @@
 
     let { id }: { id: string } = $props()
 
-    const entry = $derived($requestStatuses.get(id))
+    const entry = $derived(requestStatuses.get(id))
     const rs = language.requestStatus
 
     const PHASE_LABEL: Record<RequestPhase, string> = {

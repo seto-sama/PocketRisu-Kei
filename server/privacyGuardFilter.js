@@ -1,7 +1,6 @@
 import { DeltaConflictError, valuesEqual } from '../shared/guardedDelta.mjs';
 
-// These helpers never mutate their inputs: changed levels are rebuilt and the rest is shared,
-// since every caller works on a freshly exported projection.
+// Rebuild changed levels without mutating the exported projection.
 
 // Folders flagged `localOnly` are the ones privacy guard hides (the key predates the guard).
 function isLocalOnlyFolder(folder) {
@@ -114,7 +113,7 @@ function mergeVisibleCharacter(originalChar, visibleChar) {
     };
 }
 
-// The full-database import replaces everything, so hidden entries the guarded client never had come back from the original.
+// Restore hidden entries omitted from the client's visible edits.
 function mergeHiddenFolders(original, visible) {
     if (!original?.characters || !visible?.characters) return visible;
     const hiddenCharacterIds = collectHiddenCharacterIds(original);
@@ -173,11 +172,9 @@ function guardHiddenDelta(dbObj, changes) {
     return guarded;
 }
 
-function isChatHidden(dbObj, chaId, chatIndex, chatId) {
+function createHiddenChatFilter(dbObj) {
     const hiddenIds = collectHiddenIds(dbObj);
-    if (hiddenIds.has(chaId)) return true;
-    const chats = dbObj?.characters?.find(char => char?.chaId === chaId)?.chats ?? [];
-    return hiddenIds.has(chatId || chats[chatIndex]?.id);
+    return (chaId, chatId) => hiddenIds.has(chaId) || hiddenIds.has(chatId);
 }
 
 // An orphan's character or chat is gone, so nothing shows it was not hidden; privacy guard
@@ -197,9 +194,9 @@ function createHiddenInlayFilter(dbObj) {
 }
 
 export {
+    createHiddenChatFilter,
     createHiddenInlayFilter,
     filterHiddenFolders,
     guardHiddenDelta,
-    isChatHidden,
     mergeHiddenFolders,
 };

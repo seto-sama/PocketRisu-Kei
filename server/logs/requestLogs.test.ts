@@ -97,8 +97,8 @@ describe('request log persistence', () => {
             const store = require(path.join(base, 'requestLogs.js'));
             const usage = require(path.join(base, 'usageDb.js'));
             const logs = require(path.join(base, 'logs.js'));
-            for (const [id, timestamp, url] of [['a', 3, 'https://ÉCOLE.test'], ['b', 2, 'https://other.test'], ['c', 1, 'https://école.test/2']]) {
-                store.addRequestLog({ id, timestamp, date: 'd', url, body: '', header: '', response: '', success: true });
+            for (const [id, timestamp, url, chatId] of [['a', 3, 'https://ÉCOLE.test', 'chat-1'], ['b', 2, 'https://other.test', 'chat-2'], ['c', 1, 'https://école.test/2', 'chat-2']]) {
+                store.addRequestLog({ id, timestamp, date: 'd', url, chatId, body: '', header: '', response: '', success: true });
             }
             usage.recordReportedUsage({ jobId: 'b', timestamp: 2, provider: 'École Provider', usage: { prompt_tokens: 1 } });
             usage.recordReportedUsage({ jobId: 'other', timestamp: 2, provider: 'none', usage: { prompt_tokens: 1 } });
@@ -107,7 +107,9 @@ describe('request log persistence', () => {
             const output = {
                 requests: store.queryRequestLogs({ search: ' école ', limit: 2 }).map(log => log.id),
                 nextRequests: store.queryRequestLogs({ search: 'école', limit: 2, beforeId: 'b' }).map(log => log.id),
-                requestCount: store.countRequestLogs('école'),
+                requestCount: store.countRequestLogs({ search: 'école' }),
+                chatRequests: store.queryRequestLogs({ search: 'école', chatId: 'chat-2' }).map(log => log.id),
+                chatCount: store.countRequestLogs({ chatId: 'chat-2' }),
                 usage: usage.listUsage({ search: 'école' }).map(row => row.jobId),
                 usageCount: usage.countUsage({ search: 'école' }),
                 logs: logs.queryLogs({ search: 'école' }).map(row => row.message),
@@ -118,6 +120,7 @@ describe('request log persistence', () => {
         `)
         expect(result).toEqual({
             requests: ['a', 'b'], nextRequests: ['c'], requestCount: 3,
+            chatRequests: ['b', 'c'], chatCount: 2,
             usage: ['b'], usageCount: 1,
             logs: ['ÉCOLE log'], logCount: 1,
         })

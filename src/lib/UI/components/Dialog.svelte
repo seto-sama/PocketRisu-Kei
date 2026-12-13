@@ -21,6 +21,7 @@
         fullscreen?: boolean;
         closable?: boolean;
         dismissible?: boolean;
+        keepMounted?: boolean;
         onRequestClose?: () => void;
         onConfirm?: () => void;
         role?: 'dialog' | 'alertdialog';
@@ -46,6 +47,7 @@
         fullscreen = false,
         closable = true,
         dismissible = true,
+        keepMounted = false,
         onRequestClose,
         onConfirm,
         role = 'dialog',
@@ -65,6 +67,13 @@
     }: Props = $props();
     let contentRef = $state<HTMLElement | null>(null);
     let restoreFocusOnClose = false;
+    let hasOpened = $state(false);
+
+    $effect.pre(() => {
+        if (open) hasOpened = true;
+    });
+
+    const forceMount = $derived(keepMounted && hasOpened);
 
     const overlayLayer = provideOverlayLayer(() => open);
     const DialogRoot = $derived(role === 'alertdialog' ? BitsAlertDialog.Root : Dialog.Root);
@@ -100,7 +109,8 @@
         const focusFirst = () => {
             const root = contentRef;
             if (!root) return false;
-            const first = dialogFocusOrder(root)[0];
+            const order = dialogFocusOrder(root);
+            const first = order.find(element => element.hasAttribute('data-risu-dialog-autofocus')) ?? order[0];
             (first ?? root).focus();
             return true;
         };
@@ -214,14 +224,78 @@
     }
 </script>
 
+{#snippet content()}
+    {#if title || description || closable || headerActions}
+        <div class={cn('flex flex-col gap-1', headerClass)}>
+            {#if title || headerActions || closable}
+                <div class="flex items-center justify-between gap-2">
+                    {#if title}
+                        <Dialog.Title class={cn('text-lg font-semibold text-maintext leading-tight', titleClass)}>
+                            {@render title()}
+                        </Dialog.Title>
+                    {/if}
+                    {#if headerActions || closable}
+                        <IconButtonGroup className="ml-auto shrink-0 self-start">
+                            {@render headerActions?.()}
+                            {#if closable}
+                                <IconButton
+                                    data-risu-dialog-close
+                                    aria-label={language.close}
+                                    onclick={requestClose}
+                                >
+                                    <XIcon />
+                                </IconButton>
+                            {/if}
+                        </IconButtonGroup>
+                    {/if}
+                </div>
+            {/if}
+            {#if description}
+                <Dialog.Description class="text-sm text-subtext">
+                    {@render description()}
+                </Dialog.Description>
+            {/if}
+        </div>
+    {/if}
+    {#if !title}
+        <Dialog.Title class="sr-only">{ariaLabel ?? (role === 'alertdialog' ? 'Alert' : 'Dialog')}</Dialog.Title>
+    {/if}
+
+    {#if children}
+        <div class={cn('text-maintext wrap-break-word', bodyClass)}>
+            {@render children()}
+        </div>
+    {/if}
+
+    {#if footer}
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {@render footer()}
+        </div>
+    {/if}
+{/snippet}
+
+<!-- bits-ui forceMount without a child snippet keeps the scroll lock while closed. -->
+{#snippet keptOverlay({ props }: { props: Record<string, unknown> })}
+    <div {...props} hidden={!open}></div>
+{/snippet}
+
+{#snippet keptContent({ props }: { props: Record<string, unknown> })}
+    <div {...props} hidden={!open}>{@render content()}</div>
+{/snippet}
+
 <DialogRoot bind:open {onOpenChange}>
     <Dialog.Portal>
         <Dialog.Overlay
+            {forceMount}
+            child={keepMounted ? keptOverlay : undefined}
             class={cn('risu-modal-backdrop risu-layer-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0', overlayClass)}
             style={overlayStyle}
         />
         <Dialog.Content
+            inert={!open}
             bind:ref={contentRef}
+            {forceMount}
+            child={keepMounted ? keptContent : undefined}
             data-risu-overlay-layer={overlayLayer.allocatedZIndex}
             class={cn(contentBase, 'risu-layer-overlay', fullscreen
                 ? 'inset-0 h-dvh w-full max-h-none max-w-none rounded-none border-0'
@@ -235,53 +309,7 @@
             onOpenAutoFocus={handleOpenAutoFocus}
             onCloseAutoFocus={handleCloseAutoFocus}
         >
-            {#if title || description || closable || headerActions}
-                <div class={cn('flex flex-col gap-1', headerClass)}>
-                    {#if title || headerActions || closable}
-                        <div class="flex items-center justify-between gap-2">
-                            {#if title}
-                                <Dialog.Title class={cn('text-lg font-semibold text-maintext leading-tight', titleClass)}>
-                                    {@render title()}
-                                </Dialog.Title>
-                            {/if}
-                            {#if headerActions || closable}
-                                <IconButtonGroup className="ml-auto shrink-0 self-start">
-                                    {@render headerActions?.()}
-                                    {#if closable}
-                                        <IconButton
-                                            data-risu-dialog-close
-                                            aria-label={language.close}
-                                            onclick={requestClose}
-                                        >
-                                            <XIcon />
-                                        </IconButton>
-                                    {/if}
-                                </IconButtonGroup>
-                            {/if}
-                        </div>
-                    {/if}
-                    {#if description}
-                        <Dialog.Description class="text-sm text-subtext">
-                            {@render description()}
-                        </Dialog.Description>
-                    {/if}
-                </div>
-            {/if}
-            {#if !title}
-                <Dialog.Title class="sr-only">{ariaLabel ?? (role === 'alertdialog' ? 'Alert' : 'Dialog')}</Dialog.Title>
-            {/if}
-
-            {#if children}
-                <div class={cn('text-maintext wrap-break-word', bodyClass)}>
-                    {@render children()}
-                </div>
-            {/if}
-
-            {#if footer}
-                <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    {@render footer()}
-                </div>
-            {/if}
+            {@render content()}
         </Dialog.Content>
     </Dialog.Portal>
 </DialogRoot>

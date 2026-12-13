@@ -17,11 +17,6 @@ export function removeTriggerCode(triggers, owner) {
     return { triggers: kept, removed }
 }
 
-export function hasDatabaseTriggerCode(database) {
-    return (database?.characters ?? []).some(character => character?.triggerscript?.some?.(hasCode))
-        || (database?.modules ?? []).some(module => module?.trigger?.some?.(hasCode))
-}
-
 export function removeDatabaseTriggerCode(database) {
     const removed = []
     for (const character of database?.characters ?? []) {

@@ -1,21 +1,19 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-    clearChatBodyRenderCache,
     getChatBodyRenderCache,
     setChatBodyRenderCache,
 } from './chatBodyRenderCache'
 
 describe('chatBodyRenderCache', () => {
-    beforeEach(clearChatBodyRenderCache)
-
-    it('reuses a translated render only for the same source and cache revision', () => {
-        setChatBodyRenderCache('room:message', {
+    it('validates render identity and replaces older entries for the same message', () => {
+        const entry = {
             sourceData: 'source',
             html: '<p>translated</p>',
             translated: true,
             translationCacheKey: 'translation-key',
             translationCacheRevision: 3,
-        })
+        }
+        setChatBodyRenderCache('room:message', entry)
 
         expect(getChatBodyRenderCache('room:message', 'source', 3)?.html)
             .toBe('<p>translated</p>')
@@ -24,25 +22,9 @@ describe('chatBodyRenderCache', () => {
         expect(getChatBodyRenderCache('room:message', 'source', 3, true)?.html)
             .toBe('<p>translated</p>')
         expect(getChatBodyRenderCache('room:message', 'source', 3, false)).toBeNull()
-    })
 
-    it('replaces an older render for the same message', () => {
-        setChatBodyRenderCache('room:message', {
-            sourceData: 'source',
-            html: 'old',
-            translated: false,
-            translationCacheKey: 'translation-key',
-            translationCacheRevision: 1,
-        })
-        setChatBodyRenderCache('room:message', {
-            sourceData: 'source',
-            html: 'new',
-            translated: true,
-            translationCacheKey: 'translation-key',
-            translationCacheRevision: 2,
-        })
-
-        expect(getChatBodyRenderCache('room:message', 'source', 1)).toBeNull()
-        expect(getChatBodyRenderCache('room:message', 'source', 2)?.html).toBe('new')
+        setChatBodyRenderCache('room:message', { ...entry, html: 'new', translationCacheRevision: 4 })
+        expect(getChatBodyRenderCache('room:message', 'source', 3)).toBeNull()
+        expect(getChatBodyRenderCache('room:message', 'source', 4)?.html).toBe('new')
     })
 })

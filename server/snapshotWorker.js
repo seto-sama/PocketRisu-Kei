@@ -3,13 +3,12 @@ import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createAppDataStore } from './appDataStore.js';
 import { createBookmarkStore } from './bookmarkStore.js';
 import { createChunkStore, CHUNK_MARKER } from './chunkStore.js';
-import { migrateMainDatabase } from './mainDatabaseSchema.js';
-import { encodeRisuSaveLegacy } from './utils/risuSave.js';
-import { exportPromptPresetSelection } from '../shared/promptPresetSelection.mjs';
+import { migrateMainDatabase } from './migrations/mainDatabaseSchema.js';
+import { captureSnapshot, encodeSnapshotRecord } from './snapshotFormat.js';
 
-function createSnapshotKey(db, prefix) {
+function createSnapshotKey(db, prefix, timestamp = Date.now()) {
     const sql = db.createTagStore();
-    let tick = Math.round(Date.now() / 100);
+    let tick = Math.round(timestamp / 100);
     while (sql.get`SELECT 1 FROM kv WHERE key = ${`${prefix}${tick}.bin`}`) tick += 1;
     return `${prefix}${tick}.bin`;
 }
@@ -76,23 +75,13 @@ function createRelationalSnapshot(options) {
     }
     const bookmarkStore = createBookmarkStore(db);
     const chunkStore = createChunkStore(db);
-    const snapshot = withTransaction(db, () => {
-        const projection = appDataStore.exportProjection({ includeMessages: true });
-        bookmarkStore.projectDatabaseCompatibility(projection);
-        return {
-            value: Buffer.from(encodeRisuSaveLegacy(
-                exportPromptPresetSelection(projection),
-            )),
-            bookmarkCatalog: bookmarkStore.catalog(),
-        };
-    });
+    const value = withTransaction(db, () => Buffer.from(encodeSnapshotRecord(captureSnapshot(appDataStore, bookmarkStore))));
 
     // Do the CPU-heavy work before taking the writer lock so client writes only wait on row installation.
-    const prepared = chunkStore.prepareValue(snapshot.value);
+    const prepared = chunkStore.prepareValue(value);
     const key = withTransaction(db, () => {
         const snapshotKey = createSnapshotKey(db, options.prefix);
         chunkStore.putPreparedValue(snapshotKey, prepared);
-        bookmarkStore.saveCatalogSnapshot(snapshotKey, snapshot.bookmarkCatalog);
         return snapshotKey;
     });
     const trim = trimSnapshots(db, chunkStore, options.prefix, options.maxCount, options.maxBytes);
@@ -100,7 +89,7 @@ function createRelationalSnapshot(options) {
     chunkStore.reclaimableBytes();
     return {
         key,
-        logicalBytes: snapshot.value.length,
+        logicalBytes: value.length,
         elapsedMs: Date.now() - startedAt,
         trim,
     };

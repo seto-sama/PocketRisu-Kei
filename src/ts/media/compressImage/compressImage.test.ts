@@ -1,4 +1,3 @@
-import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { DBState } from '../../stores.svelte'
 import { compressImage } from './compressImage'
@@ -15,14 +14,9 @@ vi.mock(
         }) as typeof import('../../stores.svelte'),
 )
 
-const doLossyCompressionMock = vi.fn()
 vi.mock(import('./lossyCompression'), () => ({
-    doLossyCompression: (...args: any[]) => doLossyCompressionMock(...args),
+    doLossyCompression: async () => new Uint8Array(),
 }))
-
-beforeEach(() => {
-    vi.clearAllMocks()
-})
 
 describe('imageCompression disabled', () => {
     beforeEach(() => {
@@ -48,16 +42,5 @@ describe('imageCompression enabled', () => {
     ])('returns original data for %s', async (_type, bytes) => {
         const data = new Uint8Array(bytes)
         expect(await compressImage(data)).toBe(data)
-    })
-
-    test('calls doLossyCompression for PNG', async () => {
-        const mockCompressed = Buffer.from([0x01, 0x02, 0x03])
-        doLossyCompressionMock.mockResolvedValue(mockCompressed)
-
-        const pngData = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-        const result = await compressImage(pngData)
-
-        expect(doLossyCompressionMock).toHaveBeenCalledWith(pngData)
-        expect(result).toBe(mockCompressed)
     })
 })

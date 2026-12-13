@@ -1,7 +1,8 @@
+import { hypaVectorCachePrefix } from '../../shared/cacheStorage.mjs';
 import { checkpointDatabases, vacuumDatabase, withTransaction } from '../sqlite.js';
 import { db as sqliteDb, kvBytes, kvCount, reclaimableChunkBytes, kvListWithSizes, kvDel, checkpointWal, estimateVacuumRequiredBytes, gcChunks } from '../db.js';
 import { categorizeSaveTree, measureDatabasePages, measureSaveTree } from '../storageUsage.js';
-import { STORED_ASSET_PREFIX, findOrphanAssets, collectProtectedAssetBasenames, assetBasename as statsBasename, collectDatabaseAssetBasenames, collectPersistentPluginAssetBasenames } from '../assetReferences.js';
+import { STORED_ASSET_PREFIX, findOrphanAssets, collectStoredAssetBasenames, assetBasename as statsBasename, collectPersistentPluginAssetBasenames } from '../assetReferences.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '../logs/logs.js';
@@ -22,9 +23,16 @@ function installMaintenanceRoutes(app, {
     queueStorageOperation,
     databaseFiles = [{ db: sqliteDb, schema: 'main' }],
 }) {
-    const HYPA_VECTOR_PREFIX = 'cache/hypa-vector/';
     // risuai.db is measured per table by measureDatabasePages instead.
     const sideDatabases = databaseFiles.filter(({ db }) => db !== sqliteDb);
+
+    function collectProtectedStoredAssetBasenames(options) {
+        const references = collectStoredAssetBasenames(appDataStore, options);
+        for (const basename of collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage())) {
+            references.add(basename);
+        }
+        return references;
+    }
 
     // Freelist pages stay in the file until VACUUM.
     function sideDatabaseUsage() {
@@ -55,12 +63,12 @@ function installMaintenanceRoutes(app, {
     const saveEntries = (saveDir, files) => [...new Set(files.map(({ db, schema }) =>
         path.relative(saveDir, db.location(schema)).split(path.sep)[0]))];
 
-    // Mirrors the enumeration in /api/backup/server/save without writing anything.
+    // Keep this estimate in sync with server backup entries.
     function estimateServerBackupSize(inlayFsBytes) {
         const projectionBytes = appDataStore.getState().initialized
             ? appDataStore.estimateProjectionBytes()
             : 0;
-        return projectionBytes + kvBytes(STORED_ASSET_PREFIX) + kvBytes('inlay_meta/') + inlayFsBytes;
+        return projectionBytes + kvBytes(STORED_ASSET_PREFIX) + inlayFsBytes;
     }
 
     function statSafe(p) {
@@ -91,7 +99,7 @@ function installMaintenanceRoutes(app, {
         return result;
     }
 
-    app.get('/api/db/stats', async (req, res) => {
+    app.get('/api/database/stats', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         const output = createProgressiveJson(req, res);
         try {
@@ -135,13 +143,10 @@ function installMaintenanceRoutes(app, {
             ).get();
 
             const orphan = { count: 0, totalSize: 0, available: false };
-            const stripped = appDataStore.getState().initialized
-                ? appDataStore.exportProjection({ includeMessages: false })
-                : null;
-            if (stripped && Array.isArray(stripped.characters)) {
+            if (appDataStore.getState().initialized) {
                 const victims = findOrphanAssets(
                     storedAssets,
-                    collectProtectedAssetBasenames(stripped, appDataStore.exportPluginStorage()),
+                    collectProtectedStoredAssetBasenames(),
                 );
                 orphan.count = victims.length;
                 orphan.totalSize = victims.reduce((sum, asset) => sum + asset.size, 0);
@@ -190,7 +195,7 @@ function installMaintenanceRoutes(app, {
                 sideDatabases: { bytes: side.bytes, reclaimable: side.reclaimable },
                 storage,
                 prefixes: {
-                    [HYPA_VECTOR_PREFIX]: { totalSize: kvBytes(HYPA_VECTOR_PREFIX), count: kvCount(HYPA_VECTOR_PREFIX) },
+                    [hypaVectorCachePrefix]: { totalSize: kvBytes(hypaVectorCachePrefix), count: kvCount(hypaVectorCachePrefix) },
                 },
                 kvRows,
                 kvTotalBytes,
@@ -201,15 +206,13 @@ function installMaintenanceRoutes(app, {
         } catch (error) { output.fail(error); }
     });
 
-    app.get('/api/db/stats/characters', async (req, res) => {
+    app.get('/api/database/stats/characters', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         await ensureCanonicalStorage();
         if (!appDataStore.getState().initialized) {
             res.json({ characters: [], orphan: { count: 0, totalSize: 0 }, chatBytesNote: 'estimate' });
             return;
         }
-        const dbObj = appDataStore.exportProjection({ includeMessages: false });
-
         const assetSize = new Map();
         for (const it of kvListWithSizes('assets/')) {
             assetSize.set(statsBasename(it.key), it.size);
@@ -255,7 +258,7 @@ function installMaintenanceRoutes(app, {
 
         const orphanAssets = findOrphanAssets(
             kvListWithSizes(STORED_ASSET_PREFIX),
-            collectProtectedAssetBasenames(dbObj, appDataStore.exportPluginStorage()),
+            collectProtectedStoredAssetBasenames(),
         );
 
         characters.sort((a, b) => b.totalBytes - a.totalBytes);
@@ -270,7 +273,7 @@ function installMaintenanceRoutes(app, {
         });
     });
 
-    app.get('/api/db/stats/modules', async (req, res) => {
+    app.get('/api/database/stats/modules', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         await ensureCanonicalStorage();
         if (!appDataStore.getState().initialized) {
@@ -315,7 +318,7 @@ function installMaintenanceRoutes(app, {
         res.json({ modules, etag: appDataStore.getState().projectionEtag });
     });
 
-    app.post('/api/db/assets/purge-orphans', async (req, res) => {
+    app.post('/api/database/assets/purge-orphans', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const result = await queueStorageOperation(async () => {
@@ -323,19 +326,14 @@ function installMaintenanceRoutes(app, {
             if (!appDataStore.getState().initialized) {
                 return { error: 'No relational database' };
             }
-            const dbObj = appDataStore.exportProjection({ includeMessages: true });
-            if (!dbObj || !Array.isArray(dbObj.characters)) {
-                return { error: 'Database decode failed' };
-            }
-
             const storedAssets = kvListWithSizes(STORED_ASSET_PREFIX);
-            const explicitAssetReferences = collectDatabaseAssetBasenames(dbObj, { assetsOnly: true });
             const pluginAssetReferences = collectPersistentPluginAssetBasenames(appDataStore.exportPluginStorage());
+            const explicitAssetReferences = collectStoredAssetBasenames(appDataStore, { assetsOnly: true });
             for (const basename of pluginAssetReferences) explicitAssetReferences.add(basename);
             if (explicitAssetReferences.size === 0 && storedAssets.length > 0) {
                 return { error: 'Reference scan produced no references — refusing to purge' };
             }
-            const databaseReferences = collectDatabaseAssetBasenames(dbObj);
+            const databaseReferences = collectStoredAssetBasenames(appDataStore);
             for (const basename of pluginAssetReferences) {
                 databaseReferences.add(basename);
             }
@@ -358,7 +356,7 @@ function installMaintenanceRoutes(app, {
         res.json(result);
     });
 
-    app.post('/api/db/optimize', async (req, res) => {
+    app.post('/api/database/optimize', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const saveDir = getSaveDir();
@@ -400,7 +398,7 @@ function installMaintenanceRoutes(app, {
         res.json(result);
     });
 
-    app.post('/api/db/wal-checkpoint', async (req, res) => {
+    app.post('/api/database/wal-checkpoint', async (req, res) => {
         if (!await checkAuth(req, res)) return;
         if (!requireSyncClientId(req, res)) return;
         const preWalSize = walFilesSize();

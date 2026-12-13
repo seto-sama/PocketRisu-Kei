@@ -53,7 +53,7 @@
     let submenu = $state(0);
 
     let testMessage = $state(language.modelPresetTestDefault);
-    let testing = $state(false);
+    let testing = $state<AbortController | null>(null);
     let testResult = $state<ModelPresetTestResult | null>(null);
     let suppressPresetClick = $state(false);
     let refreshingAllPresets = $state(false);
@@ -146,7 +146,7 @@
     async function remove(id: string) {
         const preset = DBState.db.modelPresets.find(preset => preset.id === id);
         if (!preset) return;
-        const ok = await alertConfirm(`${language.removeConfirm}${preset.name}`);
+        const ok = await alertConfirm(language.deleteConfirm(preset.name));
         if (!ok) return;
         const result = removePresetItem(DBState.db.modelPresets, -1, id, 0);
         if (!result.changed) return;
@@ -286,25 +286,29 @@
     $effect(() => {
         editingId;
         testResult = null;
+        return () => {
+            testing?.abort();
+            testing = null;
+        };
     });
 
     async function runTest() {
         if (!editingPreset || testing || testMessage.trim().length === 0) return;
-        testing = true;
+        const controller = new AbortController();
+        testing = controller;
         testResult = null;
-        try {
-            testResult = await testModelPreset(editingPreset, testMessage);
-        } catch (err) {
-            testResult = { ok: false, message: err instanceof Error ? err.message : String(err), latencyMs: 0 };
-        } finally {
-            testing = false;
-        }
+        const result = await testModelPreset(editingPreset, testMessage, controller.signal).catch(err => ({
+            ok: false, message: err instanceof Error ? err.message : String(err), latencyMs: 0,
+        }));
+        if (controller.signal.aborted) return;
+        testResult = result;
+        testing = null;
     }
 </script>
 
 <SettingPage title={language.modelPresetMenu}>
     {#if editingId}
-        <Button variant="ghost" size="sm" className="mb-4 self-start" onclick={() => { editingId = null }}>
+        <Button data-risu-dialog-close variant="ghost" size="sm" className="mb-4 self-start" onclick={() => { editingId = null }}>
             <ArrowLeftIcon/>
             <span class="ml-1">{language.backToList}</span>
         </Button>
@@ -482,7 +486,7 @@
                             variant="default"
                             size="default"
                             className="self-start"
-                            disabled={testing || testMessage.trim().length === 0}
+                            disabled={!!testing || testMessage.trim().length === 0}
                             onclick={runTest}
                         >
                             {testing ? language.modelPresetTestSending : language.modelPresetTestSend}

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { jsonObjectBlob } from "src/ts/jsonExport";
     import { Buffer } from 'buffer'
     import type { Snippet } from 'svelte';
     import { language } from "src/lang";
@@ -25,8 +26,10 @@
     import SettingsList from "../../../UI/components/SettingsList.svelte";
     import { createEntityId } from 'src/ts/id';
     import { createDefaultV2Triggers } from 'src/lib/SideBars/Scripts/triggerScriptMode';
+    import RemoveAllButton from "../../../UI/components/RemoveAllButton.svelte";
 
     let submenu = $state(0)
+    let openedLoreRefs = $state(new Set<loreBook>())
     interface Props {
         currentModule: RisuModule;
         control?: Snippet;
@@ -64,13 +67,13 @@
     async function exportLoreBook(){
         try {
             const lore = currentModule.lorebook        
-            const stringl = Buffer.from(JSON.stringify({
+            const blob = jsonObjectBlob({
                 type: 'risu',
                 ver: 1,
                 data: lore
-            }), 'utf-8')
+            })
 
-            await downloadFile(`lorebook_export.json`, stringl)
+            await downloadFile(`lorebook_export.json`, blob)
 
             notifySuccess(language.browserDownloadStarted)
         } catch (error) {
@@ -155,7 +158,7 @@
 {/if}
 {#if submenu === 1 && currentModule.lorebook}
     <div class="mt-2">
-        <LoreBookList externalLoreBooks={currentModule.lorebook} moduleMode />
+        <LoreBookList externalLoreBooks={currentModule.lorebook} moduleMode bind:openedRefs={openedLoreRefs} />
     </div>
     <ActionBar mode="footer">
         <IconButtonGroup>
@@ -169,11 +172,17 @@
                 <UploadIcon />
             </IconButton>
         </IconButtonGroup>
-        <IconButton className="ml-auto" onclick={() => {
-            addLorebookFolder()
-        }}>
-            <FolderPlusIcon />
-        </IconButton>
+        <IconButtonGroup className="ml-auto">
+            <IconButton title={language.newFolder} aria-label={language.newFolder} onclick={() => {
+                addLorebookFolder()
+            }}>
+                <FolderPlusIcon />
+            </IconButton>
+            <RemoveAllButton value={currentModule.lorebook} target={`${language.module.singular} ${language.loreBook}`} className="" onRemove={() => {
+                currentModule.lorebook.splice(0);
+                openedLoreRefs = new Set();
+            }} />
+        </IconButtonGroup>
     </ActionBar>
 {/if}
 
@@ -196,6 +205,7 @@
                     currentModule.regex = await importRegex(currentModule.regex)
                 }}><UploadIcon /></IconButton>
             </IconButtonGroup>
+            <RemoveAllButton value={currentModule.regex} target={`${language.module.singular} ${language.regexScript}`} />
         </ActionBar>
     </div>
 {/if}

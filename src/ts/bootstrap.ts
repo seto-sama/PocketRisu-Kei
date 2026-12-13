@@ -2,11 +2,10 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention';
 import { createEntityId } from 'src/ts/id';
-import { get } from "svelte/store";
 import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./storage/database.svelte";
 import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
-import { checkRisuUpdate } from "./update";
-import { syncPublicStatsVisibility } from "./publicStats";
+import { checkRisuUpdate } from "./update.svelte";
+import { syncPublicStatsVisibility } from "./publicStats.svelte";
 import { LoadingStatusState, uiState, selectCharacter, overlayState } from "./stores.svelte";
 import { loadPlugins } from "./plugins/plugins.svelte";
 import { alertError, alertMd, waitAlert, alertConfirm } from "./alert.svelte";
@@ -25,7 +24,7 @@ import { startModuleSync } from "./process/moduleSync.svelte";
 import {
     forageStorage,
     saveDb,
-    setPatchSyncBaseline,
+    setEntitySyncBaseline,
     requestImmediateSave,
     checkCharOrder
 } from "./globalApi.svelte";
@@ -36,9 +35,9 @@ import { startSyncReceiver } from "./syncReceiver.svelte";
 import { purgeOrphanAssets } from './storage/orphanAssets';
 import { isPrivacyGuardActive } from './platform';
 import { restoreKeiClipboardAfterPrivacyGuard } from './clipboard/keiClipboard.svelte';
-import { lastBackupSettings, type BackupSchedule } from './drive/backupSettings';
+import { getBackupPolicy, listSnapshots, type BackupSchedule } from './drive/backupSettings';
 import { startIdleLock } from './privacyGuardIdleLock';
-import { doingChat } from './process/index.svelte';
+import { chatProcessState } from './process/index.svelte';
 import { migrateRealmMutes } from './realmMute';
 import {
     applyPluginMemoryDecision,
@@ -67,13 +66,14 @@ export async function loadData() {
 
                 LoadingStatusState.text = "Loading Local Save File..."
                 await configurePluginStartupMemoryGuard()
-                const projection = await forageStorage.getDatabaseProjection<Database>()
+                const projection = await forageStorage.getBootstrapDatabase<Database>()
                 if (projection.database === null) {
                     createdFreshDatabase = true
                     setDatabase({} as Database)
                 } else {
-                    setPatchSyncBaseline(structuredClone(projection.database))
+                    setEntitySyncBaseline(projection.database)
                     setDatabase(projection.database)
+                    forageStorage.markBootstrapApplied(projection.revision)
                 }
             }
             if (createdFreshDatabase) {
@@ -97,14 +97,15 @@ export async function loadData() {
                 }
 
                 // Revision 0 lets only one client initialize a fresh database.
-                const initialized = await forageStorage.initializeDatabase(getDatabase(), 0)
+                const initialized = await forageStorage.initializeEntities(getDatabase(), 0)
                 if (initialized.conflict) createdFreshDatabase = false
-                const persisted = await forageStorage.getDatabaseProjection<Database>()
+                const persisted = await forageStorage.getBootstrapDatabase<Database>()
                 if (persisted.database === null) {
                     throw new Error('Initial database projection was not persisted')
                 }
-                setPatchSyncBaseline(structuredClone(persisted.database))
+                setEntitySyncBaseline(persisted.database)
                 setDatabase(persisted.database)
+                forageStorage.markBootstrapApplied(persisted.revision)
             }
             startModuleSync()
             LoadingStatusState.text = "Loading Plugins..."
@@ -134,19 +135,14 @@ export async function loadData() {
             if (db.botSettingAtStart) {
                 uiState.botMakerMode = true
             }
-            let scheduledBackupRan = false
             try {
-                scheduledBackupRan = await maybeRunScheduledBackups()
+                const settings = await getBackupPolicy()
+                let scheduledBackupRan = false
+                try { scheduledBackupRan = await maybeRunScheduledBackups(settings.schedule) }
+                catch (err) { console.warn('[bootstrap] scheduled backup failed:', err) }
+                if (!scheduledBackupRan && settings.bootReminder) await maybeRunBootBackupReminder()
             } catch (err) {
-                console.warn('[bootstrap] scheduled backup failed:', err)
-            }
-            // The optional reminder blocks startup for its prompt; failures stay non-fatal.
-            try {
-                if (!scheduledBackupRan) {
-                    await maybeRunBootBackupReminder()
-                }
-            } catch (err) {
-                console.warn('[bootstrap] boot backup reminder failed:', err)
+                console.warn('[bootstrap] startup backup check failed:', err)
             }
             uiState.loaded = true
             selectCharacter(-1)
@@ -168,7 +164,7 @@ export async function loadData() {
                 // Reloading drops the page session, and privacy guard asks for the password on every session.
                 startIdleLock({
                     getMinutes: () => getDatabase().privacyGuardIdleLockMinutes,
-                    isBusy: () => get(doingChat),
+                    isBusy: () => chatProcessState.busy,
                     lock: () => location.reload(),
                 })
             }
@@ -200,7 +196,7 @@ function isDue(latestTimestamp: number | null, days: number) {
 }
 
 async function fetchLatestServerBackupTimestamp(auth: string): Promise<number | null> {
-    const res = await fetchWithTimeout('/api/backup/server/list', { headers: { 'risu-auth': auth } })
+    const res = await fetchWithTimeout('/api/backup/server', { headers: { 'risu-auth': auth } })
     if (!res.ok) return null
     const json = await res.json()
     const backups = Array.isArray(json?.backups) ? json.backups : []
@@ -212,28 +208,10 @@ async function fetchLatestServerBackupTimestamp(auth: string): Promise<number | 
     return latest
 }
 
-async function fetchLatestManualSnapshotTimestamp(auth: string): Promise<number | null> {
-    const res = await fetchWithTimeout('/api/db/manual-snapshots', { headers: { 'risu-auth': auth } })
-    if (!res.ok) return null
-    const json = await res.json()
-    const snapshots = Array.isArray(json?.snapshots) ? json.snapshots : []
-    let latest: number | null = null
-    for (const snapshot of snapshots) {
-        if (typeof snapshot?.timestamp !== 'number') continue
-        if (latest == null || snapshot.timestamp > latest) latest = snapshot.timestamp
-    }
-    return latest
-}
-
-async function maybeRunScheduledBackups(): Promise<boolean> {
-    const auth = await forageStorage.createAuth()
-    const res = await fetchWithTimeout('/api/backup/schedule', { headers: { 'risu-auth': auth } })
-    if (!res.ok) return false
-    const schedule = await res.json() as BackupSchedule
-    lastBackupSettings.schedule = schedule
-    if (!schedule?.enabled) return false
-    const snapshotDays = Number(schedule?.snapshotDays)
-    const serverDays = Number(schedule?.serverDays)
+async function maybeRunScheduledBackups(schedule: BackupSchedule): Promise<boolean> {
+    if (!schedule.enabled) return false
+    const snapshotDays = schedule.snapshotDays
+    const serverDays = schedule.serverDays
     const snapshotEnabled = Number.isFinite(snapshotDays) && snapshotDays > 0
     const serverEnabled = Number.isFinite(serverDays) && serverDays > 0
     if (!snapshotEnabled && !serverEnabled) return false
@@ -242,7 +220,7 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     let ran = false
 
     if (snapshotEnabled) {
-        const latestSnapshot = await fetchLatestManualSnapshotTimestamp(auth)
+        const latestSnapshot = (await listSnapshots({ kind: 'manual' }))[0]?.timestamp ?? null
         if (isDue(latestSnapshot, snapshotDays)) {
             const result = await SaveManualSnapshot(language.backupCreatedAutomatically)
             ran = !!result || ran
@@ -250,7 +228,7 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
     }
 
     if (serverEnabled) {
-        const latestBackup = await fetchLatestServerBackupTimestamp(auth)
+        const latestBackup = await fetchLatestServerBackupTimestamp(await forageStorage.createAuth())
         if (isDue(latestBackup, serverDays)) {
             const result = await SaveServerBackup(language.backupCreatedAutomatically)
             ran = !!result || ran
@@ -261,26 +239,13 @@ async function maybeRunScheduledBackups(): Promise<boolean> {
 }
 
 async function maybeRunBootBackupReminder() {
-    let enabled = false
-    try {
-        const auth = await forageStorage.createAuth()
-        const res = await fetchWithTimeout('/api/backup/boot-reminder', { headers: { 'risu-auth': auth } })
-        if (!res.ok) return
-        const json = await res.json()
-        enabled = !!json.enabled
-        lastBackupSettings.bootReminder = enabled
-    } catch {
-        return
-    }
-    if (!enabled) return
-
     // Use backupDisk, the actual destination, so free-space warnings target the right mount.
     let estimate: number | null = null
     let free: number | null = null
     let total: number | null = null
     try {
         const auth = await forageStorage.createAuth()
-        const res = await fetchWithTimeout('/api/db/stats?scope=backup', { headers: { 'risu-auth': auth } })
+        const res = await fetchWithTimeout('/api/database/stats?scope=backup', { headers: { 'risu-auth': auth } })
         if (res.ok) {
             const stats = await res.json()
             if (typeof stats?.estimatedBackupSize === 'number') estimate = stats.estimatedBackupSize
@@ -470,7 +435,7 @@ async function saveCreatedChats(characterIds: string[]): Promise<void> {
     for (const character of characters) {
         const chat = character.chats[0];
         markChatWorkingCopyDirty(character.chaId, chat.id);
-        await saveChatToServer(character.chaId, 0, chat.id, chat);
+        await saveChatToServer(character.chaId, chat.id, chat);
     }
     if (characters.length) {
         await requestImmediateSave({ characterIds: characters.map(character => character.chaId), requireSuccess: true });

@@ -9,3 +9,9 @@ export function isInlayMediaType(type) {
 export function getInlayThumbnailScale(width, height) {
     return Math.min(1, 640 / Math.max(width, height), 320 / Math.min(width, height));
 }
+
+export function normalizeInlayExt(ext) {
+    if (typeof ext !== 'string') return 'bin';
+    const normalized = ext.trim().toLowerCase().replace(/^\.+/, '').replace(/[\/\\\0]/g, '');
+    return normalized || 'bin';
+}

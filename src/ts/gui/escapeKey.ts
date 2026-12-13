@@ -36,7 +36,7 @@ export function requestDialogCloseAction(scope: ParentNode = document): boolean 
     // Portaled layers follow their parents, so search backward for the topmost usable action.
     for (let index = actions.length - 1; index >= 0; index--) {
         const action = actions[index]
-        if (action.disabled || action.closest('[hidden], [inert], [aria-hidden="true"], [data-state="closed"]')) continue
+        if (action.disabled || action.closest('[hidden], [inert], [aria-hidden="true"]')) continue
         action.click()
         return true
     }

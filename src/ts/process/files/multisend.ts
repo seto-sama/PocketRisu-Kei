@@ -1,10 +1,11 @@
+import { notifyError } from 'src/ts/alert.svelte'
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getDatabase } from 'src/ts/storage/database.svelte';
 import { ensureMessageId } from 'src/ts/storage/messageIdentity';
 import { selIdState } from 'src/ts/stores.svelte';
-import { doingChat, sendChat } from '../index.svelte';
+import { chatProcessState, sendChat } from '../index.svelte';
 import { downloadFile } from 'src/ts/globalApi.svelte';
 import { HypaProcesser } from '../memory/hypamemory';
 import { BufferToText as BufferToText, selectMultipleFile } from 'src/ts/util';
@@ -51,7 +52,7 @@ async function sendPofile(arg:sendFileArg){
             }))
             currentChar.chats[getChatPage(currentChar)] = currentChat
             db.characters[selIdState.selId] = currentChar
-            doingChat.set(false)
+            chatProcessState.busy = false
             await sendChat(-1);
             currentChar = db.characters[selIdState.selId]
             currentChat = currentChar.chats[getChatPage(currentChar)]
@@ -229,14 +230,12 @@ export async function postChatFile(query:string|{
             case 'webm':
             case 'mpeg':
             case 'avi':{
-                const postData = await postInlayAsset(file)
-                if(!postData){
-                    continue
+                try {
+                    const data = await postInlayAsset(file)
+                    if (data) results.push({ data, type: 'asset' })
+                } catch (error) {
+                    notifyError(error, { description: file.name, source: 'postChatFile' })
                 }
-                results.push({
-                    data: postData,
-                    type: 'asset'
-                })
                 break
             }
             case 'txt':{

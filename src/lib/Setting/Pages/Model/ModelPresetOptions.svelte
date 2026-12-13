@@ -11,7 +11,7 @@
         modelPresetOtherOptionsItems,
         modelPresetRegistryOptionsItems,
     } from "src/ts/setting/modelPresetOptionsData";
-    import { fetchChatFromServer, saveChatToServer } from "src/ts/storage/chatStorage";
+    import { overwriteModelBindings } from "src/ts/storage/chatProjections";
 
     function ensureDefaultBinding(): ModelBindingSet {
         DBState.db.defaultModelBinding ??= emptyModelBinding();
@@ -39,59 +39,20 @@
         if (!(await alertConfirm(language.modelPresetOverwriteConfirm))) return;
 
         const source = $state.snapshot(ensureDefaultBinding());
-        const targets = DBState.db.characters.flatMap((character) =>
-            character.chats.map((chat, chatIndex) => ({ character, chat, chatIndex }))
-        );
-        let nextTarget = 0;
         let count = 0;
-        const updateProgress = () => {
-            alertProgress(
-                `${language.modelPresetOverwriteProgress} ${count}/${targets.length}`,
-                targets.length > 0 ? count / targets.length * 100 : 100,
-            );
-        };
-
         try {
-            updateProgress();
-            const workers = Array.from({ length: Math.min(4, targets.length) }, async () => {
-                while (nextTarget < targets.length) {
-                    const target = targets[nextTarget++];
-                    const { character, chat: chatSlot, chatIndex } = target;
-                    let chat = chatSlot;
-                    if (chatSlot._placeholder) {
-                        if (!chatSlot.id) {
-                            throw new Error(`Missing chat id while overwriting ${character.chaId} #${chatIndex}`);
-                        }
-                        const fullChat = await fetchChatFromServer(character.chaId, chatIndex, chatSlot.id);
-                        if (!fullChat) {
-                            throw new Error(`Failed to load chat while overwriting ${character.chaId}/${chatSlot.id}`);
-                        }
-                        chat = fullChat;
-                    }
-                    chat.modelBinding ??= emptyModelBinding();
-                    if (scope === 'main') {
-                        chat.modelBinding.main = source.main ?? '';
-                    } else {
-                        chat.modelBinding.sub = source.sub ?? '';
-                        chat.modelBinding.separateAux = source.separateAux;
-                        chat.modelBinding.aux = structuredClone(source.aux);
-                    }
-                    if (chatSlot._placeholder) {
-                        await saveChatToServer(character.chaId, chatIndex, chatSlot.id!, chat);
-                    }
-                    count += 1;
-                    updateProgress();
-                }
+            await overwriteModelBindings(DBState.db.characters, scope, source, (done, total) => {
+                count = done;
+                alertProgress(
+                    `${language.modelPresetOverwriteProgress} ${done}/${total}`,
+                    total > 0 ? done / total * 100 : 100,
+                );
             });
-            const results = await Promise.allSettled(workers);
-            if (count > 0) void requestImmediateSave();
-            const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-            if (failed) throw failed.reason;
-
             notifySuccess(language.modelPresetOverwriteSuccess.replace('{count}', String(count)));
         } catch (error) {
             notifyError(error);
         } finally {
+            if (count > 0) void requestImmediateSave();
             alertClear();
         }
     }

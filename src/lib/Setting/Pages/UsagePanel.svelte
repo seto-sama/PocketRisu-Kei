@@ -274,7 +274,7 @@
         })
         if (beforeId) params.set('before_id', beforeId)
         if (search) params.set('q', search)
-        const response = await fetch(`/api/usage?${params.toString()}`, {
+        const response = await fetch(`/api/logs/usage?${params.toString()}`, {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -291,7 +291,7 @@
             start: String(targetRange.start),
             end: String(targetRange.end),
         })
-        const response = await fetch(`/api/usage/summary?${params.toString()}`, {
+        const response = await fetch(`/api/logs/usage/summary?${params.toString()}`, {
             headers: { 'risu-auth': auth },
         })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -368,7 +368,7 @@
         if (!await alertConfirm(language.usageClearConfirm)) return
         try {
             const auth = await forageStorage.createAuth()
-            const response = await fetch('/api/usage', {
+            const response = await fetch('/api/logs/usage', {
                 method: 'DELETE',
                 headers: {
                     'risu-auth': auth,
@@ -389,7 +389,7 @@
         if (!await alertConfirm(language.usageDeleteConfirm)) return
         try {
             const auth = await forageStorage.createAuth()
-            const response = await fetch(`/api/usage/${encodeURIComponent(entry.jobId)}`, {
+            const response = await fetch(`/api/logs/usage/${encodeURIComponent(entry.jobId)}`, {
                 method: 'DELETE',
                 headers: {
                     'risu-auth': auth,
@@ -450,7 +450,7 @@
             {#snippet control()}
                 <Button variant="destructive" size="default" onclick={clearUsage} disabled={loading || loadingMore}>
                     <Trash2Icon />
-                    {language.systemLogsClearAll}
+                    {language.deleteAll}
                 </Button>
             {/snippet}
         </SettingLayout>
@@ -636,7 +636,7 @@
                             {#snippet control()}<button
                                 class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
                                 onclick={() => deleteEntry(entry)}
-                                aria-label={language.remove}
+                                aria-label={language.delete}
                             >
                                 <Trash2Icon size={18} />
                             </button>{/snippet}

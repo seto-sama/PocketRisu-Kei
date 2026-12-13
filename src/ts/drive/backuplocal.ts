@@ -1,10 +1,10 @@
 import { formatBytes } from '../util/bytes'
 import { alertClear, alertConfirm, alertConfirmMulti, alertError, alertProgress, alertWait, waitAlert, notifySuccess } from "../alert.svelte";
 import { forageStorage, requestImmediateSave } from "../globalApi.svelte";
-import { getSyncClientId, type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from "../storage/nodeStorage";
+import { type BackupProgress, type BackupRestoreResult, type ExportBackupOptions } from "../storage/nodeStorage";
 import { language } from "src/lang";
-import { apiRequestError } from "../network/apiError";
 import { selectFileByDom } from "../util";
+import { createSnapshot } from './backupSettings'
 
 async function flushClientDatabaseChanges() {
     await requestImmediateSave({ requireSuccess: true });
@@ -123,7 +123,7 @@ export async function finishBackupRestore(result: BackupRestoreResult) {
     ].filter(Boolean).join(' and ')
     const warnings = [
         failures ? `${failures} could not be restored from cold storage.` : '',
-        result.skippedSaveBlocks?.length ? `RisuAI SaveKV data is not supported and was left out: ${result.skippedSaveBlocks.join(', ')}.` : '',
+        result.skippedSaveBlocks?.length ? `Unsupported or damaged RisuAI blocks were skipped: ${result.skippedSaveBlocks.join(', ')}.` : '',
     ].filter(Boolean).join(' ')
     if (warnings) {
         alertError(`Warning: ${warnings} The restored save may be incomplete. The app will now reload.`)
@@ -139,9 +139,7 @@ export async function LoadLocalBackup(){
     try {
         const [file] = await selectFileByDom(['bin']);
         if (!file) return;
-        const selectedFile = language.backupSelectedFile(file.name);
-        if (!(await alertConfirm(language.backupLoadConfirm, selectedFile))) return;
-        if (!(await alertConfirm(language.backupLoadConfirm2, selectedFile))) return;
+        if (!(await confirmRestore(file.name, { description: language.backupSelectedFile(file.name) }))) return;
         const message = language.backupLocalRestoring;
         const title = language.loadBackupLocal;
         alertWait(message, title);
@@ -173,22 +171,30 @@ export async function SaveServerBackup(note = '') {
     }
 }
 
+async function createManualSnapshot(note: string, flush = true) {
+    if (flush) await flushClientDatabaseChanges();
+    alertWait(language.manualSnapshotSaving, language.manualSnapshotCreate)
+    return createSnapshot(note)
+}
+
+export async function confirmRestore(source: string, options: { description?: string, flush?: boolean } = {}): Promise<boolean> {
+    if (!(await alertConfirm(language.backupLoadConfirm, options.description))) return false
+    if (!(await alertConfirm(language.backupLoadConfirm2, options.description))) return false
+    try {
+        await createManualSnapshot(language.preRestoreSnapshotNote(source), options.flush)
+        return true
+    } catch (error) {
+        console.error(error)
+        // Restoring may be the only way out of a broken database, so a failed snapshot must not block it.
+        return await alertConfirm(language.preRestoreSnapshotFailed, error instanceof Error ? error.message : String(error))
+    }
+}
+
 export async function SaveManualSnapshot(note = '') {
     try {
-        await flushClientDatabaseChanges();
-        alertWait(language.manualSnapshotSaving, language.manualSnapshotCreate)
-        const auth = await forageStorage.createAuth()
-        const res = await fetch('/api/db/manual-snapshots', {
-            method: 'POST',
-            headers: { 'risu-auth': auth, 'x-sync-client-id': getSyncClientId(), 'content-type': 'application/json' },
-            body: JSON.stringify({ note }),
-        })
-        if (!res.ok) {
-            throw await apiRequestError(res, 'Manual snapshot failed')
-        }
-        const json = await res.json().catch(() => ({}))
-        notifySuccess(language.manualSnapshotSaveSuccess(json?.snapshot?.filename ?? 'snapshot'))
-        return json
+        const snapshot = await createManualSnapshot(note)
+        notifySuccess(language.manualSnapshotSaveSuccess(snapshot.id))
+        return snapshot
     } catch (error) {
         console.error(error)
         alertError(error instanceof Error ? error.message : 'Manual snapshot failed')

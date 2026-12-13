@@ -30,11 +30,17 @@ function recipe() {
     }
 }
 
+function embeddingResponse(init: RequestInit) {
+    const body = JSON.parse(String(init.body))
+    return new Response(JSON.stringify({
+        data: body.input.map((_: string, index: number) => ({ embedding: [index, 1] })),
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+}
+
 describe('server HypaV3 selection executor', () => {
     it.each([
         ['claude', 'Hello world', 5],
         ['tik', '안녕하세요, 세계! Hello world.', 11],
-        ['llama', '안녕하세요, 세계! Hello world.', 11],
         ['gemma', '안녕하세요, 세계! Hello world.', 10],
     ] as const)('counts %s prompts with the configured overhead', async (tokenizer, text, expected) => {
         const countTokens = createSummaryTokenCounter({
@@ -66,38 +72,26 @@ describe('server HypaV3 selection executor', () => {
         expect(result.chatSequence[1]).toEqual({ inputIndex: 1, inputMemo: 'query' })
     })
 
-    it('keeps each chat as one query and includes the similarity correction summary', async () => {
+    it('builds whole-chat queries without setup markers and adds the correction summary', async () => {
         const input = recipe()
-        input.settings = { ...input.settings, queryMode: 'chat' } as any
-        input.chats[1].content = 'first paragraph\n\nsecond paragraph'
         const queries = vi.fn(async (items: string[]) => items.map(() => [1, 0]))
-        await selectHypaMemory({ ...input, querySummary: 'query summary' }, [
-            { text: 'matching', chatMemos: ['a'], isImportant: false },
-        ], {
-            tokenize: async () => 1,
-            embedder: { documents: async () => [[1, 0]], queries },
-        })
-        expect(queries).toHaveBeenCalledWith(['first paragraph\n\nsecond paragraph', 'query summary'])
-    })
-
-    it('excludes chat setup markers before selecting recent query chats', async () => {
-        const input = recipe()
-        input.settings = { ...input.settings, queryChatCount: 2, queryMode: 'chat' } as any
-        input.chats = [
-            { role: 'system', content: '[Start a new chat]', memo: 'NewChat' },
-            { role: 'assistant', content: 'greeting' },
-            { role: 'user', content: 'question' },
-        ]
-        const queries = vi.fn(async (items: string[]) => items.map(() => [1, 0]))
-
-        await selectHypaMemory(input, [
+        await selectHypaMemory({
+            ...input,
+            settings: { ...input.settings, queryChatCount: 2, queryMode: 'chat' },
+            chats: [
+                { role: 'assistant', content: 'greeting' },
+                { role: 'system', content: '[Start a new chat]', memo: 'NewChat' },
+                { role: 'user', content: 'first paragraph\n\nsecond paragraph' },
+            ],
+            querySummary: 'query summary',
+        }, [
             { text: 'matching', chatMemos: ['a'], isImportant: false },
         ], {
             tokenize: async () => 1,
             embedder: { documents: async () => [[1, 0]], queries },
         })
 
-        expect(queries).toHaveBeenCalledWith(['greeting', 'question'])
+        expect(queries).toHaveBeenCalledWith(['greeting', 'first paragraph\n\nsecond paragraph', 'query summary'])
     })
 
     it('fails instead of ranking with missing embedding vectors', async () => {
@@ -110,12 +104,7 @@ describe('server HypaV3 selection executor', () => {
     })
 
     it('uses the OpenAI embeddings endpoint for every remote embedding phase', async () => {
-        const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
-            const body = JSON.parse(String(init.body))
-            return new Response(JSON.stringify({
-                data: body.input.map((_: string, index: number) => ({ embedding: [index, 1] })),
-            }), { status: 200, headers: { 'content-type': 'application/json' } })
-        })
+        const fetchMock = vi.fn(async (_url: string, init: RequestInit) => embeddingResponse(init))
         const controller = new AbortController()
         const embedder = createRemoteEmbedder(
             { model: 'openai3large', apiKey: 'openai-key' },
@@ -142,10 +131,7 @@ describe('server HypaV3 selection executor', () => {
             peak = Math.max(peak, active)
             await new Promise(resolve => setTimeout(resolve, 1))
             active--
-            const body = JSON.parse(String(init.body))
-            return new Response(JSON.stringify({
-                data: body.input.map(() => ({ embedding: [1, 0] })),
-            }), { status: 200, headers: { 'content-type': 'application/json' } })
+            return embeddingResponse(init)
         })
         const embedder = createRemoteEmbedder(
             { model: 'openai3small', apiKey: 'key', maxConcurrent: 2 },

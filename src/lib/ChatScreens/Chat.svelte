@@ -1,5 +1,8 @@
 <script lang="ts" module>
-    import { snapCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel'
+    import { SvelteSet } from 'svelte/reactivity'
+
+    // Session-only like the translation toggle, keyed by message identity so it survives remounts.
+    const flippedTranslationSourceMessages = new SvelteSet<string>()
 
     type StickyAnchorCallback = (stuck: boolean) => void
 
@@ -9,44 +12,6 @@
     }
 
     const stickyAnchorObservers = new WeakMap<HTMLElement, StickyAnchorObserverRecord>()
-    let stickyFooterResizeObserver: ResizeObserver | undefined
-
-    function updateStickyFooterMetrics(node: Element, height?: number) {
-        const shell = node.parentElement
-        if (!shell) return
-        const contentStyle = getComputedStyle(node.querySelector('.chat-toolbar-sticky-footer-content')!)
-        const groupStyle = getComputedStyle(node.querySelector('[data-icon-button-group]')!)
-        const iconOffset = parseFloat(contentStyle.borderTopWidth) + parseFloat(contentStyle.paddingTop)
-            + (parseFloat(groupStyle.getPropertyValue('--icon-cell-size'))
-                - parseFloat(groupStyle.getPropertyValue('--icon-size'))) / 2
-        const footerHeight = height ?? node.getBoundingClientRect().height
-        const rowOffset = iconOffset - footerHeight
-        const phase = snapCssLengthToPhysicalPixel(rowOffset, globalThis.devicePixelRatio) - rowOffset
-        shell.style.setProperty('--chat-toolbar-footer-height', `${footerHeight}px`)
-        shell.style.setProperty('--chat-toolbar-footer-phase', `${phase}px`)
-    }
-
-    function trackStickyFooterHeight(node: HTMLElement) {
-        const shell = node.parentElement
-        if (!shell) return
-
-        if (typeof ResizeObserver !== 'undefined') {
-            stickyFooterResizeObserver ??= new ResizeObserver((entries) => {
-                for (const entry of entries) {
-                    const height = entry.borderBoxSize[0]?.blockSize ?? entry.target.getBoundingClientRect().height
-                    updateStickyFooterMetrics(entry.target, height)
-                }
-            })
-            stickyFooterResizeObserver.observe(node, { box: 'border-box' })
-        }
-        updateStickyFooterMetrics(node)
-
-        return () => {
-            stickyFooterResizeObserver?.unobserve(node)
-            shell.style.removeProperty('--chat-toolbar-footer-height')
-            shell.style.removeProperty('--chat-toolbar-footer-phase')
-        }
-    }
 
     function observeStickyAnchor(
         root: HTMLElement,
@@ -83,6 +48,7 @@
 </script>
 
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import { ArrowLeftIcon, ArrowLeftRightIcon, ArrowRightIcon, BookmarkIcon, BotIcon, CopyIcon, ImagePlusIcon, MessageSquareOffIcon, MessageSquarePlusIcon, LanguagesIcon, LinkIcon, SquarePenIcon, RefreshCcwIcon, SplitIcon, TrashIcon, Volume2Icon, ScissorsIcon, EyeOffIcon } from "@lucide/svelte"
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
     import { deleteMessages, editMessageWithUndo } from 'src/ts/chatUndo';
@@ -96,6 +62,8 @@
     import { sayTTS } from "src/ts/process/tts"
     import { DBState, invalidateChatMessageRender, renderRevision, triggerRuntime, selIdState, uiState } from 'src/ts/stores.svelte'
     import { mdViewport } from 'src/ts/gui/breakpoints'
+    import { devicePixelRatio } from 'svelte/reactivity/window'
+    import { getPhysicalPixelQuantum } from 'src/ts/gui/physicalPixel'
 
     import { getUserIcon, getUserName, sleep } from "src/ts/util"
     import { onMount, tick, untrack } from "svelte"
@@ -106,7 +74,7 @@
     import { ParseMarkdown } from "../../ts/parser/parser"
     import type { CbsConditions } from "../../ts/parser/cbsCore"
     import type { simpleCharacterArgument } from "../../ts/parser/types"
-    import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translator"
+    import { copyLLMCache, getLLMCache, setLLMCache } from "../../ts/translator/translationCache"
     import { getTranslationSourceKey, stripTranslationPlaceholders } from "../../ts/translator/translationMask"
     import { getCurrentCharacter, getCurrentChat, getStickyChatToolbarVariant, type Chat, type MessageGenerationInfo } from "../../ts/storage/database.svelte"
     import Textarea from "../UI/components/Textarea.svelte"
@@ -115,10 +83,11 @@
     import { observeWithinChatViewport } from 'src/ts/chatViewportObserver'
     import { isMobile } from 'src/ts/platform'
     import PopupButton from "../UI/PopupButton.svelte";
+    import { closePopupMenu } from "../UI/PopupMenuHost.svelte";
     import { createRevenantChatTranslationRecovery, type RevenantChatTranslationRecoveryContext, type RevenantChatTranslationRecoveryScope } from "src/ts/process/revenant/recovery";
     import { resolveRequestDiagnosticContext } from "src/ts/requestDiagnostics";
     import type { RevenantChatMessageTranslationTarget } from "src/ts/process/revenant";
-    import IconButton, { iconButtonSizeValues } from "../UI/components/IconButton.svelte";
+    import IconButton, { iconButtonEdgeInset, iconButtonSizeValues } from "../UI/components/IconButton.svelte";
     import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
     import { PRODUCT_NAME } from "src/ts/branding";
     import { copyText, keiClipboardEnabled, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
@@ -277,12 +246,10 @@
         }
     }
 
-    let minorMenuOpen = $state(false)
-
     async function addChatImagesToAssets(event: MouseEvent) {
         event.preventDefault()
         // Right-click does not trigger the item's select, so the menu has to be closed by hand.
-        minorMenuOpen = false
+        closePopupMenu()
         if (addingImageGenerationAsset) return
         const currentCharacter = DBState.db.characters[selIdState.selId]
         if (currentCharacter?.type !== 'character') return
@@ -297,7 +264,7 @@
                 return
             }
             await requestImmediateSave({ characterIds: [currentCharacter.chaId] })
-            notifySuccess(language.chatImagesAddedToAssets.replace('{{count}}', String(added)))
+            notifySuccess(language.chatImagesAddedToAssets(added))
         }
         catch (error) {
             alertError(error)
@@ -331,6 +298,15 @@
         translationRecoveryTarget?.messageChatId ?? null,
         translationRecoveryTarget?.swipeId ?? (firstMessage ? currentPage - 1 : 0),
     ]))
+    const translationSourceAvailable = $derived(
+        DBState.db.translatorType === 'llm' && DBState.db.translateBeforeHTMLFormatting
+    )
+    const translationSourceScoped = $derived(
+        translationSourceAvailable && flippedTranslationSourceMessages.has(translationSourceIdentity)
+    )
+    const showTranslationSource = $derived(
+        translationSourceAvailable && (DBState.db.showTranslationWithSource === true) !== translationSourceScoped
+    )
     let previousTranslationSource: {
         identity: string
         message: string
@@ -363,21 +339,21 @@
         }
         actions.push({
             id: 'message',
-            label: language.removeMessageOnly,
+            label: language.deleteMessageOnly,
             variant: 'destructive',
         })
         if(cascadeCount > 1){
             actions.push({
                 id: 'cascade',
-                label: language.removeMessageAndAfter.replace('{}', cascadeCount.toString()),
+                label: language.deleteMessageAndAfter.replace('{}', cascadeCount.toString()),
                 variant: 'destructive',
             })
         }
-        const sel = await alertConfirmMulti(language.removeChat, actions)
+        const sel = await alertConfirmMulti(language.deleteMessageConfirm, actions)
         if(sel < 0) return
         const selectedAction = actions[sel]
         if(!selectedAction) return
-        if(DBState.db.confirmMessageDelete && !(await alertConfirm(language.removeConfirm + selectedAction.label))){
+        if(DBState.db.confirmMessageDelete && !(await alertConfirm(language.confirmMessageDeletion(selectedAction.label)))){
             return
         }
         const currentCharacter = DBState.db.characters[selIdState.selId]
@@ -417,10 +393,7 @@
 
     async function preserveMessagePosition(update: () => void | Promise<void>) {
         const release = partialEditRoot
-            ? getScrollController()?.preserveElementPosition(partialEditRoot, {
-                edge: 'viewport-bottom',
-                followLayout: true,
-            })
+            ? getScrollController()?.preserveElementPosition(partialEditRoot, { followLayout: true })
             : undefined
         try {
             await update()
@@ -431,15 +404,9 @@
         }
     }
 
-    function preserveVisibleMessage() {
+    function preserveVisibleMessage(followLayout: boolean) {
         return partialEditRoot
-            ? getScrollController()?.preserveVisibleElement(partialEditRoot) ?? null
-            : null
-    }
-
-    function preserveReaderBelowMessage() {
-        return partialEditRoot
-            ? getScrollController()?.preserveReaderBelow(partialEditRoot) ?? null
+            ? getScrollController()?.preserveVisibleElement(partialEditRoot, { followLayout }) ?? null
             : null
     }
 
@@ -509,6 +476,39 @@
         await setLLMCache(key, data, { undo: true })
         await preserveMessagePosition(() => {
             if (editTranslationMode) editTranslationText = data
+        })
+    }
+
+    // Partial edits keep the translation linked, like the full editor's keep-translation toggle.
+    async function handlePartialEditOriginalSave(event: Event) {
+        event.preventDefault()
+        const { data, translation } = (event as CustomEvent<{
+            data: string
+            translation?: { key: string; data: string }
+        }>).detail
+        // Resolve the message before awaiting the cache: the user may switch rooms meanwhile.
+        const character = DBState.db.characters[selIdState.selId]
+        const chat = character?.chats[getChatPage(character)]
+        const target = chat?.message[idx]
+        if (!target) return
+        const before = target.data
+        if (DBState.db.translatorType === 'llm') {
+            const oldKey = await getTranslationCacheKey()
+            const newKey = await getTranslationCacheKey(getDisplayMessage(data))
+            const value = translation?.data ?? await getLLMCache(oldKey)
+            if (value !== null && (translation || newKey !== oldKey)) {
+                // Copied, not moved, so undoing the source edit lands back on the old translation.
+                // Replacing another translation under the new key needs its own undo.
+                const replaced = newKey !== oldKey ? await getLLMCache(newKey) : null
+                await setLLMCache(newKey, value, { undo: newKey === oldKey || (replaced !== null && replaced !== value) })
+                if (newKey !== oldKey) preservedTranslationMessage = data
+            }
+        }
+        if (target.data !== before || !chat.message.includes(target)) return
+        await preserveMessagePosition(() => {
+            editMessageWithUndo(character, chat, target, canonicalizeInlayTokens(data))
+            const shownCharacter = DBState.db.characters[selIdState.selId]
+            if (shownCharacter?.chats[getChatPage(shownCharacter)] === chat) displaya(data)
         })
     }
 
@@ -704,6 +704,21 @@
         })
     }
 
+    // Right-click flips source display for this message only, against the global setting.
+    async function toggleScopedTranslationSource(event: MouseEvent) {
+        if (!translationSourceAvailable) return
+        event.preventDefault()
+        if (controlDisabled.translationToggle) return
+        const identity = translationSourceIdentity
+        await preserveMessagePosition(() => {
+            if (!flippedTranslationSourceMessages.delete(identity)) flippedTranslationSourceMessages.add(identity)
+            if (!translated && !isTranslationBusy()) {
+                autoTranslationSuppressed = false
+                toggleTranslation()
+            }
+        })
+    }
+
     async function requestRetranslation() {
         if (controlDisabled.translationAction) return
         await preserveMessagePosition(() => {
@@ -849,9 +864,11 @@
         ) return
         root.addEventListener('risu-partial-edit-translation-context', handlePartialEditTranslationContext)
         root.addEventListener('risu-partial-edit-translation-save', handlePartialEditTranslationSave)
+        root.addEventListener('risu-partial-edit-original-save', handlePartialEditOriginalSave)
         return () => {
             root.removeEventListener('risu-partial-edit-translation-context', handlePartialEditTranslationContext)
             root.removeEventListener('risu-partial-edit-translation-save', handlePartialEditTranslationSave)
+            root.removeEventListener('risu-partial-edit-original-save', handlePartialEditOriginalSave)
         }
     })
 
@@ -1055,7 +1072,7 @@
 {#snippet genInfo()}
     <IconButtonGroup
         size="lg"
-        className={`chat-generation-info flex-wrap gap-1 ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
+        className={`chat-generation-info gap-1 ${generationInfoAlignsLeft ? 'justify-start' : 'chat-width w-full justify-end'}`}
         style="min-height:var(--icon-cell-size)"
     >
         {#if messageGenerationInfo && DBState.db.requestInfoInsideChat}
@@ -1078,7 +1095,7 @@
                 }}
             >
                 <BotIcon />
-                <span class="hidden max-w-[288px] truncate sm:inline">
+                <span class="chat-toolbar-label max-w-[288px] truncate">
                     {modelLabel}
                 </span>
             </IconButton>
@@ -1095,7 +1112,7 @@
                     onclick={() => { editTranslationKeyMode = !editTranslationKeyMode }}
                 >
                     <LinkIcon />
-                    <span>{language.keepTranslation}</span>
+                    <span class="chat-toolbar-label">{language.keepTranslation}</span>
                 </IconButton>
             {:else if translated}
                 <IconButton
@@ -1106,7 +1123,7 @@
                     onclick={requestRetranslation}
                 >
                     <RefreshCcwIcon />
-                    <span>{language.retranslate}</span>
+                    <span class="chat-toolbar-label">{language.retranslate}</span>
                 </IconButton>
             {/if}
         {/if}
@@ -1119,7 +1136,7 @@
         class:chat-toolbar-is-stuck={floatingToolbarStuck}
         {@attach trackFloatingToolbar}
     >
-        <div class="chat-toolbar-floating-card" style:--chat-toolbar-floating-bg={floatingToolbarBackground}>
+        <div class="chat-toolbar-floating-card chat-toolbar-row" style:--chat-toolbar-floating-bg={floatingToolbarBackground}>
             <div class="chat-message-actions chat-toolbar-actions">
                 {@render iconButtons()}
             </div>
@@ -1140,10 +1157,9 @@
             // Bottom anchoring keeps the mobile footer aligned as the browser toolbar moves.
             !isMobile
         }
-        {@attach trackStickyFooterHeight}
     >
         <div class="chat-toolbar-sticky-footer md:rounded-b-lg">
-            <div class="chat-toolbar-sticky-footer-content">
+            <div class="chat-toolbar-sticky-footer-content chat-toolbar-row chat-toolbar-container">
                 <div class="chat-toolbar-generation-info">
                     {@render genInfo()}
                 </div>
@@ -1200,7 +1216,7 @@
             // Preserve ChatBody during streaming to keep the reader's scroll anchor.
             `${renderRevision.display}|${isStreamingDisplay ? 0 : (renderRevision.messages[idx] ?? 0)}`
         )}
-        {const totalLengthPointer = $derived((idx > totalLength - 6) ? totalLength : 0)}
+        {const totalLengthPointer = $derived((firstMessage || idx > totalLength - 6) ? totalLength : 0)}
         <span class="text chat-width chattext prose minw-0"
             hidden={currentTextEditActive}
             bind:this={bodyRoot}
@@ -1222,19 +1238,19 @@
                 {isStreamingDisplay}
                 {translationTaskKey}
                 renderRevision={`${totalLengthPointer}|${chatReloadPointer}`}
-                renderCacheKey={renderCacheKey ? `${renderCacheKey}|${totalLengthPointer}|${chatReloadPointer}` : ''}
+                renderCacheKey={renderCacheKey ? `${renderCacheKey}|${totalLengthPointer}|${chatReloadPointer}${showTranslationSource ? '|source' : ''}` : ''}
                 {revenantTranslationRecovery}
                 {revenantTranslationRecoverySnapshot}
                 {translationPending}
                 {autoTranslationSuppressed}
                 {translationCacheOnly}
                 {lastOutputAutoTranslationCandidate}
+                {showTranslationSource}
                 {adjacentSwipeMessages}
                 modelShortName={messageGenerationInfo?.model ?? ''}
                 role={role ?? null}
                 onTranslationTaskChange={updateTranslationTasks}
                 onTranslationCancelAvailabilityChange={(cancel) => cancelTranslationRequest = cancel}
-                onTranslationLayoutChange={preserveReaderBelowMessage}
                 onBodyReplace={preserveVisibleMessage}
                 bind:translated={translated}
                 bind:retranslate={retranslate} />
@@ -1269,21 +1285,21 @@
             </IconButton>
         {:else}
             <span class="text-xs">{statusMessage}</span>
-            <IconButtonGroup size="lg" className="ml-2 flex-wrap justify-end">
+            <IconButtonGroup size="lg" className="ml-2 justify-end">
                 {#if mdViewport.current}
                     {@render ttsButton(false)}
                     {@render translationButton()}
                     {@render copyButton(false)}
                     {@render deleteButton(false)}
                     {#if DBState.db.characters[selIdState.selId] && idx > -1}
-                        <PopupButton bind:open={minorMenuOpen}>
+                        <PopupButton>
                             {@render minorMenuItems()}
                         </PopupButton>
                     {/if}
                 {:else}
                     {@render translationButton()}
                     {#if DBState.db.characters[selIdState.selId] && idx > -1}
-                        <PopupButton bind:open={minorMenuOpen}>
+                        <PopupButton>
                             {@render copyButton(true)}
                             {@render ttsButton(true)}
                             {@render deleteButton(true)}
@@ -1468,7 +1484,7 @@
         <TrashIcon />
 
         {#if showNames}
-            <span>{language.remove}</span>
+            <span>{language.delete}</span>
         {/if}
     </ChatAdaptiveAction>
     {/if}
@@ -1480,12 +1496,13 @@
             size="lg"
             expanded={showNames}
             active={translated}
-            activeColor="primary"
+            activeColor={translationSourceScoped ? 'scoped' : 'primary'}
              tone={cancelTranslationRequest ? 'destructive' : 'default'}
              className={"button-icon-translate " + translationDisabledClasses + (translationPending ? ' translating' : '')}
              disabled={controlDisabled.translationToggle}
             aria-label={cancelTranslationRequest ? language.cancel : language.translate}
-            onclick={handleTranslationButton}>
+            onclick={handleTranslationButton}
+            {@attach contextAction(toggleScopedTranslationSource)}>
             <LanguagesIcon />
             {#if showNames}
                 <span class="ml-1">{cancelTranslationRequest ? language.cancel : language.translate}</span>
@@ -1502,7 +1519,7 @@
             disabled={controlDisabled.edit}
             aria-label={translated && DBState.db.translatorType === 'llm' ? language.editTranslation : language.edit}
             onclick={toggleCurrentTextEdit}
-            oncontextmenu={editOppositeText}>
+            {@attach contextAction(editOppositeText)}>
             <SquarePenIcon />
 
             {#if showNames}
@@ -1562,7 +1579,7 @@
 {#snippet minorMenuItems()}
     {#if idx > -1}
         {#if isImageGeneration}
-            <DropdownMenuItem disabled={generationOwned || addingImageGenerationAsset} onSelect={addImageGenerationAsset} oncontextmenu={addChatImagesToAssets}>
+            <DropdownMenuItem disabled={generationOwned || addingImageGenerationAsset} onSelect={addImageGenerationAsset} {@attach contextAction(addChatImagesToAssets)}>
                 <ImagePlusIcon />
                 <span>{language.addInlayImageToAssets}</span>
             </DropdownMenuItem>
@@ -1575,7 +1592,7 @@
 
         <DropdownMenuItem disabled={generationOwned} class={isBookmarked ? 'button-icon-bookmark text-primary' : 'button-icon-bookmark'} onSelect={toggleBookmark}>
             <BookmarkIcon />
-            <span>{language.bookmark}</span>
+            <span>{language.bookmark.singular}</span>
         </DropdownMenuItem>
 
     <DropdownMenuItem disabled={generationOwned} onSelect={async () => {
@@ -1811,6 +1828,7 @@
      data-chat-id={DBState.db.characters?.[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters?.[selIdState.selId])]?.message?.[idx]?.chatId ?? ''}
      data-partial-edit-disabled={controlDisabled.partialEdit}
      data-partial-edit-translated={translated && DBState.db.translatorType === 'llm'}
+     data-partial-edit-bilingual={translated && showTranslationSource}
      onclickcapture={handleButtonTriggerWithin} onsubmitcapture={handleFormSubmitWithin}>
     <div
         class="text-maintext grow max-w-full sm:px-4"
@@ -1821,6 +1839,9 @@
             <div
                 class="chat-message-shell flex flex-col w-full min-w-0 {chatWidthClass} mx-auto bg-lightbg sm:rounded-lg md:[--chat-shell-inline-padding:2rem]"
                 class:chat-message-shell-sticky={DBState.db.stickyChatToolbar}
+                style:--chat-toolbar-row-height={chatToolbarRowHeight}
+                style:--chat-toolbar-icon-inset={`${iconButtonEdgeInset('lg')}px`}
+                style:--chat-toolbar-pixel={`${getPhysicalPixelQuantum(devicePixelRatio.current ?? 1)}px`}
             >
                 {#if !hideSender}
                     <div class="flex items-center gap-3 mb-4">
@@ -1836,8 +1857,8 @@
                 {#if DBState.db.stickyChatToolbar}
                     {@render stickyChatFooter()}
                 {:else}
-                    <div class="flex flex-wrap items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2">
-                        <div class="min-w-0">
+                    <div class="chat-toolbar-row chat-toolbar-container flex items-center justify-between pt-2 border-t border-darkborderc border-opacity-30 text-subtext gap-2">
+                        <div class="chat-toolbar-generation-info">
                             {@render genInfo()}
                         </div>
                         <div class="chat-message-actions w-auto ml-auto">
@@ -1867,6 +1888,7 @@
      data-chat-id={DBState.db.characters?.[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters?.[selIdState.selId])]?.message?.[idx]?.chatId ?? ''}
      data-partial-edit-disabled={controlDisabled.partialEdit}
      data-partial-edit-translated={translated && DBState.db.translatorType === 'llm'}
+     data-partial-edit-bilingual={translated && showTranslationSource}
      onclickcapture={handleButtonTriggerWithin} onsubmitcapture={handleFormSubmitWithin}>
     <div
         class="text-maintext mt-1 ml-4 mr-4 mb-1 px-2 bg-transparent grow flexium items-start max-w-full"
@@ -1906,7 +1928,7 @@
         {:else if stickyChatToolbarVariant === 'floating' && !blankMessage}
             {@render senderIcon()}
             <span
-                class="chat-toolbar-message flex flex-col ml-4 w-full max-w-full min-w-0"
+                class="chat-toolbar-message chat-toolbar-container flex flex-col ml-4 w-full max-w-full min-w-0"
                 style:--chat-toolbar-row-height={chatToolbarRowHeight}
             >
                 <div class="chat-message-title flexium items-center chat-width">
@@ -1961,6 +1983,25 @@
 {/if}
 
 <style>
+    .chat-toolbar-container {
+        container: chat-message / inline-size;
+    }
+
+    .chat-toolbar-row {
+        white-space: nowrap;
+    }
+
+    .risu-chat :global(.chat-generation-info) {
+        height: var(--icon-cell-size);
+        white-space: nowrap;
+    }
+
+    @container chat-message (width < 40rem) {
+        .chat-toolbar-label {
+            display: none;
+        }
+    }
+
     .chat-toolbar-sticky-layer {
         position: sticky;
         top: var(--chat-toolbar-sticky-top);
@@ -2038,8 +2079,8 @@
         position: relative;
         z-index: 0;
         display: flex;
-        flex-direction: column;
-        align-items: stretch;
+        flex-direction: row;
+        align-items: center;
         gap: 0.125rem;
         width: fit-content;
         max-width: 100%;
@@ -2061,7 +2102,7 @@
     }
 
     .chat-toolbar-floating-card .chat-toolbar-generation-info {
-        width: 100%;
+        order: -1;
     }
 
     .chat-toolbar-floating-card .chat-toolbar-actions {
@@ -2070,7 +2111,7 @@
     }
 
     .chat-toolbar-floating-card .chat-toolbar-generation-info :global(.chat-generation-info) {
-        width: 100%;
+        width: auto;
     }
 
     .chat-toolbar-sticky-footer {
@@ -2084,7 +2125,6 @@
 
     .chat-toolbar-sticky-footer-content {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
@@ -2097,6 +2137,9 @@
     .chat-message-shell {
         --chat-shell-inline-padding: 1rem;
         --chat-shell-block-padding: 1.5rem;
+        --chat-toolbar-footer-height: calc(var(--chat-toolbar-row-height) + 0.5rem + 1px + var(--chat-shell-block-padding));
+        --chat-toolbar-footer-row-offset: calc(var(--chat-toolbar-icon-inset) - var(--chat-toolbar-row-height) - var(--chat-shell-block-padding));
+        --chat-toolbar-footer-phase: calc(round(nearest, var(--chat-toolbar-footer-row-offset), var(--chat-toolbar-pixel)) - var(--chat-toolbar-footer-row-offset));
         padding: var(--chat-shell-block-padding) var(--chat-shell-inline-padding);
     }
 

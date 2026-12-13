@@ -71,7 +71,7 @@ export function formatFetchLogValue(value: any): string {
 
 type CreateAuth = () => Promise<string | undefined>
 
-export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string }
+export type FetchLogPageOptions = { limit?: number; beforeId?: string; search?: string; chatId?: string }
 
 export async function getServerFetchLogs(
     createAuth: CreateAuth,
@@ -83,7 +83,8 @@ export async function getServerFetchLogs(
     if (options.limit) params.set('limit', String(options.limit))
     if (options.beforeId) params.set('before_id', options.beforeId)
     if (options.search) params.set('q', options.search)
-    const res = await fetch(`/api/request-logs?${params.toString()}`, {
+    if (options.chatId) params.set('chat_id', options.chatId)
+    const res = await fetch(`/api/logs/requests?${params.toString()}`, {
         headers: { 'risu-auth': auth },
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -98,7 +99,7 @@ export async function getServerFetchLogs(
 export async function setServerFetchLogLimit(createAuth: CreateAuth, maxBytes: number): Promise<RequestLogStorage> {
     const auth = await createAuth()
     if (!auth) throw new Error('Node auth unavailable')
-    const res = await fetch('/api/request-logs/limits', {
+    const res = await fetch('/api/logs/requests/limits', {
         method: 'PUT',
         headers: {
             'Content-Type': 'application/json',
@@ -117,7 +118,7 @@ export async function getServerFetchLogById(
 ): Promise<FetchLog> {
     const auth = await createAuth()
     if (!auth) throw new Error('Node auth unavailable')
-    const res = await fetch(`/api/request-logs/${encodeURIComponent(id)}`, {
+    const res = await fetch(`/api/logs/requests/${encodeURIComponent(id)}`, {
         headers: { 'risu-auth': auth },
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -125,25 +126,11 @@ export async function getServerFetchLogById(
     return json.content as FetchLog
 }
 
-export async function getServerFetchLogByChatId(
-    chatId: string,
-    createAuth: CreateAuth,
-): Promise<FetchLog | null> {
-    const auth = await createAuth()
-    if (!auth || !chatId) return null
-    const res = await fetch(`/api/request-logs/chat/${encodeURIComponent(chatId)}`, {
-        headers: { 'risu-auth': auth },
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const json = await res.json()
-    return (json.content ?? null) as FetchLog | null
-}
-
 export async function clearServerFetchLogs(createAuth: CreateAuth, scope: RequestLogClearScope) {
     const auth = await createAuth()
     if (!auth) return
     const params = new URLSearchParams({ scope })
-    const res = await fetch(`/api/request-logs?${params.toString()}`, {
+    const res = await fetch(`/api/logs/requests?${params.toString()}`, {
         method: 'DELETE',
         headers: {
             'risu-auth': auth,
@@ -156,7 +143,7 @@ export async function clearServerFetchLogs(createAuth: CreateAuth, scope: Reques
 export async function deleteServerFetchLog(id: string, createAuth: CreateAuth) {
     const auth = await createAuth()
     if (!auth) throw new Error('Node auth unavailable')
-    const res = await fetch(`/api/request-logs/${encodeURIComponent(id)}`, {
+    const res = await fetch(`/api/logs/requests/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: {
             'risu-auth': auth,

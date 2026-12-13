@@ -85,7 +85,6 @@ export function addLog(input: AddLogInput) {
     }
     buffer.push(entry)
 
-    // Hard cap to prevent runaway memory if the server is unreachable.
     if (buffer.length > MAX_BUFFER) {
         buffer.splice(0, buffer.length - MAX_BUFFER)
     }
@@ -101,13 +100,13 @@ async function flush() {
         // Keep storage dependencies out of console-capture initialization.
         const { forageStorage } = await import('./storage/autoStorage')
         const auth = await forageStorage.createAuth()
-        await fetch('/api/logs', {
+        await fetch('/api/logs/system', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'risu-auth': auth },
             body: JSON.stringify(batch),
         })
     } catch {
-        // Drop on network failure without retrying or persisting the batch.
+        // Logging is best-effort; failed batches are discarded.
     }
 
     if (buffer.length > 0 && !flushTimer) {

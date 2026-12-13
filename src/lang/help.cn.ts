@@ -24,6 +24,7 @@ export const helpCn = {
         "additionalText": "只有当 AI 认为有必要时，才会将该段文本添加到角色描述中。你可以在此处放置较长的文本。使用双换行进内联容分隔。",
         "topP": "Top P 是内核采样（Nucleus Sampling）的概率阈值，模型只会考虑总概率质量达到 top_p 的 Token 结果。",
         "sayNothing": "激活后，如果用户没有输入聊天内容，系统会自动填入 ’say nothing‘。",
+        "ccv3Format": "通常使用 CHARX-JPEG 或 CHARX 格式。",
         "imageCompression": "激活后，在导出角色时会压缩略图片。如果动画图片无法显示，请尝试关闭此选项。",
         "gptVisionQuality": "设置图像输入使用的细节级别或媒体分辨率。质量越高，越能识别细节，但会使用更多输入 Token，并可能增加延迟。",
         "genTimes": "主回复生成的总次数。首次回复后会按顺序自动执行普通的重新生成操作。任一生成调用工具时会停止剩余的自动重新生成，自动重新生成也不会播放 TTS。数值越高，请求次数和费用越高。",
@@ -76,4 +77,6 @@ export const helpCn = {
         "customQuotesSingleTrailing": "单引号结尾使用的字符。例如：', ’, 』",
         "maxThoughtTagDepth": "响应正文中，像 `<thought>...</thought>` 这样的思维标签嵌套时允许的最大深度。通常建议设为 1～3。设为 0 会禁用思维标签处理。",
         "modelPresetToolUseHelp": "允许此模型调用工具（MCP）。工具运行时会关闭流式传输。",
+        chatLoadInitialPages: "打开聊天界面时初始渲染的最近聊天消息数量。数值越高，能立即显示更多历史，但打开长聊天时可能更卡。",
+        chatLoadAdditionalPages: "每次向上滚动到顶部时额外渲染的旧聊天消息数量。数值越高，重复加载次数越少，但每次加载可能更重。",
     }

@@ -10,27 +10,22 @@
     import { language } from "src/lang";
     import { alertClear, alertConfirm, alertError, alertNormal, alertProgress, alertWait, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { clearLLMCache, deleteLLMCache, exportLLMCacheAsJSON, importLLMCacheFromJSON, setLLMCache, subscribeLLMTranslationCache } from "src/ts/translator/translator";
-    import { collectLLMCacheKeys, listLLMCacheEntries } from "./translationCacheEntries";
+    import {
+        clearLLMCache, deleteLLMCache, exportLLMCacheAsJSON, importLLMCacheFromJSON, listLLMCacheEntries,
+        prepareUnusedLLMCacheCleanup, setLLMCache, subscribeLLMTranslationCache,
+        type LLMCacheEntry,
+    } from "src/ts/translator/translationCache";
     import { downloadFile } from "src/ts/globalApi.svelte";
     import { selectFileByDom } from "src/ts/util";
-    import { scanDatabaseContent } from "src/ts/storage/scanDatabaseContent";
     import { DBState } from "src/ts/stores.svelte";
     import { untrack } from "svelte";
-
-    type TranslationCacheEntry = {
-        key: string;
-        value: string;
-    };
 
     const CACHE_PAGE_SIZE = 100;
     const cacheEditorHeight = $derived(`${(10 + DBState.db.textAreaSize) * 2}rem`);
 
-    let cacheAllEntries = $state<TranslationCacheEntry[]>([]);
+    let cacheAllEntries = $state<LLMCacheEntry[]>([]);
     let cacheSearch = $state('');
-    let cacheInitialized = $state(false);
-    let cacheLoading = $state(false);
-    let cacheLoadingMore = $state(false);
+    let cacheLoading = $state<'first' | 'more' | null>('first');
     let cacheHasMore = $state(false);
     let cacheNextOffset = $state(0);
     let cacheTotal = $state(0);
@@ -51,71 +46,39 @@
     }
 
     let cacheQuery = $derived(cacheSearch.trim());
-    let displayedCacheEntries = $derived(cacheAllEntries);
-    let cacheIsPending = $derived(!cacheInitialized || cacheLoading);
-
-    async function loadTranslationCacheEntries() {
+    async function loadTranslationCacheEntries(append = false) {
+        if (append && (cacheLoading || !cacheHasMore)) return;
         const requestId = ++cacheLoadRequestId;
-        const query = cacheQuery;
-        cacheInitialized = true;
-        cacheLoading = true;
+        const query = append ? cacheLoadedQuery : cacheQuery;
+        cacheLoading = append ? 'more' : 'first';
         cacheLoadError = null;
         try {
             const result = await listLLMCacheEntries({
                 limit: CACHE_PAGE_SIZE,
+                offset: append ? cacheNextOffset : 0,
                 search: query,
             });
-            if (requestId !== cacheLoadRequestId) {
-                return;
-            }
+            if (requestId !== cacheLoadRequestId) return;
             cacheLoadedQuery = query;
-            cacheAllEntries = result.entries;
+            if (append) {
+                const existing = new Set(cacheAllEntries.map(entry => entry.key));
+                cacheAllEntries.push(...result.entries.filter(entry => !existing.has(entry.key)));
+            } else {
+                cacheAllEntries = result.entries;
+            }
             cacheHasMore = result.hasMore;
             cacheNextOffset = result.nextOffset;
             cacheTotal = result.total;
             cacheMatchTotal = result.matched;
             cacheBytes = result.bytes;
         } catch (error) {
-            if (requestId !== cacheLoadRequestId) {
-                return;
-            }
-            cacheLoadError = error instanceof Error ? error.message : String(error);
+            if (requestId === cacheLoadRequestId) cacheLoadError = error instanceof Error ? error.message : String(error);
         } finally {
-            if (requestId === cacheLoadRequestId) {
-                cacheLoading = false;
-            }
+            if (requestId === cacheLoadRequestId) cacheLoading = null;
         }
     }
 
-    async function loadMoreTranslationCacheEntries() {
-        if (cacheLoading || cacheLoadingMore || !cacheHasMore) return;
-        const requestId = cacheLoadRequestId;
-        cacheLoadingMore = true;
-        cacheLoadError = null;
-        try {
-            const result = await listLLMCacheEntries({
-                limit: CACHE_PAGE_SIZE,
-                offset: cacheNextOffset,
-                search: cacheLoadedQuery,
-            });
-            if (requestId !== cacheLoadRequestId) return;
-            const existing = new Set(cacheAllEntries.map((entry) => entry.key));
-            const fresh = result.entries.filter((entry) => !existing.has(entry.key));
-            cacheAllEntries = [...cacheAllEntries, ...fresh];
-            cacheHasMore = result.hasMore;
-            cacheNextOffset = result.nextOffset;
-            cacheTotal = result.total;
-            cacheMatchTotal = result.matched;
-            cacheBytes = result.bytes;
-        } catch (error) {
-            if (requestId !== cacheLoadRequestId) return;
-            cacheLoadError = error instanceof Error ? error.message : String(error);
-        } finally {
-            cacheLoadingMore = false;
-        }
-    }
-
-    async function copyTranslationCacheEntry(entry: TranslationCacheEntry) {
+    async function copyTranslationCacheEntry(entry: LLMCacheEntry) {
         try {
             await copyText(`${entry.key}\n\n---\n\n${entry.value}`);
             notifySuccess(language.copied);
@@ -124,7 +87,7 @@
         }
     }
 
-    async function deleteTranslationCacheEntry(entry: TranslationCacheEntry) {
+    async function deleteTranslationCacheEntry(entry: LLMCacheEntry) {
         if (!(await alertConfirm(language.deleteTranslationCacheEntryConfirm))) {
             return;
         }
@@ -146,7 +109,7 @@
         }
     }
 
-    function openEditTranslationCacheEntry(entry: TranslationCacheEntry) {
+    function openEditTranslationCacheEntry(entry: LLMCacheEntry) {
         editingCacheKey = entry.key;
         editingCacheValue = entry.value;
     }
@@ -169,15 +132,21 @@
         }
     }
 
+    function cacheProgress(title: string) {
+        alertProgress(title, 0);
+        return (done: number, total: number) => alertProgress(title, total ? done / total * 100 : 100, {
+            detail: `${done} / ${total}`,
+        });
+    }
+
     async function exportCache() {
-        alertWait(language.loading);
         try {
-            const cache = await exportLLMCacheAsJSON();
-            if (Object.keys(cache).length === 0) {
+            const cache = await exportLLMCacheAsJSON(cacheProgress(language.exportTranslationCache));
+            if (!cache) {
                 alertNormal(language.exportTranslationCacheEmpty);
                 return;
             }
-            await downloadFile("translation_cache.json", JSON.stringify(cache, null, 2));
+            await downloadFile("translation_cache.json", cache);
             notifySuccess(language.browserDownloadStarted);
         } catch (error: any) {
             alertError(error?.message ?? String(error));
@@ -188,19 +157,12 @@
         try {
             const files = await selectFileByDom(["*"]);
             if (!files?.length) return;
-            const data = JSON.parse(await files[0].text());
-            if (typeof data !== "object" || data === null || Array.isArray(data)
-                || Object.values(data).some((value) => typeof value !== "string")) {
-                alertError(language.invalidTranslationCacheFile);
-                return;
-            }
             if (!await alertConfirm(language.importTranslationCacheConfirm)) return;
-            alertWait(language.loading);
-            const { count, failed } = await importLLMCacheFromJSON(data);
+            const { count, failed } = await importLLMCacheFromJSON(files[0], cacheProgress(language.importTranslationCache));
             if (failed) {
                 alertError(language.importTranslationCacheFailed.replace("{0}", String(count)).replace("{1}", String(failed)));
             } else {
-                alertNormal(language.importTranslationCacheSuccess.replace("{0}", String(count)));
+                notifySuccess(language.importTranslationCacheSuccess.replace("{0}", String(count)));
             }
         } catch (error: any) {
             alertError(error?.message ?? String(error));
@@ -209,8 +171,8 @@
 
     async function clearCache() {
         if (!await alertConfirm(language.clearTranslationCacheConfirm)) return;
-        alertWait(language.loading);
         try {
+            alertWait(language.deleteAll);
             await clearLLMCache();
             expandedCacheEntries = {};
             originalVisibleCacheEntries = {};
@@ -222,26 +184,22 @@
     }
 
     async function cleanupUnusedCache() {
-        if (!await alertConfirm(language.cleanupUnusedTranslationCacheConfirm)) return;
         try {
             alertProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, 0);
-            const cacheKeys = await collectLLMCacheKeys((read, total) => {
-                alertProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, read / total * 35);
-            });
-            alertProgress(language.cleanupUnusedTranslationCacheProgressScanningChats, 35);
-            const references = await scanDatabaseContent('translation', cacheKeys);
-            const usedKeys = new Set(references.keys);
-            const unusedKeys = cacheKeys.filter((key) => !usedKeys.has(key));
-            for (let index = 0; index < unusedKeys.length; index++) {
-                alertProgress(language.cleanupUnusedTranslationCacheProgressDeleting(index + 1, unusedKeys.length), 70 + (index + 1) / unusedKeys.length * 30);
-                await deleteLLMCache(unusedKeys[index]);
-            }
-            await loadTranslationCacheEntries();
-            notifySuccess(language.cleanupUnusedTranslationCacheSuccess(unusedKeys.length));
+            const plan = await prepareUnusedLLMCacheCleanup(
+                () => alertProgress(language.cleanupUnusedTranslationCacheProgressScanningChats, 35),
+            );
+            alertClear();
+            if (!plan) return notifySuccess(language.cleanupUnusedTranslationCacheNoop);
+            if (!await alertConfirm(language.cleanupUnusedTranslationCacheConfirm(plan.count, plan.bytes))) return;
+            const progress = (done: number) => alertProgress(
+                language.cleanupUnusedTranslationCacheProgressDeleting(done, plan.count), done / plan.count * 100,
+            );
+            progress(0);
+            await plan.remove(progress);
+            notifySuccess(language.cleanupUnusedTranslationCacheSuccess(plan.count, plan.bytes));
         } catch (error) {
             notifyError(error);
-        } finally {
-            alertClear();
         }
     }
 
@@ -263,7 +221,6 @@
             cacheTotal = Math.max(0, cacheTotal - 1);
             cacheMatchTotal = Math.max(0, cacheMatchTotal - 1);
         } else if (cacheAllEntries[index].value !== value) {
-            // Updating first keeps the refetch's own load notifications from retriggering it.
             cacheAllEntries[index].value = value;
             // An edit can drop a row from the matched set, shifting the next page's offset.
             if (cacheLoadedQuery) void loadTranslationCacheEntries();
@@ -311,19 +268,19 @@
         <SettingLayout variant="search">
             <Input bind:value={cacheSearch} commitMode="debounce" placeholder={language.translationCacheSearchPlaceholder} />
                 {#snippet control()}
-                    <Button variant="destructive" size="default" onclick={clearCache} disabled={cacheLoading || cacheTotal === 0}>
+                    <Button variant="destructive" size="default" onclick={clearCache} disabled={cacheLoading !== null || cacheTotal === 0}>
                         <Trash2Icon />
-                        {language.systemLogsClearAll}
+                        {language.deleteAll}
                     </Button>
                 {/snippet}
             </SettingLayout>
 
-        <SettingLayout variant="status" shownCount={displayedCacheEntries.length} totalCount={cacheLoadedQuery ? cacheMatchTotal : cacheTotal} className="mt-3"
-            loading={!cacheInitialized || cacheLoading} loadingLabel={language.loading} error={cacheLoadError} />
+        <SettingLayout variant="status" shownCount={cacheAllEntries.length} totalCount={cacheLoadedQuery ? cacheMatchTotal : cacheTotal} className="mt-3"
+            loading={cacheLoading === 'first'} loadingLabel={language.loading} error={cacheLoadError} />
 
-        {#if displayedCacheEntries.length > 0}
+        {#if cacheAllEntries.length > 0}
             <SettingLayout variant="list">
-                {#each displayedCacheEntries as entry (entry.key)}
+                {#each cacheAllEntries as entry (entry.key)}
                     <Collapsible.Root
                         open={expandedCacheEntries[entry.key] === true}
                         onOpenChange={(value) => { expandedCacheEntries = { ...expandedCacheEntries, [entry.key]: value } }}
@@ -393,7 +350,7 @@
                                     <div class="flex justify-end">
                                         <Button variant="destructive" size="sm" onclick={() => deleteTranslationCacheEntry(entry)}>
                                             <Trash2Icon />
-                                            <span>{language.remove}</span>
+                                            <span>{language.delete}</span>
                                         </Button>
                                     </div>
                                 </div>
@@ -405,7 +362,7 @@
         {:else if !cacheLoadError}
             <div class="flex flex-col items-center justify-center text-center py-16 bg-darkbg/30">
                 <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
-                {#if cacheIsPending}
+                {#if cacheLoading === 'first'}
                     <div class="text-maintext font-medium">{language.loading}</div>
                 {:else if cacheQuery}
                     <EmptyState />
@@ -417,8 +374,8 @@
 
         {#if cacheHasMore}
             <div class="flex justify-center mt-3">
-                <Button variant="outline" size="sm" disabled={cacheLoadingMore} onclick={loadMoreTranslationCacheEntries}>
-                    {cacheLoadingMore ? language.systemLogsLoading : language.systemLogsLoadMore}
+                <Button variant="outline" size="sm" disabled={cacheLoading !== null} onclick={() => loadTranslationCacheEntries(true)}>
+                    {cacheLoading === 'more' ? language.systemLogsLoading : language.systemLogsLoadMore}
                 </Button>
             </div>
         {/if}

@@ -13,18 +13,8 @@ function requireSyncClientId(req, res) {
     return true
 }
 
-function connectedDevice(userAgent = '') {
-    if (/Windows/i.test(userAgent)) return { name: 'Windows', type: 'desktop' }
-    if (/iPhone|iPad|iPod/i.test(userAgent)) return { name: 'iPhone/iPad', type: 'mobile' }
-    if (/Android/i.test(userAgent)) return { name: 'Android', type: 'mobile' }
-    if (/Macintosh|Mac OS X/i.test(userAgent)) return { name: 'macOS', type: 'desktop' }
-    if (/Linux/i.test(userAgent)) return { name: 'Linux', type: 'desktop' }
-    return { name: 'Unknown device', type: 'desktop' }
-}
-
-function createSyncHub() {
+function createSyncHub({ getRevision = () => undefined } = {}) {
     const syncClients = new Map();
-    const syncClientDevices = new Map();
 
     function isSyncClientConnected(clientId) {
         return Boolean(clientId && syncClients.get(clientId)?.size);
@@ -73,10 +63,14 @@ function createSyncHub() {
     }
 
     function publishChatCommitted(event, originClientId) {
+        if (event.bookmarksChanged) {
+            broadcastSync('bookmarks-invalidated', { timestamp: Date.now() }, originClientId || null);
+        }
         broadcastSync('database-invalidated', {
             chats: [{ characterId: event.characterId, chatId: event.chatId }],
             chatEtag: event.etag,
             reason: event.reason,
+            ...(event.entities ? { entities: event.entities } : {}),
             timestamp: Date.now(),
         }, originClientId || null);
     }
@@ -92,17 +86,15 @@ function createSyncHub() {
         });
     }
 
+    function broadcastInlayCompressionUpdated(status) {
+        broadcastSync('inlay-compression-updated', status);
+    }
+
     function handleSyncConnection(ws, req, clientId) {
         const clients = syncClients.get(clientId) ?? new Set();
         clients.add(ws);
         syncClients.set(clientId, clients);
-        if (!syncClientDevices.has(clientId)) {
-            syncClientDevices.set(clientId, {
-                connectedAt: Date.now(),
-                device: connectedDevice(req.headers['user-agent'] || ''),
-            });
-        }
-        ws.send(JSON.stringify({ type: 'sync-ready', timestamp: Date.now() }));
+        ws.send(JSON.stringify({ type: 'sync-ready', revision: getRevision(), timestamp: Date.now() }));
 
         const pingTimer = setInterval(() => {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
@@ -115,14 +107,12 @@ function createSyncHub() {
             current.delete(ws);
             if (current.size === 0) {
                 syncClients.delete(clientId);
-                syncClientDevices.delete(clientId);
             }
         });
         ws.on('error', () => clearInterval(pingTimer));
     }
 
     return {
-        syncClientDevices,
         isSyncClientConnected,
         broadcastDatabaseInvalidated,
         broadcastBookmarksInvalidated,
@@ -130,6 +120,7 @@ function createSyncHub() {
         broadcastPrivacyGuardChanged,
         publishChatCommitted,
         broadcastRevenantWorkflowUpdated,
+        broadcastInlayCompressionUpdated,
         handleSyncConnection,
     };
 }

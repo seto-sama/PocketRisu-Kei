@@ -149,7 +149,7 @@
         <span>{value.comment.length === 0 ? 'Unnamed Script' : value.comment}</span>
     {/snippet}
     {#snippet actions()}
-        <IconButton size={actionIconSize} tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={onRemove}>
+        <IconButton size={actionIconSize} tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={onRemove}>
             <TrashIcon />
         </IconButton>
     {/snippet}

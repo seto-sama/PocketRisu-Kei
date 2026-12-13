@@ -1,10 +1,11 @@
+// RisuAI file exchange adapter; runtime storage and transport use native formats.
 import { Packr, Unpackr, decode } from 'msgpackr';
 import { createGzip, gunzip, inflate, inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
-import { ensureDatabasePresetIds } from '../../shared/entityIds.mjs';
+import { createEntityId, ensureDatabasePresetIds } from '../../shared/entityIds.mjs';
 import { apiErrorMessage, codes } from './apiErrors.js';
 
-// Loaded on first use: the logger opens the log databases, which encode-only callers (the snapshot worker) never need.
+// Decode warnings load the logger only when needed.
 async function log(level, ...args) {
     const { logger } = await import('../logs/logs.js');
     logger[level](...args);
@@ -106,6 +107,64 @@ function checkHeader(data) {
     return header;
 }
 
+// CHAT blocks can precede their owner. Only the payload identifies the chat.
+function attachSplitChats(characters, records) {
+    const byOwner = Map.groupBy(records, row => row.chaId);
+    const owners = new Set(characters.map(character => character?.chaId));
+    for (const chaId of byOwner.keys()) {
+        if (!owners.has(chaId)) {
+            characters.push({
+                chaId, type: 'character', name: 'Recovered chats', desc: 'Original character ID: ' + chaId,
+                image: '', firstMessage: '', chatPage: 0, chats: [],
+            });
+        }
+    }
+
+    const attached = new Set();
+    const seenOwners = new Set();
+    for (const character of characters) {
+        const marker = character?.chats;
+        const split = marker?.__risuSplitChats === 1;
+        const rows = byOwner.get(character?.chaId) ?? [];
+        if (!split && !rows.length) continue;
+
+        const chats = Array.isArray(marker) ? marker : [];
+        if (split && Array.isArray(marker.ids)) {
+            // Pop in file order, including repeated IDs. Duplicate owners need independent copies.
+            const byId = Map.groupBy(rows.toReversed(), row => row.chatId);
+            for (const id of marker.ids) {
+                if (typeof id !== 'string') continue;
+                const row = byId.get(id)?.pop();
+                if (row) {
+                    chats.push(attached.has(row) ? structuredClone(row.chat) : row.chat);
+                    attached.add(row);
+                } else {
+                    chats.push({
+                        id, name: 'Chat (failed to load)', note: '', localLore: [],
+                        message: [{ role: 'char', data: '[Chat data could not be loaded. Try restoring another backup.]' }],
+                    });
+                }
+            }
+        }
+        for (const row of rows) {
+            if (!attached.has(row)) chats.push(row.chat);
+            attached.add(row);
+        }
+        // Kei rejects duplicate IDs on import. Keep the first identity and preserve every body.
+        if (seenOwners.has(character.chaId)) character.chaId = createEntityId();
+        seenOwners.add(character.chaId);
+        const ids = new Set();
+        for (const chat of chats) {
+            if (!chat?.id) continue;
+            if (ids.has(chat.id)) chat.id = createEntityId();
+            ids.add(chat.id);
+        }
+        character.chats = chats;
+        const page = character.chatPage;
+        if (!Number.isInteger(page) || page < 0 || page >= chats.length) character.chatPage = 0;
+    }
+}
+
 class RisuSaveDecoder {
     constructor({ skippedBlocks = [] } = {}) {
         this.blocks = [];
@@ -115,16 +174,18 @@ class RisuSaveDecoder {
     async decode(data) {
         let offset = magicRisuSaveHeader.length;
         let db = {};
+        const chatRecords = [];
 
         while (offset < data.length) {
+            const type = data[offset];
+            let name;
             try {
-                const type = data[offset];
                 const compression = data[offset + 1] === 1;
                 offset += 2;
 
                 const nameLength = data[offset];
                 offset += 1;
-                const name = new TextDecoder().decode(data.subarray(offset, offset + nameLength));
+                name = new TextDecoder().decode(data.subarray(offset, offset + nameLength));
                 offset += nameLength;
 
                 const newArrayBuf = new ArrayBuffer(4);
@@ -154,6 +215,7 @@ class RisuSaveDecoder {
                     content: new TextDecoder().decode(blockData)
                 });
             } catch (error) {
+                if (type === RisuSaveType.CHAT && name !== undefined) this.skippedBlocks.push(name);
                 continue;
             }
         }
@@ -175,6 +237,16 @@ class RisuSaveDecoder {
                                 db[rootKey] = rootData[rootKey];
                             }
                         }
+                        break;
+                    }
+                    case RisuSaveType.CHAT: {
+                        const row = JSON.parse(this.blocks[key].content);
+                        if (typeof row?.chaId !== 'string' || typeof row.chatId !== 'string' ||
+                            !row.chat || typeof row.chat !== 'object' || Array.isArray(row.chat)) {
+                            throw new TypeError('Invalid CHAT block');
+                        }
+                        row.chat.id ??= row.chatId;
+                        chatRecords.push(row);
                         break;
                     }
                     case RisuSaveType.CHARACTER_WITH_CHAT:
@@ -216,6 +288,7 @@ class RisuSaveDecoder {
                 }
             } catch (error) {
                 await log('error', `[RisuSaveDecoder] Error processing block ${this.blocks[key].name}:`, error);
+                if (this.blocks[key].type === RisuSaveType.CHAT) this.skippedBlocks.push(this.blocks[key].name);
                 if (this.blocks[key].type === RisuSaveType.ROOT) {
                     throw new Error('Failed to decode root block, cannot proceed with decoding RisuSave data');
                 }
@@ -224,6 +297,7 @@ class RisuSaveDecoder {
         if(!Array.isArray(db.characters)){
             db.characters = [];
         }
+        attachSplitChats(db.characters, chatRecords);
         if (!Array.isArray(db.botPresets) || db.botPresets.length === 0) {
             delete db.botPresets;
             db.botPresetsId = 0;
@@ -313,17 +387,8 @@ async function encodeRisuSave(data, onProgress) {
     return encoded;
 }
 
-function encodeRisuSaveLegacy(data) {
-    const encoded = packr.encode(data);
-    const result = new Uint8Array(encoded.length + magicHeader.length);
-    result.set(magicHeader, 0);
-    result.set(encoded, magicHeader.length);
-    return result;
-}
-
 export {
     decodeRisuSave,
     decompressBuffer,
     encodeRisuSave,
-    encodeRisuSaveLegacy,
 };

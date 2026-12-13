@@ -1,6 +1,7 @@
 import { PROXY_PATH } from '../../../shared/proxy.mjs'
 import { fetchWithRequestTimeout, requestIdleTimeoutMs } from '../../../shared/requestTimeout.mjs'
 import { forageStorage } from '../storage/autoStorage'
+import type { ServerProviderAuth } from './transportTypes'
 
 export { PROXY_PATH, REALM_PROXY_PATH, getRealmProxyUrl } from '../../../shared/proxy.mjs'
 
@@ -10,6 +11,7 @@ interface ServerProxyOptions {
     body?: string | Uint8Array | ArrayBuffer
     signal?: AbortSignal
     requestTimeoutMs?: number
+    serverProviderAuth?: ServerProviderAuth
 }
 
 export function fetchServerProxy(url: string, options: ServerProxyOptions): Promise<Response> {
@@ -29,6 +31,9 @@ export function fetchServerProxy(url: string, options: ServerProxyOptions): Prom
                 'risu-url': encodeURIComponent(url),
                 'risu-header': encodeURIComponent(JSON.stringify(Object.fromEntries(new Headers(options.headers)))),
                 'risu-auth': auth,
+                ...(options.serverProviderAuth
+                    ? { 'risu-provider-auth': encodeURIComponent(JSON.stringify(options.serverProviderAuth)) }
+                    : {}),
                 ...(body !== undefined ? { 'Content-Type': 'application/octet-stream' } : {}),
                 ...(options.requestTimeoutMs
                     ? { 'risu-timeout-ms': String(Math.max(1, Math.floor(options.requestTimeoutMs))) }

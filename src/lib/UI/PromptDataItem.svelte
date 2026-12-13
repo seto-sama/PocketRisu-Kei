@@ -70,7 +70,7 @@
     {/snippet}
     {#snippet actions()}
         <IconButtonGroup size="default">
-            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.remove} onclick={onRemove}><TrashIcon /></IconButton>
+            <IconButton tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={onRemove}><TrashIcon /></IconButton>
         </IconButtonGroup>
     {/snippet}
 

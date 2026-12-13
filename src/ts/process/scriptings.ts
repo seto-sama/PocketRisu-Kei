@@ -4,12 +4,13 @@ import type { simpleCharacterArgument } from "../parser/types";
 import { risuChatParser } from "../parser/cbsParser";
 import { sha256Hex } from "src/ts/hash";
 import { LuaEngine, LuaFactory } from "wasmoon";
+import luaWasmUrl from "wasmoon/dist/glue.wasm?url";
 import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
 import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
 import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
 import { HypaProcesser } from "./memory/hypamemory";
 import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
-import { isImageOrientation, type ImageOrientation } from '../imageGeneration/orientation';
+import { parseImageGenerationOptions } from '../imageGeneration/options';
 import { getInlayAsset } from "./files/inlays";
 import { assetToInlay } from "./files/assetInlay";
 import type { OpenAIChat, MultiModal } from "./index.svelte";
@@ -35,6 +36,8 @@ import {
     type RevenantLuaLlmOperation,
 } from './revenant';
 import { wrapRevenantLua } from './revenant/postprocess';
+import { mountLuaModule, prepareLuaEngine, runLuaSource } from './luaBytecode';
+import { queueDisplayLua } from './luaDisplayQueue';
 import {
     invokeLuaMode,
     registerLuaCoreApis,
@@ -65,7 +68,6 @@ interface ScriptingEngineState {
     character?: character|simpleCharacterArgument;
     setVar?: (key:string, value:string) => void,
     getVar?: (key:string) => string,
-    revenantLuaExecution?: RevenantLuaExecutionContext,
     luaCoreAdapter?: LuaCoreAdapter,
     luaEffectAdapter?: LuaEffectAdapter,
     luaEffectHandlers?: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>>,
@@ -75,24 +77,33 @@ interface ScriptingEngineState {
 
 let luaFactoryPromise: Promise<void> | null = null;
 
-type RevenantLuaExecutionContext = {
-    executionKey: string;
-    characterId: string;
-    roomId: string;
-    mode: string;
-    code: string;
-    lowLevelAccess: boolean;
-    data?: string;
-    meta?: object;
-    moduleId?: string;
-    anchorMessageId: string;
-    callIndex: number;
-    completedJobIds: Set<string>;
+type LuaExecution = Omit<RevenantLuaLlmOperation, 'operationId' | 'replayKey' | 'callIndex'>
+
+// Keep recovery in the originating tab across reloads. Storage may be disabled.
+const luaSessionId = (() => {
+    const key = 'revenant.luaSessionId'
+    const id = createEntityId()
+    try {
+        const existing = sessionStorage.getItem(key)
+        if (existing) return existing
+        sessionStorage.setItem(key, id)
+    } catch {
+        // Only this page can resume its detached calls.
+    }
+    return id
+})()
+
+// The model can finish while Lua is still generating an image or saving the chat.
+const runningLuaExecutions = new Set<LuaExecution>()
+
+function ownsLuaJob(context: RevenantLuaLlmOperation) {
+    return context.sessionId === undefined || context.sessionId === luaSessionId
 }
 
 async function getLuaReplayJob(replayKey: string): Promise<RecoverableAuxiliaryJob | undefined> {
     return await findRecoverableAuxiliaryGeneration(job =>
         isRevenantLuaLlmOperation(job.operationContext)
+        && ownsLuaJob(job.operationContext)
         && job.operationContext.replayKey === replayKey)
 }
 
@@ -121,7 +132,9 @@ export async function runScripted(code:string, arg:{
 
     let stopSending = false
     let lowLevelAccess = arg.lowLevelAccess ?? false
-    let revenantLuaExecution: RevenantLuaExecutionContext | undefined
+    let execution: LuaExecution | undefined
+    let nextCallIndex = 0
+    const completedJobIds = new Set(arg.revenantReplayJobIds)
     if (
         char.type === 'character'
         && char.chaId
@@ -140,7 +153,9 @@ export async function runScripted(code:string, arg:{
         const inputHash = interactionInput
             ? await sha256Hex(new TextEncoder().encode(JSON.stringify([data, meta])))
             : undefined
-        revenantLuaExecution = {
+        execution = {
+            kind: 'lua-llm',
+            sessionId: luaSessionId,
             executionKey: `${char.chaId}:${chat.id}:${mode}:${arg.moduleId ?? ''}:${anchorMessageId}:${codeHash}${inputHash ? `:${inputHash}` : ''}`,
             characterId: char.chaId,
             roomId: chat.id,
@@ -150,8 +165,6 @@ export async function runScripted(code:string, arg:{
             ...interactionInput,
             moduleId: arg.moduleId,
             anchorMessageId,
-            callIndex: 0,
-            completedJobIds: new Set(arg.revenantReplayJobIds ?? []),
         }
     }
 
@@ -164,7 +177,6 @@ export async function runScripted(code:string, arg:{
         ScriptingEngineState.character = char
         ScriptingEngineState.setVar = setVar
         ScriptingEngineState.getVar = getVar
-        ScriptingEngineState.revenantLuaExecution = revenantLuaExecution
         ScriptingEngineState.luaCoreAdapter = {
             canSetVariable: accessKey => (
                 ScriptingSafeIds.has(accessKey) || ScriptingEditDisplayIds.has(accessKey)
@@ -187,15 +199,14 @@ export async function runScripted(code:string, arg:{
             invoke: (name, args) => ScriptingEngineState.luaEffectHandlers?.[name]?.(...args),
         }
         {
-            let declareAPI:(name: string, func:Function) => void
-
             ScriptingEngineState.engine = await luaFactory.createEngine({ injectObjects: true, enableProxy: false })
             const luaEngine = ScriptingEngineState.engine
-            declareAPI = (name:string, func:Function) => {
-                luaEngine.global.set(name, func)
+            const apis = new Map<string, (...args: any[]) => unknown>()
+            const declareAPI = (name: string, func: (...args: any[]) => unknown) => {
+                apis.set(name, func)
             }
             registerLuaCoreApis(
-                declareAPI as (name: string, handler: (...args: any[]) => unknown) => void,
+                declareAPI,
                 () => ScriptingEngineState.luaCoreAdapter!,
             )
             const effectHandlers: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>> = {}
@@ -204,7 +215,7 @@ export async function runScripted(code:string, arg:{
             }
             ScriptingEngineState.luaEffectHandlers = effectHandlers
             registerLuaEffectApis(
-                declareAPI as (name: string, handler: (...args: any[]) => unknown) => void,
+                declareAPI,
                 () => ScriptingEngineState.luaEffectAdapter!,
             )
             addEffect('alertError', (id:string, value:string) => {
@@ -318,9 +329,13 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('generateImage', async (id:string, value:string, negValue:string = '', options?: { orientation?: ImageOrientation, name?: string }) => {
-                const orientation = options?.orientation
-                if (orientation !== undefined && !isImageOrientation(orientation)) return 'Error: Image orientation must be landscape or portrait, received ' + orientation
+            addEffect('generateImage', async (id:string, value:string, negValue:string = '', rawOptions?: unknown) => {
+                let options
+                try {
+                    options = parseImageGenerationOptions(rawOptions)
+                } catch (error) {
+                    return 'Error: ' + (error instanceof Error ? error.message : String(error))
+                }
                 const imageCharacter = ScriptingEngineState.character?.type === 'character'
                     ? ScriptingEngineState.character
                     : getCurrentCharacter()
@@ -330,8 +345,7 @@ export async function runScripted(code:string, arg:{
                         roomId: chat.id,
                         prompt: value,
                         negativePrompt: negValue,
-                        orientation,
-                        name: options?.name,
+                        ...options,
                     })
                 } catch (error) {
                     notifyError(error)
@@ -340,21 +354,12 @@ export async function runScripted(code:string, arg:{
             })
 
             // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
-            const assetImageInlay = async (asset: string | undefined, api: string) => {
-                try {
-                    const inlay = await assetToInlay(asset, asset)
-                    if (asset && !inlay) console.warn(`Failed to create an image inlay in ${api}`)
-                    return inlay
-                } catch (error) {
-                    console.error(`Error in ${api}:`, error)
-                    return ''
-                }
-            }
+            const assetImageInlay = (asset: string | undefined) => assetToInlay(asset, asset)
             addEffect('getCharacterImageMain', async () => {
                 const character = ScriptingEngineState.character
-                return assetImageInlay(character?.type === 'character' ? character.image : undefined, 'getCharacterImageMain')
+                return assetImageInlay(character?.type === 'character' ? character.image : undefined)
             })
-            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon(), 'getPersonaImageMain'))
+            addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon()))
 
             addEffect('hash', async (id:string, value:string) => {
                 return await sha256Hex(new TextEncoder().encode(value))
@@ -384,9 +389,9 @@ export async function runScripted(code:string, arg:{
                 replay?: string;
                 operationContext?: RevenantLuaLlmOperation;
             }> => {
-                const execution = ScriptingEngineState.revenantLuaExecution;
                 if (!execution) return {};
-                const callIndex = execution.callIndex++;
+                runningLuaExecutions.add(execution);
+                const callIndex = nextCallIndex++;
                 const requestHash = await sha256Hex(new TextEncoder().encode(
                     `${modelMode}\n${requestIdentity}`,
                 ));
@@ -394,7 +399,7 @@ export async function runScripted(code:string, arg:{
                 const existing = await getLuaReplayJob(replayKey);
                 const projectedContent = existing?.projection?.content ?? '';
                 if (existing?.status === 'generated' && projectedContent.length > 0) {
-                    execution.completedJobIds.add(existing.jobId);
+                    completedJobIds.add(existing.jobId);
                     return { replay: projectedContent };
                 }
                 if (existing) {
@@ -402,21 +407,7 @@ export async function runScripted(code:string, arg:{
                     await consumeRecoverableAuxiliaryGeneration(existing.jobId);
                 }
                 return {
-                    operationContext: createRevenantOperation({
-                        kind: 'lua-llm',
-                        executionKey: execution.executionKey,
-                        replayKey,
-                        characterId: execution.characterId,
-                        roomId: execution.roomId,
-                        mode: execution.mode,
-                        code: execution.code,
-                        lowLevelAccess: execution.lowLevelAccess,
-                        data: execution.data,
-                        meta: execution.meta,
-                        moduleId: execution.moduleId,
-                        anchorMessageId: execution.anchorMessageId,
-                        callIndex,
-                    }),
+                    operationContext: createRevenantOperation({ ...execution, replayKey, callIndex }),
                 };
             };
 
@@ -430,7 +421,7 @@ export async function runScripted(code:string, arg:{
                     && candidate.operationContext.operationId === operationContext.operationId);
                 if (!job) return false;
                 if (isRevenantJobActive(job.status)) return false;
-                ScriptingEngineState.revenantLuaExecution?.completedJobIds.add(job.jobId);
+                completedJobIds.add(job.jobId);
                 return true;
             };
 
@@ -679,7 +670,8 @@ export async function runScripted(code:string, arg:{
                 return runLuaLlm(mode, promptStr, useMultimodal, optionsStr, options)
             })
 
-            await ScriptingEngineState.engine?.doString(wrapRevenantLua(code))
+            await prepareLuaEngine(luaEngine, apis)
+            await runLuaSource(luaEngine, wrapRevenantLua(code))
         }
         let accessKey = createEntityId()
         if(mode === 'editDisplay'){
@@ -707,24 +699,23 @@ export async function runScripted(code:string, arg:{
         ScriptingSafeIds.delete(accessKey)
         ScriptingLowLevelIds.delete(accessKey)
         ScriptingEditDisplayIds.delete(accessKey)
-        const completedLuaJobIds = ScriptingEngineState.revenantLuaExecution?.completedJobIds
         let chatSaved = false
-        if (scriptCompleted && completedLuaJobIds && completedLuaJobIds.size > 0 && char.type === 'character' && chat?.id) {
+        if (scriptCompleted && execution && completedJobIds.size > 0 && char.type === 'character' && chat?.id) {
             // Save side effects before acknowledging the provider results so recovery can replay safely.
             chatSaved = await commitTriggerChat({ characterId: char.chaId, chatId: chat.id }, chat)
             if (!chatSaved) {
                 throw new Error(`Revenant Lua target chat not found: ${chat.id}`)
             }
-            for (const jobId of completedLuaJobIds) {
+            for (const jobId of completedJobIds) {
                 await consumeRecoverableAuxiliaryGeneration(jobId)
             }
         }
-        ScriptingEngineState.revenantLuaExecution = undefined
 
         return {
             stopSending, chat, res, chatSaved
         }
     } finally {
+        if (execution) runningLuaExecutions.delete(execution)
         ScriptingEngineState.engine?.global.close()
     }
 }
@@ -748,7 +739,9 @@ export async function recoverRevenantLuaJobsForChat(
             jobType: 'otherAx',
             isContext: isRevenantLuaLlmOperation,
             matchesContext: context =>
-                context.characterId === char.chaId && context.roomId === chat.id,
+                context.characterId === char.chaId && context.roomId === chat.id
+                && ownsLuaJob(context)
+                && !Array.from(runningLuaExecutions).some(run => run.executionKey === context.executionKey),
         })
         const grouped = new Map<string, {
             context: RevenantLuaLlmOperation
@@ -803,7 +796,7 @@ export async function recoverRevenantLuaJobsForChat(
 }
 
 async function makeLuaFactory(){
-    const _luaFactory = new LuaFactory()
+    const _luaFactory = new LuaFactory(import.meta.env.SSR ? undefined : luaWasmUrl)
     async function mountFile(name:string){
         let code = ''
         for(let i = 0; i < 3; i++){
@@ -815,7 +808,7 @@ async function makeLuaFactory(){
                 }
             } catch (error) {}
         }
-        await _luaFactory.mountFile(name,code)
+        await mountLuaModule(_luaFactory, name, code)
     }
 
     await mountFile('json.lua')
@@ -836,6 +829,17 @@ async function ensureLuaFactory() {
     } finally {
         luaFactoryPromise = null;
     }
+}
+
+/** Starts loading the Lua runtime early; runScripted reports any failure when it needs it. */
+export function preloadLuaRuntime(): void {
+    ensureLuaFactory().catch(() => {})
+}
+
+export function hasLuaTrigger(char: character, chat?: Chat): boolean {
+    return (char.triggerscript ?? [])
+        .concat(getModuleTriggers(char, chat))
+        .some(trigger => trigger?.effect?.some(effect => effect?.type === 'triggerlua'))
 }
 
 export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:character|simpleCharacterArgument, mode:string, content:T, meta?:object):Promise<T>{
@@ -862,13 +866,14 @@ export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:char
             if(trigger?.effect?.[0]?.type === 'triggerlua'){
                 const code = trigger.effect[0].code
                 if (!luaMayListenForEditMode(code, mode)) continue
-                const runResult = await runScripted(trigger.effect[0].code, {
+                const run = () => runScripted(code, {
                     char: char,
                     lowLevelAccess: false,
                     mode: mode,
                     data,
                     meta,
                 })
+                const runResult = await (mode === 'editDisplay' ? queueDisplayLua(run) : run())
                 data = runResult.res ?? data
             }
         }

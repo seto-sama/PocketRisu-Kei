@@ -5,7 +5,8 @@ import { promisify } from 'node:util'
 import { decode as clientDecode, encode as clientEncode } from 'msgpackr/index-no-eval'
 import { describe, expect, it } from 'vitest'
 import { encodeFile, decodeFile } from './fileFormats.js'
-import { decodeRisuSave, encodeRisuSaveLegacy } from './utils/risuSave.js'
+import { decodeRisuSave } from './utils/risuSave.js'
+import { encodeRisuSaveLegacy } from './testSupport/compat/encode.js'
 import apiErrorCodes from '../shared/apiErrorCodes.json' with { type: 'json' }
 
 const gzipAsync = promisify(gzip)
@@ -107,6 +108,11 @@ describe('server native file formats', () => {
         expect(imported).not.toHaveProperty('botPresetsId')
         expect(database.activePromptPresetId).toBe('preset-b')
         expect(database).not.toHaveProperty('botPresetsId')
+
+        imported.botPresets.reverse()
+        const reordered = await decodeFile('save', await encodeFile('save', imported))
+        expect(reordered.activePromptPresetId).toBe('preset-b')
+        expect(reordered.botPresets.map((preset: any) => preset.id)).toEqual(['preset-b', 'preset-a'])
     })
 
     it('preserves the selected preset when an old backup has no preset IDs', async () => {

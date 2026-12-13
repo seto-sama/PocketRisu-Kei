@@ -54,12 +54,10 @@
     ]
 
   interface Props {
-    onGoBack?: () => void;
-    mode?: 'independent'|'inline';
     subMenu?: number;
   }
 
-  let { onGoBack = () => {}, mode = 'independent', subMenu = $bindable(0) }: Props = $props();
+  let { subMenu = 0 }: Props = $props();
 
     async function executeTokenize(prest: PromptItem[], signal: AbortSignal){
         const [parsed, raw] = await Promise.all([tokenizePreset(prest), tokenizePreset(prest, 'raw')])
@@ -105,20 +103,6 @@
     document.removeEventListener('keydown', handleKeyDown)
   })
 </script>
-{#if mode === 'independent'}
-    <div class="flex w-full rounded-md border border-selected">
-        <button onclick={() => {
-            subMenu = 0
-        }} class="p-2 flex-1" class:bg-selected={subMenu === 0}>
-            <span>{language.template}</span>
-        </button>
-        <button onclick={() => {
-            subMenu = 1
-        }} class="p-2 flex-1" class:bg-selected={subMenu === 1}>
-            <span>{language.settings}</span>
-        </button>
-    </div>
-{/if}
 {#if warns.length > 0 && subMenu === 0}
     <Alert variant="destructive" className="mt-4">
         {#snippet icon()}<TriangleAlertIcon />{/snippet}

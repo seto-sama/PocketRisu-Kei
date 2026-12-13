@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { contextAction } from 'src/ts/gui/longtouch';
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { language } from "src/lang";
     import SettingPage from "../../../UI/components/SettingPage.svelte";
@@ -232,7 +233,7 @@
 
     async function deleteModule(index: number) {
         const rmodule = DBState.db.modules[index]
-        if (!rmodule || !await alertConfirm(`${language.removeConfirm}${rmodule.name}`)) return
+        if (!rmodule || !await alertConfirm(language.deleteConfirm(rmodule.name))) return
 
         deleteModuleWithUndo(rmodule.id)
     }
@@ -279,7 +280,7 @@
 
 </script>
 {#if mode === 0}
-    <SettingPage title={embedded ? undefined : view === 'mcp' ? 'MCP' : language.modules}>
+    <SettingPage title={embedded ? undefined : view === 'mcp' ? 'MCP' : language.module.plural}>
 
     <SettingLayout variant="search" className="mb-4">
         <Input className="min-w-0 grow" placeholder={language.search} bind:value={moduleSearch} />
@@ -375,7 +376,7 @@
                             <IconButton
                                 className={globalButtonClass(rmodule)}
                                 title={language.enableGlobal}
-                                oncontextmenu={(e) => openPersonaModuleModal(rmodule, e)}
+                                {@attach contextAction((e) => openPersonaModuleModal(rmodule, e))}
                                 onclick={(event) => toggleGlobalModule(event, rmodule.id)}
                             >
                                 <GlobeIcon />
@@ -388,7 +389,7 @@
                                     <DownloadIcon />
                                 </IconButton>
                             {/if}
-                            <IconButton tone="destructive" title={language.remove} onclick={(e) => {
+                            <IconButton tone="destructive" title={language.delete} onclick={(e) => {
                                 e.stopPropagation()
                                 void deleteModule(index)
                             }}>
@@ -497,6 +498,7 @@
                     className="text-subtext"
                     title={language.backToList}
                     aria-label={language.backToList}
+                    data-risu-dialog-close
                     onclick={finishEditingModule}
                 >
                     <Undo2Icon />

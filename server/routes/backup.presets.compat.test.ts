@@ -1,17 +1,8 @@
-import { Packr } from 'msgpackr'
 import { afterAll, describe, expect, test } from 'vitest'
 import { createClient } from '../testSupport/compat/client.js'
-import { encodeBackup } from '../testSupport/compat/encode.js'
+import { encodeBackup, encodeRisuSaveLegacy } from '../testSupport/compat/encode.js'
 import { normalizeBackup } from '../testSupport/compat/normalize.js'
 import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServer.js'
-
-const MAGIC_RAW = Buffer.from([0, 82, 73, 83, 85, 83, 65, 86, 69, 0, 7])
-const packr = new Packr({ useRecords: false })
-
-function encodeRisuSaveLegacy(data: unknown): Buffer {
-    const encoded = packr.encode(data)
-    return Buffer.concat([MAGIC_RAW, encoded])
-}
 
 interface V4Fixture {
     modelPresets: Array<Record<string, unknown>>

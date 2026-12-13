@@ -70,3 +70,7 @@ export function formatBytes(bytes: number): string {
     const shown = unit === 0 && bytes > 0 ? Math.max(value, 0.1) : value
     return `${shown.toFixed(unit >= 2 ? 2 : 1)} ${BYTE_UNITS[unit]}`
 }
+
+export function formatWithSize(label: string, bytes: number): string {
+    return `${label} (${formatBytes(bytes)})`
+}

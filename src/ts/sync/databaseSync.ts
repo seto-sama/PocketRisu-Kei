@@ -1,3 +1,5 @@
+import { databaseToEntities, entitiesToDatabase, mergeEntityEntries, entityKey } from '../../../shared/entities.mjs'
+import type { EntityTarget } from '../storage/nodeStorage'
 import {
     getDatabase,
     type character as Character,
@@ -7,6 +9,7 @@ import {
     convertStubsToPlaceholders,
     fetchChatFromServer,
     getFetchedChatState,
+    isHydrating,
     mergeHydratedChatWithMetadata,
     type FetchedChatState,
 } from '../storage/chatStorage'
@@ -31,6 +34,7 @@ export type SyncedDatabaseOptions = {
     authoritativeChatReset?: boolean
     serverAppliedChats?: SyncChatTarget[]
     revision?: number
+    entityEntries?: ReturnType<typeof databaseToEntities>
 }
 
 type SyncedDatabaseHandler = (
@@ -87,17 +91,23 @@ export function reconcileHydratedChats(remote: Database, targets: SyncChatTarget
     }
 }
 
-/** Reconcile one database stub snapshot with page-local hydrated chat bodies. */
 export async function reconcileServerDatabase(
     changedChats: ReadonlySet<string>,
     refreshAllChats: boolean,
     terminalCanonicalChats: ReadonlySet<string> = new Set(),
+    refresh: { entities?: EntityTarget[], reconnect?: boolean } = {},
 ) {
-    const projection = await forageStorage.getDatabaseProjection<Database>()
-    if (!projection.database) return
-
-    const remote = projection.database
-    const local = structuredClone(getDatabase()) as Database
+    const targets = refresh.entities ? new Map(refresh.entities.map(target => [entityKey(target), target])) : null
+    for (const key of changedChats) {
+        const [id] = key.split('\u0000')
+        const target = { kind: 'character', id }
+        targets?.set(entityKey(target), target)
+    }
+    const snapshot = await forageStorage.getEntitySnapshot(targets && !refresh.reconnect && !refreshAllChats ? [...targets.values()] : undefined)
+    if (!snapshot.initialized) return
+    const local = getDatabase({ snapshot: true })
+    const remote = entitiesToDatabase(targets && !refresh.reconnect && !refreshAllChats
+        ? mergeEntityEntries(databaseToEntities(local), snapshot.entries) : snapshot.entries) as Database
     const localCharacters = new Map<string, Character>(
         (local.characters ?? []).map(character => [character.chaId, character] as const),
     )
@@ -124,12 +134,14 @@ export async function reconcileServerDatabase(
                     terminalCanonicalChats.has(chatKey),
                 )
                 : true
+            const loaded = localChat && !localChat._placeholder
             const shouldHydrate = (
                 changedChats.has(chatKey) && acceptsTargetedCanonical
-            ) || (refreshAllChats && localChat && !localChat._placeholder)
+                && (loaded || generationProjectionActive || isHydrating(character.chaId, remoteChat.id))
+            ) || ((refreshAllChats || refresh.reconnect) && loaded)
 
             if (shouldHydrate) {
-                const full = await fetchChatFromServer(character.chaId, index, remoteChat.id)
+                const full = await fetchChatFromServer(character.chaId, remoteChat.id)
                 if (full) {
                     character.chats[index] = full
                     serverAppliedChats.push({
@@ -143,7 +155,7 @@ export async function reconcileServerDatabase(
             }
 
             // Preserve a hydrated local body until a targeted canonical fetch.
-            if (localChat && !localChat._placeholder) {
+            if (loaded) {
                 character.chats[index] = localChat
             }
         }
@@ -163,9 +175,10 @@ export async function reconcileServerDatabase(
         }
     }
 
-    await applySyncedDatabase(remote, projection.etag, {
+    await applySyncedDatabase(remote, snapshot.etag, {
         authoritativeChatReset: refreshAllChats,
         serverAppliedChats,
-        revision: projection.revision,
+        revision: snapshot.revision,
+        entityEntries: targets && !refresh.reconnect && !refreshAllChats ? snapshot.entries : undefined,
     })
 }

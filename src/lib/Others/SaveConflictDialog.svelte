@@ -7,14 +7,14 @@
     import Badge from 'src/lib/UI/components/Badge.svelte'
     import { language } from 'src/lang'
     import { loadDiffModule, visibleDiffLines } from 'src/ts/gui/textDiff'
-    import { saveConflictDialog } from 'src/ts/storage/saveConflict'
-    import type { ConflictSelection } from 'src/ts/storage/saveConflict'
+    import { saveConflictState } from 'src/ts/storage/saveConflict.svelte'
+    import type { ConflictSelection } from 'src/ts/storage/saveConflict.svelte'
 
     type DiffToken = { value: string, kind: 'same' | 'removed' | 'added' }
     type DiffRow = { server: DiffToken[], local: DiffToken[], changed: boolean }
     type VisibleRow = { kind: 'row', row: DiffRow } | { kind: 'hidden', from: number, to: number }
 
-    const activeDialog = $derived($saveConflictDialog)
+    const activeDialog = $derived(saveConflictState.current)
     let open = $state(false)
     let choices = $state<ConflictSelection[]>([])
     let diffModule = $state<typeof import('diff') | null>(null)
@@ -302,7 +302,7 @@
         {/each}
     </div>
     {#snippet footer()}
-        <Button variant="outline" onclick={cancel}>{language.saveConflict.cancel}</Button>
+        <Button variant="outline" onclick={cancel}>{language.cancel}</Button>
         <Button variant="primary" disabled={!canSubmit} onclick={submit}>{activeDialog?.submitLabel ?? language.saveConflict.save}</Button>
     {/snippet}
 </Dialog>
