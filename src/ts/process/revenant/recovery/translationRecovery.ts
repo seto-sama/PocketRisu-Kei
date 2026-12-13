@@ -1,7 +1,10 @@
+import { createTranslationProgress } from '../../../translator/translationProgress'
 import {
     consumeRecoverableAuxiliaryGeneration,
     listRecoverableAuxiliaryGenerations,
+    revenantTranslationTargetsMatch,
     resolveRecoverableAuxiliaryGeneration,
+    type TypedRecoverableAuxiliaryJob,
 } from '../auxiliary'
 import {
     createRevenantOperation,
@@ -30,15 +33,14 @@ export interface RevenantTranslationRecoveryOptions {
         roomId: string
     }
     cacheKey?: string
+    target?: RevenantChatMessageTranslationTarget | null
     onJobUpdate?: (job: RecoverableAuxiliaryJob) => void
+    onSnapshot?: (text: string) => void
 }
 
-type RecoverableTranslationJob =
-    Omit<RecoverableAuxiliaryJob, 'operationContext'>
-    & { operationContext: RevenantTranslationOperation }
+type RecoverableTranslationJob = TypedRecoverableAuxiliaryJob<RevenantTranslationOperation>
 
-const recoveringTranslationJobs =
-    new Map<string, Promise<RecoverableTranslationJob | null>>()
+const recoveringTranslationJobs = new Map<string, ReturnType<typeof startTranslationRecovery>>()
 
 export function isUsableTranslationResult(
     value: string | null | undefined,
@@ -121,50 +123,55 @@ function isMatchingTranslationJob(
             || job.roomId !== options.scope.roomId
         )
     ) return false
+    if (options.target && !revenantTranslationTargetsMatch(job.operationContext.target, options.target)) return false
     return options.cacheKey === undefined
         || job.operationContext.cacheKey === options.cacheKey
+}
+
+async function cacheRecoveredTranslation(
+    cache: RevenantTranslationCache,
+    job: RecoverableAuxiliaryJob,
+): Promise<boolean> {
+    const content = job.projection?.content
+    if (job.status !== 'generated' || !isUsableTranslationResult(content)
+        || !isRevenantTranslationOperation(job.operationContext)) return false
+
+    const { cacheKey, styleDecodes, replaceExisting } = job.operationContext
+    const existing = await cache.get(cacheKey)
+    if (!replaceExisting && existing !== null) return false
+    const text = decodeRevenantTranslation(content, styleDecodes)
+    if (!isUsableTranslationResult(text) || text === existing) return false
+    await cache.store(cacheKey, text)
+    return true
+}
+
+function startTranslationRecovery(cache: RevenantTranslationCache, job: RecoverableTranslationJob) {
+    const updates = createTranslationProgress<RecoverableAuxiliaryJob>()
+    const previews = createTranslationProgress<string>()
+    const result = resolveRecoverableAuxiliaryGeneration(job, updates.publish, content => {
+        const text = decodeRevenantTranslation(content, job.operationContext.styleDecodes)
+        if (isUsableTranslationResult(text)) previews.publish(text)
+    }).then(async resolved => {
+        const recovered = await cacheRecoveredTranslation(cache, resolved)
+        await consumeRecoverableAuxiliaryGeneration(resolved.jobId)
+        return recovered
+    }).finally(() => recoveringTranslationJobs.delete(job.jobId))
+    return { updates, previews, result }
 }
 
 async function recoverTranslationJob(
     cache: RevenantTranslationCache,
     job: RecoverableTranslationJob,
-    onJobUpdate?: (job: RecoverableAuxiliaryJob) => void,
-): Promise<RecoverableTranslationJob | null> {
-    const existing = recoveringTranslationJobs.get(job.jobId)
-    if (existing) return await existing
-
-    const recovering = (async () => {
-        const resolved = (
-            await resolveRecoverableAuxiliaryGeneration(job, onJobUpdate)
-        ) as RecoverableTranslationJob
-        const context = resolved.operationContext
-        let recovered = false
-        const projectedContent = resolved.projection?.content ?? ''
-        if (resolved.status === 'generated' && isUsableTranslationResult(projectedContent)) {
-            const existingTranslation = await cache.get(context.cacheKey)
-            if (context.replaceExisting || existingTranslation === null) {
-                const result = decodeRevenantTranslation(
-                    projectedContent,
-                    context.styleDecodes,
-                )
-                if (isUsableTranslationResult(result) && result !== existingTranslation) {
-                    await cache.store(context.cacheKey, result)
-                    recovered = true
-                }
-            }
-        }
-        await consumeRecoverableAuxiliaryGeneration(resolved.jobId)
-        return recovered ? resolved : null
-    })()
-    recoveringTranslationJobs.set(job.jobId, recovering)
-    try {
-        return await recovering
+    options: RevenantTranslationRecoveryOptions,
+): Promise<boolean> {
+    let recovery = recoveringTranslationJobs.get(job.jobId)
+    if (!recovery) {
+        recovery = startTranslationRecovery(cache, job)
+        recoveringTranslationJobs.set(job.jobId, recovery)
     }
-    finally {
-        if (recoveringTranslationJobs.get(job.jobId) === recovering) {
-            recoveringTranslationJobs.delete(job.jobId)
-        }
-    }
+    if (options.onJobUpdate) recovery.updates.subscribe(options.onJobUpdate)
+    if (options.onSnapshot) recovery.previews.subscribe(options.onSnapshot)
+    return recovery.result
 }
 
 export async function recoverRevenantTranslationJobs(
@@ -174,7 +181,7 @@ export async function recoverRevenantTranslationJobs(
     const jobs = (await listRecoverableAuxiliaryGenerations(options.force))
         .filter(job => isMatchingTranslationJob(job, options))
     const recovered = await Promise.all(
-        jobs.map(job => recoverTranslationJob(cache, job, options.onJobUpdate)),
+        jobs.map(job => recoverTranslationJob(cache, job, options)),
     )
     return recovered.filter(Boolean).length
 }

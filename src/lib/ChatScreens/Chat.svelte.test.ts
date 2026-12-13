@@ -29,7 +29,7 @@ const alertMocks = vi.hoisted(() => ({
 
 const translatorMocks = vi.hoisted(() => ({
     recoveryKey: vi.fn<() => string | null>(() => null),
-    recover: vi.fn(async () => {}),
+    recover: vi.fn(async (_cache: unknown, _options: { onSnapshot?: (text: string) => void }) => {}),
     cacheRevision: 0,
     cacheListeners: new Set<(key: string | null) => void>(),
     copyLLMCache: vi.fn(async (_sourceKey: string, _targetKey: string) => false),
@@ -648,15 +648,22 @@ describe('Chat and Chats', () => {
         }
     })
 
-    it('shows the blurred source while rejoining an unfinished translation', async () => {
-        useLlmTranslator({ autoTranslate: true, showTranslationLoading: true })
+    it.each([true, false])('rejoins an unfinished translation with loading blur %s', async showTranslationLoading => {
+        useLlmTranslator({ autoTranslate: true, showTranslationLoading })
         const cache = useTranslationCache()
         translatorMocks.recoveryKey.mockReturnValueOnce('User message')
         let finish!: () => void
-        translatorMocks.recover.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+        translatorMocks.recover.mockImplementationOnce((_cache, options) => new Promise<void>(resolve => {
+            finish = resolve
+            options.onSnapshot?.('Partial translation')
+        }))
         const { target } = mountChats(DBState.db.characters[0].chats[0].message)
         await expect.poll(() => finish).toBeTypeOf('function')
-        expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
+        if (showTranslationLoading) {
+            expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
+        } else {
+            await waitForText(target, 'Partial translation', 'User message')
+        }
         cache.set('User message', 'Recovered translation')
         finish()
         await waitForText(target, 'Recovered translation', 'User message')

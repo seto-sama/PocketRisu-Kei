@@ -346,17 +346,14 @@ function scheduleRevenantAuxiliaryRecovery(character: character, chat: Chat): vo
                 && job.roomId === chat.id
                 && !isRevenantGenerationLocallyObserved(job.jobId))
         if (dependencies.isChatBusy()) return
-        jobs
-            .filter(job => job.jobType !== 'translate')
-            .forEach(job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id))
+        const onJobUpdate = (job: RecoverableAuxiliaryJob) => updateRevenantAuxiliaryRecoveryStatus(job, chat.id)
+        jobs.filter(job => job.jobType !== 'translate').forEach(onJobUpdate)
 
         if (jobs.some(job => job.jobType === 'otherAx')) {
-            await recoverRevenantLuaJobsForChat(character, chat)
+            await recoverRevenantLuaJobsForChat(character, chat, onJobUpdate)
         }
         if (jobs.some(job => job.jobType === 'memory')) {
-            await recoverHypaV3SummaryJobs(character, chat, {
-                onJobUpdate: job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id),
-            })
+            await recoverHypaV3SummaryJobs(character, chat, { onJobUpdate })
         }
     })().catch(error => {
         console.warn('[GenerationJob] Auxiliary chat recovery unavailable:', error)

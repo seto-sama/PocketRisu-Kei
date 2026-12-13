@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { revenantTranslationTargetsMatch } from '../auxiliary'
 import {
     completeRevenantTranslation,
     prepareRevenantTranslationRequest,
 } from './translationRecovery'
 import type { RevenantChatMessageTranslationTarget } from '../types'
+
+vi.mock('../transport/stream', () => ({ subscribeRecoverableGeneration: vi.fn() }))
 
 const target: RevenantChatMessageTranslationTarget = {
     kind: 'chat-message',

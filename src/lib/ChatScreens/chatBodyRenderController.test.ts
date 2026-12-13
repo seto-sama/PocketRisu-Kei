@@ -203,7 +203,7 @@ describe('chat body translation task lifetime', () => {
         deferred.resolve('<p>안녕하세요</p>')
         const html = await result
         expect(html).toContain('Widget')
-        expect(html.includes('Hello')).toBe(beforeHtml)
+        expect(html?.includes('Hello')).toBe(beforeHtml)
         controller.dispose()
     })
 

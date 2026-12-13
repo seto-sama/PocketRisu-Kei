@@ -1,3 +1,5 @@
+import { subscribeRecoverableGeneration } from './transport/stream'
+import { observeRevenantJobRequestText } from './jobStatus'
 import {
     consumeRevenantGenerationJob,
     createRevenantGenerationAuth,
@@ -245,13 +247,25 @@ export async function waitForRecoverableAuxiliaryGeneration(
 export async function resolveRecoverableAuxiliaryGeneration(
     job: RecoverableAuxiliaryJob,
     onUpdate?: (job: RecoverableAuxiliaryJob) => void,
+    onContent?: (content: string) => void,
 ): Promise<RecoverableAuxiliaryJob> {
     onUpdate?.(job)
-    const resolved = isRevenantJobActive(job.status)
-        ? await waitForRecoverableAuxiliaryGeneration(job.jobId, onUpdate)
-        : job
-    updateAuxiliaryGenerationJob(resolved)
-    return resolved
+    if (!isRevenantJobActive(job.status)) {
+        updateAuxiliaryGenerationJob(job)
+        return job
+    }
+    // The journal supplies previews. Polling still owns the final projection if replay fails.
+    const unsubscribe = isRevenantGenerationLocallyObserved(job.jobId)
+        ? undefined
+        : subscribeRecoverableGeneration(job, {
+            onContent,
+            onProgress: progress => observeRevenantJobRequestText(job.jobId, progress),
+        })
+    try {
+        return await waitForRecoverableAuxiliaryGeneration(job.jobId, onUpdate)
+    } finally {
+        unsubscribe?.()
+    }
 }
 
 export type TypedRecoverableAuxiliaryJob<T extends RevenantOperationContext> =

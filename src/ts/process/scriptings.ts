@@ -726,6 +726,7 @@ const revenantLuaRecoveryCheckedAt = new Map<string, number>()
 export async function recoverRevenantLuaJobsForChat(
     char: character,
     chat: Chat,
+    onJobUpdate?: (job: RecoverableAuxiliaryJob) => void,
 ): Promise<number> {
     if (!char?.chaId || !chat?.id || chat._placeholder) return 0
     const recoveryKey = `${char.chaId}/${chat.id}`
@@ -737,6 +738,7 @@ export async function recoverRevenantLuaJobsForChat(
     const recovery = (async () => {
         const jobs = await resolveRecoverableAuxiliaryGenerations({
             jobType: 'otherAx',
+            onJobUpdate,
             isContext: isRevenantLuaLlmOperation,
             matchesContext: context =>
                 context.characterId === char.chaId && context.roomId === chat.id

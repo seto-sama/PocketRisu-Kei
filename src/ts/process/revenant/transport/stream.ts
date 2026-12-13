@@ -49,12 +49,12 @@ class GenerationJobRegistrationError extends Error {
 }
 
 export function subscribeRecoverableGeneration(
-    job: RecoverableGenerationJob,
+    job: RecoverableJournalJob,
     handlers: {
-        onContent: (content: string) => void
+        onContent?: (content: string) => void
         onProgress?: (progress: DecodedChatProgress) => void
         onProviderStarted?: (startedAt: number) => void
-        onDone: (terminal?: RevenantGenerationTerminal, usage?: AdapterUsage) => void
+        onDone?: (terminal?: RevenantGenerationTerminal, usage?: AdapterUsage) => void
         onError?: (error: unknown) => void
     },
 ): () => void {
@@ -75,7 +75,7 @@ export function subscribeRecoverableGeneration(
                 const next = await reader.read()
                 if (next.done || controller.signal.aborted) return
                 handlers.onProgress?.(next.value.progress)
-                if (next.value.content) handlers.onContent(next.value.content)
+                if (next.value.content) handlers.onContent?.(next.value.content)
             }
         } catch (error) {
             if (controller.signal.aborted) return
@@ -108,7 +108,7 @@ export function subscribeRecoverableGeneration(
             publishLatest()
         }))
         .then(
-            () => finish(() => handlers.onDone(terminal, usage)),
+            () => finish(() => handlers.onDone?.(terminal, usage)),
             error => finish(() => handlers.onError?.(error)),
         )
 

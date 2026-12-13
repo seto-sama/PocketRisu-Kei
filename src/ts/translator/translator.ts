@@ -460,6 +460,7 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
         await recoverRevenantTranslationJobs(revenantTranslationCache, {
             force: true,
             cacheKey,
+            onSnapshot: arg.onSnapshot,
         })
     }
     arg.signal?.throwIfAborted()

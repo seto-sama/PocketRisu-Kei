@@ -47,6 +47,7 @@ export interface RevenantChatTranslationRecovery {
     ) => Promise<boolean>
     waitForResult: (
         snapshot: RevenantChatTranslationRecoverySnapshot,
+        onSnapshot?: (text: string) => void,
     ) => Promise<boolean>
     acknowledgeResolved: (
         snapshot: RevenantChatTranslationRecoverySnapshot,
@@ -137,7 +138,6 @@ export function createRevenantChatTranslationRecovery(options: {
         if (!DBState.db.translator || renderOptions.streaming) return false
         if (!renderOptions.data.trim()) return false
         if (renderOptions.translated) {
-            // A recoverable translation is already cache-backed.
             return !renderOptions.translationCacheOnly
                 || DBState.db.translatorType !== 'llm'
                 || snapshot.pending
@@ -176,11 +176,14 @@ export function createRevenantChatTranslationRecovery(options: {
 
     async function waitForResult(
         snapshot: RevenantChatTranslationRecoverySnapshot,
+        onSnapshot?: (text: string) => void,
     ): Promise<boolean> {
         if (!snapshot.pending || !snapshot.cacheKey || !snapshot.scope) return true
         await recoverRevenantTranslationJobs(options.translationCache, {
             force: true,
             scope: snapshot.scope,
+            target: snapshot.target,
+            onSnapshot,
             cacheKey: snapshot.cacheKey,
         })
         return await options.translationCache.get(snapshot.cacheKey) !== null

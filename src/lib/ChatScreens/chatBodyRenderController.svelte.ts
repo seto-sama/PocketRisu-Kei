@@ -6,6 +6,7 @@ import type { CbsConditions } from '../../ts/parser/cbsCore'
 import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
 import { composeBilingualHtml } from '../../ts/translator/bilingual'
 import { getLLMCache, subscribeLLMTranslationCache } from '../../ts/translator/translationCache'
+import { createTranslationProgress } from '../../ts/translator/translationProgress'
 import { translateHTML } from '../../ts/translator/translator'
 import {
     hasTranslationPlaceholders,
@@ -19,7 +20,7 @@ type ParseMessageMarkdown = (data: string, mode: MarkdownRenderMode) => Promise<
 type SnapshotListener = (text: string) => void
 
 interface SharedTranslationTask {
-    progress: { latest?: string, listeners: Set<SnapshotListener> }
+    progress: ReturnType<typeof createTranslationProgress<string>>
     cacheKey: string | null
     promise: Promise<string>
     abortController: AbortController
@@ -189,21 +190,15 @@ export function createChatBodyRenderController(
         updateTranslationCanceller()
         activeTranslationTasks += 1
         onTranslationTaskChange(1)
-        const progress: SharedTranslationTask['progress'] = matchingSharedTask?.progress ?? { listeners: new Set() }
-        if (onSnapshot) {
-            progress.listeners.add(onSnapshot)
-            if (progress.latest) onSnapshot(progress.latest)
-        }
+        const progress = matchingSharedTask?.progress ?? createTranslationProgress<string>()
+        const unsubscribe = onSnapshot && progress.subscribe(onSnapshot)
         try {
             let taskPromise: Promise<string>
             if (matchingSharedTask) {
                 taskPromise = matchingSharedTask.promise
             }
             else {
-                taskPromise = task(abortController.signal, onSnapshot ? snapshot => {
-                    progress.latest = snapshot
-                    progress.listeners.forEach(listener => listener(snapshot))
-                } : undefined)
+                taskPromise = task(abortController.signal, onSnapshot ? progress.publish : undefined)
                 if (DBState.db.translatorType === 'llm' && translationTaskKey) {
                     const nextSharedTask: SharedTranslationTask = {
                         cacheKey,
@@ -230,7 +225,7 @@ export function createChatBodyRenderController(
             return result
         }
         finally {
-            if (onSnapshot) progress.listeners.delete(onSnapshot)
+            unsubscribe?.()
             translationAbortControllers.delete(abortController)
             updateTranslationCanceller()
             // dispose() already released every task reported to the parent.
@@ -265,7 +260,8 @@ export function createChatBodyRenderController(
         translationTaskKey: string
         showSource?: boolean
         onPreview?: SnapshotListener
-    }): Promise<string> {
+        waitForRecovery?: (publish?: SnapshotListener) => Promise<boolean>
+    }): Promise<string | null> {
         const llm = DBState.db.translatorType === 'llm'
         const beforeHtml = llm && DBState.db.translateBeforeHTMLFormatting
         let source = options.translationCacheKey
@@ -290,9 +286,14 @@ export function createChatBodyRenderController(
             const html = await format(preview)
             if (!finished && !disposed && html.trim()) options.onPreview?.(html)
         }) : null
+        const publish: SnapshotListener | undefined = previews ? snapshot => {
+            // Incomplete markup can fail to parse until a later snapshot.
+            if (!disposed) void previews.enqueue(snapshot).catch(() => {})
+        } : undefined
         const input = source
         let translated: string
         try {
+            if (options.waitForRecovery && !await options.waitForRecovery(publish)) return null
             translated = await runTranslationTask(
                 (signal, publish) => translateHTML(
                     input, false, options.charArg, options.chatId, options.retranslate, signal, publish,
@@ -300,10 +301,7 @@ export function createChatBodyRenderController(
                 llm ? options.translationCacheKey ?? input : null,
                 options.retranslate,
                 options.translationTaskKey,
-                previews ? snapshot => {
-                    // Incomplete markup can fail to parse until a later snapshot.
-                    if (!disposed) void previews.enqueue(snapshot).catch(() => {})
-                } : undefined,
+                publish,
             )
         } finally {
             finished = true

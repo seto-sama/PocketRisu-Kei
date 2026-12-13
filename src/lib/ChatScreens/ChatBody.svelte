@@ -396,29 +396,26 @@
                         await commitRender({ html: parsedOriginal }, currentMarkParsingPromise)
                     }
                 }
-                const recoveryHasResult = await revenantTranslationRecovery.waitForResult(
-                    recoverySnapshot,
-                )
-                const recoveryEndedWithoutResult = recoverySnapshot.pending
-                    && !requestTranslated
-                    && !requestRetranslate
-                    && !recoveryHasResult
-                if (!recoveryEndedWithoutResult) {
-                    const transResult = await renderController.renderTranslation({
-                        data,
-                        charArg,
-                        chatId: chatID,
-                        retranslate: requestRetranslate,
-                        translationCacheKey,
-                        parseMarkdown: parseMessageMarkdown,
-                        translationTaskKey: currentTranslationTaskKey,
-                        showSource: requestShowTranslationSource,
-                        onPreview: DBState.db.showTranslationLoading ? undefined : html => {
-                            if (isCurrentRenderRequest() && currentMarkParsingPromise) {
-                                translationPreview = { promise: currentMarkParsingPromise, html }
-                            }
-                        },
-                    })
+                const transResult = await renderController.renderTranslation({
+                    data,
+                    charArg,
+                    chatId: chatID,
+                    retranslate: requestRetranslate,
+                    translationCacheKey,
+                    parseMarkdown: parseMessageMarkdown,
+                    translationTaskKey: currentTranslationTaskKey,
+                    showSource: requestShowTranslationSource,
+                    waitForRecovery: recoverySnapshot.pending ? async publish => {
+                        const recovered = await revenantTranslationRecovery.waitForResult(recoverySnapshot, publish)
+                        return recovered || requestTranslated || requestRetranslate
+                    } : undefined,
+                    onPreview: DBState.db.showTranslationLoading ? undefined : html => {
+                        if (isCurrentRenderRequest() && currentMarkParsingPromise) {
+                            translationPreview = { promise: currentMarkParsingPromise, html }
+                        }
+                    },
+                })
+                if (transResult !== null) {
                     lastParsedQueue = transResult
                     currentParsedTranslated = true
                     lastCharArg = charArg
