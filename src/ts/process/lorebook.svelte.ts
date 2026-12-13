@@ -1,3 +1,4 @@
+import { jsonObjectBlob } from "src/ts/jsonExport";
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
@@ -725,13 +726,13 @@ export async function exportLoreBook(mode:'global'|'local'){
         const lore = 
             mode === 'global' ? DBState.db.characters[selectedID].globalLore : 
             DBState.db.characters[selectedID].chats[page].localLore        
-        const stringl = Buffer.from(JSON.stringify({
+        const blob = jsonObjectBlob({
             type: 'risu',
             ver: 1,
             data: lore
-        }), 'utf-8')
+        })
 
-        await downloadFile(`lorebook_export.json`, stringl)
+        await downloadFile(`lorebook_export.json`, blob)
 
         notifySuccess(language.browserDownloadStarted)
     } catch (error) {

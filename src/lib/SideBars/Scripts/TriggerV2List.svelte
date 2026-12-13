@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { jsonArrayBlob } from "src/ts/jsonExport";
     import { SvelteSet } from "svelte/reactivity";
     import EmptyState from "src/lib/UI/components/EmptyState.svelte";
     import { PlusIcon, DownloadIcon, UploadIcon, TrashIcon, XIcon } from "@lucide/svelte";
@@ -558,7 +559,7 @@
             <PlusIcon />
         </IconButton>
         <IconButton aria-label={language.export} title={language.export} onclick={() => {
-            const jsonData = JSON.stringify(value.slice(1), null, 2)
+            const jsonData = jsonArrayBlob(value.slice(1))
             downloadFile(`triggers-${Date.now()}.json`, jsonData)
         }}>
             <DownloadIcon />
