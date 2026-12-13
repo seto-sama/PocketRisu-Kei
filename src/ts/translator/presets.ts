@@ -198,5 +198,5 @@ export async function encodeTranslatorPresetFile(preset: TranslatorPreset, maxRe
 }
 
 export function getTranslatorPresetDownloadName(name: string): string {
-    return `translator_preset_${sanitizeFileName(name, "preset")}.risutl`;
+    return sanitizeFileName(name, "preset", ".risutl", "translator_preset_");
 }

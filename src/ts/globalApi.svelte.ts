@@ -1013,8 +1013,8 @@ export function openURL(url: string) {
 export class LocalWriter {
     writer: WritableStreamDefaultWriter
 
-    async init(name = 'Binary', ext = ['bin']): Promise<boolean> {
-        const writableStream = streamSaver.createWriteStream(name + '.' + ext[0])
+    async init(fileName: string): Promise<boolean> {
+        const writableStream = streamSaver.createWriteStream(fileName)
         this.writer = writableStream.getWriter()
         return true
     }

@@ -143,7 +143,7 @@ vi.mock('./process/moduleSelection', () => ({ getEnabledModules: vi.fn() }))
 vi.mock('./routing', () => ({ AddonSettingsTab: {}, openAddonSettings: vi.fn(), openSettings: vi.fn(), SettingsRoute: {} }))
 vi.mock('./process/zip', () => ({ zip: {} }))
 vi.mock('../../shared/fileTypes.mjs', () => ({ getFileType: vi.fn() }))
-vi.mock('./download', () => ({ downloadFile: mocks.downloadFile }))
+vi.mock('./download', async importOriginal => ({ ...await importOriginal<typeof import('./download')>(), downloadFile: mocks.downloadFile }))
 vi.mock('src/lang', () => ({
     language: {
         lowLevelAccessConfirm: 'Allow low-level access?',

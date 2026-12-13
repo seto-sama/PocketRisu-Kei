@@ -307,7 +307,7 @@
                 aria-label={language.exportPlugin}
                 onclick={async (e) => {
                     e.stopPropagation()
-                    await downloadFile(`${sanitizeFileName(plugin.name, 'plugin')}.js`, plugin.script)
+                    await downloadFile(sanitizeFileName(plugin.name, 'plugin', '.js'), plugin.script)
                 }}
             >
                 <DownloadIcon />
