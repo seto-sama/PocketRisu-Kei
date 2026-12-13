@@ -78,6 +78,81 @@ function collectTransferables(obj: any, transferables: Transferable[] = [], seen
     return transferables;
 }
 
+function replaceStreamsWithPorts(obj: any, release: () => void, cleanups: (() => void)[], active?: Set<() => void>) {
+    let remaining = 0;
+    const ports: MessagePort[] = [];
+    if (!obj || typeof obj !== 'object') return { result: obj, ports };
+
+    const replace = (val: any): any => {
+        if (!(val instanceof ReadableStream)) return val;
+
+        const reader = val.getReader();
+        const ch = new MessageChannel();
+        ports.push(ch.port2);
+
+        remaining++;
+        let credits = 0;
+        let reading = false;
+        let finished = false;
+
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            ch.port1.onmessage = null;
+            ch.port1.close();
+            active?.delete(cleanup);
+            if (--remaining === 0) release();
+        };
+
+        const cleanup = () => {
+            if (finished) return;
+            reader.cancel().catch(() => {});
+            finish();
+        };
+        active?.add(cleanup);
+        cleanups.push(cleanup);
+
+        const pump = async () => {
+            if (reading || finished) return;
+            reading = true;
+            try {
+                while (credits > 0 && !finished) {
+                    credits--;
+                    const { done, value } = await reader.read();
+                    if (finished) return;
+                    if (done) { ch.port1.postMessage({ done: true }); finish(); return; }
+                    ch.port1.postMessage({ done: false, value });
+                }
+            } catch (e: any) {
+                try { ch.port1.postMessage({ done: true, error: e.message }); } catch(_) {}
+                finish();
+            } finally {
+                reading = false;
+            }
+        };
+
+        ch.port1.onmessage = (e: MessageEvent) => {
+            if (e.data?.cancel) {
+                cleanup();
+            } else if (e.data?.pull) {
+                credits++;
+                pump();
+            }
+        };
+
+        return { __type: 'STREAM_PORT', portIndex: ports.length - 1 };
+    };
+
+    if (obj instanceof ReadableStream) return { result: replace(obj), ports };
+    if (obj.constructor === Object) {
+        const out: any = {};
+        for (const k of Object.keys(obj)) out[k] = replace(obj[k]);
+        return { result: ports.length ? out : obj, ports };
+    }
+
+    return { result: obj, ports };
+}
+
 const GUEST_BRIDGE_SCRIPT = `
 await (async function() {
     const collectTransferables = ${collectTransferables.toString()};
@@ -168,74 +243,7 @@ await (async function() {
         return val;
     }
 
-    function replaceStreamsWithPorts(obj) {
-        const ports = [];
-        const cleanups = [];
-        if (!obj || typeof obj !== 'object') return { result: obj, ports, cleanups };
-
-        function replace(val) {
-            if (!(val instanceof ReadableStream)) return val;
-
-            const ch = new MessageChannel();
-            ports.push(ch.port2);
-
-            const reader = val.getReader();
-            let credits = 0;
-            let reading = false;
-            let finished = false;
-
-            function finish() {
-                finished = true;
-                ch.port1.onmessage = null;
-                ch.port1.close();
-            }
-
-            cleanups.push(() => {
-                reader.cancel().catch(() => {});
-                finish();
-            });
-
-            async function pump() {
-                if (reading || finished) return;
-                reading = true;
-                try {
-                    while (credits > 0 && !finished) {
-                        credits--;
-                        const { done, value } = await reader.read();
-                        if (finished) return;
-                        if (done) { ch.port1.postMessage({ done: true }); finish(); return; }
-                        ch.port1.postMessage({ done: false, value });
-                    }
-                } catch (e) {
-                    try { ch.port1.postMessage({ done: true, error: e.message }); } catch(_) {}
-                    finish();
-                } finally {
-                    reading = false;
-                }
-            }
-
-            ch.port1.onmessage = (e) => {
-                if (e.data?.cancel) {
-                    reader.cancel();
-                    finish();
-                } else if (e.data?.pull) {
-                    credits++;
-                    pump();
-                }
-            };
-
-            return { __type: 'STREAM_PORT', portIndex: ports.length - 1 };
-        }
-
-        if (obj instanceof ReadableStream) return { result: replace(obj), ports, cleanups };
-        if (obj.constructor === Object) {
-            const out = {};
-            for (const k of Object.keys(obj)) out[k] = replace(obj[k]);
-            return { result: ports.length ? out : obj, ports, cleanups };
-        }
-
-        return { result: obj, ports, cleanups };
-    }
+    const replaceStreamsWithPorts = ${replaceStreamsWithPorts.toString()};
 
     function reconstructStreamsFromPorts(obj, ports) {
         if (!obj || typeof obj !== 'object' || ports.length === 0) return obj;
@@ -271,13 +279,9 @@ await (async function() {
         }
 
         if (obj.__type === 'STREAM_PORT') return reconstruct(obj);
-        if (obj.constructor === Object) {
-            const out = {};
-            for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k]);
-            return out;
-        }
-
-        return obj;
+        const out = {};
+        for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k]);
+        return out;
     }
 
     function send(payload, transferables = []) {
@@ -343,13 +347,9 @@ await (async function() {
             const response = { type: 'CALLBACK_RETURN', reqId: data.reqId };
             const usedAbortIds = [];
             let transferables = [];
-            let streamCleanups = [];
-
-            const rollbackStreams = () => {
-                for (const cleanup of streamCleanups) {
-                    try { cleanup(); } catch(_) {}
-                }
-                streamCleanups = [];
+            const streamCleanups = [];
+            const release = () => {
+                for (const id of usedAbortIds) abortControllers.delete(id);
             };
 
             try {
@@ -367,22 +367,20 @@ await (async function() {
                 });
                 const result = await fn(...deserializedArgs);
                 response.result = result;
-                const { result: streamResult, ports: streamPorts, cleanups } = replaceStreamsWithPorts(response.result);
+                const { result: streamResult, ports: streamPorts } = replaceStreamsWithPorts(response.result, release, streamCleanups);
                 response.result = streamResult;
-                streamCleanups = cleanups;
                 transferables = collectTransferables(response, streamPorts);
             } catch (e) {
-                rollbackStreams();
+                for (const cleanup of streamCleanups) cleanup();
                 delete response.result;
                 response.error = (e && e.message) || String(e || "Guest callback error");
-            }
-            for (const id of usedAbortIds) {
-                abortControllers.delete(id);
+            } finally {
+                if (!streamCleanups.length) release();
             }
             try {
                 send(response, transferables);
             } catch (e) {
-                rollbackStreams();
+                for (const cleanup of streamCleanups) cleanup();
                 try {
                     send({
                         type: 'CALLBACK_RETURN',
@@ -396,11 +394,12 @@ await (async function() {
 
     const propertyCache = new Map();
 
-    window.risuai = new Proxy({}, {
+    window.risuai = new Proxy(Object.create(null), {
         get: (target, prop) => {
             if (propertyCache.has(prop)) {
                 return propertyCache.get(prop);
             }
+            if (!methods.has(prop)) return undefined;
             return (...args) => sendRequest('CALL_ROOT', { method: prop, args: args });
         }
     });
@@ -658,78 +657,6 @@ export class SandboxHost {
         });
     }
 
-    private replaceStreamsWithPorts(obj: any): { result: any, ports: MessagePort[], cleanups: (() => void)[] } {
-        const ports: MessagePort[] = [];
-        const cleanups: (() => void)[] = [];
-        if (!obj || typeof obj !== 'object') return { result: obj, ports, cleanups };
-
-        const replace = (val: any): any => {
-            if (!(val instanceof ReadableStream)) return val;
-
-            const ch = new MessageChannel();
-            ports.push(ch.port2);
-
-            const reader = val.getReader();
-            let credits = 0;
-            let reading = false;
-            let finished = false;
-
-            const finish = () => {
-                finished = true;
-                ch.port1.onmessage = null;
-                ch.port1.close();
-                this.activeStreamCleanups.delete(cleanup);
-            };
-
-            const cleanup = () => {
-                reader.cancel().catch(() => {});
-                finish();
-            };
-            this.activeStreamCleanups.add(cleanup);
-            cleanups.push(cleanup);
-
-            const pump = async () => {
-                if (reading || finished) return;
-                reading = true;
-                try {
-                    while (credits > 0 && !finished) {
-                        credits--;
-                        const { done, value } = await reader.read();
-                        if (finished) return;
-                        if (done) { ch.port1.postMessage({ done: true }); finish(); return; }
-                        ch.port1.postMessage({ done: false, value });
-                    }
-                } catch (e: any) {
-                    try { ch.port1.postMessage({ done: true, error: e.message }); } catch(_) {}
-                    finish();
-                } finally {
-                    reading = false;
-                }
-            };
-
-            ch.port1.onmessage = (e: MessageEvent) => {
-                if (e.data?.cancel) {
-                    reader.cancel();
-                    finish();
-                } else if (e.data?.pull) {
-                    credits++;
-                    pump();
-                }
-            };
-
-            return { __type: 'STREAM_PORT', portIndex: ports.length - 1 };
-        };
-
-        if (obj instanceof ReadableStream) return { result: replace(obj), ports, cleanups };
-        if (obj.constructor === Object) {
-            const out: any = {};
-            for (const k of Object.keys(obj)) out[k] = replace(obj[k]);
-            return { result: ports.length ? out : obj, ports, cleanups };
-        }
-
-        return { result: obj, ports, cleanups };
-    }
-
     private reconstructStreamsFromPorts(obj: any, ports: readonly MessagePort[]): any {
         if (!obj || typeof obj !== 'object' || ports.length === 0) return obj;
 
@@ -781,13 +708,9 @@ export class SandboxHost {
         };
 
         if (obj.__type === 'STREAM_PORT') return reconstruct(obj);
-        if (obj.constructor === Object) {
-            const out: any = {};
-            for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k]);
-            return out;
-        }
-
-        return obj;
+        const out: any = {};
+        for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k]);
+        return out;
     }
 
     private closeActiveStreams() {
@@ -857,13 +780,9 @@ export class SandboxHost {
                 const response: RpcMessage = { type: 'RESPONSE', reqId: data.reqId };
                 const usedAbortIds: string[] = [];
                 let transferables: Transferable[] = [];
-                let streamCleanups: (() => void)[] = [];
-
-                const rollbackStreams = () => {
-                    for (const cleanup of streamCleanups) {
-                        try { cleanup(); } catch(_) {}
-                    }
-                    streamCleanups = [];
+                const streamCleanups: (() => void)[] = [];
+                const release = () => {
+                    for (const id of usedAbortIds) this.abortControllers.delete(id);
                 };
 
                 try {
@@ -872,7 +791,7 @@ export class SandboxHost {
 
                     if (data.type === 'CALL_ROOT') {
                         const fn = this.apiFactory[data.method!];
-                        if (typeof fn !== 'function') throw new Error(`API method ${data.method} not found`);
+                        if (!Object.hasOwn(this.apiFactory, data.method!) || typeof fn !== 'function') throw new Error(`API method ${data.method} not found`);
                         result = await fn(...args);
                     } else {
                         const instance = this.instanceRegistry.get(data.id!);
@@ -882,17 +801,16 @@ export class SandboxHost {
                     }
 
                     response.result = this.serialize(result);
-                    const { result: streamResult, ports: streamPorts, cleanups } = this.replaceStreamsWithPorts(response.result);
+                    const { result: streamResult, ports: streamPorts } = replaceStreamsWithPorts(response.result, release, streamCleanups, this.activeStreamCleanups);
                     response.result = streamResult;
-                    streamCleanups = cleanups;
                     transferables = collectTransferables(response, streamPorts);
 
                 } catch (err: any) {
-                    rollbackStreams();
+                    for (const cleanup of streamCleanups) cleanup();
                     delete response.result;
                     response.error = err?.message || String(err || "Host execution error");
                 } finally {
-                    for (const id of usedAbortIds) this.abortControllers.delete(id);
+                    if (!streamCleanups.length) release();
                 }
 
                 if (isDebugEnabled()) {
@@ -902,7 +820,7 @@ export class SandboxHost {
                 try {
                     this.iframe.contentWindow?.postMessage(response, '*', transferables);
                 } catch (error) {
-                    rollbackStreams();
+                    for (const cleanup of streamCleanups) cleanup();
                     try {
                         this.iframe.contentWindow?.postMessage({
                             type: 'RESPONSE',
@@ -918,6 +836,7 @@ export class SandboxHost {
         this.messageHandlerRef = messageHandler;
         window.addEventListener('message', this.messageHandlerRef);
 
+        const methods = Object.keys(this.apiFactory).filter(key => typeof this.apiFactory[key] === 'function');
         const html = `
       <!DOCTYPE html>
       <html>
@@ -934,6 +853,7 @@ export class SandboxHost {
         <script nonce="${this.nonce}">
             document.querySelector('meta#csp-meta')?.remove();
             (async () => {
+                const methods = new Set(${JSON.stringify(methods).replace(/</g, '\\u003c')});
                 ${GUEST_BRIDGE_SCRIPT}
                     
                 (async () => {
