@@ -179,14 +179,11 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
         console.warn('Escape is enabled, disabling streaming')
     }
 
-    arg.formated = structuredClone(arg.formated).map(m => {
-        m.content = risuUnescape(m.content)
-        return m
-    })
+    const original = arg.formated.map(m => ({ ...m, content: risuUnescape(m.content) }))
 
     let trys = 0
     while(true){
-            
+
         if(abortSignal?.aborted){
             return {
                 type: 'fail',
@@ -194,8 +191,9 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
             }
         }
 
+        let formated = structuredClone(original)
         for(const replacer of pluginRuntime.replacerbeforeRequest){
-            arg.formated = await replacer(arg.formated, model)
+            formated = await replacer(formated, model)
         }
 
         try{
@@ -205,14 +203,14 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
                 const d = await runTrigger(currentChar, 'request', {
                     chat: arg.currentChat ?? getCurrentChat(),
                     displayMode: true,
-                    displayData: JSON.stringify(arg.formated)
+                    displayData: JSON.stringify(formated)
                 })
 
-                const got = JSON.parse(d.displayData)
-                if(!Array.isArray(got)){
-                    throw new Error('Invalid return')
+                if (d) {
+                    const got = JSON.parse(d.displayData)
+                    if (!Array.isArray(got)) throw new Error('Invalid return')
+                    formated = got
                 }
-                arg.formated = got
                 if (isDebugEnabled()) {
                     console.debug('Trigger time', performance.now() - perf)
                 }
@@ -224,6 +222,7 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
 
         const da = await requestChatDataMain({
             ...arg,
+            formated,
             tools,
         }, model, abortSignal)
 

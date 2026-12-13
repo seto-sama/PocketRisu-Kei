@@ -382,7 +382,6 @@ export async function exportCharacterPackage(
             return
         }
 
-        const charName = sanitizeFileName(char.name, 'character')
         const source = options.includeChats ? char : getCharacterByIndex(charIndex)
 
         let summary = `${language.characterPackage}\n\n`
@@ -425,7 +424,7 @@ export async function exportCharacterPackage(
             ? await allChatsBlob(char, done => alertProgress(language.characterPackageProgressChats, done / char.chats.length * 100))
             : null
         const localWriter = new LocalWriter()
-        await localWriter.init(`${charName}_package`, ['zip'])
+        await localWriter.init(sanitizeFileName(char.name, 'character', '_package.zip'))
         const zipWriter = new CharXWriter(localWriter)
 
         const manifest: PackageManifest = {
@@ -453,7 +452,7 @@ export async function exportCharacterPackage(
                     )
                 }
             })
-            const charxPath = `character/${charName}.charx`
+            const charxPath = `character/${sanitizeFileName(char.name, 'character', '.charx')}`
             await zipWriter.write(charxPath, virtualWriter.blob)
             manifest.character.file = charxPath
         }
@@ -470,16 +469,15 @@ export async function exportCharacterPackage(
             manifest.personas = []
             const usedNames = new Set<string>()
             for (const { persona, id } of boundPersonas) {
-                const safeName = sanitizeFileName(persona.name, 'persona')
-                let uniqueName = safeName
+                let uniqueName = sanitizeFileName(persona.name, 'persona', '.png')
                 let counter = 1
                 while (usedNames.has(uniqueName)) {
-                    uniqueName = `${safeName}_${counter++}`
+                    uniqueName = sanitizeFileName(persona.name, 'persona', `_${counter++}.png`)
                 }
                 usedNames.add(uniqueName)
 
                 const pngBytes = await buildPersonaPng(persona)
-                const personaPath = `persona/${uniqueName}.png`
+                const personaPath = `persona/${uniqueName}`
                 await zipWriter.write(personaPath, pngBytes)
                 manifest.personas.push({
                     name: persona.name,

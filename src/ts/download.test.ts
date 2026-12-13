@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { downloadFile } from './download'
+import { downloadFile, sanitizeFileName } from './download'
 import { JsonRecord, jsonArrayBlob, jsonObjectBlob } from './jsonExport'
 
 afterEach(() => {
@@ -39,4 +39,10 @@ it('preserves JSON values and escaping across large export chunks', async () => 
     expect(await jsonObjectBlob(payload).text()).toBe(JSON.stringify(payload))
     expect(await jsonObjectBlob({ data: [new JsonRecord(payload)] }).text()).toBe(JSON.stringify({ data: [payload] }))
     expect(await jsonArrayBlob(data.values()).text()).toBe(JSON.stringify(data))
+})
+
+it('preserves the export suffix within 255 UTF-8 bytes and avoids device names', () => {
+    expect(sanitizeFileName('CON.txt', 'card')).toBe('_CON.txt')
+    expect(sanitizeFileName('a/b\0', 'card')).toBe('a_b_')
+    expect(sanitizeFileName('🌸'.repeat(100), 'card', '_export.png')).toBe('🌸'.repeat(61) + '_export.png')
 })

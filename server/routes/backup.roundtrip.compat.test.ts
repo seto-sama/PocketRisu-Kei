@@ -6,7 +6,7 @@ import { spawnServer, type ServerHandle } from '../testSupport/compat/spawnServe
 import { createClient } from '../testSupport/compat/client.js'
 import { createSeedBackup } from '../testSupport/compat/seed.js'
 import { decodeRisuDat, normalizeBackup, fingerprintAssets } from '../testSupport/compat/normalize.js'
-import { encodeBackup } from '../testSupport/compat/encode.js'
+import { encodeBackup, encodeRisuSaveBlocks } from '../testSupport/compat/encode.js'
 import { decodeBackup } from '../testSupport/compat/decode.js'
 
 const servers: ServerHandle[] = []
@@ -15,6 +15,27 @@ afterEach(async () => {
 })
 
 describe('backup round-trip', () => {
+  test('imports repeated split chat IDs as independent inline chats', async () => {
+    const server = await spawnServer()
+    servers.push(server)
+    const client = await createClient(server.port, server.password)
+    const data = encodeRisuSaveBlocks([
+      { type: 7, name: 'owner', data: Buffer.from(JSON.stringify({
+        chaId: 'owner', name: 'Example', type: 'character', chats: { __risuSplitChats: 1, ids: ['x', 'x'] },
+      })) },
+      ...['one', 'two'].map(name => ({
+        type: 3, name, data: Buffer.from(JSON.stringify({
+          chaId: 'owner', chatId: 'x', chat: { name, message: [{ role: 'char', data: name }] },
+        })),
+      })),
+    ])
+    expect(await client.importBackup(encodeBackup([{ name: 'database.risudat', data }]))).toMatchObject({ ok: true })
+    const { raw } = normalizeBackup(await client.exportBackup())
+    const [owner] = raw.characters as { chats: { id: string }[] }[]
+    expect(owner.chats).toMatchObject([{ message: [{ data: 'one' }] }, { message: [{ data: 'two' }] }])
+    expect(owner.chats[0].id).not.toBe(owner.chats[1].id)
+  })
+
   test('round-trip preserves the core database and asset payloads', async () => {
     const srvA = await spawnServer()
     servers.push(srvA)

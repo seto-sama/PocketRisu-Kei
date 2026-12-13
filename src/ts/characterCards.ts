@@ -1,3 +1,4 @@
+import { sanitizeFileName } from './download'
 import { charXEntry, charXMetadata, isStoredCardAsset } from './storage/charx'
 import { CardAssetBatch, inspectCardAssets, readCardAssets } from './storage/cardAssets'
 import { forageStorage } from './storage/autoStorage'
@@ -938,7 +939,7 @@ export async function exportCharacterCard(char:character, type:'png'|'json'|'cha
     onProgress?:(msg:string, pct:number) => void
 } = {}) {
     const spec:'v2'|'v3' = arg.spec ?? 'v2' //backward compatibility
-    const fileName = arg.fileName ?? `${char.name.replace(/[<>:"/\\|?*\.\,]/g, '')}_export.${type === 'charxJpeg' ? 'jpeg' : type}`
+    const fileName = arg.fileName ?? sanitizeFileName(char.name, 'character', `_export.${type === 'charxJpeg' ? 'jpeg' : type}`)
     const onProgress = (msg: string, completed: number, total: number) => {
         if (arg.onProgress) arg.onProgress(msg, total > 0 ? completed / total * 100 : 100)
         else showExportAssetProgress(completed, total)

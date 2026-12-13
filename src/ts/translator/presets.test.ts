@@ -128,8 +128,9 @@ describe("translator preset file codec", () => {
     beforeEach(() => vi.clearAllMocks());
 
     it("uses a safe filename with the translator preset extension", () => {
-        const downloadName = getTranslatorPresetDownloadName("My/Translator:Preset");
-        expect(downloadName).toMatch(/\.risutl$/);
+        const downloadName = getTranslatorPresetDownloadName("My/Translator:Preset" + "가".repeat(100));
+        expect(downloadName).toMatch(/^translator_preset_.*\.risutl$/);
+        expect(new TextEncoder().encode(downloadName).length).toBeLessThanOrEqual(255);
         expect(downloadName).not.toMatch(/[\\/:]/);
     });
 

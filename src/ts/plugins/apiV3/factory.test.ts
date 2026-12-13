@@ -112,14 +112,19 @@ function startGuestBridge(iframe: HTMLIFrameElement) {
     const guestGlobal = guestWindow.eval('window') as Window
     const parentGlobal = guestWindow.eval('window.parent') as Window
     const guestDocument = iframe.contentDocument!
+    Object.assign(guestGlobal, { MessageChannel, ReadableStream })
     guestDocument.execCommand = vi.fn(() => false)
     const messages: any[] = []
+    function cloneMessage(data: unknown, transfer: Transferable[]) {
+        const ports = transfer.filter(item => 'postMessage' in item)
+        return structuredClone({ data, ports }, { transfer })
+    }
     vi.spyOn(parentGlobal, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
         messages.push(data)
-        window.dispatchEvent(new MessageEvent('message', { source: guestWindow, data: structuredClone(data, { transfer }) }))
+        window.dispatchEvent(new MessageEvent('message', { source: guestWindow, ...cloneMessage(data, transfer) }))
     }) as any)
     vi.spyOn(guestGlobal, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
-        guestGlobal.dispatchEvent(new MessageEvent('message', { source: parentGlobal, data: structuredClone(data, { transfer }) }))
+        guestGlobal.dispatchEvent(new MessageEvent('message', { source: parentGlobal, ...cloneMessage(data, transfer) }))
     }) as any)
     const script = new DOMParser().parseFromString(iframe.srcdoc, 'text/html').querySelector('script[nonce]')!.textContent!
     guestWindow.eval(script)
@@ -179,6 +184,64 @@ describe('SandboxHost guest bridge', () => {
         DBState.db.keiClipboard = false
         await tick()
         expect(paste().defaultPrevented).toBe(false)
+    })
+
+    it('exposes only supported methods and allows awaiting the API', async () => {
+        const report = vi.fn()
+        const host = new SandboxHost({
+            _getPropertiesForInitialization: () => ({ list: [] }), _getAliases: () => ({}), report,
+        })
+        runGuestBridge(host, `
+            const api = await window.risuai
+            await api.report(typeof api.missing, typeof api.then, typeof api.toString)
+        `)
+        await expect.poll(() => report.mock.calls).toEqual([['undefined', 'undefined', 'undefined']])
+        host.terminate()
+    })
+
+    it('delivers host abort until the last provider stream ends', async () => {
+        let provider!: (signal: AbortSignal) => Promise<any>
+        const aborted = vi.fn()
+        const host = new SandboxHost({
+            _getPropertiesForInitialization: () => ({ list: [] }), _getAliases: () => ({}),
+            listen: (fn: typeof provider) => { provider = fn }, aborted,
+        })
+        runGuestBridge(host, `
+            await window.risuai.listen(signal => {
+                signal.onabort = () => window.risuai.aborted()
+                return { first: new ReadableStream({ start(c) { c.close() } }), second: new ReadableStream() }
+            })
+        `)
+        await expect.poll(() => provider).toBeTypeOf('function')
+        const controller = new AbortController()
+        const streams = await provider(controller.signal)
+        await streams.first.getReader().read()
+        controller.abort()
+        await expect.poll(() => aborted.mock.calls.length).toBe(1)
+        await streams.second.cancel()
+        host.terminate()
+    })
+
+    it('forwards guest abort after headers and releases signals after EOF', async () => {
+        const signals: AbortSignal[] = []
+        const host = new SandboxHost({
+            _getPropertiesForInitialization: () => ({ list: [] }), _getAliases: () => ({}),
+            nativeFetch: ({ signal }: RequestInit) => {
+                signals.push(signal!)
+                return new Response(signals.length === 1 ? 'done' : new ReadableStream())
+            },
+        })
+        runGuestBridge(host, `
+            const first = new AbortController()
+            await (await window.risuai.nativeFetch({ signal: first.signal })).text()
+            first.abort()
+            const second = new AbortController()
+            const response = await window.risuai.nativeFetch({ signal: second.signal })
+            second.abort()
+            await response.body.cancel()
+        `)
+        await expect.poll(() => signals.map(s => s.aborted)).toEqual([false, true])
+        host.terminate()
     })
 
     async function hostWithHungCallback() {
