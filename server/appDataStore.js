@@ -19,6 +19,7 @@ import {
     CanonicalChatCommitError,
 } from './chatStore.js';
 import { characterToPersistentShape } from './persistenceShape.js';
+import { chatProjections } from '../shared/chatProjections.mjs';
 import { chatMetadataFields, chatToStub, runtimeOnlyChatFields } from '../shared/chatShape.mjs';
 import { assertDatabaseIds, assertUniqueEntityIds, ensureDatabaseIds, ensureUniqueEntityIds } from '../shared/entityIds.mjs';
 import { normalizePromptPresetSelection } from '../shared/promptPresetSelection.mjs';
@@ -1017,6 +1018,17 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         `) yield decodeValue(row.payload);
     }
 
+    function getChatProjection(characterId, chatId, field) {
+        if (field === 'inlays') {
+            if (!sql.get`SELECT 1 FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}`) return undefined;
+            return chatProjections.inlays({ message: iterateMessages(characterId, chatId) });
+        }
+        const row = sql.get`
+            SELECT content_payload FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
+        `;
+        return row && chatProjections[field](decodeValue(row.content_payload));
+    }
+
     function getChatState(characterId, chatId) {
         const read = readChat(characterId, chatId);
         if (!read) return undefined;
@@ -1403,6 +1415,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         exportFolderProjection,
         getChatState,
         getChatReadBody,
+        getChatProjection,
         getChatTailBody,
         hasChatMessage,
         getRootValue,

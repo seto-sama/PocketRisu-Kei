@@ -1,3 +1,4 @@
+import type { chatProjections } from '../../../shared/chatProjections.mjs'
 import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
@@ -7,7 +8,7 @@ import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
-import { normalizeChat, type Message } from "./database.svelte"
+import { normalizeChat, type Chat, type Message } from "./database.svelte"
 import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
@@ -99,6 +100,10 @@ export interface PatchItemResult {
     revision?: number
     conflict?: boolean
     chatGuardRejected?: boolean
+}
+
+export type ChatProjection = {
+    [K in keyof typeof chatProjections]: K extends 'modelBinding' ? Pick<Chat, K> : string[]
 }
 
 export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
@@ -1042,6 +1047,20 @@ export class NodeStorage{
         const chat = normalizeChat(decoded)
         if (etag) this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
+    }
+
+    async fetchChatProjections<K extends keyof ChatProjection>(
+        field: K, targets: { chaId: string, chatId: string }[],
+    ): Promise<ChatProjection[K][]> {
+        const response = await this.authFetch('/api/chat-content/project', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ field, targets }),
+        }, CHAT_CONTENT_READ_POLICY)
+        if (!response.ok) throw await storageRequestError('fetchChatProjections', response)
+        const rows = await response.json()
+        if (!Array.isArray(rows) || rows.length !== targets.length) throw new Error('Incomplete chat projection')
+        return rows
     }
 
     async fetchChatTail(chaId: string, chatId: string, count: number): Promise<{ messages: Message[], offset: number } | null> {

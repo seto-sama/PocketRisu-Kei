@@ -145,7 +145,11 @@ export function withChatCommitQueue<T>(
     chatId: string,
     commit: () => Promise<T>,
 ): Promise<T> {
-    return queueChatSave(chatKey(chaId, chatId), async () => {
+    const key = chatKey(chaId, chatId)
+    // Capture only earlier reads. A later hydration waits for this commit.
+    const hydration = hydrationPromises.get(key)
+    return queueChatSave(key, async () => {
+        if (hydration) await hydration
         await chatDeltaSave(chaId, chatId).flush()
         return commit()
     })
@@ -285,6 +289,8 @@ export async function ensureChatHydrated(
     const promise = (async () => {
         hydrationInFlight.add(key)
         try {
+            const pending = chatSaveQueues.get(key)
+            if (pending) await pending.catch(() => {})
             const full = await fetchChatFromServer(chaId, chatId).catch(error => {
                 setChatHydrationFailure(key, 'error')
                 throw error

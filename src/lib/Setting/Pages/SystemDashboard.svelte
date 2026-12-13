@@ -21,9 +21,9 @@
     import { forageStorage } from 'src/ts/globalApi.svelte'
     import { getSyncClientId } from 'src/ts/storage/nodeStorage'
     import { uiState } from 'src/ts/stores.svelte'
-    import { getDatabase, type Chat } from 'src/ts/storage/database.svelte'
-    import { fetchChatFromServer } from 'src/ts/storage/chatStorage'
-    import { readPersistentJsonBatches, removePersistentKey } from 'src/ts/storage/persistentKv'
+    import { getDatabase } from 'src/ts/storage/database.svelte'
+    import { collectChatValues } from 'src/ts/storage/chatProjections'
+    import { readPersistentJsonBatches, removePersistentKeys } from 'src/ts/storage/persistentKv'
     import {
         hypaVectorCache,
         hypaVectorCachePrefix,
@@ -194,25 +194,7 @@
         if (!ok) return
         hypaCleanupOpen = true
         try {
-            const db = getDatabase()
-            const currentSummaries: string[] = []
-
-            const getFullChat = async (chat: Chat, charId: string, chatIndex: number) => {
-                if (!chat._placeholder) return chat
-                if (!chat.id) throw new Error(`Missing chat id while scanning ${charId} #${chatIndex}`)
-                const fullChat = await fetchChatFromServer(charId, chat.id, { trackBaseline: false })
-                if (!fullChat) throw new Error(`Failed to load chat while scanning ${charId}/${chat.id}`)
-                return fullChat
-            }
-
-            for (const char of db.characters ?? []) {
-                for (let chatIndex = 0; chatIndex < (char.chats?.length ?? 0); chatIndex++) {
-                    const fullChat = await getFullChat(char.chats[chatIndex], char.chaId, chatIndex)
-                    for (const summary of fullChat.hypaV3Data?.summaries ?? []) {
-                        if (summary.text?.trim()) currentSummaries.push(summary.text)
-                    }
-                }
-            }
+            const currentSummaries = await collectChatValues(getDatabase().characters, 'hypaSummaries')
 
             const unused: { storageKey: string; cacheKey: string; bytes: number }[] = []
             for await (const { keys, values } of readPersistentJsonBatches<{ key: string; value: memoryVector }>(hypaVectorCachePrefix)) {
@@ -234,15 +216,9 @@
                 }
             }
 
-            const BATCH_SIZE = 50
-
-            for (let i = 0; i < unused.length; i += BATCH_SIZE) {
-                const batch = unused.slice(i, i + BATCH_SIZE)
-                await Promise.all(batch.map(async ({ storageKey, cacheKey }) => {
-                    await removePersistentKey(storageKey)
-                    if (cacheKey) hypaVectorCache.delete(cacheKey)
-                }))
-            }
+            await removePersistentKeys(unused, item => item.storageKey, batch => {
+                for (const { cacheKey } of batch) if (cacheKey) hypaVectorCache.delete(cacheKey)
+            })
 
             const reclaimed = unused.reduce((sum, item) => sum + item.bytes, 0)
             if (unused.length > 0) {

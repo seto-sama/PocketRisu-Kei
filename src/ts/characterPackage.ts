@@ -5,8 +5,9 @@ import { alertConfirm, alertError, alertProgress, alertWait, notifySuccess } fro
 import { exportCharacterCard, importCharacterProcess } from './characterCards'
 import { AppendableBuffer, checkCharOrder, LocalWriter, requestImmediateSave, saveAsset, VirtualWriter } from './globalApi.svelte'
 import { language } from 'src/lang'
-import { type character, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
+import { type character, getCharacterByIndex, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
 import type { Chat, ChatFolder } from './storage/database.svelte'
+import { collectChatValues } from './storage/chatProjections'
 import { fetchChatFromServer } from './storage/chatStorage'
 import { selectSingleImportFile } from './util'
 import { sanitizeFileName } from './download'
@@ -71,40 +72,12 @@ interface InlayMetaEntry {
     imageGeneration?: InlayAssetMeta['imageGeneration']
 }
 
-const INLAY_REF_REGEX = /\{\{(?:inlay|inlayed|inlayeddata)::(.+?)\}\}/g
-
-function scanCharacterInlayIds(char: character): Set<string> {
-    const ids = new Set<string>()
-    if (!Array.isArray(char?.chats)) return ids
-    for (const chat of char.chats) {
-        if (!Array.isArray(chat?.message)) continue
-        for (const msg of chat.message) {
-            if (typeof msg?.data !== 'string') continue
-            const regex = new RegExp(INLAY_REF_REGEX.source, 'g')
-            let m: RegExpExecArray | null
-            while ((m = regex.exec(msg.data)) !== null) {
-                ids.add(m[1])
-            }
-        }
-    }
-    return ids
-}
-
-function getCharacterBoundPersonas(char: character): { persona: typeof db.personas[0], id: string }[] {
+function getCharacterBoundPersonas(ids: string[]) {
     const db = getDatabase()
-    const seenIds = new Set<string>()
-    const result: { persona: typeof db.personas[0], id: string }[] = []
-    if (!Array.isArray(char?.chats)) return result
-    for (const chat of char.chats) {
-        if (!chat.bindedPersona) continue
-        if (seenIds.has(chat.bindedPersona)) continue
-        seenIds.add(chat.bindedPersona)
-        const persona = db.personas.find(p => p.id === chat.bindedPersona)
-        if (persona) {
-            result.push({ persona, id: chat.bindedPersona })
-        }
-    }
-    return result
+    return [...new Set(ids)].flatMap(id => {
+        const persona = db.personas.find(p => p.id === id)
+        return persona ? [{ persona, id }] : []
+    })
 }
 
 async function buildPersonaPng(persona: { name: string, personaPrompt: string, icon: string, note?: string }): Promise<Uint8Array> {
@@ -401,18 +374,22 @@ export async function exportCharacterPackage(
     }
 ): Promise<void> {
     try {
-        const db = getDatabase({ snapshot: true })
-        const char = structuredClone(db.characters[charIndex]) as character
+        const char = getCharacterByIndex(charIndex, {
+            snapshot: true,
+            omitChats: !options.includeChats,
+        })
         if (!char) {
             alertError('Character not found')
             return
         }
 
         const charName = sanitizeFileName(char.name, 'character')
+        const source = options.includeChats ? char : getCharacterByIndex(charIndex)
 
         for (let i = 0; i < char.chats.length; i++) {
             const chat = char.chats[i]
-            if (chat._placeholder && chat.id) {
+            if (chat._placeholder) {
+                if (!chat.id) throw new Error('Missing chat id during package export')
                 const full = await fetchChatFromServer(char.chaId, chat.id, { trackBaseline: false })
                 if (full) {
                     char.chats[i] = full as Chat
@@ -432,11 +409,11 @@ export async function exportCharacterPackage(
         if (options.includeChats) {
             summary += `• ${language.characterPackageChats}: ${char.chats.length}${language.characterPackageChatCount}\n`
         }
-        const boundPersonas = options.includePersona ? getCharacterBoundPersonas(char) : []
+        const boundPersonas = options.includePersona ? getCharacterBoundPersonas(await collectChatValues([source], 'persona')) : []
         if (options.includePersona && boundPersonas.length > 0) {
             summary += `• ${language.characterPackagePersona}: ${boundPersonas.map(p => p.persona.name).join(', ')}\n`
         }
-        const inlayIds = options.includeInlays ? scanCharacterInlayIds(char) : new Set<string>()
+        const inlayIds = new Set(options.includeInlays ? await collectChatValues([source], 'inlays') : [])
         if (options.includeInlays && inlayIds.size > 0) {
             summary += `• ${language.characterPackageInlays}: ${inlayIds.size}${language.characterPackageInlayCount}\n`
         }
@@ -473,7 +450,7 @@ export async function exportCharacterPackage(
         if (options.includeCharacter) {
             progress(language.characterPackageProgressCharacter)
             const virtualWriter = new VirtualWriter()
-            const charClone = structuredClone(char) as character
+            const charClone = { ...char, chats: [] }
             charClone.image = charClone.image || ''
             if (!charClone.image) {
                 charClone.image = await saveAsset(await readDefaultAvatarImage())

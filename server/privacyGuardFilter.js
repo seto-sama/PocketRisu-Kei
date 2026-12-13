@@ -172,9 +172,9 @@ function guardHiddenDelta(dbObj, changes) {
     return guarded;
 }
 
-function isChatHidden(dbObj, chaId, chatId) {
+function createHiddenChatFilter(dbObj) {
     const hiddenIds = collectHiddenIds(dbObj);
-    return hiddenIds.has(chaId) || hiddenIds.has(chatId);
+    return (chaId, chatId) => hiddenIds.has(chaId) || hiddenIds.has(chatId);
 }
 
 // An orphan's character or chat is gone, so nothing shows it was not hidden; privacy guard
@@ -194,9 +194,9 @@ function createHiddenInlayFilter(dbObj) {
 }
 
 export {
+    createHiddenChatFilter,
     createHiddenInlayFilter,
     filterHiddenFolders,
     guardHiddenDelta,
-    isChatHidden,
     mergeHiddenFolders,
 };

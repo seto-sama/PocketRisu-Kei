@@ -1,4 +1,5 @@
-import { isChatHidden } from '../privacyGuardFilter.js';
+import { chatProjectionBatchSize, chatProjections } from '../../shared/chatProjections.mjs';
+import { createHiddenChatFilter } from '../privacyGuardFilter.js';
 import { CanonicalChatCommitError } from '../chatStore.js';
 import { codes, sendApiError } from '../utils/apiErrors.js';
 
@@ -12,15 +13,36 @@ function installChatsRoutes(app, {
     getSyncClientIdFromRequest,
 }) {
     const sendChatNotFound = res => sendApiError(res, 404, codes.CHAT_NOT_FOUND);
-    const isGuardedChat = (chaId, chatId) => isPrivacyGuardActive()
-        && isChatHidden(appDataStore.exportFolderProjection(), chaId, chatId);
+    const hiddenChatFilter = () => isPrivacyGuardActive()
+        ? createHiddenChatFilter(appDataStore.exportFolderProjection()) : null;
+
+    app.post('/api/chat-content/project', async (req, res) => {
+        if (!await checkAuth(req, res)) return;
+        const { field, targets } = req.body ?? {};
+        if (typeof field !== 'string' || !Object.hasOwn(chatProjections, field) || !Array.isArray(targets)
+            || !targets.length || targets.length > chatProjectionBatchSize
+            || targets.some(t => typeof t?.chaId !== 'string' || !t.chaId || typeof t.chatId !== 'string' || !t.chatId)) {
+            return res.status(400).json({ error: 'Invalid chat projection' });
+        }
+        await ensureCanonicalStorage();
+        const hidden = hiddenChatFilter();
+        const results = [];
+        for (const { chaId, chatId } of targets) {
+            if (hidden?.(chaId, chatId)) return sendChatNotFound(res);
+            const row = appDataStore.getChatProjection(chaId, chatId, field);
+            if (row === undefined) return sendChatNotFound(res);
+            results.push(row);
+        }
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json(results);
+    });
 
     app.get('/api/chat-content/:chaId/:chatId', async (req, res) => {
         if (!await checkAuth(req, res)) { return; }
         const { chaId, chatId } = req.params;
 
         await ensureCanonicalStorage();
-        if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
+        if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res);
         res.setHeader('Cache-Control', 'private, no-store');
         if (req.query.tail !== undefined) {
             const count = Number(req.query.tail);
@@ -55,7 +77,7 @@ function installChatsRoutes(app, {
                 return res.status(400).json({ error: 'Chat changes required' });
             }
 
-            if (isGuardedChat(chaId, chatId)) return sendChatNotFound(res);
+            if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res);
 
             const commit = await canonicalChatService.commitUserDelta({
                 characterId: chaId,

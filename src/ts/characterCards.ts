@@ -2,7 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from './util/bytes'
 import { overlayState } from "./stores.svelte"
 import { alertCardExport, alertClear, alertConfirm, alertError, alertProgress, alertTOS, alertWait, notifySuccess, notifyError } from "./alert.svelte"
-import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
+import { type character, type customscript, type loreSettings, type loreBook, type triggerscript, getDatabase, getCharacterByIndex, pocketKeiVer, newChatModelDefaults } from "./storage/database.svelte"
 import { isSupportedPromptPresetJSON } from "./preset/presetFiles"
 import { importPresets } from "./preset/transfer"
 import { checkNullish, isKnownUri, selectSingleImportFile, sleep } from "./util"
@@ -485,8 +485,7 @@ export async function characterURLImport() {
 
 
 export async function exportChar(charaID:number):Promise<string> {
-    const db = getDatabase({snapshot: true})
-    let char = structuredClone(db.characters[charaID])
+    const char = getCharacterByIndex(charaID, { snapshot: true, omitChats: true })
 
     if(!char.image){
         char.image = await saveAsset(await readDefaultAvatarImage())

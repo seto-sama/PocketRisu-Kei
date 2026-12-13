@@ -171,6 +171,11 @@ describe('server route composition', () => {
         })
     }
 
+    const project = (field: string, id = chatId) => fetch(base + '/api/chat-content/project', {
+        method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ field, targets: [{ chaId: characterId, chatId: id }] }),
+    })
+
     async function readChat() {
         const response = await fetch(chatPath(), { headers })
         expect(response.status).toBe(200)
@@ -668,6 +673,27 @@ describe('server route composition', () => {
         expect(await conflict.json()).toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
     })
 
+    it('projects only requested fields and applies a binding delta without touching messages', async () => {
+        const initial = await readChat()
+        const hypaV3Data = { summaries: [{ text: 'summary', extra: 1 }, { text: ' ' }] }
+        const modelBinding = { main: 'first', sub: 'other' }
+        expect((await patchChat(initial, { ...initial, hypaV3Data, modelBinding })).status).toBe(200)
+        expect(await (await project('hypaSummaries')).json()).toEqual([['summary']])
+        const [base] = await (await project('modelBinding')).json()
+        expect(base).toEqual({ modelBinding })
+        const updated = { modelBinding: { ...modelBinding, main: 'second' } }
+        expect((await patchChat(base, updated)).status).toBe(200)
+        expect(await readChat()).toEqual({ ...initial, hypaV3Data, ...updated })
+        const withRefs = { ...updated, bindedPersona: 'persona-1', message: [
+            { chatId: 'ref', role: 'user', data: '{{inlay::a}} {{inlayed::a}} {{inlayeddata::b}}' },
+        ] }
+        expect((await patchChat(await readChat(), { ...initial, hypaV3Data, ...withRefs })).status).toBe(200)
+        expect(await (await project('inlays')).json()).toEqual([['a', 'b']])
+        expect(await (await project('persona')).json()).toEqual([['persona-1']])
+        expect((await project('message')).status).toBe(400)
+        expect((await project('hypaSummaries', 'absent')).status).toBe(404)
+    })
+
     it('serves the newest messages with their offset', async () => {
         const initial = await readChat()
         const message = ['one', 'two', 'three'].map(data => ({ chatId: `tail-${data}`, role: 'user', data }))
@@ -883,6 +909,7 @@ describe('server route composition', () => {
         })).status).toBe(200)
         expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
         expect(await visibleCharacters()).toEqual([])
+        expect((await project('hypaSummaries')).status).toBe(404)
         expect(await listInlays()).not.toContain('inlay/guard-inlay')
         expect(await cookieLogin()).toBe('incorrect')
         expect(await listPrivateDrive()).toBe(404)
