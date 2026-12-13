@@ -108,7 +108,7 @@ vi.mock('../../ts/parser/inlayRender', () => ({
     resolveInlayPlaceholders: vi.fn(() => () => {}),
 }))
 vi.mock('../../ts/parser/htmlSanitize', () => ({ trimMarkdown: (value: string) => value }))
-vi.mock('../../ts/translator/translator', () => ({
+vi.mock('../../ts/translator/translationCache', () => ({
     copyLLMCache: translatorMocks.copyLLMCache,
     getLLMCache: translatorMocks.getLLMCache,
     getLLMTranslationCacheRevision: () => translatorMocks.cacheRevision,
@@ -121,6 +121,8 @@ vi.mock('../../ts/translator/translator', () => ({
         translatorMocks.cacheListeners.add(listener)
         return () => translatorMocks.cacheListeners.delete(listener)
     },
+}))
+vi.mock('../../ts/translator/translator', () => ({
     translateHTML: translatorMocks.translateHTML,
 }))
 vi.mock('src/ts/process/modules', () => ({ getModules: () => [], getModuleLorebooks: () => [] }))

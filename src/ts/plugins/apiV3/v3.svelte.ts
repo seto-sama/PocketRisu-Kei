@@ -26,7 +26,7 @@ import { checkCharOrder, getFetchLogs } from "src/ts/globalApi.svelte";
 import { changeColorScheme, normalizeColorScheme, updateColorScheme, updateTextThemeAndCSS, withLegacyColorSchemeAliases, type ColorScheme, type LegacyColorScheme } from "src/ts/gui/colorscheme";
 import { layerZIndexes } from "src/ts/gui/layers";
 import { registerMCPModule, unregisterMCPModule } from "src/ts/process/mcp/pluginmcp";
-import { getLLMCache, searchLLMCache } from "src/ts/translator/translator";
+import { getLLMCache, searchLLMCache } from "src/ts/translator/translationCache";
 import { risuChatParser } from "src/ts/parser/cbsParser";
 import type { CbsConditions } from "src/ts/parser/cbsCore";
 import { sha256Hex } from "src/ts/hash";

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { makeHashedStorageKey } from './persistentKv'
 import { scanDatabaseContent } from './scanDatabaseContent'
 
 const { database, scanServer } = vi.hoisted(() => ({
@@ -19,15 +20,19 @@ it('protects server changes even when a loaded chat is stale, and retains local 
     expect(placeholder.message).toEqual([])
 })
 
-it('uses the same server/local union for translation cleanup, excluding comments and deduplicating texts', async () => {
+it('protects server and unsaved local translations, including masked sources, swipes and summaries', async () => {
+    const key = (text: string) => makeHashedStorageKey('cache/llm-translate/', text)
     database.characters = [{ firstMessage: 'greeting', chats: [{ message: [
-        { data: 'local edit', swipes: ['alternate'] }, { data: 'comment', isComment: true, swipes: ['comment swipe'] },
+        { data: '수정 <span translate="no">skip</span>', swipes: ['alternate'] },
+        { data: 'comment', isComment: true, swipes: ['comment swipe'] },
     ], hypaV3Data: { summaries: [{ text: 'summary' }] } }] }]
-    scanServer.mockResolvedValue({ kind: 'translation', scannedAt: 1, totalMessages: 3, keys: ['server changed message', 'server-only chat', 'greeting'] })
-    expect(new Set((await scanDatabaseContent('translation', ['server changed message', 'server-only chat', 'greeting'])).keys)).toEqual(new Set(['server changed message', 'server-only chat', 'greeting', 'local edit', 'alternate', 'summary']))
+    const used = await Promise.all(['remote', 'greeting', '수정 <x-notrans n="0"></x-notrans>', 'alternate', 'summary'].map(key))
+    scanServer.mockResolvedValue({ keys: [used[0]] })
+    const candidates = [...used, await key('comment'), await key('comment swipe')]
+    expect(await scanDatabaseContent('translation-cache', candidates)).toEqual(new Set(used))
 })
 
-it.each(['inlay', 'translation'] as const)('aborts %s cleanup when the server is unavailable', async kind => {
+it('aborts cleanup when the server is unavailable', async () => {
     scanServer.mockRejectedValue(new Error('offline'))
-    await expect(scanDatabaseContent(kind, ['known'])).rejects.toThrow('offline')
+    await expect(scanDatabaseContent('translation-cache', ['known'])).rejects.toThrow('offline')
 })

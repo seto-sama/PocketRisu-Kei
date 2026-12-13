@@ -1,10 +1,10 @@
-import { decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
+import { type AssetEntry, encodeAssetBatch, decodeAssetBatch, getAssetUrl, getAssetDataUrl } from './assetTransport'
 import { downloadUrl } from '../download'
 import { createEntityId } from '../id'
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../network/binaryMessage'
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
-import { validateContentReferences, type ContentReferenceKind } from '../../../shared/contentReferences.mjs'
+import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 import { language } from "src/lang"
 import { alertPassword } from "../alert.svelte"
 import { normalizeChat, type Message } from "./database.svelte"
@@ -494,7 +494,7 @@ export class NodeStorage{
     }
 
     // Cleanup reads must not advance the autosave baseline.
-    async scanContentReferences(kind: ContentReferenceKind, candidates: string[]) {
+    async scanContentReferences(kind: ContentScanKind, candidates: string[]) {
         const response = await this.authFetch('/api/database/content-references', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -593,6 +593,20 @@ export class NodeStorage{
         const nextRevision = data.revision as number | undefined
         this.rememberDbVersion(nextEtag, nextRevision)
         return { success: true, etag: nextEtag, revision: nextRevision }
+    }
+
+    async mutateCacheBatch(batch: { entries: AssetEntry[] } | { remove: string[] }) {
+        const write = 'entries' in batch
+        const body = write ? encodeAssetBatch(batch.entries) : JSON.stringify(batch.remove)
+        const response = await this.authFetch('/api/assets/batch', {
+            method: write ? 'PUT' : 'DELETE',
+            headers: { 'content-type': write ? BINARY_MESSAGE_CONTENT_TYPE : 'application/json' },
+            body,
+        }, saveRequestPolicy(body.length))
+        if (!response.ok) throw await storageRequestError('mutateCacheBatch', response)
+        if ((await response.json()).count !== (write ? batch.entries.length : batch.remove.length)) {
+            throw new Error('Incomplete cache batch')
+        }
     }
 
     async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {

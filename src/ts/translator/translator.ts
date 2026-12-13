@@ -14,13 +14,12 @@ import { type OpenAIChat } from "../process/index.svelte"
 import { applyMarkdownToNode } from "../parser/markdownRender"
 import type { simpleCharacterArgument } from "../parser/types"
 import { selIdState } from "../stores.svelte"
-import { clearPersistentPrefix, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch, readPersistentJsonBatches, removePersistentKey, writePersistentJson } from "../storage/persistentKv"
+import { getLLMCache, setLLMCache } from './translationCache'
 import { getModuleRegexScripts } from "../process/modules"
 import { getNodetextToSentence } from "../util"
 import { processScriptFull } from "../process/scripts"
 import { playNotificationSound } from '../notificationSound'
 import { language } from '../../lang'
-import { recordPatchUndo } from '../undo'
 import {
     completeRevenantTranslation,
     decodeRevenantTranslation,
@@ -65,138 +64,9 @@ function applyTranslatorContextSlots(
 
 let bergamotTranslate: (text: string, from: string, to: string, html?: boolean) => Promise<string>|null = null
 
-const llmTranslateCache = new Map<string, string>()
-export const llmTranslateCachePrefix = 'cache/llm-translate/'
-let llmTranslationCacheRevision = 0
-// Keep cache invalidation outside Svelte's global reactive graph: a single
-// translation must not reparse every visible chat message.
-const llmTranslationCacheListeners = new Set<(key: string | null, value: string | null) => void>()
-
-function notifyLLMTranslationCacheChanged(key: string | null, value: string | null) {
-    llmTranslationCacheRevision += 1
-    for (const listener of llmTranslationCacheListeners) {
-        listener(key, value)
-    }
-}
-
-export function getLLMTranslationCacheRevision(): number {
-    return llmTranslationCacheRevision
-}
-
-export function subscribeLLMTranslationCache(listener: (key: string | null, value: string | null) => void) {
-    llmTranslationCacheListeners.add(listener)
-    return () => {
-        llmTranslationCacheListeners.delete(listener)
-    }
-}
-
-const inFlightLLMCacheReads = new Map<string, Promise<string | null>>()
-
-type PendingLLMCacheRead = {
-    text: string
-    resolve: (value: string | null) => void
-    reject: (reason: unknown) => void
-}
-
-let pendingLLMCacheReads = new Map<string, PendingLLMCacheRead>()
-let llmCacheReadBatchScheduled = false
-
-async function flushPendingLLMCacheReads() {
-    llmCacheReadBatchScheduled = false
-    const batch = pendingLLMCacheReads
-    pendingLLMCacheReads = new Map()
-    const requests = Array.from(batch.values())
-    if (requests.length === 0) return
-
-    try {
-        const storageKeys = await Promise.all(requests.map(request =>
-            makeHashedStorageKey(llmTranslateCachePrefix, request.text)))
-        const payloads = await readPersistentJsonBatch<{ key: string, value: string }>(storageKeys)
-
-        const resolved = requests.map((request, index) => {
-            const payload = payloads.get(storageKeys[index])
-            const storedValue = payload?.key === request.text ? payload.value : null
-            const value = isUsableTranslationResult(storedValue) ? storedValue : null
-            if (value !== null) llmTranslateCache.set(request.text, value)
-            return { request, value }
-        })
-
-        for (const result of resolved) {
-            result.request.resolve(result.value)
-        }
-    }
-    catch (batchError) {
-        // Some storages lack bulk reads; a failed batch falls back to the per-key path.
-        await Promise.all(requests.map(async request => {
-            try {
-                const storageKey = await makeHashedStorageKey(llmTranslateCachePrefix, request.text)
-                const payload = await readPersistentJson<{ key: string, value: string }>(storageKey)
-                if (!payload || payload.key !== request.text) {
-                    request.resolve(null)
-                    return
-                }
-                const value = isUsableTranslationResult(payload.value)
-                    ? payload.value
-                    : null
-                if (value !== null) llmTranslateCache.set(request.text, value)
-                request.resolve(value)
-            }
-            catch (error) {
-                request.reject(error ?? batchError)
-            }
-        }))
-    }
-}
-
-function queuePersistentLLMCacheRead(text: string): Promise<string | null> {
-    return new Promise((resolve, reject) => {
-        pendingLLMCacheReads.set(text, { text, resolve, reject })
-        if (llmCacheReadBatchScheduled) return
-        llmCacheReadBatchScheduled = true
-        queueMicrotask(() => void flushPendingLLMCacheReads())
-    })
-}
-
-async function getPersistentLLMCache(text: string): Promise<string | null> {
-    const existing = inFlightLLMCacheReads.get(text)
-    if (existing) return existing
-    const lookup = queuePersistentLLMCacheRead(text)
-    inFlightLLMCacheReads.set(text, lookup)
-    try {
-        return await lookup
-    }
-    finally {
-        if (inFlightLLMCacheReads.get(text) === lookup) {
-            inFlightLLMCacheReads.delete(text)
-        }
-    }
-}
-
-async function setPersistentLLMCache(text: string, value: string) {
-    const storageKey = await makeHashedStorageKey(llmTranslateCachePrefix, text)
-    await writePersistentJson(storageKey, {
-        key: text,
-        value
-    })
-}
-
-async function storeLLMTranslation(
-    key: string,
-    value: string,
-    notify = true,
-): Promise<boolean> {
-    // Keep an older successful retranslation when the provider returns nothing usable;
-    // a blank-source entry would attach to every empty message.
-    if (!key.trim() || !isUsableTranslationResult(value)) return false
-    await setPersistentLLMCache(key, value)
-    llmTranslateCache.set(key, value)
-    if (notify) notifyLLMTranslationCacheChanged(key, value)
-    return true
-}
-
 const revenantTranslationCache = {
     get: getLLMCache,
-    store: async (key: string, value: string) => { await storeLLMTranslation(key, value) },
+    store: setLLMCache,
 }
 
 export async function recoverAuxiliaryTranslationJobs(
@@ -701,107 +571,6 @@ async function translateLLM(text:string, arg:{to:string, from:string, regenerate
     arg.onCacheState?.(false)
     return result
 }
-
-export async function clearLLMCache(): Promise<void> {
-    llmTranslateCache.clear()
-    await clearPersistentPrefix(llmTranslateCachePrefix)
-    notifyLLMTranslationCacheChanged(null, null)
-}
-
-export async function getLLMCache(text:string):Promise<string | null>{
-    if (!text.trim()) return null
-    const memoryMatch = llmTranslateCache.get(text)
-    if (isUsableTranslationResult(memoryMatch)) return memoryMatch
-    const persistentMatch = await getPersistentLLMCache(text)
-    return isUsableTranslationResult(persistentMatch) ? persistentMatch : null
-}
-
-export async function copyLLMCache(sourceKey: string, targetKey: string): Promise<boolean> {
-    const cached = await getLLMCache(sourceKey)
-    if (cached === null) return false
-    return sourceKey === targetKey || await storeLLMTranslation(targetKey, cached)
-}
-
-async function* allLLMCacheEntries(): AsyncGenerator<LLMCacheEntry> {
-    const seen = new Set<string>()
-    for (const [key, value] of llmTranslateCache) {
-        if (!isUsableTranslationResult(value)) continue
-        seen.add(key)
-        yield { key, value }
-    }
-    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix)) {
-        for (const payload of values.values()) {
-            if (!payload || seen.has(payload.key) || !isUsableTranslationResult(payload.value)) continue
-            seen.add(payload.key)
-            llmTranslateCache.set(payload.key, payload.value)
-            yield payload
-        }
-    }
-}
-
-export async function searchLLMCache(partialKey:string):Promise<LLMCacheEntry[]>{
-    const results: LLMCacheEntry[] = []
-    const search = { query: partialKey, field: 'key', caseSensitive: true }
-    for await (const { values } of readPersistentJsonBatches<LLMCacheEntry>(llmTranslateCachePrefix, { search })) {
-        for (const payload of values.values()) {
-            if (payload?.key.includes(partialKey) && isUsableTranslationResult(payload.value)) results.push(payload)
-        }
-    }
-    return results
-}
-
-export async function setLLMCache(key: string, value: string, options?: { undo?: boolean }): Promise<void> {
-    const before = options?.undo ? await getLLMCache(key) : null
-    if (options?.undo && before === value) return
-    if (!await storeLLMTranslation(key, value)) return
-    if (options?.undo) {
-        recordPatchUndo({
-            before,
-            after: value,
-            read: () => getLLMCache(key),
-            write: restored => restored === null ? deleteLLMCache(key) : setLLMCache(key, restored),
-            message: language.translationCacheEntrySaved,
-        })
-    }
-}
-
-export async function deleteLLMCache(key:string):Promise<void>{
-    await removePersistentKey(await makeHashedStorageKey(llmTranslateCachePrefix, key))
-    llmTranslateCache.delete(key)
-    notifyLLMTranslationCacheChanged(key, null)
-}
-
-export type LLMCacheEntry = {key: string, value: string}
-
-export function cacheLoadedLLMEntry(key:string, value:string): void {
-    if (!isUsableTranslationResult(value)) return
-    llmTranslateCache.set(key, value)
-    notifyLLMTranslationCacheChanged(key, value)
-}
-
-export async function exportLLMCacheAsJSON():Promise<Record<string, string>>{
-    const entries = new Map<string, string>()
-    for await (const { key, value } of allLLMCacheEntries()) entries.set(key, value)
-    return Object.fromEntries(entries)
-}
-
-export async function importLLMCacheFromJSON(data:Record<string, string>):Promise<{count: number, failed: number}>{
-    let count = 0
-    let failed = 0
-    for(const [key, value] of Object.entries(data)){
-        try {
-            if (await storeLLMTranslation(key, value, false)) count++
-            else failed++
-        } catch {
-            failed++
-        }
-    }
-    if (count > 0) {
-        notifyLLMTranslationCacheChanged(null, null)
-    }
-    return {count, failed}
-}
-
 
 function applyEdittransRegex(
       text: string,

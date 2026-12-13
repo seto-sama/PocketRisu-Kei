@@ -1,3 +1,5 @@
+import { withTransaction } from './sqlite.js';
+import { cacheBatchSize } from '../shared/cacheStorage.mjs';
 import { createHiddenInlayFilter } from './privacyGuardFilter.js';
 import { codes, createApiError } from './utils/apiErrors.js';
 import { decodeInlayAsset } from '../src/ts/storage/inlayTransport.ts';
@@ -14,7 +16,7 @@ function decodeAssetKey(hexKey) {
 }
 
 function createAssetStore({
-    kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
+    sqliteDb, kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
     inlayService, queueStorageOperation,
     appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
 }) {
@@ -89,6 +91,23 @@ function createAssetStore({
         });
     }
 
+    function mutateCacheBatch({ entries, remove }) {
+        const items = entries ?? remove;
+        if (!Array.isArray(items) || !items.length || items.length > cacheBatchSize) {
+            throw createApiError(codes.INVALID_FILE_PATH, 400);
+        }
+        for (const item of items) {
+            const key = entries ? item.key : item;
+            if (target(key).prefix || !key.startsWith('cache/')) throw createApiError(codes.INVALID_FILE_PATH, 400);
+        }
+        return queueStorageOperation(() => withTransaction(sqliteDb, () => {
+            for (const item of items) {
+                if (entries) kvSet(item.key, item.value);
+                else kvDel(item);
+            }
+        }));
+    }
+
     async function list({ prefix = '', order, limit, offset, q = '', field, caseSensitive, withBytes } = {}) {
         const requestedLimit = Number(limit);
         const requestedOffset = Number(offset);
@@ -124,7 +143,7 @@ function createAssetStore({
         };
     }
 
-    return { read, readMany, write, remove, list };
+    return { read, readMany, write, remove, list, mutateCacheBatch };
 }
 
 export { createAssetStore, decodeAssetKey };

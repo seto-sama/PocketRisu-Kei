@@ -6,7 +6,7 @@ vi.mock('../alert.svelte', () => ({ alertInput: vi.fn(), alertPassword: vi.fn() 
 vi.mock('./database.svelte', () => ({ normalizeChat: (value: unknown) => value }))
 
 import { ConflictError, NodeStorage } from './nodeStorage'
-import { encodeAssetBatch } from './assetTransport'
+import { decodeAssetBatch, encodeAssetBatch } from './assetTransport'
 import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { createEntityDelta, databaseToEntities } from '../../../shared/entities.mjs'
 
@@ -298,6 +298,20 @@ describe('storage request integration', () => {
         expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('x-chat-base-revision')).toBe('3')
     })
 
+    it('sends cache writes as binary batches and rejects incomplete delete acknowledgements', async () => {
+        const entries = [{ key: 'cache/one', value: bytes }, { key: 'cache/two', value: bytes }]
+        fetchMock.mockResolvedValueOnce(Response.json({ count: entries.length }))
+        await storage.mutateCacheBatch({ entries })
+        const [url, write] = fetchMock.mock.calls[0]
+        expect(url).toBe('/api/assets/batch')
+        expect(write.method).toBe('PUT')
+        expect(decodeAssetBatch(write.body)).toEqual(entries)
+        const remove = entries.map(entry => entry.key)
+        fetchMock.mockResolvedValueOnce(Response.json({ count: 1 }))
+        await expect(storage.mutateCacheBatch({ remove })).rejects.toThrow('Incomplete cache batch')
+        expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'DELETE', body: JSON.stringify(remove) })
+    })
+
     it('reads batches of stored assets through the binary asset protocol', async () => {
         const entries = [{ key: 'assets/한글.png', value: Uint8Array.of(0, 128, 255) }]
         fetchMock.mockResolvedValueOnce(new Response(encodeAssetBatch(entries)))
@@ -356,10 +370,10 @@ describe('storage request integration', () => {
 it('fetches fresh cleanup references without replacing the autosave baseline', async () => {
     storage.setDbEtag('accepted')
     storage.setDbRevision(7)
-    const result = { kind: 'translation', scannedAt: 1, used: [true] }
+    const result = { kind: 'translation-cache', scannedAt: 1, used: [true] }
     fetchMock.mockResolvedValue(new Response(JSON.stringify(result)))
-    expect(await storage.scanContentReferences('translation', ['known text'])).toEqual({ kind: 'translation', scannedAt: 1, keys: ['known text'] })
-    expect(fetchMock).toHaveBeenCalledWith('/api/database/content-references', expect.objectContaining({ method: 'POST', cache: 'no-store', body: JSON.stringify({ kind: 'translation', candidates: ['known text'] }) }))
+    expect(await storage.scanContentReferences('translation-cache', ['known text'])).toEqual({ kind: 'translation-cache', scannedAt: 1, keys: ['known text'] })
+    expect(fetchMock).toHaveBeenCalledWith('/api/database/content-references', expect.objectContaining({ method: 'POST', cache: 'no-store', body: JSON.stringify({ kind: 'translation-cache', candidates: ['known text'] }) }))
     expect(storage._lastDbEtag).toBe('accepted')
     expect(storage._lastDbRevision).toBe(7)
 })
@@ -372,21 +386,21 @@ it('refuses cleanup when the server scan fails or returns malformed data', async
 })
 
 it.each([
-    { kind: 'translation', scannedAt: 1, keys: ['secret server text'] },
-    { kind: 'translation', scannedAt: 1, used: [] },
-    { kind: 'translation', scannedAt: 1, used: ['true'] },
+    { kind: 'translation-cache', scannedAt: 1, keys: ['secret server text'] },
+    { kind: 'translation-cache', scannedAt: 1, used: [] },
+    { kind: 'translation-cache', scannedAt: 1, used: ['true'] },
 ])('rejects legacy or incomplete reference results: %j', async response => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(response)))
-    await expect(storage.scanContentReferences('translation', ['known']))
+    await expect(storage.scanContentReferences('translation-cache', ['known']))
         .rejects.toThrow('Invalid content reference scan response')
 })
 
 it('never propagates unsolicited server text or ids from reference responses', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
-        kind: 'translation', scannedAt: 1, used: [true, false], keys: ['server secret'], totalMessages: 999,
+        kind: 'translation-cache', scannedAt: 1, used: [true, false], keys: ['server secret'], totalMessages: 999,
     })))
-    expect(await storage.scanContentReferences('translation', ['known', 'unused']))
-        .toEqual({ kind: 'translation', scannedAt: 1, keys: ['known'] })
+    expect(await storage.scanContentReferences('translation-cache', ['known', 'unused']))
+        .toEqual({ kind: 'translation-cache', scannedAt: 1, keys: ['known'] })
 })
 
 it('bounds auth preflight without dispatching a late chat request', async () => {

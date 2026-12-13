@@ -505,7 +505,7 @@ installFileFormatRoutes(app, {
 
 installAssetRoutes(app, {
     assetStore: createAssetStore({
-        kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
+        sqliteDb, kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
         inlayService, queueStorageOperation, appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
     }),
     inlayService,

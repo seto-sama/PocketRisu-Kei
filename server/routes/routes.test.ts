@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { encode, decode } from 'msgpackr'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { getAssetUrl, getAssetDataUrl, decodeAssetBatch } from '../../src/ts/storage/assetTransport'
+import { getAssetUrl, getAssetDataUrl, decodeAssetBatch, encodeAssetBatch } from '../../src/ts/storage/assetTransport'
 import { encodeInlayAsset, decodeInlayAsset } from '../../src/ts/storage/inlayTransport'
 import { encodeBinaryMessage } from '../../src/ts/network/binaryMessage'
 import { MAX_GENERATION_BODY_BYTES } from '../../src/ts/process/revenant/transport/protocol'
@@ -416,6 +416,28 @@ describe('server route composition', () => {
         expect(await changed.json()).toMatchObject({ maxBytes: 2 * mebibyte, minBytes: mebibyte, currentBytes: expect.any(Number) })
         expect(await storedLimit()).toBe(2 * mebibyte)
         expect((await setLimit(defaultLimit)).status).toBe(200)
+    })
+
+    it('writes cache batches and rejects mixed namespace deletes before changing any entries', async () => {
+        const url = base + '/api/assets/batch'
+        const keys = ['cache/llm-translate/a.json', 'cache/hypa-vector/b.json']
+        const entries = keys.map(key => ({ key, value: Buffer.from(JSON.stringify({ key, value: '한글' })) }))
+        const write = (items: typeof entries) => fetch(url, {
+            method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' },
+            body: encodeAssetBatch(items),
+        })
+        const remove = (items: string[]) => fetch(url, {
+            method: 'DELETE', headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify(items),
+        })
+        expect(await (await write(entries)).json()).toEqual({ count: 2 })
+        expect((await remove([...keys, 'inlay/invalid'])).status).toBe(400)
+        for (const { key, value } of entries) {
+            const response = await fetch(base + getAssetDataUrl(key), { headers })
+            expect(await response.text()).toBe(value.toString())
+        }
+        expect(await (await remove(keys)).json()).toEqual({ count: 2 })
+        for (const key of keys) expect((await fetch(base + getAssetDataUrl(key), { headers })).status).toBe(204)
     })
 
     it.each([

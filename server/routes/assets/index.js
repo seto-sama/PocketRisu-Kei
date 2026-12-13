@@ -1,6 +1,6 @@
-import { binaryBodyParser } from '../../utils/binaryHttp.js';
+import { binaryBodyParser, decodeBinaryRequest } from '../../utils/binaryHttp.js';
 import { decodeAssetKey } from '../../assetStore.js';
-import { encodeAssetBatch } from '../../../src/ts/storage/assetTransport.ts';
+import { encodeAssetBatch, decodeAssetBatch } from '../../../src/ts/storage/assetTransport.ts';
 import { BINARY_MESSAGE_CONTENT_TYPE } from '../../../src/ts/network/binaryMessage.ts';
 import { installAssetMediaRoutes } from './media.js';
 import { installInlaysRoutes } from './inlays.js';
@@ -29,6 +29,18 @@ function installAssetRoutes(app, { assetStore, checkAuth, requireSyncClientId, s
         const entries = await assetStore.readMany(req.body);
         res.set('Cache-Control', 'no-store').type(BINARY_MESSAGE_CONTENT_TYPE)
             .send(Buffer.from(encodeAssetBatch(entries)));
+    });
+
+    app.put('/api/assets/batch', ...writable, binaryBodyParser('2gb'), async (req, res) => {
+        const entries = decodeBinaryRequest(req, res, decodeAssetBatch);
+        if (!entries) return;
+        await assetStore.mutateCacheBatch({ entries });
+        res.json({ count: entries.length });
+    });
+
+    app.delete('/api/assets/batch', ...writable, async (req, res) => {
+        await assetStore.mutateCacheBatch({ remove: req.body });
+        res.json({ count: req.body.length });
     });
 
     app.get('/api/assets/:hexKey/data', authenticated, assetKey, async (req, res) => {

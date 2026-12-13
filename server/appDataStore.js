@@ -3,6 +3,7 @@ import { columnNames } from './migrations/schema.js';
 import { toBuffer, withTransaction } from './sqlite.js';
 import { PLUGIN_STORAGE_TABLE_SQL } from './appDataSchema.js';
 import crypto from 'node:crypto';
+import { hashedStorageKey, llmTranslateCachePrefix } from '../shared/cacheStorage.mjs';
 import { createContentReferenceCollector, validateReferenceCandidates, matchContentReferences } from '../shared/contentReferences.mjs';
 import { Packr, Unpackr } from 'msgpackr';
 import { collectionFields, collectionIdentity, entityKey, databaseToEntities } from '../shared/entities.mjs';
@@ -599,11 +600,13 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     // Only caller-owned candidates get usage flags; no text or ids leave the server.
     const scanContentReferences = (kind, candidates) => withTransaction(db, () => {
         validateReferenceCandidates(kind, candidates);
-        const collector = createContentReferenceCollector(kind);
+        const collector = createContentReferenceCollector(kind, kind === 'translation-cache'
+            ? text => hashedStorageKey(llmTranslateCachePrefix, crypto.hash('sha256', text))
+            : undefined);
         for (const row of characterRows()) {
             collector.addCharacter(decodeValue(row.payload));
             for (const chat of chatRows(row.character_id)) {
-                collector.addChat(assembleChat(chat, row.character_id, true));
+                collector.addChat(assembleChatBody(chat, iterateMessages(row.character_id, chat.chat_id)));
             }
         }
         return matchContentReferences(collector.result(), candidates);
@@ -1007,6 +1010,12 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
       SELECT chat_id, stub_payload, content_payload, content_etag, position, revision
       FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}
     `;
+
+    function* iterateMessages(characterId, chatId) {
+        for (const row of sql.iterate`
+            SELECT payload FROM messages WHERE character_id = ${characterId} AND chat_id = ${chatId} ORDER BY position
+        `) yield decodeValue(row.payload);
+    }
 
     function getChatState(characterId, chatId) {
         const read = readChat(characterId, chatId);
