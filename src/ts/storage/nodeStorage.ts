@@ -110,7 +110,7 @@ export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
 
 export type KeySearch = { query: string; field?: string; caseSensitive?: boolean }
 export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
-export type KeyPage = { keys: string[]; total: number; bytes?: number; matched?: number }
+export type KeyPage = { keys: string[]; total: number; bytes?: number; sizes?: number[]; matched?: number }
 
 export interface DatabaseSnapshot<T = unknown> {
     database: T | null
@@ -383,6 +383,7 @@ export class NodeStorage{
         return {
             keys: data.content,
             total: typeof data.total === 'number' ? data.total : data.content.length,
+            ...Array.isArray(data.sizes) ? { sizes: data.sizes } : {},
             ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
             ...typeof data.matched === 'number' ? { matched: data.matched } : {},
         }

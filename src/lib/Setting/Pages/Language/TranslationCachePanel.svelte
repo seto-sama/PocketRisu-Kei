@@ -8,11 +8,11 @@
     import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
     import Help from "src/lib/Others/Help.svelte";
     import { language } from "src/lang";
-    import { alertConfirm, alertError, alertNormal, alertProgress, alertWait, notifyError, notifySuccess } from "src/ts/alert.svelte";
+    import { alertClear, alertConfirm, alertError, alertNormal, alertProgress, alertWait, notifyError, notifySuccess } from "src/ts/alert.svelte";
     import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
     import {
         clearLLMCache, deleteLLMCache, exportLLMCacheAsJSON, importLLMCacheFromJSON, listLLMCacheEntries,
-        cleanupUnusedLLMCache, setLLMCache, subscribeLLMTranslationCache,
+        prepareUnusedLLMCacheCleanup, setLLMCache, subscribeLLMTranslationCache,
         type LLMCacheEntry,
     } from "src/ts/translator/translationCache";
     import { downloadFile } from "src/ts/globalApi.svelte";
@@ -188,15 +188,20 @@
     }
 
     async function cleanupUnusedCache() {
-        if (!await alertConfirm(language.cleanupUnusedTranslationCacheConfirm)) return;
         try {
             alertProgress(language.cleanupUnusedTranslationCacheProgressLoadingCache, 0);
-            const removed = await cleanupUnusedLLMCache(
+            const plan = await prepareUnusedLLMCacheCleanup(
                 () => alertProgress(language.cleanupUnusedTranslationCacheProgressScanningChats, 35),
-                (done, total) => alertProgress(language.cleanupUnusedTranslationCacheProgressDeleting(done, total),
-                    70 + done / total * 30),
             );
-            notifySuccess(language.cleanupUnusedTranslationCacheSuccess(removed));
+            alertClear();
+            if (!plan) return notifySuccess(language.cleanupUnusedTranslationCacheNoop);
+            if (!await alertConfirm(language.cleanupUnusedTranslationCacheConfirm(plan.count, plan.bytes))) return;
+            const progress = (done: number) => alertProgress(
+                language.cleanupUnusedTranslationCacheProgressDeleting(done, plan.count), done / plan.count * 100,
+            );
+            progress(0);
+            await plan.remove(progress);
+            notifySuccess(language.cleanupUnusedTranslationCacheSuccess(plan.count, plan.bytes));
         } catch (error) {
             notifyError(error);
         }

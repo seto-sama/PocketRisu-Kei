@@ -1,7 +1,7 @@
 import { globalFetch } from "src/ts/globalApi.svelte";
 import { appendLastPath } from "src/ts/util";
 import { getDatabase } from "src/ts/storage/database.svelte";
-import { makeHashedStorageKey, readPersistentJsonBatch, writePersistentJson } from "src/ts/storage/persistentKv";
+import { listPersistentKeySizes, makeHashedStorageKey, readPersistentJsonBatch, readPersistentJsonBatches, removePersistentKeys, writePersistentJson } from "src/ts/storage/persistentKv";
 import { isContextModel, getContextProvider } from "./contextualEmbedding";
 import { isLocalNetworkUrl } from "src/ts/network/localNetwork";
 import { TaskConcurrencyLimiter } from "./taskConcurrencyLimiter";
@@ -12,6 +12,29 @@ export { DEFAULT_HYPA_MODEL, type HypaModel } from './embeddingModels';
 export const hypaVectorCache = new Map<string, memoryVector>();
 export const hypaVectorCachePrefix = 'cache/hypa-vector/';
 const MAX_CACHED_VECTORS = 512;
+
+export async function prepareUnusedHypaCleanup(summaries: string[]) {
+    const sizes = await listPersistentKeySizes(hypaVectorCachePrefix)
+    const unused: { storageKey: string; cacheKey?: string }[] = []
+    let bytes = 0
+    for await (const { keys, values } of readPersistentJsonBatches<{ key: string; value: memoryVector }>([...sizes.keys()])) {
+        for (const storageKey of keys) {
+            const payload = values.get(storageKey)
+            const content = payload?.value?.content
+            if (content && summaries.some(summary => summary.includes(content))) continue
+            unused.push({ storageKey, cacheKey: payload?.key })
+            bytes += sizes.get(storageKey)!
+        }
+    }
+    if (!unused.length) return null
+    return {
+        count: unused.length,
+        bytes,
+        remove: () => removePersistentKeys(unused, item => item.storageKey, batch => {
+            for (const { cacheKey } of batch) if (cacheKey) hypaVectorCache.delete(cacheKey)
+        }),
+    }
+}
 
 function rememberVector(key: string, value: memoryVector): void {
     hypaVectorCache.delete(key);

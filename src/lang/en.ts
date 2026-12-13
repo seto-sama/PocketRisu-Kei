@@ -13,6 +13,10 @@ const moduleLabel = noun("module");
 
 const entry = noun("entry", "entries");
 const vector = noun("vector");
+const unusedTranslations = (count: number, size: number) =>
+    formatWithSize(`${count.toLocaleString()} unused translation cache ${entry.count(count)}`, size);
+const unusedVectors = (count: number, size: number) =>
+    formatWithSize(`${count.toLocaleString()} unused HypaMemory ${vector.count(count)}`, size);
 
 const deleteConfirm = (name: string) => `Do you want to delete ${name}?`;
 const permanentDeleteConfirm = (name: string, again = false) => `Do you ${again ? "really " : ""}want to permanently delete ${name}?`;
@@ -1477,8 +1481,11 @@ export const languageEnglish = {
     clearTranslationCacheSuccess: "Translation cache cleared successfully.",
     clearTranslationCacheConfirm: irreversible(deleteConfirm("all translation cache entries")),
     cleanupUnusedTranslationCache: "Clean Up Unused Translation Cache",
-    cleanupUnusedTranslationCacheConfirm: "This cleans up translation cache entries whose source text no longer exists in current chats or HypaV3 summaries. Really clean up the translation cache?",
-    cleanupUnusedTranslationCacheSuccess: (count: number) => `Cleaned up ${count} unused translation cache entries.`,
+    cleanupUnusedTranslationCacheConfirm: (count: number, size: number) =>
+        irreversible(deleteConfirm(unusedTranslations(count, size))),
+    cleanupUnusedTranslationCacheSuccess: (count: number, size: number) =>
+        `Deleted ${unusedTranslations(count, size)}.`,
+    cleanupUnusedTranslationCacheNoop: "No unused translation cache entries were found.",
     cleanupUnusedTranslationCacheProgressScanningChats: "Scanning all chat originals...",
     cleanupUnusedTranslationCacheProgressLoadingCache: "Loading translation cache...",
     cleanupUnusedTranslationCacheProgressDeleting: (current: number, total: number) => `Deleting unused translation cache... (${current}/${total})`,
@@ -2214,10 +2221,12 @@ export const languageEnglish = {
     storageHypaCleanupHeader: (size: number, count: number) =>
         `${count} ${vector.count(count)} · ${formatBytes(size)}`,
     storageHypaCleanup_btn: "Remove unused vectors",
-    storageHypaCleanuping: "Scanning HypaMemory and cleaning unused vectors...",
-    storageHypaCleanupConfirm: "Scan every chat and remove vector cache entries that are no longer referenced by current HypaMemory summaries?",
-    storageHypaCleanupDone: (count: number, reclaimed: number) =>
-        `Removed ${count} unused vectors (${formatBytes(reclaimed)}).`,
+    storageHypaScanning: "Checking HypaMemory summaries for unused vectors...",
+    storageHypaDeleting: "Deleting unused vectors...",
+    storageHypaCleanupConfirm: (count: number, size: number) =>
+        irreversible(deleteConfirm(unusedVectors(count, size))),
+    storageHypaCleanupDone: (count: number, size: number) =>
+        `Deleted ${unusedVectors(count, size)}.`,
     storageHypaCleanupNoop: "No unused HypaMemory vectors were found.",
     storageHypaCleanupFailed: "HypaMemory vector cleanup failed",
 

@@ -16,7 +16,7 @@ function decodeAssetKey(hexKey) {
 }
 
 function createAssetStore({
-    sqliteDb, kvGet, kvSet, kvDel, kvList, kvSearchJson, kvCount, kvBytes,
+    sqliteDb, kvGet, kvSet, kvDel, kvList, kvListWithSizes, kvSearchJson, kvCount, kvBytes,
     inlayService, queueStorageOperation,
     appDataStore, ensureCanonicalStorage, isPrivacyGuardActive,
 }) {
@@ -130,6 +130,15 @@ function createAssetStore({
                 }
             }
             return { success: true, content: ids.map(id => `inlay/${id}`), total: ids.length };
+        }
+        // Full listings can include per-key sizes without loading any cache values.
+        if (withBytes === '1' && !options && !q) {
+            const rows = kvListWithSizes(prefix || undefined);
+            return {
+                success: true, content: rows.map(row => row.key), total: rows.length,
+                sizes: rows.map(row => row.size),
+                bytes: rows.reduce((sum, row) => sum + row.size, 0),
+            };
         }
         const result = q ? kvSearchJson(prefix || undefined, q, {
             ...options, field, caseSensitive: caseSensitive === '1',

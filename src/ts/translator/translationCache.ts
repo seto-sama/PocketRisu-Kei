@@ -2,7 +2,7 @@ import { cacheBatches, llmTranslateCachePrefix } from '../../../shared/cacheStor
 import { language } from '../../lang'
 import { isUsableTranslationResult } from '../process/revenant/recovery/translationRecovery'
 import {
-    listPersistentKeys, listPersistentKeyPage, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch,
+    listPersistentKeys, listPersistentKeyPage, listPersistentKeySizes, makeHashedStorageKey, readPersistentJson, readPersistentJsonBatch,
     readPersistentJsonBatches, removePersistentKey, removePersistentKeys, writePersistentJson, writePersistentJsonBatch,
 } from '../storage/persistentKv'
 import { scanDatabaseContent } from '../storage/scanDatabaseContent'
@@ -215,13 +215,18 @@ export async function listLLMCacheEntries({ limit, offset, search }: { limit: nu
     }
 }
 
-export async function cleanupUnusedLLMCache(onScan: () => void, onDelete: (done: number, total: number) => void) {
-    const keys = (await listPersistentKeys(llmTranslateCachePrefix)).filter(key =>
+export async function prepareUnusedLLMCacheCleanup(onScan: () => void) {
+    const sizes = await listPersistentKeySizes(llmTranslateCachePrefix)
+    const keys = [...sizes.keys()].filter(key =>
         key.startsWith(llmTranslateCachePrefix) && /^[a-f0-9]{64}\.json$/.test(key.slice(llmTranslateCachePrefix.length)))
-    if (!keys.length) return 0
+    if (!keys.length) return null
     onScan()
     const used = await scanDatabaseContent('translation-cache', keys)
     const unused = keys.filter(key => !used.has(key))
-    if (unused.length) await removeLLMCacheStorageKeys(unused, done => onDelete(done, unused.length))
-    return unused.length
+    if (!unused.length) return null
+    return {
+        count: unused.length,
+        bytes: unused.reduce((sum, key) => sum + sizes.get(key)!, 0),
+        remove: (onProgress: (done: number) => void) => removeLLMCacheStorageKeys(unused, onProgress),
+    }
 }

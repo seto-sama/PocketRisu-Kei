@@ -15,11 +15,22 @@ describe('asset storage routing', () => {
         writeInlaySidecar: vi.fn(),
     }
     const store = createAssetStore({ kvGet, kvSet, inlayService,
+        kvListWithSizes: (prefix: string) => [...values].filter(([key]) => key.startsWith(prefix))
+            .map(([key, value]) => ({ key, size: value.length })),
         queueStorageOperation: operation => operation() })
 
     beforeEach(() => {
         values.clear()
         vi.clearAllMocks()
+    })
+
+    it('returns aligned byte sizes for full cache listings without including values', async () => {
+        values.set('cache/a', Buffer.from('abc'))
+        values.set('cache/b', Buffer.from('x'))
+        values.set('other', Buffer.from('ignored'))
+        expect(await store.list({ prefix: 'cache/', withBytes: '1' })).toEqual({
+            success: true, content: ['cache/a', 'cache/b'], sizes: [3, 1], total: 2, bytes: 4,
+        })
     })
 
     it('uses files for single and batch inlay reads without reviving obsolete KV values', async () => {

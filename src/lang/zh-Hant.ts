@@ -3,6 +3,10 @@ import { formatBytes, formatWithSize } from "../ts/util/bytes";
 import { createNoun } from "./noun";
 
 const systemCopyLabel = "複製到系統剪貼簿";
+const unusedTranslations = (count: number, size: number) =>
+    formatWithSize(`${count.toLocaleString()} 筆未使用的翻譯快取`, size);
+const unusedVectors = (count: number, size: number) =>
+    formatWithSize(`${count.toLocaleString()} 個未使用的 HypaMemory 向量`, size);
 const irreversible = (prompt: string) => `${prompt}此操作無法復原。`;
 const permanentDeleteConfirm = (name: string, again: boolean) =>
     irreversible(`${again ? "確定" : ""}要永久刪除${name}嗎？`);
@@ -1856,8 +1860,9 @@ export const languageChineseTraditional = {
     translationCacheUsage: (size: number, count: number) => `${count} 筆 · ${formatBytes(size)}`,
     translationCacheEmptyDesc: "翻譯後的對話訊息會儲存在伺服器上，並顯示於此。",
     cleanupUnusedTranslationCache: "清理未使用的翻譯快取",
-    cleanupUnusedTranslationCacheConfirm: "要清理目前對話和 HypaV3 摘要中已找不到原文的翻譯快取嗎？",
-    cleanupUnusedTranslationCacheSuccess: (count: number) => `已清理 ${count} 筆未使用的翻譯快取。`,
+    cleanupUnusedTranslationCacheConfirm: (count: number, size: number) => irreversible(deleteConfirm(unusedTranslations(count, size))),
+    cleanupUnusedTranslationCacheSuccess: (count: number, size: number) => `已刪除 ${unusedTranslations(count, size)}。`,
+    cleanupUnusedTranslationCacheNoop: "找不到未使用的翻譯快取。",
     cleanupUnusedTranslationCacheProgressScanningChats: "正在掃描所有對話原文…",
     cleanupUnusedTranslationCacheProgressLoadingCache: "正在載入翻譯快取…",
     cleanupUnusedTranslationCacheProgressDeleting: (current: number, total: number) => `正在刪除未使用的翻譯快取…（${current}/${total}）`,
@@ -2216,9 +2221,10 @@ export const languageChineseTraditional = {
     storageHypaCleanup: "清理 HypaMemory 向量快取",
     storageHypaCleanupHeader: (size: number, count: number) => `${count} 個向量 · ${formatBytes(size)}`,
     storageHypaCleanup_btn: "移除未使用的向量",
-    storageHypaCleanuping: "正在檢查 HypaMemory 並清理未使用的向量…",
-    storageHypaCleanupConfirm: "要掃描所有對話並刪除目前 HypaMemory 摘要未引用的向量快取嗎？",
-    storageHypaCleanupDone: (count: number, size: number) => `已刪除 ${formatWithSize(`${count} 個未使用的 HypaMemory 向量`, size)}。`,
+    storageHypaScanning: "正在檢查 HypaMemory 摘要，尋找未使用的向量…",
+    storageHypaDeleting: "正在刪除未使用的向量…",
+    storageHypaCleanupConfirm: (count: number, size: number) => irreversible(deleteConfirm(unusedVectors(count, size))),
+    storageHypaCleanupDone: (count: number, size: number) => `已刪除 ${unusedVectors(count, size)}。`,
     storageHypaCleanupNoop: "找不到未使用的 HypaMemory 向量。",
     storageHypaCleanupFailed: "清理 HypaMemory 向量失敗",
     storageCharacters: "各角色儲存用量",

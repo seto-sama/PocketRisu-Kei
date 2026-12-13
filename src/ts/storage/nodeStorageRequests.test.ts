@@ -64,6 +64,13 @@ it('encodes list filters as URL queries including Unicode search and preserves a
         withBytes: '1', q: '한글 &', field: 'name', caseSensitive: '1' })
 })
 
+it('keeps per-entry byte sizes in the same order as the listed keys', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ content: ['b', 'a'], total: 2, bytes: 14, sizes: [9, 5] }))
+    expect(await storage.keyPage('cache/', { withBytes: true })).toEqual({
+        keys: ['b', 'a'], total: 2, bytes: 14, sizes: [9, 5],
+    })
+})
+
 it('prepares a session cookie for browser downloads', async () => {
     const downloads: { url: string, name: string }[] = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {

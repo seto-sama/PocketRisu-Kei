@@ -91,11 +91,19 @@ export async function listPersistentKeyPage(
     return await forageStorage.keyPage(prefix, options);
 }
 
+export async function listPersistentKeySizes(prefix: string): Promise<Map<string, number>> {
+    const { keys, sizes } = await listPersistentKeyPage(prefix, { withBytes: true });
+    if (!sizes || sizes.length !== keys.length || sizes.some(size => !Number.isSafeInteger(size) || size < 0)) {
+        throw new Error('Missing or invalid storage entry sizes');
+    }
+    return new Map(keys.map((key, index) => [key, sizes[index]]));
+}
+
 export async function* readPersistentJsonBatches<T>(
-    prefix: string,
+    source: string | string[],
     options?: { search?: KeySearch },
 ): AsyncGenerator<{ keys: string[]; values: Map<string, T>; read: number; total: number }> {
-    const storageKeys = await listPersistentKeys(prefix, { search: options?.search });
+    const storageKeys = Array.isArray(source) ? source : await listPersistentKeys(source, { search: options?.search });
     for (const { batch: keys, processed } of cacheBatches(storageKeys)) {
         const values = await readPersistentJsonBatch<T>(keys);
         yield { keys, values, read: processed, total: storageKeys.length };
