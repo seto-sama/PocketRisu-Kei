@@ -1088,6 +1088,21 @@ export class NodeStorage{
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
     }
 
+    async *exportChats(targets: { chaId: string, chatId: string }[]): AsyncGenerator<Chat> {
+        const response = await this.authFetch('/api/chat-content/export', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ targets }),
+        }, CHAT_CONTENT_READ_POLICY)
+        if (!response.ok) throw await storageRequestError('exportChats', response)
+        let index = 0
+        for await (const chat of readNdjson(response)) {
+            if (chat?.id !== targets[index++]?.chatId || !Array.isArray(chat.message)) throw new Error('Invalid chat export')
+            yield normalizeChat(chat)
+        }
+        if (index !== targets.length) throw new Error('Incomplete chat export')
+    }
+
     async fetchChatProjections<K extends keyof ChatProjection>(
         field: K, targets: { chaId: string, chatId: string }[],
     ): Promise<ChatProjection[K][]> {

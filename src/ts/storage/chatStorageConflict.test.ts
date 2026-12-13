@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chat } from './database.svelte'
-import { collectChatValues, overwriteModelBindings } from './chatProjections'
+import { collectChatValues, exportChatRows, overwriteModelBindings } from './chatProjections'
 import { emptyModelBinding } from '../preset/types'
 import { ConflictError } from './storageRequest'
 import { saveConflictState, SaveConflictCancelledError } from './saveConflict.svelte'
@@ -20,13 +20,14 @@ const backend = vi.hoisted(() => ({
     beforeSave: undefined as (() => Promise<void>) | undefined,
     beforeFetch: undefined as (() => Promise<void>) | undefined,
     realStorage: {
+        exportChats: vi.fn(),
         fetchChatState: vi.fn(),
         fetchChatProjections: vi.fn(),
         patchChatContent: vi.fn(),
         getChatEtag: vi.fn(),
     },
 }))
-vi.mock('./autoStorage', () => ({ forageStorage: { realStorage: backend.realStorage } }))
+vi.mock('./autoStorage', () => ({ forageStorage: { Init: vi.fn(), realStorage: backend.realStorage } }))
 vi.mock('./database.svelte', () => ({ isChatStub: () => false }))
 
 function deferred() {
@@ -277,6 +278,23 @@ describe('projected chat reads', () => {
     const placeholder = (id = 'room') => ({ ...makeChat(), id, message: [], _placeholder: true })
     const owner = (...chats: Chat[]) => ({ chaId: 'character', chats })
     const storage = backend.realStorage
+
+    it('streams unopened chats in place alongside local edits without installing their bodies', async () => {
+        const first = { ...placeholder('first'), name: 'Renamed' }
+        const live = { ...makeChat(), note: 'unsaved' }
+        const last = placeholder('last')
+        storage.exportChats.mockImplementationOnce(async function* (targets: { chatId: string }[]) {
+            for (const { chatId } of targets) yield { ...makeChat(), id: chatId }
+        })
+        const rows = []
+        for await (const { chat } of exportChatRows([owner(first, live, last)])) rows.push(chat)
+        expect(rows.map(chat => chat.id)).toEqual(['first', 'room', 'last'])
+        expect(rows[0]).toMatchObject({ name: 'Renamed', message: makeChat().message })
+        expect(rows[1].note).toBe('unsaved')
+        expect(rows[2].message).toEqual(makeChat().message)
+        expect(first.message).toEqual([])
+        expect(last.message).toEqual([])
+    })
 
     it('batches unopened chats in order and preserves unsaved local summaries', async () => {
         const chats = Array.from({ length: 1000 }, (_, index) => placeholder(String(index)))

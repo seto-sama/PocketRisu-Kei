@@ -176,6 +176,11 @@ describe('server route composition', () => {
         body: JSON.stringify({ field, targets: [{ chaId: characterId, chatId: id }] }),
     })
 
+    const exportRows = (id = chatId) => fetch(base + '/api/chat-content/export', {
+        method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ targets: [{ chaId: characterId, chatId: id }] }),
+    })
+
     async function readChat() {
         const response = await fetch(chatPath(), { headers })
         expect(response.status).toBe(200)
@@ -725,6 +730,8 @@ describe('server route composition', () => {
         expect((await patchChat(await readChat(), { ...initial, hypaV3Data, ...withRefs })).status).toBe(200)
         expect(await (await project('inlays')).json()).toEqual([['a', 'b']])
         expect(await (await project('persona')).json()).toEqual([['persona-1']])
+        expect(await (await exportRows()).json()).toEqual(await readChat())
+        expect((await exportRows('absent')).status).toBe(404)
         expect((await project('message')).status).toBe(400)
         expect((await project('hypaSummaries', 'absent')).status).toBe(404)
     })
@@ -945,6 +952,7 @@ describe('server route composition', () => {
         expect(await (await fetch(base)).text()).toContain('globalThis.__PRIVACY_GUARD__ = true')
         expect(await visibleCharacters()).toEqual([])
         expect((await project('hypaSummaries')).status).toBe(404)
+        expect((await exportRows()).status).toBe(404)
         expect(await listInlays()).not.toContain('inlay/guard-inlay')
         expect(await cookieLogin()).toBe('incorrect')
         expect(await listPrivateDrive()).toBe(404)

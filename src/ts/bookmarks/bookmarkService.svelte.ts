@@ -119,10 +119,7 @@ export function mergeBookmarkTagsForImport(tags: unknown): Record<string, string
     return idMap
 }
 
-export async function prepareBookmarkCompatibleChats(
-    characterId: string,
-    chats: Chat[],
-): Promise<{ chats: Chat[], tags: PresetTag[] }> {
+export async function prepareBookmarkExport(characterId: string, chats: Chat[]) {
     const compatibility = await forageStorage.realStorage.fetchBookmarkCompatibility(
         chats.map(chat => ({ characterId, chatId: chat.id })),
     )
@@ -132,10 +129,17 @@ export async function prepareBookmarkCompatibleChats(
     const usedTagIds = new Set(compatibility.entries.flatMap(entry =>
         Object.values(entry.data.bookmarkTagIds ?? {}).flat()))
     return {
-        chats: chats.map(chat =>
-            applyBookmarkCompatibility(chat, compatibilityByChat.get(chat.id))),
+        compatible: (chat: Chat) => applyBookmarkCompatibility(chat, compatibilityByChat.get(chat.id)),
         tags: (DBState.db.bookmarkTags ?? []).filter(tag => usedTagIds.has(tag.id)),
     }
+}
+
+export async function prepareBookmarkCompatibleChats(
+    characterId: string,
+    chats: Chat[],
+): Promise<{ chats: Chat[], tags: PresetTag[] }> {
+    const { compatible, tags } = await prepareBookmarkExport(characterId, chats)
+    return { chats: chats.map(chat => compatible($state.snapshot(chat))), tags }
 }
 
 export async function finalizeImportedBookmarks(chats: Chat[]): Promise<void> {

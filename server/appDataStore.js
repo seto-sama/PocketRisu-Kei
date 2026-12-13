@@ -1020,7 +1020,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
 
     function getChatProjection(characterId, chatId, field) {
         if (field === 'inlays') {
-            if (!sql.get`SELECT 1 FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}`) return undefined;
+            if (!hasChat(characterId, chatId)) return undefined;
             return chatProjections.inlays({ message: iterateMessages(characterId, chatId) });
         }
         const row = sql.get`
@@ -1216,7 +1216,7 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
     });
 
     function hasChat(characterId, chatId) {
-        return Boolean(chatRow(characterId, chatId));
+        return Boolean(sql.get`SELECT 1 FROM chats WHERE character_id = ${characterId} AND chat_id = ${chatId}`);
     }
 
     const commitChat = (characterId, chatId, incoming, expectedEtag) => withTransaction(db, () => {

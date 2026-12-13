@@ -46,10 +46,11 @@ export class CharXWriter {
         }
     }
 
-    async write(key: string, data: Uint8Array | string, level?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) {
+    async write(key: string, data: Uint8Array | string | Blob, level?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) {
         const filename = this.#sanitizeZipFilename(key);
-        const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-        await this.zip.add(filename, new zip.Uint8ArrayReader(bytes), {
+        const reader = data instanceof Blob ? new zip.BlobReader(data)
+            : new zip.Uint8ArrayReader(typeof data === 'string' ? new TextEncoder().encode(data) : data);
+        await this.zip.add(filename, reader, {
             compressionMethod: 8,
             level: level ?? 0,
         });

@@ -8,7 +8,7 @@ import { language } from 'src/lang'
 import { type character, getCharacterByIndex, getDatabase, setDatabase, normalizeChat } from './storage/database.svelte'
 import type { Chat, ChatFolder } from './storage/database.svelte'
 import { collectChatValues } from './storage/chatProjections'
-import { fetchChatFromServer } from './storage/chatStorage'
+import { allChatsBlob } from './storage/chatExport'
 import { selectSingleImportFile } from './util'
 import { sanitizeFileName } from './download'
 import { createBlankChar } from './blankCharacter'
@@ -25,7 +25,6 @@ import {
 import {
     finalizeImportedBookmarks,
     mergeBookmarkTagsForImport,
-    prepareBookmarkCompatibleChats,
 } from './bookmarks/bookmarkService.svelte'
 import { readAvatarImageOrDefault, readDefaultAvatarImage } from './avatarImage'
 import { appendPresetItem } from './preset/collection'
@@ -386,20 +385,6 @@ export async function exportCharacterPackage(
         const charName = sanitizeFileName(char.name, 'character')
         const source = options.includeChats ? char : getCharacterByIndex(charIndex)
 
-        for (let i = 0; i < char.chats.length; i++) {
-            const chat = char.chats[i]
-            if (chat._placeholder) {
-                if (!chat.id) throw new Error('Missing chat id during package export')
-                const full = await fetchChatFromServer(char.chaId, chat.id, { trackBaseline: false })
-                if (full) {
-                    char.chats[i] = full as Chat
-                } else {
-                    alertError(`Chat data missing for "${char.name}" / "${chat.name}". Export aborted to prevent data loss.`)
-                    return
-                }
-            }
-        }
-
         let summary = `${language.characterPackage}\n\n`
         if (options.includeCharacter) {
             summary += `• ${language.characterPackageCharacter}: ${char.name}\n`
@@ -436,6 +421,9 @@ export async function exportCharacterPackage(
             )
         }
 
+        const chatsData = options.includeChats && char.chats.length
+            ? await allChatsBlob(char, done => alertProgress(language.characterPackageProgressChats, done / char.chats.length * 100))
+            : null
         const localWriter = new LocalWriter()
         await localWriter.init(`${charName}_package`, ['zip'])
         const zipWriter = new CharXWriter(localWriter)
@@ -470,16 +458,8 @@ export async function exportCharacterPackage(
             manifest.character.file = charxPath
         }
 
-        if (options.includeChats && char.chats.length > 0) {
+        if (chatsData) {
             progress(language.characterPackageProgressChats)
-            const bookmarkExport = await prepareBookmarkCompatibleChats(char.chaId, char.chats)
-            const chatsData = JSON.stringify({
-                type: 'risuAllChats',
-                ver: 2,
-                data: bookmarkExport.chats,
-                folders: char.chatFolders ?? [],
-                bookmarkTags: bookmarkExport.tags,
-            }, null, 2)
             const chatsPath = 'chats/chats.json'
             await zipWriter.write(chatsPath, chatsData, 6)
             manifest.chats = { count: char.chats.length, file: chatsPath }

@@ -1,3 +1,5 @@
+import { allChatsBlob } from './storage/chatExport'
+import { JsonRecord, jsonObjectBlob } from "src/ts/jsonExport";
 import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage, setChatPage, initializeChatSelection } from './storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
@@ -208,15 +210,15 @@ export async function exportChat(page:number){
             if(chat.folderId) {
                 folders = db.characters[selectedID].chatFolders?.filter(f => f.id === chat.folderId)
             }
-            const stringl = Buffer.from(JSON.stringify({
+            const blob = jsonObjectBlob({
                 type: 'risuChat',
                 ver: 2,
-                data: compatibleChat,
+                data: new JsonRecord(compatibleChat),
                 folders: folders,
                 bookmarkTags: bookmarkExport.tags,
-            }), 'utf-8')
+            })
     
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, "") + '.json', stringl)
+            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, "") + '.json', blob)
     
         }
         else if(mode === '2'){
@@ -331,7 +333,7 @@ export async function exportChat(page:number){
             `
 
 
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, "") + '.html', Buffer.from(doc, 'utf-8'))
+            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, "") + '.html', doc)
         }
         else if(mode === '3'){
             const theme = getCurrentExportTheme()
@@ -388,7 +390,7 @@ export async function exportChat(page:number){
 
             stringl = `--${char.name}\n${char.firstMessage}\n\n` + stringl
 
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, "") + '.txt', Buffer.from(stringl, 'utf-8'))
+            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, "") + '.txt', stringl)
 
         }
         notifySuccess(language.browserDownloadStarted)
@@ -436,27 +438,8 @@ export async function exportAllChats() {
         const char = db.characters[selectedID]
         const date = new Date().toISOString().replace(/[:.]/g, "-")
 
-        for (let i = 0; i < char.chats.length; i++) {
-            if (char.chats[i]?._placeholder) {
-                alertWait(`Loading chat data... (${i + 1}/${char.chats.length})`)
-                await ensureChatHydrated(char, i)
-            }
-            if (char.chats[i]?._placeholder) {
-                alertError(`Failed to load chat data for "${char.chats[i].name}". Export aborted to prevent data loss.`)
-                return
-            }
-        }
-
-        const bookmarkExport = await prepareBookmarkCompatibleChats(char.chaId, char.chats)
-        const allFolders = char.chatFolders
-        const stringl = Buffer.from(JSON.stringify({
-            type: 'risuAllChats',
-            ver: 2,
-            data: bookmarkExport.chats,
-            folders: allFolders,
-            bookmarkTags: bookmarkExport.tags,
-        }), 'utf-8')
-        await downloadFile(`${char.name}_all_chats_${date}`.replace(/[<>:"/\\|?*.,]/g, "") + '.json', stringl)
+        const blob = await allChatsBlob(char, done => alertWait(`${language.loading} (${done}/${char.chats.length})`))
+        await downloadFile(`${char.name}_all_chats_${date}`.replace(/[<>:"/\\|?*.,]/g, "") + '.json', blob)
         notifySuccess(language.browserDownloadStarted)
     } catch (error) {
         alertError(error)

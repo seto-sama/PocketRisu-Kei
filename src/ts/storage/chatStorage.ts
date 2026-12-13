@@ -156,13 +156,13 @@ export function withChatCommitQueue<T>(
 }
 
 export async function fetchChatFromServer(
-    chaId: string, chatId: string, options?: { trackBaseline?: boolean },
+    chaId: string, chatId: string,
 ): Promise<Chat | null> {
     let baseline = getChatServerState(chaId, chatId)
     const state = await forageStorage.realStorage.fetchChatState(chaId, chatId, baseline)
     if (state) {
         // Keep a newer baseline accepted from a save or another read.
-        if (options?.trackBaseline !== false && baseline === getChatServerState(chaId, chatId)) {
+        if (baseline === getChatServerState(chaId, chatId)) {
             // The storage layer hands over a private baseline copy, so it needs no second clone.
             baseline = state.baseline
                 ? adoptChatServerState(chaId, state.baseline, state.etag, state.sync)

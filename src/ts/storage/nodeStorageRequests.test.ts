@@ -572,3 +572,10 @@ it('downloads translation JSON and reports progress on uploaded batches', async 
     expect(await storage.importTranslations(blob!, progress)).toEqual({ count: 1, failed: 1 })
     expect(fetchMock.mock.calls[1][1].body).toBe(blob)
 })
+
+it('rejects incomplete chat streams instead of exporting a partial file', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"id":"one","message":[]}\n'))
+    const rows = storage.exportChats(['one', 'two'].map(chatId => ({ chaId: 'char', chatId })))
+    expect((await rows.next()).value).toMatchObject({ id: 'one' })
+    await expect(rows.next()).rejects.toThrow('Incomplete chat export')
+})
