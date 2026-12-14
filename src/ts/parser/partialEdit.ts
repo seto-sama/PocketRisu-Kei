@@ -19,6 +19,7 @@ export interface RangeResultWithContext extends RangeResult {
 export interface FindRangeOptions {
     anchor?: number;
     fuzzyMaxLen?: number;
+    /** Caps edit distance without rescaling confidence. */
     fuzzyCutoff?: number;
     extendToEOL?: boolean;
     extendMax?: number;
@@ -278,7 +279,6 @@ export function findAllOriginalRangesFromText(
     const CONTEXT_MAX_CHARS = opts.contextMaxChars ?? 200;
     const ANCH = opts.anchor ?? 12;
     const FUZZY_MAX = opts.fuzzyMaxLen ?? 500;
-    const CUTOFF = opts.fuzzyCutoff ?? 20;
     const EXTEND_EOL = !!opts.extendToEOL;
     const EXTEND_MAX = opts.extendMax ?? 5000;
     const SNAP_BOL = !!opts.snapStartToPrevEOL;
@@ -379,19 +379,20 @@ export function findAllOriginalRangesFromText(
     if (plN.length <= FUZZY_MAX) {
         const step = Math.max(1, Math.min(8, Math.floor(plN.length / 20)));
         const threshold = Math.max(5, Math.floor(plN.length * 0.15));
+        const cutoff = Math.min(threshold, opts.fuzzyCutoff ?? threshold);
         const uniqueCandidates = new Map<number, number>();
-        
+
+        function addCandidate(pos: number): number {
+            const distance = editDistance(plN, mdN.slice(pos, pos + plN.length), cutoff);
+            if (distance > cutoff) return 0;
+
+            const confidence = 1 - distance / threshold;
+            uniqueCandidates.set(pos, confidence);
+            return confidence;
+        }
+
         for (let i = 0; i + plN.length <= mdN.length; i += step) {
-            const seg = mdN.slice(i, i + plN.length);
-            const d = editDistance(plN, seg, CUTOFF);
-            if (d <= threshold) {
-                uniqueCandidates.set(i, d);
-                
-                const confidence = 1 - (d / threshold);
-                if (confidence >= 0.9 && uniqueCandidates.size >= MAX_RESULTS) {
-                    break;
-                }
-            }
+            if (addCandidate(i) >= 0.9 && uniqueCandidates.size >= MAX_RESULTS) break;
         }
 
         const refinedPositions = new Set<number>();
@@ -402,21 +403,11 @@ export function findAllOriginalRangesFromText(
             for (let i = refineStart; i <= refineEnd; i++) {
                 if (refinedPositions.has(i) || uniqueCandidates.has(i)) continue;
                 refinedPositions.add(i);
-                
-                const seg = mdN.slice(i, i + plN.length);
-                const d = editDistance(plN, seg, CUTOFF);
-                if (d <= threshold) {
-                    uniqueCandidates.set(i, d);
-                }
+                addCandidate(i);
             }
         }
 
-        const sortedCandidates = Array.from(uniqueCandidates.entries())
-            .map(([pos, dist]) => ({
-                pos,
-                dist,
-                confidence: Math.max(0, 1 - (dist / threshold))
-            }))
+        const sortedCandidates = Array.from(uniqueCandidates, ([pos, confidence]) => ({ pos, confidence }))
             .filter(c => c.confidence >= MIN_CONFIDENCE)
             .sort((a, b) => b.confidence - a.confidence)
             .slice(0, MAX_RESULTS);
