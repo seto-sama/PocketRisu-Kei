@@ -43,6 +43,17 @@ describe('previewOutputScripts', () => {
 })
 
 describe('processScriptFull', () => {
+    it('uses the current pattern for combined CBS flags', async () => {
+        const char = {
+            customscript: [{ type: 'editoutput', in: '{{value}}', out: 'x', flag: 'g<cbs,order 2>', ableFlag: true }],
+        } as character
+        mocks.db = { presetRegex: [], characters: [char] } as unknown as Database
+        mocks.cbsValue = 'red'
+        expect((await processScriptFull(char, 'red blue', 'editoutput')).data).toBe('x blue')
+        mocks.cbsValue = 'blue'
+        expect((await processScriptFull(char, 'red blue', 'editoutput')).data).toBe('red x')
+    })
+
     it('reuses regex output until a display or chat-room invalidation', async () => {
         const char = {
             chaId: 'character-1',

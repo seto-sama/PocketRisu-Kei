@@ -66,13 +66,12 @@ function currentScriptCache() {
     return processScriptCache
 }
 
-function generateScriptCacheKey(scripts: customscript[], data: string, mode: ScriptMode, chatID = -1, cbsConditions: CbsConditions = {}) {
+function generateScriptCacheKey(scripts: customscript[], data: string, mode: ScriptMode, chatID: number) {
     let hash = data + '|||' + mode + '|||';
     for (const script of scripts) {
-        if(script.type !== mode){
-            continue
-        }
-        hash += `${script.flag?.includes('<cbs>') ? risuChatParser(script.in, { chatID: chatID, cbsConditions }) : script.in}|||${script.out}${chatID}|||${script.flag ?? ''}|||${script.ableFlag ? 1 : 0}`;
+        // Dynamic patterns can read the result of an earlier script. Resolve them only at execution.
+        if(script.ableFlag && script.flag?.includes('<') && /[<,]\s*cbs\s*[,>]/.test(script.flag)) return null
+        hash += `${script.in}|||${script.out}${chatID}|||${script.flag ?? ''}|||${script.ableFlag ? 1 : 0}`;
     }
     return hash;
 }
@@ -85,10 +84,6 @@ function cacheScript(hash:string, result:string){
         cache.delete(cache.keys().next().value)
     }
 
-}
-
-function getScriptCache(hash:string){
-    return currentScriptCache().get(hash)
 }
 
 export async function processScriptFull(char:character|simpleCharacterArgument, data:string, mode:ScriptMode, chatID = -1, cbsConditions:CbsConditions = {}){
@@ -122,25 +117,22 @@ export async function processScriptFull(char:character|simpleCharacterArgument, 
 
     data = await runPluginEditHandlers(mode, data)
 
-    data = risuChatParser(data, { chatID: chatID, cbsConditions })
-    const scripts = regexScriptsFor(char)
-    const hash = generateScriptCacheKey(scripts, data, mode, chatID, cbsConditions)
-    const cached = getScriptCache(hash)
-    if(cached){
-        return {data: cached}
-    }
+    const parse = (text: string) => risuChatParser(text, { chatID, cbsConditions })
+    data = parse(data)
+    const scripts = regexScriptsFor(char).filter(script => script.type === mode)
+    if(!scripts.length) return { data }
 
-    if(scripts.length === 0){
-        cacheScript(hash, data)
-        return {data}
-    }
+    const hash = generateScriptCacheKey(scripts, data, mode, chatID)
+    const cached = hash === null ? undefined : currentScriptCache().get(hash)
+    if(cached !== undefined) return { data: cached }
+
     data = applyRegexScripts(data, scripts, mode, {
         chatID,
-        parse: text => risuChatParser(text, { chatID: chatID, cbsConditions }),
+        parse,
         getTarget: selectedScriptTarget,
         onError: error => console.error(error),
     })
-    cacheScript(hash, data)
+    if(hash !== null) cacheScript(hash, data)
 
     return {data}
 }
