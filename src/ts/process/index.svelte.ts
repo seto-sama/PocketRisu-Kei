@@ -153,6 +153,7 @@ configureRevenantGenerationChatRecovery({
 })
 export type { PromptSource } from './promptSources';
 export let previewFormated:OpenAIChat[] = []
+export let previewSummaryPending = false
 export let previewSources:PromptSource[][] = []
 export let previewBody:string = ''
 
@@ -448,6 +449,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         })
         return { character, chat, ...target }
     }
+    const preview = arg.preview || arg.previewPrompt
     const hypaEnabled = !!((outgoingChat.supaMemory ?? nowChatroom.supaMemory) && DBState.db.hypaV3)
     const claimBinding = resolveChatModelBinding(outgoingChat, 'model')
     const generationModelMetadata = getModelPresetMetadata(
@@ -459,7 +461,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         || generationModelMetadata.format === 'anthropic-messages'
         || generationModelMetadata.format === 'amazon-bedrock'
     let compiledMainPreset:CompiledModelPreset|undefined
-    if(!arg.preview && !arg.previewPrompt){
+    if(!preview){
         if(claimBinding.kind !== 'modelPreset'){
             alertError(language.modelPresetBindingMainUnset)
             chatProcessState.busy = false
@@ -514,7 +516,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 
     currentChar = nowChatroom
     const hasEditRequestLua = hasLuaEditRequestListener(currentChar)
-    const deferredHypaMemoryPrompt = !arg.preview && !arg.previewPrompt && !hasEditRequestLua
+    const deferredHypaMemoryPrompt = !preview && !hasEditRequestLua
         ? `__RISU_REVENANT_HYPA_${createEntityId()}__`
         : undefined
 
@@ -1080,7 +1082,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
         currentTokens += await tokenizer.tokenizeChat(chat)
     }
-    
+
+    let summaryPending = false
     if(hypaEnabled){
         stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
         chatProcessState.stage = 2
@@ -1096,16 +1099,18 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             nowChatroom,
             tokenizer,
             {
+                preview,
                 planServerExecution: !!compiledMainPreset,
                 signal: abortSignal,
                 deferredMemoryPrompt: deferredHypaMemoryPrompt,
             },
         )
+        if (!preview && sp.memory) {
+            currentChat.hypaV3Data = sp.memory
+            DBState.db.characters[selectedChar].chats[selectedChat].hypaV3Data = sp.memory
+        }
+
         if(sp.error){
-            if (sp.memory) {
-                currentChat.hypaV3Data = sp.memory
-                DBState.db.characters[selectedChar].chats[selectedChat].hypaV3Data = currentChat.hypaV3Data
-            }
             if (isDebugEnabled()) {
                 console.debug(sp)
             }
@@ -1114,6 +1119,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             await workflowSession.finish('failed')
             return false
         }
+        summaryPending = !!sp.summaryPending
         plannedHypaExecution = sp.serverExecution
         chats = sp.chats
         currentTokens = sp.currentTokens
@@ -1123,9 +1129,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
                 placeholder: deferredHypaMemoryPrompt,
             }
         }
-        currentChat.hypaV3Data = sp.memory ?? currentChat.hypaV3Data
-        DBState.db.characters[selectedChar].chats[selectedChat].hypaV3Data = currentChat.hypaV3Data
-
         currentChat = DBState.db.characters[selectedChar].chats[selectedChat];
         if (isDebugEnabled()) {
             console.debug("[Expected to be updated] chat's HypaV3Data: ", currentChat.hypaV3Data)
@@ -1321,6 +1324,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 
     if(!revenantMainDependency) chatProcessState.stage = 3
     if(arg.preview){
+        previewSummaryPending = summaryPending
         previewFormated = formated
         previewSources = formated.map(chat => promptSources?.get(chat) ?? [])
         return true

@@ -1310,6 +1310,7 @@ export const languageChineseTraditional = {
     },
     devToolPromptPreview: {
         chat: "對話",
+        summaryPending: "目前的上下文超過大小上限，實際送出請求時會在此處加入摘要。",
         chatml: "ChatML",
     },
     promptDiff: {

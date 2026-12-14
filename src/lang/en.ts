@@ -549,6 +549,7 @@ export const languageEnglish = {
     },
     devToolPromptPreview: {
         chat: "Chat",
+        summaryPending: "The context exceeds the maximum size. A summary will be added here when you send the request.",
         chatml: "ChatML",
     },
     promptDiff: {

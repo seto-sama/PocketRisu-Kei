@@ -104,11 +104,13 @@ export interface HypaV3Result {
     chats: OpenAIChat[];
     error?: string;
     memory?: SerializableHypaV3Data;
+    summaryPending?: boolean;
     deferredRemoteSelection?: boolean;
     serverExecution?: Record<string, unknown>;
 }
 
 export interface HypaV3ExecutionOptions {
+    preview?: boolean;
     /** Placeholder used to pre-register main while server-side selection runs. */
     deferredMemoryPrompt?: string;
     planServerExecution?: boolean;
@@ -166,7 +168,7 @@ function getHypaSelectionSettings(settings: HypaV3Settings) {
 
 // Plugin providers and Claude batch requests stay on the client.
 function getServerHypaSummaryProvider(options: HypaV3ExecutionOptions | undefined, room: Chat): ModelPreset | undefined {
-    if (!options?.planServerExecution || !options.deferredMemoryPrompt) return undefined;
+    if (options?.preview || !options?.planServerExecution || !options.deferredMemoryPrompt) return undefined;
     const binding = resolveChatModelBinding(room, 'memory');
     if (binding.kind !== 'modelPreset' || binding.preset.claudeBatching) return undefined;
     return compileModelPreset(binding.preset).backend === 'plugin' ? undefined : binding.preset;
@@ -437,7 +439,7 @@ export async function hypaMemoryV3(
     options?: HypaV3ExecutionOptions,
 ): Promise<HypaV3Result> {
     const settings = getCurrentHypaV3Preset().settings;
-    await recoverHypaV3SummaryJobs(char, room);
+    if (!options?.preview) await recoverHypaV3SummaryJobs(char, room);
 
     try {
         return await hypaMemoryV3Main(
@@ -447,7 +449,8 @@ export async function hypaMemoryV3(
             room,
             char,
             tokenizer,
-            settings,
+            // Preview uses saved summaries without remote similarity search.
+            options?.preview ? { ...settings, recentMemoryRatio: 1, similarMemoryRatio: 0 } : settings,
             options,
         );
     } catch (error) {
@@ -584,6 +587,7 @@ async function hypaMemoryV3Main(
     const targetTokens =
         maxContextTokens * (1 - settings.extraSummarizationRatio);
     const summarizationBatches: OpenAIChat[][] = [];
+    let summaryPending = false;
 
     while (summarizationMode && currentTokens > targetTokens) {
         if (chats.length - startIdx <= settings.queryChatCount) {
@@ -624,10 +628,8 @@ async function hypaMemoryV3Main(
         }
 
         if (toSummarize.length > 0) {
-            if (isDebugEnabled()) {
-                console.debug(logPrefix, "Collecting summarization batch:", "\nTarget:", toSummarize);
-            }
-            summarizationBatches.push(toSummarize);
+            if (options?.preview) summaryPending = true;
+            else summarizationBatches.push(toSummarize);
         }
 
         currentTokens -= toSummarizeTokens;
@@ -675,7 +677,8 @@ async function hypaMemoryV3Main(
     if (data.summaries.length === 0) {
         return {
             currentTokens,
-            chats: experimental
+            summaryPending,
+            chats: experimental && !summaryPending
                 ? chats.slice(startIdx)
                 : [
                     {
@@ -757,6 +760,7 @@ async function hypaMemoryV3Main(
     data.metrics = selection.metrics;
 
     return {
+        summaryPending,
         currentTokens: selection.currentTokens,
         chats: [
             {

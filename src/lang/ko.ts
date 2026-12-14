@@ -584,6 +584,7 @@ export const languageKorean = {
   },
   devToolPromptPreview: {
     chat: "채팅",
+    summaryPending: "컨텍스트 사용량이 최대 컨텍스트 크기를 초과했기 때문에 이 위치에 새 요약본이 추가될 예정입니다.",
     chatml: "ChatML",
   },
   promptDiff: {

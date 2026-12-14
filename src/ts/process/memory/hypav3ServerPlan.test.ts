@@ -6,7 +6,7 @@ import { requestChatData } from '../request/request'
 import { reissueMessageIds } from '../../chatClone'
 import { getMessagePromptIdentity } from '../../storage/messageIdentity'
 
-const state = vi.hoisted(() => ({ db: {} as any }))
+const state = vi.hoisted(() => ({ db: {} as any, embedQueries: vi.fn(async (contents: string[]) => contents.map(() => [1, 0])) }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db, getCurrentCharacter: () => null }))
 vi.mock('../request/request', () => ({ requestChatData: vi.fn(() => { throw new Error('Summary started before registration') }) }))
 vi.mock('../request/modelPresetBinding', () => ({
@@ -27,13 +27,42 @@ vi.mock('./hypaSelectionEmbedder', () => ({
     createClientHypaEmbedder: () => ({
         documents: async (chunks: { content: string }[]) =>
             chunks.map(chunk => chunk.content.includes('match') ? [1, 0] : [0, 1]),
-        queries: async (contents: string[]) => contents.map(() => [1, 0]),
+        queries: state.embedQueries,
     }),
 }))
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('Hypa planning before durable main registration', () => {
+    it.each([
+        { covered: 0, pending: true, experimental: true },
+        { covered: 2, pending: true, experimental: false },
+        { covered: 5, pending: false, experimental: false },
+    ])('previews memory locally with $covered turns already summarized', async ({ covered, pending, experimental }) => {
+        state.embedQueries.mockClear()
+        state.db = { hypaV3PresetId: 0, hypaV3Presets: [createHypaV3Preset('Preview', {
+            useExperimentalImpl: experimental, queryChatCount: 2, maxChatsPerSummary: 2,
+            memoryTokensRatio: 0.3, extraSummarizationRatio: 0, enableSimilarityCorrection: true,
+            recentMemoryRatio: 0, similarMemoryRatio: 1,
+        })] }
+        const chats = Array.from({ length: 10 }, (_, i) => ({
+            role: 'assistant' as const, content: 'sample', memo: String(i),
+        }))
+        const summaries = covered ? [{
+            text: 'saved summary', isImportant: false, chatMemos: chats.slice(0, covered).map(chat => chat.memo),
+        }] : []
+        const room = { hypaV3Data: { summaries } }
+        const result = await hypaMemoryV3(chats, 100, 80, room as any, { chaId: 'test' } as any,
+            { tokenizeChat: async () => 10 } as any, { preview: true })
+
+        expect(result.error).toBeUndefined()
+        expect(result.summaryPending).toBe(pending)
+        expect(result.chats[0].memo).toBe('supaMemory')
+        if (covered) expect(result.chats[0].content).toContain('saved summary')
+        expect(requestChatData).not.toHaveBeenCalled()
+        expect(state.embedQueries).not.toHaveBeenCalled()
+    })
+
     it.each([false, true])('reuses branched memory when selected responses retain their provider IDs (experimental=%s)', async experimental => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
         state.db = {

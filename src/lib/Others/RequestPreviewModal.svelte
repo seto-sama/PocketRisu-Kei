@@ -6,6 +6,7 @@
         previewBody,
         previewFormated,
         previewSources,
+        previewSummaryPending,
         sendChat,
         type OpenAIChat,
         type PromptSource,
@@ -28,6 +29,7 @@
     let loading = $state(false)
     let error = $state('')
     let messages = $state<OpenAIChat[] | null>(null)
+    let summaryPending = $state(false)
     let sources = $state<PromptSource[][]>([])
     let chatml = $state<string | null>(null)
     let requestJson = $state<string | null>(null)
@@ -81,6 +83,7 @@
 
             messages = structuredClone(previewFormated)
             sources = previewSources
+            summaryPending = previewSummaryPending
             chatml = formatChatML(messages)
             displayedMode = mode
         } catch (cause) {
@@ -97,6 +100,12 @@
         queueMicrotask(() => void generatePreview(mode))
     })
 </script>
+
+{#snippet marker(text: string)}
+    <div class="rounded-xl border border-dashed border-darkborderc bg-darkbg/40 px-3 py-2 text-xs font-medium text-subtext">
+        {text}
+    </div>
+{/snippet}
 
 <Dialog
     bind:open
@@ -155,10 +164,11 @@
                         </div>
                         <pre class="mt-2 max-w-full overflow-auto whitespace-pre-wrap border-t border-darkborderc pt-2 text-sm text-maintext"><code>{message.content}</code></pre>
                     </article>
+                    {#if summaryPending && message.memo === 'supaMemory'}
+                        {@render marker(language.devToolPromptPreview.summaryPending)}
+                    {/if}
                     {#if message.cachePoint}
-                        <div class="rounded-xl border border-dashed border-darkborderc bg-darkbg/40 px-3 py-2 text-xs font-medium text-subtext">
-                            {language.cachePoint}
-                        </div>
+                        {@render marker(language.cachePoint)}
                     {/if}
                 {/each}
             </div>
