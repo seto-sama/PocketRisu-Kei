@@ -93,7 +93,8 @@ import {
     setGenerationMessageContent,
 } from './revenant/recovery';
 import { pluginRuntime } from '../plugins/pluginRuntime';
-import type { PromptItem, PromptItemChat } from './prompt';
+import type { PromptItem } from './prompt';
+import { prepareHistoryCards } from './promptHistory';
 import { promptItemKind, promptItemName } from './promptLabels';
 import { relinkPromptSources, type PromptSource } from './promptSources';
 
@@ -543,7 +544,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         'lorebook':([] as OpenAIChat[]),
         'globalNote':([] as OpenAIChat[]),
         'authorNote':([] as OpenAIChat[]),
-        'lastChat':([] as OpenAIChat[]),
         'description':([] as OpenAIChat[]),
         'postEverything':([] as OpenAIChat[]),
         'personaPrompt':([] as OpenAIChat[])
@@ -825,23 +825,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
-    function selectTemplateChats(card:PromptItemChat){
-        const total = unformated.chats.length
-        let start = card.rangeStart
-        let end = card.rangeEnd === 'end' ? total : card.rangeEnd
-        if(start === -1000){
-            start = 0
-            end = total
-        }
-        if(start < 0) start = Math.max(0, total + start)
-        if(end < 0) end = Math.max(0, total + end)
-        if(start >= end) return null
-        const chats = unformated.chats.slice(start, end)
-        return DBState.db.promptSettings.sendChatAsSystem && !card.chatAsOriginalOnSystem
-            ? systemizeChat(chats)
-            : chats
-    }
-
     // Recompute from prompt state because history selection and trigger prompts change between passes.
     function renderTemplateCard(card:PromptItem):OpenAIChat[]|null{
         switch(card.type){
@@ -887,8 +870,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             }
             case 'chatML':
                 return parseChatML(card.text) ?? []
-            case 'chat':
-                return selectTemplateChats(card)
             default:
                 return null
         }
@@ -1175,6 +1156,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         return v
     }).filter(hasMessagePayload)
 
+    const lastTurn = unformated.chats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
     for(const depthPrompt of depthPrompts){
         const chat:OpenAIChat = {
             role: depthPrompt.role,
@@ -1184,28 +1166,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         unformated.chats.splice(depth,0,chat)
     }
 
-    if(triggerAdditionalSysPrompt){
-        if(triggerAdditionalSysPrompt.promptend){
-            unformated.postEverything.push({
-                role: 'system',
-                content: triggerAdditionalSysPrompt.promptend
-            })
-        }
-        if(triggerAdditionalSysPrompt.historyend){
-            unformated.lastChat.push({
-                role: 'system',
-                content: triggerAdditionalSysPrompt.historyend
-            })
-        }
-        if(triggerAdditionalSysPrompt.start){
-            unformated.lastChat.unshift({
-                role: 'system',
-                content: triggerAdditionalSysPrompt.start
-            })
-        }
-    }
+    const history = prepareHistoryCards(template, unformated.chats, lastTurn,
+        DBState.db.promptSettings.sendChatAsSystem, triggerAdditionalSysPrompt)
+    const lastPost = template.findLastIndex(card => card.type === 'postEverything')
 
-    
     let formated:OpenAIChat[] = []
     // Kept off the message objects so preview-only metadata never reaches a provider request body.
     const promptSources = arg.preview ? new WeakMap<OpenAIChat, PromptSource[]>() : undefined
@@ -1247,7 +1211,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         }
     }
 
-    for(const card of template){
+    for(const [cardIndex, card] of template.entries()){
         const source = arg.preview ? { name: promptItemName(card), kind: promptItemKind(card) } : undefined
         if(card.type === 'memory'){
             const pmt = structuredClone(memories)
@@ -1264,9 +1228,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             markCachePoints(card.depth, chat => card.role === 'all' || chat.role === card.role)
             continue
         }
-        const prompts = renderTemplateCard(card)
-        if(!prompts) continue
+        const prompts = card.type === 'chat' ? history.cards.get(card) : renderTemplateCard(card)
+        if(!prompts || (!prompts.length && card.type === 'chat')) continue
         pushPrompts(prompts, source)
+        if(cardIndex === lastPost) pushPrompts(history.tail, source)
         if(card.type === 'chat' && DBState.db.automaticCachePoint && !hasCachePoint){
             markCachePoints(3, chat => chat.role === 'user')
         }
@@ -1749,21 +1714,4 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     }
     // Server postprocessing uses raw text; keep the preview until its canonical result arrives.
     return await waitForServerWorkflow(workflowId)
-}
-
-function systemizeChat(chat:OpenAIChat[]){
-    for(let i=0;i<chat.length;i++){
-        if(chat[i].role === 'user' || chat[i].role === 'assistant'){
-            if(chat[i].name?.startsWith('example_')){
-                chat[i].content = chat[i].name + ': ' + chat[i].content
-            }
-            else{
-                chat[i].content = chat[i].role + ': ' + chat[i].content
-            }
-            chat[i].role = 'system'
-            delete chat[i].memo
-            delete chat[i].name
-        }
-    }
-    return chat
 }
