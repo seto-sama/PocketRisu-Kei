@@ -237,20 +237,27 @@ describe('guarded chat saves', () => {
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(true)
     })
 
-    it('uses the selected server message while saving unrelated local edits and retaining server additions', async () => {
+    it('keeps server choices and additions alongside edits during conflict fetch and selection', async () => {
         const live = await fetchChatFromServer('character', 'room')
         live.message[0].data = 'my edit'
         live.note = 'my note'
         markChatWorkingCopyDirty('character', 'room')
         backend.chat.message[0].data = 'server edit'
         backend.chat.message.push({ chatId: 'image', role: 'char', data: 'generated image' })
+        const gate = deferred()
+        backend.beforeFetch = gate.wait
         const saving = saveChatToServer('character', 'room', live)
+        await gate.started
+        live.message.push({ chatId: 'late', role: 'user', data: 'additional text' })
+        markChatWorkingCopyDirty('character', 'room')
+        gate.resolve()
         await expect.poll(() => saveConflictState.current).not.toBeNull()
+        live.note = 'updated during selection'
         saveConflictState.current!.complete(['server'])
         await saving
         expect(backend.chat.message[0].data).toBe('server edit')
-        expect(backend.chat.message.at(-1).chatId).toBe('image')
-        expect(backend.chat.note).toBe('my note')
+        expect(backend.chat.message.map(message => message.chatId)).toEqual(['old', 'keep', 'late', 'image'])
+        expect(backend.chat.note).toBe('updated during selection')
         expect(live.message).toEqual(backend.chat.message)
         expect(isChatWorkingCopyDirty('character', 'room')).toBe(false)
     })

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ChatSaveError, SaveRetryPolicy, isRetryableSaveError, storageRequestError, StorageRequestError } from './storageRequest'
 
 describe('storage error details', () => {
@@ -43,27 +43,23 @@ describe('storage error details', () => {
 })
 
 describe('automatic save retry policy', () => {
-    it('bounds repeated transport failures in one budget', async () => {
+    it('continues transient failures at a slower interval and warns once per outage', async () => {
         const policy = new SaveRetryPolicy()
-        const failure = new TypeError('Failed to fetch')
-        const send = vi.fn().mockRejectedValue(failure)
-        let stopped: unknown
-        for (let attempt = 0; attempt < 20; attempt++) {
-            try {
-                await policy.runAttempt(send)
-            } catch (error) {
-                const decision = policy.recordFailure(error)
-                if (!decision.retry) { stopped = error; break }
-                expect(decision.delayMs).toBeGreaterThan(0)
-            }
+        const failure = new ChatSaveError([['a', '1'], ['a', '2']], false, [
+            new TypeError('Failed to fetch'), new StorageRequestError('patchChatContent', 503),
+        ])
+        for (let i = 0; i < 4; i++) {
+            expect(policy.recordFailure(failure)).toMatchObject({ retry: true, notify: false })
         }
-        expect(send).toHaveBeenCalledTimes(5)
-        expect(stopped).toBe(failure)
+        expect(policy.recordFailure(failure)).toEqual({ retry: true, notify: true, delayMs: 30_000 })
+        expect(policy.recordFailure(failure)).toEqual({ retry: true, notify: false, delayMs: 30_000 })
+        await policy.runAttempt(async () => 'saved')
+        expect(policy.recordFailure(failure)).toEqual({ retry: true, notify: false, delayMs: 500 })
     })
 
     it('resets after an acknowledged save or a new attempt after stopping, not a noop', async () => {
         const policy = new SaveRetryPolicy()
-        const failure = new TypeError('network')
+        const failure = new Error('unexpected save failure')
         for (let i = 0; i < 4; i++) expect(policy.recordFailure(failure).retry).toBe(true)
         await policy.runAttempt(async () => 'noop')
         expect(policy.recordFailure(failure).retry).toBe(false)

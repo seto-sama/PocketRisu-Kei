@@ -6,9 +6,11 @@ import { SvelteMap } from 'svelte/reactivity'
 import { DeltaSave } from './deltaSave'
 import { chatToStub as toChatStub, optionalChatMetadataFields, chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
 import { ConflictError } from './storageRequest'
+import { mergeWithConflictChoices } from './patchRebase'
 import { chooseSaveConflict } from './saveConflict.svelte'
 import {
     acknowledgeChatCommit,
+    cloneChatValue,
     createChatCommitSnapshot as createWorkingCopyCommitSnapshot,
     isChatWorkingCopyDirty,
     getChatServerState,
@@ -206,18 +208,21 @@ export async function saveChatToServer(
                 const local = getChat()
                 if (!local || local._placeholder) throw error
                 const snapshot = createChatCommitSnapshot(chaId, local)
+                const before = cloneChatValue(local)
                 const fetched = await forageStorage.realStorage.fetchChatState(chaId, chatId)
                 if (!fetched) throw error
                 const canonical = fetched.baseline ?? fetched.chat
                 const resolved = await chooseSaveConflict(snapshot.baseChat, snapshot.changes, canonical, local.name)
                 const live = getChat()
                 if (!live || live._placeholder) return
+                // Replay only edits made during the fetch or dialog, including edits not yet tracked.
+                const merged = mergeWithConflictChoices(before, cloneChatValue(live), resolved, () => 'local')
                 recordChatServerState(chaId, canonical, fetched.etag, fetched.sync)
                 rebaseChatWorkingCopy(chaId, chatId, fetched.etag)
                 const excluded = new Set([...chatMetadataFields, ...runtimeOnlyChatFields])
-                for (const field of new Set([...Object.keys(live), ...Object.keys(resolved)])) {
+                for (const field of new Set([...Object.keys(live), ...Object.keys(merged)])) {
                     if (excluded.has(field)) continue
-                    if (Object.hasOwn(resolved, field)) live[field] = resolved[field]
+                    if (Object.hasOwn(merged, field)) live[field] = merged[field]
                     else delete live[field]
                 }
                 markChatWorkingCopyDirty(chaId, chatId, fetched.etag)

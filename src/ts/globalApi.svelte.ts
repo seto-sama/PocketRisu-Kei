@@ -761,6 +761,14 @@ export async function saveDb(onReady?: () => Promise<void>) {
     }
 
     const saveRetry = new SaveRetryPolicy()
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    function resumeSave() {
+        if (retryTimer === undefined) return
+        clearTimeout(retryTimer)
+        retryTimer = undefined
+        changed = true
+    }
+    window.addEventListener('online', resumeSave)
 
     async function triggerSave(options?: {
         forceFullWrite?: boolean
@@ -782,6 +790,8 @@ export async function saveDb(onReady?: () => Promise<void>) {
             return
         }
 
+        clearTimeout(retryTimer)
+        retryTimer = undefined
         let failure: { error: unknown } | undefined
         saveInFlight = (async () => {
             saving.state = true
@@ -814,13 +824,12 @@ export async function saveDb(onReady?: () => Promise<void>) {
                     cancelPendingSave()
                     changed = false
                     saveRetry.reset()
-                    if (!isCancelledSaveConflict(error)) alertError(error)
                 }
                 else {
                     if (!(error instanceof SaveConflictError)) console.error(error)
-                    await sleep(decision.delayMs)
-                    changed = true
+                    retryTimer = setTimeout(resumeSave, decision.delayMs)
                 }
+                if (decision.notify && !isCancelledSaveConflict(error)) alertError(error)
             } finally {
                 saving.state = false
                 saveInFlight = null
