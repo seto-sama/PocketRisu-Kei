@@ -886,15 +886,6 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     
     let chats:OpenAIChat[] = []
 
-    if(!DBState.db?.promptSettings?.trimStartNewChat){
-        chats.push({
-            role: 'system',
-            content: '[Start a new chat]',
-            memo: "NewChat"
-        })
-    }
-
-    
     let msReseted = false
     const makeMs = (currentChat:Chat) => {
         const selected = selectActiveChatMessages(currentChat)

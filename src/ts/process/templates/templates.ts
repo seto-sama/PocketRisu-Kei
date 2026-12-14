@@ -114,11 +114,7 @@ export const prebuiltPresets: Record<string, botPreset> = {
     "top_p": 1,
     "promptSettings": {
       "assistantPrefill": "",
-      "postEndInnerFormat": "",
-      "sendChatAsSystem": false,
-      "sendName": false,
-      "utilOverride": false,
-      "maxThoughtTagDepth": -1
+      "sendChatAsSystem": false
     },
     "repetition_penalty": 1,
     "min_p": 0,

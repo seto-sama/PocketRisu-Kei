@@ -6,7 +6,6 @@
     import SettingRenderer from "../SettingRenderer.svelte";
     import PromptSettings from "./PromptSettings.svelte";
     import PromptRegexBlock from "./PromptPreset/PromptRegexBlock.svelte";
-    import PromptLegacySettings from "./PromptPreset/PromptLegacySettings.svelte";
     import { language } from "src/lang";
     import { DBState, overlayState, settingsMenu } from "src/ts/stores.svelte";
     import {
@@ -102,10 +101,6 @@
         <SettingRenderer items={promptPresetPromptItems} />
     {:else if settingsMenu.promptPreset === 2}
         <SettingLayout variant="section" title={language.presetPromptProcessing} first><PromptSettings subMenu={1} /></SettingLayout>
-
-        <div class="mt-4">
-            <PromptLegacySettings />
-        </div>
     {:else if settingsMenu.promptPreset === 3}
         <PromptRegexBlock />
     {/if}

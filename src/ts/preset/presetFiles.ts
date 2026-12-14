@@ -28,6 +28,8 @@ const optionalPromptPresetFields = {
 } satisfies Record<Exclude<keyof botPreset, keyof typeof presetTemplate>, boolean>
 const importedPromptPresetFields = [
     ...Object.keys(presetTemplate),
+    // Keep these fields on the preset for round trips with other forks.
+    'groupTemplate', 'OAIPrediction',
     ...Object.keys(optionalPromptPresetFields).filter(field => optionalPromptPresetFields[field as keyof typeof optionalPromptPresetFields]),
     ...importedTagFields,
 ]

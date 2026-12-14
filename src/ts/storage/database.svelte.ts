@@ -443,7 +443,6 @@ export function setDatabase(data:Database){
     data.sendWithEnter ??= true
     data.sendKeyPC ??= 'enter'
     data.sendKeyMobile ??= 'ctrl-enter'
-    data.OAIPrediction ??= ''
     data.imageCompression ??= true
     const legacyInlayImageLossless = (data as Database & { inlayImageLossless?: boolean }).inlayImageLossless
     data.inlayImageCompression ??= !(legacyInlayImageLossless ?? false)
@@ -482,7 +481,6 @@ export function setDatabase(data:Database){
         data.top_p = 1
     }
     data.genTime = normalizeGenerationCount(data.genTime)
-    data.promptSettings.maxThoughtTagDepth ??= -1
     data.modules ??= []
     data.moduleTags ??= []
     data.enabledModules ??= []
@@ -955,9 +953,7 @@ export interface Database{
     }
     customQuotes:boolean
     customQuotesData?:[string, string, string, string]
-    groupTemplate?:string
     guiHTML:string
-    OAIPrediction:string
     systemContentReplacement:string
     systemRoleReplacement:'user'|'assistant'
     seperateParametersEnabled:boolean
@@ -1280,7 +1276,6 @@ export interface botPreset extends PresetTagFields {
     jsonSchema?:string
     strictJsonSchema?:boolean
     extractJson?:string
-    groupTemplate?:string
     seperateParametersEnabled?:boolean
     seperateParameters?:{
         memory: SeparateParameters,
@@ -1555,11 +1550,7 @@ export const presetTemplate = {
     top_p: 1,
     promptSettings: {
         assistantPrefill: '',
-        postEndInnerFormat: '',
         sendChatAsSystem: false,
-        sendName: false,
-        utilOverride: false,
-        maxThoughtTagDepth: -1,
     },
     repetition_penalty: 1,
     min_p: 0,
@@ -1573,7 +1564,6 @@ export const presetTemplate = {
     jsonSchema: '',
     strictJsonSchema: true,
     extractJson: '',
-    groupTemplate: '',
     systemContentReplacement: 'system: {{slot}}',
     systemRoleReplacement: 'user',
     customFlags: [],
@@ -1591,7 +1581,7 @@ const promptPresetFieldPairs = [
         'top_p', 'promptSettings', 'repetition_penalty', 'min_p', 'top_a', 'customPromptTemplateToggle',
         'templateDefaultVariables', 'moduleIntergration', 'hypaPresetIntegration', 'top_k',
         'jsonSchemaEnabled', 'jsonSchema', 'strictJsonSchema', 'extractJson',
-        'groupTemplate', 'systemContentReplacement', 'systemRoleReplacement',
+        'systemContentReplacement', 'systemRoleReplacement',
         'customFlags', 'enableCustomFlags', 'thinkingTokens',
         'verbosity',
     ] as const).map(key => [key, key] as const),
@@ -1734,7 +1724,6 @@ export function setPreset(db:Database, newPres: botPreset){
         target[dbKey] = cloneChatValue(source[presetKey] ?? defaults[presetKey])
     }
     db.promptTemplate = normalizePromptTemplate(newPres.promptTemplate, newPres)
-    db.promptSettings.maxThoughtTagDepth ??= -1
     applyHypaPresetIntegration(db)
     return db
 }

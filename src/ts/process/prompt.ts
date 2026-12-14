@@ -7,12 +7,7 @@ export type PromptItem = PromptItemPlain|PromptItemTyped|PromptItemChat|PromptIt
 export type PromptType = PromptItem['type'];
 export type PromptSettings = {
     assistantPrefill: string
-    postEndInnerFormat: string
     sendChatAsSystem: boolean
-    sendName: boolean
-    utilOverride: boolean
-    maxThoughtTagDepth?: number
-    trimStartNewChat?: boolean
 }
 
 export type PromptRole = 'user'|'bot'|'system'

@@ -31,7 +31,6 @@
             options: { selectOptions: [{ value: 'user', label: 'User' }, { value: 'assistant', label: 'Assistant' }] },
         },
         { id: 'prompt.sendChatAsSystem', type: 'check', labelKey: 'presetSendPastChatsAsSystem', helpKey: 'presetSendPastChatsAsSystem', bindPath: 'promptSettings.sendChatAsSystem' },
-        { id: 'prompt.trimStartNewChat', type: 'check', labelKey: 'trimStartNewChat', helpKey: 'trimStartNewChat', bindPath: 'promptSettings.trimStartNewChat' },
     ]
     const promptCustomItems: SettingItem[] = [
         { id: 'prompt.moduleIntegration', type: 'text', labelKey: 'moduleIntergration', helpKey: 'moduleIntergration', bindKey: 'moduleIntergration' },

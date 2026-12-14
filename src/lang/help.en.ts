@@ -117,7 +117,6 @@ export const helpEn = {
             "Enter module namespaces to link modules to this prompt preset. To enable multiple modules, separate them with commas, for example, `module1,module2,module3`.",
         hypaPresetIntegration: "Enter a HypaMemory preset name to link this prompt preset to its summarization settings. Names are case-sensitive and whitespace-sensitive. If multiple HypaMemory presets have the same name, the first preset in the list is selected.",
         presetSendPastChatsAsSystem: "Sends past user and assistant messages with the system role. Their original roles are preserved as `user:` and `assistant:` prefixes in the message content.",
-        trimStartNewChat: "Omits the `[Start a new chat]` system message that is normally added at the beginning of a request.",
         personaModuleBinding:
             "Only personas selected here will have this module enabled in chats where they are active.",
         chatModulesInfo:
@@ -143,8 +142,6 @@ export const helpEn = {
             'If it is not blank, it will extract specific JSON data from the response. for example, if you want to extract `response.text[0]` in response `{"response": {"text": ["hello"]}}`, you can put `response.text.0`.',
         translatorNote:
             "Here, you can add a unique translation prompt for each character. This option only applies when using the auxiliary model for translation. To apply it, include `{{slot::tnote}}` in the language settings. It doesn't work in group chats.",
-        groupInnerFormat:
-            "This defines a format that is used in group chat for characters that isn't speaker. if it is not blank, it will use this format instead of the default format.",
         chatHTML: "A HTML that would be inserted as each chat.",
         systemContentReplacement: "The prompt format that replaces system prompt if the model doesn't support system prompt.",
         systemRoleReplacement: "The role that replaces system role if the model doesn't support system role.",
@@ -336,12 +333,6 @@ export const helpEn = {
             "Automatically translate character responses as soon as they arrive. When off, use the per-message translate button. Pairs well with No Wait For Translate if you want the original shown first.",
         translatorPreset:
             "LLM translation preset to edit and use. Each preset stores its own translation prompt.",
-        postEndInnerFormat:
-            "Format appended to model input when a character response ends in group chat. Leave blank to disable. Helps the model recognize the next speaker turn, for example `\\n[end_of_turn]\\n`.",
-        maxThoughtTagDepth:
-            "Maximum allowed nesting depth for thought tags such as `<thought>...</thought>` in the response body. Usually, 1–3 is recommended. `0` disables thought-tag handling.",
-        predictedOutput:
-            "OpenAI Predicted Outputs content. Tells the model what the response is expected to start with so generation can be faster. Useful for low-variance tasks such as code edits; usually minor for roleplay.",
         moduleName:
             "Display name of the module. This is for humans in the UI; references between modules and characters use the namespace below.",
         moduleDescription:

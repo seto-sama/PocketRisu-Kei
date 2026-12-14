@@ -69,9 +69,17 @@ const cases: Record<Kind, Case> = {
         extra: file => expect(JSON.parse(file)).toMatchObject({ colorScheme: { bgcolor: '#123456' }, nodeOnlyStandardChatWidth: 'wide' }),
     },
     prompt: {
-        seed: () => ({ activePromptPresetId: 'none', botPresets: [{ ...structuredClone(presetTemplate), id: 'p1', name: 'Prompt', mainPrompt: 'main text' }] }),
+        seed: () => ({
+            activePromptPresetId: 'none',
+            botPresets: [{
+                ...structuredClone(presetTemplate), id: 'p1', name: 'Prompt', mainPrompt: 'main text',
+                groupTemplate: 'format', OAIPrediction: 'prediction',
+                promptSettings: { ...presetTemplate.promptSettings, trimStartNewChat: false, maxThoughtTagDepth: 3 },
+            }],
+        }),
         list: db => db.botPresets,
-        expected: original => ({ name: original.name, mainPrompt: original.mainPrompt }),
+        expected: ({ name, mainPrompt, groupTemplate, OAIPrediction, promptSettings }) =>
+            ({ name, mainPrompt, groupTemplate, OAIPrediction, promptSettings }),
     },
     toggle: {
         seed: () => ({ togglePresets: [{ name: 'Toggle', values: { mood: '1' }, promptPresetName: 'Prompt' }] }),
