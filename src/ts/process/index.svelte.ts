@@ -104,6 +104,7 @@ import { compileModelPreset, type CompiledModelPreset } from '../preset/runtime/
 import { compare } from 'fast-json-patch'
 import { createOpenAiPromptCacheKey } from '../preset/cache/openaiPromptCacheKey'
 import { pluginRuntime } from '../plugins/pluginRuntime'
+import { preparePromptBlock, formatPromptSlots } from './promptBlocks'
 import type { PromptItem } from './prompt'
 import { prepareHistoryCards } from './promptHistory'
 import { promptItemKind, promptItemName } from './promptLabels'
@@ -525,14 +526,10 @@ export async function sendChat(
 
     chatProcessState.stage = 1
     stageTimings.stage1Start = Date.now()
-    const unformated = {
-        main: [] as OpenAIChat[],
-        jailbreak: [] as OpenAIChat[],
+    const promptParts = {
         chats: [] as OpenAIChat[],
         lorebook: [] as OpenAIChat[],
-        globalNote: [] as OpenAIChat[],
         authorNote: [] as OpenAIChat[],
-        description: [] as OpenAIChat[],
         postEverything: [] as OpenAIChat[],
         personaPrompt: [] as OpenAIChat[],
     }
@@ -578,12 +575,12 @@ export async function sendChat(
     }
 
     if (currentChat.note) {
-        unformated.authorNote.push({
+        promptParts.authorNote.push({
             role: 'system',
             content: risuChatParser(currentChat.note, { chara: currentChar }),
         })
     } else if (getAuthorNoteDefaultText() !== '') {
-        unformated.authorNote.push({
+        promptParts.authorNote.push({
             role: 'system',
             content: risuChatParser(getAuthorNoteDefaultText(), { chara: currentChar }),
         })
@@ -600,7 +597,6 @@ export async function sendChat(
             role: 'system',
             content: description,
         }
-        unformated.description.push(baseDescriptionPrompt)
     }
 
     const lorepmt = await loadLoreBookV3Prompt()
@@ -641,7 +637,7 @@ export async function sendChat(
     }
 
     for (const lorebook of normalActives) {
-        unformated.lorebook.push({
+        promptParts.lorebook.push({
             role: lorebook.role,
             content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
         })
@@ -658,16 +654,14 @@ export async function sendChat(
         }
         if (lorebook.pos === 'before_desc') {
             beforeDescriptionPrompts.unshift(c)
-            unformated.description.unshift(c)
         } else {
             afterDescriptionPrompts.push(c)
-            unformated.description.push(c)
         }
     }
 
     const personaPromptText = getPersonaPrompt()
     if (personaPromptText) {
-        unformated.personaPrompt.push({
+        promptParts.personaPrompt.push({
             role: 'system',
             content: risuChatParser(personaPromptText, { chara: currentChar }),
         })
@@ -677,7 +671,7 @@ export async function sendChat(
         return v.pos === 'depth' && v.depth === 0 && v.role !== 'assistant'
     })
     for (const lorebook of postEverythingLorebooks) {
-        unformated.postEverything.push({
+        promptParts.postEverything.push({
             role: lorebook.role,
             content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
         })
@@ -698,7 +692,7 @@ export async function sendChat(
     }
 
     for (const lorebook of postEverythingAssistantLorebooks) {
-        unformated.postEverything.push({
+        promptParts.postEverything.push({
             role: lorebook.role,
             content: renderLorebookContent(resolvePosition(lorebook.prompt), currentChar),
         })
@@ -739,19 +733,6 @@ export async function sendChat(
         return resolvePosition(text)
     }
 
-    const resolvePositionCBS = (text: string) => {
-        return text.replace(positionRegex, (match, p1) => {
-            const posMatch = 'pt_' + p1
-            const matchingPrompts: string[] = []
-            for (const v of lorepmt.actives) {
-                if (v.pos === posMatch) {
-                    matchingPrompts.push(v.prompt)
-                }
-            }
-            return matchingPrompts.join('\n')
-        })
-    }
-
     let hasCachePoint = false
     const convertPromptRole = {
         system: 'system',
@@ -768,31 +749,6 @@ export async function sendChat(
         }
     }
 
-    function getDescriptionPrompts(role?: 'user' | 'bot' | 'system') {
-        const pmt = [
-            ...structuredClone(beforeDescriptionPrompts),
-            ...(baseDescriptionPrompt ? [structuredClone(baseDescriptionPrompt)] : []),
-            ...structuredClone(afterDescriptionPrompts),
-        ]
-        if (baseDescriptionPrompt) {
-            applyPromptBlockRole([pmt[beforeDescriptionPrompts.length]], role)
-        }
-        return pmt
-    }
-
-    function getLorebookPrompts(role?: 'user' | 'bot' | 'system') {
-        const pmt = structuredClone(unformated.lorebook)
-        if (!role) {
-            return pmt
-        }
-        for (let i = 0; i < pmt.length; i++) {
-            if (!normalActives[i]?.hasRoleOverride) {
-                applyPromptBlockRole([pmt[i]], role)
-            }
-        }
-        return pmt
-    }
-
     const template = promptTemplate
 
     async function tokenizeChatArray(chats: OpenAIChat[]) {
@@ -802,77 +758,92 @@ export async function sendChat(
         }
     }
 
-    function formatInnerSlots(pmt: OpenAIChat[], card: PromptItem & { innerFormat?: string }, fallback = '') {
-        if (!card.innerFormat) return
-        for (const chat of pmt) {
-            chat.content = risuChatParser(positionParser(card.innerFormat, card.type), { chara: currentChar }).replace(
-                '{{slot}}',
-                chat.content || fallback,
-            )
-        }
-    }
-
-    // Recompute from prompt state because history selection and trigger prompts change between passes.
-    function renderTemplateCard(card: PromptItem): OpenAIChat[] | null {
+    function prepareCard(card: PromptItem): () => OpenAIChat[] | null {
         switch (card.type) {
             case 'persona':
-            case 'description': {
-                const pmt =
-                    card.type === 'persona'
-                        ? structuredClone(unformated.personaPrompt)
-                        : getDescriptionPrompts(card.role)
-                if (card.type === 'persona') applyPromptBlockRole(pmt, card.role)
-                for (const chat of pmt) {
-                    chat.content = resolvePositionCBS(chat.content)
-                }
-                formatInnerSlots(pmt, card)
-                return pmt
-            }
+            case 'description':
             case 'authornote': {
-                const pmt = structuredClone(unformated.authorNote)
-                applyPromptBlockRole(pmt, card.role)
-                formatInnerSlots(pmt, card, card.defaultText || '')
-                return pmt
+                const parts =
+                    card.type === 'persona'
+                        ? promptParts.personaPrompt
+                        : card.type === 'authornote'
+                          ? promptParts.authorNote
+                          : [
+                                ...beforeDescriptionPrompts,
+                                ...(baseDescriptionPrompt ? [baseDescriptionPrompt] : []),
+                                ...afterDescriptionPrompts,
+                            ]
+                const messages = parts.map(chat => ({
+                    ...chat,
+                    role:
+                        card.role && (card.type !== 'description' || chat === baseDescriptionPrompt)
+                            ? convertPromptRole[card.role]
+                            : chat.role,
+                    content: card.type === 'authornote' ? chat.content : replaceposition(chat.content).text,
+                }))
+                if (!card.innerFormat) return () => messages
+                const format = positionParser(card.innerFormat, card.type)
+                return formatPromptSlots(
+                    messages,
+                    format,
+                    text => risuChatParser(text, { chara: currentChar }),
+                    card.type === 'authornote' ? card.defaultText : '',
+                )
             }
-            case 'lorebook':
-                return getLorebookPrompts(card.role)
+            case 'lorebook': {
+                const messages = promptParts.lorebook.map((chat, i) =>
+                    card.role && !normalActives[i]?.hasRoleOverride
+                        ? { ...chat, role: convertPromptRole[card.role] }
+                        : chat,
+                )
+                return () => messages
+            }
             case 'postEverything':
-                return unformated.postEverything
+                return () => promptParts.postEverything
             case 'plain':
             case 'jailbreak': {
-                if (!DBState.db.jailbreakToggle && card.type === 'jailbreak') return null
                 const posType = card.type === 'plain' ? card.type2 : card.type
-                let content = positionParser(card.text, posType)
-                if (card.type2 === 'globalNote') {
-                    if (currentChar.replaceGlobalNote) {
-                        content = positionParser(currentChar.replaceGlobalNote, posType).replaceAll(
-                            '{{original}}',
-                            content,
-                        )
+                const source = positionParser(card.text, posType)
+                const render = () => {
+                    if (card.type === 'jailbreak' && !DBState.db.jailbreakToggle) return null
+                    let content = source
+                    if (card.type2 === 'globalNote') {
+                        if (currentChar.replaceGlobalNote) {
+                            content = positionParser(currentChar.replaceGlobalNote, posType).replaceAll(
+                                '{{original}}',
+                                content,
+                            )
+                        }
+                        if (currentChar.prebuiltAssetCommand && !card.text.includes('{{//@customimageinstruction}}')) {
+                            content += prebuiltAssetCommand
+                        }
                     }
-                    if (currentChar.prebuiltAssetCommand && !card.text.includes('{{//@customimageinstruction}}')) {
-                        content += prebuiltAssetCommand
-                    }
+                    return [
+                        {
+                            role: convertPromptRole[card.role],
+                            content: risuChatParser(content, { chara: currentChar, role: card.role }),
+                        },
+                    ]
                 }
-                return [
-                    {
-                        role: convertPromptRole[card.role],
-                        content: risuChatParser(content, { chara: currentChar, role: card.role }),
-                    },
-                ]
+                return card.type === 'jailbreak' || card.type2 === 'globalNote'
+                    ? render
+                    : preparePromptBlock(source, render)
             }
             case 'chatML':
-                return parseChatML(card.text) ?? []
+                return preparePromptBlock(card.text, () => parseChatML(card.text) ?? [])
             default:
-                return null
+                return () => null
         }
     }
 
+    const renderCards: ReturnType<typeof prepareCard>[] = []
     for (const card of template) {
+        const render = prepareCard(card)
+        renderCards.push(render)
         if (card.type === 'memory') supaMemoryCardUsed = true
         else if (card.type === 'cache') hasCachePoint = true
         else {
-            const prompts = renderTemplateCard(card)
+            const prompts = render()
             if (prompts) await tokenizeChatArray(prompts)
         }
     }
@@ -1051,12 +1022,16 @@ export async function sendChat(
         return (v.pos === 'depth' && v.depth > 0) || v.pos === 'reverse_depth'
     })
 
-    for (const depthPrompt of depthPrompts) {
-        const chat: OpenAIChat = {
-            role: depthPrompt.role,
-            content: renderLorebookContent(resolvePosition(depthPrompt.prompt), currentChar),
-        }
-        currentTokens += await tokenizer.tokenizeChat(chat)
+    const depthBlocks = depthPrompts.map(prompt => {
+        const source = resolvePosition(prompt.prompt)
+        const render = preparePromptBlock(source, () => ({
+            role: prompt.role,
+            content: renderLorebookContent(source, currentChar),
+        }))
+        return { prompt, render }
+    })
+    for (const { render } of depthBlocks) {
+        currentTokens += await tokenizer.tokenizeChat(render())
     }
 
     let summaryPending = false
@@ -1128,7 +1103,7 @@ export async function sendChat(
 
     const memories: OpenAIChat[] = []
 
-    unformated.chats = chats
+    promptParts.chats = chats
         .map(v => {
             if (v.memo !== 'supaMemory' && v.memo !== 'hypaMemory') {
                 v.removable = true
@@ -1145,19 +1120,16 @@ export async function sendChat(
         })
         .filter(hasMessagePayload)
 
-    const lastTurn = unformated.chats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
-    for (const depthPrompt of depthPrompts) {
-        const chat: OpenAIChat = {
-            role: depthPrompt.role,
-            content: renderLorebookContent(resolvePosition(depthPrompt.prompt), currentChar),
-        }
-        const depth = depthPrompt.pos === 'depth' ? depthPrompt.depth : unformated.chats.length - depthPrompt.depth
-        unformated.chats.splice(depth, 0, chat)
+    const lastTurn = promptParts.chats.findLast(chat => chat.role === 'user' || chat.role === 'assistant')
+    for (const { prompt: depthPrompt, render } of depthBlocks) {
+        const chat = render()
+        const depth = depthPrompt.pos === 'depth' ? depthPrompt.depth : promptParts.chats.length - depthPrompt.depth
+        promptParts.chats.splice(depth, 0, chat)
     }
 
     const history = prepareHistoryCards(
         template,
-        unformated.chats,
+        promptParts.chats,
         lastTurn,
         DBState.db.promptSettings.sendChatAsSystem,
         triggerAdditionalSysPrompt,
@@ -1231,7 +1203,7 @@ export async function sendChat(
             markCachePoints(card.depth, chat => card.role === 'all' || chat.role === card.role)
             continue
         }
-        const prompts = card.type === 'chat' ? history.cards.get(card) : renderTemplateCard(card)
+        const prompts = card.type === 'chat' ? history.cards.get(card) : renderCards[cardIndex]()
         if (!prompts || (!prompts.length && card.type === 'chat')) continue
         pushPrompts(prompts, source)
         if (cardIndex === lastPost) pushPrompts(history.tail, source)

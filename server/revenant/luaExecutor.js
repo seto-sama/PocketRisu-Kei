@@ -8,7 +8,7 @@ import {
 } from './replayAction.js';
 
 import { wrapRevenantLua } from '../../src/ts/process/revenant/postprocess/luaWrapper.ts';
-import { renderRevenantTemplate, revenantChatVariable, revenantGlobalVariable } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
+import { createRevenantRenderer, revenantChatVariable, revenantGlobalVariable } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
 import { invokeLuaMode, registerLuaCoreApis, registerLuaEffectApis } from '../../src/ts/process/luaCore.ts';
 import { parseImageGenerationOptions } from '../../src/ts/imageGeneration/options.ts';
 import {
@@ -80,6 +80,8 @@ async function executeRevenantLua(options) {
     const factory = await getFactory();
     const engine = await factory.createEngine({ injectObjects: true, enableProxy: false, functionTimeout: 5000 });
     const declare = (name, fn) => engine.global.set(name, fn);
+    let renderer;
+    const render = value => (renderer ??= createRevenantRenderer(recipe, chat))(value);
     const effectHandlers = {};
     const addEffect = (name, handler) => { effectHandlers[name] = handler; };
 
@@ -92,8 +94,9 @@ async function executeRevenantLua(options) {
         setVar: setChatVar,
         getGlobalVar: key => revenantGlobalVariable(recipe, key),
         stop: () => { stopped = true; },
-        render: value => renderRevenantTemplate(value, recipe, chat).text,
+        render,
         markCharacterMutation: (field, value) => {
+            renderer = undefined;
             mutations.character ||= {};
             mutations.character[field] = value;
         },
@@ -182,9 +185,7 @@ async function executeRevenantLua(options) {
     addEffect('getCharacterImageMain', async () => action('asset.character-image', {}));
     addEffect('getPersonaImageMain', async () => action('asset.persona-image', {}));
     addEffect('getPersonaName', () => recipe.database.username ?? 'User');
-    addEffect('getPersonaDescription', () => renderRevenantTemplate(
-        recipe.database.personaPrompt ?? '', recipe, chat,
-    ).text);
+    addEffect('getPersonaDescription', () => render(recipe.database.personaPrompt ?? ''));
     addEffect('getLoreBooksMain', (_id, search) => {
         const sources = [
             chat.localLore ?? [],
@@ -193,7 +194,7 @@ async function executeRevenantLua(options) {
         ];
         const found = sources.flat()
             .filter(book => book.comment === search)
-            .map(book => ({ ...book, content: renderRevenantTemplate(book.content, recipe, chat).text }));
+            .map(book => ({ ...book, content: render(book.content) }));
         return JSON.stringify(found);
     });
     addEffect('upsertLocalLoreBook', (_id, name, content, options) => {
