@@ -46,7 +46,7 @@ vi.mock('src/ts/storage/persistentKv', async importOriginal => {
     }
 })
 
-import { DBState } from '../../stores.svelte'
+import { additionalChatMenu, additionalHamburgerMenu, chatPanelStore, DBState } from '../../stores.svelte'
 import { loadPlugins } from '../plugins.svelte'
 import { pluginProviderRequestContextKey, pluginRuntime, type ReplacerFunction } from '../pluginRuntime'
 import { loadV3Plugins, reloadV3Plugin, resetAllPluginPermissions, resetPluginPermission } from './v3.svelte'
@@ -478,6 +478,22 @@ describe('database write permissions', () => {
     })
 })
 
+it('keeps a button in its original menu on replacement and removes UI parts by ID', async () => {
+    await loadPlugins()
+    const api = bridge.apis[0]
+    const callback = vi.fn()
+    const button = { id: 'tools', name: 'Tools', icon: '', iconType: 'none' }
+    expect(api.registerButton({ ...button, location: 'hamburger' }, callback)).toEqual({ id: 'tools' })
+    expect(api.registerButton({ ...button, name: 'Updated', location: 'chat' }, callback)).toEqual({ id: 'tools' })
+    expect(additionalChatMenu).toHaveLength(0)
+    expect(additionalHamburgerMenu.map(item => item.name)).toEqual(['Updated'])
+    expect(api.setChatPanel('<b>Tools</b>', { id: 'tools' })).toEqual({ id: 'tools' })
+    expect(api.unregisterUIPart('tools')).toBeUndefined()
+    expect(additionalHamburgerMenu).toHaveLength(0)
+    expect(chatPanelStore).toHaveLength(0)
+    expect(DBState.db.sidebarMenuPluginOwners).not.toHaveProperty('plugin:tools')
+})
+
 it('targets DOM event listeners to their elements and detaches them on remove or plugin unload', async () => {
     DBState.db = {
         plugins: [
@@ -523,8 +539,18 @@ it('targets DOM event listeners to their elements and detaches them on remove or
     second.removeEventListener('click', firstListenerId)
     otherRoot.removeEventListener('click', firstListenerId)
 
-    firstNode.dispatchEvent(new MouseEvent('click', { bubbles: false }))
-    expect(firstListener).toHaveBeenCalledOnce()
+    firstNode.dispatchEvent(new MouseEvent('click', { clientX: 12, altKey: true, button: 1 }))
+    expect(firstListener).toHaveBeenCalledExactlyOnceWith({
+        type: 'click',
+        clientX: 12,
+        clientY: 0,
+        button: 1,
+        buttons: 0,
+        altKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        metaKey: false,
+    })
     expect(secondListener).not.toHaveBeenCalled()
     expect(parentListener).not.toHaveBeenCalled()
     expect(rootListener).not.toHaveBeenCalled()

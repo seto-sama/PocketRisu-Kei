@@ -13,7 +13,7 @@ export const PLUGIN_MODEL_ID_PREFIX = 'pluginmodel:::'
 export const PLUGIN_REGISTRY_ID = 'plugins'
 export const PLUGIN_PROVIDER_BASE_ID = 'developer-plugin'
 
-const DEFAULT_PARAMETERS = [
+export const DEFAULT_PLUGIN_PARAMETERS = [
     'temperature',
     'top_p',
     'frequency_penalty',
@@ -178,7 +178,7 @@ export function listPluginModels(metadata: readonly LLMModel[]): PluginModelDefi
 }
 
 function parameterKeys(model?: LLMModel): string[] {
-    const supported = model?.parameters?.length ? model.parameters : [...DEFAULT_PARAMETERS]
+    const supported = model?.parameters?.length ? model.parameters : DEFAULT_PLUGIN_PARAMETERS
     return ['max_tokens', ...supported].filter(
         (key, index, all) => PARAMETER_SCHEMA[key] !== undefined && all.indexOf(key) === index,
     )

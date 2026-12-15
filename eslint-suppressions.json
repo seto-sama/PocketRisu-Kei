@@ -467,14 +467,6 @@
       "count": 2
     }
   },
-  "src/ts/plugins/apiV3/v3.svelte.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 18
-    },
-    "@typescript-eslint/no-unsafe-function-type": {
-      "count": 6
-    }
-  },
   "src/ts/plugins/pluginSafeClass.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
