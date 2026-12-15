@@ -14,7 +14,7 @@
   },
   "src/lib/ChatScreens/ChatBody.svelte": {
     "svelte/no-at-html-tags": {
-      "count": 5
+      "count": 4
     }
   },
   "src/lib/ChatScreens/Chats.svelte": {

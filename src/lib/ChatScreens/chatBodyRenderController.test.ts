@@ -22,7 +22,6 @@ vi.mock('../../ts/translator/translator', () => ({
     translateHTML: mocks.translateHTML,
 }))
 vi.mock('../../ts/parser/parser', () => ({
-    ParseMarkdown: vi.fn(async (value: string) => value),
     postTranslationParse: (value: string) => value,
 }))
 import { createChatBodyRenderController, hasSharedTranslationTask } from './chatBodyRenderController.svelte'

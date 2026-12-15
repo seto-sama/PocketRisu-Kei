@@ -1,8 +1,7 @@
 import { createLatestTaskQueue } from './latestTaskQueue'
 import { createSubscriber } from 'svelte/reactivity'
 import { DBState } from '../../ts/stores.svelte'
-import { ParseMarkdown, postTranslationParse } from '../../ts/parser/parser'
-import type { CbsConditions } from '../../ts/parser/cbsCore'
+import { postTranslationParse } from '../../ts/parser/parser'
 import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
 import { composeBilingualHtml } from '../../ts/translator/bilingual'
 import { getLLMCache, subscribeLLMTranslationCache } from '../../ts/translator/translationCache'
@@ -123,20 +122,7 @@ export function createChatBodyRenderController(
         lastStreamingDisplay = options.streaming
         lastTranslationPending = options.translationPending
 
-        // A render already in flight must keep the mode it started with.
-        const inlineThoughts = options.streaming
-        return {
-            invalidated,
-            parseMarkdown(
-                data: string,
-                charArg: string | simpleCharacterArgument | null,
-                mode: MarkdownRenderMode,
-                chatId: number,
-                cbsConditions: CbsConditions,
-            ) {
-                return ParseMarkdown(data, charArg, mode, chatId, cbsConditions, { inlineThoughts })
-            },
-        }
+        return invalidated
     }
 
     async function runTranslationTask(

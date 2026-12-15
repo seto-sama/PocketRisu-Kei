@@ -15,7 +15,6 @@
     import { replaceBrokenChatImage } from '../../ts/parser/imageNotice'
     import { resolveBareAssetImages } from '../../ts/parser/chatAssets.svelte'
     import { trimMarkdown } from '../../ts/parser/htmlSanitize'
-    import type { CbsConditions } from '../../ts/parser/cbsCore'
     import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
     import { createChatBodyRenderController } from './chatBodyRenderController.svelte'
     import type {
@@ -161,8 +160,7 @@
     const streamingBlockRenderer = new StreamingMarkdownBlockRenderer()
     const runMarkParsingRequest = async (request: MarkParsingRequest): Promise<ChatBodyRenderResult> => {
         const preloadImages = isChatImagePreloadingEnabled() && !request.streaming
-        if (preloadImages) await preloadInlayAssets(request.data)
-        const html = await markParsing(request.data, request.charArg, request.chatId, undefined, request)
+        const [html] = await Promise.all([markParsing(request), preloadImages && preloadInlayAssets(request.data)])
         return {
             html: preloadImages ? await preloadRenderedChatImages(html, resolveBareAssetImages) : html,
             streamingRender: request.streamingRender,
@@ -176,57 +174,32 @@
         renderController.dispose()
     })
 
-    function getCbsCondition(request?: MarkParsingRequest) {
-        try {
-            const cbsConditions: CbsConditions = {
-                firstmsg: request?.firstMessage ?? firstMessage ?? false,
-                chatRole: request?.role ?? role,
-            }
-            return cbsConditions
-        } catch {
-            return {
-                firstmsg: firstMessage ?? false,
-                chatRole: null,
-            }
-        }
-    }
-
-    const markParsing = async (
-        data: string,
-        charArg: string | simpleCharacterArgument,
-        chatID: number,
-        tries?: number,
-        requestContext?: MarkParsingRequest,
-    ): Promise<string> => {
-        const requestTranslated = requestContext?.translated ?? translated
-        const requestRetranslate = requestContext?.retranslate ?? retranslate
-        const requestTranslationRevision = requestContext?.translationRevision ?? translationRevision
-        const requestRenderRevision = requestContext?.renderRevision ?? renderRevision
-        const requestRenderCacheKey = requestContext?.renderCacheKey ?? renderCacheKey
-        const requestStreaming = requestContext?.streaming ?? isStreamingDisplay
-        const requestRole = requestContext?.role ?? role
-        const requestFirstMessage = requestContext?.firstMessage ?? firstMessage
-        const requestShowTranslationSource = requestContext?.showTranslationSource ?? showTranslationSource
+    async function markParsing(request: MarkParsingRequest, tries = 0): Promise<string> {
+        const {
+            data,
+            charArg,
+            chatId: chatID,
+            streaming: requestStreaming,
+            translated: requestTranslated,
+            retranslate: requestRetranslate,
+            translationRevision: requestTranslationRevision,
+            renderRevision: requestRenderRevision,
+            renderCacheKey: requestRenderCacheKey,
+            translationTaskKey: currentTranslationTaskKey,
+            role: requestRole,
+            firstMessage: requestFirstMessage,
+            showTranslationSource: requestShowTranslationSource,
+            autoTranslationSuppressed: requestAutoTranslationSuppressed,
+            translationCacheOnly: requestTranslationCacheOnly,
+            lastOutputAutoTranslationCandidate: requestLastOutputAutoTranslationCandidate,
+        } = request
         if (!requestStreaming) streamingBlockRenderer.reset()
-        const isCurrentRenderRequest = () =>
-            requestContext === undefined || currentMarkParsingRequest === requestContext
+        const isCurrentRenderRequest = () => currentMarkParsingRequest === request
         const queuePostRenderStateUpdate = (update: () => void) => {
-            if (!requestContext) {
-                update()
-                return
-            }
-            requestContext.postRenderStateUpdates ??= []
-            requestContext.postRenderStateUpdates.push(update)
+            request.postRenderStateUpdates ??= []
+            request.postRenderStateUpdates.push(update)
         }
-        // Render-local cache-key discovery must not mutate Chat's shared revenant snapshot.
-        const recoverySnapshot = {
-            ...(requestContext?.recoverySnapshot ?? revenantTranslationRecoverySnapshot),
-        }
-        const requestAutoTranslationSuppressed = requestContext?.autoTranslationSuppressed ?? autoTranslationSuppressed
-        const requestTranslationCacheOnly = requestContext?.translationCacheOnly ?? translationCacheOnly
-        const requestLastOutputAutoTranslationCandidate =
-            requestContext?.lastOutputAutoTranslationCandidate ?? lastOutputAutoTranslationCandidate
-        const currentTranslationTaskKey = requestContext?.translationTaskKey ?? translationTaskKey
+        const recoverySnapshot = { ...request.recoverySnapshot }
         const activeTranslationCacheKey = renderController.getActiveTranslationCacheKey(currentTranslationTaskKey)
         const translationRecoveryPending =
             !requestAutoTranslationSuppressed && (recoverySnapshot.pending || activeTranslationCacheKey !== null)
@@ -244,13 +217,13 @@
                 ? ordinaryTranslationCacheKey.key
                 : null)
         let renderTranslated = requestTranslated
-        const renderPass = renderController.beginRender({
+        const invalidated = renderController.beginRender({
             streaming: requestStreaming,
             translationPending: translationRecoveryPending,
         })
         if (
             completedRender &&
-            !renderPass.invalidated &&
+            !invalidated &&
             !requestRetranslate &&
             completedRender.data === data &&
             isEqual(completedRender.charArg, charArg) &&
@@ -271,44 +244,72 @@
                       requestRenderCacheKey,
                       data,
                       getLLMTranslationCacheRevision(),
-                      requestContext?.allowCachedTranslationStateRestore ? undefined : requestTranslated,
+                      request.allowCachedTranslationStateRestore ? undefined : requestTranslated,
                   )
                 : null
-        if (persistentRender) {
-            // Spread cache-hit commits across frames to keep long rooms responsive in Firefox.
-            await waitForChatBodyRenderCacheCommit(persistentRender.html.length)
-            if (!isCurrentRenderRequest()) return lastParsed || persistentRender.html
-            lastParsed = persistentRender.html
-            lastParsedTranslated = persistentRender.translated
+        let translatedStateUpdate: boolean | null = null
+        function finish(html: string, isTranslated = false) {
+            if (!isCurrentRenderRequest()) return html
+            lastParsed = html
+            lastParsedTranslated = isTranslated
             completedRender = {
                 data,
                 charArg,
                 chatId: chatID,
                 translationRevision: requestTranslationRevision,
-                renderRevision: requestRenderRevision,
+                renderRevision: request.renderRevision,
                 translationCacheKey: recoveryCacheKey,
-                translated: persistentRender.translated,
+                translated: isTranslated,
                 showTranslationSource: requestShowTranslationSource,
                 role: requestRole,
                 firstMessage: requestFirstMessage,
             }
-            if (requestTranslated !== persistentRender.translated) {
+            if (!persistentRender && request.renderCacheKey && !requestStreaming && !translationRecoveryPending) {
+                setChatBodyRenderCache(request.renderCacheKey, {
+                    sourceData: data,
+                    html,
+                    translated: isTranslated,
+                    translationCacheKey: translationCacheKey ?? null,
+                    translationCacheRevision: getLLMTranslationCacheRevision(),
+                })
+            }
+            const nextTranslated = translatedStateUpdate
+            if (nextTranslated !== null) {
                 queuePostRenderStateUpdate(() => {
                     if (msgDisplay === data && isCurrentRenderRequest()) {
-                        skipNextTranslatedRender = persistentRender.translated
-                        translated = persistentRender.translated
+                        skipNextTranslatedRender = nextTranslated
+                        translated = nextTranslated
                     }
                 })
             }
-            return persistentRender.html
+            return html
         }
-        const parseMessageMarkdown = (value: string, mode: MarkdownRenderMode) =>
-            renderPass.parseMarkdown(value, charArg, mode, chatID, getCbsCondition(requestContext))
-        let lastParsedQueue = ''
-        let currentParsedTranslated = false
-        let renderResultReady = false
-        let translatedStateUpdate: boolean | null = null
-        const mode = 'notrim' as const
+
+        if (persistentRender) {
+            await waitForChatBodyRenderCacheCommit(persistentRender.html.length)
+            if (!isCurrentRenderRequest()) return lastParsed || persistentRender.html
+            if (requestTranslated !== persistentRender.translated) translatedStateUpdate = persistentRender.translated
+            return finish(persistentRender.html, persistentRender.translated)
+        }
+        // Translation lookup and the visible message must run editDisplay only once.
+        let preparedOriginal: Promise<string> | undefined
+        function prepare(value: string, mode: MarkdownRenderMode) {
+            const original = value === data && mode !== 'back'
+            if (original && preparedOriginal) return preparedOriginal
+            const source = prepareMarkdownSource(
+                value,
+                charArg,
+                mode,
+                chatID,
+                { firstmsg: requestFirstMessage, chatRole: requestRole },
+                { inlineThoughts: requestStreaming },
+            )
+            if (original) preparedOriginal = source
+            return source
+        }
+        const parseMessageMarkdown = async (value: string, mode: MarkdownRenderMode) =>
+            renderPreparedMarkdown(await prepare(value, mode), mode)
+        const mode = 'notrim'
         let parsedOriginal: string | null = null
         try {
             if (
@@ -317,9 +318,8 @@
                 requestTranslationRevision !== lastTranslationRevision ||
                 requestRenderRevision !== lastRenderRevision ||
                 recoveryCacheKey !== lastTranslationCacheKey ||
-                renderPass.invalidated
+                invalidated
             ) {
-                lastParsedQueue = ''
                 try {
                     let effectiveLastOutputAutoTranslationEligible = false
                     if (
@@ -347,9 +347,8 @@
                     // Record inspection identity after recovery resolves so concurrent renders inspect the current snapshot.
                     lastCharArg = charArg
                     lastChatId = chatID
-                    const inspectedRenderRevision = requestRenderRevision
                     lastTranslationRevision = requestTranslationRevision
-                    lastRenderRevision = inspectedRenderRevision
+                    lastRenderRevision = requestRenderRevision
                     lastTranslationCacheKey = recoveryCacheKey
                     translationCacheKey = recoverySnapshot.cacheKey
                     if (!recoverySnapshot.pending && translationCacheKey) {
@@ -357,7 +356,7 @@
                             data,
                             chatId: chatID,
                             translationRevision: requestTranslationRevision,
-                            renderRevision: inspectedRenderRevision,
+                            renderRevision: requestRenderRevision,
                             role: requestRole,
                             firstMessage: requestFirstMessage,
                             key: translationCacheKey,
@@ -365,9 +364,7 @@
                     }
                     renderTranslated = translateText
 
-                    const lastTranslated = requestTranslated
-
-                    if (lastTranslated !== translateText) {
+                    if (requestTranslated !== translateText) {
                         // Publishing translation state before its HTML is ready would trigger another parse.
                         translatedStateUpdate = translateText
                     }
@@ -416,8 +413,6 @@
                           },
                 })
                 if (transResult !== null) {
-                    lastParsedQueue = transResult
-                    currentParsedTranslated = true
                     lastCharArg = charArg
 
                     if (!translationCacheKey && DBState.db.translatorType === 'llm') {
@@ -432,53 +427,31 @@
                     })
                     await revenantTranslationRecovery.acknowledgeResolved(recoverySnapshot)
 
-                    renderResultReady = true
-                    return transResult
+                    return finish(transResult, true)
                 }
-                renderTranslated = false
                 translatedStateUpdate = false
             }
-            {
-                let marked: string
-                if (requestContext?.streaming && mode === 'notrim') {
-                    const preparedSource = await prepareMarkdownSource(
-                        data,
-                        charArg,
-                        mode,
-                        chatID,
-                        getCbsCondition(requestContext),
-                        { inlineThoughts: true },
-                    )
-                    const contextKey = [
-                        chatID,
-                        requestContext.translationRevision,
-                        requestContext.renderRevision,
-                        requestContext.role ?? '',
-                        requestContext.firstMessage ? 1 : 0,
-                    ].join(':')
-                    requestContext.streamingRender = await streamingBlockRenderer.render(
-                        preparedSource,
-                        contextKey,
-                        source => renderPreparedMarkdown(source, mode),
-                    )
-                    marked = requestContext.streamingRender.html
-                } else {
-                    if (requestContext) requestContext.streamingRender = undefined
-                    if (parsedOriginal !== null) {
-                        streamingBlockRenderer.reset()
-                        marked = parsedOriginal
-                    } else {
-                        marked = await streamingBlockRenderer.renderFinal(data, source =>
-                            parseMessageMarkdown(source, mode),
-                        )
-                    }
-                }
-                lastParsedQueue = marked
-                currentParsedTranslated = false
+            if (requestStreaming) {
+                const contextKey = [
+                    chatID,
+                    requestTranslationRevision,
+                    requestRenderRevision,
+                    requestRole ?? '',
+                    Number(requestFirstMessage),
+                ].join(':')
+                request.streamingRender = await streamingBlockRenderer.render(
+                    await prepare(data, mode),
+                    contextKey,
+                    source => renderPreparedMarkdown(source, mode),
+                )
                 lastCharArg = charArg
-                renderResultReady = true
-                return marked
+                return finish(request.streamingRender.html)
             }
+            const html =
+                parsedOriginal ??
+                (await streamingBlockRenderer.renderFinal(data, source => parseMessageMarkdown(source, mode)))
+            lastCharArg = charArg
+            return finish(html)
         } catch (error) {
             if (error instanceof Error && error.name === 'AbortError') {
                 if (renderController.isDisposed()) return lastParsed || data
@@ -486,55 +459,11 @@
                     retranslate = false
                     translated = false
                 }
-                lastParsedQueue = await parseMessageMarkdown(data, mode)
-                currentParsedTranslated = false
-                renderResultReady = true
-                return lastParsedQueue
+                return finish(await parseMessageMarkdown(data, mode))
             }
-            if (tries > 2) {
-                alertError(error)
-                lastParsedQueue = data
-                currentParsedTranslated = false
-                renderResultReady = true
-                return data
-            }
-            return await markParsing(data, charArg, chatID, (tries ?? 0) + 1, requestContext)
-        } finally {
-            if (renderResultReady && isCurrentRenderRequest()) {
-                const settledRenderRevision = requestContext?.renderRevision ?? renderRevision
-                const settledRenderCacheKey = requestContext?.renderCacheKey ?? renderCacheKey
-                lastParsed = lastParsedQueue
-                lastParsedTranslated = currentParsedTranslated
-                completedRender = {
-                    data,
-                    charArg,
-                    chatId: chatID,
-                    translationRevision: requestTranslationRevision,
-                    renderRevision: settledRenderRevision,
-                    translationCacheKey: recoveryCacheKey,
-                    translated: currentParsedTranslated,
-                    showTranslationSource: requestShowTranslationSource,
-                    role: requestRole,
-                    firstMessage: requestFirstMessage,
-                }
-                if (settledRenderCacheKey && !requestStreaming && !translationRecoveryPending) {
-                    setChatBodyRenderCache(settledRenderCacheKey, {
-                        sourceData: data,
-                        html: lastParsedQueue,
-                        translated: currentParsedTranslated,
-                        translationCacheKey: translationCacheKey ?? null,
-                        translationCacheRevision: getLLMTranslationCacheRevision(),
-                    })
-                }
-                if (translatedStateUpdate !== null) {
-                    queuePostRenderStateUpdate(() => {
-                        if (msgDisplay === data && isCurrentRenderRequest()) {
-                            skipNextTranslatedRender = translatedStateUpdate
-                            translated = translatedStateUpdate!
-                        }
-                    })
-                }
-            }
+            if (tries < 3) return markParsing(request, tries + 1)
+            alertError(error)
+            return finish(data)
         }
     }
 
@@ -703,11 +632,6 @@
             () => {},
         )
     })
-
-    // Keep the fallback cache nonreactive so DOM updates wait for committedRender.
-    function renderFallbackHtml() {
-        return addMetadataToElement(trimMarkdown(lastParsed), modelShortName)
-    }
 </script>
 
 {#if previewHtml}
@@ -721,6 +645,4 @@
     {:else}
         {@html addMetadataToElement(trimMarkdown(committedRender.html), modelShortName)}
     {/if}
-{:else}
-    {@html renderFallbackHtml()}
 {/if}
