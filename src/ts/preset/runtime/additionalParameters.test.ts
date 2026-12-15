@@ -1,16 +1,15 @@
 import { describe, expect, test } from 'vitest'
-import {
-    applyAdditionalParameters,
-    parseAdditionalParametersText,
-} from './additionalParameters'
+import { applyAdditionalParameters, parseAdditionalParametersText } from './additionalParameters'
 
 describe('additional request parameters', () => {
     test('parses the preset textarea without losing equals signs', () => {
-        expect(parseAdditionalParametersText(`
+        expect(
+            parseAdditionalParametersText(`
             # ignored
             nested.value=json::{"url":"https://example.test?a=b"}
             header::X-Trace=abc=def
-        `)).toEqual([
+        `),
+        ).toEqual([
             ['nested.value', 'json::{"url":"https://example.test?a=b"}'],
             ['header::X-Trace', 'abc=def'],
         ])

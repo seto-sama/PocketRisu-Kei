@@ -1,18 +1,15 @@
+import type { Database, Chat } from '../../storage/database.svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ModelPreset } from 'src/ts/preset/types'
 
-let mockDb: any
-let mockChat: any
+let mockDb: Partial<Database>
+let mockChat: Partial<Chat>
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => mockDb,
     getCurrentChat: () => mockChat,
 }))
 
-import {
-    getGenerationModelMetadata,
-    getGenerationModelString,
-    getModelPresetTokenizer,
-} from './modelString'
+import { getGenerationModelMetadata, getGenerationModelString, getModelPresetTokenizer } from './modelString'
 
 function preset(id: string, name: string, modelId: string): ModelPreset {
     return {
@@ -25,12 +22,14 @@ function preset(id: string, name: string, modelId: string): ModelPreset {
             auth: { kind: 'bearer', fields: ['apiKey'] },
             endpoint: { kind: 'static', url: 'https://example.test/v1' },
             modelId,
-            schema: [{
-                key: 'modelId',
-                type: 'string',
-                label: 'Model',
-                semantic: 'modelId',
-            }],
+            schema: [
+                {
+                    key: 'modelId',
+                    type: 'string',
+                    label: 'Model',
+                    semantic: 'modelId',
+                },
+            ],
             uiSchema: { groups: [], fields: [] },
             defaults: {},
             capabilities: ['streaming', 'vision'],

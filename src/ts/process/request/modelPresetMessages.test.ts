@@ -5,7 +5,10 @@ import type { OpenAIChat } from '../index.svelte'
 // Mirrors encodeToolCall/decodeToolCall without the mcp → database import graph.
 function makeDecoder(records: Record<string, { name: string; arg: unknown; text: string }>): DecodeToolCall {
     return async (marker: string) => {
-        const id = marker.replace(/^<tool_call>/, '').replace(/<\/tool_call>$/, '').trim()
+        const id = marker
+            .replace(/^<tool_call>/, '')
+            .replace(/<\/tool_call>$/, '')
+            .trim()
         const rec = records[id]
         if (!rec) return undefined
         return { call: { id, name: rec.name, arg: rec.arg }, response: [{ type: 'text', text: rec.text }] }
@@ -36,15 +39,17 @@ describe('expandAdapterMessages', () => {
         const out = await expandAdapterMessages(formated, decode)
         expect(out).toEqual([
             { role: 'user', content: 'find x' },
-            { role: 'assistant', content: 'sure', toolCalls: [{ id: 'call-1', name: 'search', arguments: '{"q":"x"}' }] },
+            {
+                role: 'assistant',
+                content: 'sure',
+                toolCalls: [{ id: 'call-1', name: 'search', arguments: '{"q":"x"}' }],
+            },
             { role: 'tool', content: 'found it', toolCallId: 'call-1', name: 'search' },
         ])
     })
 
     test('keeps an undecodable marker as literal text (no fabricated tool call)', async () => {
-        const formated: OpenAIChat[] = [
-            { role: 'assistant', content: 'pre<tool_call>missing</tool_call>post' },
-        ]
+        const formated: OpenAIChat[] = [{ role: 'assistant', content: 'pre<tool_call>missing</tool_call>post' }]
         const out = await expandAdapterMessages(formated, makeDecoder({}))
         expect(out).toHaveLength(1)
         expect(out[0].role).toBe('assistant')
@@ -61,17 +66,20 @@ describe('expandAdapterMessages', () => {
             { role: 'assistant', content: 'rolling<tool_call>a</tool_call>and<tool_call>b</tool_call>done' },
         ]
         const out = await expandAdapterMessages(formated, decode)
-        expect(out.map((m) => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool', 'assistant'])
+        expect(out.map(m => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool', 'assistant'])
         expect(out[1]).toMatchObject({ toolCallId: 'a', content: '6' })
         expect(out[3]).toMatchObject({ toolCallId: 'b', content: '3' })
         expect(out[4]).toMatchObject({ role: 'assistant', content: 'done' })
     })
 
     test('keeps marker-like text in non-assistant turns literal', async () => {
-        const out = await expandAdapterMessages([
-            { role: 'user', content: 'has <tool_call>x</tool_call> but is user' },
-            { role: 'assistant', content: 'no marker here' },
-        ], makeDecoder({ x: { name: 'ignored', arg: {}, text: 'ignored' } }))
+        const out = await expandAdapterMessages(
+            [
+                { role: 'user', content: 'has <tool_call>x</tool_call> but is user' },
+                { role: 'assistant', content: 'no marker here' },
+            ],
+            makeDecoder({ x: { name: 'ignored', arg: {}, text: 'ignored' } }),
+        )
 
         expect(out).toEqual([
             { role: 'user', content: 'has <tool_call>x</tool_call> but is user' },
@@ -145,10 +153,12 @@ describe('image extraction', () => {
 
 describe('cachePoint preservation', () => {
     test('toAdapterMessage keeps the flag and omits it when unset', () => {
-        expect(toAdapterMessage({ role: 'user', content: 'hi', cachePoint: true }))
-            .toEqual({ role: 'user', content: 'hi', cachePoint: true })
-        expect(toAdapterMessage({ role: 'user', content: 'hi' }))
-            .toEqual({ role: 'user', content: 'hi' })
+        expect(toAdapterMessage({ role: 'user', content: 'hi', cachePoint: true })).toEqual({
+            role: 'user',
+            content: 'hi',
+            cachePoint: true,
+        })
+        expect(toAdapterMessage({ role: 'user', content: 'hi' })).toEqual({ role: 'user', content: 'hi' })
     })
 
     test('tool-call expansion lands the cachePoint on the LAST expanded message', async () => {
@@ -158,14 +168,17 @@ describe('cachePoint preservation', () => {
             { role: 'assistant', content: 'sure<tool_call>call-1</tool_call>done', cachePoint: true },
         ]
         const out = await expandAdapterMessages(formated, decode)
-        expect(out.map((m) => m.cachePoint)).toEqual([true, undefined, undefined, true])
+        expect(out.map(m => m.cachePoint)).toEqual([true, undefined, undefined, true])
     })
 })
 
 describe('toAdapterMessage / toolResponseText', () => {
     test('maps the function role to tool', () => {
-        expect(toAdapterMessage({ role: 'function', content: 'r', name: 'x' } as OpenAIChat))
-            .toEqual({ role: 'tool', content: 'r', name: 'x' })
+        expect(toAdapterMessage({ role: 'function', content: 'r', name: 'x' } as OpenAIChat)).toEqual({
+            role: 'tool',
+            content: 'r',
+            name: 'x',
+        })
     })
 
     test('restores saved thoughts and falls back to think tags only when requested', () => {
@@ -182,26 +195,28 @@ describe('toAdapterMessage / toolResponseText', () => {
         expect(toAdapterMessage(source, false, true)).toEqual({
             role: 'assistant',
             content: 'Answer: ',
-            reasoning: [
-                { text: 'saved thought' },
-                { text: 'tagged thought' },
-            ],
+            reasoning: [{ text: 'saved thought' }, { text: 'tagged thought' }],
         })
     })
 
     test('restores reasoning only from the final assistant prefill', async () => {
-        const out = await expandAdapterMessages([
-            {
-                role: 'assistant',
-                content: '<think>old thought</think>Old answer',
-                thoughts: ['old saved thought'],
-            },
-            { role: 'user', content: 'Continue' },
-            {
-                role: 'assistant',
-                content: '<think>prefill thought</think>Answer: ',
-            },
-        ], makeDecoder({}), false, true)
+        const out = await expandAdapterMessages(
+            [
+                {
+                    role: 'assistant',
+                    content: '<think>old thought</think>Old answer',
+                    thoughts: ['old saved thought'],
+                },
+                { role: 'user', content: 'Continue' },
+                {
+                    role: 'assistant',
+                    content: '<think>prefill thought</think>Answer: ',
+                },
+            ],
+            makeDecoder({}),
+            false,
+            true,
+        )
 
         expect(out[0]).toEqual({
             role: 'assistant',
@@ -215,10 +230,12 @@ describe('toAdapterMessage / toolResponseText', () => {
     })
 
     test('joins only text content blocks', () => {
-        expect(toolResponseText([
-            { type: 'text', text: 'a' },
-            { type: 'image', data: 'zzz', mimeType: 'image/png' },
-            { type: 'text', text: 'b' },
-        ])).toBe('a\nb')
+        expect(
+            toolResponseText([
+                { type: 'text', text: 'a' },
+                { type: 'image', data: 'zzz', mimeType: 'image/png' },
+                { type: 'text', text: 'b' },
+            ]),
+        ).toBe('a\nb')
     })
 })

@@ -5,7 +5,7 @@ import { flushSync, mount, tick, unmount } from 'svelte'
 import CBSDocumentationDialog from './CBSDocumentationDialog.svelte'
 
 vi.mock('src/ts/parser/htmlSanitize', () => ({
-    parseMarkdownSafe: (text:string) => text,
+    parseMarkdownSafe: (text: string) => text,
 }))
 
 vi.mock('src/ts/cbsDocumentation', () => ({
@@ -15,10 +15,10 @@ vi.mock('src/ts/cbsDocumentation', () => ({
     ],
 }))
 
-let component:unknown
+let component: unknown
 
 afterEach(async () => {
-    if(component) await unmount(component as never)
+    if (component) await unmount(component as never)
     component = undefined
     document.body.replaceChildren()
 })

@@ -7,24 +7,26 @@ import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage } from '../network/bin
 import { databaseToEntities, databaseToInitialEntities, type diffEntities } from '../../../shared/entities.mjs'
 import { encode, decode } from 'msgpackr/index-no-eval'
 import { validateContentReferences, type ContentScanKind } from '../../../shared/contentReferences.mjs'
-import { language } from "src/lang"
-import { alertPassword } from "../alert.svelte"
-import { normalizeChat, type Chat, type Message } from "./database.svelte"
+import { language } from 'src/lang'
+import { alertPassword } from '../alert.svelte'
+import { normalizeChat, type Chat, type Message } from './database.svelte'
 import { cloneChatValue } from './chatWorkingCopy'
 import { apiErrorCodes, apiRequestError, localizedApiErrorMessage } from '../network/apiError'
 import { sha256Hex } from '../hash'
 import { readNdjson, readProgressiveJson } from '../network/ndjson'
-import { CHAT_CONTENT_READ_POLICY, ConflictError, saveRequestPolicy, storageRequestError, StorageRequestError } from './storageRequest'
+import {
+    CHAT_CONTENT_READ_POLICY,
+    ConflictError,
+    saveRequestPolicy,
+    storageRequestError,
+    StorageRequestError,
+} from './storageRequest'
 export { ConflictError } from './storageRequest'
 import { fetchWithRequestTimeout } from '../../../shared/requestTimeout.mjs'
 import { PLUGIN_STORAGE_EXCLUSION_HEADER } from '../../../shared/pluginStorageExclusion.mjs'
 import { type createDelta } from '../../../shared/guardedDelta.mjs'
 import { applyChatReadDelta, readChatSyncCursor, type ChatReadBaseline, type ChatSyncCursor } from './chatReadDelta'
-import type {
-    BookmarkCatalog,
-    BookmarkCompatibilityResult,
-    BookmarkTarget,
-} from '../bookmarks/bookmarkTypes'
+import type { BookmarkCatalog, BookmarkCompatibilityResult, BookmarkTarget } from '../bookmarks/bookmarkTypes'
 import type { KeiClipboardCatalog } from '../clipboard/keiClipboardTypes'
 
 const BOOKMARKS_API_PATH = '/api/bookmarks'
@@ -50,28 +52,30 @@ async function ensurePluginStorageMigration(): Promise<void> {
     await migrate()
 }
 
-function serverErrorMessage(body: any, fallback: string): string {
+function serverErrorMessage(body: { code?: unknown; error?: unknown; message?: unknown }, fallback: string): string {
     return localizedApiErrorMessage({
         code: typeof body?.code === 'string' ? body.code : undefined,
-        message: typeof body?.error === 'string' ? body.error
-            : typeof body?.message === 'string' ? body.message : '',
+        message: typeof body?.error === 'string' ? body.error : typeof body?.message === 'string' ? body.message : '',
         fallback,
     })
 }
 
-async function readBackupResult<T>(
+type BackupEvent<T, P> =
+    | ({ type: 'progress' } & P)
+    | ({ type: 'done' } & T)
+    | { type: 'error'; code?: string; error?: string; message?: string }
+
+async function readBackupResult<T, P = BackupProgress>(
     response: Response,
-    onProgress: ((progress: any) => void) | undefined,
+    onProgress: ((progress: P) => void) | undefined,
     failureMessage: string,
 ): Promise<T> {
     let result: T | undefined
-    for await (const message of readNdjson(response)) {
+    for await (const message of readNdjson<BackupEvent<T, P>>(response)) {
         if (message.type === 'progress') {
-            const progress = { ...message }
-            delete progress.type
-            onProgress?.(progress)
-        }
-        else if (message.type === 'done') result = message
+            const { type: _type, ...progress } = message
+            onProgress?.(progress as P)
+        } else if (message.type === 'done') result = message
         else if (message.type === 'error') throw new Error(serverErrorMessage(message, failureMessage))
     }
     if (!result) throw new Error(failureMessage)
@@ -110,7 +114,13 @@ export type ChatProjection = {
 export type DeltaPatch = { changes: ReturnType<typeof createDelta> }
 
 export type KeySearch = { query: string; field?: string; caseSensitive?: boolean }
-export type KeyPageOptions = { order?: 'updated-desc'; limit?: number; offset?: number; withBytes?: boolean; search?: KeySearch }
+export type KeyPageOptions = {
+    order?: 'updated-desc'
+    limit?: number
+    offset?: number
+    withBytes?: boolean
+    search?: KeySearch
+}
 export type KeyPage = { keys: string[]; total: number; bytes?: number; sizes?: number[]; matched?: number }
 
 export interface DatabaseSnapshot<T = unknown> {
@@ -119,7 +129,7 @@ export interface DatabaseSnapshot<T = unknown> {
     revision: number
 }
 
-export type EntityTarget = { kind: string, field?: string, id?: string }
+export type EntityTarget = { kind: string; field?: string; id?: string }
 export type EntityPatch = { operations: ReturnType<typeof diffEntities> }
 export type EntitySnapshot = {
     entries: ReturnType<typeof databaseToEntities>
@@ -128,7 +138,6 @@ export type EntitySnapshot = {
     initialized: boolean
     updatedAt: number
 }
-
 
 export interface PluginStorageStartupStats {
     totalBytes: number
@@ -148,17 +157,15 @@ export interface PluginStorageExclusion {
 
 export type PluginStorageNamespace = 'localStorage' | 'localForage'
 export type PluginStorageRequest =
-    | { op: 'get', key: string }
-    | { op: 'set', key: string, value: Uint8Array, owner?: string }
-    | { op: 'remove', key: string }
+    | { op: 'get'; key: string }
+    | { op: 'set'; key: string; value: Uint8Array; owner?: string }
+    | { op: 'remove'; key: string }
     | { op: 'clear' }
     | { op: 'list' }
-    | { op: 'import', entries: Array<{ key: string, value: Uint8Array, owner?: string }> }
+    | { op: 'import'; entries: Array<{ key: string; value: Uint8Array; owner?: string }> }
 
 export type PluginStorageResponse =
-    | { value: Uint8Array | null }
-    | { success: true }
-    | { entries: Array<{ key: string, owner?: string }> }
+    { value: Uint8Array | null } | { success: true } | { entries: Array<{ key: string; owner?: string }> }
 
 export interface ExportBackupOptions {
     target?: 'upstream'
@@ -169,17 +176,17 @@ export interface ExportBackupOptions {
 export type BackupProgress =
     | { stage: 'saving' }
     | { stage: 'preparing' }
-    | { stage: 'compressing', bytes: number, totalBytes: number, backupBytes: number }
-    | { stage: 'ready', bytes: number, totalBytes: number }
-    | { stage: 'writing', bytes: number, totalBytes: number }
+    | { stage: 'compressing'; bytes: number; totalBytes: number; backupBytes: number }
+    | { stage: 'ready'; bytes: number; totalBytes: number }
+    | { stage: 'writing'; bytes: number; totalBytes: number }
 
 export type FileFormat = 'save' | 'preset' | 'theme' | 'translator' | 'json'
 
 export interface SettingsBackupEstimate {
     dbBytes: number
     pluginStorageBytes: number
-    baseAssets: { count: number, bytes: number }
-    moduleAssets: { count: number, bytes: number, moduleCount: number }
+    baseAssets: { count: number; bytes: number }
+    moduleAssets: { count: number; bytes: number; moduleCount: number }
 }
 
 export interface DriveEntry {
@@ -208,15 +215,14 @@ export interface DriveMergeResolution {
 }
 export interface DriveRenameResult {
     entry: DriveEntry
-    moves: Array<{ from: string, to: string }>
+    moves: Array<{ from: string; to: string }>
 }
 
 export function getSyncClientId(): string {
     return NodeStorage.getSessionId()
 }
 
-export class NodeStorage{
-
+export class NodeStorage {
     // Each page needs its own id so sync broadcasts can skip the originating page.
     private static sessionId: string = createEntityId()
 
@@ -244,14 +250,14 @@ export class NodeStorage{
 
     private async loginWithPassword(password: string) {
         const response = await authRequest('/api/auth/login', {
-            method: "POST",
+            method: 'POST',
             body: JSON.stringify({ password }),
             headers: {
-                'content-type': 'application/json'
-            }
+                'content-type': 'application/json',
+            },
         })
 
-        if(response.status < 200 || response.status >= 300){
+        if (response.status < 200 || response.status >= 300) {
             throw await apiRequestError(response, 'Node login failed')
         }
 
@@ -260,24 +266,25 @@ export class NodeStorage{
     }
 
     private async shouldRetryAuth(response: Response) {
-        if(response.status !== 401) return false
+        if (response.status !== 401) return false
 
         try {
             const data = await response.clone().json()
-            return [
-                apiErrorCodes.AUTH_INVALID_TOKEN,
-                apiErrorCodes.AUTH_TOKEN_EXPIRED,
-            ].includes(data?.code)
+            return [apiErrorCodes.AUTH_INVALID_TOKEN, apiErrorCodes.AUTH_TOKEN_EXPIRED].includes(data?.code)
         } catch {
             return false
         }
     }
 
-    async authFetch(input: RequestInfo | URL, init: RequestInit = {}, policy: {
-        retryAuth?: boolean
-        firstResponseTimeoutMs?: number
-        idleTimeoutMs?: number
-    } = {}): Promise<Response> {
+    async authFetch(
+        input: RequestInfo | URL,
+        init: RequestInit = {},
+        policy: {
+            retryAuth?: boolean
+            firstResponseTimeoutMs?: number
+            idleTimeoutMs?: number
+        } = {},
+    ): Promise<Response> {
         const request = async (signal: AbortSignal | null | undefined) => {
             const headers = new Headers(init.headers)
             headers.set('risu-auth', await this.createAuth())
@@ -285,7 +292,7 @@ export class NodeStorage{
             // Auth may ignore cancellation; stop timed-out requests before dispatch.
             signal?.throwIfAborted()
             const response = await fetch(input, { ...init, headers, signal })
-            if (policy.retryAuth !== false && await this.shouldRetryAuth(response)) {
+            if (policy.retryAuth !== false && (await this.shouldRetryAuth(response))) {
                 NodeStorage.cachedJwt = null
                 return this.authFetch(input, { ...init, signal }, { retryAuth: false })
             }
@@ -299,17 +306,17 @@ export class NodeStorage{
         })
     }
 
-    async setItem(key:string, value:Uint8Array) {
+    async setItem(key: string, value: Uint8Array) {
         const da = await this.authFetch(getAssetDataUrl(key), {
             method: 'PUT',
-            body: value as any,
+            body: value as BodyInit,
             headers: { 'content-type': 'application/octet-stream' },
         })
-        if(da.status < 200 || da.status >= 300){
+        if (da.status < 200 || da.status >= 300) {
             throw await storageRequestError('setItem', da)
         }
         const data = await da.json()
-        if(data.error){
+        if (data.error) {
             throw new StorageRequestError('setItem', da.status, String(data.error), data.code)
         }
     }
@@ -317,7 +324,7 @@ export class NodeStorage{
     async encodeInlayWebp(value: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
         const response = await this.authFetch('/api/assets/inlays/encode-webp', {
             method: 'POST',
-            body: value as any,
+            body: value as BodyInit,
             headers: {
                 'content-type': 'application/octet-stream',
                 'x-inlay-lossy': options.lossy ? '1' : '0',
@@ -339,20 +346,20 @@ export class NodeStorage{
         if (!response.ok) throw await storageRequestError('saveInlayVideoThumbnail', response)
     }
 
-    async getItem(key:string):Promise<Uint8Array> {
+    async getItem(key: string): Promise<Uint8Array> {
         const da = await this.authFetch(getAssetDataUrl(key))
-        if(da.status < 200 || da.status >= 300){
+        if (da.status < 200 || da.status >= 300) {
             throw await storageRequestError('getItem', da)
         }
 
         const data = new Uint8Array(await da.arrayBuffer())
-        if (data.length === 0){
+        if (data.length === 0) {
             return null
         }
 
         return data
     }
-    async keyPage(prefix: string = '', options?: KeyPageOptions):Promise<KeyPage>{
+    async keyPage(prefix: string = '', options?: KeyPageOptions): Promise<KeyPage> {
         const params = new URLSearchParams()
         if (prefix) params.set('prefix', prefix)
         if (options?.order === 'updated-desc') {
@@ -374,31 +381,31 @@ export class NodeStorage{
         }
         const query = params.toString()
         const da = await this.authFetch(`/api/assets${query ? `?${query}` : ''}`)
-        if(da.status < 200 || da.status >= 300){
+        if (da.status < 200 || da.status >= 300) {
             throw await storageRequestError('listItem', da)
         }
         const data = await da.json()
-        if(data.error){
+        if (data.error) {
             throw data.error
         }
         return {
             keys: data.content,
             total: typeof data.total === 'number' ? data.total : data.content.length,
-            ...Array.isArray(data.sizes) ? { sizes: data.sizes } : {},
-            ...typeof data.bytes === 'number' ? { bytes: data.bytes } : {},
-            ...typeof data.matched === 'number' ? { matched: data.matched } : {},
+            ...(Array.isArray(data.sizes) ? { sizes: data.sizes } : {}),
+            ...(typeof data.bytes === 'number' ? { bytes: data.bytes } : {}),
+            ...(typeof data.matched === 'number' ? { matched: data.matched } : {}),
         }
     }
-    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>): Promise<string[]> {
         return (await this.keyPage(prefix, options)).keys
     }
-    async removeItem(key:string){
+    async removeItem(key: string) {
         const da = await this.authFetch(getAssetUrl(key), { method: 'DELETE' })
-        if(da.status < 200 || da.status >= 300){
+        if (da.status < 200 || da.status >= 300) {
             throw await storageRequestError('removeItem', da)
         }
         const data = await da.json()
-        if(data.error){
+        if (data.error) {
             throw data.error
         }
     }
@@ -418,23 +425,23 @@ export class NodeStorage{
 
     private async _doCheckAuth() {
         const data = await (await authRequest('/api/auth/test', {})).json()
-        if(data.status === 'unset'){
+        if (data.status === 'unset') {
             const setupToken = readSetupToken()
-            if(!setupToken){
+            if (!setupToken) {
                 throw new Error(language.nodeSetupLinkRequired)
             }
             const input = await digestPassword(await alertPassword(language.setNodePassword))
-            const response = await authRequest('/api/auth/set-password',{
-                method: "POST",
-                body:JSON.stringify({
+            const response = await authRequest('/api/auth/set-password', {
+                method: 'POST',
+                body: JSON.stringify({
                     password: input,
                     setupToken,
                 }),
                 headers: {
-                    'content-type': 'application/json'
-                }
+                    'content-type': 'application/json',
+                },
             })
-            if(response.status < 200 || response.status >= 300){
+            if (response.status < 200 || response.status >= 300) {
                 throw await apiRequestError(response, 'Failed to set node password')
             }
             await response.arrayBuffer()
@@ -442,7 +449,7 @@ export class NodeStorage{
             await this.loginWithPassword(input)
             return
         }
-        if(data.status === 'incorrect'){
+        if (data.status === 'incorrect') {
             const input = await digestPassword(await alertPassword(language.inputNodePassword))
             await this.loginWithPassword(input)
             return
@@ -487,10 +494,13 @@ export class NodeStorage{
         if (!response.ok) {
             throw new Error(`Plugin storage startup stats failed (${response.status})`)
         }
-        return await response.json() as PluginStorageStartupStats
+        return (await response.json()) as PluginStorageStartupStats
     }
 
-    async pluginStorageRequest(namespace: PluginStorageNamespace, request: PluginStorageRequest): Promise<PluginStorageResponse> {
+    async pluginStorageRequest(
+        namespace: PluginStorageNamespace,
+        request: PluginStorageRequest,
+    ): Promise<PluginStorageResponse> {
         const response = await this.authFetch(`/api/plugin-storage/${namespace}`, {
             method: 'POST',
             headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE, accept: BINARY_MESSAGE_CONTENT_TYPE },
@@ -513,7 +523,8 @@ export class NodeStorage{
     }
 
     private withPluginStorageExclusion(headers: Record<string, string>) {
-        if (this.pluginStorageExclusionHeader) headers[PLUGIN_STORAGE_EXCLUSION_HEADER] = this.pluginStorageExclusionHeader
+        if (this.pluginStorageExclusionHeader)
+            headers[PLUGIN_STORAGE_EXCLUSION_HEADER] = this.pluginStorageExclusionHeader
         return headers
     }
 
@@ -524,12 +535,18 @@ export class NodeStorage{
     }
 
     async getEntityBootstrap(targets?: EntityTarget[]): Promise<EntitySnapshot> {
-        const response = await this.authFetch(targets ? '/api/cosmos/read' : '/api/cosmos/bootstrap', {
-            method: targets ? 'POST' : 'GET',
-            headers: this.withPluginStorageExclusion({ accept: BINARY_MESSAGE_CONTENT_TYPE,
-                ...(targets ? { 'content-type': BINARY_MESSAGE_CONTENT_TYPE } : {}) }),
-            ...(targets ? { body: encode({ targets }) } : {}),
-        }, saveRequestPolicy())
+        const response = await this.authFetch(
+            targets ? '/api/cosmos/read' : '/api/cosmos/bootstrap',
+            {
+                method: targets ? 'POST' : 'GET',
+                headers: this.withPluginStorageExclusion({
+                    accept: BINARY_MESSAGE_CONTENT_TYPE,
+                    ...(targets ? { 'content-type': BINARY_MESSAGE_CONTENT_TYPE } : {}),
+                }),
+                ...(targets ? { body: encode({ targets }) } : {}),
+            },
+            saveRequestPolicy(),
+        )
         if (!response.ok) throw await storageRequestError('getEntityBootstrap', response)
         const data = decode(new Uint8Array(await response.arrayBuffer())) as EntitySnapshot
         this.rememberDbVersion(data.etag, data.revision)
@@ -544,7 +561,7 @@ export class NodeStorage{
             headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
         })
         if (!response.ok && response.status !== 409) throw await storageRequestError('initializeEntities', response)
-        const data = await response.json().catch(() => ({})) as {
+        const data = (await response.json().catch(() => ({}))) as {
             code?: string
             error?: string
             etag?: string
@@ -568,11 +585,15 @@ export class NodeStorage{
     async patchEntities(patchData: EntityPatch): Promise<PatchItemResult> {
         if (patchData.operations.length === 0) return { success: true }
         const body = encode(patchData)
-        const da = await this.authFetch('/api/cosmos/batch', {
-            method: 'PATCH',
-            body,
-            headers: this.withPluginStorageExclusion({ 'content-type': BINARY_MESSAGE_CONTENT_TYPE }),
-        }, saveRequestPolicy(body.byteLength))
+        const da = await this.authFetch(
+            '/api/cosmos/batch',
+            {
+                method: 'PATCH',
+                body,
+                headers: this.withPluginStorageExclusion({ 'content-type': BINARY_MESSAGE_CONTENT_TYPE }),
+            },
+            saveRequestPolicy(body.byteLength),
+        )
 
         if (da.status === 409) {
             const data = await da.json()
@@ -602,14 +623,23 @@ export class NodeStorage{
         return { success: true, etag: nextEtag, revision: nextRevision }
     }
 
-    async cardAssetInfo(keys: string[], inspectImages = false): Promise<{ sizes: (number | null)[], needsCompression: boolean }> {
+    async cardAssetInfo(
+        keys: string[],
+        inspectImages = false,
+    ): Promise<{ sizes: (number | null)[]; needsCompression: boolean }> {
         const response = await this.authFetch('/api/assets/card-info' + (inspectImages ? '?images=1' : ''), {
-            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(keys),
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(keys),
         })
         if (!response.ok) throw await storageRequestError('cardAssetInfo', response)
         const { sizes, needsCompression } = await response.json()
-        if (typeof needsCompression !== 'boolean' || !Array.isArray(sizes) || sizes.length !== keys.length
-            || sizes.some(size => size !== null && (!Number.isSafeInteger(size) || size < 0))) {
+        if (
+            typeof needsCompression !== 'boolean' ||
+            !Array.isArray(sizes) ||
+            sizes.length !== keys.length ||
+            sizes.some(size => size !== null && (!Number.isSafeInteger(size) || size < 0))
+        ) {
             throw new Error('Invalid card asset sizes')
         }
         return { sizes, needsCompression }
@@ -617,18 +647,32 @@ export class NodeStorage{
 
     async saveCardAssets(entries: AssetEntry[]) {
         const body = encodeAssetBatch(entries)
-        const response = await this.authFetch('/api/assets/card-batch', {
-            method: 'PUT', headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE }, body,
-        }, saveRequestPolicy(body.length))
+        const response = await this.authFetch(
+            '/api/assets/card-batch',
+            {
+                method: 'PUT',
+                headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
+                body,
+            },
+            saveRequestPolicy(body.length),
+        )
         if (!response.ok) throw await storageRequestError('saveCardAssets', response)
         if ((await response.json()).count !== entries.length) throw new Error('Incomplete card asset upload')
     }
 
-    async exportCharX(entries: CharXEntry[], card: object, module: Uint8Array, avatar: Uint8Array,
-        write: (chunk: Uint8Array) => void | Promise<void>, progress: (done: number, total: number) => void) {
+    async exportCharX(
+        entries: CharXEntry[],
+        card: object,
+        module: Uint8Array,
+        avatar: Uint8Array,
+        write: (chunk: Uint8Array) => void | Promise<void>,
+        progress: (done: number, total: number) => void,
+    ) {
         const body = encodeBinaryMessage({ entries, card, avatarLength: avatar.length }, [avatar, module])
         const response = await this.authFetch('/api/assets/charx', {
-            method: 'POST', headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE }, body,
+            method: 'POST',
+            headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
+            body,
         })
         if (!response.ok) throw await storageRequestError('exportCharX', response)
         const total = Number(response.headers.get('x-asset-bytes'))
@@ -654,25 +698,28 @@ export class NodeStorage{
         const total = Number(response.headers.get('x-cache-count'))
         let done = 0
         // The server writes one escaped property per line. Keep the bytes encoded.
-        const stream = response.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-            transform(chunk, controller) {
-                for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, i + 1)) done++
-                progress?.(Math.min(done, total), total)
-                controller.enqueue(chunk)
-            },
-        }))
+        const stream = response.body!.pipeThrough(
+            new TransformStream<Uint8Array, Uint8Array>({
+                transform(chunk, controller) {
+                    for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, i + 1)) done++
+                    progress?.(Math.min(done, total), total)
+                    controller.enqueue(chunk)
+                },
+            }),
+        )
         const blob = await new Response(stream).blob()
         return done ? blob : null
     }
 
     async importTranslations(file: Blob, progress?: (done: number, total: number) => void) {
         const response = await this.authFetch('/api/assets/translation-cache', {
-            method: 'PUT', body: file,
+            method: 'PUT',
+            body: file,
             headers: { 'content-type': 'application/octet-stream', accept: 'application/x-ndjson' },
         })
         if (response.status === 422) throw new Error(language.invalidTranslationCacheFile)
         let result = { count: 0, failed: 0 }
-        await readProgressiveJson<typeof result & { processed: number, total: number }>(response, update => {
+        await readProgressiveJson<typeof result & { processed: number; total: number }>(response, update => {
             result = { count: update.count, failed: update.failed }
             progress?.(update.processed, update.total)
         })
@@ -684,29 +731,37 @@ export class NodeStorage{
         if (!response.ok) throw await storageRequestError('clearTranslations', response)
     }
 
-    async *hypaMetadata(): AsyncGenerator<{ storageKey: string, bytes: number, content?: string, cacheKey?: string }[]> {
+    async *hypaMetadata(): AsyncGenerator<
+        { storageKey: string; bytes: number; content?: string; cacheKey?: string }[]
+    > {
         const response = await this.authFetch('/api/assets/hypa-metadata')
         if (!response.ok) throw await storageRequestError('hypaMetadata', response)
-        yield* readNdjson(response)
+        yield* readNdjson<{ storageKey: string; bytes: number; content?: string; cacheKey?: string }[]>(response)
     }
 
     async removeCacheKeys(keys: string[]) {
         const body = JSON.stringify(keys)
-        const response = await this.authFetch('/api/assets/batch', {
-            method: 'DELETE', headers: { 'content-type': 'application/json' }, body,
-        }, saveRequestPolicy(body.length))
+        const response = await this.authFetch(
+            '/api/assets/batch',
+            {
+                method: 'DELETE',
+                headers: { 'content-type': 'application/json' },
+                body,
+            },
+            saveRequestPolicy(body.length),
+        )
         if (!response.ok) throw await storageRequestError('removeCacheKeys', response)
         if ((await response.json()).count !== keys.length) throw new Error('Incomplete cache batch')
     }
 
-    async getItems(keys: string[]): Promise<{key: string, value: Uint8Array}[]> {
+    async getItems(keys: string[]): Promise<{ key: string; value: Uint8Array }[]> {
         const da = await this.authFetch('/api/assets/batch', {
             method: 'POST',
             body: JSON.stringify(keys),
             headers: {
                 'content-type': 'application/json',
-                'accept': BINARY_MESSAGE_CONTENT_TYPE
-            }
+                accept: BINARY_MESSAGE_CONTENT_TYPE,
+            },
         })
         if (da.status < 200 || da.status >= 300) throw await storageRequestError('getItems', da)
 
@@ -721,16 +776,16 @@ export class NodeStorage{
     ): Promise<{ missingAssets: string[] }> {
         await ensurePluginStorageMigration()
         const params = new URLSearchParams()
-        if(opts?.target === 'upstream') params.set('target', 'upstream')
-        if(opts?.mode) params.set('mode', opts.mode)
-        if(opts?.moduleAssets === false) params.set('moduleAssets', '0')
+        if (opts?.target === 'upstream') params.set('target', 'upstream')
+        if (opts?.mode) params.set('mode', opts.mode)
+        if (opts?.moduleAssets === false) params.set('moduleAssets', '0')
         const query = params.toString()
         const prepared = await this.authFetch(`/api/backup/export/prepare${query ? `?${query}` : ''}`, {
             method: 'POST',
             headers: { accept: 'application/x-ndjson' },
         })
         if (!prepared.ok) throw await apiRequestError(prepared)
-        const download = await readBackupResult<{ url: string, missingAssets?: string[] }>(
+        const download = await readBackupResult<{ url: string; missingAssets?: string[] }>(
             prepared,
             onProgress,
             'Backup export failed',
@@ -740,7 +795,11 @@ export class NodeStorage{
         return { missingAssets: download.missingAssets ?? [] }
     }
 
-    private async fileFormatRequest(format: FileFormat, action: 'encode' | 'decode', body: Uint8Array): Promise<Uint8Array> {
+    private async fileFormatRequest(
+        format: FileFormat,
+        action: 'encode' | 'decode',
+        body: Uint8Array,
+    ): Promise<Uint8Array> {
         const response = await this.authFetch(`/api/file-formats/${format}/${action}`, {
             method: 'POST',
             headers: { 'content-type': BINARY_MESSAGE_CONTENT_TYPE },
@@ -754,7 +813,7 @@ export class NodeStorage{
         return this.fileFormatRequest(format, 'encode', encode(value))
     }
 
-    async decodeFile(format: FileFormat, bytes: Uint8Array): Promise<any> {
+    async decodeFile(format: FileFormat, bytes: Uint8Array): Promise<unknown> {
         return decode(await this.fileFormatRequest(format, 'decode', bytes))
     }
 
@@ -797,7 +856,7 @@ export class NodeStorage{
         return response.json()
     }
 
-    async listDrive(path = '', signal?: AbortSignal): Promise<{ path: string, entries: DriveEntry[] }> {
+    async listDrive(path = '', signal?: AbortSignal): Promise<{ path: string; entries: DriveEntry[] }> {
         return this.driveRequest(`?${new URLSearchParams({ path })}`, { signal })
     }
 
@@ -807,22 +866,37 @@ export class NodeStorage{
 
     async createDriveDirectory(path: string, name: string, conflict: DriveConflict = 'error'): Promise<DriveEntry> {
         const result = await this.driveRequest<{ entry: DriveEntry }>('/directory', {
-            method: 'POST', headers: { 'content-type': 'application/json' },
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ path, name, conflict }),
         })
         return result.entry
     }
 
-    async renameDriveEntry(path: string, name: string, conflict: DriveConflict = 'error', merge?: DriveMergeResolution, destination?: string): Promise<DriveRenameResult> {
+    async renameDriveEntry(
+        path: string,
+        name: string,
+        conflict: DriveConflict = 'error',
+        merge?: DriveMergeResolution,
+        destination?: string,
+    ): Promise<DriveRenameResult> {
         return this.driveRequest('/rename', {
-            method: 'PATCH', headers: { 'content-type': 'application/json' },
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ path, name, conflict, merge, destination }),
         })
     }
 
-    async copyDriveEntry(path: string, name: string, conflict: DriveConflict = 'error', merge?: DriveMergeResolution, destination?: string): Promise<DriveEntry> {
+    async copyDriveEntry(
+        path: string,
+        name: string,
+        conflict: DriveConflict = 'error',
+        merge?: DriveMergeResolution,
+        destination?: string,
+    ): Promise<DriveEntry> {
         const result = await this.driveRequest<{ entry: DriveEntry }>('/copy', {
-            method: 'POST', headers: { 'content-type': 'application/json' },
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ path, name, conflict, merge, destination }),
         })
         return result.entry
@@ -830,7 +904,8 @@ export class NodeStorage{
 
     async deleteDriveEntry(path: string): Promise<void> {
         await this.driveRequest('/entry', {
-            method: 'DELETE', headers: { 'content-type': 'application/json' },
+            method: 'DELETE',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ path }),
         })
     }
@@ -841,7 +916,8 @@ export class NodeStorage{
 
     async restoreDriveTrashEntry(path: string): Promise<DriveEntry> {
         const result = await this.driveRequest<{ entry: DriveEntry }>('/trash/restore', {
-            method: 'POST', headers: { 'content-type': 'application/json' },
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ path }),
         })
         return result.entry
@@ -849,16 +925,27 @@ export class NodeStorage{
 
     async deleteDriveTrashEntry(path: string): Promise<void> {
         await this.driveRequest('/trash/entry', {
-            method: 'DELETE', headers: { 'content-type': 'application/json' },
+            method: 'DELETE',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ path }),
         })
     }
 
-    async uploadDriveFile(path: string, file: File, signal?: AbortSignal, conflict: DriveConflict = 'error'): Promise<DriveEntry> {
-        const result = await this.driveRequest<{ entry: DriveEntry }>(`/file?${new URLSearchParams({ path, name: file.name, conflict })}`, {
-            method: 'PUT', headers: { 'content-type': 'application/octet-stream' },
-            body: file, signal,
-        })
+    async uploadDriveFile(
+        path: string,
+        file: File,
+        signal?: AbortSignal,
+        conflict: DriveConflict = 'error',
+    ): Promise<DriveEntry> {
+        const result = await this.driveRequest<{ entry: DriveEntry }>(
+            `/file?${new URLSearchParams({ path, name: file.name, conflict })}`,
+            {
+                method: 'PUT',
+                headers: { 'content-type': 'application/octet-stream' },
+                body: file,
+                signal,
+            },
+        )
         return result.entry
     }
 
@@ -880,7 +967,7 @@ export class NodeStorage{
     async settingsBackupEstimate(): Promise<SettingsBackupEstimate> {
         await ensurePluginStorageMigration()
         const response = await this.authFetch('/api/backup/export/settings-estimate')
-        if(!response.ok) throw new Error(`settings estimate error: ${response.status}`)
+        if (!response.ok) throw new Error(`settings estimate error: ${response.status}`)
         return await response.json()
     }
 
@@ -894,10 +981,7 @@ export class NodeStorage{
         if (!da.ok) throw await storageRequestError('prepareImport', da)
     }
 
-    async importBackup(
-        file: Blob,
-        onProgress?: (loaded: number, total: number) => void
-    ): Promise<BackupRestoreResult> {
+    async importBackup(file: Blob, onProgress?: (loaded: number, total: number) => void): Promise<BackupRestoreResult> {
         await this.prepareImport(file.size)
         const authHeader = await this.createAuth()
 
@@ -911,12 +995,14 @@ export class NodeStorage{
             xhr.setRequestHeader('accept', 'application/x-ndjson')
 
             let uploadComplete = false
-            xhr.upload.onprogress = (event) => {
+            xhr.upload.onprogress = event => {
                 if (event.lengthComputable) {
                     onProgress?.(event.loaded, event.total)
                 }
             }
-            xhr.upload.onload = () => { uploadComplete = true }
+            xhr.upload.onload = () => {
+                uploadComplete = true
+            }
 
             let parsedIndex = 0
             let leftover = ''
@@ -932,8 +1018,12 @@ export class NodeStorage{
                 leftover = lines.pop() ?? ''
                 for (const line of lines) {
                     if (!line) continue
-                    let msg: any
-                    try { msg = JSON.parse(line) } catch { continue }
+                    let msg: BackupEvent<BackupRestoreResult, { bytes: number; totalBytes: number }>
+                    try {
+                        msg = JSON.parse(line)
+                    } catch {
+                        continue
+                    }
                     if (msg.type === 'progress' && uploadComplete) {
                         onProgress?.(msg.bytes, msg.totalBytes)
                     } else if (msg.type === 'done') {
@@ -968,8 +1058,8 @@ export class NodeStorage{
 
     async saveServerBackup(
         note = '',
-        onProgress?: (progress: BackupProgress) => void
-    ): Promise<{ok: boolean, filename: string, size: number}> {
+        onProgress?: (progress: BackupProgress) => void,
+    ): Promise<{ ok: boolean; filename: string; size: number }> {
         await ensurePluginStorageMigration()
         const da = await this.authFetch('/api/backup/server', {
             method: 'POST',
@@ -991,14 +1081,18 @@ export class NodeStorage{
             signal,
             headers: { accept: 'application/x-ndjson' },
         })
-        await readProgressiveJson<{ backups: ServerBackupEntry[] }>(response, data => {
-            for (const entry of data.backups) onEntry(entry)
-        }, 'Failed to load server backups')
+        await readProgressiveJson<{ backups: ServerBackupEntry[] }>(
+            response,
+            data => {
+                for (const entry of data.backups) onEntry(entry)
+            },
+            'Failed to load server backups',
+        )
     }
 
     async restoreServerBackup(
         filename: string,
-        onProgress?: (bytes: number, totalBytes: number) => void
+        onProgress?: (bytes: number, totalBytes: number) => void,
     ): Promise<BackupRestoreResult> {
         const da = await this.authFetch(`${serverBackupPath(filename)}/restore`, {
             method: 'POST',
@@ -1008,12 +1102,16 @@ export class NodeStorage{
             throw await storageRequestError('restoreServerBackup', da)
         }
 
-        return readBackupResult(da, (progress) => onProgress?.(progress.bytes, progress.totalBytes), 'Server backup restore failed')
+        return readBackupResult(
+            da,
+            (progress: { bytes: number; totalBytes: number }) => onProgress?.(progress.bytes, progress.totalBytes),
+            'Server backup restore failed',
+        )
     }
 
     async restoreMissingServerBackupAssets(
         filename: string,
-        onProgress?: (bytes: number, totalBytes: number) => void
+        onProgress?: (bytes: number, totalBytes: number) => void,
     ): Promise<{
         ok: boolean
         referencedAssets: number
@@ -1032,7 +1130,11 @@ export class NodeStorage{
             throw await storageRequestError('restoreMissingServerBackupAssets', da)
         }
 
-        return readBackupResult(da, (progress) => onProgress?.(progress.bytes, progress.totalBytes), 'Server backup asset restore failed')
+        return readBackupResult(
+            da,
+            (progress: { bytes: number; totalBytes: number }) => onProgress?.(progress.bytes, progress.totalBytes),
+            'Server backup asset restore failed',
+        )
     }
 
     async deleteServerBackup(filename: string): Promise<void> {
@@ -1050,7 +1152,7 @@ export class NodeStorage{
         return this.jsonRequest('fetchBookmarks', BOOKMARKS_API_PATH)
     }
 
-    async putBookmark(entry: BookmarkTarget & { name: string, tagIds?: string[] }): Promise<BookmarkCatalog> {
+    async putBookmark(entry: BookmarkTarget & { name: string; tagIds?: string[] }): Promise<BookmarkCatalog> {
         return this.jsonRequest('putBookmark', BOOKMARKS_API_PATH, {
             method: 'PUT',
             headers: { 'content-type': 'application/json' },
@@ -1058,10 +1160,7 @@ export class NodeStorage{
         })
     }
 
-    async patchBookmark(
-        target: BookmarkTarget,
-        patch: { name?: string, tagIds?: string[] },
-    ): Promise<BookmarkCatalog> {
+    async patchBookmark(target: BookmarkTarget, patch: { name?: string; tagIds?: string[] }): Promise<BookmarkCatalog> {
         return this.jsonRequest('patchBookmark', BOOKMARKS_API_PATH, {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
@@ -1078,7 +1177,7 @@ export class NodeStorage{
     }
 
     async fetchBookmarkCompatibility(
-        targets: Array<{ characterId: string, chatId: string }>,
+        targets: Array<{ characterId: string; chatId: string }>,
     ): Promise<BookmarkCompatibilityResult> {
         return this.jsonRequest('bookmarkCompatibility', `${BOOKMARKS_API_PATH}/compatibility`, {
             method: 'POST',
@@ -1112,15 +1211,23 @@ export class NodeStorage{
         return this.jsonRequest('keiClipboard', path, { method: 'DELETE' })
     }
 
-    async fetchChatState(chaId: string, chatId: string, base?: ChatReadBaseline): Promise<{ chat: any, baseline: any, etag?: string, sync?: ChatSyncCursor } | null> {
+    async fetchChatState(
+        chaId: string,
+        chatId: string,
+        base?: ChatReadBaseline,
+    ): Promise<{ chat: Chat; baseline: Chat; etag?: string; sync?: ChatSyncCursor } | null> {
         const headers: Record<string, string> = {}
         if (base?.sync) {
             headers['x-chat-base-revision'] = String(base.sync.revision)
             headers['x-chat-base-epoch'] = base.sync.epoch
         }
-        const da = await this.authFetch(chatContentPath(chaId, chatId), {
-            headers,
-        }, CHAT_CONTENT_READ_POLICY)
+        const da = await this.authFetch(
+            chatContentPath(chaId, chatId),
+            {
+                headers,
+            },
+            CHAT_CONTENT_READ_POLICY,
+        )
         if (da.status === 404) return null
         if (da.status < 200 || da.status >= 300) throw await storageRequestError('fetchChatState', da)
         const etag = da.headers.get('x-chat-etag')
@@ -1134,36 +1241,50 @@ export class NodeStorage{
         return { chat, baseline, etag: etag ?? undefined, ...(sync ? { sync } : {}) }
     }
 
-    async *exportChats(targets: { chaId: string, chatId: string }[]): AsyncGenerator<Chat> {
-        const response = await this.authFetch('/api/chat-content/export', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ targets }),
-        }, CHAT_CONTENT_READ_POLICY)
+    async *exportChats(targets: { chaId: string; chatId: string }[]): AsyncGenerator<Chat> {
+        const response = await this.authFetch(
+            '/api/chat-content/export',
+            {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ targets }),
+            },
+            CHAT_CONTENT_READ_POLICY,
+        )
         if (!response.ok) throw await storageRequestError('exportChats', response)
         let index = 0
-        for await (const chat of readNdjson(response)) {
-            if (chat?.id !== targets[index++]?.chatId || !Array.isArray(chat.message)) throw new Error('Invalid chat export')
+        for await (const chat of readNdjson<Chat>(response)) {
+            if (chat?.id !== targets[index++]?.chatId || !Array.isArray(chat.message))
+                throw new Error('Invalid chat export')
             yield normalizeChat(chat)
         }
         if (index !== targets.length) throw new Error('Incomplete chat export')
     }
 
     async fetchChatProjections<K extends keyof ChatProjection>(
-        field: K, targets: { chaId: string, chatId: string }[],
+        field: K,
+        targets: { chaId: string; chatId: string }[],
     ): Promise<ChatProjection[K][]> {
-        const response = await this.authFetch('/api/chat-content/project', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ field, targets }),
-        }, CHAT_CONTENT_READ_POLICY)
+        const response = await this.authFetch(
+            '/api/chat-content/project',
+            {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ field, targets }),
+            },
+            CHAT_CONTENT_READ_POLICY,
+        )
         if (!response.ok) throw await storageRequestError('fetchChatProjections', response)
         const rows = await response.json()
         if (!Array.isArray(rows) || rows.length !== targets.length) throw new Error('Incomplete chat projection')
         return rows
     }
 
-    async fetchChatTail(chaId: string, chatId: string, count: number): Promise<{ messages: Message[], offset: number } | null> {
+    async fetchChatTail(
+        chaId: string,
+        chatId: string,
+        count: number,
+    ): Promise<{ messages: Message[]; offset: number } | null> {
         const da = await this.authFetch(`${chatContentPath(chaId, chatId)}?tail=${count}`, {}, CHAT_CONTENT_READ_POLICY)
         if (da.status === 404) return null
         if (da.status < 200 || da.status >= 300) throw await storageRequestError('fetchChatTail', da)
@@ -1173,18 +1294,23 @@ export class NodeStorage{
 
     async patchChatContent(chaId: string, chatId: string, patch: DeltaPatch): Promise<{ etag: string }> {
         const body = JSON.stringify(patch)
-        const response = await this.authFetch(chatContentPath(chaId, chatId), {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body,
-        }, saveRequestPolicy(body.length))
+        const response = await this.authFetch(
+            chatContentPath(chaId, chatId),
+            {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json' },
+                body,
+            },
+            saveRequestPolicy(body.length),
+        )
         if (response.status === 409) {
             const data = await response.json().catch(() => ({}))
             throw new ConflictError(data.error || 'Chat body conflict', data.currentEtag || '', data.code)
         }
         if (!response.ok) throw await storageRequestError('patchChatContent', response)
         const result = await response.json()
-        if (result.error) throw new StorageRequestError('patchChatContent', response.status, String(result.error), result.code)
+        if (result.error)
+            throw new StorageRequestError('patchChatContent', response.status, String(result.error), result.code)
         if (typeof result.etag !== 'string') throw new Error('Chat patch response has no ETag')
         this.chatEtags.set(`${chaId}\u0000${chatId}`, result.etag)
         return { etag: result.etag }
@@ -1197,7 +1323,6 @@ export class NodeStorage{
     setChatEtag(chaId: string, chatId: string, etag: string): void {
         this.chatEtags.set(`${chaId}\u0000${chatId}`, etag)
     }
-
 }
 
 function serverBackupPath(filename: string) {

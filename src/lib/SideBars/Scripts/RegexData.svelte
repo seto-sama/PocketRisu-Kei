@@ -1,30 +1,30 @@
 <script lang="ts">
-    import { TrashIcon } from "@lucide/svelte";
-    import { language } from "src/lang";
-    import { invalidateDisplay } from "src/ts/stores.svelte";
-    import type { customscript } from "src/ts/storage/database.svelte";
-    import Input from "../../UI/components/Input.svelte";
-    import Textarea from "../../UI/components/Textarea.svelte";
-    import NumberInput from "../../UI/components/NumberInput.svelte";
-    import Switch from "../../UI/components/Switch.svelte";
-    import DisclosureList from "../../UI/components/DisclosureList.svelte";
-    import Help from "src/lib/Others/Help.svelte";
-    import IconButton from "../../UI/components/IconButton.svelte";
-    import type { IconButtonSize } from "../../UI/components/IconButton.svelte";
-    import type { ActiveRegexScriptType } from "./regexScriptGroups";
-    import ChoiceGroup from "../../UI/components/ChoiceGroup.svelte";
+    import { TrashIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import { invalidateDisplay } from 'src/ts/stores.svelte'
+    import type { customscript } from 'src/ts/storage/database.svelte'
+    import Input from '../../UI/components/Input.svelte'
+    import Textarea from '../../UI/components/Textarea.svelte'
+    import NumberInput from '../../UI/components/NumberInput.svelte'
+    import Switch from '../../UI/components/Switch.svelte'
+    import DisclosureList from '../../UI/components/DisclosureList.svelte'
+    import Help from 'src/lib/Others/Help.svelte'
+    import IconButton from '../../UI/components/IconButton.svelte'
+    import type { IconButtonSize } from '../../UI/components/IconButton.svelte'
+    import type { ActiveRegexScriptType } from './regexScriptGroups'
+    import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
     interface Props {
-        value: customscript;
-        selectedTypes?: string[];
-        onToggleType?: (type: ActiveRegexScriptType | 'disabled') => void;
-        onSharedChange?: () => void;
-        onRemove?: () => void;
-        onClose?: () => void;
-        onOpen?: () => void;
-        isOpen?: boolean;
-        idx: number;
-        embedded?: boolean;
-        actionIconSize?: IconButtonSize;
+        value: customscript
+        selectedTypes?: string[]
+        onToggleType?: (type: ActiveRegexScriptType | 'disabled') => void
+        onSharedChange?: () => void
+        onRemove?: () => void
+        onClose?: () => void
+        onOpen?: () => void
+        isOpen?: boolean
+        idx: number
+        embedded?: boolean
+        actionIconSize?: IconButtonSize
     }
 
     let {
@@ -39,44 +39,42 @@
         idx,
         embedded = false,
         actionIconSize = 'default',
-    }: Props = $props();
+    }: Props = $props()
 
     const ensureFlag = () => {
         value.flag ??= 'g'
     }
 
-    const checkFlagContain = (flag:string, matchFlag:string = value.flag ?? 'g') => {
-        if(flag.length === 1){
+    const checkFlagContain = (flag: string, matchFlag: string = value.flag ?? 'g') => {
+        if (flag.length === 1) {
             matchFlag = matchFlag.replace(/<(.+?)>/g, '')
         }
         return matchFlag.includes(flag)
     }
 
-    const toggleFlag = (flag:string) => {
+    const toggleFlag = (flag: string) => {
         ensureFlag()
-        if(checkFlagContain(flag, value.flag)){
+        if (checkFlagContain(flag, value.flag)) {
             value.flag = value.flag.replace(flag, '')
-        }
-        else{
+        } else {
             value.flag += flag
         }
         onSharedChange()
     }
 
-    const getOrder = (flag:string = value.flag ?? 'g') => {
+    const getOrder = (flag: string = value.flag ?? 'g') => {
         const order = flag.match(/<order (-?\d+)>/)?.[1]
-        if(order === undefined || order === null){
+        if (order === undefined || order === null) {
             return 0
         }
         return parseInt(order)
     }
 
-    const changeOrder = (order:number) => {
+    const changeOrder = (order: number) => {
         ensureFlag()
-        if(value.flag.includes('<order')){
+        if (value.flag.includes('<order')) {
             value.flag = value.flag.replace(/<order (-?\d+)>/, `<order ${order}>`)
-        }
-        else{
+        } else {
             value.flag += `<order ${order}>`
         }
         onSharedChange()
@@ -96,13 +94,12 @@
         ['No Newline Subfix', '<no_end_nl>'],
     ]
 
-    let selectedFlags = $derived(flags
-        .filter(([, flag]) => checkFlagContain(flag, value.flag))
-        .map(([, flag]) => flag)
-    )
+    let selectedFlags = $derived(flags.filter(([, flag]) => checkFlagContain(flag, value.flag)).map(([, flag]) => flag))
 
     function updateSelectedFlags(nextFlags: string[]) {
-        const changedFlag = flags.find(([, flag]) => nextFlags.includes(flag) !== checkFlagContain(flag, value.flag))?.[1]
+        const changedFlag = flags.find(
+            ([, flag]) => nextFlags.includes(flag) !== checkFlagContain(flag, value.flag),
+        )?.[1]
         if (changedFlag) toggleFlag(changedFlag)
     }
 
@@ -118,18 +115,18 @@
     const flagOptions = flags.map(([label, value]) => ({ value, label }))
     const scriptTypeOptions = scriptTypes.map(([value, label]) => ({ value, label }))
 
-    const isTypeSelected = (type:string) => selectedTypes.includes(type)
+    const isTypeSelected = (type: string) => selectedTypes.includes(type)
 
     function updateSelectedTypes(nextTypes: string[]) {
-        const changedType = scriptTypes.find(([type]) => nextTypes.includes(type) !== isTypeSelected(type))?.[0];
-        if (!changedType) return;
+        const changedType = scriptTypes.find(([type]) => nextTypes.includes(type) !== isTypeSelected(type))?.[0]
+        if (!changedType) return
 
-        onToggleType(changedType);
-        invalidateDisplay();
+        onToggleType(changedType)
+        invalidateDisplay()
     }
 
-    function toggleOpen(){
-        if(isOpen){
+    function toggleOpen() {
+        if (isOpen) {
             onClose()
         } else {
             onOpen()
@@ -149,7 +146,13 @@
         <span>{value.comment.length === 0 ? 'Unnamed Script' : value.comment}</span>
     {/snippet}
     {#snippet actions()}
-        <IconButton size={actionIconSize} tone="destructive" data-disclosure-action="delete" aria-label={language.delete} onclick={onRemove}>
+        <IconButton
+            size={actionIconSize}
+            tone="destructive"
+            data-disclosure-action="delete"
+            aria-label={language.delete}
+            onclick={onRemove}
+        >
             <TrashIcon />
         </IconButton>
     {/snippet}
@@ -157,30 +160,41 @@
     <div data-disclosure-field>
         <div data-disclosure-label>{language.name}</div>
         <div data-disclosure-control>
-            <Input bind:value={value.comment} oninput={(e) => {
-                value.comment = e.currentTarget.value
-                onSharedChange()
-            }} onchange={(e) => {
-                invalidateDisplay()
-            }} />
+            <Input
+                bind:value={value.comment}
+                oninput={e => {
+                    value.comment = e.currentTarget.value
+                    onSharedChange()
+                }}
+                onchange={_e => {
+                    invalidateDisplay()
+                }}
+            />
         </div>
     </div>
     <div data-disclosure-field>
         <div data-disclosure-label>{language.regexTarget}</div>
         <div data-disclosure-control>
-            <Input bind:value={value.in} oninput={(e) => {
-                value.in = e.currentTarget.value
-                onSharedChange()
-            }} />
+            <Input
+                bind:value={value.in}
+                oninput={e => {
+                    value.in = e.currentTarget.value
+                    onSharedChange()
+                }}
+            />
         </div>
     </div>
     <div data-disclosure-field>
         <div data-disclosure-label>{language.regexOutput}</div>
         <div data-disclosure-control>
-            <Textarea autocomplete="off" bind:value={value.out} onInput={(e) => {
-                onSharedChange()
-                invalidateDisplay()
-            }} />
+            <Textarea
+                autocomplete="off"
+                bind:value={value.out}
+                onInput={() => {
+                    onSharedChange()
+                    invalidateDisplay()
+                }}
+            />
         </div>
     </div>
 
@@ -204,9 +218,9 @@
         <span class="text-sm text-maintext">FLAGS</span>
         <Switch
             checked={!!value.ableFlag}
-            onCheckedChange={(checked) => {
+            onCheckedChange={checked => {
                 value.ableFlag = checked
-                if(checked && !value.flag){
+                if (checked && !value.flag) {
                     value.flag = 'g'
                 }
                 onSharedChange()
@@ -230,13 +244,13 @@
             <div data-disclosure-row>
                 <span class="flex items-center text-sm text-maintext">
                     {language.insertOrder}
-                    <Help key="regexOrder"/>
+                    <Help key="regexOrder" />
                 </span>
                 <NumberInput
                     className="w-(--risu-control-width) h-8 text-sm"
                     size="sm"
                     value={getOrder(value.flag)}
-                    onChange={(e) => {
+                    onChange={e => {
                         changeOrder(parseInt(e.currentTarget.value))
                     }}
                 />

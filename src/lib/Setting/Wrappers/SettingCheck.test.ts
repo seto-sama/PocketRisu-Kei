@@ -14,7 +14,7 @@ afterEach(async () => {
     DBState.db.hidePublicStats = previousHidden
 })
 
-it.each([false, true])('updates the stored setting and callback when reverse=%s', async (reverse) => {
+it.each([false, true])('updates the stored setting and callback when reverse=%s', async reverse => {
     DBState.db.hidePublicStats = false
     const target = document.createElement('div')
     document.body.appendChild(target)

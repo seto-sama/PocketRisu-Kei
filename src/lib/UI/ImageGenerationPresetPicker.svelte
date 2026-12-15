@@ -59,10 +59,12 @@
     function create() {
         const base = presets[DBState.db.imageGenerationPresetId] ?? presets[0]
         if (!base) return
-        select(appendImageGenerationPreset(
-            DBState.db,
-            createImageGenerationPreset(language.imageGenerationPresetNew, base.settings),
-        ))
+        select(
+            appendImageGenerationPreset(
+                DBState.db,
+                createImageGenerationPreset(language.imageGenerationPresetNew, base.settings),
+            ),
+        )
     }
 
     function duplicate(index: number) {
@@ -83,7 +85,7 @@
             return
         }
         const target = presets[index]
-        if (!target || !await alertConfirm(language.deleteConfirm(target.name))) return
+        if (!target || !(await alertConfirm(language.deleteConfirm(target.name)))) return
         const removed = withPresetUndo(['imageGenerationPresets'], () => removeImageGenerationPreset(DBState.db, index))
         if (removed) onDeleted?.(target)
     }
@@ -101,13 +103,21 @@
         bind:selectedFolder
         bind:open
         {configure}
-        onFoldersChange={(tags) => { DBState.db.imageGenerationPresetTags = tags }}
-        onAssignItem={(index, tagId) => { DBState.db.imageGenerationPresets = toggleItemTag(presets, index, tagId) }}
-        onDeleteFolder={(tagId) => { DBState.db.imageGenerationPresets = removeTagFromItems(presets, tagId) }}
-        onMoveItem={(fromIndex, toIndex) => { moveImageGenerationPreset(DBState.db, fromIndex, toIndex) }}
+        onFoldersChange={tags => {
+            DBState.db.imageGenerationPresetTags = tags
+        }}
+        onAssignItem={(index, tagId) => {
+            DBState.db.imageGenerationPresets = toggleItemTag(presets, index, tagId)
+        }}
+        onDeleteFolder={tagId => {
+            DBState.db.imageGenerationPresets = removeTagFromItems(presets, tagId)
+        }}
+        onMoveItem={(fromIndex, toIndex) => {
+            moveImageGenerationPreset(DBState.db, fromIndex, toIndex)
+        }}
         onDuplicateItem={duplicate}
         onDeleteItem={remove}
-        onExportItem={(index) => exportPreset('imageGeneration', index)}
+        onExportItem={index => exportPreset('imageGeneration', index)}
         selectedItemIndex={selectedIndex ?? DBState.db.imageGenerationPresetId}
         onSelectItem={select}
         {onSelectNone}

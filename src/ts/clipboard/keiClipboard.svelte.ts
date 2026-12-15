@@ -50,7 +50,10 @@ function fingerprint(text: string): string {
     return `${text.length}:${(hash >>> 0).toString(36)}`
 }
 
-interface SeenMark { hash: string, at: number }
+interface SeenMark {
+    hash: string
+    at: number
+}
 
 function readSeen(key: string): SeenMark | null {
     try {

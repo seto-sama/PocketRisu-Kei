@@ -28,11 +28,7 @@ describe('sidebar menu ordering', () => {
     })
 
     it('inserts new core entries before settings in an existing saved order', () => {
-        expect(normalizeSidebarMenuOrder([
-            SIDEBAR_MENU_HOME,
-            SIDEBAR_MENU_CHARACTERS,
-            SIDEBAR_MENU_SETTINGS,
-        ])).toEqual([
+        expect(normalizeSidebarMenuOrder([SIDEBAR_MENU_HOME, SIDEBAR_MENU_CHARACTERS, SIDEBAR_MENU_SETTINGS])).toEqual([
             SIDEBAR_MENU_HOME,
             SIDEBAR_MENU_CHARACTERS,
             SIDEBAR_MENU_BOOKMARKS,
@@ -43,17 +39,22 @@ describe('sidebar menu ordering', () => {
 
     it('always appends newly discovered plugins', () => {
         const customOrder = [SIDEBAR_MENU_SETTINGS, SIDEBAR_MENU_HOME, SIDEBAR_MENU_CHARACTERS, SIDEBAR_MENU_BOOKMARKS]
-        expect(appendNewPluginMenuItems(customOrder, [pluginSidebarMenuKey('alpha'), pluginSidebarMenuKey('beta')])).toEqual([
-            ...customOrder,
-            pluginSidebarMenuKey('alpha'),
-            pluginSidebarMenuKey('beta'),
-        ])
+        expect(
+            appendNewPluginMenuItems(customOrder, [pluginSidebarMenuKey('alpha'), pluginSidebarMenuKey('beta')]),
+        ).toEqual([...customOrder, pluginSidebarMenuKey('alpha'), pluginSidebarMenuKey('beta')])
     })
 
     it('hides unloaded plugins without forgetting their saved positions', () => {
         const alpha = pluginSidebarMenuKey('alpha')
         const beta = pluginSidebarMenuKey('beta')
-        const stored = [SIDEBAR_MENU_HOME, alpha, SIDEBAR_MENU_CHARACTERS, beta, SIDEBAR_MENU_BOOKMARKS, SIDEBAR_MENU_SETTINGS]
+        const stored = [
+            SIDEBAR_MENU_HOME,
+            alpha,
+            SIDEBAR_MENU_CHARACTERS,
+            beta,
+            SIDEBAR_MENU_BOOKMARKS,
+            SIDEBAR_MENU_SETTINGS,
+        ]
         expect(getVisibleSidebarMenuOrder(stored, [beta], false)).toEqual([
             SIDEBAR_MENU_HOME,
             SIDEBAR_MENU_CHARACTERS,
@@ -61,7 +62,15 @@ describe('sidebar menu ordering', () => {
             SIDEBAR_MENU_BOOKMARKS,
             SIDEBAR_MENU_SETTINGS,
         ])
-        expect(mergeVisibleSidebarMenuOrder(stored, [SIDEBAR_MENU_SETTINGS, SIDEBAR_MENU_HOME, beta, SIDEBAR_MENU_CHARACTERS, SIDEBAR_MENU_BOOKMARKS])).toEqual([
+        expect(
+            mergeVisibleSidebarMenuOrder(stored, [
+                SIDEBAR_MENU_SETTINGS,
+                SIDEBAR_MENU_HOME,
+                beta,
+                SIDEBAR_MENU_CHARACTERS,
+                SIDEBAR_MENU_BOOKMARKS,
+            ]),
+        ).toEqual([
             SIDEBAR_MENU_SETTINGS,
             alpha,
             SIDEBAR_MENU_HOME,
@@ -97,7 +106,12 @@ describe('sidebar menu ordering', () => {
         const displayed = getSidebarMenuDisplayOrder(stored, true)
 
         expect(displayed).toEqual([...stored].reverse())
-        expect(stored).toEqual([SIDEBAR_MENU_HOME, SIDEBAR_MENU_CHARACTERS, SIDEBAR_MENU_BOOKMARKS, SIDEBAR_MENU_SETTINGS])
+        expect(stored).toEqual([
+            SIDEBAR_MENU_HOME,
+            SIDEBAR_MENU_CHARACTERS,
+            SIDEBAR_MENU_BOOKMARKS,
+            SIDEBAR_MENU_SETTINGS,
+        ])
         expect(getSidebarMenuDisplayOrder(displayed, true)).toEqual(stored)
         expect(getSidebarMenuDisplayOrder(stored, false)).toBe(stored)
     })

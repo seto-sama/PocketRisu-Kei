@@ -1,39 +1,38 @@
 <script lang="ts">
     // Proceed is disabled when the estimated backup exceeds free disk, since the server would refuse it.
-    import { overlayState } from "src/ts/stores.svelte";
-    import { language } from "src/lang";
-    import Dialog from "../UI/components/Dialog.svelte";
-    import Button from "../UI/components/Button.svelte";
-    import Alert from "../UI/components/Alert.svelte";
-    import { TriangleAlertIcon } from "@lucide/svelte";
+    import { overlayState } from 'src/ts/stores.svelte'
+    import { language } from 'src/lang'
+    import Dialog from '../UI/components/Dialog.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import Alert from '../UI/components/Alert.svelte'
+    import { TriangleAlertIcon } from '@lucide/svelte'
 
-    const data = $derived(overlayState.bootBackupPrompt);
+    const data = $derived(overlayState.bootBackupPrompt)
 
     // 90-94% → yellow warn, 95%+ → red crit. insufficient takes priority.
     const diskUsedPct = $derived(
         data && data.free != null && data.total != null && data.total > 0
             ? ((data.total - data.free) / data.total) * 100
-            : null
-    );
+            : null,
+    )
     const diskUsageLevel = $derived<'none' | 'warn' | 'crit'>(
-        diskUsedPct == null ? 'none'
-            : diskUsedPct >= 95 ? 'crit'
-            : diskUsedPct >= 90 ? 'warn'
-            : 'none'
-    );
+        diskUsedPct == null ? 'none' : diskUsedPct >= 95 ? 'crit' : diskUsedPct >= 90 ? 'warn' : 'none',
+    )
 
     function decide(mode: 'skip' | 'snapshot' | 'full') {
-        const d = overlayState.bootBackupPrompt;
-        if (!d) return;
-        overlayState.bootBackupPrompt = null;
-        d.resolve(mode);
+        const d = overlayState.bootBackupPrompt
+        if (!d) return
+        overlayState.bootBackupPrompt = null
+        d.resolve(mode)
     }
 </script>
 
 {#if data}
     <Dialog
         open={true}
-        onOpenChange={(v) => { if (!v) decide('skip'); }}
+        onOpenChange={v => {
+            if (!v) decide('skip')
+        }}
         dismissible={false}
         size="default"
         footer={footerActions}

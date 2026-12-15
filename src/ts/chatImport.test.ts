@@ -68,19 +68,22 @@ describe('JSON chat import', () => {
         const target = makeCharacter()
         target.chatFolders.push({ id: 'folder-1', folded: false })
 
-        await importRisuChats({
-            type: 'risuChat',
-            ver: 2,
-            folders: [{ id: 'folder-1', name: 'Imported', folded: true }],
-            bookmarkTags: [{ id: 'old-tag', name: 'Important' }],
-            data: {
-                name: 'V2 chat',
-                message: [{ chatId: 'message-1', data: 'bookmarked' }],
-                folderId: 'folder-1',
-                bookmarks: ['message-1'],
-                bookmarkTagIds: { 'message-1': ['old-tag'] },
+        await importRisuChats(
+            {
+                type: 'risuChat',
+                ver: 2,
+                folders: [{ id: 'folder-1', name: 'Imported', folded: true }],
+                bookmarkTags: [{ id: 'old-tag', name: 'Important' }],
+                data: {
+                    name: 'V2 chat',
+                    message: [{ chatId: 'message-1', data: 'bookmarked' }],
+                    folderId: 'folder-1',
+                    bookmarks: ['message-1'],
+                    bookmarkTagIds: { 'message-1': ['old-tag'] },
+                },
             },
-        }, target)
+            target,
+        )
 
         const chat = target.chats[0]
         const messageId = chat.message[0].chatId

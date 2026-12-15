@@ -52,7 +52,7 @@ function defineTransfer<Snapshot, Imported>(transfer: PresetTransfer<Snapshot, I
     return transfer
 }
 
-function readJson(file: PresetImportFile): any {
+function readJson(file: PresetImportFile): Record<string, unknown> & { data?: Record<string, unknown> } {
     return JSON.parse(Buffer.from(file.data).toString('utf-8'))
 }
 
@@ -102,18 +102,28 @@ const presetTransfers = {
     toggle: defineTransfer({
         snapshot(db, index) {
             const preset = db.togglePresets?.[index]
-            return preset && cloneChatValue({ name: preset.name, values: preset.values, promptPresetName: preset.promptPresetName })
+            return (
+                preset &&
+                cloneChatValue({ name: preset.name, values: preset.values, promptPresetName: preset.promptPresetName })
+            )
         },
         fileName: preset => `${preset.name}_toggle.json`,
         encode: preset => JSON.stringify(preset, null, 2),
         async import(db, [file]) {
             const data = readJson(file)
-            if (typeof data?.name !== 'string' || !data.values || typeof data.values !== 'object' || Array.isArray(data.values)) {
+            if (
+                typeof data?.name !== 'string' ||
+                !data.values ||
+                typeof data.values !== 'object' ||
+                Array.isArray(data.values)
+            ) {
                 throw invalidPresetFile()
             }
             const preset = {
                 name: data.name,
-                values: Object.fromEntries(Object.entries(data.values).filter(([, value]) => typeof value === 'string')) as Record<string, string>,
+                values: Object.fromEntries(
+                    Object.entries(data.values).filter(([, value]) => typeof value === 'string'),
+                ) as Record<string, string>,
                 promptPresetName: typeof data.promptPresetName === 'string' ? data.promptPresetName : undefined,
             }
             db.togglePresets = [...(db.togglePresets ?? []), preset]
@@ -124,7 +134,12 @@ const presetTransfers = {
     translator: defineTransfer({
         snapshot(db, index) {
             const preset = db.translatorPresets[index]
-            return preset && { preset: cloneChatValue(preset), maxResponse: resolveChatMaxResponseTokens(getCurrentChat(), 'translate') }
+            return (
+                preset && {
+                    preset: cloneChatValue(preset),
+                    maxResponse: resolveChatMaxResponseTokens(getCurrentChat(), 'translate'),
+                }
+            )
         },
         fileName: ({ preset }) => getTranslatorPresetDownloadName(preset.name),
         encode: ({ preset, maxResponse }) => encodeTranslatorPresetFile(preset, maxResponse),
@@ -142,7 +157,10 @@ const presetTransfers = {
         async import(db, [file]) {
             const container = readJson(file)
             if (container?.type !== 'risu' || !container.data) throw invalidPresetFile()
-            const preset = createHypaV3Preset(container.data.name || 'Imported Preset', container.data.settings || {})
+            const preset = createHypaV3Preset(
+                (typeof container.data.name === 'string' && container.data.name) || 'Imported Preset',
+                (typeof container.data.settings === 'object' && container.data.settings) || {},
+            )
             preset.tagIds = normalizeTagIds(container.data.tagIds ?? container.data.folderId)
             const result = appendPresetItem(db.hypaV3Presets, preset)
             db.hypaV3Presets = result.items
@@ -173,25 +191,50 @@ const presetTransfers = {
         fileName: preset => `${preset.name}_image_reference.json`,
         // reference images are local assets, so the file carries their bytes instead of the asset path
         async encode(preset) {
-            const preciseReferences = await Promise.all(preset.preciseReferences.map(async ({ image, ...reference }) => {
-                if (!image) return reference
-                const bytes = await readImage(image)
-                if (!bytes) throw new Error(`Reference image not found: ${image}`)
-                return { ...reference, imageData: Buffer.from(bytes).toString('base64'), imageName: image.split('/').at(-1) }
-            }))
+            const preciseReferences = await Promise.all(
+                preset.preciseReferences.map(async ({ image, ...reference }) => {
+                    if (!image) return reference
+                    const bytes = await readImage(image)
+                    if (!bytes) throw new Error(`Reference image not found: ${image}`)
+                    return {
+                        ...reference,
+                        imageData: Buffer.from(bytes).toString('base64'),
+                        imageName: image.split('/').at(-1),
+                    }
+                }),
+            )
             return JSON.stringify({ type: IMAGE_REFERENCE_FILE_TYPE, data: { ...preset, preciseReferences } }, null, 2)
         },
         async import(db, [file]) {
             const container = readJson(file)
             const data = container?.data
-            if (container?.type !== IMAGE_REFERENCE_FILE_TYPE || !data || typeof data !== 'object' || Array.isArray(data)) {
+            if (
+                container?.type !== IMAGE_REFERENCE_FILE_TYPE ||
+                !data ||
+                typeof data !== 'object' ||
+                Array.isArray(data)
+            ) {
                 throw invalidPresetFile()
             }
-            const preciseReferences = await Promise.all((Array.isArray(data.preciseReferences) ? data.preciseReferences : [])
-                .map(async ({ imageData, imageName, ...reference }) => typeof imageData === 'string'
-                    ? { ...reference, image: await saveAsset(new Uint8Array(Buffer.from(imageData, 'base64')), '', imageName ?? '') }
-                    : reference))
-            const preset = normalizeNAIReferencePreset({ ...data, preciseReferences }, language.imageReferencePresetNew)!
+            const preciseReferences = await Promise.all(
+                (Array.isArray(data.preciseReferences) ? data.preciseReferences : []).map(
+                    async ({ imageData, imageName, ...reference }) =>
+                        typeof imageData === 'string'
+                            ? {
+                                  ...reference,
+                                  image: await saveAsset(
+                                      new Uint8Array(Buffer.from(imageData, 'base64')),
+                                      '',
+                                      imageName ?? '',
+                                  ),
+                              }
+                            : reference,
+                ),
+            )
+            const preset = normalizeNAIReferencePreset(
+                { ...data, preciseReferences },
+                language.imageReferencePresetNew,
+            )!
             preset.id = createEntityId()
             appendNAIReferencePreset(db, preset)
             return preset
@@ -208,8 +251,13 @@ const presetTransfers = {
         async import(db, [file]) {
             const container = readJson(file)
             const { name, content } = container?.data ?? {}
-            if (container?.type !== IMAGE_STYLE_FILE_TYPE || typeof name !== 'string' || !name.trim()
-                || typeof content !== 'string' || !/\[(Positive|Negative)\]/i.test(content)) {
+            if (
+                container?.type !== IMAGE_STYLE_FILE_TYPE ||
+                typeof name !== 'string' ||
+                !name.trim() ||
+                typeof content !== 'string' ||
+                !/\[(Positive|Negative)\]/i.test(content)
+            ) {
                 throw invalidPresetFile()
             }
             const { positive, negative, imageGenerationPresetId, preamble } = parseImageStylePresetContent(content)
@@ -225,7 +273,7 @@ export type PresetTransferKind = keyof typeof presetTransfers
 type ImportedPreset<Kind extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[Kind]['import']>>
 
 export async function exportPreset(kind: PresetTransferKind, index: number): Promise<void> {
-    const transfer: PresetTransfer<any, unknown> = presetTransfers[kind]
+    const transfer: PresetTransfer<unknown, unknown> = presetTransfers[kind]
     try {
         const preset = transfer.snapshot(getDatabase(), index)
         if (preset === undefined) return

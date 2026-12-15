@@ -43,7 +43,12 @@
         <span class="text-xs text-subtext">{language.promptDiff.viewMode}</span>
         <ChoiceGroup variant="pill" name="active-lorebook-filter" bind:value={filter} options={filterOptions} />
 
-        <IconButton className="ml-auto" onclick={() => open = false} title={language.close} aria-label={language.close}>
+        <IconButton
+            className="ml-auto"
+            onclick={() => (open = false)}
+            title={language.close}
+            aria-label={language.close}
+        >
             <XIcon size={20} />
         </IconButton>
     </div>
@@ -52,7 +57,10 @@
         {#await actives}
             <EmptyState title={language.devToolTokens.loading} description="" size="sm" className="min-h-72" />
         {:then lorebooks}
-            {@const shown = filter === 'all' ? lorebooks : lorebooks.filter(lore => (lore.matches.length > 0) === (filter === 'matched'))}
+            {@const shown =
+                filter === 'all'
+                    ? lorebooks
+                    : lorebooks.filter(lore => lore.matches.length > 0 === (filter === 'matched'))}
             {#if shown.length === 0}
                 <EmptyState title={language.devToolPreview.activeEmpty} description="" size="sm" className="min-h-72" />
             {:else}
@@ -62,7 +70,9 @@
                         <article class="flex flex-col gap-2 rounded-xl border border-darkborderc bg-lightbg p-3">
                             <div class="flex min-w-0 flex-col gap-0.5">
                                 <h3 class="text-base text-maintext [overflow-wrap:anywhere]">{lore.source}</h3>
-                                <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs text-subtext">
+                                <div
+                                    class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs text-subtext"
+                                >
                                     <span>{position ? `${lore.role} · ${position}` : lore.role}</span>
                                     {#if lore.matches.length}
                                         <ul class="ml-auto grid min-w-0 justify-items-end gap-0.5 text-right">
@@ -71,7 +81,9 @@
                                                     <KeyRoundIcon size={12} class="mt-0.5 shrink-0 text-primary" />
                                                     <span class="min-w-0 [overflow-wrap:anywhere]">
                                                         {#if match.keyword}
-                                                            <span class="font-medium text-primary">{match.keyword}</span>
+                                                            <span class="font-medium text-primary">
+                                                                {match.keyword}
+                                                            </span>
                                                             <span> · </span>
                                                         {/if}
                                                         <span>{match.source}</span>
@@ -82,7 +94,10 @@
                                     {/if}
                                 </div>
                             </div>
-                            <pre class="mt-2 max-w-full overflow-auto whitespace-pre-wrap border-t border-darkborderc pt-2 text-sm text-maintext"><code>{lore.prompt}</code></pre>
+                            <pre
+                                class="mt-2 max-w-full overflow-auto whitespace-pre-wrap border-t border-darkborderc pt-2 text-sm text-maintext"><code
+                                    >{lore.prompt}</code
+                                ></pre>
                         </article>
                     {/each}
                 </div>

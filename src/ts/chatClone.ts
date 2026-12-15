@@ -1,4 +1,4 @@
-import { createEntityId } from 'src/ts/id';
+import { createEntityId } from 'src/ts/id'
 import type { Chat } from './storage/database.svelte'
 
 export function reissueChatIds(
@@ -10,10 +10,7 @@ export function reissueChatIds(
 }
 
 // sourceMessageIds must include messages past the branch cut to distinguish them from legacy orphans.
-export function reissueMessageIds(
-    chat: Chat,
-    sourceMessageIds: Iterable<string | undefined>,
-): Chat {
+export function reissueMessageIds(chat: Chat, sourceMessageIds: Iterable<string | undefined>): Chat {
     const idMap = new Map<string, string>()
     for (const message of chat.message) {
         const next = createEntityId()
@@ -65,10 +62,7 @@ export function reissueMessageIds(
     return chat
 }
 
-function remapMessageKeyedRecord<T>(
-    record: Record<string, T>,
-    idMap: ReadonlyMap<string, string>,
-): Record<string, T> {
+function remapMessageKeyedRecord<T>(record: Record<string, T>, idMap: ReadonlyMap<string, string>): Record<string, T> {
     const remapped: Record<string, T> = {}
     for (const [id, value] of Object.entries(record)) {
         const mapped = idMap.get(id)

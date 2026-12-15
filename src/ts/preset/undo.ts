@@ -14,11 +14,7 @@ const indexedSelections = [
     ['ttsPresets', 'ttsPresetId'],
 ] as const
 
-export function withPresetUndo<T>(
-    keys: (keyof Database)[],
-    change: () => T,
-    message = language.presetDeleted,
-): T {
+export function withPresetUndo<T>(keys: (keyof Database)[], change: () => T, message = language.presetDeleted): T {
     function read() {
         return cloneChatValue(Object.fromEntries(keys.map(key => [key, DBState.db[key]])))
     }
@@ -30,7 +26,8 @@ export function withPresetUndo<T>(
         read,
         write: async restored => {
             const db = DBState.db
-            const selections = indexedSelections.filter(([collection]) => keys.includes(collection))
+            const selections = indexedSelections
+                .filter(([collection]) => keys.includes(collection))
                 .map(([collection, selection]) => ({
                     collection,
                     selection,

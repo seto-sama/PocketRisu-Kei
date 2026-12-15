@@ -99,15 +99,17 @@ describe('image generation presets', () => {
 
     it('loads a saved preset without the compatibility field as disabled', () => {
         const state = legacyImageState()
-        state.imageGenerationPresets = [{
-            id: 'saved-preset',
-            name: 'Saved preset',
-            settings: {
-                sdProvider: 'novelai',
-                NAIImgConfig: state.NAIImgConfig,
-                comfyConfig: state.comfyConfig,
+        state.imageGenerationPresets = [
+            {
+                id: 'saved-preset',
+                name: 'Saved preset',
+                settings: {
+                    sdProvider: 'novelai',
+                    NAIImgConfig: state.NAIImgConfig,
+                    comfyConfig: state.comfyConfig,
+                },
             },
-        }] as never
+        ] as never
         normalizeImageGenerationPresetState(state as never)
 
         expect(state.imageGenerationPresets![0].settings.animaArtistTagCompatibility).toBe(false)
@@ -135,17 +137,19 @@ describe('image generation presets', () => {
         const state = legacyImageState()
         normalizeImageGenerationPresetState(state as never)
         const fallback = state.imageGenerationPresets![0].settings
-        const data = new TextEncoder().encode(JSON.stringify({
-            type: 'risu-image-generation-preset',
-            data: {
-                name: 'Imported',
-                folderId: 'legacy-tag',
-                settings: {
-                    ...fallback,
-                    sdProvider: 'comfyui',
+        const data = new TextEncoder().encode(
+            JSON.stringify({
+                type: 'risu-image-generation-preset',
+                data: {
+                    name: 'Imported',
+                    folderId: 'legacy-tag',
+                    settings: {
+                        ...fallback,
+                        sdProvider: 'comfyui',
+                    },
                 },
-            },
-        }))
+            }),
+        )
 
         const preset = decodeImageGenerationPresetFile(data, fallback)
 
@@ -159,10 +163,8 @@ describe('image generation presets', () => {
         normalizeImageGenerationPresetState(state as never)
         const data = new TextEncoder().encode(JSON.stringify({ type: 'other' }))
 
-        expect(() => decodeImageGenerationPresetFile(
-            data,
-            state.imageGenerationPresets![0].settings,
-            'Invalid preset file',
-        )).toThrow('Invalid preset file')
+        expect(() =>
+            decodeImageGenerationPresetFile(data, state.imageGenerationPresets![0].settings, 'Invalid preset file'),
+        ).toThrow('Invalid preset file')
     })
 })

@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
     parseRevenantControlEvent,
     trimJournalReplay,
-    encodeGenerationRequest, decodeGenerationRequest,
-    encodeJournalChunk, decodeJournalChunk,
+    encodeGenerationRequest,
+    decodeGenerationRequest,
+    encodeJournalChunk,
+    decodeJournalChunk,
     MAX_GENERATION_BODY_BYTES,
 } from './protocol'
 import { encodeBinaryMessage } from '../../../network/binaryMessage'
@@ -20,7 +22,9 @@ describe('generation binary protocol', () => {
         const bytes = Uint8Array.of(255, 128)
         expect(decodeJournalChunk(encodeJournalChunk(2 ** 40, bytes))).toEqual({ offset: 2 ** 40, bytes })
         for (const offset of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, undefined]) {
-            expect(() => decodeJournalChunk(encodeBinaryMessage({ type: 'chunk', offset }, bytes))).toThrow('Invalid journal')
+            expect(() => decodeJournalChunk(encodeBinaryMessage({ type: 'chunk', offset }, bytes))).toThrow(
+                'Invalid journal',
+            )
         }
         expect(() => decodeJournalChunk(encodeBinaryMessage({ type: 'done', offset: 0 }))).toThrow('Invalid journal')
     })

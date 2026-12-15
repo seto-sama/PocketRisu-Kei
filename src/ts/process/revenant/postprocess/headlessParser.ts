@@ -30,8 +30,9 @@ type TemplateState = {
 export function revenantChatVariable(recipe: RevenantPostprocessRecipe, chat: Chat, key: string): string {
     const value = chat.scriptstate?.[`$${key}`]
     if (value !== undefined && value !== null) return value.toString()
-    const defaults = parseKeyValue(recipe.character.defaultVariables)
-        .concat(parseKeyValue(recipe.database.templateDefaultVariables))
+    const defaults = parseKeyValue(recipe.character.defaultVariables).concat(
+        parseKeyValue(recipe.database.templateDefaultVariables),
+    )
     return defaults.find(entry => entry[0] === key)?.[1] ?? ''
 }
 
@@ -56,10 +57,15 @@ function calculateTemplate(state: TemplateState, text: string): number {
 
 function selectedPersona(state: TemplateState): any {
     const personas = (state.recipe.database.personas ?? []) as RisuPersona[]
-    return getChatBoundPersona({
-        personas,
-        showPersonaInSidebar: state.recipe.database.showPersonaInSidebar,
-    }, state.chat) ?? personas[state.recipe.database.selectedPersona ?? 0]
+    return (
+        getChatBoundPersona(
+            {
+                personas,
+                showPersonaInSidebar: state.recipe.database.showPersonaInSidebar,
+            },
+            state.chat,
+        ) ?? personas[state.recipe.database.selectedPersona ?? 0]
+    )
 }
 
 function renderTemplate(input: string, state: TemplateState, arg: CbsParserArg = {}): string {
@@ -121,9 +127,7 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
             return typeof name === 'string' ? name : ''
         },
         getGenerationModelMetadata: mode => {
-            const rawPreset = mode === 'submodel'
-                ? recipe.auxProviders?.submodel?.modelPreset
-                : recipe.modelPreset
+            const rawPreset = mode === 'submodel' ? recipe.auxProviders?.submodel?.modelPreset : recipe.modelPreset
             const preset = rawPreset as {
                 id?: unknown
                 name?: unknown
@@ -135,7 +139,7 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
                     recommendedTokenizer?: unknown
                 }
             } | null
-            const stringValue = (value: unknown) => typeof value === 'string' ? value : ''
+            const stringValue = (value: unknown) => (typeof value === 'string' ? value : '')
             const name = stringValue(preset?.name)
             return {
                 presetId: stringValue(preset?.id),
@@ -144,12 +148,10 @@ function createState(recipe: RevenantPostprocessRecipe, chat: Chat): TemplateSta
                 internalId: stringValue(preset?.profileSnapshot?.modelId),
                 format: stringValue(preset?.profileSnapshot?.adapterKind),
                 provider: stringValue(preset?.profileSnapshot?.providerBaseId),
-                tokenizer: (stringValue(preset?.tokenizerOverride)
-                    || stringValue(preset?.profileSnapshot?.recommendedTokenizer)
-                    || 'tik') as any,
-                supportsPrefill: preset?.profileSnapshot
-                    ? modelPresetSupportsPrefill(rawPreset as ModelPreset)
-                    : false,
+                tokenizer: (stringValue(preset?.tokenizerOverride) ||
+                    stringValue(preset?.profileSnapshot?.recommendedTokenizer) ||
+                    'tik') as any,
+                supportsPrefill: preset?.profileSnapshot ? modelPresetSupportsPrefill(rawPreset as ModelPreset) : false,
                 streaming: false,
                 vision: false,
                 audioInput: false,
@@ -169,7 +171,7 @@ export function renderRevenantTemplate(
     recipe: RevenantPostprocessRecipe,
     chat: Chat = structuredClone(recipe.chat),
     arg: CbsParserArg = {},
-): { text: string, chat: Chat } {
+): { text: string; chat: Chat } {
     const state = createState(recipe, chat)
     return {
         text: renderTemplate(input, state, arg),

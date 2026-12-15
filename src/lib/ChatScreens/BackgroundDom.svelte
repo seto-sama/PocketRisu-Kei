@@ -1,11 +1,11 @@
 <script lang="ts">
-    import { ParseMarkdown } from "src/ts/parser/parser";
-    import { risuChatParser } from "src/ts/parser/cbsParser";
-    import { DBState, uiState, renderRevision, selIdState } from 'src/ts/stores.svelte';
+    import { ParseMarkdown } from 'src/ts/parser/parser'
+    import { risuChatParser } from 'src/ts/parser/cbsParser'
+    import { DBState, uiState, renderRevision, selIdState } from 'src/ts/stores.svelte'
     import { tick, untrack } from 'svelte'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
     import { getChatBackground } from './chatBackground'
-    import Portal from "../UI/components/overlay/Portal.svelte";
+    import Portal from '../UI/components/overlay/Portal.svelte'
 
     const styles = getChatBackground()
     const currentChar = $derived(DBState.db?.characters?.[selIdState.selId])
@@ -39,15 +39,18 @@
                 }
             })
         }
-        void ParseMarkdown(source, currentChar, 'back').then(async md => {
-            if (!active) return
-            background = splitBackgroundAudio(md)
-            await tick()
-        }).catch(error => {
-            if (active) console.error(error)
-        }).finally(() => {
-            if (active) release?.()
-        })
+        void ParseMarkdown(source, currentChar, 'back')
+            .then(async md => {
+                if (!active) return
+                background = splitBackgroundAudio(md)
+                await tick()
+            })
+            .catch(error => {
+                if (active) console.error(error)
+            })
+            .finally(() => {
+                if (active) release?.()
+            })
         return () => {
             active = false
             release?.()
@@ -56,16 +59,12 @@
 
     function splitBackgroundAudio(html: string) {
         const audioPlayers: string[] = []
-        const content = html.replace(
-            /<div(?=[^>]*\bdata-risu-audio-player="1")[^>]*><\/div>/gi,
-            (player) => {
-                audioPlayers.push(player)
-                return ''
-            },
-        )
+        const content = html.replace(/<div(?=[^>]*\bdata-risu-audio-player="1")[^>]*><\/div>/gi, player => {
+            audioPlayers.push(player)
+            return ''
+        })
         return { content, audioPlayers }
     }
-
 </script>
 
 {#if background}
@@ -74,7 +73,9 @@
     </div>
     {#if background.audioPlayers.length > 0}
         <Portal>
-            <div class="risu-layer-chrome pointer-events-auto fixed left-1/2 top-4 flex w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 flex-col items-center gap-2">
+            <div
+                class="risu-layer-chrome pointer-events-auto fixed left-1/2 top-4 flex w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 flex-col items-center gap-2"
+            >
                 {#each background.audioPlayers as player}
                     {@html player}
                 {/each}

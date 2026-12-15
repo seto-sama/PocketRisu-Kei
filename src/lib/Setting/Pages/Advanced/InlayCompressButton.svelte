@@ -1,29 +1,31 @@
 <script lang="ts">
-    import { LoaderCircleIcon } from '@lucide/svelte';
-    import { language } from "src/lang";
-    import SettingLayout from "src/lib/Setting/Wrappers/SettingLayout.svelte";
-    import Button from 'src/lib/UI/components/Button.svelte';
-    import { alertConfirm } from "src/ts/alert.svelte";
-    import { DBState } from "src/ts/stores.svelte";
+    import { LoaderCircleIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
+    import Button from 'src/lib/UI/components/Button.svelte'
+    import { alertConfirm } from 'src/ts/alert.svelte'
+    import { DBState } from 'src/ts/stores.svelte'
     import {
         formatInlaySizeChange,
         inlayCompressionState,
         startInlayCompression,
-    } from 'src/ts/media/inlayCompression.svelte';
+    } from 'src/ts/media/inlayCompression.svelte'
 
-    const progress = $derived(inlayCompressionState.running
-        ? `${inlayCompressionState.current} / ${inlayCompressionState.total} (${language.inlaySizeChange} ${formatInlaySizeChange(inlayCompressionState.totalSaved)})`
-        : '');
-    const compressing = $derived(inlayCompressionState.requesting || inlayCompressionState.running);
+    const progress = $derived(
+        inlayCompressionState.running
+            ? `${inlayCompressionState.current} / ${inlayCompressionState.total} (${language.inlaySizeChange} ${formatInlaySizeChange(inlayCompressionState.totalSaved)})`
+            : '',
+    )
+    const compressing = $derived(inlayCompressionState.requesting || inlayCompressionState.running)
 
     async function compressAll() {
-        if (!await alertConfirm(language.inlayCompressConfirm)) return;
+        if (!(await alertConfirm(language.inlayCompressConfirm))) return
         await startInlayCompression({
             size: DBState.db.inlayImageSize,
             format: DBState.db.inlayImageFormat,
             lossy: DBState.db.inlayImageLossy,
             quality: DBState.db.inlayImageQuality,
-        });
+        })
     }
 </script>
 

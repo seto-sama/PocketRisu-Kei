@@ -1,4 +1,9 @@
-export async function encodeCanvasImage(data: Uint8Array, format: 'image/webp' | 'image/jpeg', maxSide = Infinity, quality?: number) {
+export async function encodeCanvasImage(
+    data: Uint8Array,
+    format: 'image/webp' | 'image/jpeg',
+    maxSide = Infinity,
+    quality?: number,
+) {
     const url = URL.createObjectURL(new Blob([data as BlobPart]))
     try {
         const image = new Image()

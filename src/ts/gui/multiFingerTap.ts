@@ -6,21 +6,23 @@ interface TapGesture {
     maxTouches: number
     moved: boolean
     cancelled: boolean
-    origins: Map<number, { x: number, y: number }>
+    origins: Map<number, { x: number; y: number }>
     target: EventTarget | null
 }
 
 // Decide on release so a four-finger tap cannot first match three; movement excludes pinch and scroll.
 // Handled taps suppress synthetic clicks to preserve focus and the mobile keyboard.
-export function installMultiFingerTap(
-    onTap: (fingers: number, target: EventTarget | null) => boolean,
-): () => void {
+export function installMultiFingerTap(onTap: (fingers: number, target: EventTarget | null) => boolean): () => void {
     let gesture: TapGesture | null = null
 
     const start = (event: TouchEvent) => {
         gesture ??= {
-            startedAt: performance.now(), maxTouches: 0, moved: false, cancelled: false,
-            origins: new Map(), target: event.target,
+            startedAt: performance.now(),
+            maxTouches: 0,
+            moved: false,
+            cancelled: false,
+            origins: new Map(),
+            target: event.target,
         }
         for (const touch of Array.from(event.changedTouches)) {
             gesture.origins.set(touch.identifier, { x: touch.clientX, y: touch.clientY })

@@ -1,41 +1,48 @@
 <script lang="ts">
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
-    import { DynamicGUI, LoadingStatusState, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
-    import Sidebar from './lib/SideBars/Sidebar.svelte';
-    import { DBState } from './ts/stores.svelte';
-    import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
-    import AlertComp from './lib/Others/AlertComp.svelte';
-    import RealmPopUp from './lib/UI/Realm/RealmPopUp.svelte';
-    import FolderSettingsDialog from './lib/SideBars/FolderSettingsDialog.svelte';
-    import GridChars from './lib/Others/GridCatalog.svelte';
-    import ServerDrive from './lib/Others/ServerDrive.svelte';
-    import Dialog from './lib/UI/components/Dialog.svelte';
-    import BookmarkList from './lib/Others/BookmarkList.svelte';
-    import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte';
-    import Settings from './lib/Setting/Settings.svelte';
-    import { importFile } from './ts/characterCards';
-    import { language } from './lang';
-    import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte';
-    import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte';
-    import Botpreset from './lib/Setting/botpreset.svelte';
-    import QuickModelPresetPicker from './lib/UI/QuickModelPresetPicker.svelte';
-    import RequestPreviewModal from './lib/Others/RequestPreviewModal.svelte';
-    import ActiveLorebookModal from './lib/Others/ActiveLorebookModal.svelte';
-    import ModelProfileBrowser from './lib/Setting/modelProfileBrowser.svelte';
-    import Themepreset from './lib/Setting/themepreset.svelte';
-    import ListedPersona from './lib/Setting/listedPersona.svelte';
-    import ListedHypaV3Preset from './lib/Setting/listedHypaV3Preset.svelte';
-    import HypaV3Modal from './lib/Others/HypaV3Modal.svelte';
-    import HypaV3Progress from './lib/Others/HypaV3Progress.svelte';
-    import PopupEditor from './lib/Others/PopupEditor.svelte';
-    import UpdatePopup from './lib/Others/UpdatePopup.svelte';
-    import BootBackupPrompt from './lib/Others/BootBackupPrompt.svelte';
-    import PluginMemoryPrompt from './lib/Others/PluginMemoryPrompt.svelte';
-    import PopupMenuHost from './lib/UI/PopupMenuHost.svelte';
-    import LoadingOverlay from './lib/Others/LoadingOverlay.svelte';
-    import Toaster from './lib/UI/components/Toaster.svelte';
-    import RequestStatusToaster from './lib/UI/components/RequestStatusToaster.svelte';
+    import {
+        DynamicGUI,
+        LoadingStatusState,
+        popUpEditorStore,
+        uiState,
+        overlayState,
+        selIdState,
+        DBState,
+    } from './ts/stores.svelte'
+    import Sidebar from './lib/SideBars/Sidebar.svelte'
+    import ChatScreen from './lib/ChatScreens/ChatScreen.svelte'
+    import AlertComp from './lib/Others/AlertComp.svelte'
+    import RealmPopUp from './lib/UI/Realm/RealmPopUp.svelte'
+    import FolderSettingsDialog from './lib/SideBars/FolderSettingsDialog.svelte'
+    import GridChars from './lib/Others/GridCatalog.svelte'
+    import ServerDrive from './lib/Others/ServerDrive.svelte'
+    import Dialog from './lib/UI/components/Dialog.svelte'
+    import BookmarkList from './lib/Others/BookmarkList.svelte'
+    import KeiClipboardPicker from './lib/Others/KeiClipboardPicker.svelte'
+    import Settings from './lib/Setting/Settings.svelte'
+    import { importFile } from './ts/characterCards'
+    import { language } from './lang'
+    import SavePopupIconComp from './lib/Others/SavePopupIcon.svelte'
+    import SaveConflictDialog from './lib/Others/SaveConflictDialog.svelte'
+    import Botpreset from './lib/Setting/botpreset.svelte'
+    import QuickModelPresetPicker from './lib/UI/QuickModelPresetPicker.svelte'
+    import RequestPreviewModal from './lib/Others/RequestPreviewModal.svelte'
+    import ActiveLorebookModal from './lib/Others/ActiveLorebookModal.svelte'
+    import ModelProfileBrowser from './lib/Setting/modelProfileBrowser.svelte'
+    import Themepreset from './lib/Setting/themepreset.svelte'
+    import ListedPersona from './lib/Setting/listedPersona.svelte'
+    import ListedHypaV3Preset from './lib/Setting/listedHypaV3Preset.svelte'
+    import HypaV3Modal from './lib/Others/HypaV3Modal.svelte'
+    import HypaV3Progress from './lib/Others/HypaV3Progress.svelte'
+    import PopupEditor from './lib/Others/PopupEditor.svelte'
+    import UpdatePopup from './lib/Others/UpdatePopup.svelte'
+    import BootBackupPrompt from './lib/Others/BootBackupPrompt.svelte'
+    import PluginMemoryPrompt from './lib/Others/PluginMemoryPrompt.svelte'
+    import PopupMenuHost from './lib/UI/PopupMenuHost.svelte'
+    import LoadingOverlay from './lib/Others/LoadingOverlay.svelte'
+    import Toaster from './lib/UI/components/Toaster.svelte'
+    import RequestStatusToaster from './lib/UI/components/RequestStatusToaster.svelte'
     import { onDestroy } from 'svelte'
     import type { Attachment } from 'svelte/attachments'
     import { createKeepAliveAudio } from './ts/keepAliveAudio'
@@ -86,7 +93,7 @@
         event.stopPropagation()
     }
 
-    const focusOverlay: Attachment<HTMLElement> = (node) => {
+    const focusOverlay: Attachment<HTMLElement> = node => {
         let active = true
         queueMicrotask(() => {
             if (active) node.focus({ preventScroll: true })
@@ -114,29 +121,39 @@
     })
 </script>
 
-<main class="flex bg-lightbg w-full h-full max-w-100vw text-maintext" ondragover={(e) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'link'
-}} ondrop={async (e) => {
-    e.preventDefault()
-    if (e.dataTransfer.types.includes('application/x-risu-internal')) {
-        return
-    }
-    const file = e.dataTransfer.files[0]
-    if (file) await importFile(file.name, file)
-}} onclick={() => {
-    if (!DBState.db.keepSessionAlive) return
-    keepAliveAudio ??= createKeepAliveAudio()
-    if (!keepAliveAudio.paused) return
-    void keepAliveAudio.play().catch(() => {})
-    if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: PRODUCT_NAME })
-    }
-}}>
+<main
+    class="flex bg-lightbg w-full h-full max-w-100vw text-maintext"
+    ondragover={e => {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'link'
+    }}
+    ondrop={async e => {
+        e.preventDefault()
+        if (e.dataTransfer.types.includes('application/x-risu-internal')) {
+            return
+        }
+        const file = e.dataTransfer.files[0]
+        if (file) await importFile(file.name, file)
+    }}
+    onclick={() => {
+        if (!DBState.db.keepSessionAlive) return
+        keepAliveAudio ??= createKeepAliveAudio()
+        if (!keepAliveAudio.paused) return
+        void keepAliveAudio.play().catch(() => {})
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.metadata = new MediaMetadata({ title: PRODUCT_NAME })
+        }
+    }}
+>
     {#if !uiState.loaded}
         <div class="w-full h-full flex justify-center items-center text-maintext text-xl bg-lightbg flex-col">
             <div class="flex flex-row items-center">
-                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-maintext" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <svg
+                    class="animate-spin -ml-1 mr-3 h-5 w-5 text-maintext"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                >
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                 </svg>
@@ -246,7 +263,9 @@
     {#if overlayState.personaListOpen}
         <ListedPersona
             bind:open={overlayState.personaListOpen}
-            onOpenChange={(open) => { if (!open) overlayState.personaSelectCallback = null }}
+            onOpenChange={open => {
+                if (!open) overlayState.personaSelectCallback = null
+            }}
             onSelect={overlayState.personaSelectCallback}
         />
     {/if}
@@ -267,10 +286,8 @@
             <ServerDrive pick={serverDriveFileRequest.current} />
         {/key}
     {/if}
-    {#if
-        // Keep the modal mounted after closing so its work and results survive.
-        selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
-    }
+    {#if // Keep the modal mounted after closing so its work and results survive.
+    selIdState.selId >= 0 && DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]}
         {#key `${selIdState.selId}:${getChatPage(DBState.db.characters[selIdState.selId])}:${DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].id ?? ''}`}
             <HypaV3Modal />
         {/key}

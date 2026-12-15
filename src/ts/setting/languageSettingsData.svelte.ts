@@ -1,7 +1,7 @@
-import type { SettingItem } from './types';
-import { changeLanguage } from 'src/lang';
-import { sleep } from '../util';
-import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types';
+import type { SettingItem } from './types'
+import { changeLanguage } from 'src/lang'
+import { sleep } from '../util'
+import { TRANSLATOR_ENGINE_OPTIONS } from '../translator/types'
 
 export const languageSettingsItems: SettingItem[] = [
     {
@@ -21,8 +21,8 @@ export const languageSettingsItems: SettingItem[] = [
             ],
         },
         onChange: async (_val, ctx) => {
-            await sleep(10);
-            changeLanguage(ctx.db.language);
+            await sleep(10)
+            changeLanguage(ctx.db.language)
         },
     },
 
@@ -38,8 +38,12 @@ export const languageSettingsItems: SettingItem[] = [
                 { value: 'ko', label: 'Korean' },
                 { value: 'ru', label: 'Russian' },
                 { value: 'zh', label: 'Chinese' },
-                { value: 'zh-TW', label: 'Chinese (Traditional)', condition: (ctx) => ctx.db.translatorType === 'google' },
-                { value: 'fa', label: 'Persian (Farsi)', condition: (ctx) => ctx.db.translatorType === 'google' },
+                {
+                    value: 'zh-TW',
+                    label: 'Chinese (Traditional)',
+                    condition: ctx => ctx.db.translatorType === 'google',
+                },
+                { value: 'fa', label: 'Persian (Farsi)', condition: ctx => ctx.db.translatorType === 'google' },
                 { value: 'ja', label: 'Japanese' },
                 { value: 'fr', label: 'French' },
                 { value: 'es', label: 'Spanish' },
@@ -69,9 +73,8 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'showTranslationWithSource',
         helpKey: 'showTranslationWithSource',
         keywords: ['translation', 'source', 'original', 'bilingual'],
-        condition: (ctx) => !!ctx.db.translator
-            && ctx.db.translatorType === 'llm'
-            && ctx.db.translateBeforeHTMLFormatting,
+        condition: ctx =>
+            !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.translateBeforeHTMLFormatting,
     },
 
     {
@@ -80,7 +83,7 @@ export const languageSettingsItems: SettingItem[] = [
         labelKey: 'translatorType',
         bindKey: 'translatorType',
         helpKey: 'translatorType',
-        condition: (ctx) => !!ctx.db.translator,
+        condition: ctx => !!ctx.db.translator,
         options: {
             selectOptions: TRANSLATOR_ENGINE_OPTIONS.map(option => ({ ...option })),
         },
@@ -90,7 +93,7 @@ export const languageSettingsItems: SettingItem[] = [
         id: 'lang.llmPresets',
         type: 'custom',
         componentId: 'TranslatorPresetSettings',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.translatorType === 'llm',
+        condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
     },
 
     {
@@ -99,7 +102,7 @@ export const languageSettingsItems: SettingItem[] = [
         labelKey: 'sourceLanguage',
         bindKey: 'translatorInputLanguage',
         helpKey: 'sourceLanguage',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.translatorType === 'google',
+        condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'google',
         options: {
             selectOptions: [
                 { value: 'auto', label: 'Auto' },
@@ -122,7 +125,7 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'autoTranslate',
         helpKey: 'autoTranslation',
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator,
+        condition: ctx => !!ctx.db.translator,
     },
 
     {
@@ -132,7 +135,7 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'autoTranslateLastOutputOnly',
         helpKey: 'autoTranslateLastOutputOnly',
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.autoTranslate,
+        condition: ctx => !!ctx.db.translator && ctx.db.autoTranslate,
     },
 
     {
@@ -142,7 +145,7 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'autoTranslateCachedOnly',
         helpKey: 'autoTranslateCachedOnly',
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.autoTranslate,
+        condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm' && ctx.db.autoTranslate,
     },
 
     {
@@ -152,7 +155,7 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'htmlTranslation',
         helpKey: 'htmlTranslation',
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.translatorType === 'bergamot',
+        condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'bergamot',
     },
 
     {
@@ -162,7 +165,7 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'translateBeforeHTMLFormatting',
         helpKey: 'translateBeforeHTMLFormatting',
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.translatorType === 'llm',
+        condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'llm',
     },
 
     {
@@ -172,10 +175,9 @@ export const languageSettingsItems: SettingItem[] = [
         bindKey: 'combineTranslation',
         helpKey: 'combineTranslation',
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator && (
-            ctx.db.translatorType === 'google'
-            || (ctx.db.translatorType === 'bergamot' && !ctx.db.htmlTranslation)
-        ),
+        condition: ctx =>
+            !!ctx.db.translator &&
+            (ctx.db.translatorType === 'google' || (ctx.db.translatorType === 'bergamot' && !ctx.db.htmlTranslation)),
     },
 
     {
@@ -186,32 +188,25 @@ export const languageSettingsItems: SettingItem[] = [
         helpKey: 'unrecommendedNewGoogleTrans',
         helpUnrecommended: true,
         classes: 'mt-2',
-        condition: (ctx) => !!ctx.db.translator && ctx.db.translatorType === 'google',
+        condition: ctx => !!ctx.db.translator && ctx.db.translatorType === 'google',
     },
-
-];
+]
 
 const languageAndDisplayIds = new Set([
     'lang.uiLanguage',
     'lang.translatorLang',
     'lang.showTranslationLoading',
     'lang.showTranslationWithSource',
-]);
+])
 
-const translatorConfigurationIds = new Set([
-    'lang.translatorType',
-    'lang.llmPresets',
-    'lang.googleSourceLang',
-]);
+const translatorConfigurationIds = new Set(['lang.translatorType', 'lang.llmPresets', 'lang.googleSourceLang'])
 
-export const languageAndDisplaySettingsItems = languageSettingsItems.filter((item) =>
-    languageAndDisplayIds.has(item.id)
-);
+export const languageAndDisplaySettingsItems = languageSettingsItems.filter(item => languageAndDisplayIds.has(item.id))
 
-export const translatorConfigurationItems = languageSettingsItems.filter((item) =>
-    translatorConfigurationIds.has(item.id)
-);
+export const translatorConfigurationItems = languageSettingsItems.filter(item =>
+    translatorConfigurationIds.has(item.id),
+)
 
-export const translationBehaviorItems = languageSettingsItems.filter((item) =>
-    !languageAndDisplayIds.has(item.id) && !translatorConfigurationIds.has(item.id)
-);
+export const translationBehaviorItems = languageSettingsItems.filter(
+    item => !languageAndDisplayIds.has(item.id) && !translatorConfigurationIds.has(item.id),
+)

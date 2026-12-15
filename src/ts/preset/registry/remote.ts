@@ -60,21 +60,15 @@ let runtimeHash: string | undefined
 let hydratePromise: Promise<void> | undefined
 let syncToken = 0
 
-export function isRefetchGuarded(
-    lastFetched: number | undefined,
-    now = Date.now(),
-): boolean {
-    return lastFetched !== undefined && lastFetched > 0
-        && now - lastFetched < REFRESH_INTERVAL_MS
+export function isRefetchGuarded(lastFetched: number | undefined, now = Date.now()): boolean {
+    return lastFetched !== undefined && lastFetched > 0 && now - lastFetched < REFRESH_INTERVAL_MS
 }
 
 export function isOfficialRegistryId(registryId: string | undefined): boolean {
     return registryId === getOfficialRegistryId() || registryId === LEGACY_OFFICIAL_REGISTRY_ID
 }
 
-function resolveDependencies(
-    dependencies: RemoteRegistryDependencies,
-): ResolvedRemoteRegistryDependencies {
+function resolveDependencies(dependencies: RemoteRegistryDependencies): ResolvedRemoteRegistryDependencies {
     return {
         fetchImpl: dependencies.fetchImpl ?? fetchNative,
         readCache: dependencies.readCache ?? readPersistentJson,
@@ -84,18 +78,18 @@ function resolveDependencies(
     }
 }
 
-async function hydrateRuntimeCache(
-    dependencies: ResolvedRemoteRegistryDependencies,
-): Promise<void> {
+async function hydrateRuntimeCache(dependencies: ResolvedRemoteRegistryDependencies): Promise<void> {
     if (!hydratePromise) {
         hydratePromise = (async () => {
             try {
                 const cached = await dependencies.readCache<PersistedModelsDevCache>(MODELS_DEV_CACHE_KEY)
-                if (!cached
-                    || cached.schemaVersion !== 1
-                    || !Number.isFinite(cached.fetchedAt)
-                    || typeof cached.contentHash !== 'string'
-                    || !validateModelsDevCatalog(cached.catalog)) {
+                if (
+                    !cached ||
+                    cached.schemaVersion !== 1 ||
+                    !Number.isFinite(cached.fetchedAt) ||
+                    typeof cached.contentHash !== 'string' ||
+                    !validateModelsDevCatalog(cached.catalog)
+                ) {
                     return
                 }
                 adoptCatalog(cached.catalog, cached.fetchedAt, cached.contentHash, dependencies)
@@ -118,8 +112,9 @@ function adoptCatalog(
     runtimeFetchedAt = fetchedAt
     runtimeHash = contentHash
 
-    const providerIds = listFilterableProviderGroups(runtimeRegistry, getOfficialRegistryId())
-        .map(provider => provider.id)
+    const providerIds = listFilterableProviderGroups(runtimeRegistry, getOfficialRegistryId()).map(
+        provider => provider.id,
+    )
     const visibleProviderIds = resolveProviderFilterVisibleIds(
         providerIds,
         dependencies.db.modelProfileVisibleProviderIds,
@@ -202,7 +197,12 @@ export async function syncRemoteRegistry(
             return { ok: false, changed: false, downloaded: true, error: 'models.dev returned invalid JSON' }
         }
         if (!validateModelsDevCatalog(catalog)) {
-            return { ok: false, changed: false, downloaded: true, error: 'models.dev returned an unsupported catalog shape' }
+            return {
+                ok: false,
+                changed: false,
+                downloaded: true,
+                error: 'models.dev returned an unsupported catalog shape',
+            }
         }
         if (token !== syncToken) {
             return { ok: true, changed: false, downloaded: false }
@@ -254,14 +254,11 @@ export function getPresetUpdateStatus(preset: ModelPreset): ProfileUpdateStatus 
     if (!source?.registryId) return 'none'
 
     if (isOfficialRegistryId(source.registryId)) {
-        const current = getOfficialRegistry().registries[getOfficialRegistryId()]
-            ?.profiles?.[source.profileId]
+        const current = getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.[source.profileId]
         return getProfileUpdateStatus(current, source.profileUpdatedAt)
     }
 
-    const current = DBState.db.modelProfileRegistryCache
-        ?.registries?.[source.registryId]
-        ?.profiles?.[source.profileId]
+    const current = DBState.db.modelProfileRegistryCache?.registries?.[source.registryId]?.profiles?.[source.profileId]
     return getProfileUpdateStatus(current, source.profileUpdatedAt)
 }
 

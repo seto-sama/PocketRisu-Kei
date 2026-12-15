@@ -1,32 +1,32 @@
-import { type character, type Chat, getCurrentCharacter } from "./storage/database.svelte";
-import type { MultiModal, OpenAIChat } from "./process/index.svelte";
-import { supportsInlayImage } from "./process/files/inlays";
-import { risuChatParser } from "./parser/cbsParser";
-import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokenizer } from "./process/models/modelString";
-import type { ModelPreset, RegistryTokenizer } from "./preset/types";
-import { getRecentChatToken } from "./chatContextTokens";
-import { createTokenEncoder, type EncodedTokens } from "./tokenizerCore";
+import { type character, type Chat, getCurrentCharacter } from './storage/database.svelte'
+import type { MultiModal, OpenAIChat } from './process/index.svelte'
+import { supportsInlayImage } from './process/files/inlays'
+import { risuChatParser } from './parser/cbsParser'
+import { getGenerationModelPreset, getModelPresetMetadata, getModelPresetTokenizer } from './process/models/modelString'
+import type { ModelPreset, RegistryTokenizer } from './preset/types'
+import { getRecentChatToken } from './chatContextTokens'
+import { createTokenEncoder, type EncodedTokens } from './tokenizerCore'
 import { sleep } from './sleep'
 
-const MAX_CACHE_SIZE = 1500;
+const MAX_CACHE_SIZE = 1500
 
-const encodeCache = new Map<string, EncodedTokens>();
+const encodeCache = new Map<string, EncodedTokens>()
 
 function getCachedEncoding(key: string): EncodedTokens | undefined {
-    const value = encodeCache.get(key);
-    if (value === undefined) return undefined;
+    const value = encodeCache.get(key)
+    if (value === undefined) return undefined
 
-    encodeCache.delete(key);
-    encodeCache.set(key, value);
-    return value;
+    encodeCache.delete(key)
+    encodeCache.set(key, value)
+    return value
 }
 
 function setCachedEncoding(key: string, value: EncodedTokens): void {
-    encodeCache.delete(key);
-    encodeCache.set(key, value);
+    encodeCache.delete(key)
+    encodeCache.set(key, value)
 
     if (encodeCache.size > MAX_CACHE_SIZE) {
-        encodeCache.delete(encodeCache.keys().next().value!);
+        encodeCache.delete(encodeCache.keys().next().value!)
     }
 }
 
@@ -44,39 +44,36 @@ function getEffectiveRevenantTokenizer(): RegistryTokenizer {
 
 export const encodeWithTokenizer = createTokenEncoder({
     async loadTiktoken() {
-        const [{ Tiktoken }, o200k] = await Promise.all([
-            import('@dqbd/tiktoken'),
-            import('src/etc/o200k_base.json'),
-        ])
+        const [{ Tiktoken }, o200k] = await Promise.all([import('@dqbd/tiktoken'), import('src/etc/o200k_base.json')])
         return new Tiktoken(o200k.bpe_ranks, o200k.special_tokens, o200k.pat_str)
     },
     loadTokenizerConfig: async file => (await fetch('/' + file)).json(),
 })
 
-export function encode(data:string):Promise<EncodedTokens>{
+export function encode(data: string): Promise<EncodedTokens> {
     return encodeCached(data, getEffectiveRevenantTokenizer())
 }
 
-async function encodeCached(data:string, tokenizer:string):Promise<EncodedTokens>{
+async function encodeCached(data: string, tokenizer: string): Promise<EncodedTokens> {
     const cacheKey = `${data}::${tokenizer}`
-    const cachedResult = getCachedEncoding(cacheKey);
+    const cachedResult = getCachedEncoding(cacheKey)
     if (cachedResult !== undefined) {
-        return cachedResult;
+        return cachedResult
     }
 
     const result = await encodeWithTokenizer(data, tokenizer)
-    setCachedEncoding(cacheKey, result);
+    setCachedEncoding(cacheKey, result)
 
-    return result;
+    return result
 }
 
-export async function tokenize(data:string) {
+export async function tokenize(data: string) {
     const encoded = await encode(data)
     return encoded.length
 }
 
-export async function tokenizeAccurate(data:string | null | undefined, consistantChar?:boolean) {
-    data = risuChatParser((data ?? '').replace('{{slot}}',''), {
+export async function tokenizeAccurate(data: string | null | undefined, consistantChar?: boolean) {
+    data = risuChatParser((data ?? '').replace('{{slot}}', ''), {
         tokenizeAccurate: true,
         consistantChar: consistantChar,
     })
@@ -84,19 +81,17 @@ export async function tokenizeAccurate(data:string | null | undefined, consistan
     return encoded.length
 }
 
-
 export class ChatTokenizer {
-
-    private chatAdditionalTokens:number
-    private useName:'name'|'noName'
+    private chatAdditionalTokens: number
+    private useName: 'name' | 'noName'
     private tokenizerOverride?: string
 
-    constructor(chatAdditionalTokens:number, useName:'name'|'noName', tokenizerOverride?: string){
+    constructor(chatAdditionalTokens: number, useName: 'name' | 'noName', tokenizerOverride?: string) {
         this.chatAdditionalTokens = chatAdditionalTokens
         this.useName = useName
         this.tokenizerOverride = tokenizerOverride
     }
-    getRevenantSpec(){
+    getRevenantSpec() {
         return {
             chatAdditionalTokens: this.chatAdditionalTokens,
             useName: this.useName,
@@ -106,30 +101,33 @@ export class ChatTokenizer {
     private encodeText(data: string) {
         return encodeCached(data, this.tokenizerOverride || getEffectiveRevenantTokenizer())
     }
-    async tokenizeChat(data:OpenAIChat, args:{
-        countThoughts?:boolean,
-    } = {}) {
+    async tokenizeChat(
+        data: OpenAIChat,
+        args: {
+            countThoughts?: boolean
+        } = {},
+    ) {
         let encoded = (await this.encodeText(data.content)).length + this.chatAdditionalTokens
-        if(data.name && this.useName ==='name'){
+        if (data.name && this.useName === 'name') {
             encoded += (await this.encodeText(data.name)).length + 1
         }
-        if(data.multimodals && data.multimodals.length > 0){
-            for(const multimodal of data.multimodals){
+        if (data.multimodals && data.multimodals.length > 0) {
+            for (const multimodal of data.multimodals) {
                 encoded += await this.tokenizeMultiModal(multimodal)
             }
         }
-        if(data.thoughts && data.thoughts.length > 0 && args.countThoughts){
-            for(const thought of data.thoughts){
+        if (data.thoughts && data.thoughts.length > 0 && args.countThoughts) {
+            for (const thought of data.thoughts) {
                 encoded += (await this.encodeText(thought)).length + 1
             }
         }
         return encoded
     }
-    tokenizeMultiModal(data:MultiModal){
-        if(!supportsInlayImage()){
+    tokenizeMultiModal(data: MultiModal) {
+        if (!supportsInlayImage()) {
             return this.chatAdditionalTokens
         }
-        if(getGenerationModelPreset('model')?.gptVisionQuality === 'low'){
+        if (getGenerationModelPreset('model')?.gptVisionQuality === 'low') {
             return 87
         }
 
@@ -137,7 +135,7 @@ export class ChatTokenizer {
         let height = data.height ?? 0
         let width = data.width ?? 0
         const shortest = Math.min(width, height)
-        if(shortest > 768){
+        if (shortest > 768) {
             width *= 768 / shortest
             height *= 768 / shortest
         }
@@ -148,13 +146,12 @@ export class ChatTokenizer {
 
         return encoded
     }
-    
 }
 
 export function getModelPresetChatTokenizerConfig(preset: ModelPreset | undefined): {
-    chatAdditionalTokens: number;
-    useName: 'name' | 'noName';
-    tokenizer: RegistryTokenizer;
+    chatAdditionalTokens: number
+    useName: 'name' | 'noName'
+    tokenizer: RegistryTokenizer
 } {
     const format = getModelPresetMetadata(preset).format
     const openAIStyle = format === 'openai-compatible' || format === 'openai-responses'
@@ -165,37 +162,40 @@ export function getModelPresetChatTokenizerConfig(preset: ModelPreset | undefine
     }
 }
 
-export async function getCharToken(char?:character|null){
+export async function getCharToken(char?: character | null) {
     let persistant = 0
     let dynamic = 0
 
-    if(!char){
+    if (!char) {
         const c = getCurrentCharacter()
         char = c
     }
-    const basicTokenize = async (data:string) => {
+    const basicTokenize = async (data: string) => {
         data = data.replace(/{{char}}/g, char.name).replace(/<char>/g, char.name)
         return await tokenize(data)
     }
 
     persistant += await basicTokenize(char.desc)
-    for(const lore of char.globalLore){
-        let cont = lore.content.split('\n').filter((line) => {
-            if(line.startsWith('@@')){
-                return false
-            }
-            if(line === ''){
-                return false
-            }
-            return true
-        }).join('\n')
+    for (const lore of char.globalLore) {
+        const cont = lore.content
+            .split('\n')
+            .filter(line => {
+                if (line.startsWith('@@')) {
+                    return false
+                }
+                if (line === '') {
+                    return false
+                }
+                return true
+            })
+            .join('\n')
         dynamic += await basicTokenize(cont)
     }
 
-    return {persistant, dynamic}
+    return { persistant, dynamic }
 }
 
-export async function getChatToken(chat:Chat) {
+export async function getChatToken(chat: Chat) {
     const preset = getGenerationModelPreset('model')
     const config = getModelPresetChatTokenizerConfig(preset)
     const tokenizer = new ChatTokenizer(config.chatAdditionalTokens, config.useName, config.tokenizer)

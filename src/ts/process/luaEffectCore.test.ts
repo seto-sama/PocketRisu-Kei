@@ -9,7 +9,12 @@ describe('Lua effect API registry', () => {
             canUseLowLevelApi: key => key === 'low',
             invoke: (_name, args) => args[1],
         }
-        registerLuaEffectApis((name, handler) => { apis[name] = handler }, () => adapter)
+        registerLuaEffectApis(
+            (name, handler) => {
+                apis[name] = handler
+            },
+            () => adapter,
+        )
         return apis
     }
 

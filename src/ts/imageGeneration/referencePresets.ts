@@ -10,7 +10,10 @@ export interface ImageReferencePresetDatabase {
     imageReferencePresetIds: string[]
 }
 
-type ImageReferencePresetCollection = Pick<ImageReferencePresetDatabase, 'imageReferencePresets' | 'imageReferencePresetIds'>
+type ImageReferencePresetCollection = Pick<
+    ImageReferencePresetDatabase,
+    'imageReferencePresets' | 'imageReferencePresetIds'
+>
 
 export function createNAIReferencePreset(name: string, mode: NAIReferenceMode = 'reference'): NAIReferencePreset {
     return { id: createEntityId(), name, mode, preciseReferences: [], vibeReferences: [] }
@@ -21,12 +24,17 @@ export function normalizeNAIReferencePreset(value: unknown, fallbackName: string
     const preset = normalizePresetTagFields(value as NAIReferencePreset)
     if (typeof preset.name !== 'string') preset.name = fallbackName
     preset.mode = preset.mode === 'vibe' ? 'vibe' : 'reference'
-    preset.preciseReferences = Array.isArray(preset.preciseReferences) ? limitNAIReferenceList(preset.preciseReferences) : []
+    preset.preciseReferences = Array.isArray(preset.preciseReferences)
+        ? limitNAIReferenceList(preset.preciseReferences)
+        : []
     preset.vibeReferences = Array.isArray(preset.vibeReferences) ? limitNAIReferenceList(preset.vibeReferences) : []
     return preset
 }
 
-export function normalizeImageReferencePresetState(db: ImageReferencePresetDatabase, fallbackName: (index: number) => string): void {
+export function normalizeImageReferencePresetState(
+    db: ImageReferencePresetDatabase,
+    fallbackName: (index: number) => string,
+): void {
     db.imageReferencePresets = (Array.isArray(db.imageReferencePresets) ? db.imageReferencePresets : [])
         .map((preset, index) => normalizeNAIReferencePreset(preset, fallbackName(index)))
         .filter((preset): preset is NAIReferencePreset => !!preset)
@@ -43,11 +51,16 @@ export function appendNAIReferencePreset(db: ImageReferencePresetCollection, pre
 }
 
 export function duplicateNAIReferencePreset(db: ImageReferencePresetCollection, index: number, copyLabel: string) {
-    const result = duplicatePresetItem(db.imageReferencePresets, index, source => ({
-        ...cloneChatValue(source),
-        id: createEntityId(),
-        name: `${source.name} ${copyLabel}`,
-    }), index + 1)
+    const result = duplicatePresetItem(
+        db.imageReferencePresets,
+        index,
+        source => ({
+            ...cloneChatValue(source),
+            id: createEntityId(),
+            name: `${source.name} ${copyLabel}`,
+        }),
+        index + 1,
+    )
     if (result.changed) db.imageReferencePresets = result.items
     return result.changed
 }

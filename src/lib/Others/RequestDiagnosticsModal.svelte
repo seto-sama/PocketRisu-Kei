@@ -1,6 +1,6 @@
 <script lang="ts">
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
+    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
     import {
         ActivityIcon,
@@ -62,7 +62,7 @@
     const inputTokens = $derived(Math.max(0, generationInfo.inputTokens ?? 0))
     const maxContext = $derived(Math.max(0, generationInfo.maxContext ?? 0))
     const remainingTokens = $derived(Math.max(0, maxContext - inputTokens))
-    const inputPercent = $derived(maxContext > 0 ? Math.min(100, inputTokens / maxContext * 100) : 0)
+    const inputPercent = $derived(maxContext > 0 ? Math.min(100, (inputTokens / maxContext) * 100) : 0)
     const timingStages = $derived([
         generationInfo.stageTiming?.stage1 ?? 0,
         generationInfo.stageTiming?.stage2 ?? 0,
@@ -147,18 +147,12 @@
     })
 </script>
 
-<Dialog
-    bind:open
-    size="xl"
-    contentClass="overflow-hidden"
-    bodyClass="flex min-h-0 flex-col"
-    {onOpenChange}
->
+<Dialog bind:open size="xl" contentClass="overflow-hidden" bodyClass="flex min-h-0 flex-col" {onOpenChange}>
     {#snippet title()}
         {language.requestDiagnostics.title}
     {/snippet}
 
-    <SettingTabs tabs={tabs} bind:selected={selectedTab} className="mb-3 shrink-0" />
+    <SettingTabs {tabs} bind:selected={selectedTab} className="mb-3 shrink-0" />
 
     <div class="min-h-0 overflow-y-auto pb-1 pr-1">
         {#if selectedTab === requestDiagnosticsTabs.overview}
@@ -169,21 +163,17 @@
                         {language.requestDiagnostics.metadata}
                     </h2>
                     <dl class="m-0 overflow-hidden rounded-md border border-darkborderc bg-lightbg/30 py-0.5">
-                        {#each [
-                            [language.requestDiagnostics.messageIndex, String(info?.idx ?? '—')],
-                            [language.requestDiagnostics.model, generationInfo.model ?? '—'],
-                            [language.requestDiagnostics.requestId, requestKey || '—'],
-                            [language.requestDiagnostics.size, formatBytes(message?.data)],
-                            [language.requestDiagnostics.createdAt, diagnosticContext.time
-                                ? new Date(diagnosticContext.time).toLocaleString()
-                                : '—'],
-                        ] as item}
-                            <div class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm">
+                        {#each [[language.requestDiagnostics.messageIndex, String(info?.idx ?? '—')], [language.requestDiagnostics.model, generationInfo.model ?? '—'], [language.requestDiagnostics.requestId, requestKey || '—'], [language.requestDiagnostics.size, formatBytes(message?.data)], [language.requestDiagnostics.createdAt, diagnosticContext.time ? new Date(diagnosticContext.time).toLocaleString() : '—']] as item}
+                            <div
+                                class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm"
+                            >
                                 <dt class="text-left text-subtext">{item[0]}</dt>
                                 <dd class="m-0 break-all text-right font-mono text-maintext">{item[1]}</dd>
                             </div>
                         {/each}
-                        <div class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm">
+                        <div
+                            class="grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-start gap-4 px-3 py-1.5 text-sm"
+                        >
                             <dt class="text-left text-subtext">{language.requestDiagnostics.contentTokens}</dt>
                             <dd class="m-0 text-right font-mono text-maintext">
                                 {#if message}
@@ -201,24 +191,34 @@
                             {language.requestDiagnostics.contextUsage}
                         </h2>
                         <span class="text-xs tabular-nums text-subtext">
-                            {language.requestDiagnostics.responseLimit}: {generationInfo.outputTokens?.toLocaleString() ?? '?'}
+                            {language.requestDiagnostics.responseLimit}: {generationInfo.outputTokens?.toLocaleString() ??
+                                '?'}
                         </span>
                     </div>
-                    <div class="flex h-3 overflow-hidden rounded-full bg-selected/40" aria-label={language.requestDiagnostics.contextUsage}>
+                    <div
+                        class="flex h-3 overflow-hidden rounded-full bg-selected/40"
+                        aria-label={language.requestDiagnostics.contextUsage}
+                    >
                         <span class="bg-primary" style:width={`${inputPercent}%`}></span>
                     </div>
                     <div class="mt-4 grid gap-2 sm:grid-cols-3">
                         <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3">
                             <div class="text-xs text-subtext">{language.maxContextSize}</div>
-                            <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">{generationInfo.maxContext?.toLocaleString() ?? '?'}</div>
+                            <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">
+                                {generationInfo.maxContext?.toLocaleString() ?? '?'}
+                            </div>
                         </div>
                         <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3">
                             <div class="text-xs text-subtext">{language.inputTokens}</div>
-                            <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">{generationInfo.inputTokens?.toLocaleString() ?? '?'}</div>
+                            <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">
+                                {generationInfo.inputTokens?.toLocaleString() ?? '?'}
+                            </div>
                         </div>
                         <div class="rounded-md border border-darkborderc bg-lightbg/30 p-3">
                             <div class="text-xs text-subtext">{language.requestDiagnostics.availableContext}</div>
-                            <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">{maxContext ? remainingTokens.toLocaleString() : '?'}</div>
+                            <div class="mt-1 text-xl font-semibold tabular-nums text-maintext">
+                                {maxContext ? remainingTokens.toLocaleString() : '?'}
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -231,7 +231,9 @@
                 {#if totalTiming > 0}
                     <section>
                         <div class="mb-3 flex items-center justify-between gap-3">
-                            <h2 class="m-0 flex items-center gap-2 text-sm font-semibold text-maintext"><Clock3Icon size={16} />{language.requestDiagnostics.timing}</h2>
+                            <h2 class="m-0 flex items-center gap-2 text-sm font-semibold text-maintext">
+                                <Clock3Icon size={16} />{language.requestDiagnostics.timing}
+                            </h2>
                             <span class="text-xs tabular-nums text-subtext">{formatDuration(totalTiming)}</span>
                         </div>
                         <div class="grid gap-2 sm:grid-cols-4">
@@ -255,20 +257,30 @@
                 <Alert variant="destructive">
                     {#snippet icon()}<ActivityIcon />{/snippet}
                     {#snippet title()}{language.requestDiagnostics.requestLogLoadFailed}{/snippet}
-                    {#snippet action()}<Button variant="outline" size="sm" onclick={() => loadRequestLog(true)}><RefreshCwIcon />{language.requestDiagnostics.retry}</Button>{/snippet}
+                    {#snippet action()}<Button variant="outline" size="sm" onclick={() => loadRequestLog(true)}>
+                            <RefreshCwIcon />{language.requestDiagnostics.retry}
+                        </Button>{/snippet}
                     {requestLogError}
                 </Alert>
             {:else if requestLog}
                 <RequestLogDetail log={requestLog} />
             {:else}
-                <div class="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed border-darkborderc bg-lightbg/20 px-6 text-center">
+                <div
+                    class="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed border-darkborderc bg-lightbg/20 px-6 text-center"
+                >
                     <ScrollTextIcon size={40} class="mb-3 text-subtext opacity-60" />
-                    <EmptyState title={language.requestDiagnostics.noRequestLog} description={language.requestDiagnostics.noRequestLogDesc} className="max-w-md" />
+                    <EmptyState
+                        title={language.requestDiagnostics.noRequestLog}
+                        description={language.requestDiagnostics.noRequestLogDesc}
+                        className="max-w-md"
+                    />
                 </div>
             {/if}
         {:else if selectedTab === requestDiagnosticsTabs.prompt}
             {#if !promptInfo || Object.keys(promptInfo).length === 0}
-                <div class="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed border-darkborderc bg-lightbg/20 px-6 text-center">
+                <div
+                    class="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed border-darkborderc bg-lightbg/20 px-6 text-center"
+                >
                     <FileTextIcon size={40} class="mb-3 text-subtext opacity-60" />
                     <EmptyState title={language.promptInfoEmptyMessage} description="" />
                 </div>
@@ -280,9 +292,13 @@
                     </section>
 
                     <section>
-                        <h2 class="mb-2 mt-0 flex items-center gap-2 text-sm font-semibold text-maintext"><BracesIcon size={16} />{language.requestDiagnostics.customToggles}</h2>
+                        <h2 class="mb-2 mt-0 flex items-center gap-2 text-sm font-semibold text-maintext">
+                            <BracesIcon size={16} />{language.requestDiagnostics.customToggles}
+                        </h2>
                         {#if (promptInfo.promptToggles?.length ?? 0) === 0}
-                            <div class="rounded-md border border-darkborderc bg-lightbg/30 p-4 text-sm text-subtext">{language.promptInfoEmptyToggle}</div>
+                            <div class="rounded-md border border-darkborderc bg-lightbg/30 p-4 text-sm text-subtext">
+                                {language.promptInfoEmptyToggle}
+                            </div>
                         {:else}
                             <div class="flex flex-wrap gap-2 rounded-md border border-darkborderc bg-lightbg/30 p-3">
                                 {#each promptInfo.promptToggles ?? [] as toggle}

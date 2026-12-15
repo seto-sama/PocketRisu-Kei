@@ -1,7 +1,12 @@
-<div class="risu-field-border h-full min-h-0 w-full rounded-md bg-lightbg text-maintext" bind:this={editorRoot}></div>
-
 <script lang="ts">
-    import { autocompletion, closeCompletion, completionKeymap, completionStatus, type CompletionContext, type CompletionSource } from '@codemirror/autocomplete'
+    import {
+        autocompletion,
+        closeCompletion,
+        completionKeymap,
+        completionStatus,
+        type CompletionContext,
+        type CompletionSource,
+    } from '@codemirror/autocomplete'
     import {
         SearchQuery,
         closeSearchPanel,
@@ -17,7 +22,20 @@
         setSearchQuery,
     } from '@codemirror/search'
     import { Compartment, EditorState } from '@codemirror/state'
-    import { Decoration, EditorView, ViewPlugin, getTooltip, keymap, repositionTooltips, showTooltip, tooltips, type DecorationSet, type Panel, type TooltipView, type ViewUpdate } from '@codemirror/view'
+    import {
+        Decoration,
+        EditorView,
+        ViewPlugin,
+        getTooltip,
+        keymap,
+        repositionTooltips,
+        showTooltip,
+        tooltips,
+        type DecorationSet,
+        type Panel,
+        type TooltipView,
+        type ViewUpdate,
+    } from '@codemirror/view'
     import { minimalSetup } from 'codemirror'
     import {
         CaseSensitiveIcon,
@@ -77,53 +95,61 @@
         })
     }
 
-    const completionPositioning = ViewPlugin.fromClass(class {
-        tooltip?: TooltipView
-        readonly view: EditorView
+    const completionPositioning = ViewPlugin.fromClass(
+        class {
+            tooltip?: TooltipView
+            readonly view: EditorView
 
-        constructor(view: EditorView) {
-            this.view = view
-            this.measure()
-        }
+            constructor(view: EditorView) {
+                this.view = view
+                this.measure()
+            }
 
-        update(update: ViewUpdate) {
-            if (update.geometryChanged || update.startState.facet(showTooltip) !== update.state.facet(showTooltip)) this.measure()
-        }
+            update(update: ViewUpdate) {
+                if (update.geometryChanged || update.startState.facet(showTooltip) !== update.state.facet(showTooltip))
+                    this.measure()
+            }
 
-        measure() {
-            const view = this.view
-            view.requestMeasure({
-                key: this,
-                read: () => {
-                    for (const descriptor of view.state.facet(showTooltip)) {
-                        const tooltip = descriptor && getTooltip(view, descriptor)
-                        if (!tooltip?.dom.classList.contains('risu-completion-popup')) continue
-                        const bounds = getCompletionBounds(view.dom)
-                        return { tooltip, width: `${(bounds.right - bounds.left) / view.scaleX}px` }
-                    }
-                    return null
-                },
-                write: measured => {
-                    if (!measured) return
-                    const { tooltip, width } = measured
-                    const changed = this.tooltip !== tooltip
-                    if (changed) {
-                        this.tooltip = tooltip
-                        tooltip.getCoords = pos => {
+            measure() {
+                const view = this.view
+                view.requestMeasure({
+                    key: this,
+                    read: () => {
+                        for (const descriptor of view.state.facet(showTooltip)) {
+                            const tooltip = descriptor && getTooltip(view, descriptor)
+                            if (!tooltip?.dom.classList.contains('risu-completion-popup')) continue
                             const bounds = getCompletionBounds(view.dom)
-                            const caret = view.coordsAtPos(view.state.selection.main.head)
-                            if (!caret) return { ...bounds, bottom: bounds.top }
-                            return getCompletionAnchor(bounds, view.coordsAtPos(pos) ?? caret, caret, view.defaultLineHeight * view.scaleY)
+                            return { tooltip, width: `${(bounds.right - bounds.left) / view.scaleX}px` }
                         }
-                    }
-                    if (changed || tooltip.dom.style.getPropertyValue('--risu-completion-width') !== width) {
-                        tooltip.dom.style.setProperty('--risu-completion-width', width)
-                        repositionTooltips(view)
-                    }
-                },
-            })
-        }
-    })
+                        return null
+                    },
+                    write: measured => {
+                        if (!measured) return
+                        const { tooltip, width } = measured
+                        const changed = this.tooltip !== tooltip
+                        if (changed) {
+                            this.tooltip = tooltip
+                            tooltip.getCoords = pos => {
+                                const bounds = getCompletionBounds(view.dom)
+                                const caret = view.coordsAtPos(view.state.selection.main.head)
+                                if (!caret) return { ...bounds, bottom: bounds.top }
+                                return getCompletionAnchor(
+                                    bounds,
+                                    view.coordsAtPos(pos) ?? caret,
+                                    caret,
+                                    view.defaultLineHeight * view.scaleY,
+                                )
+                            }
+                        }
+                        if (changed || tooltip.dom.style.getPropertyValue('--risu-completion-width') !== width) {
+                            tooltip.dom.style.setProperty('--risu-completion-width', width)
+                            repositionTooltips(view)
+                        }
+                    },
+                })
+            }
+        },
+    )
 
     function handleSearchRequest() {
         if (!editor || searchRequest === 0) return
@@ -152,28 +178,33 @@
         return Decoration.set(decorations, true)
     }
 
-    const cbsHighlights = ViewPlugin.fromClass(class {
-        decorations: DecorationSet
+    const cbsHighlights = ViewPlugin.fromClass(
+        class {
+            decorations: DecorationSet
 
-        constructor(view: EditorView) {
-            this.decorations = buildHighlights(view)
-        }
+            constructor(view: EditorView) {
+                this.decorations = buildHighlights(view)
+            }
 
-        update(update: ViewUpdate) {
-            if (update.docChanged) this.decorations = buildHighlights(update.view)
-        }
-    }, {
-        decorations: (plugin) => plugin.decorations,
-    })
+            update(update: ViewUpdate) {
+                if (update.docChanged) this.decorations = buildHighlights(update.view)
+            }
+        },
+        {
+            decorations: plugin => plugin.decorations,
+        },
+    )
 
-    const completionOptions = getCBSCompletionEntries().map((entry) => ({
+    const completionOptions = getCBSCompletionEntries().map(entry => ({
         label: entry.name,
         detail: entry.detail,
         description: entry.hint,
         boost: entry.deprecated ? -1 : 0,
         apply: entry.name.endsWith(':')
             ? `${entry.name}:`
-            : entry.name.startsWith('#') ? `${entry.name} ` : `${entry.name}}}`,
+            : entry.name.startsWith('#')
+              ? `${entry.name} `
+              : `${entry.name}}}`,
     }))
 
     function cbsCompletion(context: CompletionContext) {
@@ -204,18 +235,20 @@
         const iconButton = (Icon: Component, label: string, action: () => void, className = '') => {
             const host = document.createElement('span')
             host.className = 'risu-search-button-host'
-            mountedButtons.push(mount(IconButton, {
-                target: host,
-                props: {
-                    size: 'sm',
-                    title: label,
-                    'aria-label': label,
-                    onclick: action,
-                    className: `risu-search-action ${className}`.trim(),
-                    icon: Icon,
-                    iconProps: { strokeWidth: 1.75 },
-                },
-            }))
+            mountedButtons.push(
+                mount(IconButton, {
+                    target: host,
+                    props: {
+                        size: 'sm',
+                        title: label,
+                        'aria-label': label,
+                        onclick: action,
+                        className: `risu-search-action ${className}`.trim(),
+                        icon: Icon,
+                        iconProps: { strokeWidth: 1.75 },
+                    },
+                }),
+            )
             return {
                 host,
                 button: host.querySelector<HTMLButtonElement>('button')!,
@@ -225,33 +258,41 @@
         const commitQuery = () => {
             const current = getSearchQuery(view.state)
             view.dispatch({
-                effects: setSearchQuery.of(new SearchQuery({
-                    search: findInput.value,
-                    replace: replaceInput.value,
-                    caseSensitive: current.caseSensitive,
-                    regexp: current.regexp,
-                    wholeWord: current.wholeWord,
-                    literal: current.literal,
-                })),
+                effects: setSearchQuery.of(
+                    new SearchQuery({
+                        search: findInput.value,
+                        replace: replaceInput.value,
+                        caseSensitive: current.caseSensitive,
+                        regexp: current.regexp,
+                        wholeWord: current.wholeWord,
+                        literal: current.literal,
+                    }),
+                ),
             })
         }
 
         const toggleQueryOption = (option: 'caseSensitive' | 'wholeWord' | 'regexp') => {
             const current = getSearchQuery(view.state)
             view.dispatch({
-                effects: setSearchQuery.of(new SearchQuery({
-                    search: current.search,
-                    replace: current.replace,
-                    caseSensitive: option === 'caseSensitive' ? !current.caseSensitive : current.caseSensitive,
-                    regexp: option === 'regexp' ? !current.regexp : current.regexp,
-                    wholeWord: option === 'wholeWord' ? !current.wholeWord : current.wholeWord,
-                    literal: current.literal,
-                })),
+                effects: setSearchQuery.of(
+                    new SearchQuery({
+                        search: current.search,
+                        replace: current.replace,
+                        caseSensitive: option === 'caseSensitive' ? !current.caseSensitive : current.caseSensitive,
+                        regexp: option === 'regexp' ? !current.regexp : current.regexp,
+                        wholeWord: option === 'wholeWord' ? !current.wholeWord : current.wholeWord,
+                        literal: current.literal,
+                    }),
+                ),
             })
         }
 
-        const caseControl = iconButton(CaseSensitiveIcon, language.popupEditorMatchCase, () => toggleQueryOption('caseSensitive'))
-        const wordControl = iconButton(WholeWordIcon, language.popupEditorWholeWord, () => toggleQueryOption('wholeWord'))
+        const caseControl = iconButton(CaseSensitiveIcon, language.popupEditorMatchCase, () =>
+            toggleQueryOption('caseSensitive'),
+        )
+        const wordControl = iconButton(WholeWordIcon, language.popupEditorWholeWord, () =>
+            toggleQueryOption('wholeWord'),
+        )
         const regexControl = iconButton(RegexIcon, language.popupEditorUseRegex, () => toggleQueryOption('regexp'))
 
         const syncPanel = () => {
@@ -267,7 +308,7 @@
                 return
             }
 
-            const matches: { from: number, to: number }[] = []
+            const matches: { from: number; to: number }[] = []
             const cursor = query.getCursor(view.state)
             for (let next = cursor.next(); !next.done; next = cursor.next()) matches.push(next.value)
             const selection = view.state.selection.main
@@ -298,7 +339,7 @@
         findInput.setAttribute('aria-label', language.search)
         findInput.setAttribute('main-field', 'true')
         findInput.oninput = commitQuery
-        findInput.onkeydown = (event) => {
+        findInput.onkeydown = event => {
             if (event.key !== 'Enter') return
             event.preventDefault()
             ;(event.shiftKey ? findPrevious : findNext)(view)
@@ -312,7 +353,7 @@
         replaceInput.placeholder = language.popupEditorReplace
         replaceInput.setAttribute('aria-label', language.popupEditorReplace)
         replaceInput.oninput = commitQuery
-        replaceInput.onkeydown = (event) => {
+        replaceInput.onkeydown = event => {
             if (event.key !== 'Enter') return
             event.preventDefault()
             replaceNext(view)
@@ -323,28 +364,30 @@
         const findActions = document.createElement('div')
         findActions.className = 'risu-search-actions'
         findActions.append(
-            iconButton(ChevronUpIcon, language.popupEditorPreviousMatch, () => { findPrevious(view) }).host,
-            iconButton(ChevronDownIcon, language.popupEditorNextMatch, () => { findNext(view) }).host,
-            iconButton(XIcon, language.close, () => { closeSearchPanel(view) }).host,
+            iconButton(ChevronUpIcon, language.popupEditorPreviousMatch, () => {
+                findPrevious(view)
+            }).host,
+            iconButton(ChevronDownIcon, language.popupEditorNextMatch, () => {
+                findNext(view)
+            }).host,
+            iconButton(XIcon, language.close, () => {
+                closeSearchPanel(view)
+            }).host,
         )
-        findRow.append(
-            toggleControl.host,
-            findField,
-            matchCount,
-            findActions,
-        )
+        findRow.append(toggleControl.host, findField, matchCount, findActions)
 
         replaceRow.className = 'risu-search-row risu-search-replace-row'
         const replaceActions = document.createElement('div')
         replaceActions.className = 'risu-search-actions risu-search-replace-actions'
         replaceActions.append(
-            iconButton(ReplaceIcon, language.popupEditorReplace, () => { replaceNext(view) }).host,
-            iconButton(ReplaceAllIcon, language.popupEditorReplaceAll, () => { replaceAll(view) }).host,
+            iconButton(ReplaceIcon, language.popupEditorReplace, () => {
+                replaceNext(view)
+            }).host,
+            iconButton(ReplaceAllIcon, language.popupEditorReplaceAll, () => {
+                replaceAll(view)
+            }).host,
         )
-        replaceRow.append(
-            replaceInput,
-            replaceActions,
-        )
+        replaceRow.append(replaceInput, replaceActions)
 
         dom.append(findRow, replaceRow)
         setReplaceExpanded(true)
@@ -538,10 +581,19 @@
                     tooltips({ tooltipSpace: view => getCompletionBounds(view.dom) }),
                     completionPositioning,
                     EditorView.domEventObservers({
-                        pointerdown: (_event, view) => { closeCompletion(view) },
+                        pointerdown: (_event, view) => {
+                            closeCompletion(view)
+                        },
                     }),
                     keymap.of([
-                        { key: 'Mod-Enter', run: () => { onSave(); return true }, preventDefault: true },
+                        {
+                            key: 'Mod-Enter',
+                            run: () => {
+                                onSave()
+                                return true
+                            },
+                            preventDefault: true,
+                        },
                         { key: 'Mod-h', run: openSearchPanel, preventDefault: true },
                         {
                             key: 'Escape',
@@ -554,7 +606,7 @@
                     wrapCompartment.of(wordWrap ? EditorView.lineWrapping : []),
                     cbsHighlights,
                     editorTheme,
-                    EditorView.updateListener.of((update) => {
+                    EditorView.updateListener.of(update => {
                         if (update.docChanged) {
                             const nextValue = update.state.doc.toString()
                             onValueChange(nextValue)
@@ -602,3 +654,5 @@
         editor?.destroy()
     })
 </script>
+
+<div class="risu-field-border h-full min-h-0 w-full rounded-md bg-lightbg text-maintext" bind:this={editorRoot}></div>

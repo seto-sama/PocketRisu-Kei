@@ -1,108 +1,132 @@
 import { isDebugEnabled } from 'src/ts/debug'
 import { Buffer } from 'buffer'
-import { asBuffer } from '../../util'
+import { asBuffer, simplifySchema, sleep } from '../../util'
 import { formatPresetMessages } from './formatMessages'
-import { language } from "../../../lang";
-import { v3ProviderModels } from "../../plugins/apiV3/providerModels.svelte";
-import { risuEscape, risuUnescape } from "../../parser/cbsCore";
-import { pluginProviderRequestContextKey, pluginRuntime } from "../../plugins/pluginRuntime";
-import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character } from "../../storage/database.svelte";
-import { encodeWithTokenizer } from "../../tokenizer";
-import { createEntityId } from 'src/ts/id';
-import { simplifySchema, sleep } from "../../util";
-import type { OpenAIChat } from "../index.svelte";
-import { setInlayAsset } from "../files/inlays";
-import { getTools, callTool, encodeToolCall, decodeToolCall } from "../mcp/mcp";
-import type { MCPTool, RPCToolCallContent } from "../mcp/mcplib";
-import { getGeneralJSONSchema, resolveRequestedJSONSchema } from "../templates/jsonSchema";
-import { runTrigger } from "../triggers";
-import { buildGenerationRequest, collectStreamingText, ensureRequestGenerationId, getRequestStatusNavigationId, removeEmptyChatMessages, type ModelModeExtended } from './shared';
+import { language } from '../../../lang'
+import { v3ProviderModels } from '../../plugins/apiV3/providerModels.svelte'
+import { risuEscape, risuUnescape } from '../../parser/cbsCore'
+import {
+    pluginProviderRequestContextKey,
+    pluginRuntime,
+    type PluginProviderArgument,
+} from '../../plugins/pluginRuntime'
+import {
+    getCurrentCharacter,
+    getCurrentChat,
+    getDatabase,
+    type Chat,
+    type character,
+} from '../../storage/database.svelte'
+import { encodeWithTokenizer } from '../../tokenizer'
+import { createEntityId } from 'src/ts/id'
+import type { OpenAIChat } from '../index.svelte'
+import { setInlayAsset } from '../files/inlays'
+import { getTools, callTool, encodeToolCall, decodeToolCall } from '../mcp/mcp'
+import type { MCPTool, RPCToolCallContent } from '../mcp/mcplib'
+import { getGeneralJSONSchema, resolveRequestedJSONSchema } from '../templates/jsonSchema'
+import { runTrigger } from '../triggers'
+import {
+    buildGenerationRequest,
+    collectStreamingText,
+    ensureRequestGenerationId,
+    getRequestStatusNavigationId,
+    removeEmptyChatMessages,
+    type ModelModeExtended,
+} from './shared'
 import {
     ModelPresetAdapterError,
     isTransientOverloadMessage,
     runToolLoop,
     type AdapterCacheContext,
-    type AdapterChatMessage, type AdapterChatOptions, type AdapterCredential,
+    type AdapterChatMessage,
+    type AdapterChatOptions,
+    type AdapterCredential,
     type AdapterGeneratedMedia,
-    type AdapterToolCall, type AdapterToolDef,
+    type AdapterToolCall,
+    type AdapterToolDef,
     type ModelPresetAdapterDefinition,
-} from "src/ts/preset/adapter";
-import type { ModelPreset } from "src/ts/preset/types";
+} from 'src/ts/preset/adapter'
+import type { ModelPreset } from 'src/ts/preset/types'
 import {
     compileModelPreset,
     type CompiledModelPreset,
     type CompiledPluginModelPreset,
-} from "src/ts/preset/runtime/compilePreset";
-import { createRetryingSnapshotStream, paceSnapshotStream, presetSnapshotStream } from "./presetStreamPump";
-import { openAiChatResponseDecoder } from 'src/ts/preset/adapter/openaiCompatible';
+} from 'src/ts/preset/runtime/compilePreset'
+import { createRetryingSnapshotStream, paceSnapshotStream, presetSnapshotStream } from './presetStreamPump'
+import { openAiChatResponseDecoder } from 'src/ts/preset/adapter/openaiCompatible'
 import {
     formatAdapterReasoning,
     readDecodedChatResponse,
     readDecodedChatStream,
-} from 'src/ts/preset/adapter/decodedEvents';
-import { buildEchoRequest } from 'src/ts/preset/runtime/echo';
-import {
-    cancelOnOutputRepetition,
-    normalizeOutputRepetitionLimit,
-} from "./repetitionDetector";
-import { requestRetryDelayMs } from './retryPolicy';
-import { resolveChatModelBinding, buildModelPresetCredential, applyPromptPresetParams } from "./modelPresetBinding";
-import { expandAdapterMessages, getPromptResponseId, toAdapterMessage, toolResponseText } from "./modelPresetMessages";
-import { pluginArgumentValues, pluginProviderName } from "src/ts/preset/pluginModels";
-import { createLLMTransportFetch } from "src/ts/network/llmTransport";
+} from 'src/ts/preset/adapter/decodedEvents'
+import { buildEchoRequest } from 'src/ts/preset/runtime/echo'
+import { cancelOnOutputRepetition, normalizeOutputRepetitionLimit } from './repetitionDetector'
+import { requestRetryDelayMs } from './retryPolicy'
+import { resolveChatModelBinding, buildModelPresetCredential, applyPromptPresetParams } from './modelPresetBinding'
+import { expandAdapterMessages, getPromptResponseId, toAdapterMessage, toolResponseText } from './modelPresetMessages'
+import { pluginArgumentValues, pluginProviderName } from 'src/ts/preset/pluginModels'
+import { createLLMTransportFetch } from 'src/ts/network/llmTransport'
 import {
     EPHEMERAL_SERVER_LLM_EXECUTION,
     SINGLE_LLM_EXECUTION,
     WORKFLOW_LLM_EXECUTION,
     type LLMExecutionPolicy,
     type LLMRequestInit,
-} from "src/ts/network/transportTypes";
+} from 'src/ts/network/transportTypes'
 import {
-    startStatus, appendText, observeText, endStatus, hasRequestStatus, markPhase, setStatusTokenCounter, addBadge,
+    startStatus,
+    appendText,
+    observeText,
+    endStatus,
+    hasRequestStatus,
+    markPhase,
+    setStatusTokenCounter,
+    addBadge,
     type RequestKind,
-} from "src/ts/status/requestStatus";
-import { updateRequestStatusActions } from "src/ts/status/requestStatusActions";
-import type {
-    RevenantJobCreatedHandler,
-    RevenantOperationContext,
-} from "../revenant";
+} from 'src/ts/status/requestStatus'
+import { updateRequestStatusActions } from 'src/ts/status/requestStatusActions'
+import type { RevenantJobCreatedHandler, RevenantOperationContext } from '../revenant'
 import {
     appendRevenantJobRequestText,
     bindRevenantRequestCancellation,
     observeRevenantJobRequestText,
     bindRevenantTerminalOutcome,
-} from "../revenant/jobStatus";
+} from '../revenant/jobStatus'
 import {
     auxiliaryResultJobIdsToConsume,
     consumeOnStreamCompletion,
     consumeRevenantAuxiliaryResults,
     reportRevenantGenerationUsage,
     type RevenantAuxiliaryResultPolicy,
-} from "../revenant/transport";
-import { combineProviderStartedHandlers } from "../revenant/workflow";
-import { modelsDevUsageIdentity } from "../../preset/runtime/usageIdentity";
-import { restoreThoughtSignatures, supportsThoughtSignatures, type ProviderContextRecord } from '../../preset/adapter/thoughtSignatures';
-import { resolveWireModelId } from '../../preset/adapter/wireInvariants';
-import { queryRevenantProviderContexts, submitRevenantProviderResult } from '../revenant/transport/client';
+} from '../revenant/transport'
+import { combineProviderStartedHandlers } from '../revenant/workflow'
+import { modelsDevUsageIdentity } from '../../preset/runtime/usageIdentity'
+import {
+    restoreThoughtSignatures,
+    supportsThoughtSignatures,
+    type ProviderContextRecord,
+} from '../../preset/adapter/thoughtSignatures'
+import { resolveWireModelId } from '../../preset/adapter/wireInvariants'
+import { queryRevenantProviderContexts, submitRevenantProviderResult } from '../revenant/transport/client'
 
-export interface requestDataArgument{
+export interface requestDataArgument {
     formated: OpenAIChat[]
     promptCacheKey?: string
-    bias: {[key:number]:number}
-    biasString?: [string,number][]
+    bias: { [key: number]: number }
+    biasString?: [string, number][]
     currentChar?: character
     currentChat?: Chat
     temperature?: number
-    maxTokens?:number
+    maxTokens?: number
     PresensePenalty?: number
-    frequencyPenalty?: number,
-    useStreaming?:boolean
-    chatId?:string
-    noMultiGen?:boolean
-    schema?:string
-    extractJson?:string
-    previewBody?:boolean
-    escape?:boolean
+    frequencyPenalty?: number
+    useStreaming?: boolean
+    chatId?: string
+    noMultiGen?: boolean
+    schema?: string
+    extractJson?: string
+    previewBody?: boolean
+    escape?: boolean
     tools?: MCPTool[]
     rememberToolUsage?: boolean
     forceStreaming?: boolean
@@ -112,19 +136,19 @@ export interface requestDataArgument{
     modelPresetOverrideId?: string
     onRequestStatusActivate?: () => void
     onRequestStatusCancel?: () => void
-    revenantOperationContext?:RevenantOperationContext
-    revenantAuxiliaryResultPolicy?:Exclude<RevenantAuxiliaryResultPolicy, 'automatic'>
-    revenantDispatchPolicy?:import('../revenant').RevenantDispatchPolicy
-    revenantWorkflowDependency?:import('../revenant').RevenantWorkflowDependency
-    revenantWorkflowId?:string
+    revenantOperationContext?: RevenantOperationContext
+    revenantAuxiliaryResultPolicy?: Exclude<RevenantAuxiliaryResultPolicy, 'automatic'>
+    revenantDispatchPolicy?: import('../revenant').RevenantDispatchPolicy
+    revenantWorkflowDependency?: import('../revenant').RevenantWorkflowDependency
+    revenantWorkflowId?: string
     /** Keep the submitted room stable across UI navigation. */
-    revenantRoomId?:string
-    onRevenantJobCreated?:RevenantJobCreatedHandler
-    onRevenantJobRegistrationUnavailable?:(error?:unknown) => void
-    onRevenantProviderStarted?:(startedAt:number) => void
-    onRevenantTerminal?:(terminal:import('../revenant').RevenantGenerationTerminal) => void
-    onOutputRepetitionDetected?:() => void
-    llmExecutionPolicy?:LLMExecutionPolicy
+    revenantRoomId?: string
+    onRevenantJobCreated?: RevenantJobCreatedHandler
+    onRevenantJobRegistrationUnavailable?: (error?: unknown) => void
+    onRevenantProviderStarted?: (startedAt: number) => void
+    onRevenantTerminal?: (terminal: import('../revenant').RevenantGenerationTerminal) => void
+    onOutputRepetitionDetected?: () => void
+    llmExecutionPolicy?: LLMExecutionPolicy
     revenantClientAction?: {
         workflowId: string
         parentStepKey: string
@@ -135,34 +159,39 @@ export interface requestDataArgument{
     }
 }
 
-export interface RequestDataArgumentExtended extends requestDataArgument{
-    abortSignal?:AbortSignal
-    mode?:ModelModeExtended
-    revenantRequestId?:string
+export interface RequestDataArgumentExtended extends requestDataArgument {
+    abortSignal?: AbortSignal
+    mode?: ModelModeExtended
+    revenantRequestId?: string
     /** Keep one workflow execution id across provider rounds. */
-    revenantStepExecutionId?:string
+    revenantStepExecutionId?: string
 }
 
-export type requestDataResponse = {
-    type: 'success'|'fail'
-    result: string
-    noRetry?: boolean,
-    // Prevent outer retries from re-running tools with side effects.
-    toolExecuted?: boolean,
-    failByServerError?: boolean
-    retryAfterMs?: number
-    model?: string
-}|{
-    type: "streaming",
-    result: ReadableStream<StreamResponseChunk>,
-    model?: string
-}|{
-    type: "multiline",
-    result: ['user'|'char',string][],
-    model?: string
-}
+export type requestDataResponse =
+    | {
+          type: 'success' | 'fail'
+          result: string
+          noRetry?: boolean
+          // Prevent outer retries from re-running tools with side effects.
+          toolExecuted?: boolean
+          failByServerError?: boolean
+          retryAfterMs?: number
+          model?: string
+      }
+    | {
+          type: 'streaming'
+          result: ReadableStream<StreamResponseChunk>
+          model?: string
+      }
+    | {
+          type: 'multiline'
+          result: ['user' | 'char', string][]
+          model?: string
+      }
 
-export interface StreamResponseChunk{[key:string]:string}
+export interface StreamResponseChunk {
+    [key: string]: string
+}
 
 function applyOutputRepetitionDetection(
     stream: ReadableStream<StreamResponseChunk>,
@@ -181,13 +210,17 @@ function cancellableRequest(signal: AbortSignal | null, cancel?: () => void) {
     }
 }
 
-export async function requestChatData(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal=null):Promise<requestDataResponse> {
+export async function requestChatData(
+    arg: requestDataArgument,
+    model: ModelModeExtended,
+    abortSignal: AbortSignal = null,
+): Promise<requestDataResponse> {
     const db = getDatabase()
     const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
     abortSignal = request.signal
     const tools = arg.tools ?? (await getTools())
 
-    if(arg.escape){
+    if (arg.escape) {
         arg.useStreaming = false
         console.warn('Escape is enabled, disabling streaming')
     }
@@ -195,28 +228,27 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
     const original = arg.formated.map(m => ({ ...m, content: risuUnescape(m.content) }))
 
     let trys = 0
-    while(true){
-
-        if(abortSignal?.aborted){
+    while (true) {
+        if (abortSignal?.aborted) {
             return {
                 type: 'fail',
-                result: 'Aborted'
+                result: 'Aborted',
             }
         }
 
         let formated = structuredClone(original)
-        for(const replacer of pluginRuntime.replacerbeforeRequest){
+        for (const replacer of pluginRuntime.replacerbeforeRequest) {
             formated = await replacer(formated, model)
         }
 
-        try{
+        try {
             const currentChar = arg.currentChar ?? getCurrentCharacter()
-            if(currentChar){
+            if (currentChar) {
                 const perf = isDebugEnabled() ? performance.now() : 0
                 const d = await runTrigger(currentChar, 'request', {
                     chat: arg.currentChat ?? getCurrentChat(),
                     displayMode: true,
-                    displayData: JSON.stringify(formated)
+                    displayData: JSON.stringify(formated),
                 })
 
                 if (d) {
@@ -228,92 +260,99 @@ export async function requestChatData(arg:requestDataArgument, model:ModelModeEx
                     console.debug('Trigger time', performance.now() - perf)
                 }
             }
-        }
-        catch(e){
+        } catch (e) {
             console.error(e)
         }
 
-        const da = await requestChatDataMain({
-            ...arg,
-            onRequestStatusCancel: request.cancel,
-            formated,
-            tools,
-        }, model, abortSignal)
+        const da = await requestChatDataMain(
+            {
+                ...arg,
+                onRequestStatusCancel: request.cancel,
+                formated,
+                tools,
+            },
+            model,
+            abortSignal,
+        )
 
         if (da.type === 'streaming') {
             // Detect repetitions before pacing coalesces snapshots.
-            da.result = paceSnapshotStream(applyOutputRepetitionDetection(
-                da.result,
-                arg.onOutputRepetitionDetected,
-            ))
+            da.result = paceSnapshotStream(applyOutputRepetitionDetection(da.result, arg.onOutputRepetitionDetected))
         }
 
         // Never retry after tools run; they may have side effects.
         // Keep their result even if a post-replacer throws.
-        if(da.type === 'success' && da.toolExecuted){
-            if(arg.escape) da.result = risuEscape(da.result)
-            for(const replacer of pluginRuntime.replacerafterRequest){
-                try { da.result = await replacer(da.result, model) }
-                catch(e){ console.error('[ModelPreset] after-replacer failed', e) }
+        if (da.type === 'success' && da.toolExecuted) {
+            if (arg.escape) da.result = risuEscape(da.result)
+            for (const replacer of pluginRuntime.replacerafterRequest) {
+                try {
+                    da.result = await replacer(da.result, model)
+                } catch (e) {
+                    console.error('[ModelPreset] after-replacer failed', e)
+                }
             }
             return da
         }
 
-        if(abortSignal?.aborted){
+        if (abortSignal?.aborted) {
             return {
                 type: 'fail',
-                result: 'Aborted'
+                result: 'Aborted',
             }
         }
 
-        if(da.type === 'success' && arg.escape){
+        if (da.type === 'success' && arg.escape) {
             da.result = risuEscape(da.result)
         }
 
-        if(da.type === 'success'){
-            for(const replacer of pluginRuntime.replacerafterRequest){
+        if (da.type === 'success') {
+            for (const replacer of pluginRuntime.replacerafterRequest) {
                 da.result = await replacer(da.result, model)
             }
         }
 
-        if(da.type === 'success' && db.banCharacterset?.length > 0){
+        if (da.type === 'success' && db.banCharacterset?.length > 0) {
             let failed = false
-            for(const set of db.banCharacterset){
+            for (const set of db.banCharacterset) {
                 if (isDebugEnabled()) {
                     console.debug(set)
                 }
                 const checkRegex = new RegExp(`\\p{Script=${set}}`, 'gu')
 
-                if(checkRegex.test(da.result)){
+                if (checkRegex.test(da.result)) {
                     trys += 1
                     failed = true
                     break
                 }
             }
 
-            if(failed){
+            if (failed) {
                 continue
             }
         }
 
-        if(da.type !== 'fail' || da.noRetry){
+        if (da.type !== 'fail' || da.noRetry) {
             return da
         }
 
         trys += 1
         const retryDelayMs = requestRetryDelayMs(da, trys, db.requestRetrys)
-        if(retryDelayMs === null) return da
-        if(retryDelayMs > 0) await sleep(retryDelayMs)
+        if (retryDelayMs === null) return da
+        if (retryDelayMs > 0) await sleep(retryDelayMs)
     }
 }
 
-export async function requestChatDataMain(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal=null):Promise<requestDataResponse> {
+export async function requestChatDataMain(
+    arg: requestDataArgument,
+    model: ModelModeExtended,
+    abortSignal: AbortSignal = null,
+): Promise<requestDataResponse> {
     // Normalize initial messages for every caller; adapter follow-up turns stay intact.
     arg.formated = removeEmptyChatMessages(arg.formated)
 
     const currentChat = arg.currentChat ?? getCurrentChat()
     const binding = resolveChatModelBinding(currentChat, model, arg.moduleId, arg.modelPresetOverrideId)
-    if(binding.kind === 'modelPreset'){
+    if (binding.kind === 'modelPreset') {
         return executeModelPresetRequest(
             arg,
             applyPromptPresetParams(binding.preset, currentChat, model),
@@ -324,9 +363,10 @@ export async function requestChatDataMain(arg:requestDataArgument, model:ModelMo
     return {
         type: 'fail',
         noRetry: true,
-        result: binding.reason === 'main-unset'
-            ? language.modelPresetBindingMainUnset
-            : language.modelPresetBindingSubUnset,
+        result:
+            binding.reason === 'main-unset'
+                ? language.modelPresetBindingMainUnset
+                : language.modelPresetBindingSubUnset,
     }
 }
 
@@ -337,9 +377,9 @@ async function executeModelPresetRequest(
     model: ModelModeExtended,
 ): Promise<requestDataResponse> {
     const request = cancellableRequest(abortSignal, arg.onRequestStatusCancel)
-    const createdJobIds:string[] = []
+    const createdJobIds: string[] = []
     const callerOnJobCreated = arg.onRevenantJobCreated
-    const targ:RequestDataArgumentExtended = {
+    const targ: RequestDataArgumentExtended = {
         ...arg,
         onRequestStatusCancel: request.cancel,
         onRevenantJobCreated: (jobId, createdAt) => {
@@ -350,57 +390,54 @@ async function executeModelPresetRequest(
     targ.mode = model
 
     const generationRequest = buildGenerationRequest(targ)
-    const isAuxiliary = generationRequest !== undefined
-        && generationRequest.job.jobType !== 'model'
-    const resultPolicy:RevenantAuxiliaryResultPolicy = !isAuxiliary
+    const isAuxiliary = generationRequest !== undefined && generationRequest.job.jobType !== 'model'
+    const resultPolicy: RevenantAuxiliaryResultPolicy = !isAuxiliary
         ? 'caller'
-        : targ.revenantAuxiliaryResultPolicy
-            ?? (targ.revenantOperationContext || targ.revenantClientAction
-                ? 'caller'
-                : 'automatic')
+        : (targ.revenantAuxiliaryResultPolicy ??
+          (targ.revenantOperationContext || targ.revenantClientAction ? 'caller' : 'automatic'))
     const consumeCreatedJobs = async (jobIds: Iterable<string>) => {
         const uniqueJobIds = [...new Set(jobIds)]
         if (uniqueJobIds.length === 0) return
         try {
             await consumeRevenantAuxiliaryResults(uniqueJobIds)
-        }
-        catch (error) {
+        } catch (error) {
             // Preserve decoded output if acknowledgement fails; Revenant prunes retained jobs.
             console.error('[GenerationJob] Failed to consume auxiliary result:', error)
         }
     }
 
     const response = await requestModelPreset(targ, preset, request.signal, model)
-    const completesMainResult = !targ.previewBody && model === 'model' && targ.chatId
-        && (targ.revenantWorkflowId || targ.revenantClientAction?.workflowId)
+    const completesMainResult =
+        !targ.previewBody &&
+        model === 'model' &&
+        targ.chatId &&
+        (targ.revenantWorkflowId || targ.revenantClientAction?.workflowId)
     const completeMainResult = (content: string) => submitRevenantProviderResult(targ.chatId, content)
     if (response.type === 'streaming' && (resultPolicy === 'automatic' || completesMainResult)) {
         return {
             ...response,
-            result: consumeOnStreamCompletion(
-                response.result,
-                async last => {
-                    if (completesMainResult) await completeMainResult(last?.['0'] ?? '')
-                    if (resultPolicy === 'automatic') await consumeCreatedJobs(createdJobIds)
-                },
-            ),
+            result: consumeOnStreamCompletion(response.result, async last => {
+                if (completesMainResult) await completeMainResult(last?.['0'] ?? '')
+                if (resultPolicy === 'automatic') await consumeCreatedJobs(createdJobIds)
+            }),
         }
     }
     if (completesMainResult && (response.type === 'success' || response.type === 'multiline')) {
         try {
-            await completeMainResult(response.type === 'multiline'
-                ? response.result.map(message => message[1]).join('\n') : response.result)
+            await completeMainResult(
+                response.type === 'multiline' ? response.result.map(message => message[1]).join('\n') : response.result,
+            )
         } catch (error) {
             // Replaying the provider could execute completed tools twice.
-            return { type: 'fail', noRetry: true, model: response.model,
-                result: error instanceof Error ? error.message : String(error) }
+            return {
+                type: 'fail',
+                noRetry: true,
+                model: response.model,
+                result: error instanceof Error ? error.message : String(error),
+            }
         }
     }
-    await consumeCreatedJobs(auxiliaryResultJobIdsToConsume(
-        resultPolicy,
-        response.type,
-        createdJobIds,
-    ))
+    await consumeCreatedJobs(auxiliaryResultJobIdsToConsume(resultPolicy, response.type, createdJobIds))
     return response
 }
 
@@ -412,7 +449,6 @@ export async function requestModelPresetData(
 ): Promise<requestDataResponse> {
     return executeModelPresetRequest(arg, preset, abortSignal, model)
 }
-
 
 async function requestEchoPreset(
     arg: RequestDataArgumentExtended,
@@ -433,7 +469,7 @@ async function requestEchoPreset(
     try {
         const response = await makeModelTransportFetch(arg, preset)('https://echo.invalid/v1/chat/completions', init)
         if (!response.ok) {
-            const body = await response.json() as { error?: { message?: unknown } }
+            const body = (await response.json()) as { error?: { message?: unknown } }
             return {
                 type: 'fail',
                 result: String(body.error?.message ?? `Echo request failed (${response.status})`),
@@ -455,13 +491,10 @@ async function requestEchoPreset(
             result: (await readDecodedChatResponse(response)).text,
             model: preset.name,
         }
-    }
-    catch (error) {
+    } catch (error) {
         return {
             type: 'fail',
-            result: abortSignal?.aborted
-                ? 'Aborted'
-                : error instanceof Error ? error.message : String(error),
+            result: abortSignal?.aborted ? 'Aborted' : error instanceof Error ? error.message : String(error),
             model: preset.name,
         }
     }
@@ -505,30 +538,27 @@ async function requestPluginPreset(
     const values = pluginArgumentValues(preset.profileSnapshot, preset.userValues ?? {})
     arg.abortSignal = abortSignal ?? new AbortController().signal
     arg.mode = mode
-    arg.maxTokens ??= compiled.generation.maxOutputTokens
-        ?? getDatabase().modelPresetDefaultMaxResponse
-        ?? getDatabase().maxResponse
-    const exposeStreaming = resolvePresetStreaming(
-        preset,
-        arg,
-        compiled.features.streaming,
-    )
+    arg.maxTokens ??=
+        compiled.generation.maxOutputTokens ?? getDatabase().modelPresetDefaultMaxResponse ?? getDatabase().maxResponse
+    const exposeStreaming = resolvePresetStreaming(preset, arg, compiled.features.streaming)
 
     const genId = ensureRequestGenerationId(arg)
     const reportStatus = !arg.previewBody && getDatabase().showRequestStatus !== false
     const terminalOutcome = bindRevenantTerminalOutcome(arg)
     if (reportStatus) {
-        safeStatus(() => startStatus(genId, {
-            kind: toRequestKind(mode),
-            label: preset.name,
-            chatId: getRequestStatusNavigationId(arg),
-            characterId: arg.currentChar?.chaId,
-            phase: 'connecting',
-            now: Date.now(),
-            abortSignal: abortSignal ?? undefined,
-            onActivate: arg.onRequestStatusActivate,
-            onCancel: arg.onRequestStatusCancel,
-        }))
+        safeStatus(() =>
+            startStatus(genId, {
+                kind: toRequestKind(mode),
+                label: preset.name,
+                chatId: getRequestStatusNavigationId(arg),
+                characterId: arg.currentChar?.chaId,
+                phase: 'connecting',
+                now: Date.now(),
+                abortSignal: abortSignal ?? undefined,
+                onActivate: arg.onRequestStatusActivate,
+                onCancel: arg.onRequestStatusCancel,
+            }),
+        )
     }
 
     const result = await requestPluginPresetProvider(arg, modelId, providerName, values)
@@ -543,12 +573,17 @@ async function requestPluginPreset(
                 if (ended) return
                 ended = true
                 const finalOutcome = terminalOutcome.resolve(outcome)
-                safeStatus(() => endStatus(genId, finalOutcome, {
-                    now: Date.now(),
-                    error: finalOutcome === 'failed'
-                        ? (error instanceof Error ? error.message : String(error))
-                        : undefined,
-                }))
+                safeStatus(() =>
+                    endStatus(genId, finalOutcome, {
+                        now: Date.now(),
+                        error:
+                            finalOutcome === 'failed'
+                                ? error instanceof Error
+                                    ? error.message
+                                    : String(error)
+                                : undefined,
+                    }),
+                )
             }
             responseStream = new ReadableStream<StreamResponseChunk>({
                 start() {
@@ -564,10 +599,8 @@ async function requestPluginPreset(
                             controller.close()
                             return
                         }
-                        const fullText = value?.["0"] ?? ''
-                        const delta = fullText.startsWith(previousText)
-                            ? fullText.slice(previousText.length)
-                            : fullText
+                        const fullText = value?.['0'] ?? ''
+                        const delta = fullText.startsWith(previousText) ? fullText.slice(previousText.length) : fullText
                         previousText = fullText
                         if (delta) {
                             safeStatus(() => appendText(genId, { response: delta }, Date.now()))
@@ -594,10 +627,9 @@ async function requestPluginPreset(
             })
         }
         if (!exposeStreaming || preset.decoupledStreaming) {
-            const text = await collectStreamingText(applyOutputRepetitionDetection(
-                responseStream,
-                arg.onOutputRepetitionDetected,
-            ))
+            const text = await collectStreamingText(
+                applyOutputRepetitionDetection(responseStream, arg.onOutputRepetitionDetected),
+            )
             return { type: 'success', result: text, model: preset.name }
         }
         return { ...result, result: responseStream, model: preset.name }
@@ -611,10 +643,12 @@ async function requestPluginPreset(
         safeStatus(() => endStatus(genId, terminalOutcome.resolve('done'), { now: Date.now() }))
     } else if (reportStatus) {
         const outcome = terminalOutcome.resolve(abortSignal?.aborted ? 'aborted' : 'failed')
-        safeStatus(() => endStatus(genId, outcome, {
-            now: Date.now(),
-            error: outcome === 'failed' ? String(result.result) : undefined,
-        }))
+        safeStatus(() =>
+            endStatus(genId, outcome, {
+                now: Date.now(),
+                error: outcome === 'failed' ? String(result.result) : undefined,
+            }),
+        )
     }
     return { ...result, model: preset.name }
 }
@@ -661,7 +695,7 @@ async function requestPluginPresetProvider(
     })
 
     try {
-        const response = await provider(providerArgs as any, arg.abortSignal)
+        const response = await provider(providerArgs as PluginProviderArgument, arg.abortSignal)
         if (!response) {
             return {
                 type: 'fail',
@@ -672,9 +706,10 @@ async function requestPluginPresetProvider(
         if (!response.success) {
             return {
                 type: 'fail',
-                result: response.content instanceof ReadableStream
-                    ? await new Response(response.content).text()
-                    : response.content,
+                result:
+                    response.content instanceof ReadableStream
+                        ? await new Response(response.content).text()
+                        : response.content,
                 model: modelId,
             }
         }
@@ -710,9 +745,7 @@ async function requestPluginPresetProvider(
 function resolveLLMExecutionPolicy(arg: RequestDataArgumentExtended): LLMExecutionPolicy {
     if (arg.llmExecutionPolicy) return arg.llmExecutionPolicy
     if (arg.previewBody) return EPHEMERAL_SERVER_LLM_EXECUTION
-    return buildGenerationRequest(arg)?.workflow
-        ? WORKFLOW_LLM_EXECUTION
-        : SINGLE_LLM_EXECUTION
+    return buildGenerationRequest(arg)?.workflow ? WORKFLOW_LLM_EXECUTION : SINGLE_LLM_EXECUTION
 }
 
 function makeModelTransportFetch(arg: RequestDataArgumentExtended, preset: ModelPreset): typeof fetch {
@@ -749,10 +782,11 @@ export function modelPresetRequestFailurePolicy(error: unknown): {
     retryAfterMs?: number
 } {
     if (!(error instanceof ModelPresetAdapterError)) return {}
-    const failByServerError = error.kind === 'rate-limit'
-        || error.status === 503
-        || error.status === 529
-        || isTransientOverloadMessage(error.message)
+    const failByServerError =
+        error.kind === 'rate-limit' ||
+        error.status === 503 ||
+        error.status === 529 ||
+        isTransientOverloadMessage(error.message)
     return {
         noRetry: !error.retryable,
         failByServerError: error.retryable && failByServerError,
@@ -761,23 +795,31 @@ export function modelPresetRequestFailurePolicy(error: unknown): {
 }
 
 // Use the local tokenizer for live estimates; reconcile with provider usage.
-setStatusTokenCounter(async (text) => {
+setStatusTokenCounter(async text => {
     const encoded = await encodeWithTokenizer(text, 'tik')
     return encoded.length
 })
 
 // Status subscribers must not interrupt generation.
 function safeStatus(fn: () => void): void {
-    try { fn() } catch (e) { console.error('[ModelPreset] status publish failed', e) }
+    try {
+        fn()
+    } catch (e) {
+        console.error('[ModelPreset] status publish failed', e)
+    }
 }
 
 function toRequestKind(mode: ModelModeExtended): RequestKind {
     switch (mode) {
-        case 'translate': return 'translate'
-        case 'memory': return 'memory'
+        case 'translate':
+            return 'translate'
+        case 'memory':
+            return 'memory'
         case 'submodel':
-        case 'otherAx': return 'sub'
-        default: return 'main'
+        case 'otherAx':
+            return 'sub'
+        default:
+            return 'main'
     }
 }
 
@@ -822,13 +864,14 @@ async function formatPresetMedia(media?: AdapterGeneratedMedia[]): Promise<strin
     return markers.join('\n')
 }
 
-async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelPreset, abortSignal:AbortSignal=null, mode:ModelModeExtended='model'):Promise<requestDataResponse> {
+async function requestModelPreset(
+    arg: RequestDataArgumentExtended,
+    preset: ModelPreset,
+    abortSignal: AbortSignal = null,
+    mode: ModelModeExtended = 'model',
+): Promise<requestDataResponse> {
     const database = getDatabase()
-    const requestedJsonSchema = resolveRequestedJSONSchema(
-        arg.schema,
-        database.jsonSchemaEnabled,
-        database.jsonSchema,
-    )
+    const requestedJsonSchema = resolveRequestedJSONSchema(arg.schema, database.jsonSchemaEnabled, database.jsonSchema)
     let compiled: CompiledModelPreset
     try {
         compiled = compileModelPreset(preset, {
@@ -851,7 +894,11 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                 type: 'success',
                 result: JSON.stringify({
                     adapterKind: 'echo',
-                    ...buildEchoRequest(preset, resolvePresetStreaming(preset, arg, compiled.features.streaming), arg.formated),
+                    ...buildEchoRequest(
+                        preset,
+                        resolvePresetStreaming(preset, arg, compiled.features.streaming),
+                        arg.formated,
+                    ),
                 }),
                 model: preset.name,
             }
@@ -860,7 +907,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     }
     // Track registration separately because the stream is lazy; workflows may wait for its job id.
     let registrationSettled = false
-    let statusJobId:string|undefined
+    let statusJobId: string | undefined
     const callerOnJobCreated = arg.onRevenantJobCreated
     const callerOnRegistrationUnavailable = arg.onRevenantJobRegistrationUnavailable
     arg.onRevenantJobCreated = (jobId, createdAt) => {
@@ -887,9 +934,8 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     const reportStatus = database.showRequestStatus !== false
     const terminalOutcome = bindRevenantTerminalOutcome(arg)
 
-    const tools = (compiled.features.tools && arg.tools && arg.tools.length > 0)
-        ? arg.tools.map(toAdapterToolDef)
-        : undefined
+    const tools =
+        compiled.features.tools && arg.tools && arg.tools.length > 0 ? arg.tools.map(toAdapterToolDef) : undefined
 
     const supportsVision = compiled.features.vision
     const supportsAudioInput = compiled.features.audioInput
@@ -899,9 +945,13 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     // Cache main chat prompts; tool rounds and previews require the full prompt.
     const cacheAuthKind = preset.profileSnapshot.auth.kind
     let cache: AdapterCacheContext | undefined
-    if (compiled.features.cache && mode === 'model'
-        && !tools && !arg.previewBody
-        && (cacheAuthKind === 'x-goog-api-key' || cacheAuthKind === 'google-service-account')) {
+    if (
+        compiled.features.cache &&
+        mode === 'model' &&
+        !tools &&
+        !arg.previewBody &&
+        (cacheAuthKind === 'x-goog-api-key' || cacheAuthKind === 'google-service-account')
+    ) {
         const cacheChatKey = (arg.currentChat ?? getCurrentChat())?.id
         if (cacheChatKey) {
             cache = {
@@ -935,7 +985,9 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     // Clone before folding so retries cannot merge text into the original history.
     try {
         arg.formated = formatPresetMessages(
-            structuredClone(arg.formated), compiled.behavior, getDatabase(),
+            structuredClone(arg.formated),
+            compiled.behavior,
+            getDatabase(),
             new Set(contexts.map(context => context.responseId)),
         )
     } catch (err) {
@@ -945,20 +997,22 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     const includeDeepSeekThinkingInput = compiled.behavior.deepSeekThinkingInput
     let messages = tools
         ? await expandAdapterMessages(
-            arg.formated,
-            decodeToolCall,
-            supportsVision,
-            includeDeepSeekThinkingInput,
-            supportsAudioInput,
-            supportsVideoInput,
-        )
-        : arg.formated.map((m, index) => toAdapterMessage(
-            m,
-            supportsVision,
-            includeDeepSeekThinkingInput && index === arg.formated.length - 1,
-            supportsAudioInput,
-            supportsVideoInput,
-        ))
+              arg.formated,
+              decodeToolCall,
+              supportsVision,
+              includeDeepSeekThinkingInput,
+              supportsAudioInput,
+              supportsVideoInput,
+          )
+        : arg.formated.map((m, index) =>
+              toAdapterMessage(
+                  m,
+                  supportsVision,
+                  includeDeepSeekThinkingInput && index === arg.formated.length - 1,
+                  supportsAudioInput,
+                  supportsVideoInput,
+              ),
+          )
     messages = restoreThoughtSignatures(messages, contexts)
     // Only OpenAI-compatible endpoints accept the historical DeveloperRole mapping.
     if (compiled.behavior.developerRole) {
@@ -985,11 +1039,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
     // Preview can still refresh an expired service-account token.
     if (arg.previewBody) {
         try {
-            const prepared = await adapter.preview(
-                preset,
-                { messages, tools, structuredOutput, fetchImpl },
-                credential,
-            )
+            const prepared = await adapter.preview(preset, { messages, tools, structuredOutput, fetchImpl }, credential)
             return {
                 type: 'success',
                 result: JSON.stringify({ url: prepared.url, body: prepared.body, headers: prepared.headers }),
@@ -1018,11 +1068,15 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             return { type: 'success', result, model: preset.name, toolExecuted: toolsExecuted }
         }
 
-        const useStreaming = producesMedia ? false : adapter.support.streaming
-            && resolvePresetStreaming(preset, arg, compiled.features.streaming)
-            && !(kind === 'anthropic-messages'
-                && preset.profileSnapshot.providerBaseId === 'anthropic'
-                && preset.claudeBatching)
+        const useStreaming = producesMedia
+            ? false
+            : adapter.support.streaming &&
+              resolvePresetStreaming(preset, arg, compiled.features.streaming) &&
+              !(
+                  kind === 'anthropic-messages' &&
+                  preset.profileSnapshot.providerBaseId === 'anthropic' &&
+                  preset.claudeBatching
+              )
         const options: AdapterChatOptions = {
             messages,
             promptCacheKey: arg.promptCacheKey,
@@ -1033,17 +1087,20 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             structuredOutput,
         }
         if (reportStatus) {
-            const startRequestStatus = (startedAt: number) => safeStatus(() => startStatus(genId, {
-                kind: statusKind,
-                label: preset.name,
-                chatId: getRequestStatusNavigationId(arg),
-                characterId: arg.currentChar?.chaId,
-                phase: 'connecting',
-                now: startedAt,
-                abortSignal: abortSignal ?? undefined,
-                onActivate: arg.onRequestStatusActivate,
-                onCancel: arg.onRequestStatusCancel,
-            }))
+            const startRequestStatus = (startedAt: number) =>
+                safeStatus(() =>
+                    startStatus(genId, {
+                        kind: statusKind,
+                        label: preset.name,
+                        chatId: getRequestStatusNavigationId(arg),
+                        characterId: arg.currentChar?.chaId,
+                        phase: 'connecting',
+                        now: startedAt,
+                        abortSignal: abortSignal ?? undefined,
+                        onActivate: arg.onRequestStatusActivate,
+                        onCancel: arg.onRequestStatusCancel,
+                    }),
+                )
             const startObservedRequestStatus = (startedAt: number) => {
                 if (statusJobId && hasRequestStatus(genId)) {
                     updateRequestStatusActions(genId, {
@@ -1061,17 +1118,16 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                     arg.onRevenantProviderStarted,
                     startObservedRequestStatus,
                 )
-            }
-            else {
+            } else {
                 startObservedRequestStatus(Date.now())
             }
         }
-        if(useStreaming){
+        if (useStreaming) {
             let presetStreamResponseStarted = false
             const createPresetStream = (finalizeFailure: boolean) =>
                 presetSnapshotStream(adapter.stream(preset, options, credential), {
                     // Don't log user cancellation as a stream error.
-                    onError: (err) => {
+                    onError: err => {
                         releasePendingRegistration(err)
                         if (abortSignal?.aborted) return
                         console.error('[ModelPreset] stream error', describeModelPresetError(err))
@@ -1097,34 +1153,38 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                     },
                     onFinish: (outcome, lastUsage) => {
                         if (outcome !== 'failed') {
-                            releasePendingRegistration(new Error(
-                                'The model stream ended before durable job registration.',
-                            ))
+                            releasePendingRegistration(
+                                new Error('The model stream ended before durable job registration.'),
+                            )
                         }
                         if (!reportStatus || (outcome === 'failed' && !finalizeFailure)) return
                         safeStatus(() => {
-                            const localOutcome = outcome === 'cancelled' || (outcome === 'failed' && abortSignal?.aborted)
-                                ? 'aborted' : outcome
+                            const localOutcome =
+                                outcome === 'cancelled' || (outcome === 'failed' && abortSignal?.aborted)
+                                    ? 'aborted'
+                                    : outcome
                             const finalOutcome = terminalOutcome.resolve(localOutcome)
                             const cachedTokens = lastUsage?.cachedTokens ?? 0
                             if (cache && cachedTokens > 0) {
-                                addBadge(genId, { key: 'cache', text: language.requestStatus.cacheHit.replace('{n}', cachedTokens.toLocaleString()), tone: 'success' })
+                                addBadge(genId, {
+                                    key: 'cache',
+                                    text: language.requestStatus.cacheHit.replace('{n}', cachedTokens.toLocaleString()),
+                                    tone: 'success',
+                                })
                             }
                             endStatus(genId, finalOutcome, {
                                 now: Date.now(),
-                                usage: lastUsage?.completionTokens !== undefined
-                                    ? { responseTokens: lastUsage.completionTokens }
-                                    : undefined,
+                                usage:
+                                    lastUsage?.completionTokens !== undefined
+                                        ? { responseTokens: lastUsage.completionTokens }
+                                        : undefined,
                             })
                         })
                     },
                 })
             // Decoupled streaming keeps wire limits but returns one final result.
-            if(preset.decoupledStreaming){
-                const stream = applyOutputRepetitionDetection(
-                    createPresetStream(true),
-                    arg.onOutputRepetitionDetected,
-                )
+            if (preset.decoupledStreaming) {
+                const stream = applyOutputRepetitionDetection(createPresetStream(true), arg.onOutputRepetitionDetected)
                 try {
                     const text = await collectStreamingText(stream)
                     return { type: 'success', result: text, model: preset.name }
@@ -1143,7 +1203,7 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             const stream = createRetryingSnapshotStream({
                 createAttempt: () => createPresetStream(false),
                 startsResponse: chunk => Object.values(chunk).some(value => value.length > 0),
-                retryDelayMs: (error) => {
+                retryDelayMs: error => {
                     if (abortSignal?.aborted) return null
                     const policy = modelPresetRequestFailurePolicy(error)
                     if (policy.noRetry) return null
@@ -1152,17 +1212,23 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
                     return requestRetryDelayMs(policy, streamTrys, db.requestRetrys)
                 },
                 onRetry: () => {
-                    if (reportStatus) safeStatus(() => markPhase(genId, 'retrying', Date.now(), abortSignal ?? undefined))
+                    if (reportStatus)
+                        safeStatus(() => markPhase(genId, 'retrying', Date.now(), abortSignal ?? undefined))
                 },
-                onFinalError: (error) => {
+                onFinalError: error => {
                     if (!reportStatus) return
                     const outcome = abortSignal?.aborted ? 'aborted' : 'failed'
-                    safeStatus(() => endStatus(genId, terminalOutcome.resolve(outcome), {
-                        now: Date.now(),
-                        error: outcome === 'failed'
-                            ? (error instanceof Error ? error.message : String(error))
-                            : undefined,
-                    }))
+                    safeStatus(() =>
+                        endStatus(genId, terminalOutcome.resolve(outcome), {
+                            now: Date.now(),
+                            error:
+                                outcome === 'failed'
+                                    ? error instanceof Error
+                                        ? error.message
+                                        : String(error)
+                                    : undefined,
+                        }),
+                    )
                 },
             })
             // The status ends in onFinish, after the stream outlives this return.
@@ -1189,13 +1255,18 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
             safeStatus(() => {
                 const cachedTokens = response.usage?.cachedTokens ?? 0
                 if (cache && cachedTokens > 0) {
-                    addBadge(genId, { key: 'cache', text: language.requestStatus.cacheHit.replace('{n}', cachedTokens.toLocaleString()), tone: 'success' })
+                    addBadge(genId, {
+                        key: 'cache',
+                        text: language.requestStatus.cacheHit.replace('{n}', cachedTokens.toLocaleString()),
+                        tone: 'success',
+                    })
                 }
                 endStatus(genId, terminalOutcome.resolve('done'), {
                     now: Date.now(),
-                    usage: response.usage?.completionTokens !== undefined
-                        ? { responseTokens: response.usage.completionTokens }
-                        : undefined,
+                    usage:
+                        response.usage?.completionTokens !== undefined
+                            ? { responseTokens: response.usage.completionTokens }
+                            : undefined,
                 })
             })
         }
@@ -1210,7 +1281,12 @@ async function requestModelPreset(arg:RequestDataArgumentExtended, preset:ModelP
         console.error('[ModelPreset] request failed', describeModelPresetError(err))
         if (reportStatus) {
             const outcome = terminalOutcome.resolve(abortSignal?.aborted ? 'aborted' : 'failed')
-            safeStatus(() => endStatus(genId, outcome, { now: Date.now(), error: outcome === 'failed' ? (err instanceof Error ? err.message : String(err)) : undefined }))
+            safeStatus(() =>
+                endStatus(genId, outcome, {
+                    now: Date.now(),
+                    error: outcome === 'failed' ? (err instanceof Error ? err.message : String(err)) : undefined,
+                }),
+            )
         }
         return {
             type: 'fail',
@@ -1227,7 +1303,11 @@ export interface ModelPresetTestResult {
     latencyMs: number
 }
 
-export async function testModelPreset(preset: ModelPreset, message: string, abortSignal: AbortSignal = null): Promise<ModelPresetTestResult> {
+export async function testModelPreset(
+    preset: ModelPreset,
+    message: string,
+    abortSignal: AbortSignal = null,
+): Promise<ModelPresetTestResult> {
     const arg: requestDataArgument = {
         formated: [{ role: 'user', content: message }],
         bias: {},
@@ -1263,12 +1343,20 @@ async function runModelPresetToolLoop(
         maxSteps: MODEL_PRESET_MAX_TOOL_STEPS,
         formatReasoning: formatAdapterReasoning,
         abortSignal: abortSignal ?? undefined,
-        send: (convo) => adapter.send(
-            preset,
-            { messages: convo, tools, structuredOutput, promptCacheKey, abortSignal: abortSignal ?? undefined, fetchImpl },
-            credential,
-        ),
-        executeTool: async (call) => {
+        send: convo =>
+            adapter.send(
+                preset,
+                {
+                    messages: convo,
+                    tools,
+                    structuredOutput,
+                    promptCacheKey,
+                    abortSignal: abortSignal ?? undefined,
+                    fetchImpl,
+                },
+                credential,
+            ),
+        executeTool: async call => {
             toolsExecuted = true
             const executed = await executeModelPresetTool(arg, call)
             // Skip a failed marker; the tool already ran and must not be retried.
@@ -1292,7 +1380,7 @@ async function runModelPresetToolLoop(
 async function executeModelPresetTool(
     arg: RequestDataArgumentExtended,
     call: AdapterToolCall,
-): Promise<{ text: string, response: RPCToolCallContent[] }> {
+): Promise<{ text: string; response: RPCToolCallContent[] }> {
     const tool = (arg.tools ?? []).find(t => t.name === call.name)
     if (!tool) {
         return { text: 'No tool found with name: ' + call.name, response: [] }
@@ -1301,7 +1389,10 @@ async function executeModelPresetTool(
     try {
         parsedArgs = call.arguments ? JSON.parse(call.arguments) : {}
     } catch (e) {
-        return { text: 'Tool call has invalid JSON arguments: ' + (e instanceof Error ? e.message : String(e)), response: [] }
+        return {
+            text: 'Tool call has invalid JSON arguments: ' + (e instanceof Error ? e.message : String(e)),
+            response: [],
+        }
     }
     try {
         const response = await callTool(call.name, parsedArgs)

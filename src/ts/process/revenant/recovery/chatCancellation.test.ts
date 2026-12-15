@@ -9,13 +9,13 @@ function chat(message: Message[]): Chat {
 describe('applyCancelledGenerationProjection', () => {
     it('keeps the response received before a detached generation was cancelled', () => {
         const recovering = {
-            role: 'char', data: '', chatId: 'generation-1',
-            isRecovering: true, recoveryDisplayData: 'partial answer',
+            role: 'char',
+            data: '',
+            chatId: 'generation-1',
+            isRecovering: true,
+            recoveryDisplayData: 'partial answer',
         } as Message
-        const current = chat([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-            recovering,
-        ])
+        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }, recovering])
 
         applyCancelledGenerationProjection(current, {
             messageChatId: 'generation-1',
@@ -24,15 +24,20 @@ describe('applyCancelledGenerationProjection', () => {
         })
 
         expect(current.message[1]).toEqual({
-            role: 'char', data: 'partial answer', chatId: 'generation-1',
+            role: 'char',
+            data: 'partial answer',
+            chatId: 'generation-1',
         })
         expect(current.isStreaming).toBe(false)
     })
 
     it('adds a cancelled reroll projection as the active swipe', () => {
         const original = {
-            role: 'char', data: 'old answer', chatId: 'assistant-1',
-            swipes: ['old answer'], swipeId: 0,
+            role: 'char',
+            data: 'old answer',
+            chatId: 'assistant-1',
+            swipes: ['old answer'],
+            swipeId: 0,
         } as Message
         const recovering = {
             ...original,
@@ -40,12 +45,12 @@ describe('applyCancelledGenerationProjection', () => {
             recoveryDisplayData: 'partial reroll',
         } as Message
         const trailing = {
-            role: 'user', data: 'comment', isComment: true, chatId: 'comment-1',
+            role: 'user',
+            data: 'comment',
+            isComment: true,
+            chatId: 'comment-1',
         } as Message
-        const current = chat([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-            recovering,
-        ])
+        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }, recovering])
 
         applyCancelledGenerationProjection(current, {
             messageChatId: 'generation-1',
@@ -69,7 +74,10 @@ describe('applyCancelledGenerationProjection', () => {
 
     it('does not leave an empty assistant placeholder when no output arrived', () => {
         const recovering = {
-            role: 'char', data: '', chatId: 'generation-1', isRecovering: true,
+            role: 'char',
+            data: '',
+            chatId: 'generation-1',
+            isRecovering: true,
         } as Message
         const current = chat([recovering])
 
@@ -84,19 +92,24 @@ describe('applyCancelledGenerationProjection', () => {
 
     it('restores the complete previous branch when a reroll fails before output', () => {
         const original = {
-            role: 'char', data: 'old answer', chatId: 'assistant-1',
-            swipes: ['old answer'], swipeId: 0,
+            role: 'char',
+            data: 'old answer',
+            chatId: 'assistant-1',
+            swipes: ['old answer'],
+            swipeId: 0,
         } as Message
         const trailing = {
-            role: 'user', data: 'comment', isComment: true, chatId: 'comment-1',
+            role: 'user',
+            data: 'comment',
+            isComment: true,
+            chatId: 'comment-1',
         } as Message
         const placeholder = {
-            role: 'char', data: '', chatId: 'generation-1',
+            role: 'char',
+            data: '',
+            chatId: 'generation-1',
         } as Message
-        const current = chat([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-            placeholder,
-        ])
+        const current = chat([{ role: 'user', data: 'hello', chatId: 'user-1' }, placeholder])
 
         applyCancelledGenerationProjection(current, {
             messageChatId: 'generation-1',
@@ -109,11 +122,7 @@ describe('applyCancelledGenerationProjection', () => {
             },
         })
 
-        expect(current.message).toEqual([
-            { role: 'user', data: 'hello', chatId: 'user-1' },
-            original,
-            trailing,
-        ])
+        expect(current.message).toEqual([{ role: 'user', data: 'hello', chatId: 'user-1' }, original, trailing])
         expect(current.isStreaming).toBe(false)
     })
 })

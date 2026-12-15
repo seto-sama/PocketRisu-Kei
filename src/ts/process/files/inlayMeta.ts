@@ -20,10 +20,10 @@ export function buildInlayMeta(existingMeta?: InlayAssetMeta | null): InlayAsset
     const currentChatId = typeof currentChat?.id === 'string' ? currentChat.id : undefined
 
     return {
-        createdAt: (existingMeta?.createdAt && existingMeta.createdAt > 0) ? existingMeta.createdAt : now,
+        createdAt: existingMeta?.createdAt && existingMeta.createdAt > 0 ? existingMeta.createdAt : now,
         updatedAt: now,
-        charId: (existingMeta?.charId && existingMeta.charId.length > 0) ? existingMeta.charId : currentCharId,
-        chatId: (existingMeta?.chatId && existingMeta.chatId.length > 0) ? existingMeta.chatId : currentChatId,
+        charId: existingMeta?.charId && existingMeta.charId.length > 0 ? existingMeta.charId : currentCharId,
+        chatId: existingMeta?.chatId && existingMeta.chatId.length > 0 ? existingMeta.chatId : currentChatId,
         imageGeneration: existingMeta?.imageGeneration,
     }
 }

@@ -34,18 +34,14 @@ function toRPN(expression: string): string {
     for (let index = 0; index < expression.length; index++) {
         const character = expression[index]
         if (
-            character === '-'
-            && (index === 0
-                || operatorKeys.includes(expression[index - 1] as Operator)
-                || expression[index - 1] === '(')
+            character === '-' &&
+            (index === 0 || operatorKeys.includes(expression[index - 1] as Operator) || expression[index - 1] === '(')
         ) {
             token += character
-        }
-        else if (operatorKeys.includes(character as Operator)) {
+        } else if (operatorKeys.includes(character as Operator)) {
             tokens.push(token || '0', character)
             token = ''
-        }
-        else token += character
+        } else token += character
     }
     tokens.push(token || '0')
 
@@ -54,14 +50,13 @@ function toRPN(expression: string): string {
         else if (operatorKeys.includes(item as Operator)) {
             const operator = item as Operator
             while (
-                stack.length > 0
-                && (
-                    (operators[operator].associativity === 'Left'
-                        && operators[operator].precedence <= operators[stack.at(-1)!].precedence)
-                    || (operators[operator].associativity === 'Right'
-                        && operators[operator].precedence < operators[stack.at(-1)!].precedence)
-                )
-            ) output += `${stack.pop()} `
+                stack.length > 0 &&
+                ((operators[operator].associativity === 'Left' &&
+                    operators[operator].precedence <= operators[stack.at(-1)!].precedence) ||
+                    (operators[operator].associativity === 'Right' &&
+                        operators[operator].precedence < operators[stack.at(-1)!].precedence))
+            )
+                output += `${stack.pop()} `
             stack.push(operator)
         }
     }
@@ -79,21 +74,51 @@ function evaluateRPN(expression: string): number {
         const right = stack.pop() ?? 0
         const left = stack.pop() ?? 0
         switch (token) {
-            case '+': stack.push(left + right); break
-            case '-': stack.push(left - right); break
-            case '*': stack.push(left * right); break
-            case '/': stack.push(left / right); break
-            case '^': stack.push(left ** right); break
-            case '%': stack.push(left % right); break
-            case '<': stack.push(left < right ? 1 : 0); break
-            case '>': stack.push(left > right ? 1 : 0); break
-            case '|': stack.push(left || right); break
-            case '&': stack.push(left && right); break
-            case '≤': stack.push(left <= right ? 1 : 0); break
-            case '≥': stack.push(left >= right ? 1 : 0); break
-            case '=': stack.push(left === right ? 1 : 0); break
-            case '≠': stack.push(left !== right ? 1 : 0); break
-            case '!': stack.push(right ? 0 : 1); break
+            case '+':
+                stack.push(left + right)
+                break
+            case '-':
+                stack.push(left - right)
+                break
+            case '*':
+                stack.push(left * right)
+                break
+            case '/':
+                stack.push(left / right)
+                break
+            case '^':
+                stack.push(left ** right)
+                break
+            case '%':
+                stack.push(left % right)
+                break
+            case '<':
+                stack.push(left < right ? 1 : 0)
+                break
+            case '>':
+                stack.push(left > right ? 1 : 0)
+                break
+            case '|':
+                stack.push(left || right)
+                break
+            case '&':
+                stack.push(left && right)
+                break
+            case '≤':
+                stack.push(left <= right ? 1 : 0)
+                break
+            case '≥':
+                stack.push(left >= right ? 1 : 0)
+                break
+            case '=':
+                stack.push(left === right ? 1 : 0)
+                break
+            case '≠':
+                stack.push(left !== right ? 1 : 0)
+                break
+            case '!':
+                stack.push(right ? 0 : 1)
+                break
         }
     }
     return stack.pop() ?? 0
@@ -124,8 +149,7 @@ export function calculateExpression(text: string, resolvers: VariableResolvers =
         if (character === '(') levels.push('')
         else if (character === ')' && levels.length > 1) {
             levels[levels.length - 2] += evaluateFlatExpression(levels.pop()!, resolvers)
-        }
-        else levels[levels.length - 1] += character
+        } else levels[levels.length - 1] += character
     }
     return evaluateFlatExpression(levels.join(''), resolvers)
 }

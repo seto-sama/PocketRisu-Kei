@@ -48,9 +48,13 @@ it('shows a completed request once and clears it after the reading interval', as
     await tick()
 
     expect(toast.custom).toHaveBeenCalledOnce()
-    expect(toast.custom).toHaveBeenCalledWith(RequestStatusToast, expect.objectContaining({
-        id: 'req:request', componentProps: { id: 'request' },
-    }))
+    expect(toast.custom).toHaveBeenCalledWith(
+        RequestStatusToast,
+        expect.objectContaining({
+            id: 'req:request',
+            componentProps: { id: 'request' },
+        }),
+    )
     await vi.advanceTimersByTimeAsync(3999)
     expect(toast.dismiss).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)

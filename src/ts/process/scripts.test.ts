@@ -2,21 +2,33 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { character, Database, Message } from '../storage/database.svelte'
 
-const mocks = vi.hoisted(() => ({ db: {} as Database, cbsValue: '', currentChat: null as unknown, luaListening: false }))
+const mocks = vi.hoisted(() => ({
+    db: {} as Database,
+    cbsValue: '',
+    currentChat: null as unknown,
+    luaListening: false,
+}))
 
 vi.mock(import('../storage/database.svelte'), () => ({
     getDatabase: () => mocks.db,
     getCurrentCharacter: () => null as unknown as character,
     getCurrentChat: () => mocks.currentChat as never,
 }))
-vi.mock(import('../stores.svelte'), async importOriginal => ({ ...await importOriginal(), selIdState: { selId: 0 } }))
+vi.mock(import('../stores.svelte'), async importOriginal => ({ ...(await importOriginal()), selIdState: { selId: 0 } }))
 vi.mock(import('../globalApi.svelte'), () => ({ downloadFile: vi.fn() }) as never)
-vi.mock(import('../parser/cbsParser'), () => ({ risuChatParser: (text: string) => text.replaceAll('{{value}}', mocks.cbsValue) }) as never)
+vi.mock(
+    import('../parser/cbsParser'),
+    () => ({ risuChatParser: (text: string) => text.replaceAll('{{value}}', mocks.cbsValue) }) as never,
+)
 vi.mock(import('./modules'), () => ({ getModuleRegexScripts: () => [], getModuleTriggers: () => [] }) as never)
-vi.mock(import('./scriptings'), () => ({
-    hasLuaEditListener: () => mocks.luaListening,
-    runLuaEditTrigger: async (_char: unknown, _mode: string, data: string) => `${data} (lua)`,
-}) as never)
+vi.mock(
+    import('./scriptings'),
+    () =>
+        ({
+            hasLuaEditListener: () => mocks.luaListening,
+            runLuaEditTrigger: async (_char: unknown, _mode: string, data: string) => `${data} (lua)`,
+        }) as never,
+)
 vi.mock(import('./triggers'), () => ({ runTrigger: vi.fn() }) as never)
 
 import { invalidateChatRoom, invalidateDisplay } from '../stores.svelte'
@@ -25,7 +37,10 @@ import { previewOutputScripts, processScriptFull } from './scripts'
 describe('previewOutputScripts', () => {
     it('applies @@inject to the preview without touching the stored reroll message', async () => {
         const streaming: Message = {
-            role: 'char', data: 'draft', swipes: ['previous', 'draft'], swipeId: 1,
+            role: 'char',
+            data: 'draft',
+            swipes: ['previous', 'draft'],
+            swipeId: 1,
         }
         const char = {
             chaId: 'character-1',

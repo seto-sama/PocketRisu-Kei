@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { BaseProviderDefinition, ModelProfile, RegistryCache } from '../types'
 import { getOfficialRegistryId, loadSpecialRegistry } from './loader'
-import {
-    RegistryBaseProviderNotFoundError,
-    RegistryProfileNotFoundError,
-    resolveSnapshot,
-} from './snapshot'
+import { RegistryBaseProviderNotFoundError, RegistryProfileNotFoundError, resolveSnapshot } from './snapshot'
 
 describe('resolveSnapshot', () => {
     test('resolves the built-in Echo recipe', () => {
@@ -37,17 +33,20 @@ describe('resolveSnapshot', () => {
             authKinds: ['bearer'],
             endpointKinds: ['static'],
             defaultHeaders: { A: 'base' },
-            requestSchema: [{
-                key: 'apiKey',
-                type: 'string',
-                label: 'API Key',
-                mapsTo: { target: 'auth', path: 'apiKey' },
-            }, {
-                key: 'modelId',
-                type: 'string',
-                label: 'Model ID',
-                mapsTo: { target: 'body', path: 'model' },
-            }],
+            requestSchema: [
+                {
+                    key: 'apiKey',
+                    type: 'string',
+                    label: 'API Key',
+                    mapsTo: { target: 'auth', path: 'apiKey' },
+                },
+                {
+                    key: 'modelId',
+                    type: 'string',
+                    label: 'Model ID',
+                    mapsTo: { target: 'body', path: 'model' },
+                },
+            ],
             uiSchema: {
                 groups: [{ id: 'base', label: 'Base' }],
                 fields: [{ key: 'apiKey', widget: 'secret', visibility: 'basic' }],
@@ -64,12 +63,14 @@ describe('resolveSnapshot', () => {
             endpoint: { kind: 'static', url: 'https://demo.test/v1/chat/completions' },
             auth: { kind: 'bearer', fields: ['apiKey'] },
             defaults: {},
-            schema: [{
-                key: 'temperature',
-                type: 'number',
-                label: 'Temperature',
-                mapsTo: { target: 'body', path: 'temperature' },
-            }],
+            schema: [
+                {
+                    key: 'temperature',
+                    type: 'number',
+                    label: 'Temperature',
+                    mapsTo: { target: 'body', path: 'temperature' },
+                },
+            ],
             uiSchema: {
                 groups: [{ id: 'generation', label: 'Generation' }],
                 fields: [{ key: 'temperature', widget: 'slider', visibility: 'basic' }],
@@ -89,13 +90,9 @@ describe('resolveSnapshot', () => {
         }
 
         const snapshot = resolveSnapshot(registry, profile.id)
-        expect(new Set(snapshot.schema.map((field) => field.key))).toEqual(
-            new Set(['apiKey', 'modelId', 'temperature']),
-        )
-        expect(snapshot.schema.find((field) => field.key === 'modelId')?.default).toBe('model-v1')
-        expect(new Set(snapshot.uiSchema.groups.map((group) => group.id))).toEqual(
-            new Set(['base', 'generation']),
-        )
+        expect(new Set(snapshot.schema.map(field => field.key))).toEqual(new Set(['apiKey', 'modelId', 'temperature']))
+        expect(snapshot.schema.find(field => field.key === 'modelId')?.default).toBe('model-v1')
+        expect(new Set(snapshot.uiSchema.groups.map(group => group.id))).toEqual(new Set(['base', 'generation']))
         expect(snapshot.limits).toEqual({
             known: true,
             contextWindowTokens: 65536,
@@ -104,8 +101,7 @@ describe('resolveSnapshot', () => {
     })
 
     test('throws typed errors for missing profiles and base providers', () => {
-        expect(() => resolveSnapshot(loadSpecialRegistry(), 'missing'))
-            .toThrow(RegistryProfileNotFoundError)
+        expect(() => resolveSnapshot(loadSpecialRegistry(), 'missing')).toThrow(RegistryProfileNotFoundError)
 
         const malformed: RegistryCache = {
             schemaVersion: 4,
@@ -119,8 +115,7 @@ describe('resolveSnapshot', () => {
                 },
             },
         }
-        expect(() => resolveSnapshot(malformed, 'broken'))
-            .toThrow(RegistryBaseProviderNotFoundError)
+        expect(() => resolveSnapshot(malformed, 'broken')).toThrow(RegistryBaseProviderNotFoundError)
     })
 
     test('drops null entries while preserving valid base and profile schema fields', () => {
@@ -151,7 +146,10 @@ describe('resolveSnapshot', () => {
 
         const snapshot = resolveSnapshot(registry, 'x')
 
-        expect(snapshot.schema).toEqual([{ key: 'a', type: 'string' }, { key: 'b', type: 'string' }])
+        expect(snapshot.schema).toEqual([
+            { key: 'a', type: 'string' },
+            { key: 'b', type: 'string' },
+        ])
         expect(snapshot.uiSchema).toEqual({
             groups: [{ id: 'base' }, { id: 'profile' }],
             fields: [{ key: 'a' }, { key: 'b' }],

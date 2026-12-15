@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getRequestCancellation } from '../../status/requestStatusActions'
 import { finishRevenantWorkflow } from './workflow/workflow'
 import { requestRevenantJobCancel } from './transport/client'
-import { clearStatus, requestStatuses, settleRequestStatusTokenization, stopStatusTimer } from '../../status/requestStatus'
+import {
+    clearStatus,
+    requestStatuses,
+    settleRequestStatusTokenization,
+    stopStatusTimer,
+} from '../../status/requestStatus'
 import {
     bindRevenantTerminalOutcome,
     finishRevenantJobRequestStatus,
@@ -44,7 +49,9 @@ describe('revenantTerminalRequestOutcome', () => {
         const cancel = vi.fn()
         const target = {
             onRequestStatusCancel: cancel,
-            onRevenantTerminal: (terminal: any) => { observed = terminal.status },
+            onRevenantTerminal: (terminal: any) => {
+                observed = terminal.status
+            },
         }
         const lifecycle = bindRevenantTerminalOutcome(target)
 
@@ -66,12 +73,7 @@ describe('revenantTerminalRequestOutcome', () => {
             startedAt: 10,
         })
 
-        finishRevenantJobRequestStatus(
-            'job-1',
-            { status: 'generated' },
-            undefined,
-            { responseTokens: 17 },
-        )
+        finishRevenantJobRequestStatus('job-1', { status: 'generated' }, undefined, { responseTokens: 17 })
 
         expect(requestStatuses.get('message-1')).toMatchObject({
             phase: 'done',

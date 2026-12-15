@@ -1,15 +1,15 @@
 <script lang="ts">
-    import type { Snippet } from "svelte";
+    import type { Snippet } from 'svelte'
 
     let {
         title,
         control,
         children,
     }: {
-        title?: string;
-        control?: Snippet;
-        children?: Snippet;
-    } = $props();
+        title?: string
+        control?: Snippet
+        children?: Snippet
+    } = $props()
 </script>
 
 {#if title}

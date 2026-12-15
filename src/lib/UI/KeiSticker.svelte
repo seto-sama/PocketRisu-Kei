@@ -8,8 +8,9 @@
 
 <style>
     @font-face {
-        font-family: "GeuriunXKukhanbakTture";
-        src: url("https://cdn.jsdelivr.net/gh/Project-Noonnu/2607161334@x-7/x/GriunXHangeulDDURAE-Regular.woff2") format("woff2");
+        font-family: 'GeuriunXKukhanbakTture';
+        src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2607161334@x-7/x/GriunXHangeulDDURAE-Regular.woff2')
+            format('woff2');
         font-weight: 400;
         font-display: swap;
     }
@@ -54,7 +55,7 @@
         position: relative;
         z-index: 2;
         color: rgb(255 255 255 / 95%);
-        font-family: "GeuriunXKukhanbakTture", system-ui, sans-serif;
+        font-family: 'GeuriunXKukhanbakTture', system-ui, sans-serif;
         font-size: 0.44em;
         font-weight: 400;
         line-height: 1;
@@ -74,7 +75,7 @@
                 transparent 0.106em
             ),
             rgb(245 135 185 / 60%);
-        content: "";
+        content: '';
         pointer-events: none;
     }
 </style>

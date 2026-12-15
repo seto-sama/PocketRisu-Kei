@@ -10,11 +10,15 @@ import {
 
 describe('Lua LLM normalization', () => {
     it('normalizes prompt roles and content', () => {
-        expect(normalizeLuaLlmPrompt(JSON.stringify([
-            { role: 'sys', content: 'rules' },
-            { role: 'char', content: 'answer' },
-            { role: 'unknown', content: 3 },
-        ]))).toEqual([
+        expect(
+            normalizeLuaLlmPrompt(
+                JSON.stringify([
+                    { role: 'sys', content: 'rules' },
+                    { role: 'char', content: 'answer' },
+                    { role: 'unknown', content: 3 },
+                ]),
+            ),
+        ).toEqual([
             { role: 'system', content: 'rules' },
             { role: 'assistant', content: 'answer' },
             { role: 'assistant', content: '3' },
@@ -27,9 +31,12 @@ describe('Lua LLM normalization', () => {
     })
 
     it('extracts supported multimodal references from message content', () => {
-        expect(extractLuaLlmInlays({
-            role: 'assistant', content: 'a{{inlay::skip}}b{{inlayeddata::keep}}',
-        })).toEqual({ content: 'ab', inlayIds: ['keep'] })
+        expect(
+            extractLuaLlmInlays({
+                role: 'assistant',
+                content: 'a{{inlay::skip}}b{{inlayeddata::keep}}',
+            }),
+        ).toEqual({ content: 'ab', inlayIds: ['keep'] })
     })
 
     it('keeps one response envelope for direct and replayed results', () => {

@@ -18,7 +18,10 @@ export function readPngText(data: Uint8Array, keys?: string[], options: { checkC
         const size = view.getUint32(pos)
         const end = pos + 8 + size
         if (end + 4 > data.length) break
-        if (options.checkCrc && view.getUint32(end) !== crc32(Buffer.from(data.buffer, data.byteOffset + pos + 4, size + 4))) {
+        if (
+            options.checkCrc &&
+            view.getUint32(end) !== crc32(Buffer.from(data.buffer, data.byteOffset + pos + 4, size + 4))
+        ) {
             throw new Error('crc check failed')
         }
         const kind = decoder.decode(data.subarray(pos + 4, pos + 8))

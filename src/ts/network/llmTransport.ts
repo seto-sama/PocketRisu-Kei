@@ -2,11 +2,7 @@ import { fetchNative } from './nativeFetch'
 import { DEFAULT_REQUEST_TIMEOUT_MS } from '../../../shared/requestTimeout.mjs'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import { isLocalNetworkUrl } from './localNetwork'
-import {
-    SINGLE_LLM_EXECUTION,
-    type LLMExecutionPolicy,
-    type LLMRequestInit,
-} from './transportTypes'
+import { SINGLE_LLM_EXECUTION, type LLMExecutionPolicy, type LLMRequestInit } from './transportTypes'
 
 export interface LLMTransportFetchOptions {
     interceptor?: string
@@ -32,8 +28,8 @@ function requestHeaders(input: RequestInfo | URL, init?: RequestInit): Record<st
 export function createLLMTransportFetch(options: LLMTransportFetchOptions): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = requestUrl(input)
-        const method = (init?.method ?? (input instanceof Request ? input.method : 'POST'))
-            .toUpperCase() as 'POST' | 'GET' | 'PUT' | 'DELETE'
+        const method = (init?.method ?? (input instanceof Request ? input.method : 'POST')).toUpperCase() as
+            'POST' | 'GET' | 'PUT' | 'DELETE'
         const body = init?.body ?? (input instanceof Request ? await input.clone().arrayBuffer() : undefined)
         const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
         const localNetwork = isLocalNetworkUrl(url)
@@ -52,9 +48,7 @@ export function createLLMTransportFetch(options: LLMTransportFetchOptions): type
             serverProviderAuth: (init as LLMRequestInit)?.serverProviderAuth,
             responseDecoder: (init as LLMRequestInit)?.responseDecoder,
             networkRoute: localNetwork ? 'local_network' : 'auto',
-            requestTimeoutMs: localNetwork
-                ? (options.localNetworkTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS)
-                : undefined,
+            requestTimeoutMs: localNetwork ? (options.localNetworkTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS) : undefined,
         })
     }) as typeof fetch
 }

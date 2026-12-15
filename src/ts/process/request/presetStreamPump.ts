@@ -1,5 +1,5 @@
-import type { AdapterChatStreamDelta } from "src/ts/preset/adapter"
-import { formatAdapterReasoning } from "src/ts/preset/adapter/decodedEvents"
+import type { AdapterChatStreamDelta } from 'src/ts/preset/adapter'
+import { formatAdapterReasoning } from 'src/ts/preset/adapter/decodedEvents'
 import { sleep } from '../../sleep'
 
 // Only the newest snapshot renders; the first delta and the tail skip the throttle.
@@ -10,7 +10,7 @@ export const DETACH_STREAM = 'detach-chat-observer'
 
 interface PresetSnapshotStreamHooks {
     onError?: (err: unknown) => void
-    onDelta?: (delta: AdapterChatStreamDelta, detachedText?: { thinking: string, response: string }) => void
+    onDelta?: (delta: AdapterChatStreamDelta, detachedText?: { thinking: string; response: string }) => void
     onFinish?: (outcome: 'done' | 'failed' | 'cancelled', lastUsage?: AdapterChatStreamDelta['usage']) => void
 }
 
@@ -24,9 +24,7 @@ export interface RetryingSnapshotStreamOptions<T> {
 }
 
 // Retry only before response content starts, so a partial answer is never replayed.
-export function createRetryingSnapshotStream<T>(
-    options: RetryingSnapshotStreamOptions<T>,
-): ReadableStream<T> {
+export function createRetryingSnapshotStream<T>(options: RetryingSnapshotStreamOptions<T>): ReadableStream<T> {
     let cancelled = false
     let responseStarted = false
     let activeReader: ReadableStreamDefaultReader<T> | undefined
@@ -142,7 +140,7 @@ const MIN_YIELD_MS = 4
 const MAX_YIELD_MS = 1000
 const LATE_TIMER_MS = 16
 
-type SourceEnd = { failed: false } | { failed: true, error: unknown }
+type SourceEnd = { failed: false } | { failed: true; error: unknown }
 
 export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream<T> {
     const reader = source.getReader()
@@ -168,15 +166,16 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
         onEnd?.()
     })()
 
-    const sleep = (ms: number) => new Promise<void>((resolve) => {
-        const finish = () => {
-            clearTimeout(timer)
-            onEnd = undefined
-            resolve()
-        }
-        const timer = setTimeout(finish, ms)
-        onEnd = finish
-    })
+    const sleep = (ms: number) =>
+        new Promise<void>(resolve => {
+            const finish = () => {
+                clearTimeout(timer)
+                onEnd = undefined
+                resolve()
+            }
+            const timer = setTimeout(finish, ms)
+            onEnd = finish
+        })
 
     const yieldMainThread = async (consumerBusyMs: number) => {
         const deadline = Date.now() + MAX_YIELD_MS
@@ -189,23 +188,27 @@ export function paceSnapshotStream<T>(source: ReadableStream<T>): ReadableStream
         }
     }
 
-    return new ReadableStream<T>({
-        async pull(controller) {
-            if (deliveredAt !== undefined) await yieldMainThread(Date.now() - deliveredAt)
-            while (!latest && !ended) {
-                await new Promise<void>((resolve) => { onChunk = resolve })
-            }
-            onChunk = undefined
-            if (latest) {
-                controller.enqueue(latest.value)
-                latest = undefined
-                deliveredAt = Date.now()
-            }
-            else if (ended?.failed) controller.error(ended.error)
-            else controller.close()
+    return new ReadableStream<T>(
+        {
+            async pull(controller) {
+                if (deliveredAt !== undefined) await yieldMainThread(Date.now() - deliveredAt)
+                while (!latest && !ended) {
+                    await new Promise<void>(resolve => {
+                        onChunk = resolve
+                    })
+                }
+                onChunk = undefined
+                if (latest) {
+                    controller.enqueue(latest.value)
+                    latest = undefined
+                    deliveredAt = Date.now()
+                } else if (ended?.failed) controller.error(ended.error)
+                else controller.close()
+            },
+            cancel(reason) {
+                return reader.cancel(reason)
+            },
         },
-        cancel(reason) {
-            return reader.cancel(reason)
-        },
-    }, { highWaterMark: 0 })
+        { highWaterMark: 0 },
+    )
 }

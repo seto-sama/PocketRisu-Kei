@@ -3,7 +3,8 @@ import type { Chat, ChatFolder, folder, Database, character } from 'src/ts/stora
 
 const mocks = vi.hoisted(() => ({
     DBState: { db: { characterOrder: [] as Array<string | folder>, characters: [] as Database['characters'] } },
-    file: vi.fn(), save: vi.fn(),
+    file: vi.fn(),
+    save: vi.fn(),
 }))
 vi.mock(import('src/ts/stores.svelte'), () => ({ DBState: mocks.DBState as { db: Database } }))
 vi.mock(import('src/ts/util'), () => ({ selectSingleImageFile: mocks.file }))
@@ -22,8 +23,16 @@ import {
 import { folderDisplayMode } from './folderDisplay'
 const makeFolder = (id: string): folder => ({ id, name: id, color: 'default', data: [] })
 const makeChatFolder = (id: string): ChatFolder => ({ id, name: id, folded: false })
-const makeChat = (id: string, folderId?: string): Chat => ({ id, message: [], note: '', name: id, localLore: [], folderId })
-const makeCharacter = (id: string, chatFolders: ChatFolder[], chats: Chat[]): character => ({ chaId: id, chatFolders, chats } as character)
+const makeChat = (id: string, folderId?: string): Chat => ({
+    id,
+    message: [],
+    note: '',
+    name: id,
+    localLore: [],
+    folderId,
+})
+const makeCharacter = (id: string, chatFolders: ChatFolder[], chats: Chat[]): character =>
+    ({ chaId: id, chatFolders, chats }) as character
 
 describe('sidebar folder settings', () => {
     beforeEach(() => {
@@ -40,24 +49,38 @@ describe('sidebar folder settings', () => {
         mocks.DBState.db.characterOrder.reverse()
         updateSidebarFolder('a', { name: 'renamed', displayMode: 'name' })
         expect(mocks.DBState.db.characterOrder).toEqual([
-            makeFolder('b'), { ...makeFolder('a'), name: 'renamed', displayMode: 'name' },
+            makeFolder('b'),
+            { ...makeFolder('a'), name: 'renamed', displayMode: 'name' },
         ])
     })
 
     it('patches the original target after projection replacement and switching dialogs during upload', async () => {
         mocks.file.mockResolvedValue({ data: new Uint8Array([1]) })
         mocks.save.mockImplementation(async () => {
-            mocks.DBState.db = { characterOrder: [makeFolder('b'), {
-                ...makeFolder('a'), name: 'remote name', color: 'red', data: ['new-member'],
-            }], characters: [] }
+            mocks.DBState.db = {
+                characterOrder: [
+                    makeFolder('b'),
+                    {
+                        ...makeFolder('a'),
+                        name: 'remote name',
+                        color: 'red',
+                        data: ['new-member'],
+                    },
+                ],
+                characters: [],
+            }
             openSidebarFolderMenu('b')
             return 'assets/new.png'
         })
         await pickSidebarFolderImage('a')
         expect(mocks.DBState.db.characterOrder[0]).toEqual(makeFolder('b'))
         expect(mocks.DBState.db.characterOrder[1]).toEqual({
-            ...makeFolder('a'), name: 'remote name', color: 'red', data: ['new-member'],
-            imgFile: 'assets/new.png', img: '',
+            ...makeFolder('a'),
+            name: 'remote name',
+            color: 'red',
+            data: ['new-member'],
+            imgFile: 'assets/new.png',
+            img: '',
         })
     })
 

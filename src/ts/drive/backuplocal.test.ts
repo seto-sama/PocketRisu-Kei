@@ -22,7 +22,9 @@ import { confirmRestore } from './backuplocal'
 const fetchMock = vi.fn()
 beforeEach(() => {
     vi.clearAllMocks()
-    fetchMock.mockReset().mockImplementation(async () => Response.json({ snapshot: { id: 'dbbackup-1.bin', kind: 'manual' } }))
+    fetchMock
+        .mockReset()
+        .mockImplementation(async () => Response.json({ snapshot: { id: 'dbbackup-1.bin', kind: 'manual' } }))
     vi.stubGlobal('fetch', fetchMock)
 })
 
@@ -31,8 +33,7 @@ afterEach(() => vi.unstubAllGlobals())
 it('keeps the flushed current data as a manual snapshot before a restore', async () => {
     await expect(confirmRestore('backup.bin')).resolves.toBe(true)
 
-    expect(mocks.requestImmediateSave.mock.invocationCallOrder[0])
-        .toBeLessThan(fetchMock.mock.invocationCallOrder[0])
+    expect(mocks.requestImmediateSave.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[0])
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/backup/snapshots')
     expect(JSON.parse(init.body)).toEqual({ note: language.preRestoreSnapshotNote('backup.bin') })

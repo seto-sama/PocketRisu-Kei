@@ -49,7 +49,7 @@ export interface GeminiCacheStateEntry {
     boundaryIndex: number
     prefixHash: string
     promptTokensAtCreation: number
-    credentialFp: string            // key fingerprint — detects key-pool rotation
+    credentialFp: string // key fingerprint — detects key-pool rotation
 }
 
 export function buildGeminiCacheKey(chatKey: string, task: string, presetId: string): string {
@@ -75,8 +75,7 @@ function loadEntries(): Map<string, GeminiCacheStateEntry> {
                 }
             }
         }
-    } catch {
-    }
+    } catch {}
     return entries
 }
 
@@ -91,14 +90,16 @@ function persistEntries(): void {
 
 function isValidEntry(value: unknown): value is GeminiCacheStateEntry {
     if (!isPlainObject(value)) return false
-    return typeof value['cacheName'] === 'string'
-        && typeof value['modelId'] === 'string'
-        && typeof value['createdAt'] === 'number'
-        && typeof value['expiresAt'] === 'number'
-        && typeof value['boundaryIndex'] === 'number'
-        && typeof value['prefixHash'] === 'string'
-        && typeof value['promptTokensAtCreation'] === 'number'
-        && typeof value['credentialFp'] === 'string'
+    return (
+        typeof value['cacheName'] === 'string' &&
+        typeof value['modelId'] === 'string' &&
+        typeof value['createdAt'] === 'number' &&
+        typeof value['expiresAt'] === 'number' &&
+        typeof value['boundaryIndex'] === 'number' &&
+        typeof value['prefixHash'] === 'string' &&
+        typeof value['promptTokensAtCreation'] === 'number' &&
+        typeof value['credentialFp'] === 'string'
+    )
 }
 
 export function getGeminiCacheEntry(key: string, now: number = Date.now()): GeminiCacheStateEntry | undefined {
@@ -191,10 +192,12 @@ export function computeGeminiPrefixHash(
     contents: readonly unknown[],
     boundaryIndex: number,
 ): string {
-    return fnv1a32(JSON.stringify({
-        systemInstruction: systemInstruction ?? null,
-        contents: contents.slice(0, boundaryIndex),
-    }))
+    return fnv1a32(
+        JSON.stringify({
+            systemInstruction: systemInstruction ?? null,
+            contents: contents.slice(0, boundaryIndex),
+        }),
+    )
 }
 
 // Bind entries to the credential that created them without storing the secret.
@@ -217,16 +220,14 @@ export type GeminiCachePreDecision =
     | { action: 'bypass'; reason: 'no-cache-point' }
     | { action: 'miss'; reason: 'no-state' | 'expired' | 'model-mismatch' | 'credential-mismatch' }
     | {
-        action: 'invalidate'
-        reason: 'boundary-out-of-range' | 'prefix-mismatch'
-        staleCacheName: string
-        countsTowardGuard: boolean
-    }
+          action: 'invalidate'
+          reason: 'boundary-out-of-range' | 'prefix-mismatch'
+          staleCacheName: string
+          countsTowardGuard: boolean
+      }
     | { action: 'apply'; cacheName: string; boundaryIndex: number }
 
-export function evaluateGeminiCacheBeforeRequest(
-    input: GeminiCachePreRequestInput,
-): GeminiCachePreDecision {
+export function evaluateGeminiCacheBeforeRequest(input: GeminiCachePreRequestInput): GeminiCachePreDecision {
     if (input.boundaryIndex === null) {
         return { action: 'bypass', reason: 'no-cache-point' }
     }
@@ -274,20 +275,25 @@ export interface GeminiCachePostDecision {
     extendTtl: boolean
     create: { boundaryIndex: number; replaceCacheName?: string } | null
     reason:
-        | 'hit-fresh' | 'hit-extend' | 'hit-regrow'
-        | 'no-usage' | 'below-min-tokens' | 'invalidation-guard' | 'no-cache-point' | 'create'
+        | 'hit-fresh'
+        | 'hit-extend'
+        | 'hit-regrow'
+        | 'no-usage'
+        | 'below-min-tokens'
+        | 'invalidation-guard'
+        | 'no-cache-point'
+        | 'create'
 }
 
-export function decideGeminiCacheAfterResponse(
-    input: GeminiCachePostResponseInput,
-): GeminiCachePostDecision {
+export function decideGeminiCacheAfterResponse(input: GeminiCachePostResponseInput): GeminiCachePostDecision {
     const { pre, entry, now, promptTokens, boundaryIndex, config } = input
     if (pre.action === 'apply' && entry) {
         // A larger suffix alone does not change the cached prefix.
         const boundaryAdvanced = boundaryIndex !== null && boundaryIndex > entry.boundaryIndex
-        const grown = boundaryAdvanced
-            && promptTokens !== undefined
-            && promptTokens - entry.promptTokensAtCreation >= config.growthTokens
+        const grown =
+            boundaryAdvanced &&
+            promptTokens !== undefined &&
+            promptTokens - entry.promptTokensAtCreation >= config.growthTokens
         if (grown && boundaryIndex !== null) {
             return {
                 resetInvalidations: true,
@@ -444,8 +450,8 @@ export function createGeminiCachedContentsClient(opts: {
             const response = await call(opts.cachedContentsUrl, 'POST', body)
             if (!response) return { ok: false }
             if (!response.ok) {
-                const unsupported = response.status === 400
-                    && UNSUPPORTED_CACHE_MODEL.test(await response.text().catch(() => ''))
+                const unsupported =
+                    response.status === 400 && UNSUPPORTED_CACHE_MODEL.test(await response.text().catch(() => ''))
                 return { ok: false, status: response.status, ...(unsupported ? { unsupported } : {}) }
             }
             let raw: unknown
@@ -467,9 +473,7 @@ export function createGeminiCachedContentsClient(opts: {
         },
         async extend(cacheName, ttlSec) {
             // Vertex requires updateMask=ttl; AI Studio does not.
-            const url = isVertex
-                ? `${resourceUrl(cacheName)}?updateMask=ttl`
-                : resourceUrl(cacheName)
+            const url = isVertex ? `${resourceUrl(cacheName)}?updateMask=ttl` : resourceUrl(cacheName)
             const response = await call(url, 'PATCH', { ttl: `${ttlSec}s` })
             if (!response) return { ok: false }
             return { ok: response.ok, status: response.status }

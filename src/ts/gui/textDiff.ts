@@ -8,7 +8,7 @@ export function visibleDiffLines(
     changed: boolean[],
     showOnlyChanges: boolean,
     contextRadius: number,
-    expandedRanges: Array<{ from: number, to: number }> = [],
+    expandedRanges: Array<{ from: number; to: number }> = [],
 ): boolean[] {
     const visible = new Array<boolean>(changed.length).fill(!showOnlyChanges)
     if (!showOnlyChanges) return visible

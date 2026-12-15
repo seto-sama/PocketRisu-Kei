@@ -1,17 +1,18 @@
-import type { Database } from '../storage/database.svelte';
-import type { CustomComponentId, CustomComponentProps } from './customComponents';
-import type { InputCommitMode } from '../inputCommit';
+import type { language } from 'src/lang'
+import type { Database } from '../storage/database.svelte'
+import type { CustomComponentId, CustomComponentProps } from './customComponents'
+import type { InputCommitMode } from '../inputCommit'
 
 export interface SettingContext {
-    db: Database;
+    db: Database
     // Optional binding root. Defaults to DBState.db for backwards compatibility.
-    target?: object;
+    target?: object
     // Only SettingSlider and SettingNumber implement 'block'; other wrappers fall back to 'stacked'.
-    layout?: 'stacked' | 'row' | 'block';
-    compact?: boolean;
+    layout?: 'stacked' | 'row' | 'block'
+    compact?: boolean
 }
 
-export type SettingType = 
+export type SettingType =
     | 'check'
     | 'text'
     | 'number'
@@ -23,113 +24,113 @@ export type SettingType =
     | 'header'
     | 'button'
     | 'accordion'
-    | 'custom';
+    | 'custom'
 
 // The first option is the fallback when a stored value is no longer offered, so list the safest one first.
 export interface SelectOption {
-    value: string;
-    label?: string;
+    value: string
+    label?: string
     // Takes precedence over label.
-    labelKey?: string;
+    labelKey?: string
     // Radio groups only.
-    descriptionKey?: string;
-    condition?: (ctx: SettingContext) => boolean;
+    descriptionKey?: string
+    condition?: (ctx: SettingContext) => boolean
 }
 
 export interface SegmentOption {
-    value: string | number;
-    label?: string;
+    value: string | number
+    label?: string
     // Takes precedence over label.
-    labelKey?: string;
-    condition?: (ctx: SettingContext) => boolean;
+    labelKey?: string
+    condition?: (ctx: SettingContext) => boolean
 }
 
 export interface SettingOptions {
-    reverse?: boolean;
+    reverse?: boolean
 
-    min?: number;
-    max?: number;
-    step?: number;
-    fixed?: number;         // Decimal places for slider
-    disableable?: boolean;  // Allow -1000 to disable (slider/number)
-    customText?: string | ((value: number) => string);
-    multiple?: number;      // Multiplier for display value
-    
-    selectOptions?: SelectOption[];
-    
-    segmentOptions?: SegmentOption[];
-    
-    placeholder?: string;
-    hideText?: boolean;
-    suggestions?: string[]; // Optional datalist suggestions; free-form input remains allowed
+    min?: number
+    max?: number
+    step?: number
+    fixed?: number // Decimal places for slider
+    disableable?: boolean // Allow -1000 to disable (slider/number)
+    customText?: string | ((value: number) => string)
+    multiple?: number // Multiplier for display value
+
+    selectOptions?: SelectOption[]
+
+    segmentOptions?: SegmentOption[]
+
+    placeholder?: string
+    hideText?: boolean
+    suggestions?: string[] // Optional datalist suggestions; free-form input remains allowed
     // Display value when undefined; also restored when a disableable numeric field is enabled.
-    defaultValue?: unknown;
-    showTokenCount?: boolean;
-    commitMode?: InputCommitMode;
-    debounceMs?: number;
-    
-    inputClassName?: string;
-    marginBottom?: boolean;
-    suffix?: string | (() => string); // A function for translated units
-    disabled?: boolean | ((ctx: SettingContext) => boolean);
-    onCommit?: (value: number, ctx: SettingContext) => void | Promise<void>;
+    defaultValue?: unknown
+    showTokenCount?: boolean
+    commitMode?: InputCommitMode
+    debounceMs?: number
 
-    onClick?: () => void | Promise<void>;
-    
-    level?: 'h2' | 'span' | 'warning';
-    
-    styled?: boolean;
-    children?: SettingItem[];
+    inputClassName?: string
+    marginBottom?: boolean
+    suffix?: string | (() => string) // A function for translated units
+    disabled?: boolean | ((ctx: SettingContext) => boolean)
+    onCommit?: (value: number, ctx: SettingContext) => void | Promise<void>
+
+    onClick?: () => void | Promise<void>
+
+    level?: 'h2' | 'span' | 'warning'
+
+    styled?: boolean
+    children?: SettingItem[]
 }
 
 export interface SettingItem {
-    id: string;
-    
-    type: SettingType;
-    
-    labelKey?: string;
-    
-    fallbackLabel?: string;
+    id: string
+
+    type: SettingType
+
+    labelKey?: string
+
+    fallbackLabel?: string
 
     // Already-localized description for settings assembled inside a component.
-    description?: string;
-    
-    helpKey?: string;
+    description?: string
 
-    helpUnrecommended?: boolean;
+    helpKey?: keyof typeof language.help
 
-    showExperimental?: boolean;
-    
-    bindKey?: keyof Database;
-    
+    helpUnrecommended?: boolean
+
+    showExperimental?: boolean
+
+    bindKey?: keyof Database
+
     // Nested binding path, e.g. 'promptSettings.assistantPrefill'; wins over bindKey.
-    bindPath?: string;
-    
-    condition?: (ctx: SettingContext) => boolean;
-    
-    options?: SettingOptions;
-    
-    keywords?: string[];
+    bindPath?: string
+
+    condition?: (ctx: SettingContext) => boolean
+
+    options?: SettingOptions
+
+    keywords?: string[]
 
     // Custom CSS classes for the main container or label
-    classes?: string;
+    classes?: string
     // Custom CSS classes for the outer container wrapper
-    containerClasses?: string;
-        
-    componentId?: CustomComponentId;
-    
-    componentProps?: CustomComponentProps;
+    containerClasses?: string
 
-    getValue?: (db: Database, ctx?: SettingContext) => any;
+    componentId?: CustomComponentId
 
-    setValue?: (db: Database, val: any, ctx?: SettingContext) => void;
+    componentProps?: CustomComponentProps
 
-    onChange?: (val: any, ctx: SettingContext) => void;
+    getValue?: (db: Database, ctx?: SettingContext) => unknown
+
+    setValue?: (db: Database, val: unknown, ctx?: SettingContext) => void
+
+    onChange?: (val: unknown, ctx: SettingContext) => void
 }
 
 export interface SettingCategory {
-    id: string;
-    labelKey: string;
-    icon?: string;
-    items: SettingItem[];
+    id: string
+    labelKey: string
+    icon?: string
+    items: SettingItem[]
 }

@@ -1,18 +1,19 @@
 <script lang="ts">
     import { formatBytes } from 'src/ts/util/bytes'
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
     import Select from '../../UI/components/Select.svelte'
     import SelectOption from '../../UI/components/SelectOption.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
-    import {
-        RefreshCwIcon,
-        Trash2Icon,
-    } from '@lucide/svelte'
+    import { RefreshCwIcon, Trash2Icon } from '@lucide/svelte'
     import { alertConfirm, notifyError, notifySuccess } from 'src/ts/alert.svelte'
     import { getDatabase } from 'src/ts/storage/database.svelte'
-    import { ensurePluginStorageMigration, SafeLocalStorage, SafeLocalPluginStorage } from 'src/ts/plugins/pluginSafeClass'
+    import {
+        ensurePluginStorageMigration,
+        SafeLocalStorage,
+        SafeLocalPluginStorage,
+    } from 'src/ts/plugins/pluginSafeClass'
     import { getOwners, removeOwner, type PluginStorageBackend } from 'src/ts/plugins/pluginStorageMeta'
     import { language } from 'src/lang'
     import { showPopupEditor } from 'src/ts/stores.svelte'
@@ -28,9 +29,21 @@
     }
 
     const BACKENDS: { id: PluginStorageBackend; label: () => string; desc: () => string }[] = [
-        { id: 'includedInSave', label: () => language.pluginStorageBackendSave, desc: () => language.help.pluginStorageBackendSaveDesc },
-        { id: 'localStorage', label: () => language.pluginStorageBackendLocal, desc: () => language.help.pluginStorageBackendLocalDesc },
-        { id: 'localForage', label: () => language.pluginStorageBackendIdb, desc: () => language.help.pluginStorageBackendIdbDesc },
+        {
+            id: 'includedInSave',
+            label: () => language.pluginStorageBackendSave,
+            desc: () => language.help.pluginStorageBackendSaveDesc,
+        },
+        {
+            id: 'localStorage',
+            label: () => language.pluginStorageBackendLocal,
+            desc: () => language.help.pluginStorageBackendLocalDesc,
+        },
+        {
+            id: 'localForage',
+            label: () => language.pluginStorageBackendIdb,
+            desc: () => language.help.pluginStorageBackendIdbDesc,
+        },
     ]
 
     const safeLocal = new SafeLocalStorage()
@@ -51,42 +64,38 @@
     const filtered = $derived.by(() => {
         const query = searchQuery.trim().toLowerCase()
         const f = ownerFilter
-        return entries.filter((e) => {
+        return entries.filter(e => {
             const searchMatch = !query || e.key.toLowerCase().includes(query) || e.str.toLowerCase().includes(query)
-            const ownerMatch =
-                !f || (f === UNKNOWN ? !e.owner : e.owner === f)
+            const ownerMatch = !f || (f === UNKNOWN ? !e.owner : e.owner === f)
             return searchMatch && ownerMatch
         })
     })
     const displayed = $derived(filtered.slice(0, LIST_LIMIT))
 
-    const isFiltered = $derived(
-        searchQuery.trim() !== '' || ownerFilter !== '',
-    )
-    const activeFilterCount = $derived(
-        Number(ownerFilter !== ''),
-    )
+    const isFiltered = $derived(searchQuery.trim() !== '' || ownerFilter !== '')
+    const activeFilterCount = $derived(Number(ownerFilter !== ''))
 
     const ownerOptions = $derived.by(() => {
         const set = new Set<string>()
         for (const e of entries) if (e.owner) set.add(e.owner)
         return [...set].sort((a, b) => a.localeCompare(b))
     })
-    const hasUnknown = $derived(entries.some((e) => !e.owner))
-
+    const hasUnknown = $derived(entries.some(e => !e.owner))
 
     function deletePreview(value: string): string {
-        const singleLine = value
-            .replaceAll('\r', '\\r')
-            .replaceAll('\n', '\\n')
-            .replaceAll('\t', '\\t')
+        const singleLine = value.replaceAll('\r', '\\r').replaceAll('\n', '\\n').replaceAll('\t', '\\t')
         if (singleLine.length === 0) return language.pluginStorageEmptyValue
         const characters = Array.from(singleLine)
         if (characters.length <= DELETE_PREVIEW_LIMIT) return singleLine
         return characters.slice(0, DELETE_PREVIEW_LIMIT).join('') + '…'
     }
 
-    async function backendSet(namespace: PluginStorageBackend, key: string, value: unknown, owner?: string): Promise<void> {
+    async function backendSet(
+        namespace: PluginStorageBackend,
+        key: string,
+        value: unknown,
+        owner?: string,
+    ): Promise<void> {
         if (namespace === 'includedInSave') {
             const db = getDatabase()
             db.pluginCustomStorage ??= {}
@@ -128,13 +137,13 @@
             if (namespace === 'includedInSave') {
                 const store = $state.snapshot(getDatabase().pluginCustomStorage ?? {}) as Record<string, unknown>
                 keys = Object.keys(store)
-                read = (k) => store[k] ?? null
+                read = k => store[k] ?? null
             } else if (namespace === 'localStorage') {
                 keys = await safeLocal.keys()
-                read = (k) => safeLocal.getItem(k)
+                read = k => safeLocal.getItem(k)
             } else {
                 keys = await localForage.keys()
-                read = (k) => localForage.getItem(k)
+                read = k => localForage.getItem(k)
             }
             if (token !== loadToken) return
             loadTotal = keys.length
@@ -142,7 +151,7 @@
             const owners = await getOwners(namespace)
             if (token !== loadToken) return
 
-            await new Promise((r) => setTimeout(r))
+            await new Promise(r => setTimeout(r))
 
             const list: Entry[] = []
             for (let i = 0; i < keys.length; i++) {
@@ -152,7 +161,7 @@
                 list.push({ key, ...display, owner: owners[key] })
                 loadProgress = i + 1
                 if ((i & 63) === 63) {
-                    await new Promise((r) => setTimeout(r))
+                    await new Promise(r => setTimeout(r))
                     if (token !== loadToken) return
                 }
             }
@@ -171,8 +180,10 @@
     function openEditor(entry: Entry) {
         const namespace = backend
         showPopupEditor({
-            value: entry.jsonEditable && entry.type !== 'string'
-                ? JSON.stringify(JSON.parse(entry.str), null, 2) : entry.str,
+            value:
+                entry.jsonEditable && entry.type !== 'string'
+                    ? JSON.stringify(JSON.parse(entry.str), null, 2)
+                    : entry.str,
             title: entry.key,
             description: entry.jsonEditable ? undefined : language.pluginStorageReadOnlyDesc,
             formatJson: entry.jsonEditable,
@@ -180,10 +191,17 @@
             commitMode: 'submit',
             metadata: [
                 { label: language.pluginStorageMetaType, value: entry.type },
-                { label: entry.binarySize ? language.pluginStorageMetaBinarySize : language.pluginStorageMetaSize, value: formatBytes(entry.size) },
+                {
+                    label: entry.binarySize ? language.pluginStorageMetaBinarySize : language.pluginStorageMetaSize,
+                    value: formatBytes(entry.size),
+                },
                 ...(entry.mimeType ? [{ label: language.pluginStorageMetaMime, value: entry.mimeType }] : []),
-                ...(!entry.binarySize ? [{ label: language.pluginStorageMetaChars, value: entry.str.length.toLocaleString() }] : []),
-                ...(!entry.jsonEditable ? [{ label: language.pluginStorageMetaAccess, value: language.pluginStorageReadOnly }] : []),
+                ...(!entry.binarySize
+                    ? [{ label: language.pluginStorageMetaChars, value: entry.str.length.toLocaleString() }]
+                    : []),
+                ...(!entry.jsonEditable
+                    ? [{ label: language.pluginStorageMetaAccess, value: language.pluginStorageReadOnly }]
+                    : []),
                 { label: language.pluginStorageOwner, value: entry.owner ?? language.pluginStorageOwnerUnknown },
             ],
             ...(entry.jsonEditable ? { onCommit: (editText: string) => saveEdit(namespace, entry, editText) } : {}),
@@ -266,7 +284,12 @@
 </script>
 
 <div class="flex flex-col gap-3 mb-4">
-    <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen} activeCount={activeFilterCount}>
+    <SettingLayout
+        variant="filter"
+        title={language.systemLogsFilters}
+        bind:open={filtersOpen}
+        activeCount={activeFilterCount}
+    >
         <div class="flex flex-nowrap items-start gap-2 overflow-x-auto pb-1">
             <div class="flex flex-col gap-1 text-xs text-subtext min-w-32 flex-1">
                 <span>{language.pluginStorageLocation}</span>
@@ -280,7 +303,9 @@
                 <Select bind:value={ownerFilter} size="sm">
                     <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
                     {#each ownerOptions as p (p)}<SelectOption value={p}>{p}</SelectOption>{/each}
-                    {#if hasUnknown}<SelectOption value={UNKNOWN}>{language.pluginStorageOwnerUnknown}</SelectOption>{/if}
+                    {#if hasUnknown}<SelectOption value={UNKNOWN}>
+                            {language.pluginStorageOwnerUnknown}
+                        </SelectOption>{/if}
                 </Select>
             </div>
         </div>
@@ -289,17 +314,15 @@
     <SettingLayout variant="search">
         <Input bind:value={searchQuery} placeholder={language.pluginStorageSearch} />
         {#snippet control()}
-        <Button
-            variant="destructive"
-            size="default"
-            onclick={removeFiltered}
-            disabled={loading || filtered.length === 0}
-        >
-            <Trash2Icon />
-            {isFiltered
-                ? language.pluginStorageBulkDeleteShown
-                : language.deleteAll}
-        </Button>
+            <Button
+                variant="destructive"
+                size="default"
+                onclick={removeFiltered}
+                disabled={loading || filtered.length === 0}
+            >
+                <Trash2Icon />
+                {isFiltered ? language.pluginStorageBulkDeleteShown : language.deleteAll}
+            </Button>
         {/snippet}
     </SettingLayout>
 </div>
@@ -310,10 +333,15 @@
     {#if loading}
         <div class="flex flex-col items-center gap-3 text-subtext text-sm py-12">
             <RefreshCwIcon size={20} class="animate-spin" />
-            <span class="tabular-nums">{loadTotal > 0 ? `${loadProgress} / ${loadTotal}` : language.systemLogsLoading}</span>
+            <span class="tabular-nums">
+                {loadTotal > 0 ? `${loadProgress} / ${loadTotal}` : language.systemLogsLoading}
+            </span>
             {#if loadTotal > 0}
                 <div class="w-48 h-1 rounded-full bg-darkborderc/50 overflow-hidden">
-                    <div class="h-full bg-primary transition-[width] duration-150" style="width: {Math.round((loadProgress / loadTotal) * 100)}%"></div>
+                    <div
+                        class="h-full bg-primary transition-[width] duration-150"
+                        style="width: {Math.round((loadProgress / loadTotal) * 100)}%"
+                    ></div>
                 </div>
             {/if}
         </div>
@@ -330,9 +358,13 @@
         {/if}
     {:else}
         {#each displayed as entry (entry.key)}
-            <SettingLayout variant="item" interactive
+            <SettingLayout
+                variant="item"
+                interactive
                 onclick={() => openEditor(entry)}
-                onkeydown={(e) => { if (e.key === 'Enter') openEditor(entry) }}
+                onkeydown={e => {
+                    if (e.key === 'Enter') openEditor(entry)
+                }}
             >
                 <div class="flex flex-1 min-w-0 flex-col gap-1">
                     <span class="font-mono text-sm text-maintext truncate" title={entry.key}>{entry.key}</span>
@@ -349,12 +381,15 @@
                     </div>
                 </div>
                 {#snippet control()}<button
-                    class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
-                    aria-label={language.delete}
-                    onclick={(e) => { e.stopPropagation(); removeEntry(entry) }}
-                >
-                    <Trash2Icon size={18} />
-                </button>{/snippet}
+                        class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
+                        aria-label={language.delete}
+                        onclick={e => {
+                            e.stopPropagation()
+                            removeEntry(entry)
+                        }}
+                    >
+                        <Trash2Icon size={18} />
+                    </button>{/snippet}
             </SettingLayout>
         {/each}
     {/if}

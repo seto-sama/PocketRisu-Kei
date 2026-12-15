@@ -6,19 +6,14 @@ import {
     type ChatCommitSnapshot,
 } from '../../storage/chatWorkingCopy'
 import type { RevenantRerollSnapshot, RevenantWorkflowStepStatus } from './types'
-import {
-    finishRevenantWorkflow,
-    updateRevenantWorkflowStep,
-} from './workflow'
+import { finishRevenantWorkflow, updateRevenantWorkflowStep } from './workflow'
 
 export type ChatGenerationTarget = {
     characterId: string
     roomId: string
 }
 
-export function createChatGenerationSession(
-    target: ChatGenerationTarget,
-) {
+export function createChatGenerationSession(target: ChatGenerationTarget) {
     let workflowId: string | undefined
 
     return {
@@ -31,11 +26,7 @@ export function createChatGenerationSession(
         clear() {
             workflowId = undefined
         },
-        async setStep(
-            stepKey: string,
-            status: RevenantWorkflowStepStatus,
-            metadata?: Record<string, unknown>,
-        ) {
+        async setStep(stepKey: string, status: RevenantWorkflowStepStatus, metadata?: Record<string, unknown>) {
             if (!workflowId) return
             try {
                 await updateRevenantWorkflowStep(workflowId, stepKey, status, metadata)
@@ -56,10 +47,7 @@ export function createChatGenerationSession(
                     endChatGenerationProjection(target.characterId, target.roomId)
                 }
             } catch (error) {
-                console.error(
-                    `[GenerationWorkflow] Failed to finish ${terminalWorkflowId}:`,
-                    error,
-                )
+                console.error(`[GenerationWorkflow] Failed to finish ${terminalWorkflowId}:`, error)
             }
         },
     }
@@ -97,10 +85,7 @@ export type ActiveRerollSession = {
     trailingMessages: Message[]
 }
 
-export function shouldRetainRerollProjectionForCanonical(input: {
-    abortRequested: boolean
-    workflowId?: string
-}) {
+export function shouldRetainRerollProjectionForCanonical(input: { abortRequested: boolean; workflowId?: string }) {
     return input.abortRequested && !!input.workflowId
 }
 
@@ -112,10 +97,7 @@ export type PreparedChatReroll = {
     session: ActiveRerollSession
 }
 
-export function prepareChatReroll(
-    characterId: string,
-    chat: Chat,
-): PreparedChatReroll | null {
+export function prepareChatReroll(characterId: string, chat: Chat): PreparedChatReroll | null {
     const durableInputCommit = createChatCommitSnapshot(characterId, chat)
     const originalMessages = structuredClone(chat.message)
     const generationMessages = structuredClone(chat.message)
@@ -123,8 +105,8 @@ export function prepareChatReroll(
 
     const trailingMessages: Message[] = []
     while (
-        generationMessages.length > 0
-        && (generationMessages.at(-1)?.isComment || generationMessages.at(-1)?.disabled)
+        generationMessages.length > 0 &&
+        (generationMessages.at(-1)?.isComment || generationMessages.at(-1)?.disabled)
     ) {
         const trailing = generationMessages.pop()
         if (trailing) trailingMessages.unshift(trailing)
@@ -144,9 +126,7 @@ export function prepareChatReroll(
     const generatedMessageIndex = generationMessages.length
     const targetMessage = originalMessages[generatedMessageIndex]
     if (!targetMessage) return null
-    const savedSwipes = targetMessage.swipes
-        ? [...targetMessage.swipes]
-        : [targetMessage.data]
+    const savedSwipes = targetMessage.swipes ? [...targetMessage.swipes] : [targetMessage.data]
     const rerollSnapshot: RevenantRerollSnapshot = {
         targetMessage: structuredClone(targetMessage),
         targetIndex: generatedMessageIndex,
@@ -166,21 +146,17 @@ export function prepareChatReroll(
     }
 }
 
-export function applyCancelledRerollSession(
-    chat: Chat,
-    session?: ActiveRerollSession,
-) {
+export function applyCancelledRerollSession(chat: Chat, session?: ActiveRerollSession) {
     if (!session) return false
     const generatedMessage = chat.message[session.generatedMessageIndex]
-    const generatedData = generatedMessage?.role === 'char'
-        ? generatedMessage.data ?? ''
-        : ''
+    const generatedData = generatedMessage?.role === 'char' ? (generatedMessage.data ?? '') : ''
     if (
-        !generatedMessage
-        || generatedMessage.role !== 'char'
-        || !generatedData.trim()
-        || generatedMessage.chatId === session.originalTargetChatId
-    ) return false
+        !generatedMessage ||
+        generatedMessage.role !== 'char' ||
+        !generatedData.trim() ||
+        generatedMessage.chatId === session.originalTargetChatId
+    )
+        return false
 
     generatedMessage.swipes = [...session.savedSwipes, generatedData]
     generatedMessage.swipeId = generatedMessage.swipes.length - 1

@@ -8,14 +8,32 @@ describe('save conflict presentation', () => {
             characters: [{ chaId: 'character', name: 'Character name', chats: [{ id: 'room', name: 'Chat name' }] }],
             personas: [{ id: 'persona', name: 'Persona name' }],
         }
-        const chat = presentSaveConflict({
-            path: ['characters', { key: 'chaId', value: 'character' }, 'chats', { key: 'id', value: 'room' }, 'note'],
-            base: '', server: 'Server note', local: 'Local note',
-        }, 0, source)
-        const persona = presentSaveConflict({
-            path: ['personas', { key: 'id', value: 'persona' }, 'note'],
-            base: '', server: 'Server note', local: 'Local note',
-        }, 1, source)
+        const chat = presentSaveConflict(
+            {
+                path: [
+                    'characters',
+                    { key: 'chaId', value: 'character' },
+                    'chats',
+                    { key: 'id', value: 'room' },
+                    'note',
+                ],
+                base: '',
+                server: 'Server note',
+                local: 'Local note',
+            },
+            0,
+            source,
+        )
+        const persona = presentSaveConflict(
+            {
+                path: ['personas', { key: 'id', value: 'persona' }, 'note'],
+                base: '',
+                server: 'Server note',
+                local: 'Local note',
+            },
+            1,
+            source,
+        )
         expect(chat.label).toContain('Character name')
         expect(chat.label).toContain('Chat name')
         expect(chat.label).toContain(language.authorNote)
@@ -26,12 +44,24 @@ describe('save conflict presentation', () => {
     })
 
     it('retains changed nested values including false, zero, empty strings and missing fields', () => {
-        const result = presentSaveConflict({
-            path: ['pluginCustomStorage'], base: {},
-            server: { settings: { enabled: true, count: 1, text: 'Before', removed: 'Present' }, unchanged: 'Same' },
-            local: { settings: { enabled: false, count: 0, text: '' }, unchanged: 'Same' },
-        }, 0)
-        expect(result.blocks.map(block => block.local.text)).toEqual(['false', '0', language.saveConflict.empty, language.saveConflict.deleted])
+        const result = presentSaveConflict(
+            {
+                path: ['pluginCustomStorage'],
+                base: {},
+                server: {
+                    settings: { enabled: true, count: 1, text: 'Before', removed: 'Present' },
+                    unchanged: 'Same',
+                },
+                local: { settings: { enabled: false, count: 0, text: '' }, unchanged: 'Same' },
+            },
+            0,
+        )
+        expect(result.blocks.map(block => block.local.text)).toEqual([
+            'false',
+            '0',
+            language.saveConflict.empty,
+            language.saveConflict.deleted,
+        ])
         expect(result.blocks.map(block => block.server.text)).toEqual(['true', '1', 'Before', 'Present'])
     })
 })

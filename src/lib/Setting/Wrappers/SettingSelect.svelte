@@ -1,40 +1,46 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types';
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils';
-    import { untrack } from 'svelte';
-    import Select from '../../UI/components/Select.svelte';
-    import SelectOption from '../../UI/components/SelectOption.svelte';
-    import Help from 'src/lib/Others/Help.svelte';
-    import SettingItemRow from './SettingItemRow.svelte';
-    import { language } from 'src/lang';
+    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
+    import { untrack } from 'svelte'
+    import Select from '../../UI/components/Select.svelte'
+    import SelectOption from '../../UI/components/SelectOption.svelte'
+    import Help from 'src/lib/Others/Help.svelte'
+    import SettingItemRow from './SettingItemRow.svelte'
+    import { language } from 'src/lang'
 
     interface Props {
-        item: SettingItem;
-        ctx: SettingContext;
+        item: SettingItem
+        ctx: SettingContext
     }
 
-    let { item, ctx }: Props = $props();
+    let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx));
+    let localValue = $derived(getSettingValue(item, ctx) as string)
 
-    function commitValue(val: any) {
-        localValue = val;
+    function commitValue(val: string) {
+        localValue = val
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
-                setSettingValue(item, val, ctx);
+                setSettingValue(item, val, ctx)
             }
-        });
+        })
     }
 
-    let processedOptions = $derived((item.options?.selectOptions ?? []).filter(opt => !opt.condition || opt.condition(ctx)));
+    let processedOptions = $derived(
+        (item.options?.selectOptions ?? []).filter(opt => !opt.condition || opt.condition(ctx)),
+    )
 
     // Use the first visible option if conditions hide the current selection.
     $effect(() => {
-        const currentValue = untrack(() => localValue);
-        if (processedOptions.length > 0 && currentValue !== undefined && !processedOptions.some(o => o.value === currentValue)) {
-            commitValue(processedOptions[0].value);
+        const currentValue = untrack(() => localValue)
+        if (
+            processedOptions.length > 0 &&
+            currentValue !== undefined &&
+            !processedOptions.some(o => o.value === currentValue)
+        ) {
+            commitValue(processedOptions[0].value)
         }
-    });
+    })
 </script>
 
 {#if ctx.layout === 'row'}
@@ -43,7 +49,7 @@
             <Select className="w-(--risu-control-width)" size="sm" bind:value={() => localValue, commitValue}>
                 {#each processedOptions as opt}
                     <SelectOption value={opt.value}>
-                        {opt.labelKey ? (language as any)[opt.labelKey] : opt.label}
+                        {opt.labelKey ? language[opt.labelKey] : opt.label}
                     </SelectOption>
                 {/each}
             </Select>
@@ -52,12 +58,12 @@
 {:else}
     <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any}/>{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     <Select className="mt-2 mb-4" bind:value={() => localValue, commitValue}>
         {#each processedOptions as opt}
             <SelectOption value={opt.value}>
-                {opt.labelKey ? (language as any)[opt.labelKey] : opt.label}
+                {opt.labelKey ? language[opt.labelKey] : opt.label}
             </SelectOption>
         {/each}
     </Select>

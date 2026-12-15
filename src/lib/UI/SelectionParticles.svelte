@@ -1,73 +1,72 @@
 <script lang="ts">
-    import { prefersReducedMotion } from 'svelte/motion';
+    import { prefersReducedMotion } from 'svelte/motion'
 
     interface Props {
-        rise?: string;
+        rise?: string
     }
 
     interface SelectionParticle {
-        id: number;
-        x: string;
-        size: string;
-        duration: string;
+        id: number
+        x: string
+        size: string
+        duration: string
     }
 
-    let { rise = '-6rem' }: Props = $props();
-    let particles = $state<SelectionParticle[]>([]);
-    let nextParticleId = 0;
-    const particleMap = new Map<number, SelectionParticle>();
+    let { rise = '-6rem' }: Props = $props()
+    let particles = $state<SelectionParticle[]>([])
+    let nextParticleId = 0
+    const particleMap = new Map<number, SelectionParticle>()
 
     function randomBetween(min: number, max: number) {
-        return min + Math.random() * (max - min);
+        return min + Math.random() * (max - min)
     }
 
     $effect(() => {
-        particleMap.clear();
-        particles = [];
-        if (prefersReducedMotion.current) return;
+        particleMap.clear()
+        particles = []
+        if (prefersReducedMotion.current) return
 
-        let spawnTimer: ReturnType<typeof setTimeout> | undefined;
-        const removalTimers = new Set<ReturnType<typeof setTimeout>>();
+        let spawnTimer: ReturnType<typeof setTimeout> | undefined
+        const removalTimers = new Set<ReturnType<typeof setTimeout>>()
 
         const spawnParticle = () => {
-            const durationSeconds = randomBetween(1.75, 2.45);
+            const durationSeconds = randomBetween(1.75, 2.45)
             const particle: SelectionParticle = {
                 id: nextParticleId++,
                 x: `${randomBetween(7, 93).toFixed(1)}%`,
                 size: `${randomBetween(1, 2.5).toFixed(2)}px`,
                 duration: `${durationSeconds.toFixed(2)}s`,
-            };
+            }
 
-            particleMap.set(particle.id, particle);
-            particles = [...particleMap.values()];
+            particleMap.set(particle.id, particle)
+            particles = [...particleMap.values()]
 
-            const removalTimer = setTimeout(() => {
-                particleMap.delete(particle.id);
-                removalTimers.delete(removalTimer);
-                particles = [...particleMap.values()];
-            }, durationSeconds * 1000 + 100);
-            removalTimers.add(removalTimer);
+            const removalTimer = setTimeout(
+                () => {
+                    particleMap.delete(particle.id)
+                    removalTimers.delete(removalTimer)
+                    particles = [...particleMap.values()]
+                },
+                durationSeconds * 1000 + 100,
+            )
+            removalTimers.add(removalTimer)
 
-            spawnTimer = setTimeout(spawnParticle, randomBetween(180, 420));
-        };
+            spawnTimer = setTimeout(spawnParticle, randomBetween(180, 420))
+        }
 
-        spawnParticle();
+        spawnParticle()
 
         return () => {
-            if (spawnTimer) clearTimeout(spawnTimer);
-            removalTimers.forEach(clearTimeout);
-            particleMap.clear();
-            particles = [];
-        };
-    });
+            if (spawnTimer) clearTimeout(spawnTimer)
+            removalTimers.forEach(clearTimeout)
+            particleMap.clear()
+            particles = []
+        }
+    })
 </script>
 
 <span class="avatar-selection-glow" aria-hidden="true"></span>
-<span
-    class="avatar-selection-particles"
-    style={`--particle-rise: ${rise}`}
-    aria-hidden="true"
->
+<span class="avatar-selection-particles" style={`--particle-rise: ${rise}`} aria-hidden="true">
     {#each particles as particle (particle.id)}
         <span
             class="avatar-selection-particle"

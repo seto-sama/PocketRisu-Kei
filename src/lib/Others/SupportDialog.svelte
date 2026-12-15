@@ -1,15 +1,15 @@
 <script lang="ts">
-    import { ExternalLinkIcon, HeartIcon, TriangleAlertIcon } from "@lucide/svelte";
-    import { language } from "src/lang";
-    import { openURL } from "src/ts/globalApi.svelte";
-    import Alert from "../UI/components/Alert.svelte";
-    import Button from "../UI/components/Button.svelte";
-    import Dialog from "../UI/components/Dialog.svelte";
+    import { ExternalLinkIcon, HeartIcon, TriangleAlertIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import { openURL } from 'src/ts/globalApi.svelte'
+    import Alert from '../UI/components/Alert.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import Dialog from '../UI/components/Dialog.svelte'
 
     const POCKETRISU_PATREON_URL = 'https://www.patreon.com/cw/PocketRisu'
     const RISUAI_PATREON_URL = 'https://www.patreon.com/RisuAI'
 
-    let { open = $bindable(false) }: { open?: boolean } = $props();
+    let { open = $bindable(false) }: { open?: boolean } = $props()
 </script>
 
 <Dialog bind:open size="default" closable ariaLabel={language.support}>

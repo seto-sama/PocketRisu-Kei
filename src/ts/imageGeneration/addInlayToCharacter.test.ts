@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
     saveAsset: vi.fn(),
 }))
 
-vi.mock('../process/files/inlays', () => ({ getInlayAssetBlob: mocks.getInlayAssetBlob, getInlayMeta: mocks.getInlayMeta }))
+vi.mock('../process/files/inlays', () => ({
+    getInlayAssetBlob: mocks.getInlayAssetBlob,
+    getInlayMeta: mocks.getInlayMeta,
+}))
 vi.mock('../globalApi.svelte', () => ({ saveAsset: mocks.saveAsset }))
 
 function createCharacter(name = 'generated-image'): character {
@@ -50,12 +53,16 @@ describe('addGeneratedInlayToCharacter', () => {
 
     it('uses hidden preset metadata and preserves duplicate additional asset names', async () => {
         const currentCharacter = createCharacter('Miku_smile')
-        mocks.getInlayMeta.mockResolvedValue({ imageGeneration: {
-            preset: { tagBundleNames: ['Miku'], sceneName: 'smile' },
-        } })
+        mocks.getInlayMeta.mockResolvedValue({
+            imageGeneration: {
+                preset: { tagBundleNames: ['Miku'], sceneName: 'smile' },
+            },
+        })
 
         const additional = await addGeneratedInlayToCharacter(
-            '{{inlayeddata::inlay-1}}', currentCharacter, 'additional',
+            '{{inlayeddata::inlay-1}}',
+            currentCharacter,
+            'additional',
         )
 
         expect(additional.name).toBe('Miku_smile')
@@ -66,8 +73,7 @@ describe('addGeneratedInlayToCharacter', () => {
     })
 
     it('rejects a message without an inlay reference', async () => {
-        await expect(addGeneratedInlayToCharacter('plain text', createCharacter(), 'icon'))
-            .rejects.toThrow()
+        await expect(addGeneratedInlayToCharacter('plain text', createCharacter(), 'icon')).rejects.toThrow()
         expect(mocks.saveAsset).not.toHaveBeenCalled()
     })
 })
@@ -75,7 +81,9 @@ describe('addGeneratedInlayToCharacter', () => {
 describe('addChatInlaysToCharacterAssets', () => {
     it('adds each new chat image once, skipping non-images and uploads of existing assets', async () => {
         const currentCharacter = createCharacter()
-        currentCharacter.additionalAssets = [['existing', `assets/${await sha256Hex(new TextEncoder().encode('existing'))}.webp`, 'webp']]
+        currentCharacter.additionalAssets = [
+            ['existing', `assets/${await sha256Hex(new TextEncoder().encode('existing'))}.webp`, 'webp'],
+        ]
         mocks.getInlayMeta.mockReset().mockResolvedValue(null)
         mocks.getInlayAssetBlob.mockReset().mockImplementation(async (id: string) => ({
             data: new Blob([id]),
@@ -83,14 +91,14 @@ describe('addChatInlaysToCharacterAssets', () => {
             name: `${id}.webp`,
             type: id === 'video' ? 'video' : 'image',
         }))
-        mocks.saveAsset.mockReset().mockImplementation(async (_bytes: Uint8Array, id: string, ext: string) =>
-            `assets/${id}.${ext}`)
+        mocks.saveAsset
+            .mockReset()
+            .mockImplementation(async (_bytes: Uint8Array, id: string, ext: string) => `assets/${id}.${ext}`)
 
-        const added = await addChatInlaysToCharacterAssets([
-            '{{inlayed::a}} {{inlay::video}}',
-            '{{inlayeddata::existing}} {{inlayed::b}}',
-            '{{inlayed::a}}',
-        ], currentCharacter)
+        const added = await addChatInlaysToCharacterAssets(
+            ['{{inlayed::a}} {{inlay::video}}', '{{inlayeddata::existing}} {{inlayed::b}}', '{{inlayed::a}}'],
+            currentCharacter,
+        )
 
         expect(added).toBe(2)
         expect(currentCharacter.additionalAssets.map(asset => asset[0])).toEqual(['existing', 'a', 'b'])

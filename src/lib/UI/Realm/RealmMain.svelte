@@ -1,27 +1,27 @@
 <script lang="ts">
-    import { downloadRisuHub, getRisuHub, hubAdditionalHTML, realmURL, type hubType } from "src/ts/characterCards";
-    import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MenuIcon, SearchIcon } from "@lucide/svelte";
-    import { onDestroy } from "svelte";
-    import { language } from "src/lang";
-    import RisuHubIcon from "./RealmHubIcon.svelte";
-    import RealmPopUp from "./RealmPopUp.svelte";
-    import Button from "../components/Button.svelte";
-    import Input from "../components/Input.svelte";
-    import IconButton from "../components/IconButton.svelte";
-    import IconButtonGroup from "../components/IconButtonGroup.svelte";
-    import Dialog from "../components/Dialog.svelte";
-    import * as DropdownMenu from "../components/dropdown-menu";
-    import { filterMutedRealmCharacters, getRealmMutes } from "src/ts/realmMute";
-    import RealmMuteManager from "./RealmMuteManager.svelte";
+    import { downloadRisuHub, getRisuHub, hubAdditionalHTML, realmURL, type hubType } from 'src/ts/characterCards'
+    import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MenuIcon, SearchIcon } from '@lucide/svelte'
+    import { onDestroy } from 'svelte'
+    import { language } from 'src/lang'
+    import RisuHubIcon from './RealmHubIcon.svelte'
+    import RealmPopUp from './RealmPopUp.svelte'
+    import Button from '../components/Button.svelte'
+    import Input from '../components/Input.svelte'
+    import IconButton from '../components/IconButton.svelte'
+    import IconButtonGroup from '../components/IconButtonGroup.svelte'
+    import Dialog from '../components/Dialog.svelte'
+    import * as DropdownMenu from '../components/dropdown-menu'
+    import { filterMutedRealmCharacters, getRealmMutes } from 'src/ts/realmMute'
+    import RealmMuteManager from './RealmMuteManager.svelte'
 
     interface Props {
-        onClose?: () => void;
+        onClose?: () => void
     }
 
-    let { onClose }: Props = $props();
+    let { onClose }: Props = $props()
 
-    let openedData:null|hubType = $state(null)
-    let charas:hubType[] = $state([])
+    let openedData: null | hubType = $state(null)
+    let charas: hubType[] = $state([])
     let page = $state(0)
     let sort = $state('')
     let search = $state('')
@@ -40,7 +40,7 @@
         onClose?.()
     }
 
-    async function getHub(){
+    async function getHub() {
         hubRequest?.abort()
         const request = new AbortController()
         const requestId = ++hubRequestId
@@ -55,7 +55,7 @@
         if (requestId === hubRequestId) charas = result
     }
 
-    function selectSort(type:string) {
+    function selectSort(type: string) {
         sort = type
         page = 0
         return getHub()
@@ -72,7 +72,9 @@
         if (!value) return null
 
         try {
-            const normalized = new RegExp(`^(?:www\\.)?${realmHostname.replaceAll('.', '\\.')}([/?#]|$)`, 'i').test(value)
+            const normalized = new RegExp(`^(?:www\\.)?${realmHostname.replaceAll('.', '\\.')}([/?#]|$)`, 'i').test(
+                value,
+            )
                 ? `https://${value}`
                 : value
             const url = new URL(normalized)
@@ -99,7 +101,7 @@
             }
             return
         }
-        if(sort === 'random'){
+        if (sort === 'random') {
             sort = ''
         }
         page = 0
@@ -113,6 +115,7 @@
 
     getHub()
 </script>
+
 <Dialog
     bind:open
     size="xl"
@@ -128,7 +131,7 @@
         <Input
             bind:value={search}
             className="h-11 min-h-11 grow text-xl"
-            onkeydown={(event) => {
+            onkeydown={event => {
                 if (event.key === 'Enter') {
                     event.preventDefault()
                     submitSearch()
@@ -147,13 +150,23 @@
         <DropdownMenu.Root>
             <DropdownMenu.Trigger>
                 {#snippet child({ props })}
-                    <Button {...props} variant="outline" size="icon-lg" aria-label={language.menu} title={language.menu}>
+                    <Button
+                        {...props}
+                        variant="outline"
+                        size="icon-lg"
+                        aria-label={language.menu}
+                        title={language.menu}
+                    >
                         <MenuIcon />
                     </Button>
                 {/snippet}
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align="end" class="min-w-44">
-                <DropdownMenu.Item onSelect={() => { muteManagerOpen = true }}>
+                <DropdownMenu.Item
+                    onSelect={() => {
+                        muteManagerOpen = true
+                    }}
+                >
                     <span>{language.realmMuteManagement}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={toggleNsfw}>
@@ -184,23 +197,40 @@
         {@html hubAdditionalHTML}
         <div class="grid w-full grid-cols-1 gap-4 py-2 lg:grid-cols-2">
             {#each visibleCharas as chara (chara.id)}
-                <RisuHubIcon onClick={() => { openedData = chara }} chara={chara} />
+                <RisuHubIcon
+                    onClick={() => {
+                        openedData = chara
+                    }}
+                    {chara}
+                />
             {/each}
         </div>
         {#if sort !== 'random'}
             <div class="flex w-full justify-center py-3">
-                <IconButtonGroup size="default" className="gap-0.5 [&_[data-icon-button]]:rounded-sm [&_[data-icon-button]]:risu-interactive-surface">
-                    <IconButton disabled={page === 0} onclick={() => {
-                        page -= 1
-                        getHub()
-                    }} aria-label={language.realmPreviousPage} className="text-maintext">
+                <IconButtonGroup
+                    size="default"
+                    className="gap-0.5 [&_[data-icon-button]]:rounded-sm [&_[data-icon-button]]:risu-interactive-surface"
+                >
+                    <IconButton
+                        disabled={page === 0}
+                        onclick={() => {
+                            page -= 1
+                            getHub()
+                        }}
+                        aria-label={language.realmPreviousPage}
+                        className="text-maintext"
+                    >
                         <ChevronLeftIcon />
                     </IconButton>
                     <span class="min-w-6 text-center text-xs tabular-nums text-maintext">{page + 1}</span>
-                    <IconButton onclick={() => {
-                        page += 1
-                        getHub()
-                    }} aria-label={language.realmNextPage} className="text-maintext">
+                    <IconButton
+                        onclick={() => {
+                            page += 1
+                            getHub()
+                        }}
+                        aria-label={language.realmNextPage}
+                        className="text-maintext"
+                    >
                         <ChevronRightIcon />
                     </IconButton>
                 </IconButtonGroup>
@@ -210,7 +240,7 @@
 </Dialog>
 
 {#if openedData}
-    <RealmPopUp bind:openedData={openedData} onDownloaded={closeRealm} />
+    <RealmPopUp bind:openedData onDownloaded={closeRealm} />
 {/if}
 
 {#if muteManagerOpen}

@@ -30,10 +30,10 @@ export async function selectLorebookPromptsWithinBudget<T extends LorebookPrompt
     const selected: BudgetedLorebookPrompt<T>[] = []
     let usedTokens = 0
 
-    for(const candidate of prioritized){
+    for (const candidate of prioritized) {
         const tokens = await countLorebookPromptTokens(candidate.prompt, char)
 
-        if(usedTokens + tokens <= tokenBudget){
+        if (usedTokens + tokens <= tokenBudget) {
             usedTokens += tokens
             selected.push({ ...candidate, tokens })
         }

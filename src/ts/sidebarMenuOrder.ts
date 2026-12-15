@@ -13,19 +13,14 @@ export const SIDEBAR_MENU_CORE_KEYS = [
     SIDEBAR_MENU_SETTINGS,
 ] as const
 
-export const DEFAULT_SIDEBAR_MENU_ORDER = [
-    ...SIDEBAR_MENU_CORE_KEYS,
-    SIDEBAR_MENU_DEFAULT_DIVIDER,
-]
+export const DEFAULT_SIDEBAR_MENU_ORDER = [...SIDEBAR_MENU_CORE_KEYS, SIDEBAR_MENU_DEFAULT_DIVIDER]
 
 export function pluginSidebarMenuKey(id: string): string {
     return `plugin:${id}`
 }
 
 export function automaticPluginSidebarMenuKey(pluginName: string, menuName: string, index: number): string {
-    return pluginSidebarMenuKey(
-        `auto:${encodeURIComponent(pluginName)}:${encodeURIComponent(menuName)}:${index}`
-    )
+    return pluginSidebarMenuKey(`auto:${encodeURIComponent(pluginName)}:${encodeURIComponent(menuName)}:${index}`)
 }
 
 export function dividerSidebarMenuKey(id: string): string {
@@ -39,7 +34,7 @@ export function isSidebarMenuDivider(key: string): boolean {
 export function normalizeSidebarMenuOrder(value: unknown): string[] {
     const source = Array.isArray(value) ? value : DEFAULT_SIDEBAR_MENU_ORDER
     const unique = [...new Set(source.filter((key): key is string => typeof key === 'string' && key.length > 0))]
-    const missingCore = SIDEBAR_MENU_CORE_KEYS.filter((key) => !unique.includes(key))
+    const missingCore = SIDEBAR_MENU_CORE_KEYS.filter(key => !unique.includes(key))
     const normalized = [...unique]
     for (const key of missingCore) {
         if (key === SIDEBAR_MENU_BOOKMARKS || key === SIDEBAR_MENU_DRIVE) {
@@ -79,11 +74,12 @@ export function getVisibleSidebarMenuOrder(
 ): string[] {
     const availablePlugins = new Set(pluginKeys)
     const hidden = new Set(hiddenKeys)
-    const available = order.filter((key) =>
-        (SIDEBAR_MENU_CORE_KEYS.includes(key as typeof SIDEBAR_MENU_CORE_KEYS[number])
-            || isSidebarMenuDivider(key)
-            || availablePlugins.has(key))
-        && (editing || !hidden.has(key))
+    const available = order.filter(
+        key =>
+            (SIDEBAR_MENU_CORE_KEYS.includes(key as (typeof SIDEBAR_MENU_CORE_KEYS)[number]) ||
+                isSidebarMenuDivider(key) ||
+                availablePlugins.has(key)) &&
+            (editing || !hidden.has(key)),
     )
     if (editing) return available
 
@@ -109,9 +105,7 @@ export function getSidebarMenuDisplayOrder(order: string[], bottom: boolean): st
 export function mergeVisibleSidebarMenuOrder(storedOrder: string[], visibleOrder: string[]): string[] {
     const visibleKeys = new Set(visibleOrder)
     let visibleIndex = 0
-    const merged = storedOrder.map((key) =>
-        visibleKeys.has(key) ? visibleOrder[visibleIndex++] : key
-    )
+    const merged = storedOrder.map(key => (visibleKeys.has(key) ? visibleOrder[visibleIndex++] : key))
     return [...merged, ...visibleOrder.slice(visibleIndex)]
 }
 
@@ -135,8 +129,8 @@ export function rememberPluginSidebarMenuItem(
 export function removeSidebarMenuKeys(state: SidebarMenuPersistence, keys: Iterable<string>): void {
     const removed = new Set(keys)
     if (removed.size === 0) return
-    state.sidebarMenuOrder = (state.sidebarMenuOrder ?? []).filter((key) => !removed.has(key))
-    state.sidebarMenuHidden = (state.sidebarMenuHidden ?? []).filter((key) => !removed.has(key))
+    state.sidebarMenuOrder = (state.sidebarMenuOrder ?? []).filter(key => !removed.has(key))
+    state.sidebarMenuHidden = (state.sidebarMenuHidden ?? []).filter(key => !removed.has(key))
     for (const key of removed) delete state.sidebarMenuPluginOwners?.[key]
 }
 

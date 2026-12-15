@@ -14,15 +14,7 @@
         onEdit?: () => void
     }
 
-    let {
-        label,
-        activeName,
-        state,
-        compact = false,
-        disabled = false,
-        onOpen,
-        onEdit,
-    }: Props = $props()
+    let { label, activeName, state, compact = false, disabled = false, onOpen, onEdit }: Props = $props()
 
     function handleContextMenu(event: MouseEvent) {
         if (disabled || !onEdit) return
@@ -35,8 +27,8 @@
         state === 'selected'
             ? 'border-selected text-maintext'
             : state === 'empty'
-                ? 'text-subtext opacity-75 risu-interactive-reveal'
-                : '',
+              ? 'text-subtext opacity-75 risu-interactive-reveal'
+              : '',
     )
 </script>
 
@@ -56,7 +48,9 @@
         variant={state === 'warning' ? 'warning' : 'default'}
         size="default"
         className={`w-full min-w-0 justify-start${disabled ? ' opacity-50 pointer-events-none' : ''} ${className}`}
-        onclick={() => { if (!disabled) onOpen() }}
+        onclick={() => {
+            if (!disabled) onOpen()
+        }}
         {@attach onEdit && contextAction(handleContextMenu)}
     >
         {#if state === 'selected'}

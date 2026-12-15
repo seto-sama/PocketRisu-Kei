@@ -14,7 +14,10 @@ describe('script message deletion', () => {
         const chat = { message: [current, later, comment] }
         const removed = target === 'response' ? current : later
 
-        applyScriptMessageDeletion(chat, chat.message.filter(message => message !== removed))
+        applyScriptMessageDeletion(
+            chat,
+            chat.message.filter(message => message !== removed),
+        )
 
         expect(chat.message).toEqual([current, later, comment])
         expect(removed.data).toBe('previous')
@@ -48,5 +51,4 @@ describe('script message deletion', () => {
 
         expect(chat.message).toEqual([])
     })
-
 })

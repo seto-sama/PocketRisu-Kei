@@ -6,7 +6,12 @@ import {
     observeWithinChatViewport,
 } from '../chatViewportObserver'
 import { DBState } from '../stores.svelte'
-import { clearRetainedImagePreloads, isChatImagePreloadingEnabled, preloadImageUrl, retainImageUrl } from './chatImagePreload'
+import {
+    clearRetainedImagePreloads,
+    isChatImagePreloadingEnabled,
+    preloadImageUrl,
+    retainImageUrl,
+} from './chatImagePreload'
 import { imageNoticeHtml } from './imageNotice'
 import { escapeHtml } from '../util/html'
 
@@ -49,15 +54,15 @@ function createInlayContent(id: string, cached: CachedInlayAsset): DocumentFragm
 // Before a closing tag, a blank line would split the parent into a stray paragraph.
 const closingTagAhead = /[ \t]*<\//y
 
-export function parseInlayAssets(data:string, hideImages = !!DBState.db?.hideAllImages){
-    return data.replace(inlayTokenRegex, (inlay:string, _kind:string, id:string, offset:number, source:string) => {
+export function parseInlayAssets(data: string, hideImages = !!DBState.db?.hideAllImages) {
+    return data.replace(inlayTokenRegex, (inlay: string, _kind: string, id: string, offset: number, source: string) => {
         const escapedId = escapeHtml(id)
         const prefix = `<div class="risu-inlay-image" ${INLAY_VIEWER_ID_ATTRIBUTE}="${escapedId}">`
         closingTagAhead.lastIndex = offset + inlay.length
         const postfix = closingTagAhead.test(source) ? '</div>' : '</div>\n\n'
 
         const cached = blobUrlCache.get(id)
-        if(!cached){
+        if (!cached) {
             // Keep a minimal box for IntersectionObserver without flashing a loading surface.
             return `${prefix}<div ${INLAY_ID_ATTRIBUTE}="${escapedId}" class="risu-inlay-placeholder"></div>${postfix}`
         }
@@ -66,11 +71,11 @@ export function parseInlayAssets(data:string, hideImages = !!DBState.db?.hideAll
     })
 }
 
-const resolveQueue: { el: HTMLElement, id: string }[] = []
+const resolveQueue: { el: HTMLElement; id: string }[] = []
 let isResolvingPlaceholders = false
 
 function fillInlayPlaceholder(el: HTMLElement, id: string, content: Node) {
-    if(el.getAttribute(INLAY_ID_ATTRIBUTE) !== id) return
+    if (el.getAttribute(INLAY_ID_ATTRIBUTE) !== id) return
     el.removeAttribute(INLAY_ID_ATTRIBUTE)
     el.classList.remove('risu-inlay-placeholder', 'x-risu-risu-inlay-placeholder')
     el.replaceChildren(content)
@@ -83,8 +88,7 @@ async function classifyFailedInlayImage(id: string, url: string): Promise<'missi
         const contentType = (await fetch(url, { method: 'HEAD' })).headers.get('content-type') || ''
         if (contentType.startsWith('video/')) type = 'video'
         else if (contentType.startsWith('audio/')) type = 'audio'
-    }
-    catch {}
+    } catch {}
     blobUrlCache.set(id, { url, type })
     return type
 }
@@ -95,11 +99,7 @@ async function replaceFailedInlayImage(img: HTMLImageElement, id: string, url: s
     img.replaceWith(createInlayContent(id, { url, type }))
 }
 
-function observeInlayImageFailure(
-    img: HTMLImageElement,
-    id: string,
-    url: string,
-): () => void {
+function observeInlayImageFailure(img: HTMLImageElement, id: string, url: string): () => void {
     let handled = false
     const handleError = () => {
         if (handled) return
@@ -146,11 +146,14 @@ async function ensureInlayAssetsCached(ids: readonly string[]): Promise<void> {
         const info = infos[id]
         const width = info?.width ?? 0
         const height = info?.height ?? 0
-        const dimensions = info?.type === 'image'
-            && Number.isSafeInteger(width) && width > 0
-            && Number.isSafeInteger(height) && height > 0
-            ? { width, height }
-            : undefined
+        const dimensions =
+            info?.type === 'image' &&
+            Number.isSafeInteger(width) &&
+            width > 0 &&
+            Number.isSafeInteger(height) &&
+            height > 0
+                ? { width, height }
+                : undefined
         blobUrlCache.set(id, {
             url: getInlayAssetUrl(id),
             type: info?.type ?? 'image',
@@ -164,10 +167,12 @@ async function loadInlayImages(ids: readonly string[], load: (url: string) => Pr
     await ensureInlayAssetsCached(ids)
     // The setting can change while the metadata request is in flight.
     if (!isChatImagePreloadingEnabled()) return
-    await Promise.all(ids.map(async (id) => {
-        const cached = blobUrlCache.get(id)!
-        if (cached.type === 'image' && await load(cached.url)) await classifyFailedInlayImage(id, cached.url)
-    }))
+    await Promise.all(
+        ids.map(async id => {
+            const cached = blobUrlCache.get(id)!
+            if (cached.type === 'image' && (await load(cached.url))) await classifyFailedInlayImage(id, cached.url)
+        }),
+    )
 }
 
 export function resolveInlaySizes(data: string | readonly string[]): Promise<void> {
@@ -178,9 +183,7 @@ export function preloadInlayAssets(
     data: string | readonly string[],
     maxAssets = Number.POSITIVE_INFINITY,
 ): Promise<void> {
-    const limit = Number.isFinite(maxAssets)
-        ? Math.max(0, Math.floor(maxAssets))
-        : Number.POSITIVE_INFINITY
+    const limit = Number.isFinite(maxAssets) ? Math.max(0, Math.floor(maxAssets)) : Number.POSITIVE_INFINITY
     return loadInlayImages(getInlayIds(data).slice(0, limit), preloadImageUrl)
 }
 
@@ -190,16 +193,12 @@ function isWithinInlayPreloadRange(root: HTMLElement): boolean {
     const viewportRect = chatRoot?.getBoundingClientRect()
     const viewportHeight = Math.max(1, chatRoot?.clientHeight ?? globalThis.innerHeight ?? 1)
     const viewportTop = viewportRect?.top ?? 0
-    const viewportBottom = viewportRect?.bottom ?? (globalThis.innerHeight ?? viewportHeight)
+    const viewportBottom = viewportRect?.bottom ?? globalThis.innerHeight ?? viewportHeight
     const margin = viewportHeight * CHAT_VIEWPORT_MARGIN_MULTIPLIER
-    return targetRect.bottom >= viewportTop - margin
-        && targetRect.top <= viewportBottom + margin
+    return targetRect.bottom >= viewportTop - margin && targetRect.top <= viewportBottom + margin
 }
 
-export function preloadInlayAssetsWhenNear(
-    root: HTMLElement,
-    data: readonly string[],
-): () => void {
+export function preloadInlayAssetsWhenNear(root: HTMLElement, data: readonly string[]): () => void {
     if (!isChatImagePreloadingEnabled()) {
         clearRetainedImagePreloads()
         return () => {}
@@ -224,15 +223,16 @@ export function resolveInlayPlaceholders(root: HTMLElement): () => void {
         return id && url ? [observeInlayImageFailure(img, id, url)] : []
     })
     const placeholders = Array.from(root.querySelectorAll(`[${INLAY_ID_ATTRIBUTE}]`)) as HTMLElement[]
-    const stopObserving = placeholders.length > 0
-        ? observeWithinChatViewport(placeholders, target => {
-            const el = target as HTMLElement
-            const id = el.getAttribute(INLAY_ID_ATTRIBUTE)
-            if (!id) return
-            resolveQueue.push({ el, id })
-            void processInlayQueue()
-        })
-        : () => {}
+    const stopObserving =
+        placeholders.length > 0
+            ? observeWithinChatViewport(placeholders, target => {
+                  const el = target as HTMLElement
+                  const id = el.getAttribute(INLAY_ID_ATTRIBUTE)
+                  if (!id) return
+                  resolveQueue.push({ el, id })
+                  void processInlayQueue()
+              })
+            : () => {}
 
     return () => {
         stopObserving()

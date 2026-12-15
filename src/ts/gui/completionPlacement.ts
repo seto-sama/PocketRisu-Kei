@@ -16,7 +16,12 @@ export function getCompletionBounds(target: HTMLElement): Rect {
     return { ...viewport, left, right: Math.max(left, Math.min(rect.right, viewport.right)) }
 }
 
-export function getCompletionAnchor(bounds: Rect, tagStart: Rect, caret: Rect, lineHeight = caret.bottom - caret.top): DOMRect {
+export function getCompletionAnchor(
+    bounds: Rect,
+    tagStart: Rect,
+    caret: Rect,
+    lineHeight = caret.bottom - caret.top,
+): DOMRect {
     const top = caret.top - (lineHeight - (caret.bottom - caret.top)) / 2
     return new DOMRect(Math.max(bounds.left, Math.min(tagStart.left, bounds.right)), top, 0, lineHeight)
 }

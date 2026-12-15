@@ -9,15 +9,16 @@ import type { ChatProjection } from './nodeStorage'
 import { chooseSaveConflict } from './saveConflict.svelte'
 import { ConflictError } from './storageRequest'
 
-type Owner = { chaId: string, chats: Chat[] }
-type Target = { owner: Owner, chat: Chat, index: number }
+type Owner = { chaId: string; chats: Chat[] }
+type Target = { owner: Owner; chat: Chat; index: number }
 
 function chatTargets<T extends Owner>(owners: T[]) {
     return owners.flatMap(owner => owner.chats.map((chat, index) => ({ owner, chat, index })))
 }
 
 function liveChat({ owner, chat, index }: Target) {
-    const current = owner.chats[index] === chat ? chat : owner.chats.find(item => item === chat || (chat.id && item.id === chat.id))
+    const current =
+        owner.chats[index] === chat ? chat : owner.chats.find(item => item === chat || (chat.id && item.id === chat.id))
     if (!current) throw new Error('Chat removed during batch operation')
     return current
 }
@@ -69,9 +70,7 @@ export async function* exportChatRows<T extends Owner>(owners: T[]) {
     }
 }
 
-export async function collectChatValues(
-    owners: Owner[], field: Exclude<keyof ChatProjection, 'modelBinding'>,
-) {
+export async function collectChatValues(owners: Owner[], field: Exclude<keyof ChatProjection, 'modelBinding'>) {
     const values: string[] = []
     for await (const batch of projectedBatches(chatTargets(owners), field)) {
         for (const { target, row } of batch) {
@@ -104,7 +103,9 @@ async function patchBinding(chaId: string, chatId: string, name: string, base: B
 }
 
 export async function overwriteModelBindings(
-    owners: Owner[], scope: 'main' | 'sub', source: ModelBindingSet,
+    owners: Owner[],
+    scope: 'main' | 'sub',
+    source: ModelBindingSet,
     progress: (count: number, total: number) => void,
 ) {
     const targets = chatTargets(owners)
@@ -118,21 +119,23 @@ export async function overwriteModelBindings(
             : { ...binding, sub: source.sub ?? '', separateAux: source.separateAux, aux: { ...source.aux } }
     }
     for await (const batch of projectedBatches(targets, 'modelBinding')) {
-        const { results } = await limiter.executeBatch(batch.map(({ target, row }) => async () => {
-            const { chaId } = target.owner
-            const apply = async () => {
-                const chat = liveChat(target)
-                if (!chat._placeholder) {
-                    chat.modelBinding = update(chat.modelBinding)
-                } else {
-                    if (!row || !chat.id) throw new Error('Missing chat binding projection')
-                    await patchBinding(chaId, chat.id, chat.name, row, { modelBinding: update(row.modelBinding) })
+        const { results } = await limiter.executeBatch(
+            batch.map(({ target, row }) => async () => {
+                const { chaId } = target.owner
+                const apply = async () => {
+                    const chat = liveChat(target)
+                    if (!chat._placeholder) {
+                        chat.modelBinding = update(chat.modelBinding)
+                    } else {
+                        if (!row || !chat.id) throw new Error('Missing chat binding projection')
+                        await patchBinding(chaId, chat.id, chat.name, row, { modelBinding: update(row.modelBinding) })
+                    }
                 }
-            }
-            if (row) await withChatCommitQueue(chaId, target.chat.id!, apply)
-            else await apply()
-            progress(++count, targets.length)
-        }))
+                if (row) await withChatCommitQueue(chaId, target.chat.id!, apply)
+                else await apply()
+                progress(++count, targets.length)
+            }),
+        )
         const failed = results.find(result => !result.success)
         if (failed) throw failed.error
     }

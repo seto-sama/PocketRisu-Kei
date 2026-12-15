@@ -51,7 +51,10 @@ beforeEach(() => {
 })
 
 const noticeChar: simpleCharacterArgument = {
-    type: 'simple', chaId: 'notice', name: 'notice', customscript: [],
+    type: 'simple',
+    chaId: 'notice',
+    name: 'notice',
+    customscript: [],
     additionalAssets: [['shared', 'shared.png', 'png']],
 }
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
@@ -60,11 +63,15 @@ const leaked = 'https://example.com/leak.png'
 
 describe('hideCssImageUrls', () => {
     it('replaces whole url() calls, quoted parentheses included', () => {
-        expect(hideCssImageUrls(`background-image:linear-gradient(red, blue), url('a(1).png')`)).toBe(`background-image:linear-gradient(red, blue), ${placeholderUrl}`)
+        expect(hideCssImageUrls(`background-image:linear-gradient(red, blue), url('a(1).png')`)).toBe(
+            `background-image:linear-gradient(red, blue), ${placeholderUrl}`,
+        )
     })
 
     it('replaces image-set as a whole', () => {
-        expect(hideCssImageUrls(`background-image:-webkit-image-set("a.png" 1x, url(b.png) 2x)`)).toBe(`background-image:${placeholderUrl}`)
+        expect(hideCssImageUrls(`background-image:-webkit-image-set("a.png" 1x, url(b.png) 2x)`)).toBe(
+            `background-image:${placeholderUrl}`,
+        )
     })
 
     it('keeps fragment references', () => {
@@ -74,21 +81,29 @@ describe('hideCssImageUrls', () => {
 
 describe('hideStyleSheetImages', () => {
     it('leaves fonts and cursors alone', () => {
-        const out = hideStyleSheetImages(`@font-face{font-family:x;src:url(x.woff2)}.a{cursor:url(c.png),auto;background:url(${leaked})}`)
+        const out = hideStyleSheetImages(
+            `@font-face{font-family:x;src:url(x.woff2)}.a{cursor:url(c.png),auto;background:url(${leaked})}`,
+        )
         expect(out).toContain('url(x.woff2)')
         expect(out).toContain('url(c.png)')
         expect(out).not.toContain(leaked)
     })
 
     it('reaches into nested at-rules and keyframes', () => {
-        const out = hideStyleSheetImages(`@media (min-width:1px){.a{background:url(${leaked})}}@keyframes k{from{background:url(${leaked})}}`)
+        const out = hideStyleSheetImages(
+            `@media (min-width:1px){.a{background:url(${leaked})}}@keyframes k{from{background:url(${leaked})}}`,
+        )
         expect(out).not.toContain(leaked)
     })
 })
 
 describe('sanitized markup', () => {
     it('swaps image sources on elements and inline styles', () => {
-        const body = parse(trimMarkdown(`<img src="${leaked}" srcset="${leaked} 2x" alt="x"><div style="color:red;background:url(${leaked})"></div>`))
+        const body = parse(
+            trimMarkdown(
+                `<img src="${leaked}" srcset="${leaked} 2x" alt="x"><div style="color:red;background:url(${leaked})"></div>`,
+            ),
+        )
         const img = body.querySelector('img')
         expect(img.getAttribute('src')).toBe(hiddenImageSrc)
         expect(img.hasAttribute('srcset')).toBe(false)

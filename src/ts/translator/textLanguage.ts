@@ -26,10 +26,7 @@ function getUiLanguageScriptPattern(language: string): RegExp {
 function stripDisplayedThoughts(source: string): string {
     // Risu persists displayed reasoning in <Thoughts>. Provider-native
     // <think> blocks use the shared preset helper.
-    const withoutDisplayedThoughts = source.replace(
-        /<Thoughts>[\s\S]*?(?:<\/Thoughts>|$)/giu,
-        '',
-    )
+    const withoutDisplayedThoughts = source.replace(/<Thoughts>[\s\S]*?(?:<\/Thoughts>|$)/giu, '')
     return extractThinkTags(withoutDisplayedThoughts).text
 }
 
@@ -87,12 +84,6 @@ export function getRenderedTextForLanguageDetection(html: string): string {
     return document.body.textContent ?? ''
 }
 
-export function isRenderedTextLikelyDifferentFromUiLanguage(
-    html: string,
-    uiLanguage: string,
-): boolean {
-    return isTextLikelyDifferentFromUiLanguage(
-        getRenderedTextForLanguageDetection(html),
-        uiLanguage,
-    )
+export function isRenderedTextLikelyDifferentFromUiLanguage(html: string, uiLanguage: string): boolean {
+    return isTextLikelyDifferentFromUiLanguage(getRenderedTextForLanguageDetection(html), uiLanguage)
 }

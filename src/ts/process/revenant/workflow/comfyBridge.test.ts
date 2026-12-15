@@ -34,12 +34,15 @@ describe('restricted local ComfyUI bridge', () => {
     beforeEach(() => {
         localStorage.clear()
         vi.unstubAllGlobals()
-        vi.stubGlobal('WebSocket', class {
-            onmessage?: (event: { data: string }) => void
-            onerror?: () => void
-            constructor(_url: URL) {}
-            close() {}
-        })
+        vi.stubGlobal(
+            'WebSocket',
+            class {
+                onmessage?: (event: { data: string }) => void
+                onerror?: () => void
+                constructor(_url: URL) {}
+                close() {}
+            },
+        )
     })
 
     it('uses only the local preset workflow and uploads its bound prompt result', async () => {
@@ -49,12 +52,15 @@ describe('restricted local ComfyUI bridge', () => {
                 return new Response(JSON.stringify({ prompt_id: 'prompt-1' }), { status: 200 })
             }
             if (url === 'http://127.0.0.1:8818/history') {
-                return new Response(JSON.stringify({
-                    'prompt-1': {
-                        status: { status_str: 'success', messages: [] },
-                        outputs: { image: { images: [{ filename: 'result.png', type: 'output' }] } },
-                    },
-                }), { status: 200 })
+                return new Response(
+                    JSON.stringify({
+                        'prompt-1': {
+                            status: { status_str: 'success', messages: [] },
+                            outputs: { image: { images: [{ filename: 'result.png', type: 'output' }] } },
+                        },
+                    }),
+                    { status: 200 },
+                )
             }
             if (url.startsWith('http://127.0.0.1:8818/view?')) {
                 return new Response(new Uint8Array([9, 8, 7]), {
@@ -100,12 +106,15 @@ describe('restricted local ComfyUI bridge', () => {
         const fetchMock = vi.fn(async (input: string | URL) => {
             const url = String(input)
             if (url === 'http://127.0.0.1:8818/history') {
-                return new Response(JSON.stringify({
-                    'prompt-existing': {
-                        status: { status_str: 'success', messages: [] },
-                        outputs: { image: { images: [{ filename: 'result.png', type: 'output' }] } },
-                    },
-                }), { status: 200 })
+                return new Response(
+                    JSON.stringify({
+                        'prompt-existing': {
+                            status: { status_str: 'success', messages: [] },
+                            outputs: { image: { images: [{ filename: 'result.png', type: 'output' }] } },
+                        },
+                    }),
+                    { status: 200 },
+                )
             }
             if (url.startsWith('http://127.0.0.1:8818/view?')) {
                 return new Response(new Uint8Array([1]), {

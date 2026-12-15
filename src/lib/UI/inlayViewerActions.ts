@@ -2,11 +2,7 @@ import { language } from 'src/lang'
 import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
 import { forageStorage } from 'src/ts/storage/autoStorage'
 import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
-import {
-    buildInlayReference,
-    getInlayInfosBatch,
-    getInlayDownloadFileName,
-} from 'src/ts/process/files/inlays'
+import { buildInlayReference, getInlayInfosBatch, getInlayDownloadFileName } from 'src/ts/process/files/inlays'
 
 const pendingDownloads = new Map<string, Promise<void>>()
 
@@ -25,9 +21,10 @@ export function downloadInlayAsset(id: string): Promise<void> {
     const task = (async () => {
         try {
             const asset = (await getInlayInfosBatch([id]))[id]
-            await forageStorage.downloadAsset(`inlay/${id}`, asset
-                ? getInlayDownloadFileName(asset.name, asset.ext)
-                : undefined)
+            await forageStorage.downloadAsset(
+                `inlay/${id}`,
+                asset ? getInlayDownloadFileName(asset.name, asset.ext) : undefined,
+            )
             notifySuccess(language.browserDownloadStarted)
         } catch (error) {
             notifyError(`${error}`)

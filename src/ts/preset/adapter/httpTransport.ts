@@ -19,13 +19,19 @@ interface SendPreparedRequestOptions {
     responseDecoder?: AdapterResponseDecoder
 }
 
-export function preparedRequestFetch(prepared: AdapterPreparedRequest, options: AdapterHttpTransportOptions): typeof fetch {
+export function preparedRequestFetch(
+    prepared: AdapterPreparedRequest,
+    options: AdapterHttpTransportOptions,
+): typeof fetch {
     const fetchImpl = options.fetchImpl ?? globalThis.fetch
     if (!prepared.serverProviderAuth) return fetchImpl
-    if (!options.fetchImpl) throw new ModelPresetAdapterError('auth', 'Service account requests require server transport')
-    return (input, init) => fetchImpl(input, {
-        ...init, serverProviderAuth: prepared.serverProviderAuth,
-    } satisfies LLMRequestInit)
+    if (!options.fetchImpl)
+        throw new ModelPresetAdapterError('auth', 'Service account requests require server transport')
+    return (input, init) =>
+        fetchImpl(input, {
+            ...init,
+            serverProviderAuth: prepared.serverProviderAuth,
+        } satisfies LLMRequestInit)
 }
 
 export async function sendPreparedRequest(
@@ -36,9 +42,7 @@ export async function sendPreparedRequest(
     const fetchImpl = preparedRequestFetch(prepared, options)
     const init: LLMRequestInit = {
         method: prepared.method,
-        headers: requestOptions.accept
-            ? { ...prepared.headers, Accept: requestOptions.accept }
-            : prepared.headers,
+        headers: requestOptions.accept ? { ...prepared.headers, Accept: requestOptions.accept } : prepared.headers,
         body: JSON.stringify(prepared.body),
         signal: options.abortSignal,
         responseDecoder: requestOptions.responseDecoder,
@@ -86,9 +90,7 @@ export async function openPreparedChatStream(
     return response.body
 }
 
-export async function deriveAdapterHttpError(
-    response: Response,
-): Promise<ModelPresetAdapterError> {
+export async function deriveAdapterHttpError(response: Response): Promise<ModelPresetAdapterError> {
     let bodyText = ''
     try {
         bodyText = await response.text()
@@ -96,11 +98,13 @@ export async function deriveAdapterHttpError(
         // Status alone is enough to classify a failed HTTP response.
     }
     const error = extractErrorDetails(bodyText)
-    return normalizeHttpStatus(response.status, error.message ?? undefined, {
-        retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
-        providerCode: error.code,
-    })
-        ?? new ModelPresetAdapterError('unknown', error.message ?? `HTTP ${response.status}`, {
+    return (
+        normalizeHttpStatus(response.status, error.message ?? undefined, {
+            retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
+            providerCode: error.code,
+        }) ??
+        new ModelPresetAdapterError('unknown', error.message ?? `HTTP ${response.status}`, {
             status: response.status,
         })
+    )
 }

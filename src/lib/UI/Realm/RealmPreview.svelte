@@ -1,21 +1,25 @@
 <script lang="ts">
-    import { overlayState } from 'src/ts/stores.svelte';
-    import { language } from 'src/lang';
-    import { hubAdditionalHTML, type hubType } from 'src/ts/characterCards';
-    import { filterMutedRealmCharacters, getRealmMutes } from 'src/ts/realmMute';
-    import { getRealmPreview, REALM_PREVIEW_COUNT } from 'src/ts/realmPreview';
-    import HorizontalMasonry from '../HorizontalMasonry.svelte';
-    import RealmHubIcon from './RealmHubIcon.svelte';
-    import ImageLoadingNotice from '../components/ImageLoadingNotice.svelte';
+    import { overlayState } from 'src/ts/stores.svelte'
+    import { language } from 'src/lang'
+    import { hubAdditionalHTML, type hubType } from 'src/ts/characterCards'
+    import { filterMutedRealmCharacters, getRealmMutes } from 'src/ts/realmMute'
+    import { getRealmPreview, REALM_PREVIEW_COUNT } from 'src/ts/realmPreview'
+    import HorizontalMasonry from '../HorizontalMasonry.svelte'
+    import RealmHubIcon from './RealmHubIcon.svelte'
+    import ImageLoadingNotice from '../components/ImageLoadingNotice.svelte'
 
-    let { viewMode }: { viewMode: 'list' | 'icons' } = $props();
+    let { viewMode }: { viewMode: 'list' | 'icons' } = $props()
 </script>
 
 {#snippet card(chara?: hubType)}
     {#if chara}
-        <RealmHubIcon {chara} iconOnly={viewMode === 'icons'} onClick={() => {
-            overlayState.realmInfo = chara;
-        }} />
+        <RealmHubIcon
+            {chara}
+            iconOnly={viewMode === 'icons'}
+            onClick={() => {
+                overlayState.realmInfo = chara
+            }}
+        />
     {:else}
         <ImageLoadingNotice
             aspectRatio={viewMode === 'icons' ? '1 / 1' : 'auto'}

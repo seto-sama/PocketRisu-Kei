@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installMultiFingerTap } from './multiFingerTap'
 
-type Point = { id: number, x: number, y: number }
+type Point = { id: number; x: number; y: number }
 
 function touchEvent(type: string, changed: Point[], active: Point[]) {
     const event = new Event(type, { bubbles: true, cancelable: true })
@@ -48,7 +48,10 @@ describe('installMultiFingerTap', () => {
         tap(1)
         tap(2, 40)
         // The browser cancels one of two contacts; the other lifting normally is no tap.
-        const [first, second] = [{ id: 0, x: 0, y: 0 }, { id: 1, x: 40, y: 0 }]
+        const [first, second] = [
+            { id: 0, x: 0, y: 0 },
+            { id: 1, x: 40, y: 0 },
+        ]
         document.body.dispatchEvent(touchEvent('touchstart', [first, second], [first, second]))
         document.body.dispatchEvent(touchEvent('touchcancel', [first], [second]))
         document.body.dispatchEvent(touchEvent('touchend', [second], []))

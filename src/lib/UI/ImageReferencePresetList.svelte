@@ -56,15 +56,20 @@
     const model = $derived(getCurrentImageGenerationPreset(DBState.db).settings.NAIImgModel)
     const globalIds = $derived(DBState.db.imageReferencePresetIds ?? [])
     const chatIds = $derived(chat?.imageReferencePresetIds ?? [])
-    const resolved = $derived(resolveNAIReferencePresets(presets, getEnabledNAIReferencePresetIds(globalIds, chatIds), model))
+    const resolved = $derived(
+        resolveNAIReferencePresets(presets, getEnabledNAIReferencePresetIds(globalIds, chatIds), model),
+    )
 
     function modeLabel(referenceMode: NAIReferenceMode) {
-        return referenceMode === 'vibe' ? language.imageSettings.vibeTransfer : language.imageSettings.characterReference
+        return referenceMode === 'vibe'
+            ? language.imageSettings.vibeTransfer
+            : language.imageSettings.characterReference
     }
 
     function iconSource(preset: NAIReferencePreset): string | undefined {
         if (DBState.db.hideAllImages) return undefined
-        if (preset.mode === 'vibe') return getConfiguredNAIVibeReferences(preset.vibeReferences, model)[0]?.data?.thumbnail || undefined
+        if (preset.mode === 'vibe')
+            return getConfiguredNAIVibeReferences(preset.vibeReferences, model)[0]?.data?.thumbnail || undefined
         const first = getConfiguredNAIPreciseReferences(preset.preciseReferences)[0]
         if (!first) return undefined
         return (usesNAICharacterImage(first) ? (character ?? getCurrentCharacter())?.image : first.image) || undefined
@@ -147,8 +152,10 @@
 
     async function deletePreset(index: number) {
         const target = presets[index]
-        if (!target || !await alertConfirm(language.deleteConfirm(target.name))) return
-        withPresetUndo(['imageReferencePresets', 'imageReferencePresetIds'], () => removeNAIReferencePreset(DBState.db, index))
+        if (!target || !(await alertConfirm(language.deleteConfirm(target.name)))) return
+        withPresetUndo(['imageReferencePresets', 'imageReferencePresetIds'], () =>
+            removeNAIReferencePreset(DBState.db, index),
+        )
     }
 
     function duplicatePreset(index: number) {
@@ -169,14 +176,16 @@
         bind:selectedFolder
         bind:open
         configure={mode === 'toggle' ? configure : undefined}
-        onFoldersChange={(next) => { DBState.db.imageReferencePresetTags = next }}
+        onFoldersChange={next => {
+            DBState.db.imageReferencePresetTags = next
+        }}
         onAssignItem={assignTag}
         onDeleteFolder={deleteTag}
         onMoveItem={(fromIndex, toIndex) => moveNAIReferencePreset(DBState.db, fromIndex, toIndex)}
         onSelectItem={selectItem}
         onDuplicateItem={mode === 'manage' ? duplicatePreset : undefined}
         onDeleteItem={mode === 'manage' ? deletePreset : undefined}
-        onExportItem={mode === 'manage' ? (index) => exportPreset('imageReference', index) : undefined}
+        onExportItem={mode === 'manage' ? index => exportPreset('imageReference', index) : undefined}
         selectedItemIndex={mode === 'manage' ? presets.findIndex(preset => preset.id === selectedId) : undefined}
         itemRenameable={mode === 'manage'}
     >
@@ -188,7 +197,12 @@
                 {#await resolveIcon(icon)}
                     <span class="mr-2 size-6 min-w-6 shrink-0 rounded-md bg-selected"></span>
                 {:then src}
-                    <img src={src || undefined} alt="icon" class="mr-2 size-6 min-w-6 shrink-0 rounded-md bg-selected object-cover" decoding="async" />
+                    <img
+                        src={src || undefined}
+                        alt="icon"
+                        class="mr-2 size-6 min-w-6 shrink-0 rounded-md bg-selected object-cover"
+                        decoding="async"
+                    />
                 {/await}
             {/if}
             <InlineEditableName
@@ -202,8 +216,13 @@
             >
                 {#snippet display()}
                     <span class="min-w-0 truncate">
-                        <span>{preset.name}</span>{' '}<span class={reason ? 'text-danger' : 'text-subtext'}>/ {reason
-                            ?? language.imageSettings.referencePresetSummary(modeLabel(preset.mode), countNAIReferencePresetEntries(preset, model))}</span>
+                        <span>{preset.name}</span>{' '}<span class={reason ? 'text-danger' : 'text-subtext'}>
+                            / {reason ??
+                                language.imageSettings.referencePresetSummary(
+                                    modeLabel(preset.mode),
+                                    countNAIReferencePresetEntries(preset, model),
+                                )}
+                        </span>
                     </span>
                 {/snippet}
             </InlineEditableName>
@@ -212,15 +231,15 @@
                 <div
                     class="mr-1 flex shrink-0 items-center"
                     role="presentation"
-                    onclick={(event) => event.stopPropagation()}
-                    {@attach contextAction((event) => toggleGlobal(preset, event))}
+                    onclick={event => event.stopPropagation()}
+                    {@attach contextAction(event => toggleGlobal(preset, event))}
                 >
                     <Switch
                         checked={enabled}
                         disabled={!enabled && !!reason}
                         ariaLabel={preset.name}
                         className={globalIds.includes(preset.id) ? 'data-[state=checked]:bg-scoped' : ''}
-                        onCheckedChange={(checked) => setChatEnabled(preset, checked)}
+                        onCheckedChange={checked => setChatEnabled(preset, checked)}
                     />
                 </div>
             {/if}

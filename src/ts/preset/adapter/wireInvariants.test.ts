@@ -8,10 +8,15 @@ function modelPreset(userValues: Record<string, unknown>, defaultModel?: string)
         userValues,
         profileSnapshot: makeSnapshot({
             modelId: 'snapshot-model',
-            schema: [{
-                key: 'modelId', type: 'string', label: 'Model ID', default: defaultModel,
-                mapsTo: { target: 'body', path: 'model' },
-            }],
+            schema: [
+                {
+                    key: 'modelId',
+                    type: 'string',
+                    label: 'Model ID',
+                    default: defaultModel,
+                    mapsTo: { target: 'body', path: 'model' },
+                },
+            ],
         }),
     })
 }

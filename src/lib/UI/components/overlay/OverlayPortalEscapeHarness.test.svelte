@@ -16,14 +16,24 @@
 
 {#if onEscape}
     <OverlayPortal {onEscape}>
-        <input data-testid="overlay-input" onkeydown={(event) => event.stopPropagation()} />
+        <input data-testid="overlay-input" onkeydown={event => event.stopPropagation()} />
     </OverlayPortal>
 {:else}
     {#if outerOpen}
-        <OverlayPortal onEscape={() => { outerOpen = false; onOuterClose?.() }}>
+        <OverlayPortal
+            onEscape={() => {
+                outerOpen = false
+                onOuterClose?.()
+            }}
+        >
             <div data-testid="outer-overlay">
                 {#if innerOpen}
-                    <OverlayPortal onEscape={() => { innerOpen = false; onInnerClose?.() }}>
+                    <OverlayPortal
+                        onEscape={() => {
+                            innerOpen = false
+                            onInnerClose?.()
+                        }}
+                    >
                         <div data-testid="inner-overlay"></div>
                     </OverlayPortal>
                 {/if}

@@ -33,8 +33,10 @@ describe('preset tags', () => {
     })
 
     it('normalizes external binding values', () => {
-        expect(normalizePresetTagBindings({ one: 'tag', two: ['a', 'a'], empty: [] }))
-            .toEqual({ one: ['tag'], two: ['a'] })
+        expect(normalizePresetTagBindings({ one: 'tag', two: ['a', 'a'], empty: [] })).toEqual({
+            one: ['tag'],
+            two: ['a'],
+        })
         expect(normalizeTagIds(null)).toBeUndefined()
     })
 })

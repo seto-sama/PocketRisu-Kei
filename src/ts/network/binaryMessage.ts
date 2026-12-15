@@ -15,8 +15,9 @@ export function encodeBinaryMessage(
     const json = encoder.encode(JSON.stringify(metadata))
     if (json.length > MAX_BINARY_METADATA_BYTES) throw new RangeError('Binary metadata too large')
     const parts = Array.isArray(bytes) ? bytes : [bytes]
-    const message = new Uint8Array(BINARY_MESSAGE_PREFIX_BYTES + json.length
-        + parts.reduce((length, part) => length + part.length, 0))
+    const message = new Uint8Array(
+        BINARY_MESSAGE_PREFIX_BYTES + json.length + parts.reduce((length, part) => length + part.length, 0),
+    )
     new DataView(message.buffer).setUint32(0, json.length)
     message.set(json, BINARY_MESSAGE_PREFIX_BYTES)
     let offset = BINARY_MESSAGE_PREFIX_BYTES + json.length

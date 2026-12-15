@@ -32,8 +32,9 @@ async function commitChannel(label: string, channel: string) {
 }
 
 async function selectFormat(label: string) {
-    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
-        .find(item => item.textContent?.trim() === label)!
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        item => item.textContent?.trim() === label,
+    )!
     button.click()
     await tick()
 }

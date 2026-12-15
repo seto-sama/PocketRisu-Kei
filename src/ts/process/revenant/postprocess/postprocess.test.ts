@@ -9,27 +9,55 @@ function recipe(): RevenantPostprocessRecipe {
         providerBackend: 'http',
         modelPreset: {},
         character: {
-            type: 'character', chaId: 'character-1', name: 'Alice', chats: [],
-            customscript: [{
-                type: 'editoutput', in: 'Hello (.+)', out: '{{char}} says: $1', ableFlag: true, flag: 'g',
-            }],
-        } as any,
+            type: 'character',
+            chaId: 'character-1',
+            name: 'Alice',
+            chats: [],
+            customscript: [
+                {
+                    type: 'editoutput',
+                    in: 'Hello (.+)',
+                    out: '{{char}} says: $1',
+                    ableFlag: true,
+                    flag: 'g',
+                },
+            ],
+        } as RevenantPostprocessRecipe['character'],
         chat: {
+            name: '',
+            note: '',
+            localLore: [],
             id: 'room-1',
             message: [
                 { role: 'user', data: 'Hi', chatId: 'message-1' },
                 { role: 'char', data: '', chatId: 'message-2' },
             ],
-        } as any,
-        database: {
-            presetRegex: [{
-                type: 'editoutput', in: '\\[happy\\]', out: '@@emo happy', ableFlag: true, flag: 'g', comment: '',
-            }],
-            templateDefaultVariables: '', globalChatVariables: {}, username: 'Bob', userIcon: '',
-            personaPrompt: '', selectedPersona: 0, personas: [],
-            notification: false, ttsEnabled: false, ttsAutoSpeech: false,
         },
-        modules: [], moduleRegexScripts: [], moduleTriggers: [],
+        database: {
+            presetRegex: [
+                {
+                    type: 'editoutput',
+                    in: '\\[happy\\]',
+                    out: '@@emo happy',
+                    ableFlag: true,
+                    flag: 'g',
+                    comment: '',
+                },
+            ],
+            templateDefaultVariables: '',
+            globalChatVariables: {},
+            username: 'Bob',
+            userIcon: '',
+            personaPrompt: '',
+            selectedPersona: 0,
+            personas: [],
+            notification: false,
+            ttsEnabled: false,
+            ttsAutoSpeech: false,
+        },
+        modules: [],
+        moduleRegexScripts: [],
+        moduleTriggers: [],
     }
 }
 
@@ -45,13 +73,22 @@ describe('revenant output transform', () => {
         expect(runRevenantOutputTransform('{{chatindex}}:{{previoususerchat}}', recipe()).text).toBe('1:Hi')
     })
 
-    it.each([['1', '[a | b]'], ['0', '']])('wraps a regex match in a nested CBS condition (mode %s)', (mode, expected) => {
+    it.each([
+        ['1', '[a | b]'],
+        ['0', ''],
+    ])('wraps a regex match in a nested CBS condition (mode %s)', (mode, expected) => {
         const input = recipe()
         input.chat.scriptstate = { $mode: mode }
-        input.character.customscript = [{
-            type: 'editoutput', comment: '', in: '\\[.*\\]', ableFlag: true, flag: 'g',
-            out: '{{#if {{equal::{{getvar::mode}}::1}}}}\n$&\n{{/if}}',
-        }]
+        input.character.customscript = [
+            {
+                type: 'editoutput',
+                comment: '',
+                in: '\\[.*\\]',
+                ableFlag: true,
+                flag: 'g',
+                out: '{{#if {{equal::{{getvar::mode}}::1}}}}\n$&\n{{/if}}',
+            },
+        ]
 
         expect(runRevenantOutputTransform('[a | b]', input)).toMatchObject({ text: expected, errors: [] })
     })

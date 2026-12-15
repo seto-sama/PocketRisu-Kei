@@ -12,30 +12,12 @@ export type AdapterKind =
     | 'echo'
 
 export type AuthKind =
-    | 'none'
-    | 'bearer'
-    | 'x-api-key'
-    | 'x-goog-api-key'
-    | 'query'
-    | 'google-service-account'
-    | 'aws-bedrock'
+    'none' | 'bearer' | 'x-api-key' | 'x-goog-api-key' | 'query' | 'google-service-account' | 'aws-bedrock'
 
 export type EndpointKind =
-    | 'static'
-    | 'cloudflare-ai'
-    | 'amazon-bedrock'
-    | 'amazon-bedrock-mantle'
-    | 'vertex-openai'
-    | 'vertex-gemini'
+    'static' | 'cloudflare-ai' | 'amazon-bedrock' | 'amazon-bedrock-mantle' | 'vertex-openai' | 'vertex-gemini'
 
-export type RegistryFieldType =
-    | 'string'
-    | 'number'
-    | 'integer'
-    | 'boolean'
-    | 'json'
-    | 'stringArray'
-    | 'keyValue'
+export type RegistryFieldType = 'string' | 'number' | 'integer' | 'boolean' | 'json' | 'stringArray' | 'keyValue'
 
 export type RegistryWidget =
     | 'text'
@@ -53,19 +35,10 @@ export type RegistryWidget =
 
 export type UiVisibility = 'info' | 'basic' | 'advanced' | 'hidden'
 
-export type RegistryMappingTarget =
-    | 'body'
-    | 'header'
-    | 'query'
-    | 'auth'
-    | 'custom'
+export type RegistryMappingTarget = 'body' | 'header' | 'query' | 'auth' | 'custom'
 
 // Keys and wire paths vary across protocols; semantics identify settings consistently.
-export type RegistryFieldSemantic =
-    | 'modelId'
-    | 'maxOutputTokens'
-    | 'temperature'
-    | 'reasoningEffort'
+export type RegistryFieldSemantic = 'modelId' | 'maxOutputTokens' | 'temperature' | 'reasoningEffort'
 
 export interface RegistryMapping {
     target: RegistryMappingTarget
@@ -137,14 +110,7 @@ export interface RegistryAuth {
     fields?: string[]
 }
 
-export type RegistryCapability =
-    | 'streaming'
-    | 'vision'
-    | 'image-output'
-    | 'tools'
-    | 'json'
-    | 'reasoning'
-    | 'cache'
+export type RegistryCapability = 'streaming' | 'vision' | 'image-output' | 'tools' | 'json' | 'reasoning' | 'cache'
 
 export interface ModelLimits {
     known?: boolean
@@ -155,10 +121,7 @@ export interface ModelLimits {
     notesI18n?: Record<string, string>
 }
 
-export type RegistryProfileStatus =
-    | 'current'
-    | 'outdated'
-    | 'deprecated'
+export type RegistryProfileStatus = 'current' | 'outdated' | 'deprecated'
 
 export interface BaseProviderDefinition {
     id: string
@@ -178,15 +141,7 @@ export interface BaseProviderDefinition {
 }
 
 export type RegistryTokenizer =
-    | 'tik'
-    | 'mistral'
-    | 'novelai'
-    | 'claude'
-    | 'llama'
-    | 'llama3'
-    | 'novellist'
-    | 'gemma'
-    | 'deepseek'
+    'tik' | 'mistral' | 'novelai' | 'claude' | 'llama' | 'llama3' | 'novellist' | 'gemma' | 'deepseek'
 
 export interface ModelProfile {
     id: string
@@ -319,17 +274,20 @@ export interface ApiKeyPoolEntry {
 
 export interface RegistryCache {
     schemaVersion: 4
-    registries: Record<string, {
-        fetchedAt: number
-        indexVersion?: number
-        // Persist source and hash with the cache so either change forces a re-download.
-        source?: string
-        contentHash?: string
-        profileHashes?: Record<string, string>
-        baseProviderHashes?: Record<string, string>
-        profiles?: Record<string, ModelProfile>
-        baseProviders?: Record<string, BaseProviderDefinition>
-    }>
+    registries: Record<
+        string,
+        {
+            fetchedAt: number
+            indexVersion?: number
+            // Persist source and hash with the cache so either change forces a re-download.
+            source?: string
+            contentHash?: string
+            profileHashes?: Record<string, string>
+            baseProviderHashes?: Record<string, string>
+            profiles?: Record<string, ModelProfile>
+            baseProviders?: Record<string, BaseProviderDefinition>
+        }
+    >
 }
 
 export type SnapshotChangeKind = 'added' | 'removed' | 'modified'

@@ -44,9 +44,7 @@ export function localizeFieldLabel(
     field: { label: string; labelKey?: string; labelI18n?: Record<string, string> },
     locale: RegistryLocale = pickRegistryLocale(),
 ): string {
-    return languageString(language, field.labelKey)
-        ?? field.labelI18n?.[locale]
-        ?? field.label
+    return languageString(language, field.labelKey) ?? field.labelI18n?.[locale] ?? field.label
 }
 
 function languageString(source: object, key?: string): string | undefined {

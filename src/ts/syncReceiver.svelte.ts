@@ -4,15 +4,8 @@ import { awaitChatGenerationCanonical } from './storage/chatWorkingCopy'
 import { forageStorage } from './storage/autoStorage'
 import { getSyncClientId } from './storage/nodeStorage'
 import { finishRevenantWorkflowRequestStatuses } from './process/revenant/jobStatus'
-import {
-    emitRevenantWorkflowSyncReady,
-    emitRevenantWorkflowUpdate,
-} from './process/revenant/workflow'
-import {
-    reconcileServerDatabase,
-    syncChatKey,
-    type SyncChatTarget,
-} from './sync/databaseSync'
+import { emitRevenantWorkflowSyncReady, emitRevenantWorkflowUpdate } from './process/revenant/workflow'
+import { reconcileServerDatabase, syncChatKey, type SyncChatTarget } from './sync/databaseSync'
 import { refreshBookmarkCatalog } from './bookmarks/bookmarkService.svelte'
 import { refreshKeiClipboard } from './clipboard/keiClipboard.svelte'
 import {
@@ -51,8 +44,7 @@ function startSyncTransport(onMessage: (message: SyncMessage) => void) {
             socket.onmessage = event => {
                 try {
                     onMessage(JSON.parse(String(event.data)) as SyncMessage)
-                } catch {
-                }
+                } catch {}
             }
             socket.onclose = () => {
                 socket = null
@@ -83,9 +75,7 @@ let pendingReconnect = false
 const pendingEntities = new Map<string, EntityTarget>()
 
 function isTerminalCanonicalReason(reason?: string) {
-    return reason === 'generation-result'
-        || reason === 'generation-cancelled'
-        || reason === 'canonical-handoff'
+    return reason === 'generation-result' || reason === 'generation-cancelled' || reason === 'canonical-handoff'
 }
 
 async function refreshFromServer() {
@@ -102,16 +92,20 @@ async function refreshFromServer() {
     pendingTerminalCanonicalChats.clear()
     pendingAllChats = false
 
-    refreshInFlight = reconcileServerDatabase(
-        changedChats,
-        refreshAllChats,
-        terminalCanonicalChats,
-        { entities, reconnect },
-    )
-        .finally(() => {
-            refreshInFlight = null
-            if (pendingChats.size > 0 || pendingAllChats || pendingAllEntities || pendingEntities.size > 0 || pendingReconnect) scheduleRefresh()
-        })
+    refreshInFlight = reconcileServerDatabase(changedChats, refreshAllChats, terminalCanonicalChats, {
+        entities,
+        reconnect,
+    }).finally(() => {
+        refreshInFlight = null
+        if (
+            pendingChats.size > 0 ||
+            pendingAllChats ||
+            pendingAllEntities ||
+            pendingEntities.size > 0 ||
+            pendingReconnect
+        )
+            scheduleRefresh()
+    })
     return refreshInFlight
 }
 
@@ -127,11 +121,12 @@ function scheduleRefresh() {
 
 function handleWorkflowUpdate(message: SyncMessage) {
     if (
-        !message.workflowId
-        || !message.characterId
-        || !message.roomId
-        || !['active', 'completed', 'cancelled', 'failed'].includes(message.status ?? '')
-    ) return
+        !message.workflowId ||
+        !message.characterId ||
+        !message.roomId ||
+        !['active', 'completed', 'cancelled', 'failed'].includes(message.status ?? '')
+    )
+        return
 
     if (message.status !== 'active') {
         // The matching targeted invalidation is sent only after canonical
@@ -140,9 +135,7 @@ function handleWorkflowUpdate(message: SyncMessage) {
         finishRevenantWorkflowRequestStatuses({
             workflowId: message.workflowId,
             roomId: message.roomId,
-            outcome: message.status === 'completed'
-                ? 'done'
-                : message.status === 'cancelled' ? 'aborted' : 'failed',
+            outcome: message.status === 'completed' ? 'done' : message.status === 'cancelled' ? 'aborted' : 'failed',
         })
     }
     emitRevenantWorkflowUpdate({
@@ -200,7 +193,10 @@ function handleSyncMessage(message: SyncMessage) {
     if (Array.isArray(message.entities)) {
         for (const target of message.entities) pendingEntities.set(entityKey(target), target)
     } else if (!message.chats?.length) pendingAllEntities = true
-    if (message.allChats === true) { pendingAllChats = true; pendingAllEntities = true }
+    if (message.allChats === true) {
+        pendingAllChats = true
+        pendingAllEntities = true
+    }
     for (const chat of message.chats ?? []) {
         if (chat.characterId && chat.chatId) {
             const key = syncChatKey(chat.characterId, chat.chatId)
@@ -219,7 +215,10 @@ export function startSyncReceiver() {
     const stopTransport = startSyncTransport(handleSyncMessage)
     const refreshRequested = (event: Event) => {
         const target = (event as CustomEvent).detail
-        if (target?.allChats) { pendingAllChats = true; pendingAllEntities = true }
+        if (target?.allChats) {
+            pendingAllChats = true
+            pendingAllEntities = true
+        }
         if (!target?.characterId) pendingAllEntities = true
         if (target?.characterId && target?.chatId) {
             const key = syncChatKey(target.characterId, target.chatId)

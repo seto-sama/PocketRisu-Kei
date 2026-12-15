@@ -2,7 +2,7 @@ import { language } from 'src/lang'
 import { identityFor, valuesEqual } from '../../../shared/guardedDelta.mjs'
 import type { MergeConflict, MergePath } from '../storage/patchRebase'
 
-type Preview = { name: string, type: string, text: string }
+type Preview = { name: string; type: string; text: string }
 
 export type ConflictPresentation = {
     label: string
@@ -26,7 +26,7 @@ const fieldAliases: Record<string, keyof typeof language> = {
     hypaV3Data: 'longTermMemory',
 }
 
-const isObject = (value: unknown): value is Record<string, any> =>
+const isObject = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
 
 function format(template: string, index: number) {
@@ -35,23 +35,31 @@ function format(template: string, index: number) {
 
 function fieldLabel(field: string, path: MergePath, source: unknown) {
     if (field === 'message') return language.saveConflict.messages
-    if (field === 'note' && (path.includes('chats') || isObject(source) && Array.isArray(source.message))) return language.authorNote
+    if (field === 'note' && (path.includes('chats') || (isObject(source) && Array.isArray(source.message))))
+        return language.authorNote
     const parent = path.at(-2)
     if (field === 'data' && typeof parent !== 'string' && parent?.key === 'chatId') return language.saveConflict.data
-    const toggleKey = path.includes('savedToggleValues') || path.includes('globalChatVariables')
-        ? field.replace(/^toggle_/, '') : field
+    const toggleKey =
+        path.includes('savedToggleValues') || path.includes('globalChatVariables')
+            ? field.replace(/^toggle_/, '')
+            : field
     const key = fieldAliases[field] ?? toggleKey
-    const namespace = path.slice(0, -1).reduce<any>((current, part) =>
-        typeof part === 'string' ? current?.[part] : current, language)
-    for (const candidate of [namespace?.[key], (language as Record<string, unknown>)[key],
-        (language.formating as Record<string, unknown>)[key], (language.triggerInputLabels as Record<string, unknown>)[key]]) {
+    const namespace = path
+        .slice(0, -1)
+        .reduce<unknown>((current, part) => (typeof part === 'string' ? current?.[part] : current), language)
+    for (const candidate of [
+        namespace?.[key],
+        (language as Record<string, unknown>)[key],
+        (language.formating as Record<string, unknown>)[key],
+        (language.triggerInputLabels as Record<string, unknown>)[key],
+    ]) {
         if (typeof candidate === 'string') return candidate
     }
     return toggleKey
 }
 
 function conflictPathLabel(path: MergePath, source: unknown, index: number): string {
-    let current: any = source
+    let current = source
     const labels: string[] = []
     for (let position = 0; position < path.length; position++) {
         const part = path[position]
@@ -62,11 +70,16 @@ function conflictPathLabel(path: MergePath, source: unknown, index: number): str
             }
             current = current?.[part]
         } else {
-            const itemIndex = Array.isArray(current) ? current.findIndex(item => identityFor(item, part.key) === part.value) : -1
+            const itemIndex = Array.isArray(current)
+                ? current.findIndex(item => identityFor(item, part.key) === part.value)
+                : -1
             current = itemIndex >= 0 ? current[itemIndex] : undefined
-            labels.push(current?.name || (part.key === 'chatId'
-                ? format(language.saveConflict.message, itemIndex >= 0 ? itemIndex : index)
-                : format(language.saveConflict.item, itemIndex >= 0 ? itemIndex : index)))
+            labels.push(
+                (isObject(current) && typeof current.name === 'string' && current.name) ||
+                    (part.key === 'chatId'
+                        ? format(language.saveConflict.message, itemIndex >= 0 ? itemIndex : index)
+                        : format(language.saveConflict.item, itemIndex >= 0 ? itemIndex : index)),
+            )
         }
     }
     return labels.join(' › ')
@@ -95,16 +108,29 @@ export function presentSaveConflict(conflict: MergeConflict, index: number, sour
     const blocks: ConflictPresentation['blocks'] = []
     const preview = (value: unknown, path: MergePath, side: 'server' | 'local'): Preview => {
         const relative = path.slice(conflict.path.length)
-        const name = relative.length ? relative.map((field, position) =>
-            typeof field === 'string' ? fieldLabel(field, path.slice(0, conflict.path.length + position + 1), source) : field.value,
-        ).join(' › ') : label
+        const name = relative.length
+            ? relative
+                  .map((field, position) =>
+                      typeof field === 'string'
+                          ? fieldLabel(field, path.slice(0, conflict.path.length + position + 1), source)
+                          : field.value,
+                  )
+                  .join(' › ')
+            : label
         const parentPath = path.at(-2)
         if (path.at(-1) === 'data' && typeof parentPath !== 'string' && parentPath?.key === 'chatId') {
-            const parent = conflict[side]
-            const type = parent?.kind === 'imageGeneration' ? language.imageGeneration
-                : parent?.role ? roleLabel(parent.role) : valueType(value)
+            const parent = isObject(conflict[side]) ? conflict[side] : undefined
+            const type =
+                parent?.kind === 'imageGeneration'
+                    ? language.imageGeneration
+                    : parent?.role
+                      ? roleLabel(parent.role)
+                      : valueType(value)
             return {
-                name: parent?.name || parent?.saying || label,
+                name:
+                    (typeof parent?.name === 'string' && parent.name) ||
+                    (typeof parent?.saying === 'string' && parent.saying) ||
+                    label,
                 type: value === undefined ? language.saveConflict.deleted : type,
                 text: valueText(value),
             }
@@ -112,7 +138,7 @@ export function presentSaveConflict(conflict: MergeConflict, index: number, sour
         const text = path.at(-1) === 'role' && message ? roleLabel(value) : valueText(value)
         return { name, type: valueType(value), text }
     }
-    const collect = (server: any, local: any, path: MergePath) => {
+    const collect = (server: unknown, local: unknown, path: MergePath) => {
         if (valuesEqual(server, local)) return
         if ((isObject(server) || server === undefined) && (isObject(local) || local === undefined)) {
             const keys = new Set([...Object.keys(server ?? {}), ...Object.keys(local ?? {})])
@@ -128,8 +154,16 @@ export function presentSaveConflict(conflict: MergeConflict, index: number, sour
         const names = new Map(ids.map((id, index) => [id, format(language.saveConflict.item, index)]))
         const text = (value: string[]) => value.map(id => names.get(id)).join('\n') || language.saveConflict.empty
         blocks.push({
-            server: { name: language.saveConflict.changedOrder, type: valueType(conflict.server), text: text(conflict.server) },
-            local: { name: language.saveConflict.changedOrder, type: valueType(conflict.local), text: text(conflict.local) },
+            server: {
+                name: language.saveConflict.changedOrder,
+                type: valueType(conflict.server),
+                text: text(conflict.server),
+            },
+            local: {
+                name: language.saveConflict.changedOrder,
+                type: valueType(conflict.local),
+                text: text(conflict.local),
+            },
         })
     } else {
         collect(conflict.server, conflict.local, conflict.path)

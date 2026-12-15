@@ -35,10 +35,16 @@ beforeEach(() => {
     drawImage.mockClear()
 })
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+})
 
 test.each([
-    [1920, 1080, 568, 320], [1080, 1920, 320, 568], [16, 8, 16, 8],
+    [1920, 1080, 568, 320],
+    [1080, 1920, 320, 568],
+    [16, 8, 16, 8],
 ])('captures %sx%s video after seeking, without upscaling', async (width, height, outputWidth, outputHeight) => {
     Object.defineProperties(video, { videoWidth: { value: width }, videoHeight: { value: height } })
     const pending = createVideoThumbnail(new Blob(['video'], { type: 'video/mp4' }))
@@ -57,16 +63,19 @@ test.each([
     expect(video.getAttribute('src')).toBeNull()
 })
 
-test.each(['error', 'timeout', 'encoding failure'])('returns no preview and releases video resources on %s', async failure => {
-    const pending = createVideoThumbnail(new Blob(['video']))
-    if (failure === 'timeout') await vi.runAllTimersAsync()
-    else if (failure === 'error') video.dispatchEvent(new Event('error'))
-    else {
-        vi.spyOn(canvas, 'toBlob').mockImplementation(callback => callback(null))
-        readyState = 2
-        video.dispatchEvent(new Event('loadeddata'))
-    }
-    expect(await pending).toBeNull()
-    expect(video.pause).toHaveBeenCalled()
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:video-test')
-})
+test.each(['error', 'timeout', 'encoding failure'])(
+    'returns no preview and releases video resources on %s',
+    async failure => {
+        const pending = createVideoThumbnail(new Blob(['video']))
+        if (failure === 'timeout') await vi.runAllTimersAsync()
+        else if (failure === 'error') video.dispatchEvent(new Event('error'))
+        else {
+            vi.spyOn(canvas, 'toBlob').mockImplementation(callback => callback(null))
+            readyState = 2
+            video.dispatchEvent(new Event('loadeddata'))
+        }
+        expect(await pending).toBeNull()
+        expect(video.pause).toHaveBeenCalled()
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:video-test')
+    },
+)

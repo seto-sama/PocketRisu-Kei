@@ -5,7 +5,8 @@ export const POPUP_EDITOR_REQUEST_EVENT = 'pocketrisu:popup-editor-request'
 
 export function textInputOf(element: Element | null): HTMLTextAreaElement | HTMLInputElement | null {
     if (element instanceof HTMLTextAreaElement) return element
-    if (element instanceof HTMLInputElement && ['text', 'search', 'url', 'tel', 'email', ''].includes(element.type)) return element
+    if (element instanceof HTMLInputElement && ['text', 'search', 'url', 'tel', 'email', ''].includes(element.type))
+        return element
     return null
 }
 
@@ -21,9 +22,7 @@ export function focusedEditableField(): HTMLElement | null {
 
 // A touch target can remain editable after the mobile keyboard closes.
 export function editableFieldFor(target: EventTarget | null): HTMLElement | null {
-    const touched = target instanceof Element
-        ? target.closest<HTMLElement>('textarea, input, [contenteditable]')
-        : null
+    const touched = target instanceof Element ? target.closest<HTMLElement>('textarea, input, [contenteditable]') : null
     return focusedEditableField() ?? writable(touched)
 }
 
@@ -36,8 +35,10 @@ export function captureClipboardTarget(
     const start = input?.selectionStart ?? null
     const end = input?.selectionEnd ?? null
     const selection = document.getSelection()
-    const range = !input && selection?.rangeCount && element.contains(selection.anchorNode)
-        ? selection.getRangeAt(0).cloneRange() : null
+    const range =
+        !input && selection?.rangeCount && element.contains(selection.anchorNode)
+            ? selection.getRangeAt(0).cloneRange()
+            : null
 
     return text => {
         if (!element.isConnected) return
@@ -70,7 +71,7 @@ export function requestPopupEditor(field: HTMLElement | null): boolean {
 }
 
 export function onPopupEditorRequest(open: () => void): Attachment<HTMLElement> {
-    return (field) => {
+    return field => {
         const handle = (event: Event) => {
             event.preventDefault()
             open()

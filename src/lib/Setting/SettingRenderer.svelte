@@ -1,25 +1,25 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types';
-    import { DBState } from 'src/ts/stores.svelte';
-    import { settingRegistry } from 'src/ts/setting/settingRegistry';
-    import { checkCondition } from 'src/ts/setting/utils';
+    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+    import { DBState } from 'src/ts/stores.svelte'
+    import { settingRegistry } from 'src/ts/setting/settingRegistry'
+    import { checkCondition } from 'src/ts/setting/utils'
 
     interface Props {
-        items: SettingItem[];
-        target?: object;
-        layout?: 'stacked' | 'row' | 'block';
-        hideFirstDivider?: boolean;
-        compact?: boolean;
+        items: SettingItem[]
+        target?: object
+        layout?: 'stacked' | 'row' | 'block'
+        hideFirstDivider?: boolean
+        compact?: boolean
     }
 
-    let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props();
+    let { items, target, layout = 'stacked', hideFirstDivider = true, compact = false }: Props = $props()
 
     let ctx: SettingContext = $derived({
         db: DBState.db,
         target,
         layout,
         compact,
-    });
+    })
 </script>
 
 {#snippet itemList()}

@@ -25,11 +25,11 @@ describe('preset collection', () => {
     it('selects appended and duplicated items', () => {
         const first = item('first')
         const appended = appendPresetItem([first], item('second'))
-        const duplicated = duplicatePresetItem(
-            appended.items,
-            0,
-            source => ({ ...source, id: 'copy', name: `${source.name} Copy` }),
-        )
+        const duplicated = duplicatePresetItem(appended.items, 0, source => ({
+            ...source,
+            id: 'copy',
+            name: `${source.name} Copy`,
+        }))
 
         expect(appended.items[appended.selectedIndex].id).toBe('second')
         expect(duplicated.items.map(entry => entry.id)).toEqual(['first', 'second', 'copy'])

@@ -36,8 +36,8 @@ export async function setChatToIndex(characterIndex: number, chatIndex: number, 
         const characterId = character.chaId
         const chatId = saved.id
         await saveChatToServer(characterId, chatId, saved, {
-            getChat: () => DBState.db.characters.find(item => item.chaId === characterId)
-                ?.chats.find(item => item.id === chatId),
+            getChat: () =>
+                DBState.db.characters.find(item => item.chaId === characterId)?.chats.find(item => item.id === chatId),
         })
     }
 }

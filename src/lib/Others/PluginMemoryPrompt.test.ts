@@ -32,14 +32,17 @@ afterEach(async () => {
 
 describe('PluginMemoryPrompt', () => {
     it('binds each shared switch to the selection used by Proceed', async () => {
-        const decision = requestPluginMemoryDecision({
-            totalBytes: 70,
-            unclassifiedBytes: 0,
-            plugins: [
-                { name: 'large', displayName: 'Large', bytes: 60 },
-                { name: 'small', displayName: 'Small', bytes: 10 },
-            ],
-        }, 50)
+        const decision = requestPluginMemoryDecision(
+            {
+                totalBytes: 70,
+                unclassifiedBytes: 0,
+                plugins: [
+                    { name: 'large', displayName: 'Large', bytes: 60 },
+                    { name: 'small', displayName: 'Small', bytes: 10 },
+                ],
+            },
+            50,
+        )
         const target = document.createElement('div')
         document.body.appendChild(target)
         component = mount(PluginMemoryPrompt, { target })

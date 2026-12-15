@@ -4,7 +4,7 @@ import { getDatabase } from './database.svelte'
 import { forageStorage } from './autoStorage'
 import { createContentReferenceCollector, type ContentScanKind } from '../../../shared/contentReferences.mjs'
 
-type InlayReferences = { scannedAt: number, totalMessages: number, refCounts: Record<string, number> }
+type InlayReferences = { scannedAt: number; totalMessages: number; refCounts: Record<string, number> }
 
 export function scanDatabaseContent(kind: 'inlay', candidates: string[]): Promise<InlayReferences>
 export function scanDatabaseContent(kind: 'translation-cache', candidates: string[]): Promise<Set<string>>

@@ -20,10 +20,7 @@ export function shouldSuppressGenerationErrorModal(failure: unknown, signal?: Ab
     if (value.kind === 'rate-limit') return true
     if (value.status === 429 || value.status === 503 || value.status === 529) return true
 
-    const message = typeof value.message === 'string'
-        ? value.message
-        : typeof value.result === 'string'
-            ? value.result
-            : ''
+    const message =
+        typeof value.message === 'string' ? value.message : typeof value.result === 'string' ? value.result : ''
     return isTransientOverloadMessage(message)
 }

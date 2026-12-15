@@ -21,23 +21,18 @@
     let cleaning = $state(false)
 
     async function cleanOrphanAssets() {
-        if(!orphan.available || orphan.count === 0) return
-        const confirmed = await alertConfirm(language.storageOrphanConfirm(
-            orphan.count,
-            orphan.totalSize,
-        ))
-        if(!confirmed) return
+        if (!orphan.available || orphan.count === 0) return
+        const confirmed = await alertConfirm(language.storageOrphanConfirm(orphan.count, orphan.totalSize))
+        if (!confirmed) return
 
         cleaning = true
         try {
             const result = await purgeOrphanAssets()
             notifySuccess(language.storageOrphanDone(result.deleted, result.bytes))
             await onPurged()
-        }
-        catch(error){
+        } catch (error) {
             notifyError(language.storageOrphanFailed + ': ' + (error instanceof Error ? error.message : String(error)))
-        }
-        finally {
+        } finally {
             cleaning = false
         }
     }

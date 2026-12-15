@@ -11,7 +11,10 @@ export interface RequestStatusActions {
 // Keep callbacks outside the serializable request status entries.
 const actions = new SvelteMap<string, RequestStatusActions>()
 
-export function setRequestStatusActions(id: string, { onActivate, onCancel, onServerCancel }: RequestStatusActions): void {
+export function setRequestStatusActions(
+    id: string,
+    { onActivate, onCancel, onServerCancel }: RequestStatusActions,
+): void {
     actions.set(id, { onActivate, onCancel, onServerCancel })
 }
 

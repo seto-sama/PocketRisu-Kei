@@ -25,8 +25,7 @@ function context(translatorType: Database['translatorType'], htmlTranslation = f
 
 describe('translation settings', () => {
     it('only offers supported translator engines', () => {
-        const values = setting('lang.translatorType').options?.selectOptions
-            ?.map(option => option.value)
+        const values = setting('lang.translatorType').options?.selectOptions?.map(option => option.value)
 
         expect(values).toEqual(['llm', 'google', 'bergamot'])
     })

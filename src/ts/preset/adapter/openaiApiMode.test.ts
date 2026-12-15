@@ -9,10 +9,7 @@ import {
     resolveModelPresetAdapterKind,
 } from './openaiApiMode'
 
-function preset(
-    mode: 'completions' | 'responses' | undefined,
-    withSelector = true,
-): ModelPreset {
+function preset(mode: 'completions' | 'responses' | undefined, withSelector = true): ModelPreset {
     const snapshot: ResolvedModelProfileSnapshot = {
         profileId: 'gateway:openai/gpt-5',
         providerBaseId: 'gateway',
@@ -20,17 +17,21 @@ function preset(
         auth: { kind: 'bearer', fields: ['apiKey'] },
         endpoint: { kind: 'static', url: 'https://gateway.test/v1/chat/completions' },
         modelId: 'openai/gpt-5',
-        schema: withSelector ? [{
-            key: OPENAI_API_MODE_KEY,
-            type: 'string',
-            label: 'API Mode',
-            default: 'completions',
-            enum: [
-                { value: 'completions', label: 'Chat Completions' },
-                { value: 'responses', label: 'Responses' },
-            ],
-            mapsTo: { target: 'custom', path: OPENAI_API_MODE_KEY },
-        }] : [],
+        schema: withSelector
+            ? [
+                  {
+                      key: OPENAI_API_MODE_KEY,
+                      type: 'string',
+                      label: 'API Mode',
+                      default: 'completions',
+                      enum: [
+                          { value: 'completions', label: 'Chat Completions' },
+                          { value: 'responses', label: 'Responses' },
+                      ],
+                      mapsTo: { target: 'custom', path: OPENAI_API_MODE_KEY },
+                  },
+              ]
+            : [],
         uiSchema: { groups: [], fields: [] },
         defaults: {},
     }

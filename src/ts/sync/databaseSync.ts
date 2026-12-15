@@ -1,10 +1,6 @@
 import { databaseToEntities, entitiesToDatabase, mergeEntityEntries, entityKey } from '../../../shared/entities.mjs'
 import type { EntityTarget } from '../storage/nodeStorage'
-import {
-    getDatabase,
-    type character as Character,
-    type Database,
-} from '../storage/database.svelte'
+import { getDatabase, type character as Character, type Database } from '../storage/database.svelte'
 import {
     convertStubsToPlaceholders,
     fetchChatFromServer,
@@ -37,11 +33,7 @@ export type SyncedDatabaseOptions = {
     entityEntries?: ReturnType<typeof databaseToEntities>
 }
 
-type SyncedDatabaseHandler = (
-    data: Database,
-    etag: string | null,
-    options?: SyncedDatabaseOptions,
-) => Promise<void>
+type SyncedDatabaseHandler = (data: Database, etag: string | null, options?: SyncedDatabaseOptions) => Promise<void>
 
 let syncedDatabaseHandler: SyncedDatabaseHandler | null = null
 
@@ -49,11 +41,7 @@ export function registerSyncedDatabaseHandler(handler: SyncedDatabaseHandler) {
     syncedDatabaseHandler = handler
 }
 
-async function applySyncedDatabase(
-    data: Database,
-    etag: string | null,
-    options?: SyncedDatabaseOptions,
-) {
+async function applySyncedDatabase(data: Database, etag: string | null, options?: SyncedDatabaseOptions) {
     while (!syncedDatabaseHandler) {
         await sleep(20)
     }
@@ -76,9 +64,15 @@ export function reconcileHydratedChats(remote: Database, targets: SyncChatTarget
             const target = fetched.get(syncChatKey(character.chaId, chat.id))
             if (!target || chat._placeholder) return mergeHydratedChatWithMetadata(live, chat)
             if (target.read && !target.read.isCurrent()) {
-                window.dispatchEvent(new CustomEvent('risu-sync-refresh-requested', {
-                    detail: { characterId: character.chaId, chatId: chat.id, terminalCanonical: target.terminalCanonical },
-                }))
+                window.dispatchEvent(
+                    new CustomEvent('risu-sync-refresh-requested', {
+                        detail: {
+                            characterId: character.chaId,
+                            chatId: chat.id,
+                            terminalCanonical: target.terminalCanonical,
+                        },
+                    }),
+                )
                 return mergeHydratedChatWithMetadata(live, chat)
             }
             if (isChatGenerationProjectionActive(character.chaId, chat.id)) {
@@ -95,7 +89,7 @@ export async function reconcileServerDatabase(
     changedChats: ReadonlySet<string>,
     refreshAllChats: boolean,
     terminalCanonicalChats: ReadonlySet<string> = new Set(),
-    refresh: { entities?: EntityTarget[], reconnect?: boolean } = {},
+    refresh: { entities?: EntityTarget[]; reconnect?: boolean } = {},
 ) {
     const targets = refresh.entities ? new Map(refresh.entities.map(target => [entityKey(target), target])) : null
     for (const key of changedChats) {
@@ -103,11 +97,16 @@ export async function reconcileServerDatabase(
         const target = { kind: 'character', id }
         targets?.set(entityKey(target), target)
     }
-    const snapshot = await forageStorage.getEntitySnapshot(targets && !refresh.reconnect && !refreshAllChats ? [...targets.values()] : undefined)
+    const snapshot = await forageStorage.getEntitySnapshot(
+        targets && !refresh.reconnect && !refreshAllChats ? [...targets.values()] : undefined,
+    )
     if (!snapshot.initialized) return
     const local = getDatabase({ snapshot: true })
-    const remote = entitiesToDatabase(targets && !refresh.reconnect && !refreshAllChats
-        ? mergeEntityEntries(databaseToEntities(local), snapshot.entries) : snapshot.entries) as Database
+    const remote = entitiesToDatabase(
+        targets && !refresh.reconnect && !refreshAllChats
+            ? mergeEntityEntries(databaseToEntities(local), snapshot.entries)
+            : snapshot.entries,
+    ) as Database
     const localCharacters = new Map<string, Character>(
         (local.characters ?? []).map(character => [character.chaId, character] as const),
     )
@@ -123,22 +122,16 @@ export async function reconcileServerDatabase(
             if (!remoteChat?.id) continue
             const localChat = localChats.get(remoteChat.id)
             const chatKey = syncChatKey(character.chaId, remoteChat.id)
-            const generationProjectionActive = isChatGenerationProjectionActive(
-                character.chaId,
-                remoteChat.id,
-            )
+            const generationProjectionActive = isChatGenerationProjectionActive(character.chaId, remoteChat.id)
             const acceptsTargetedCanonical = generationProjectionActive
-                ? canApplyChatGenerationCanonical(
-                    character.chaId,
-                    remoteChat.id,
-                    terminalCanonicalChats.has(chatKey),
-                )
+                ? canApplyChatGenerationCanonical(character.chaId, remoteChat.id, terminalCanonicalChats.has(chatKey))
                 : true
             const loaded = localChat && !localChat._placeholder
-            const shouldHydrate = (
-                changedChats.has(chatKey) && acceptsTargetedCanonical
-                && (loaded || generationProjectionActive || isHydrating(character.chaId, remoteChat.id))
-            ) || ((refreshAllChats || refresh.reconnect) && loaded)
+            const shouldHydrate =
+                (changedChats.has(chatKey) &&
+                    acceptsTargetedCanonical &&
+                    (loaded || generationProjectionActive || isHydrating(character.chaId, remoteChat.id))) ||
+                ((refreshAllChats || refresh.reconnect) && loaded)
 
             if (shouldHydrate) {
                 const full = await fetchChatFromServer(character.chaId, remoteChat.id)
@@ -164,10 +157,10 @@ export async function reconcileServerDatabase(
         if (!refreshAllChats && localCharacter) {
             for (const localChat of localCharacter.chats ?? []) {
                 if (
-                    localChat?.id
-                    && !localChat._placeholder
-                    && isChatWorkingCopyDirty(character.chaId, localChat.id)
-                    && !character.chats.some(chat => chat?.id === localChat.id)
+                    localChat?.id &&
+                    !localChat._placeholder &&
+                    isChatWorkingCopyDirty(character.chaId, localChat.id) &&
+                    !character.chats.some(chat => chat?.id === localChat.id)
                 ) {
                     character.chats.push(localChat)
                 }

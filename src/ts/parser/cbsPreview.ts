@@ -1,10 +1,10 @@
 import { getCBSDefinitions, type CBSDefinition } from '../cbs'
 
 export type CBSPreviewReference =
-    | { kind:'expression', expression:string }
-    | { kind:'chat', key:string }
-    | { kind:'global', key:string }
-    | { kind:'toggle', key:string }
+    | { kind: 'expression'; expression: string }
+    | { kind: 'chat'; key: string }
+    | { kind: 'global'; key: string }
+    | { kind: 'toggle'; key: string }
 
 type PreviewDefinition = CBSDefinition & { preview: NonNullable<CBSDefinition['preview']> }
 
@@ -16,15 +16,15 @@ for (const definition of getCBSDefinitions()) {
     }
 }
 
-function referenceGroup(reference:CBSPreviewReference):number {
+function referenceGroup(reference: CBSPreviewReference): number {
     if (reference.kind === 'expression') return 0
     if (reference.kind === 'toggle') return 1
     return 2
 }
 
-function getWhenReferences(body:string):CBSPreviewReference[] {
+function getWhenReferences(body: string): CBSPreviewReference[] {
     const parts = body.split('::').slice(1)
-    const references:CBSPreviewReference[] = []
+    const references: CBSPreviewReference[] = []
 
     for (let index = 0; index < parts.length; index++) {
         const operator = parts[index].toLocaleLowerCase()
@@ -42,21 +42,19 @@ function getWhenReferences(body:string):CBSPreviewReference[] {
     return references
 }
 
-function referenceId(reference:CBSPreviewReference):string {
-    return reference.kind === 'expression'
-        ? `expression:${reference.expression}`
-        : `${reference.kind}:${reference.key}`
+function referenceId(reference: CBSPreviewReference): string {
+    return reference.kind === 'expression' ? `expression:${reference.expression}` : `${reference.kind}:${reference.key}`
 }
 
-function canonicalExpression(definition:PreviewDefinition):string {
+function canonicalExpression(definition: PreviewDefinition): string {
     return `{{${definition.name}}}`
 }
 
-export function extractCBSPreviewReferences(text:string):CBSPreviewReference[] {
-    const references = new Map<string, { reference:CBSPreviewReference, position:number }>()
-    const starts:number[] = []
+export function extractCBSPreviewReferences(text: string): CBSPreviewReference[] {
+    const references = new Map<string, { reference: CBSPreviewReference; position: number }>()
+    const starts: number[] = []
 
-    const add = (reference:CBSPreviewReference, position:number) => {
+    const add = (reference: CBSPreviewReference, position: number) => {
         const id = referenceId(reference)
         const existing = references.get(id)
         if (!existing || position < existing.position) references.set(id, { reference, position })
@@ -110,9 +108,9 @@ export function extractCBSPreviewReferences(text:string):CBSPreviewReference[] {
 }
 
 export function applyCBSPreviewValues(
-    text:string,
-    values:ReadonlyArray<{ expression:string, value:string }>,
-):string {
+    text: string,
+    values: ReadonlyArray<{ expression: string; value: string }>,
+): string {
     return values.reduce((result, item) => {
         if (item.expression === '{{char}}') {
             return result.replace(/\{\{\s*(?:char|bot)\s*\}\}|<(?:char|bot)>/gi, () => item.value)

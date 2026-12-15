@@ -18,7 +18,11 @@ beforeEach(() => {
     mocks.auth.mockResolvedValue('token')
     DBState.db.hidePublicStats = false
 })
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+})
 
 it('follows the current statistics preference when request headers are reused', async () => {
     fetchMock.mockImplementation(async () => new Response('{}'))
@@ -45,7 +49,7 @@ it('omits PocketRisu identification from requests to other services', async () =
     expect(sent.get('HTTP-Referer')).toBeNull()
 })
 
-it.each([false, true])('respects the statistics preference in server proxy headers: hidden=%s', async (hidden) => {
+it.each([false, true])('respects the statistics preference in server proxy headers: hidden=%s', async hidden => {
     DBState.db.hidePublicStats = hidden
     fetchMock.mockResolvedValue(new Response('{}'))
 
@@ -75,13 +79,23 @@ it('bypasses the browser cache for server-routed GETs that share the Charon URL'
 })
 
 it.each([
-    { body: 'grant_type=jwt-bearer&assertion=test', contentType: 'application/x-www-form-urlencoded', bytes: [...new TextEncoder().encode('grant_type=jwt-bearer&assertion=test')] },
-    { body: Uint8Array.of(9, 0, 0x80, 0xff, 9).subarray(1, 4), contentType: 'application/octet-stream', bytes: [0, 0x80, 0xff] },
+    {
+        body: 'grant_type=jwt-bearer&assertion=test',
+        contentType: 'application/x-www-form-urlencoded',
+        bytes: [...new TextEncoder().encode('grant_type=jwt-bearer&assertion=test')],
+    },
+    {
+        body: Uint8Array.of(9, 0, 0x80, 0xff, 9).subarray(1, 4),
+        contentType: 'application/octet-stream',
+        bytes: [0, 0x80, 0xff],
+    },
     { body: Uint8Array.of(0xff, 0, 0x80).buffer, contentType: 'application/vnd.example.raw', bytes: [0xff, 0, 0x80] },
 ])('preserves request bytes in server-routed nativeFetch ($contentType)', async test => {
     fetchMock.mockResolvedValue(new Response('received'))
     await fetchNative('https://provider.example/request', {
-        method: 'POST', body: test.body, headers: { 'Content-Type': test.contentType },
+        method: 'POST',
+        body: test.body,
+        headers: { 'Content-Type': test.contentType },
         llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'server' },
     })
     const [url, options] = fetchMock.mock.lastCall!
@@ -94,8 +108,9 @@ it.each([
 
 it('bounds a silent direct plugin request without duplicating its POST through the proxy', async () => {
     fetchMock.mockImplementation(() => new Promise(() => {}))
-    const failed = expect(fetchNative('https://provider.example/generate', { body: '{}' }))
-        .rejects.toMatchObject({ name: 'TimeoutError' })
+    const failed = expect(fetchNative('https://provider.example/generate', { body: '{}' })).rejects.toMatchObject({
+        name: 'TimeoutError',
+    })
     await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS)
     await failed
     expect(fetchMock).toHaveBeenCalledOnce()
@@ -104,10 +119,10 @@ it('bounds a silent direct plugin request without duplicating its POST through t
 })
 
 it('keeps the existing network fallback and bounds the authenticated proxy response', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('CORS'))
-        .mockImplementationOnce(() => new Promise(() => {}))
-    const failed = expect(fetchNative('https://provider.example/generate', { body: '{}' }))
-        .rejects.toMatchObject({ name: 'TimeoutError' })
+    fetchMock.mockRejectedValueOnce(new TypeError('CORS')).mockImplementationOnce(() => new Promise(() => {}))
+    const failed = expect(fetchNative('https://provider.example/generate', { body: '{}' })).rejects.toMatchObject({
+        name: 'TimeoutError',
+    })
     await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS)
     await failed
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -118,10 +133,13 @@ it('keeps the existing network fallback and bounds the authenticated proxy respo
 
 it('blocks redirects on an explicitly direct plugin request', async () => {
     fetchMock.mockRejectedValue(new TypeError('redirect blocked'))
-    await expect(fetchNative('http://localhost:8188/prompt', {
-        body: '{}', redirect: 'error',
-        llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'direct' },
-    })).rejects.toThrow('redirect blocked')
+    await expect(
+        fetchNative('http://localhost:8188/prompt', {
+            body: '{}',
+            redirect: 'error',
+            llmExecutionPolicy: { kind: 'ephemeral', durability: 'off', providerRoute: 'direct' },
+        }),
+    ).rejects.toThrow('redirect blocked')
     expect(fetchMock).toHaveBeenCalledOnce()
     expect(fetchMock.mock.calls[0][1].redirect).toBe('error')
     expect(mocks.auth).not.toHaveBeenCalled()
@@ -132,8 +150,11 @@ it('respects a longer request timeout for a response body that stops sending dat
     fetchMock.mockResolvedValue(new Response(new ReadableStream()))
     const response = await fetchNative('https://provider.example/generate', { body: '{}', requestTimeoutMs: duration })
     let finished = false
-    const failed = expect(response.text().finally(() => { finished = true }))
-        .rejects.toMatchObject({ name: 'TimeoutError' })
+    const failed = expect(
+        response.text().finally(() => {
+            finished = true
+        }),
+    ).rejects.toMatchObject({ name: 'TimeoutError' })
     await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS)
     expect(finished).toBe(false)
     await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS)
@@ -143,9 +164,16 @@ it('respects a longer request timeout for a response body that stops sending dat
 
 it('leaves durable generation deadlines with Revenant', async () => {
     let finish: (response: Response) => void
-    mocks.generation.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    mocks.generation.mockImplementationOnce(
+        () =>
+            new Promise(resolve => {
+                finish = resolve
+            }),
+    )
     const request = fetchNative('https://provider.example/generate', {
-        body: '{}', interceptor: 'model_preset', llmExecutionPolicy: WORKFLOW_LLM_EXECUTION,
+        body: '{}',
+        interceptor: 'model_preset',
+        llmExecutionPolicy: WORKFLOW_LLM_EXECUTION,
         generationRequest: {
             job: { chatId: 'g', jobType: 'model' },
             workflow: { workflowId: 'w', executionId: 'e', stepKey: 'model.main' },

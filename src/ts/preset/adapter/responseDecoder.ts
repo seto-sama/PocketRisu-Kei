@@ -51,9 +51,10 @@ export async function decodeAdapterResponseBody(
     onThoughtContext?: (context: ThoughtSignatureContext) => void,
 ): Promise<void> {
     const definition = getModelPresetAdapterDefinition(decoder.adapterKind)
-    const signatures = onThoughtContext && supportsThoughtSignatures(decoder.adapterKind)
-        ? createThoughtSignatureCollector(decoder.adapterKind)
-        : undefined
+    const signatures =
+        onThoughtContext && supportsThoughtSignatures(decoder.adapterKind)
+            ? createThoughtSignatureCollector(decoder.adapterKind)
+            : undefined
     try {
         if (decoder.stream) {
             for await (const delta of definition.decodeStream(body, decoder, signatures?.add)) {

@@ -21,8 +21,14 @@ export function createVideoThumbnail(source: Blob): Promise<Blob | null> {
         }
         const timeout = setTimeout(() => finish(null), 10_000)
         const capture = () => {
-            if (capturing || waitingForSeek || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
-                || !video.videoWidth || !video.videoHeight) return
+            if (
+                capturing ||
+                waitingForSeek ||
+                video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+                !video.videoWidth ||
+                !video.videoHeight
+            )
+                return
             capturing = true
             try {
                 const canvas = document.createElement('canvas')
@@ -45,10 +51,17 @@ export function createVideoThumbnail(source: Blob): Promise<Blob | null> {
             const time = Number.isFinite(video.duration) ? Math.min(0.1, video.duration / 2) : 0
             if (time > 0) {
                 waitingForSeek = true
-                try { video.currentTime = time } catch { finish(null) }
+                try {
+                    video.currentTime = time
+                } catch {
+                    finish(null)
+                }
             }
         }
-        video.onseeked = () => { waitingForSeek = false; capture() }
+        video.onseeked = () => {
+            waitingForSeek = false
+            capture()
+        }
         video.onloadeddata = video.oncanplay = capture
         video.onerror = () => finish(null)
         video.src = url

@@ -47,17 +47,19 @@ async function drainImageDecodeQueue() {
             const image = task.image
             await new Promise<void>((resolve, reject) => {
                 const timeout = setTimeout(reject, CHAT_IMAGE_PRELOAD_TIMEOUT_MS)
-                image.decode().then(() => {
-                    clearTimeout(timeout)
-                    resolve()
-                }, () => {
-                    clearTimeout(timeout)
-                    reject()
-                })
+                image.decode().then(
+                    () => {
+                        clearTimeout(timeout)
+                        resolve()
+                    },
+                    () => {
+                        clearTimeout(timeout)
+                        reject()
+                    },
+                )
             })
             task.resolve()
-        }
-        catch {
+        } catch {
             task.reject()
         }
     }
@@ -96,7 +98,7 @@ function loadImageElement(
     prioritizeDecode = false,
     setCancel?: (cancel: () => void) => void,
 ): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
+    return new Promise<boolean>(resolve => {
         let settled = false
         const finish = (failed = false) => {
             if (settled) return
@@ -112,7 +114,11 @@ function loadImageElement(
         image.onerror = () => finish(true)
         image.src = url
         const decode = queueImageDecode(image, prioritizeDecode)
-        if (decode) void decode.then(() => finish(), () => {})
+        if (decode)
+            void decode.then(
+                () => finish(),
+                () => {},
+            )
     })
 }
 
@@ -166,12 +172,7 @@ export function retainImageUrl(url: string): Promise<boolean> {
         let cancelLoad = () => {}
         entry = {
             image,
-            promise: loadImageElement(
-                image,
-                normalizedUrl,
-                true,
-                cancel => cancelLoad = cancel,
-            ),
+            promise: loadImageElement(image, normalizedUrl, true, cancel => (cancelLoad = cancel)),
             cancelLoad: () => cancelLoad(),
         }
         retainedImagePreloads.set(normalizedUrl, entry)
@@ -219,11 +220,13 @@ export async function preloadRenderedChatImages(
     }
     const template = document.createElement('template')
     template.innerHTML = html
-    let changed = await resolveBareImages?.(template.content) ?? false
+    let changed = (await resolveBareImages?.(template.content)) ?? false
     const failedUrls = new Set<string>()
-    await Promise.all(getRenderedImageUrls(template.content).map(async (url) => {
-        if (await retainImageUrl(url)) failedUrls.add(url)
-    }))
+    await Promise.all(
+        getRenderedImageUrls(template.content).map(async url => {
+            if (await retainImageUrl(url)) failedUrls.add(url)
+        }),
+    )
     if (failedUrls.size > 0) {
         for (const image of template.content.querySelectorAll<HTMLImageElement>('img[src]')) {
             if (!failedUrls.has(image.getAttribute('src')!)) continue

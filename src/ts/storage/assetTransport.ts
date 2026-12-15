@@ -15,9 +15,12 @@ export interface AssetEntry {
 }
 
 export function encodeAssetBatch(entries: AssetEntry[]) {
-    return encodeBinaryMessage({
-        entries: entries.map(({ key, value }) => ({ key, size: value.length })),
-    }, entries.map(entry => entry.value))
+    return encodeBinaryMessage(
+        {
+            entries: entries.map(({ key, value }) => ({ key, size: value.length })),
+        },
+        entries.map(entry => entry.value),
+    )
 }
 
 export function decodeAssetBatch(message: Uint8Array): AssetEntry[] {
@@ -25,8 +28,13 @@ export function decodeAssetBatch(message: Uint8Array): AssetEntry[] {
     if (!Array.isArray(metadata.entries)) throw new Error('Asset entries must be an array')
     let offset = 0
     const entries = metadata.entries.map(entry => {
-        if (!entry || typeof entry.key !== 'string' || !Number.isSafeInteger(entry.size)
-            || entry.size < 0 || entry.size > bytes.length - offset) {
+        if (
+            !entry ||
+            typeof entry.key !== 'string' ||
+            !Number.isSafeInteger(entry.size) ||
+            entry.size < 0 ||
+            entry.size > bytes.length - offset
+        ) {
             throw new Error('Invalid asset entry')
         }
         const value = bytes.subarray(offset, offset + entry.size)

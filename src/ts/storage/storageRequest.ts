@@ -53,8 +53,10 @@ export class ChatSaveError extends Error {
     constructor(failedChats: [string, string][], metadataSaved: boolean, errors: unknown[]) {
         // When a batch cannot be retried, show the error that requires action.
         const first = errors.find(error => !isRetryableSaveError(error)) ?? errors[0]
-        super(`Failed to save ${failedChats.length} chat${failedChats.length === 1 ? '' : 's'}: ${first instanceof Error ? first.message : String(first)}`,
-            { cause: first })
+        super(
+            `Failed to save ${failedChats.length} chat${failedChats.length === 1 ? '' : 's'}: ${first instanceof Error ? first.message : String(first)}`,
+            { cause: first },
+        )
         this.failedChats = failedChats
         this.metadataSaved = metadataSaved
         this.errors = errors
@@ -91,7 +93,9 @@ export type SaveAttemptResult = 'saved' | 'noop'
 export class SaveRetryPolicy {
     private failures = 0
 
-    reset() { this.failures = 0 }
+    reset() {
+        this.failures = 0
+    }
 
     async runAttempt(save: () => Promise<SaveAttemptResult>) {
         const result = await save()

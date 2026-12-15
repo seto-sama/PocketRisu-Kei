@@ -2,10 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { character, Chat } from '../../../storage/database.svelte'
 import { DBState } from '../../../stores.svelte'
-import {
-    discardAllChatGenerationProjections,
-    resolveChatGenerationCanonical,
-} from '../../../storage/chatWorkingCopy'
+import { discardAllChatGenerationProjections, resolveChatGenerationCanonical } from '../../../storage/chatWorkingCopy'
 import { listRecoverableGenerations } from '../transport/client'
 import { subscribeRecoverableGeneration } from '../transport/stream'
 import { recoverRevenantGenerationsForChat } from './chatRecovery.svelte'
@@ -33,8 +30,13 @@ afterEach(() => {
 it('keeps the live reply through postprocessing and ignores late data after canonical sync', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const job = {
-        jobId: 'job', workflowId: 'workflow', characterId: 'character', roomId: 'room',
-        chatId: 'reply', createdAt: 1, updatedAt: 2,
+        jobId: 'job',
+        workflowId: 'workflow',
+        characterId: 'character',
+        roomId: 'room',
+        chatId: 'reply',
+        createdAt: 1,
+        updatedAt: 2,
     }
     vi.mocked(listRecoverableGenerations)
         .mockResolvedValueOnce([{ ...job, status: 'generating' }])
@@ -43,10 +45,14 @@ it('keeps the live reply through postprocessing and ignores late data after cano
         .mockResolvedValueOnce([])
     const unsubscribe = vi.fn()
     vi.mocked(subscribeRecoverableGeneration).mockReturnValue(unsubscribe)
-    DBState.db = { characters: [{
-        chaId: job.characterId,
-        chats: [{ id: job.roomId, message: [{ role: 'char', chatId: job.chatId, data: 'Partial' }] }],
-    } as character] } as typeof DBState.db
+    DBState.db = {
+        characters: [
+            {
+                chaId: job.characterId,
+                chats: [{ id: job.roomId, message: [{ role: 'char', chatId: job.chatId, data: 'Partial' }] }],
+            } as character,
+        ],
+    } as typeof DBState.db
     const owner = DBState.db.characters[0]
     const chat = owner.chats[0]
     const recover = () => recoverRevenantGenerationsForChat(owner, chat)

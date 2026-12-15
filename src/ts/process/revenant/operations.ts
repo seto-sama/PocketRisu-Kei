@@ -1,4 +1,4 @@
-import { createEntityId } from '../../id';
+import { createEntityId } from '../../id'
 import type { ModelModeExtended } from './types'
 
 export interface RevenantTranslationOperation {
@@ -46,9 +46,7 @@ export interface RevenantLuaLlmOperation {
 }
 
 export type RevenantOperationContext =
-    | RevenantTranslationOperation
-    | RevenantHypaV3SummaryOperation
-    | RevenantLuaLlmOperation
+    RevenantTranslationOperation | RevenantHypaV3SummaryOperation | RevenantLuaLlmOperation
 
 export function createRevenantOperation(
     operation: Omit<RevenantTranslationOperation, 'operationId'> & { operationId?: string },
@@ -59,14 +57,13 @@ export function createRevenantOperation(
 export function createRevenantOperation(
     operation: Omit<RevenantLuaLlmOperation, 'operationId'> & { operationId?: string },
 ): RevenantLuaLlmOperation
-export function createRevenantOperation(
-    operation: object,
-): RevenantOperationContext {
+export function createRevenantOperation(operation: object): RevenantOperationContext {
     return {
         ...operation,
-        operationId: typeof (operation as { operationId?: unknown }).operationId === 'string'
-            ? (operation as { operationId: string }).operationId
-            : createEntityId(),
+        operationId:
+            typeof (operation as { operationId?: unknown }).operationId === 'string'
+                ? (operation as { operationId: string }).operationId
+                : createEntityId(),
     } as RevenantOperationContext
 }
 
@@ -74,30 +71,25 @@ function hasOperationKind(value: unknown, kind: RevenantOperationContext['kind']
     return (value as { kind?: unknown } | null | undefined)?.kind === kind
 }
 
-export function isRevenantTranslationOperation(
-    value: unknown,
-): value is RevenantTranslationOperation {
+export function isRevenantTranslationOperation(value: unknown): value is RevenantTranslationOperation {
     return hasOperationKind(value, 'translation')
 }
 
-export function isRevenantHypaV3SummaryOperation(
-    value: unknown,
-): value is RevenantHypaV3SummaryOperation {
+export function isRevenantHypaV3SummaryOperation(value: unknown): value is RevenantHypaV3SummaryOperation {
     return hasOperationKind(value, 'hypav3-summary')
 }
 
-export function isRevenantLuaLlmOperation(
-    value: unknown,
-): value is RevenantLuaLlmOperation {
+export function isRevenantLuaLlmOperation(value: unknown): value is RevenantLuaLlmOperation {
     return hasOperationKind(value, 'lua-llm')
 }
 
-export function getRevenantOperationJobType(
-    operation: RevenantOperationContext,
-): ModelModeExtended {
+export function getRevenantOperationJobType(operation: RevenantOperationContext): ModelModeExtended {
     switch (operation.kind) {
-        case 'translation': return 'translate'
-        case 'hypav3-summary': return 'memory'
-        case 'lua-llm': return 'otherAx'
+        case 'translation':
+            return 'translate'
+        case 'hypav3-summary':
+            return 'memory'
+        case 'lua-llm':
+            return 'otherAx'
     }
 }

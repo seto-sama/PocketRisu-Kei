@@ -15,12 +15,7 @@ describe('request retry policy', () => {
     })
 
     test('uses Retry-After as-is and does not jitter it', () => {
-        expect(requestRetryDelayMs(
-            { failByServerError: true, retryAfterMs: 7_250 },
-            2,
-            3,
-            () => 1,
-        )).toBe(7_250)
+        expect(requestRetryDelayMs({ failByServerError: true, retryAfterMs: 7_250 }, 2, 3, () => 1)).toBe(7_250)
     })
 
     test('retries other transient failures immediately within the same budget', () => {

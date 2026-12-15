@@ -10,8 +10,8 @@ import { recordPatchUndo } from './undo'
 type ListOwner =
     | { key: string }
     | { presetId: string }
-    | { moduleId: string, key: string }
-    | { characterId: string, chatId?: string, key: string }
+    | { moduleId: string; key: string }
+    | { characterId: string; chatId?: string; key: string }
 
 type Holder = Record<string, unknown>
 
@@ -49,9 +49,10 @@ function must<T>(value: T | undefined): T {
 function resolve(owner: ListOwner): [Holder, string] {
     const db = DBState.db
     const at = (holder: object, key: string): [Holder, string] => [holder as Holder, key]
-    if ('presetId' in owner) return db.activePromptPresetId === owner.presetId
-        ? at(db, 'presetRegex')
-        : at(must(db.botPresets.find(item => item.id === owner.presetId)), 'regex')
+    if ('presetId' in owner)
+        return db.activePromptPresetId === owner.presetId
+            ? at(db, 'presetRegex')
+            : at(must(db.botPresets.find(item => item.id === owner.presetId)), 'regex')
     if ('moduleId' in owner) return at(must(db.modules.find(item => item.id === owner.moduleId)), owner.key)
     if (!('characterId' in owner)) return at(db, owner.key)
     const character = must(db.characters.find(item => item.chaId === owner.characterId && !item.trashTime))
@@ -69,22 +70,29 @@ export async function removeWithUndo(
 ): Promise<boolean> {
     const owners = [...new Set(lists)].map(locate)
     const restorable = owners.every((owner): owner is ListOwner => !!owner)
-    if ((confirm || !restorable) && !await alertConfirm(confirmMessage)) return false
+    if ((confirm || !restorable) && !(await alertConfirm(confirmMessage))) return false
     if (!restorable) {
         remove()
         return true
     }
     // Keyed per list so the delta merges each list on its own instead of comparing them as one value.
-    const read = () => cloneChatValue(Object.fromEntries(owners.map((owner, index) => {
-        const [holder, key] = resolve(owner)
-        return [index, holder[key]]
-    })))
+    const read = () =>
+        cloneChatValue(
+            Object.fromEntries(
+                owners.map((owner, index) => {
+                    const [holder, key] = resolve(owner)
+                    return [index, holder[key]]
+                }),
+            ),
+        )
     const before = read()
     remove()
     // Bound props write back through effects.
     await tick()
-    const characterIds = owners.flatMap(owner => 'characterId' in owner && !owner.chatId ? [owner.characterId] : [])
-    const chatTargets = owners.flatMap(owner => 'characterId' in owner && owner.chatId ? [{ characterId: owner.characterId, chatId: owner.chatId }] : [])
+    const characterIds = owners.flatMap(owner => ('characterId' in owner && !owner.chatId ? [owner.characterId] : []))
+    const chatTargets = owners.flatMap(owner =>
+        'characterId' in owner && owner.chatId ? [{ characterId: owner.characterId, chatId: owner.chatId }] : [],
+    )
     recordPatchUndo({
         before,
         after: read(),
@@ -96,7 +104,7 @@ export async function removeWithUndo(
                 if (index >= 0) await ensureChatHydrated(character, index)
             }
         },
-        write: async (restored) => {
+        write: async restored => {
             owners.forEach((owner, index) => {
                 const [holder, key] = resolve(owner)
                 holder[key] = restored[index]

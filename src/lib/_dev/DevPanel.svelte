@@ -16,30 +16,30 @@
         notifySuccess,
         notifyInfo,
         notifyError,
-    } from "src/ts/alert.svelte";
-    import { language } from "src/lang";
-    import { sleep } from "src/ts/util";
-    import { resetAllPluginPermissions } from "src/ts/plugins/apiV3/v3.svelte";
-    import { updateState, type UpdateInfo } from "src/ts/update.svelte";
-    import Dialog from "../UI/components/Dialog.svelte";
-    import Button from "../UI/components/Button.svelte";
-    import Badge from "../UI/components/Badge.svelte";
-    import Alert from "../UI/components/Alert.svelte";
-    import Input from "../UI/components/Input.svelte";
-    import Toggle from "../UI/components/Toggle.svelte";
-    import Switch from "../UI/components/Switch.svelte";
-    import { TriangleAlertIcon, InfoIcon, CheckCircleIcon, XCircleIcon } from "@lucide/svelte";
-    import Select from "../UI/components/Select.svelte";
-    import SelectOption from "../UI/components/SelectOption.svelte";
-    import Accordion from "../UI/components/Accordion.svelte";
-    import { createDelta } from '../../../shared/guardedDelta.mjs';
-    import { chooseSaveConflict, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte';
+    } from 'src/ts/alert.svelte'
+    import { language } from 'src/lang'
+    import { sleep } from 'src/ts/util'
+    import { resetAllPluginPermissions } from 'src/ts/plugins/apiV3/v3.svelte'
+    import { updateState, type UpdateInfo } from 'src/ts/update.svelte'
+    import Dialog from '../UI/components/Dialog.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import Badge from '../UI/components/Badge.svelte'
+    import Alert from '../UI/components/Alert.svelte'
+    import Input from '../UI/components/Input.svelte'
+    import Toggle from '../UI/components/Toggle.svelte'
+    import Switch from '../UI/components/Switch.svelte'
+    import { TriangleAlertIcon, InfoIcon, CheckCircleIcon, XCircleIcon } from '@lucide/svelte'
+    import Select from '../UI/components/Select.svelte'
+    import SelectOption from '../UI/components/SelectOption.svelte'
+    import Accordion from '../UI/components/Accordion.svelte'
+    import { createDelta } from '../../../shared/guardedDelta.mjs'
+    import { chooseSaveConflict, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte'
 
-    let lastResult = $state('');
-    let conflictPreviewOpen = $state(false);
+    let lastResult = $state('')
+    let conflictPreviewOpen = $state(false)
 
     async function previewSaveConflict() {
-        conflictPreviewOpen = true;
+        conflictPreviewOpen = true
         const base = {
             message: [
                 { chatId: 'edited-message', role: 'char', data: '문을 열었다.\n방 안은 조용했다.' },
@@ -47,58 +47,63 @@
             ],
             note: '이전 메모',
             savedToggleValues: { prompt: 'A' },
-        };
+        }
         const local = {
             message: [{ ...base.message[0], data: '문을 천천히 열었다.\n방 안에서 음악이 들렸다.' }],
             note: '',
             savedToggleValues: { prompt: 'B' },
-        };
+        }
         const server = {
             message: [
                 { ...base.message[0], data: '문을 열었다.\n방 안은 환하게 빛났다.' },
                 { ...base.message[1], data: '서버에서 수정한 질문' },
             ],
             savedToggleValues: { prompt: 'C' },
-        };
+        }
         try {
-            const result = await chooseSaveConflict<any>(base, createDelta(base, local), server, '저장 충돌 비교 · 미리보기');
-            setResult(`선택 결과 (실제 저장 없음): ${JSON.stringify(result, null, 2)}`);
+            const result = await chooseSaveConflict<unknown>(
+                base,
+                createDelta(base, local),
+                server,
+                '저장 충돌 비교 · 미리보기',
+            )
+            setResult(`선택 결과 (실제 저장 없음): ${JSON.stringify(result, null, 2)}`)
         } catch (error) {
-            if (error instanceof SaveConflictCancelledError) setResult('저장 충돌 비교: 취소');
-            else notifyError(error instanceof Error ? error.message : String(error));
+            if (error instanceof SaveConflictCancelledError) setResult('저장 충돌 비교: 취소')
+            else notifyError(error instanceof Error ? error.message : String(error))
         } finally {
-            conflictPreviewOpen = false;
+            conflictPreviewOpen = false
         }
     }
 
     function disablePanel() {
-        localStorage.removeItem('risu-dev-panel');
-        location.reload();
+        localStorage.removeItem('risu-dev-panel')
+        location.reload()
     }
 
     function setResult(s: string) {
-        lastResult = s;
+        lastResult = s
     }
 
     function triggerErrorWithStack() {
-        alertError(new Error('샘플 에러: 스택 트레이스 포함\n  at devPanel (DevPanel.svelte:42)'));
-        setResult('alertError(new Error(...)) 실행됨');
+        alertError(new Error('샘플 에러: 스택 트레이스 포함\n  at devPanel (DevPanel.svelte:42)'))
+        setResult('alertError(new Error(...)) 실행됨')
     }
 
     function triggerErrorNoStack() {
-        alertError('단순 에러 메시지 (스택 없음)');
-        setResult('alertError("string") 실행됨');
+        alertError('단순 에러 메시지 (스택 없음)')
+        setResult('alertError("string") 실행됨')
     }
 
     function triggerNormal() {
-        alertNormal('저장이 완료되었습니다.');
-        setResult('alertNormal 실행됨');
+        alertNormal('저장이 완료되었습니다.')
+        setResult('alertNormal 실행됨')
     }
 
     async function triggerNormalWait() {
-        await alertNormalWait('이 메시지를 닫으면 후속 작업이 진행됩니다.');
-        notifyInfo('alertNormalWait 종료 → 후속 단계 실행');
-        setResult('alertNormalWait 종료 후 notify 발사');
+        await alertNormalWait('이 메시지를 닫으면 후속 작업이 진행됩니다.')
+        notifyInfo('alertNormalWait 종료 → 후속 단계 실행')
+        setResult('alertNormalWait 종료 후 notify 발사')
     }
 
     function triggerMarkdown() {
@@ -124,21 +129,21 @@ function hello(): string {
 > 인용문도 잘 렌더되는지 확인.
 
 [링크](https://example.com)
-`);
-        setResult('alertMd 실행됨');
+`)
+        setResult('alertMd 실행됨')
     }
 
     async function triggerConfirm() {
-        const ok = await alertConfirm(language.deleteConfirm(language.character));
-        setResult(`alertConfirm 결과: ${ok ? 'YES' : 'NO'}`);
-        if (ok) notifySuccess('삭제 완료 (시뮬레이션)');
-        else notifyInfo('취소됨');
+        const ok = await alertConfirm(language.deleteConfirm(language.character))
+        setResult(`alertConfirm 결과: ${ok ? 'YES' : 'NO'}`)
+        if (ok) notifySuccess('삭제 완료 (시뮬레이션)')
+        else notifyInfo('취소됨')
     }
 
     async function triggerInputSimple() {
-        const value = await alertInput('새 캐릭터 이름을 입력하세요');
-        setResult(`alertInput: "${value}"`);
-        notifyInfo(`입력값: "${value}"`);
+        const value = await alertInput('새 캐릭터 이름을 입력하세요')
+        setResult(`alertInput: "${value}"`)
+        notifyInfo(`입력값: "${value}"`)
     }
 
     async function triggerInputDatalist() {
@@ -147,145 +152,142 @@ function hello(): string {
             ['internal:risuai', 'Risu Access Client (internal:risuai)'],
             ['internal:fs', 'File System Client (internal:fs)'],
             ['internal:googlesearch', 'Google Search (internal:googlesearch)'],
-        ]);
-        setResult(`alertInput (datalist): "${value}"`);
-        notifyInfo(`입력값: "${value}"`);
+        ])
+        setResult(`alertInput (datalist): "${value}"`)
+        notifyInfo(`입력값: "${value}"`)
     }
 
     async function triggerInputDefault() {
-        const value = await alertInput('프리셋 이름 변경', undefined, '기존 프리셋 이름');
-        setResult(`alertInput (defaultValue): "${value}"`);
-        notifyInfo(`입력값: "${value}"`);
+        const value = await alertInput('프리셋 이름 변경', undefined, '기존 프리셋 이름')
+        setResult(`alertInput (defaultValue): "${value}"`)
+        notifyInfo(`입력값: "${value}"`)
     }
 
     async function triggerSelect() {
-        const idx = await alertSelect(['옵션 A', '옵션 B', '옵션 C']);
-        setResult(`alertSelect: index=${idx}`);
-        notifyInfo(`선택: index=${idx}`);
+        const idx = await alertSelect(['옵션 A', '옵션 B', '옵션 C'])
+        setResult(`alertSelect: index=${idx}`)
+        notifyInfo(`선택: index=${idx}`)
     }
 
     async function triggerSelectDisplay() {
         const idx = await alertSelect(
             ['덮어쓰기', '새 슬롯에 저장', '취소'],
-            '이 이름의 프리셋이 이미 존재합니다. 어떻게 처리할까요?'
-        );
-        setResult(`alertSelect (display): index=${idx}`);
-        notifyInfo(`선택: index=${idx}`);
+            '이 이름의 프리셋이 이미 존재합니다. 어떻게 처리할까요?',
+        )
+        setResult(`alertSelect (display): index=${idx}`)
+        notifyInfo(`선택: index=${idx}`)
     }
 
     async function triggerConfirmMulti2() {
         // 메시지 삭제 패턴 — destructive variant 명시.
-        const idx = await alertConfirmMulti(
-            language.deleteMessageConfirm,
-            [
-                { label: '이 메시지만 삭제', variant: 'destructive' },
-                { label: '이후 메시지까지 삭제', variant: 'destructive' },
-            ]
-        );
-        setResult(`alertConfirmMulti (2 destructive): index=${idx}`);
-        if (idx < 0) notifyInfo('취소됨');
-        else notifySuccess(`선택: ${idx === 0 ? '단일 삭제' : 'cascade 삭제'}`);
+        const idx = await alertConfirmMulti(language.deleteMessageConfirm, [
+            { label: '이 메시지만 삭제', variant: 'destructive' },
+            { label: '이후 메시지까지 삭제', variant: 'destructive' },
+        ])
+        setResult(`alertConfirmMulti (2 destructive): index=${idx}`)
+        if (idx < 0) notifyInfo('취소됨')
+        else notifySuccess(`선택: ${idx === 0 ? '단일 삭제' : 'cascade 삭제'}`)
     }
 
     async function triggerConfirmMulti3() {
         // 문자열 단축 형태 — 기본 'default' variant로 렌더링.
-        const idx = await alertConfirmMulti(
-            '이 채팅을 어떻게 처리할까요?',
-            ['현재 채팅만 보관', '아카이브로 이동', '읽음 표시']
-        );
-        setResult(`alertConfirmMulti (3 default): index=${idx}`);
-        if (idx < 0) notifyInfo('취소됨');
-        else notifySuccess(`선택: index=${idx}`);
+        const idx = await alertConfirmMulti('이 채팅을 어떻게 처리할까요?', [
+            '현재 채팅만 보관',
+            '아카이브로 이동',
+            '읽음 표시',
+        ])
+        setResult(`alertConfirmMulti (3 default): index=${idx}`)
+        if (idx < 0) notifyInfo('취소됨')
+        else notifySuccess(`선택: index=${idx}`)
     }
 
     async function triggerConfirmMultiMixed() {
         // 액션별 variant 지정 — string과 객체 혼용 가능.
-        const idx = await alertConfirmMulti(
-            '저장하지 않은 변경사항이 있습니다.',
-            [
-                { label: '저장 후 닫기', variant: 'primary' },
-                { label: '변경사항 버리기', variant: 'destructive' },
-                '편집 계속',  // 문자열 단축 → default
-            ]
-        );
-        setResult(`alertConfirmMulti (mixed variants): index=${idx}`);
-        if (idx < 0) notifyInfo('취소됨');
-        else notifySuccess(`선택: index=${idx}`);
+        const idx = await alertConfirmMulti('저장하지 않은 변경사항이 있습니다.', [
+            { label: '저장 후 닫기', variant: 'primary' },
+            { label: '변경사항 버리기', variant: 'destructive' },
+            '편집 계속', // 문자열 단축 → default
+        ])
+        setResult(`alertConfirmMulti (mixed variants): index=${idx}`)
+        if (idx < 0) notifyInfo('취소됨')
+        else notifySuccess(`선택: index=${idx}`)
     }
 
     async function triggerWaitShort() {
-        alertWait('잠시만 기다려주세요...');
-        await sleep(2500);
-        alertClear();
-        notifySuccess('완료');
-        setResult('alertWait 2.5초 후 자동 종료');
+        alertWait('잠시만 기다려주세요...')
+        await sleep(2500)
+        alertClear()
+        notifySuccess('완료')
+        setResult('alertWait 2.5초 후 자동 종료')
     }
 
     async function triggerWaitMultiStep() {
-        alertWait('1단계: 데이터 수집 중...');
-        await sleep(1000);
-        alertWait('2단계: 압축 중...');
-        await sleep(1000);
-        alertWait('3단계: 업로드 중...');
-        await sleep(1000);
-        alertWait('4단계: 마무리 중...');
-        await sleep(800);
-        alertClear();
-        notifySuccess('모든 단계 완료');
-        setResult('alertWait 텍스트 갱신 (4단계)');
+        alertWait('1단계: 데이터 수집 중...')
+        await sleep(1000)
+        alertWait('2단계: 압축 중...')
+        await sleep(1000)
+        alertWait('3단계: 업로드 중...')
+        await sleep(1000)
+        alertWait('4단계: 마무리 중...')
+        await sleep(800)
+        alertClear()
+        notifySuccess('모든 단계 완료')
+        setResult('alertWait 텍스트 갱신 (4단계)')
     }
 
     async function triggerWaitThenError() {
-        alertWait('이미지 생성 중...');
-        await sleep(1500);
-        alertError('이미지 생성 실패: API 응답 시간 초과');
-        await waitAlert();
-        notifyInfo('에러 모달 닫힌 후 후속 동작');
-        setResult('alertWait → alertError 덮어쓰기 시퀀스 종료');
+        alertWait('이미지 생성 중...')
+        await sleep(1500)
+        alertError('이미지 생성 실패: API 응답 시간 초과')
+        await waitAlert()
+        notifyInfo('에러 모달 닫힌 후 후속 동작')
+        setResult('alertWait → alertError 덮어쓰기 시퀀스 종료')
     }
 
     async function triggerProgressBar() {
         for (let i = 0; i <= 100; i += 5) {
-            alertProgress('대용량 업로드 진행 중', i);
-            await sleep(80);
+            alertProgress('대용량 업로드 진행 중', i)
+            await sleep(80)
         }
-        alertClear();
-        notifySuccess('업로드 완료');
-        setResult('progress 0→100% 시뮬레이션 종료');
+        alertClear()
+        notifySuccess('업로드 완료')
+        setResult('progress 0→100% 시뮬레이션 종료')
     }
 
     async function simulateBackupRestoreSuccess() {
         // Mirrors serverBackupManager's happy path.
         if (!(await alertConfirm('정말로 이 백업을 복원하시겠습니까?\n현재 데이터가 모두 덮어써집니다.'))) {
-            notifyInfo('1단계 취소');
-            setResult('백업 복원 1단계 취소');
-            return;
+            notifyInfo('1단계 취소')
+            setResult('백업 복원 1단계 취소')
+            return
         }
         if (!(await alertConfirm('확실합니까? 이 작업은 되돌릴 수 없습니다.'))) {
-            notifyInfo('2단계 취소');
-            setResult('백업 복원 2단계 취소');
-            return;
+            notifyInfo('2단계 취소')
+            setResult('백업 복원 2단계 취소')
+            return
         }
-        alertWait('백업 복원 중...');
-        await sleep(800);
+        alertWait('백업 복원 중...')
+        await sleep(800)
         for (let p = 20; p <= 100; p += 20) {
-            alertProgress('백업 복원 중...', p);
-            await sleep(500);
+            alertProgress('백업 복원 중...', p)
+            await sleep(500)
         }
-        alertClear();
-        notifySuccess('복원 완료. (실제로는 페이지 리로드)');
-        setResult('백업 복원 풀 시퀀스 성공 종료');
+        alertClear()
+        notifySuccess('복원 완료. (실제로는 페이지 리로드)')
+        setResult('백업 복원 풀 시퀀스 성공 종료')
     }
 
     async function simulateBackupRestorePartialFail() {
         // Mirrors serverBackupManager's partial-fail path.
-        if (!(await alertConfirm('백업을 복원하시겠습니까?'))) return;
-        alertWait('백업 복원 중...');
-        await sleep(1200);
-        alertError('경고: 일부 캐릭터(3개)를 cold storage에서 복원하지 못했습니다. 복원된 데이터가 불완전할 수 있습니다.');
-        await waitAlert();
-        notifyInfo('사용자 확인 완료 → 페이지 리로드 단계로 진행');
-        setResult('백업 복원 부분 실패 시퀀스 종료');
+        if (!(await alertConfirm('백업을 복원하시겠습니까?'))) return
+        alertWait('백업 복원 중...')
+        await sleep(1200)
+        alertError(
+            '경고: 일부 캐릭터(3개)를 cold storage에서 복원하지 못했습니다. 복원된 데이터가 불완전할 수 있습니다.',
+        )
+        await waitAlert()
+        notifyInfo('사용자 확인 완료 → 페이지 리로드 단계로 진행')
+        setResult('백업 복원 부분 실패 시퀀스 종료')
     }
 
     async function simulatePluginPermissionFlow() {
@@ -293,70 +295,70 @@ function hello(): string {
             { label: 'DB 접근', key: 'getFullDatabaseConsent' },
             { label: '메인 Document 접근', key: 'mainDomAccessConsent' },
             { label: '채팅 메시지 전송', key: 'sendChatConsent' },
-        ] as const;
-        const pluginName = 'sample-plugin';
+        ] as const
+        const pluginName = 'sample-plugin'
         for (const req of requests) {
-            const ok = await alertConfirm(language[req.key](pluginName));
+            const ok = await alertConfirm(language[req.key](pluginName))
             if (!ok) {
-                notifyInfo(`"${req.label}" 권한 거부`);
-                setResult(`플러그인 권한 흐름 중단: ${req.label} 거부`);
-                return;
+                notifyInfo(`"${req.label}" 권한 거부`)
+                setResult(`플러그인 권한 흐름 중단: ${req.label} 거부`)
+                return
             }
-            notifySuccess(`"${req.label}" 권한 허용`);
+            notifySuccess(`"${req.label}" 권한 허용`)
         }
-        setResult('플러그인 권한 흐름 모두 허용');
+        setResult('플러그인 권한 흐름 모두 허용')
     }
 
     async function simulateCharacterCreate() {
         // input → wait → success
-        const name = await alertInput('새 캐릭터 이름을 입력하세요');
+        const name = await alertInput('새 캐릭터 이름을 입력하세요')
         if (!name) {
-            notifyInfo('이름이 비어 캐릭터 생성 취소');
-            setResult('캐릭터 생성 취소');
-            return;
+            notifyInfo('이름이 비어 캐릭터 생성 취소')
+            setResult('캐릭터 생성 취소')
+            return
         }
-        alertWait(`"${name}" 캐릭터 생성 중...`);
-        await sleep(1200);
-        alertClear();
-        notifySuccess(`캐릭터 "${name}" 생성 완료`);
-        setResult(`캐릭터 "${name}" 생성 시퀀스 종료`);
+        alertWait(`"${name}" 캐릭터 생성 중...`)
+        await sleep(1200)
+        alertClear()
+        notifySuccess(`캐릭터 "${name}" 생성 완료`)
+        setResult(`캐릭터 "${name}" 생성 시퀀스 종료`)
     }
 
     async function simulateImageGeneration() {
         // alertWait → notifyError on fail (no waitAlert blocking)
-        alertWait('이미지 생성 중... (예상 30초)');
-        await sleep(2000);
-        alertClear();
-        notifyError('이미지 생성 실패: 네트워크 오류');
-        setResult('이미지 생성 시퀀스 종료 (notify 경로)');
+        alertWait('이미지 생성 중... (예상 30초)')
+        await sleep(2000)
+        alertClear()
+        notifyError('이미지 생성 실패: 네트워크 오류')
+        setResult('이미지 생성 시퀀스 종료 (notify 경로)')
     }
 
-    let nestedDialogOpen = $state(false);
-    let nestedItems = $state(['프리셋 A', '프리셋 B', '프리셋 C']);
+    let nestedDialogOpen = $state(false)
+    let nestedItems = $state(['프리셋 A', '프리셋 B', '프리셋 C'])
 
     async function deleteNestedItem(idx: number) {
-        const name = nestedItems[idx];
+        const name = nestedItems[idx]
         // Dialog parent stays open during alertConfirm child overlay.
-        const ok = await alertConfirm(language.deleteConfirm(name));
+        const ok = await alertConfirm(language.deleteConfirm(name))
         if (ok) {
-            nestedItems = nestedItems.filter((_, i) => i !== idx);
-            notifySuccess(`"${name}" 삭제됨`);
-            setResult(`중첩: "${name}" 삭제 후 Dialog 유지`);
+            nestedItems = nestedItems.filter((_, i) => i !== idx)
+            notifySuccess(`"${name}" 삭제됨`)
+            setResult(`중첩: "${name}" 삭제 후 Dialog 유지`)
         } else {
-            notifyInfo('삭제 취소');
-            setResult('중첩: 삭제 취소, Dialog 유지');
+            notifyInfo('삭제 취소')
+            setResult('중첩: 삭제 취소, Dialog 유지')
         }
     }
 
     async function renameNestedItem(idx: number) {
-        const oldName = nestedItems[idx];
-        const newName = await alertInput('새 이름을 입력하세요', undefined, oldName);
+        const oldName = nestedItems[idx]
+        const newName = await alertInput('새 이름을 입력하세요', undefined, oldName)
         if (newName && newName !== oldName) {
-            nestedItems[idx] = newName;
-            notifySuccess(`"${oldName}" → "${newName}"`);
-            setResult(`중첩: 이름 변경 후 Dialog 유지`);
+            nestedItems[idx] = newName
+            notifySuccess(`"${oldName}" → "${newName}"`)
+            setResult(`중첩: 이름 변경 후 Dialog 유지`)
         } else {
-            setResult('중첩: 이름 변경 없음');
+            setResult('중첩: 이름 변경 없음')
         }
     }
 
@@ -366,44 +368,44 @@ function hello(): string {
         latestVersion: '99.99.99-demo',
         hasUpdate: true,
         releaseNotes: '',
-    };
-    const SAMPLE_RELEASE_NOTES = '- 채팅 로딩 속도 개선\n- 백업 안정성 향상\n- shadcn 기반 다이얼로그 도입';
+    }
+    const SAMPLE_RELEASE_NOTES = '- 채팅 로딩 속도 개선\n- 백업 안정성 향상\n- shadcn 기반 다이얼로그 도입'
 
     function showUpdate(overrides: Partial<UpdateInfo> = {}) {
-        updateState.popup = { ...SAMPLE_UPDATE_BASE, ...overrides };
+        updateState.popup = { ...SAMPLE_UPDATE_BASE, ...overrides }
     }
 
     // Gallery buttons are no-ops; widgets bind to local state.
 
-    let galleryToggle1 = $state(false);
-    let galleryToggle2 = $state(true);
-    let galleryToggle3 = $state(false);
-    let gallerySwitch1 = $state(false);
-    let gallerySwitch2 = $state(true);
-    let gallerySwitch3 = $state(false);
-    let gallerySwitch4 = $state(true);
-    let galleryInputText = $state('');
-    let gallerySelectValue = $state('option-2');
+    let galleryToggle1 = $state(false)
+    let galleryToggle2 = $state(true)
+    let galleryToggle3 = $state(false)
+    let gallerySwitch1 = $state(false)
+    let gallerySwitch2 = $state(true)
+    let gallerySwitch3 = $state(false)
+    let gallerySwitch4 = $state(true)
+    let galleryInputText = $state('')
+    let gallerySelectValue = $state('option-2')
     // 긴 옵션 리스트 — 키보드 nav 스크롤-인-뷰 + 초기 열림 시 스크롤 점프 검증용.
     // 기본값을 중간에 두어, 처음 열 때 드롭다운이 그 위치로 점프하는지 확인 가능.
-    const galleryLongOptions = Array.from({ length: 50 }, (_, i) => `item-${String(i + 1).padStart(2, '0')}`);
-    let galleryLongSelectValue = $state('item-25');
+    const galleryLongOptions = Array.from({ length: 50 }, (_, i) => `item-${String(i + 1).padStart(2, '0')}`)
+    let galleryLongSelectValue = $state('item-25')
 
     async function resetPluginPermissions() {
         const ok = await alertConfirm(
-            '모든 플러그인의 저장된 권한 응답(허용/거부 이력 + 캐시)을 삭제하시겠습니까?\n\n다음에 플러그인이 권한을 요청할 때 다시 묻습니다.'
-        );
+            '모든 플러그인의 저장된 권한 응답(허용/거부 이력 + 캐시)을 삭제하시겠습니까?\n\n다음에 플러그인이 권한을 요청할 때 다시 묻습니다.',
+        )
         if (!ok) {
-            setResult('플러그인 권한 리셋 취소');
-            return;
+            setResult('플러그인 권한 리셋 취소')
+            return
         }
         try {
-            await resetAllPluginPermissions();
-            notifySuccess('플러그인 권한 리셋 완료');
-            setResult('플러그인 권한 in-memory + persistent 모두 클리어');
+            await resetAllPluginPermissions()
+            notifySuccess('플러그인 권한 리셋 완료')
+            setResult('플러그인 권한 in-memory + persistent 모두 클리어')
         } catch (err) {
-            notifyError(err instanceof Error ? err.message : String(err));
-            setResult('플러그인 권한 리셋 실패');
+            notifyError(err instanceof Error ? err.message : String(err))
+            setResult('플러그인 권한 리셋 실패')
         }
     }
 </script>
@@ -411,13 +413,11 @@ function hello(): string {
 <div class="flex flex-col gap-3">
     <div class="flex items-center justify-between flex-wrap gap-2">
         <h2 class="text-lg font-semibold text-maintext">Dev Panel</h2>
-        <Button variant="ghost" size="sm" onclick={disablePanel}>
-            Disable panel
-        </Button>
+        <Button variant="ghost" size="sm" onclick={disablePanel}>Disable panel</Button>
     </div>
     <p class="text-xs text-subtext">
-        Toggled via <code class="bg-lightbg px-1 py-0.5 rounded">localStorage['risu-dev-panel']='1'</code>.
-        각 버튼은 실제 alert* / notify* 호출을 발생시켜 마이그레이션된 다이얼로그를 end-to-end로 검증합니다.
+        Toggled via <code class="bg-lightbg px-1 py-0.5 rounded">localStorage['risu-dev-panel']='1'</code>. 각 버튼은
+        실제 alert* / notify* 호출을 발생시켜 마이그레이션된 다이얼로그를 end-to-end로 검증합니다.
     </p>
 
     <div class="mt-2 flex flex-col gap-2">
@@ -455,35 +455,39 @@ function hello(): string {
 
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">3. 실제 시퀀스 시뮬레이션</h3>
-        <p class="text-xs text-subtext">
-            serverBackupManager 등 프로덕션 호출처의 흐름을 그대로 재현합니다.
-        </p>
+        <p class="text-xs text-subtext">serverBackupManager 등 프로덕션 호출처의 흐름을 그대로 재현합니다.</p>
         <div class="flex flex-wrap gap-2">
             <Button onclick={simulateBackupRestoreSuccess}>백업 복원 (성공)</Button>
             <Button onclick={simulateBackupRestorePartialFail}>백업 복원 (부분 실패)</Button>
             <Button onclick={simulatePluginPermissionFlow}>플러그인 권한 흐름 (3종 연속)</Button>
             <Button onclick={simulateCharacterCreate}>캐릭터 생성 흐름</Button>
             <Button onclick={simulateImageGeneration}>이미지 생성 (실패)</Button>
-            <Button variant="outline" disabled={conflictPreviewOpen} onclick={previewSaveConflict}>저장 충돌 비교 (데모)</Button>
+            <Button variant="outline" disabled={conflictPreviewOpen} onclick={previewSaveConflict}>
+                저장 충돌 비교 (데모)
+            </Button>
         </div>
     </div>
 
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">4. 중첩 오버레이</h3>
         <p class="text-xs text-subtext">
-            Dialog (자체 state) 위에 alertConfirm / alertInput (alert 상태 기반)을 띄워 togglePresets 류의 중첩 패턴을 검증합니다.
-            자식 모달이 닫혀도 부모 Dialog가 유지되어야 합니다.
+            Dialog (자체 state) 위에 alertConfirm / alertInput (alert 상태 기반)을 띄워 togglePresets 류의 중첩 패턴을
+            검증합니다. 자식 모달이 닫혀도 부모 Dialog가 유지되어야 합니다.
         </p>
         <div class="flex flex-wrap gap-2">
-            <Button onclick={() => { nestedDialogOpen = true }}>중첩 모달 열기</Button>
+            <Button
+                onclick={() => {
+                    nestedDialogOpen = true
+                }}
+            >
+                중첩 모달 열기
+            </Button>
         </div>
     </div>
 
     <div class="mt-4 flex flex-col gap-2">
         <h3 class="text-sm font-semibold text-maintext">5. 리셋 유틸리티</h3>
-        <p class="text-xs text-subtext">
-            테스트 중 누적된 상태를 초기화합니다.
-        </p>
+        <p class="text-xs text-subtext">테스트 중 누적된 상태를 초기화합니다.</p>
         <div class="flex flex-wrap gap-2">
             <Button variant="destructive" onclick={resetPluginPermissions}>플러그인 권한 리셋</Button>
         </div>
@@ -523,7 +527,8 @@ function hello(): string {
                 <Button variant="link">Link</Button>
             </div>
             <p class="text-xs text-subtext/60 mt-1">
-                Primary는 filled-solid 톤(테마별 동적 액센트). destructive/success의 muted 톤과는 의도적으로 차별화 — Switch 트랙과 같은 풀 fill 강도를 공유합니다.
+                Primary는 filled-solid 톤(테마별 동적 액센트). destructive/success의 muted 톤과는 의도적으로 차별화 —
+                Switch 트랙과 같은 풀 fill 강도를 공유합니다.
             </p>
         </div>
 
@@ -612,9 +617,7 @@ function hello(): string {
                     {#snippet title()}위험{/snippet}
                     빨강(danger) 톤. 보안/데이터 위험 경고용.
                 </Alert>
-                <Alert variant="info">
-                    아이콘 없는 형태. 단순 정보 박스로 사용 가능.
-                </Alert>
+                <Alert variant="info">아이콘 없는 형태. 단순 정보 박스로 사용 가능.</Alert>
             </div>
         </div>
 
@@ -650,16 +653,14 @@ function hello(): string {
                 </Select>
                 <Button>제출</Button>
             </div>
-            <p class="text-xs text-subtext/60 mt-1">
-                세 컨트롤의 위·아래 라인이 픽셀 단위로 맞아야 합니다.
-            </p>
+            <p class="text-xs text-subtext/60 mt-1">세 컨트롤의 위·아래 라인이 픽셀 단위로 맞아야 합니다.</p>
         </div>
 
         <!-- Select 긴 리스트 — 스크롤-인-뷰 + 초기 열림 점프 검증 -->
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">긴 Select (50개) — 키보드 nav 스크롤 검증</span>
             <Select bind:value={galleryLongSelectValue} className="max-w-xs">
-                {#each galleryLongOptions as opt}
+                {#each galleryLongOptions as opt (opt)}
                     <SelectOption value={opt}>{opt}</SelectOption>
                 {/each}
             </Select>
@@ -675,7 +676,8 @@ function hello(): string {
     <div class="mt-4 flex flex-col gap-3">
         <h3 class="text-sm font-semibold text-maintext">8. Accordion 변형 비교</h3>
         <p class="text-xs text-subtext">
-            <code>card</code> / <code>plain</code> / <code>indent</code> 세 변형. 좌측은 사이드바 폭(280px) 제약, 우측은 풀폭. 펼친 상태에서 좌우 패딩·보더 손실을 비교하세요.
+            <code>card</code> / <code>plain</code> / <code>indent</code> 세 변형. 좌측은 사이드바 폭(280px) 제약, 우측은 풀폭.
+            펼친 상태에서 좌우 패딩·보더 손실을 비교하세요.
         </p>
 
         {#snippet sampleBody()}
@@ -747,7 +749,8 @@ function hello(): string {
 <Dialog bind:open={nestedDialogOpen} size="lg">
     {#snippet title()}프리셋 관리 (중첩 테스트){/snippet}
     {#snippet description()}
-        각 프리셋의 작업 버튼을 클릭하면 alertConfirm / alertInput이 위에 뜨고, 닫히면 이 모달은 그대로 유지되어야 합니다.
+        각 프리셋의 작업 버튼을 클릭하면 alertConfirm / alertInput이 위에 뜨고, 닫히면 이 모달은 그대로 유지되어야
+        합니다.
     {/snippet}
 
     <div class="flex flex-col gap-2">
@@ -764,10 +767,21 @@ function hello(): string {
     </div>
 
     {#snippet footer()}
-        <Button variant="outline" onclick={() => {
-            nestedItems = ['프리셋 A', '프리셋 B', '프리셋 C'];
-            setResult('중첩: 항목 초기화');
-        }}>초기화</Button>
-        <Button onclick={() => { nestedDialogOpen = false }}>닫기</Button>
+        <Button
+            variant="outline"
+            onclick={() => {
+                nestedItems = ['프리셋 A', '프리셋 B', '프리셋 C']
+                setResult('중첩: 항목 초기화')
+            }}
+        >
+            초기화
+        </Button>
+        <Button
+            onclick={() => {
+                nestedDialogOpen = false
+            }}
+        >
+            닫기
+        </Button>
     {/snippet}
 </Dialog>

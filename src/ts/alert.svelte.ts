@@ -1,12 +1,12 @@
-import { toast, type ExternalToast } from "svelte-sonner"
+import { toast, type ExternalToast } from 'svelte-sonner'
 import type { Component } from 'svelte'
-import { language } from "../lang"
-import type { MessageGenerationInfo } from "./storage/database.svelte"
-import { pocketKeiVer } from "./version"
-import { addLog } from "./log"
-import { PRODUCT_NAME } from "./branding"
-import { nativeConsoleError } from "./log-capture"
-import type { ButtonVariant } from "../lib/UI/components/Button.types"
+import { language } from '../lang'
+import type { MessageGenerationInfo } from './storage/database.svelte'
+import { pocketKeiVer } from './version'
+import { addLog } from './log'
+import { PRODUCT_NAME } from './branding'
+import { nativeConsoleError } from './log-capture'
+import type { ButtonVariant } from '../lib/UI/components/Button.types'
 import IconButton from '../lib/UI/components/IconButton.svelte'
 
 export interface AlertAction {
@@ -20,18 +20,26 @@ export interface AlertSelectOptions {
     closeOnOutsideClick?: boolean
 }
 
-export interface alertData{
-    type: 'error'|'normal'|'none'|'wait'
-            |'input'|'markdown'|'select'
-            |'cardexport'|'requestdata'|'addchar'
-            |'progress',
-    msg: string,
-    title?: string,
-    progress?: number,
-    progressDetail?: string,
+export interface alertData {
+    type:
+        | 'error'
+        | 'normal'
+        | 'none'
+        | 'wait'
+        | 'input'
+        | 'markdown'
+        | 'select'
+        | 'cardexport'
+        | 'requestdata'
+        | 'addchar'
+        | 'progress'
+    msg: string
+    title?: string
+    progress?: number
+    progressDetail?: string
     submsg?: string
-    datalist?: [string, string][],
-    stackTrace?: string;
+    datalist?: [string, string][]
+    stackTrace?: string
     defaultValue?: string
     hideText?: boolean
     hideConfirm?: boolean
@@ -53,12 +61,15 @@ function toastOptions(opts: NotifyOptions): ExternalToast {
         description,
         id,
         duration,
-        action: action?.icon ? (internals) => IconButton(internals, {
-            icon: action.icon,
-            title: action.label,
-            onclick: action.onClick,
-            className: 'ml-auto text-current',
-        }) : action,
+        action: action?.icon
+            ? internals =>
+                  IconButton(internals, {
+                      icon: action.icon,
+                      title: action.label,
+                      onclick: action.onClick,
+                      className: 'ml-auto text-current',
+                  })
+            : action,
     }
 }
 
@@ -67,11 +78,11 @@ export const requestDiagnosticsTabs = {
     prompt: 1,
     requestLog: 2,
 } as const
-export type RequestDiagnosticsTab = typeof requestDiagnosticsTabs[keyof typeof requestDiagnosticsTabs]
+export type RequestDiagnosticsTab = (typeof requestDiagnosticsTabs)[keyof typeof requestDiagnosticsTabs]
 
 export type AlertGenerationInfo = {
-    genInfo: MessageGenerationInfo,
-    idx: number,
+    genInfo: MessageGenerationInfo
+    idx: number
     initialTab?: RequestDiagnosticsTab
 }
 
@@ -84,7 +95,6 @@ type ConfirmationDialog = ConfirmationContent & {
     id: symbol
     complete: (result: boolean | number) => void
 }
-
 
 function requestConfirmation(content: ConfirmationContent): Promise<boolean | number> {
     return new Promise(resolve => {
@@ -119,10 +129,18 @@ let tosAccepted = $state(readRisuTosAccepted())
 let closeWaiters: ((msg: string) => void)[] = []
 
 export const alertState = {
-    get current() { return current },
-    get confirmations() { return confirmations },
-    get generationInfo() { return generationInfo },
-    get tosAccepted() { return tosAccepted },
+    get current() {
+        return current
+    },
+    get confirmations() {
+        return confirmations
+    },
+    get generationInfo() {
+        return generationInfo
+    },
+    get tosAccepted() {
+        return tosAccepted
+    },
 }
 
 export function setAlert(data: alertData) {
@@ -172,13 +190,16 @@ export function alertError(msg: unknown) {
         errorMessage = 'Unknown error'
     }
 
-    if(errorMessage === '{}'){
+    if (errorMessage === '{}') {
         return
     }
 
     let submsg = ''
 
-    if(errorMessage.includes('Failed to fetch') || errorMessage.includes("NetworkError when attempting to fetch resource.")){
+    if (
+        errorMessage.includes('Failed to fetch') ||
+        errorMessage.includes('NetworkError when attempting to fetch resource.')
+    ) {
         submsg = language.errors.networkFetch
     }
 
@@ -190,21 +211,21 @@ export function alertError(msg: unknown) {
     })
 
     setAlert({
-        'type': 'error',
-        'msg': errorMessage,
-        'submsg': submsg,
-        'stackTrace': stackTrace
+        type: 'error',
+        msg: errorMessage,
+        submsg: submsg,
+        stackTrace: stackTrace,
     })
 }
 
-export function alertNormal(msg:string){
+export function alertNormal(msg: string) {
     setAlert({
-        'type': 'normal',
-        'msg': msg
+        type: 'normal',
+        msg: msg,
     })
 }
 
-export async function alertNormalWait(msg:string){
+export async function alertNormalWait(msg: string) {
     alertNormal(msg)
     await waitAlert()
 }
@@ -213,26 +234,23 @@ export function alertAddCharacter() {
     return requestAlert({ type: 'addchar', msg: language.addCharacter })
 }
 
-export function alertSelect(msg:string[], options?:string|AlertSelectOptions){
+export function alertSelect(msg: string[], options?: string | AlertSelectOptions) {
     const display = typeof options === 'string' ? options : options?.display
-    const closeOnOutsideClick = typeof options === 'string'
-        ? true
-        : options?.closeOnOutsideClick ?? true
+    const closeOnOutsideClick = typeof options === 'string' ? true : (options?.closeOnOutsideClick ?? true)
     const message = display !== undefined ? `__DISPLAY__${display}||${msg.join('||')}` : msg.join('||')
     return requestAlert({ type: 'select', msg: message, closeOnOutsideClick })
 }
 
-export function alertMd(msg:string, options: { closeOnly?: boolean } = {}){
+export function alertMd(msg: string, options: { closeOnly?: boolean } = {}) {
     setAlert({
-        'type': 'markdown',
-        'msg': msg,
+        type: 'markdown',
+        msg: msg,
         hideConfirm: options.closeOnly,
     })
 }
 
-export function doingAlert(){
-    return confirmations.length > 0 ||
-        (current.type !== 'none' && current.type !== 'wait')
+export function doingAlert() {
+    return confirmations.length > 0 || (current.type !== 'none' && current.type !== 'wait')
 }
 
 // Finish progress feedback without dismissing dialogs awaiting user input.
@@ -245,7 +263,7 @@ function clearTransitionalAlert() {
 function notify(type: 'error' | 'warning' | 'info' | 'success', msg: unknown, opts?: NotifyOptions) {
     clearTransitionalAlert()
     const { message, stack } = normalizeErrorMessage(msg)
-    const description = opts?.description ?? ((type === 'error' || type === 'warning') ? stack : undefined)
+    const description = opts?.description ?? (type === 'error' || type === 'warning' ? stack : undefined)
     if (type !== 'success' && opts?.log !== false) {
         addLog({ level: type, message, description, source: opts?.source })
     }
@@ -283,55 +301,50 @@ export function alertProgress(msg: string, percent: number, options: AlertProgre
     })
 }
 
-export function alertWait(msg:string, title?:string){
+export function alertWait(msg: string, title?: string) {
     setAlert({
-        'type': 'wait',
-        'msg': msg,
+        type: 'wait',
+        msg: msg,
         title,
     })
-
 }
 
-
-export function alertClear(){
+export function alertClear() {
     setAlert({
-        'type': 'none',
-        'msg': ''
+        type: 'none',
+        msg: '',
     })
 }
 
-export async function alertConfirm(msg:string, description?:string){
-    return await requestConfirmation({ kind: 'confirm', message: msg, description }) === true
+export async function alertConfirm(msg: string, description?: string) {
+    return (await requestConfirmation({ kind: 'confirm', message: msg, description })) === true
 }
 
-export async function alertConfirmMulti(prompt:string, actions:(string | AlertAction)[], description?:string){
-    const normalized: AlertAction[] = actions.map(a =>
-        typeof a === 'string' ? { label: a, variant: 'default' } : a
-    )
+export async function alertConfirmMulti(prompt: string, actions: (string | AlertAction)[], description?: string) {
+    const normalized: AlertAction[] = actions.map(a => (typeof a === 'string' ? { label: a, variant: 'default' } : a))
     const result = await requestConfirmation({ kind: 'multi', message: prompt, description, actions: normalized })
     return typeof result === 'number' ? result : -1
 }
 
-export async function alertCardExport(type:string = ''){
+export async function alertCardExport(type: string = '') {
     const raw = await requestAlert({ type: 'cardexport', msg: '', submsg: type })
     if (!raw) {
         return { type: 'cancel', type2: '' }
     }
 
     try {
-        const parsed = JSON.parse(raw) as { type?: unknown, type2?: unknown }
+        const parsed = JSON.parse(raw) as { type?: unknown; type2?: unknown }
         if (typeof parsed.type === 'string' && typeof parsed.type2 === 'string') {
             return { type: parsed.type, type2: parsed.type2 }
         }
-    } catch {
-    }
+    } catch {}
 
     return { type: 'cancel', type2: '' }
 }
 
 export async function alertTOS(): Promise<boolean> {
     if (tosAccepted) return true
-    const accepted = await requestConfirmation({ kind: 'terms' }) === true
+    const accepted = (await requestConfirmation({ kind: 'terms' })) === true
     if (accepted) {
         try {
             localStorage.setItem(RISU_TOS_STORAGE_KEY, RISU_TOS_REVISION)
@@ -341,18 +354,18 @@ export async function alertTOS(): Promise<boolean> {
     return accepted
 }
 
-export function alertInput(msg:string, datalist?:[string, string][], defaultValue?:string) {
+export function alertInput(msg: string, datalist?: [string, string][], defaultValue?: string) {
     return requestAlert({ type: 'input', msg, datalist: datalist ?? [], defaultValue: defaultValue ?? '' })
 }
 
-export function alertPassword(msg:string) {
+export function alertPassword(msg: string) {
     return requestAlert({ type: 'input', msg, datalist: [], hideText: true })
 }
 
-export function alertRequestData(info:AlertGenerationInfo){
+export function alertRequestData(info: AlertGenerationInfo) {
     generationInfo = info
     setAlert({
-        'type': 'requestdata',
-        'msg': info.genInfo.generationId ?? 'none'
+        type: 'requestdata',
+        msg: info.genInfo.generationId ?? 'none',
     })
 }

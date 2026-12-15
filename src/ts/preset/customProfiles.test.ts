@@ -3,7 +3,7 @@ import { getProfileUpdateStatus } from './customProfiles'
 import type { ModelProfile } from './types'
 
 describe('getProfileUpdateStatus', () => {
-    const withUpdatedAt = (updatedAt?: number) => ({ updatedAt } as ModelProfile)
+    const withUpdatedAt = (updatedAt?: number) => ({ updatedAt }) as ModelProfile
 
     it('returns missing when the current profile is undefined', () => {
         expect(getProfileUpdateStatus(undefined, 100)).toBe('missing')

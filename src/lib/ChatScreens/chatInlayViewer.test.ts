@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from 'src/ts/storage/database.svelte'
 import { removeActiveSwipe } from 'src/ts/storage/messageSwipes'
-import {
-    collectChatInlayViewerEntries,
-    isEmptyChatInlayMessage,
-    removeChatInlayOccurrence,
-} from './chatInlayViewer'
+import { collectChatInlayViewerEntries, isEmptyChatInlayMessage, removeChatInlayOccurrence } from './chatInlayViewer'
 
 describe('chat inlay viewer references', () => {
     it('collects first-message and message occurrences in display order', () => {
@@ -24,8 +20,7 @@ describe('chat inlay viewer references', () => {
 
     it('removes only the selected occurrence of a repeated inlay', () => {
         const source = '{{inlayed::same}} middle {{inlay::same}}'
-        expect(removeChatInlayOccurrence(source, { id: 'same', occurrence: 1 }))
-            .toBe('{{inlayed::same}} middle ')
+        expect(removeChatInlayOccurrence(source, { id: 'same', occurrence: 1 })).toBe('{{inlayed::same}} middle ')
     })
 
     it('recognizes a message emptied by removing its only inlay', () => {

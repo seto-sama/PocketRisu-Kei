@@ -1,9 +1,7 @@
 import type { Message } from './database.svelte.ts'
 
 export function findLastActiveResponseIndex(messages: readonly Partial<Message>[]): number {
-    return messages.findLastIndex(message =>
-        message.role === 'char' && !message.isComment && !message.disabled,
-    )
+    return messages.findLastIndex(message => message.role === 'char' && !message.isComment && !message.disabled)
 }
 
 export function setMessageContent(
@@ -12,8 +10,13 @@ export function setMessageContent(
 ): void {
     message.data = content
     const { swipes, swipeId } = message
-    if (Array.isArray(swipes) && typeof swipeId === 'number' && Number.isInteger(swipeId)
-        && swipeId >= 0 && swipeId < swipes.length) {
+    if (
+        Array.isArray(swipes) &&
+        typeof swipeId === 'number' &&
+        Number.isInteger(swipeId) &&
+        swipeId >= 0 &&
+        swipeId < swipes.length
+    ) {
         swipes[swipeId] = content
     }
 }

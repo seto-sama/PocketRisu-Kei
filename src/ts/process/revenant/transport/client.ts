@@ -1,7 +1,4 @@
-import type {
-    RevenantGenerationMetadata,
-    RecoverableGenerationJob,
-} from '../types'
+import type { RevenantGenerationMetadata, RecoverableGenerationJob } from '../types'
 import type { ProviderContextRecord } from '../../../preset/adapter/thoughtSignatures'
 import { apiRequestError } from '../../../network/apiError'
 
@@ -17,9 +14,7 @@ const locallyObservedRevenantGenerationJobs = new Set<string>()
 const revenantMetadata = new Map<string, RevenantGenerationMetadata>()
 let revenantRetentionPruned = false
 
-export function configureRevenantGenerationClient(
-    nextDependencies: RevenantGenerationClientDependencies,
-): void {
+export function configureRevenantGenerationClient(nextDependencies: RevenantGenerationClientDependencies): void {
     dependencies = nextDependencies
 }
 
@@ -37,7 +32,9 @@ export async function createRevenantGenerationAuth(): Promise<string> {
 }
 
 export async function queryRevenantProviderContexts(
-    responseIds: string[], adapterKind: string, model: string,
+    responseIds: string[],
+    adapterKind: string,
+    model: string,
 ): Promise<ProviderContextRecord[]> {
     if (responseIds.length === 0) return []
     const response = await fetch('/api/generation/provider-contexts/query', {
@@ -86,8 +83,7 @@ export async function reportRevenantGenerationUsage(arg: {
 export function setRevenantGenerationLocallyObserved(jobId: string, observed: boolean): void {
     if (observed) {
         locallyObservedRevenantGenerationJobs.add(jobId)
-    }
-    else {
+    } else {
         locallyObservedRevenantGenerationJobs.delete(jobId)
     }
 }
@@ -96,16 +92,11 @@ export function isRevenantGenerationLocallyObserved(jobId: string): boolean {
     return locallyObservedRevenantGenerationJobs.has(jobId)
 }
 
-export function registerRevenantGenerationMetadata(
-    messageChatId: string,
-    metadata: RevenantGenerationMetadata,
-): void {
+export function registerRevenantGenerationMetadata(messageChatId: string, metadata: RevenantGenerationMetadata): void {
     revenantMetadata.set(messageChatId, metadata)
 }
 
-export function getRevenantGenerationMetadata(
-    messageChatId: string,
-): RevenantGenerationMetadata | undefined {
+export function getRevenantGenerationMetadata(messageChatId: string): RevenantGenerationMetadata | undefined {
     return revenantMetadata.get(messageChatId)
 }
 
@@ -133,10 +124,7 @@ export async function updateRevenantGenerationMetadata(
     }
 }
 
-export async function submitRevenantProviderResult(
-    messageChatId: string,
-    content: string,
-): Promise<void> {
+export async function submitRevenantProviderResult(messageChatId: string, content: string): Promise<void> {
     const jobId = revenantJobIds.get(messageChatId)
     if (!jobId) return
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/provider-result`, {
@@ -173,9 +161,7 @@ export async function consumeRevenantGenerationJob(jobId: string): Promise<void>
         headers: await createRevenantGenerationHeaders(),
     })
     if (!response.ok) {
-        throw new Error(
-            `Failed to consume generation job: ${response.status} ${await response.text()}`,
-        )
+        throw new Error(`Failed to consume generation job: ${response.status} ${await response.text()}`)
     }
 }
 
