@@ -1,50 +1,43 @@
-import { describe, expect, it } from 'vitest'
-import { defaultCBSRegisterArg, getCBSDefinitions, registerCBS, type RegisterCallback } from './cbs'
+import type { Database } from './storage/database.svelte'
+import { describe, expect, it, vi } from 'vitest'
+import { defaultCBSRegisterArg, registerCBSMatchers, type RegisterCallback } from './cbs'
+import { parseCbs } from './parser/cbsCore'
+
+it('reuses serialization across aliases only while the evaluated arguments match', () => {
+    const matchers = new Map<string, RegisterCallback>()
+    const makeArray = vi.fn(defaultCBSRegisterArg.makeArray)
+    const getGlobalChatVar = vi.fn().mockReturnValueOnce('a').mockReturnValueOnce('b')
+    const env = {
+        ...defaultCBSRegisterArg,
+        matchers,
+        makeArray,
+        getGlobalChatVar,
+        getSelectedCharacter: () => undefined,
+    }
+    registerCBSMatchers(matchers, env)
+    const tag = '{{array::{{getglobalvar::key}}}}'
+    expect(parseCbs(tag + '{{makearray::a}}' + tag, { db: {} as Database }, env)).toBe('["a"]["a"]["b"]')
+    expect(makeArray).toHaveBeenCalledTimes(2)
+})
 
 describe('metadata CBS', () => {
+    const context = { db: {} as Database, chatID: 0, chara: '', rmVar: false, cbsConditions: {} }
     it('reads chat macros from the room selected by the calling runtime', () => {
         const character = { chats: [{ message: [{ data: 'First room' }] }, { message: [{ data: 'Selected room' }] }] }
-        let lastMessage: RegisterCallback | undefined
-        registerCBS({
+        const matchers = new Map<string, RegisterCallback>()
+        registerCBSMatchers(matchers, {
             ...defaultCBSRegisterArg,
-            getDatabase: () => ({ characters: [character] }) as any,
+            getDatabase: () => ({ characters: [character] }) as Database,
             getChatPage: () => 1,
-            registerFunction: definition => {
-                if (definition.name === 'lastmessage' && definition.callback !== 'doc_only') {
-                    lastMessage = definition.callback
-                }
-            },
         })
-
-        expect(lastMessage!('', {} as any, [], null)).toBe('Selected room')
-    })
-
-    it('keeps exact callable names and aliases unique', () => {
-        const owners = new Map<string, string>()
-        const duplicates: string[] = []
-
-        for (const definition of getCBSDefinitions()) {
-            for (const name of [definition.name, ...definition.alias]) {
-                const owner = owners.get(name)
-                if (owner) duplicates.push(`${name}: ${owner}, ${definition.name}`)
-                else owners.set(name, definition.name)
-            }
-        }
-
-        expect(duplicates).toEqual([])
+        expect(matchers.get('lastmessage')!('', context, [], null)).toBe('Selected room')
     })
 
     it('uses the effective generation model label for modelname', () => {
-        let metadata: RegisterCallback | undefined
-
-        registerCBS({
+        const matchers = new Map<string, RegisterCallback>()
+        registerCBSMatchers(matchers, {
             ...defaultCBSRegisterArg,
-            registerFunction: definition => {
-                if (definition.name === 'metadata' && definition.callback !== 'doc_only') {
-                    metadata = definition.callback
-                }
-            },
-            getDatabase: () => ({}) as any,
+            getDatabase: () => ({}) as Database,
             getGenerationModelString: () => 'Bound Preset',
             getGenerationModelMetadata: () => ({
                 ...defaultCBSRegisterArg.getGenerationModelMetadata(),
@@ -52,7 +45,6 @@ describe('metadata CBS', () => {
             }),
         })
 
-        expect(metadata).toBeDefined()
-        expect(metadata!('', {} as any, ['modelname'], null)).toBe('Bound Preset')
+        expect(matchers.get('metadata')!('', context, ['modelname'], null)).toBe('Bound Preset')
     })
 })

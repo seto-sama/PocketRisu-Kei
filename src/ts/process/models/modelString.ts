@@ -88,5 +88,5 @@ export function getModelPresetMetadata(preset: ModelPreset | undefined): Generat
 }
 
 export function getGenerationModelString(name?: string): string {
-    return name ?? getGenerationModelMetadata('model').name
+    return name ?? getGenerationModelPreset()?.name ?? ''
 }

@@ -25,8 +25,8 @@ vi.mock(
     import('./scriptings'),
     () =>
         ({
-            hasLuaEditListener: () => mocks.luaListening,
-            runLuaEditTrigger: async (_char: unknown, _mode: string, data: string) => `${data} (lua)`,
+            runLuaEditTrigger: async (_char: unknown, _mode: string, data: string) =>
+                mocks.luaListening ? `${data} (lua)` : data,
         }) as never,
 )
 vi.mock(import('./triggers'), () => ({ runTrigger: vi.fn() }) as never)

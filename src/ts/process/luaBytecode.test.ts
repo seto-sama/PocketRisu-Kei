@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LuaFactory } from 'wasmoon'
-import { mountLuaModule, prepareLuaEngine, runLuaSource } from './luaBytecode'
+import { mountLuaModule, patchLuaMarshaling, prepareLuaEngine, runLuaSource } from './luaBytecode'
 
 const factory = new LuaFactory()
+await patchLuaMarshaling(factory)
 
 async function withEngine<T>(run: (engine: Awaited<ReturnType<LuaFactory['createEngine']>>) => Promise<T>): Promise<T> {
     const engine = await factory.createEngine({ injectObjects: true, enableProxy: false })
@@ -74,6 +75,27 @@ describe('Lua bytecode', () => {
             expect(engine.global.get('failed')).toBeNull()
             expect(engine.global.get('message')).toContain("broken:1: unexpected symbol near ')'")
             expect(engine.global.get('scoped')).toBe('from env')
+        })
+    })
+
+    it('passes strings between JS and Lua byte for byte', async () => {
+        await withEngine(async engine => {
+            const text = '\uFEFFa\0한글😀'.repeat(2000)
+            engine.global.set('text', text)
+            await engine.doString('size, copy = #text, text .. ""')
+            expect(engine.global.get('size')).toBe(new TextEncoder().encode(text).length)
+            expect(engine.global.get('copy')).toBe(text)
+        })
+    })
+
+    it('converts deeply nested tables in both directions', async () => {
+        const nested = (depth: number): unknown => (depth ? [nested(depth - 1)] : 1)
+        await withEngine(async engine => {
+            await prepareLuaEngine(engine, new Map())
+            const input = nested(40)
+            engine.global.set('input', input)
+            await runLuaSource(engine, 'copy = input')
+            expect(engine.global.get('copy')).toEqual(input)
         })
     })
 })

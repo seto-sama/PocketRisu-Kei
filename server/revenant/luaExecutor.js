@@ -8,8 +8,9 @@ import {
 } from './replayAction.js';
 
 import { wrapRevenantLua } from '../../src/ts/process/revenant/postprocess/luaWrapper.ts';
-import { renderRevenantTemplate, revenantChatVariable, revenantGlobalVariable } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
-import { invokeLuaMode, registerLuaCoreApis, registerLuaEffectApis } from '../../src/ts/process/luaCore.ts';
+import { createRevenantRenderer, revenantChatVariable, revenantGlobalVariable } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
+import { invokeLuaMode, luaLoreBooksResult, registerLuaCoreApis, registerLuaEffectApis } from '../../src/ts/process/luaCore.ts';
+import { mountLuaModule, patchLuaMarshaling, prepareLuaEngine, runLuaSource } from '../../src/ts/process/luaBytecode.ts';
 import { parseImageGenerationOptions } from '../../src/ts/imageGeneration/options.ts';
 import {
     normalizeLuaLlmPrompt,
@@ -28,7 +29,9 @@ async function getFactory() {
     if (!factoryPromise) {
         factoryPromise = (async () => {
             const factory = new LuaFactory();
-            await factory.mountFile(
+            await patchLuaMarshaling(factory);
+            await mountLuaModule(
+                factory,
                 'json.lua',
                 fs.readFileSync(path.join(process.cwd(), 'dist', 'lua', 'json.lua'), 'utf8'),
             );
@@ -79,7 +82,10 @@ async function executeRevenantLua(options) {
     };
     const factory = await getFactory();
     const engine = await factory.createEngine({ injectObjects: true, enableProxy: false, functionTimeout: 5000 });
-    const declare = (name, fn) => engine.global.set(name, fn);
+    const apis = new Map();
+    const declare = (name, fn) => apis.set(name, fn);
+    let renderer;
+    const render = value => (renderer ??= createRevenantRenderer(recipe, chat))(value);
     const effectHandlers = {};
     const addEffect = (name, handler) => { effectHandlers[name] = handler; };
 
@@ -92,8 +98,9 @@ async function executeRevenantLua(options) {
         setVar: setChatVar,
         getGlobalVar: key => revenantGlobalVariable(recipe, key),
         stop: () => { stopped = true; },
-        render: value => renderRevenantTemplate(value, recipe, chat).text,
+        render,
         markCharacterMutation: (field, value) => {
+            renderer = undefined;
             mutations.character ||= {};
             mutations.character[field] = value;
         },
@@ -182,20 +189,12 @@ async function executeRevenantLua(options) {
     addEffect('getCharacterImageMain', async () => action('asset.character-image', {}));
     addEffect('getPersonaImageMain', async () => action('asset.persona-image', {}));
     addEffect('getPersonaName', () => recipe.database.username ?? 'User');
-    addEffect('getPersonaDescription', () => renderRevenantTemplate(
-        recipe.database.personaPrompt ?? '', recipe, chat,
-    ).text);
-    addEffect('getLoreBooksMain', (_id, search) => {
-        const sources = [
-            chat.localLore ?? [],
-            recipe.character.globalLore,
-            ...recipe.modules.map(module => module.lorebook ?? []),
-        ];
-        const found = sources.flat()
-            .filter(book => book.comment === search)
-            .map(book => ({ ...book, content: renderRevenantTemplate(book.content, recipe, chat).text }));
-        return JSON.stringify(found);
-    });
+    addEffect('getPersonaDescription', () => render(recipe.database.personaPrompt ?? ''));
+    addEffect('getLoreBooksMain', (_id, search, asTable) => luaLoreBooksResult([
+        chat.localLore ?? [],
+        recipe.character.globalLore ?? [],
+        ...recipe.modules.map(module => module.lorebook ?? []),
+    ], search, render, asTable));
     addEffect('upsertLocalLoreBook', (_id, name, content, options) => {
         const {
             alwaysActive = false,
@@ -224,7 +223,8 @@ async function executeRevenantLua(options) {
     addEffect('hash', async (_id, value) => crypto.createHash('sha256').update(String(value)).digest('hex'));
 
     try {
-        await engine.doString(wrapRevenantLua(code));
+        await prepareLuaEngine(engine, apis);
+        await runLuaSource(engine, wrapRevenantLua(code));
         const invoked = await invokeLuaMode(engine.global, mode, accessKey, data, meta);
         data = invoked.data;
         if (invoked.result === false) stopped = true;

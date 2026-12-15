@@ -1,3 +1,4 @@
+import type { OpenAIChat } from './index.svelte'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
@@ -103,12 +104,22 @@ it('uses the originating character lore and defaults when rendering a simple pro
         { type: 'character', chaId: 'other', globalLore: [{ comment: 'character', content: 'wrong lore' }] },
         character,
     ]
-    state.moduleLorebooks = [{ comment: 'module', content: 'module lore' }]
+    state.moduleLorebooks = [
+        {
+            comment: 'module',
+            content: 'module lore',
+            secondkey: null,
+            extentions: { tags: ['a', null, 'b'] },
+        },
+    ]
 
     const result = await runScripted(
         `
         listenEdit('editDisplay', function(id, data)
             assert(getState(id, 'settings').enabled)
+            local book = getLoreBooks(id, 'module')[1]
+            assert(book.secondkey == nil and book.extentions.tags[3] == 'b')
+            assert(type(getLoreBooksMain(id, 'module')) == 'string')
             local parts = { data }
             for _, comment in ipairs({ 'module', 'local', 'character' }) do
                 table.insert(parts, getLoreBooks(id, comment)[1].content)
@@ -127,14 +138,19 @@ it('uses the originating character lore and defaults when rendering a simple pro
     expect(result.res).toBe('display:module lore:local lore:origin lore')
 })
 
-it('returns nil for missing and empty states through the browser variable adapter', async () => {
+it('preserves Lua values and numeric keys through the browser variable adapter', async () => {
     const { runScripted } = await import('./scriptings')
-    const chat = { message: [], scriptstate: { $__empty: '' } }
+    const chat = { message: [], scriptstate: { $__empty: '', $__list: '[1,null,3]', $__large: '1e20' } }
     const result = await runScripted(
         `
         function onStart(id)
             assert(getState(id, 'missing') == nil)
             assert(getState(id, 'empty') == nil)
+            assert(select('#', getState(id, 'missing')) == 1)
+            assert(getChat(id, 5) == nil and select('#', getChat(id, 5)) == 1)
+            assert(getState(id, 'list')[2] == nil and math.type(getState(id, 'large')) == 'float')
+            setState(id, 1.0, 'one')
+            assert(getState(id, 1.0) == 'one')
             return 'completed'
         end
     `,
@@ -146,7 +162,7 @@ it('returns nil for missing and empty states through the browser variable adapte
     )
 
     expect(result.res).toBe('completed')
-    expect(chat.scriptstate).toEqual({ $__empty: '' })
+    expect(chat.scriptstate).not.toHaveProperty('$__missing')
 })
 
 it('returns plain Lua tables from client APIs without exposing JS constructors', async () => {
@@ -460,6 +476,169 @@ it('runs edit listeners without granting model access or changing saved permissi
     await expect(runLuaEditTrigger(character as never, 'editoutput', 'source')).resolves.toBe('source-edited')
     expect(state.request).not.toHaveBeenCalled()
     expect(trigger.lowLevelAccess).toBe(true)
+})
+
+async function editFixture(...codes: string[]) {
+    const { runLuaEditTrigger } = await import('./scriptings')
+    const chats = [
+        { id: 'room', message: [] as { role: string; data: string }[], scriptstate: {} as Record<string, string> },
+    ]
+    const triggerscript = codes.map(code => ({ effect: [{ type: 'triggerlua', code }] }))
+    const char = { type: 'character', chaId: 'edit-owner', triggerscript, chats }
+    state.db.characters = [char]
+    const edit = (mode: string, value = '') => runLuaEditTrigger(char as never, mode, value)
+    const render = (value = '') => edit('editdisplay', value)
+    const request = (prompt: unknown[]) => runLuaEditTrigger(char as never, 'editRequest', prompt as OpenAIChat[])
+    return { chats, edit, render, request }
+}
+
+it('passes request prompts to Lua as tables and keeps empty arrays on the way back', async () => {
+    const code = `
+        listenEdit('editRequest', function(id, prompt, meta)
+            assert(type(meta) == 'table' and prompt[1].name == nil)
+            table.remove(prompt[2].multimodals, 1)
+            prompt[1].content = prompt[1].content .. '-edited'
+            table.insert(prompt, { role = 'system', content = getChat(id, 0).data })
+            return prompt
+        end)
+    `
+    const { chats, request } = await editFixture(code)
+    chats[0].message.push({ role: 'user', data: '첫 메시지' })
+    const images = [{ type: 'image', base64: 'a' }]
+    const prompt = [
+        { role: 'user', content: '안녕', name: null, multimodals: images },
+        { role: 'user', content: '', multimodals: images },
+    ]
+    await expect(request(prompt)).resolves.toEqual([
+        { role: 'user', content: '안녕-edited', multimodals: images },
+        { role: 'user', content: '', multimodals: [] },
+        { role: 'system', content: '첫 메시지' },
+    ])
+})
+
+it.each([
+    ['a non-list result', `return 'not a prompt'`],
+    ['a sparse list field', `prompt[1].multimodals[1] = nil return prompt`],
+    ['a function', `prompt[1].content = getChat return prompt`],
+])('keeps the request prompt when a listener returns %s', async (_name, body) => {
+    const code = `listenEdit('editRequest', function(id, prompt) ${body} end)`
+    const { request } = await editFixture(code)
+    const images = [
+        { type: 'image', base64: 'a' },
+        { type: 'image', base64: 'b' },
+    ]
+    const prompt = [{ role: 'user', content: 'kept', multimodals: images }]
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+        await expect(request(prompt)).resolves.toEqual(prompt)
+    } finally {
+        errors.mockRestore()
+    }
+})
+
+it('keeps display state within a room and reads the latest chat variables', async () => {
+    const { chats, render } = await editFixture(`
+        local calls = 0
+        listenEdit('editDisplay', function(id, value)
+            calls = calls + 1
+            return value .. ':' .. calls .. ':' .. getChatVar(id, 'v')
+        end)
+    `)
+    chats[0].scriptstate.$v = 'a'
+    await expect(render('x')).resolves.toBe('x:1:a')
+    chats[0] = { ...chats[0], scriptstate: { $v: 'b' } }
+    await expect(render('z')).resolves.toBe('z:2:b')
+    chats[0] = { ...chats[0], id: 'another-room' }
+    await expect(render('w')).resolves.toBe('w:1:b')
+})
+
+it('serializes edits per mode and keeps request, input and output state separate', async () => {
+    const code = `
+        local calls = 0
+        local function count()
+            calls = calls + 1
+            return tostring(calls)
+        end
+        listenEdit('editInput', count)
+        listenEdit('editOutput', count)
+        listenEdit('editRequest', function(id, prompt)
+            prompt[1].content = count()
+            return prompt
+        end)
+    `
+    const { edit, request } = await editFixture(code)
+    const prompt = [{ role: 'user', content: '' }]
+    expect(await Promise.all([edit('editinput'), edit('editInput'), edit('editoutput')])).toEqual(['1', '2', '1'])
+    expect((await request(prompt))[0].content).toBe('1')
+    expect(await edit('editOutput')).toBe('2')
+    expect((await request(prompt))[0].content).toBe('2')
+})
+
+it('refreshes trigger bindings and discards state when code or permissions change', async () => {
+    const { runScripted } = await import('./scriptings')
+    const code = `
+        local calls = 0
+        function onStart(id)
+            calls = calls + 1
+            return getChatVar(id, 'key') .. calls
+        end
+    `
+    const chat = { id: 'trigger-room', message: [] } as never
+    const char = { type: 'character', chaId: 'trigger-owner' } as never
+    const run = async (value: string, source = code, lowLevelAccess = false) =>
+        (await runScripted(source, { mode: 'start', char, chat, lowLevelAccess, getVar: () => value })).res
+    expect(await run('a')).toBe('a1')
+    expect(await run('b')).toBe('b2')
+    expect(await run('c', code + ' ')).toBe('c1')
+    expect(await run('d', code + ' ', true)).toBe('d1')
+})
+
+it('keeps earlier listeners warm when the chain exceeds the cache', async () => {
+    const code = `
+        local calls = 0
+        listenEdit('editDisplay', function(id, value)
+            calls = calls + 1
+            return value .. calls
+        end)
+    `
+    const { render } = await editFixture(...Array(20).fill(code))
+    expect(await render()).toBe('1'.repeat(20))
+    expect(await render()).toMatch(/^2+1+$/)
+})
+
+it('skips queued display writes after switching rooms', async () => {
+    const { chats, render } = await editFixture(`
+        listenEdit('editDisplay', function(id, value)
+            setChatVar(id, 'seen', value)
+            return value
+        end)
+    `)
+    const pending = render('old')
+    chats[0] = { ...chats[0], id: 'after', scriptstate: {} }
+    await pending
+    expect(chats[0].scriptstate).toEqual({})
+    await render('new')
+    expect(chats[0].scriptstate).toEqual({ $seen: 'new' })
+})
+
+it('discards Lua state after a display listener fails', async () => {
+    const { render } = await editFixture(`
+        local previous = 'fresh'
+        listenEdit('editDisplay', function(id, value)
+            local result = previous
+            previous = value
+            assert(value ~= 'fail')
+            return result
+        end)
+    `)
+    await expect(render('first')).resolves.toBe('fresh')
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+        await expect(render('fail')).resolves.toBe('fail')
+    } finally {
+        errors.mockRestore()
+    }
+    await expect(render('retry')).resolves.toBe('fresh')
 })
 
 it('does not replay a button while its image is pending', async () => {

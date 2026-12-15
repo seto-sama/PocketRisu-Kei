@@ -282,7 +282,7 @@ describe('Lua core', () => {
                           return false
                       }
                     : name === 'callListenMain'
-                      ? (_mode: string, _id: string, value: string) => JSON.stringify(`${JSON.parse(value)}-edited`)
+                      ? (_mode: string, _id: string, value: string) => `${value}-edited`
                       : undefined,
         }
 

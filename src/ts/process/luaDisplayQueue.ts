@@ -1,5 +1,4 @@
-// One at a time in call order, since scripts may write chat variables, yielding between slices so
-// scrolling and paint keep up. editDisplay can't wait on the user (alerts, sleep, LLM), so none blocks the rest.
+// Serialize chat variable writes in call order, yielding between slices for paint and scrolling.
 const SLICE_MS = 8
 
 let queue: Promise<unknown> = Promise.resolve()

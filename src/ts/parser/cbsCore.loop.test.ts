@@ -1,58 +1,13 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { risuChatParser } from './cbsParser'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { resetChatVariables } from './__testCbsHelpers'
+import { risuChatParser } from './cbsParser'
+
 import { setChatVar } from './chatVar.svelte'
-
-//#region module mocks
-
-vi.mock(
-    import('../storage/database.svelte'),
-    () =>
-        ({
-            pocketKeiVer: '1234.5.67',
-            getCurrentCharacter: () => ({}),
-            getDatabase: () => ({}),
-        }) as typeof import('../storage/database.svelte'),
-)
-
-vi.mock(import('../globalApi.svelte'), () => ({
-    aiWatermarkingLawApplies: () => false,
-    getFileSrc: () => Promise.resolve(''),
-}))
-
-vi.mock(import('../stores.svelte'), () => {
-    return {
-        DBState: {
-            db: {
-                characters: [
-                    {
-                        chats: [
-                            {
-                                scriptstate: {},
-                            },
-                        ],
-                        defaultVariables: '',
-                    },
-                ],
-                globalChatVariables: {},
-                templateDefaultVariables: '',
-            },
-        },
-        selIdState: {
-            selId: 0,
-        },
-    } as typeof import('../stores.svelte')
-})
-
-//#endregion
 
 const template = (op: string, body: string) => `{{${op}}}${body}{{/}}`
 const quickParse = (...args: Parameters<typeof template>) => risuChatParser(template(...args))
 
-beforeEach(() => {
-    vi.resetAllMocks()
-    resetChatVariables()
-})
+beforeEach(resetChatVariables)
 
 describe('#each', () => {
     test('can loop over a simple array literal', () => {
@@ -91,7 +46,6 @@ describe('#each', () => {
     })
 
     test('works in #when ... :else', () => {
-        // :else must be on a line by itself.
         const nestedTemplate = (a: string) =>
             `{{#when ${a}}}\n{{#each [1, 2, 3] as n}}{{slot::n}}{{/}}\n{{:else}}\n{{#each [3, 2, 1] as n}}{{slot::n}}{{/}}\n{{/}}`
 

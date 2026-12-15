@@ -391,11 +391,6 @@
       "count": 1
     }
   },
-  "src/ts/cbs.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "src/ts/characterCards.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -538,16 +533,6 @@
   "src/ts/process/revenant/jobStatus.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/ts/process/revenant/postprocess/headlessParser.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/ts/process/revenant/postprocess/headlessParser.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
     }
   },
   "src/ts/process/scriptings.test.ts": {

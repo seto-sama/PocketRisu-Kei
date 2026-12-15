@@ -160,9 +160,10 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
         const adapter = getAdapter()
         if (adapter.canMutate(String(accessKey))) adapter.stop()
     })
-    declare('getChatMain', (_accessKey, index) => {
+    declare('getChatMain', (_accessKey, index, asTable) => {
         const message = getAdapter().getChat().message.at(Number(index))
-        return JSON.stringify(message ? luaMessageView(message) : null)
+        const view = message ? luaMessageView(message) : null
+        return luaReadResult(view, asTable)
     })
     declare('setChat', (accessKey, index, value) => {
         const adapter = getAdapter()
@@ -211,7 +212,14 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
         }
     })
     declare('getChatLength', () => getAdapter().getChat().message.length)
-    declare('getFullChatMain', () => JSON.stringify(getAdapter().getChat().message.map(luaMessageView)))
+    declare('getFullChatMain', (_accessKey, asTable) => {
+        const view = getAdapter().getChat().message.map(luaMessageView)
+        return luaReadResult(view, asTable)
+    })
+    declare('getStateMain', (_accessKey, key) => {
+        const value = getAdapter().getVar(String(key))
+        return value ? JSON.parse(value, (_key, item) => item ?? undefined) : undefined
+    })
     declare('setFullChatMain', (accessKey, value) => {
         const adapter = getAdapter()
         if (!adapter.canMutate(String(accessKey))) return
@@ -282,23 +290,97 @@ type LuaGlobal = {
     get: (name: string) => LuaApiHandler | undefined
 }
 
+export function luaLoreBooksResult(
+    sources: { comment: string; content: string }[][],
+    search: string,
+    render: (content: string) => string,
+    asTable: unknown,
+) {
+    const found = []
+    for (const source of sources) {
+        for (const book of source) {
+            if (book.comment === search) found.push({ ...book, content: render(book.content) })
+        }
+    }
+    return luaReadResult(found, asTable)
+}
+
+function luaReadResult(value: unknown, asTable: unknown) {
+    return asTable === true ? luaPlainValue(value) : JSON.stringify(value)
+}
+
+// Match json.lua's nils and independent copies of shared references.
+function luaPlainValue(value: unknown): unknown {
+    if (value === null || typeof value === 'function' || typeof value === 'symbol') return undefined
+    if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+    if (typeof value !== 'object') return value
+    const json = (value as { toJSON?: () => unknown }).toJSON
+    if (typeof json === 'function') return luaPlainValue(json.call(value))
+    if (Array.isArray(value)) return value.map(luaPlainValue)
+    const copy: Record<string, unknown> = {}
+    for (const key of Object.keys(value)) copy[key] = luaPlainValue((value as Record<string, unknown>)[key])
+    return copy
+}
+
+// Lua returns an empty table as an object, but a prompt and these message fields are always lists.
+const PROMPT_LIST_FIELDS = ['multimodals', 'attr', 'thoughts']
+
+function luaList(value: unknown): unknown[] | undefined {
+    if (Array.isArray(value)) return value
+    if (value && typeof value === 'object' && Object.keys(value).length === 0) return []
+}
+
+// json.encode accepted only plain data, so a script returning anything else kept the original value.
+function assertLuaData(value: unknown): void {
+    if (value === undefined || typeof value === 'string' || typeof value === 'boolean') return
+    if (typeof value === 'number' && Number.isFinite(value)) return
+    const proto = value !== null && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined
+    if (proto !== Object.prototype && proto !== Array.prototype) throw new Error('Lua edit result is not plain data')
+    for (const item of Object.values(value as object)) assertLuaData(item)
+}
+
+function luaPromptResult(value: unknown): unknown {
+    const prompt = luaList(value)
+    if (!prompt) throw new Error('Lua editRequest must return a list of messages')
+    for (const message of prompt) {
+        if (!message || typeof message !== 'object') continue
+        const fields = message as Record<string, unknown>
+        for (const field of PROMPT_LIST_FIELDS) {
+            if (fields[field] === undefined) continue
+            const list = luaList(fields[field])
+            if (!list) throw new Error(`Lua editRequest returned a non-list ${field}`)
+            fields[field] = list
+        }
+    }
+    return prompt
+}
+
 const LUA_EDIT_MODES = new Set(['editRequest', 'editDisplay', 'editInput', 'editOutput'])
 
+const listenerModes = new Map<string, Set<string>>()
+
 export function luaMayListenForEditMode(code: string, mode: string): boolean {
-    if (!/\blistenEdit\b/.test(code)) return false
+    let modes = listenerModes.get(code)
+    if (!modes) {
+        if (listenerModes.size >= 64) listenerModes.clear()
+        modes = scanEditModes(code)
+        listenerModes.set(code, modes)
+    }
+    return modes.has(mode)
+}
+
+function scanEditModes(code: string): Set<string> {
+    const modes = new Set<string>()
+    if (!/\blistenEdit\b/.test(code)) return modes
 
     const listenerPattern = /\blistenEdit\s*\(\s*([^,\r\n)]+)/g
-    let foundDirectCall = false
     for (const match of code.matchAll(listenerPattern)) {
-        foundDirectCall = true
-        const argument = match[1].trim()
-        const literal = argument.match(/^(['"])(.*?)\1$/)
-        // Dynamic arguments can resolve to any edit mode at runtime.
-        if (!literal || literal[2] === mode) return true
+        const literal = match[1].trim().match(/^(['"])(.*?)\1$/)
+        if (!literal) return LUA_EDIT_MODES
+        modes.add(literal[2])
     }
-
-    // A reference without a direct call can be aliased and invoked later.
-    return !foundDirectCall
+    // An aliased listener can register any mode.
+    return modes.size ? modes : LUA_EDIT_MODES
 }
 
 export async function invokeLuaMode(
@@ -309,18 +391,15 @@ export async function invokeLuaMode(
     meta: unknown,
 ): Promise<{ result: unknown; data: unknown }> {
     if (LUA_EDIT_MODES.has(mode)) {
-        // Skip JSON serialization without a listener; chat payloads can be huge.
         const hasListener = global.get('hasEditListener')
         if (hasListener && !(await hasListener(mode))) {
             return { result: undefined, data }
         }
         const listener = global.get('callListenMain')
         if (!listener) return { result: undefined, data }
-        // editDisplay runs per message; JSON round-tripping adds boundary cost.
-        const directString = mode === 'editDisplay'
-        const value = directString ? data : JSON.stringify(data)
-        const result = await listener(mode, accessKey, value, JSON.stringify(meta))
-        const nextData = directString ? result : JSON.parse(String(result))
+        const result = await listener(mode, accessKey, luaPlainValue(data), luaPlainValue(meta))
+        assertLuaData(result)
+        const nextData = mode === 'editRequest' ? luaPromptResult(result) : result
         return { result: nextData, data: nextData }
     }
 
