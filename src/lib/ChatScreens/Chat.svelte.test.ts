@@ -195,7 +195,7 @@ beforeEach(({ task }) => {
     parserMocks.preloadInlayAssets.mockResolvedValue()
     parserMocks.preloadRenderedChatImages.mockImplementation(async (html: string) => html)
     parserMocks.prepareMarkdownSource.mockImplementation(async (value: string) => value)
-    parserMocks.renderPreparedMarkdown.mockImplementation(async (value: string) => `<p>${value.trim()}</p>`)
+    parserMocks.renderPreparedMarkdown.mockImplementation(async (value: string) => value)
     translatorMocks.cacheRevision = 0
     translatorMocks.cacheListeners.clear()
     translatorMocks.getLLMCache.mockResolvedValue(null)
@@ -376,7 +376,7 @@ describe('Chat and Chats', () => {
         DBState.db.blockquoteStyling = false
         DBState.db.customQuotes = true
         DBState.db.customQuotesData = ['«', '»', '‹', '›']
-        parserMocks.ParseMarkdown.mockImplementation(renderHighlightableMarkdown)
+        parserMocks.renderPreparedMarkdown.mockImplementation(renderHighlightableMarkdown)
         const props = {
             message: '"Dialogue."',
             renderCacheKey: 'room:quote-settings',
@@ -394,14 +394,14 @@ describe('Chat and Chats', () => {
     it('applies quote changes made while a message render is still pending', async () => {
         DBState.db.unformatQuotes = false
         let finishRender: (() => void) | undefined
-        parserMocks.ParseMarkdown.mockImplementationOnce(async source => {
+        parserMocks.renderPreparedMarkdown.mockImplementationOnce(async source => {
             const html = await renderHighlightableMarkdown(source)
             await new Promise<void>(resolve => {
                 finishRender = resolve
             })
             return html
         })
-        parserMocks.ParseMarkdown.mockImplementation(renderHighlightableMarkdown)
+        parserMocks.renderPreparedMarkdown.mockImplementation(renderHighlightableMarkdown)
         const { target } = mountChat({ message: '"Dialogue."', renderCacheKey: 'room:pending-quote' })
         await expect.poll(() => finishRender).toBeTypeOf('function')
         const setting = displayOtherQuoteItems.find(item => item.id === 'display.unformatQuotes')!
@@ -464,7 +464,7 @@ describe('Chat and Chats', () => {
         const { risuChatParser } = await import('../../ts/parser/cbsParser')
         const messages = $state<Message[]>([])
         setMessages(messages)
-        parserMocks.ParseMarkdown.mockImplementation(async (value: string) => risuChatParser(value))
+        parserMocks.prepareMarkdownSource.mockImplementation(async (value: string) => risuChatParser(value))
         const { target } = mountChat({
             message: 'last={{lastmessageid}}',
             name: 'Character',
@@ -787,11 +787,20 @@ describe('Chat and Chats', () => {
         )
     })
 
+    it('runs display scripts once when a translation cache miss falls back to the original', async () => {
+        useLlmTranslator({ autoTranslate: true, autoTranslateCachedOnly: true, translateBeforeHTMLFormatting: false })
+        parserMocks.prepareMarkdownSource.mockImplementation(async text => `Processed ${text}`)
+        const { target } = mountChat()
+        await waitForText(target, 'Processed User message')
+        expect(translatorMocks.getLLMCache).toHaveBeenCalledWith('Processed User message')
+        expect(parserMocks.prepareMarkdownSource).toHaveBeenCalledOnce()
+    })
+
     it('judges last-output auto translation from the final displayed text', async () => {
         useLastOutputAutoTranslate()
 
         const message: Message = { role: 'char', data: 'Raw English markup', chatId: 'rendered-korean' }
-        parserMocks.ParseMarkdown.mockImplementation(async (value: string) =>
+        parserMocks.prepareMarkdownSource.mockImplementation(async (value: string) =>
             value === message.data ? '<p>한국어 본문</p>' : value,
         )
         setMessages([message])
@@ -1107,7 +1116,7 @@ describe('Chat and Chats', () => {
 
     it('starts adjacent swipe preloading before the current render settles', async () => {
         let resolveParse: ((value: string) => void) | undefined
-        parserMocks.ParseMarkdown.mockImplementationOnce(
+        parserMocks.prepareMarkdownSource.mockImplementationOnce(
             () =>
                 new Promise<string>(resolve => {
                     resolveParse = resolve
@@ -1370,7 +1379,7 @@ describe('Chat and Chats', () => {
             const character = DBState.db.characters[0]
             const chat = character.chats[0]
             chat.message[0].data = buttonMessage
-            parserMocks.ParseMarkdown.mockImplementation(async (value: string) =>
+            parserMocks.prepareMarkdownSource.mockImplementation(async (value: string) =>
                 chat.scriptstate?.$view === 'updated' ? '<p>Lua updated output</p>' : value,
             )
             translatorMocks.translateHTML.mockImplementation(async (value: string) => `${value}<p>Translated view</p>`)
@@ -1549,7 +1558,7 @@ describe('Chat and Chats', () => {
         expect(target.querySelector('img[alt="Streaming asset"]')).toBe(image)
 
         let finish!: () => void
-        parserMocks.ParseMarkdown.mockImplementationOnce(
+        parserMocks.renderPreparedMarkdown.mockImplementationOnce(
             source =>
                 new Promise<string>(resolve => {
                     finish = () => resolve(`<section>Final parsed output: ${source}</section>`)

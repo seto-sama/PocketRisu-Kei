@@ -19,7 +19,7 @@ import type { CbsConditions } from '../parser/cbsCore'
 import { risuChatParser as risuChatParserOrg } from '../parser/cbsParser'
 import type { simpleCharacterArgument } from '../parser/types'
 import { getModuleRegexScripts } from './modules'
-import { hasLuaEditListener, runLuaEditTrigger } from './scriptings'
+import { runLuaEditTrigger } from './scriptings'
 import { pluginRuntime } from '../plugins/pluginRuntime'
 import { runTrigger } from './triggers'
 import { applyRegexScripts, type ScriptMode } from './regexScriptCore'
@@ -105,7 +105,7 @@ export async function processScriptFull(
 ) {
     // A loading chat is an empty placeholder; its display Lua runs once messages and variables arrive.
     const chatLoading = mode === 'editdisplay' && getCurrentChat()?._placeholder === true
-    if (mode !== 'editprocess' && !chatLoading && hasLuaEditListener(char, mode)) {
+    if (mode !== 'editprocess' && !chatLoading) {
         data = await runLuaEditTrigger(char, mode, data, { index: chatID })
     }
 

@@ -849,6 +849,12 @@ export async function sendChat(
     }
 
     let chats: OpenAIChat[] = []
+    const chatTokens: number[] = []
+    function appendChat(chat: OpenAIChat, tokens: number) {
+        if (!hypaEnabled) chatTokens.push(tokens)
+        chats.push(chat)
+        currentTokens += tokens
+    }
 
     let msReseted = false
     const makeMs = (currentChat: Chat) => {
@@ -867,8 +873,7 @@ export async function sendChat(
             content: await processScript(nowChatroom, risuChatParser(firstMsg, { chara: currentChar }), 'editprocess'),
         }
 
-        chats.push(chat)
-        currentTokens += await tokenizer.tokenizeChat(chat)
+        appendChat(chat, await tokenizer.tokenizeChat(chat))
     }
 
     if (isDebugEnabled()) {
@@ -1010,8 +1015,7 @@ export async function sendChat(
         if (chat.multimodals.length === 0) {
             delete chat.multimodals
         }
-        chats.push(chat)
-        currentTokens += await tokenizer.tokenizeChat(chat)
+        appendChat(chat, await tokenizer.tokenizeChat(chat))
         index++
     }
     if (isDebugEnabled()) {
@@ -1080,16 +1084,18 @@ export async function sendChat(
         if (!sp.deferredRemoteSelection) chatProcessState.stage = 1
     } else {
         stageTimings.stage1Duration = Date.now() - stageTimings.stage1Start
+        let offset = 0
         while (currentTokens > maxContextTokens) {
-            if (chats.length <= 1) {
+            if (chats.length - offset <= 1) {
                 throwError(language.errors.toomuchtoken + '\n\nRequired Tokens: ' + currentTokens)
                 await workflowSession.finish('failed')
                 return false
             }
 
-            currentTokens -= await tokenizer.tokenizeChat(chats[0])
-            chats.splice(0, 1)
+            currentTokens -= chatTokens[offset]
+            offset++
         }
+        if (offset) chats = chats.slice(offset)
     }
 
     const biases: [string, number][] = DBState.db.bias.map(v => {

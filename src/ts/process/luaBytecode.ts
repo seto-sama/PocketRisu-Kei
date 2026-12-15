@@ -7,6 +7,7 @@ type LuaHeap = {
     _malloc(size: number): number
     _free(pointer: number): void
     _lua_tolstring(L: number, index: number, length: number): number
+    _lua_pushlstring(L: number, pointer: number, length: number): number
     getValue(pointer: number, type: 'i32'): number
 }
 type BytecodeEngine = {
@@ -169,13 +170,77 @@ end
 
 export type LuaApis = ReadonlyMap<string, LuaApiHandler>
 
+type TableExtension = {
+    name: string
+    pushValue(thread: LuaThread, value: unknown, seen?: unknown): boolean
+    getValue(thread: LuaThread, index: number, seen?: unknown): unknown
+}
+
+// wasmoon recursively converts tables in both directions without growing the Lua stack.
+function reserveStackForTables(engine: LuaEngine): void {
+    const { typeExtensions } = engine.global as unknown as { typeExtensions: { extension: TableExtension }[] }
+    const tables = typeExtensions.find(({ extension }) => extension.name === 'js_table')!.extension
+    const reserve = (thread: LuaThread) => {
+        if (!thread.lua.lua_checkstack(thread.address, 4)) throw new Error('Lua stack overflow')
+    }
+    const push = tables.pushValue.bind(tables)
+    const get = tables.getValue.bind(tables)
+    tables.pushValue = (thread, value, seen) => (reserve(thread), push(thread, value, seen))
+    tables.getValue = (thread, index, seen) => (reserve(thread), get(thread, index, seen))
+}
+
 /** Declares the host APIs and makes Lua's load() reuse compiled chunks; run it before any script code. */
 export async function prepareLuaEngine(engine: LuaEngine, apis: LuaApis): Promise<void> {
+    reserveStackForTables(engine)
     engine.global.set('__cachedLoad', cachedLoad)
     engine.global.set('__storeLoad', storeLoad)
     engine.global.set('__resolveApi', (name: string) => apis.get(name))
     // Same API names every run, so this source hits the bytecode cache.
     await runLuaSource(engine, CACHED_LOAD + lazyApis([...apis.keys()]))
+}
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+const INT64_MIN = -(2n ** 63n)
+const INT64_MAX = 2n ** 63n - 1n
+
+type LuaWasmValues = {
+    module: LuaHeap
+    lua_pushstring(L: number, value: unknown): unknown
+    lua_tolstring(L: number, index: number, length: number | null): string
+    lua_pushinteger(L: number, value: bigint): void
+    lua_pushnumber(L: number, value: number): void
+}
+
+// Use length-aware UTF-8 bindings to preserve embedded NULs and avoid decoding each push.
+export async function patchLuaMarshaling(factory: LuaFactory): Promise<void> {
+    const lua = (await factory.getLuaModule()) as unknown as LuaWasmValues
+    const heap = lua.module
+    const { lua_pushstring: pushString, lua_tolstring: toString, lua_pushinteger: pushInteger } = lua
+    // json.decode yields a float for integers outside int64; wasmoon would wrap them.
+    lua.lua_pushinteger = (L, value) =>
+        value >= INT64_MIN && value <= INT64_MAX ? pushInteger(L, value) : lua.lua_pushnumber(L, Number(value))
+    const lengthPointer = heap._malloc(4)
+    lua.lua_tolstring = (L, index, length) => {
+        if (length) return toString(L, index, length)
+        const pointer = heap._lua_tolstring(L, index, lengthPointer)
+        if (!pointer) return ''
+        return decoder.decode(heap.HEAPU8.subarray(pointer, pointer + heap.getValue(lengthPointer, 'i32')))
+    }
+    let buffer = 0
+    let capacity = 0
+    lua.lua_pushstring = (L, value) => {
+        if (typeof value !== 'string') return pushString(L, value)
+        // A UTF-16 code unit takes at most 3 UTF-8 bytes.
+        if (value.length * 3 > capacity) {
+            heap._free(buffer)
+            capacity = Math.max(value.length * 3, 4096)
+            buffer = heap._malloc(capacity)
+        }
+        // Read HEAPU8 after _malloc: memory growth replaces it.
+        const { written } = encoder.encodeInto(value, heap.HEAPU8.subarray(buffer, buffer + capacity))
+        heap._lua_pushlstring(L, buffer, written)
+    }
 }
 
 /** Mounts a module for `require` as bytecode, so each engine skips parsing it. */
