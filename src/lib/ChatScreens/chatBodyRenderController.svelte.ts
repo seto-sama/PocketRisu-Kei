@@ -1,5 +1,5 @@
 import { createLatestTaskQueue } from './latestTaskQueue'
-import { createSubscriber } from 'svelte/reactivity'
+import { createSubscriber, SvelteMap } from 'svelte/reactivity'
 import { DBState } from '../../ts/stores.svelte'
 import { postTranslationParse } from '../../ts/parser/parser'
 import type { MarkdownRenderMode, simpleCharacterArgument } from '../../ts/parser/types'
@@ -25,8 +25,7 @@ interface SharedTranslationTask {
     abortController: AbortController
 }
 
-const sharedTranslationTasks = new Map<string, SharedTranslationTask>()
-const sharedTranslationTaskListeners = new Set<() => void>()
+const sharedTranslationTasks = new SvelteMap<string, SharedTranslationTask>()
 const suspendedTranslationTaskKeys = new Set<string>()
 const translationResumeListeners = new Set<(taskKeys: ReadonlySet<string>) => void>()
 
@@ -54,15 +53,6 @@ export function subscribeTranslationResume(listener: (taskKeys: ReadonlySet<stri
     }
 }
 
-function notifySharedTranslationTasks() {
-    sharedTranslationTaskListeners.forEach(listener => listener())
-}
-
-export function subscribeSharedTranslationTaskChanges(listener: () => void) {
-    sharedTranslationTaskListeners.add(listener)
-    return () => sharedTranslationTaskListeners.delete(listener)
-}
-
 export function hasSharedTranslationTask(translationTaskKey: string): boolean {
     return Boolean(translationTaskKey && sharedTranslationTasks.has(translationTaskKey))
 }
@@ -71,7 +61,7 @@ export function createChatBodyRenderController(
     onTranslationTaskChange: (delta: 1 | -1) => void,
     onTranslationCancelAvailabilityChange: (cancel: (() => void) | null) => void = () => {},
 ) {
-    let activeTranslationTasks = $state(0)
+    let activeTranslationTasks = 0
     let cacheRefresh = 0
     let lastCacheRefresh = 0
     let currentCacheKey: string | null = null
@@ -85,7 +75,6 @@ export function createChatBodyRenderController(
             persistOnDispose: boolean
         }
     >()
-    const trackSharedTranslationTasks = createSubscriber(update => subscribeSharedTranslationTaskChanges(update))
 
     function cancelTranslations(includePersistent = true) {
         for (const [controller, task] of translationAbortControllers) {
@@ -132,31 +121,29 @@ export function createChatBodyRenderController(
         translationTaskKey: string,
         onSnapshot?: SnapshotListener,
     ): Promise<string> {
-        // Rendering derives asynchronously; await before mutating task state.
+        // Leave the render derivation before mutating task state.
         await Promise.resolve()
         currentCacheKey = cacheKey
-        const sharedTask =
-            DBState.db.translatorType === 'llm' && translationTaskKey
-                ? sharedTranslationTasks.get(translationTaskKey)
-                : undefined
-        const matchingSharedTask = sharedTask?.cacheKey === cacheKey ? sharedTask : undefined
-        // Remounted bodies must rejoin retranslation rather than show an older cached result.
-        const needsTranslation =
-            matchingSharedTask !== undefined ||
-            DBState.db.translatorType !== 'llm' ||
-            regenerate ||
-            cacheKey === null ||
-            (await getLLMCache(cacheKey)) === null
-        if (!needsTranslation) {
-            renderAbortController.signal.throwIfAborted()
-            return await task(renderAbortController.signal)
+        const llm = DBState.db.translatorType === 'llm'
+        function findTask() {
+            const current = llm && translationTaskKey ? sharedTranslationTasks.get(translationTaskKey) : undefined
+            return current?.cacheKey === cacheKey ? current : undefined
+        }
+        let matchingSharedTask = findTask()
+        if (llm && !matchingSharedTask && !regenerate && cacheKey !== null) {
+            const cached = await getLLMCache(cacheKey)
+            // Another body can start the same request during the asynchronous cache read.
+            matchingSharedTask = findTask()
+            if (!matchingSharedTask && cached !== null) {
+                renderAbortController.signal.throwIfAborted()
+                return task(renderAbortController.signal)
+            }
         }
 
-        // Disposed bodies may finish existing LLM requests for caching, but must not start new work.
         if (disposed) renderAbortController.signal.throwIfAborted()
         const abortController = matchingSharedTask?.abortController ?? new AbortController()
         translationAbortControllers.set(abortController, {
-            persistOnDispose: DBState.db.translatorType === 'llm',
+            persistOnDispose: llm,
         })
         updateTranslationCanceller()
         activeTranslationTasks += 1
@@ -169,7 +156,7 @@ export function createChatBodyRenderController(
                 taskPromise = matchingSharedTask.promise
             } else {
                 taskPromise = task(abortController.signal, onSnapshot ? progress.publish : undefined)
-                if (DBState.db.translatorType === 'llm' && translationTaskKey) {
+                if (llm && translationTaskKey) {
                     const nextSharedTask: SharedTranslationTask = {
                         cacheKey,
                         progress,
@@ -177,20 +164,17 @@ export function createChatBodyRenderController(
                         abortController,
                     }
                     sharedTranslationTasks.set(translationTaskKey, nextSharedTask)
-                    notifySharedTranslationTasks()
                     const clearSharedTask = () => {
                         if (sharedTranslationTasks.get(translationTaskKey) !== nextSharedTask) return
                         sharedTranslationTasks.delete(translationTaskKey)
                         if (document.visibilityState === 'hidden') {
                             suspendedTranslationTaskKeys.add(translationTaskKey)
                         }
-                        notifySharedTranslationTasks()
                     }
                     void taskPromise.then(clearSharedTask, clearSharedTask)
                 }
             }
             const result = await taskPromise
-            // Disposed bodies may cache LLM results, but must not continue detached Markdown/DOM rendering.
             if (disposed) renderAbortController.signal.throwIfAborted()
             return result
         } finally {
@@ -209,7 +193,7 @@ export function createChatBodyRenderController(
         if (disposed) return
         disposed = true
         renderAbortController.abort()
-        // Navigation lets issued LLM requests populate the cache; explicit cancellation still aborts them.
+        // Navigation leaves issued LLM requests alive for caching and remounts.
         cancelTranslations(false)
         translationAbortControllers.clear()
         updateTranslationCanceller()
@@ -284,18 +268,7 @@ export function createChatBodyRenderController(
         return composeBilingualHtml(sourceHtml, html, DBState.db.translator)
     }
 
-    function isTranslationBusy(translationPending: boolean, retranslate: boolean, translationTaskKey = ''): boolean {
-        trackSharedTranslationTasks()
-        return (
-            activeTranslationTasks > 0 ||
-            translationPending ||
-            retranslate ||
-            hasSharedTranslationTask(translationTaskKey)
-        )
-    }
-
     function getActiveTranslationCacheKey(translationTaskKey: string): string | null {
-        trackSharedTranslationTasks()
         return sharedTranslationTasks.get(translationTaskKey)?.cacheKey ?? null
     }
 
@@ -305,7 +278,6 @@ export function createChatBodyRenderController(
         dispose,
         getActiveTranslationCacheKey,
         isDisposed: () => disposed,
-        isTranslationBusy,
         renderTranslation,
     }
 }

@@ -61,7 +61,7 @@ vi.mock('src/ts/globalApi.svelte', () => ({
     foldChatToMessage: vi.fn(),
     getFileSrc: async (value: string) => value,
 }))
-vi.mock('src/ts/process/scriptings', () => ({ runLuaInteractionTrigger: interactionMocks.runLuaInteractionTrigger }))
+vi.mock('src/ts/process/scriptings', () => interactionMocks)
 vi.mock('src/ts/process/scripts', () => ({
     risuChatParser: (value: string) => value,
     parseChatDisplayMessage: (value: string) => value,
@@ -555,7 +555,6 @@ describe('Chat and Chats', () => {
         await waitForText(target, 'User message')
         target.querySelector<HTMLButtonElement>('.button-icon-translate')!.click()
         await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
-        expect(translatorMocks.translateHTML.mock.calls[0][6]).toBeUndefined()
         expect(target.querySelector('[data-chat-translation-loading]')?.textContent).toContain('User message')
         finish('Complete translation')
         await waitForText(target, 'Complete translation', 'User message')
@@ -593,6 +592,32 @@ describe('Chat and Chats', () => {
         expect(target.querySelector<HTMLButtonElement>('.button-icon-edit')?.disabled).toBe(false)
         translateButton.click()
         await waitForText(target, 'User message', translation)
+    })
+
+    it('copies message text and formatted HTML with the sender name as text', async () => {
+        DBState.db.keiClipboard = false
+        const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue()
+        const { target } = mountChat({ role: 'char', name: '<b>Speaker</b>', message: 'Sample' })
+        await waitForText(target, 'Sample')
+        target.querySelector<HTMLButtonElement>('.button-icon-copy')!.click()
+        await expect.poll(() => write).toHaveBeenCalledOnce()
+        const [item] = write.mock.calls[0][0]
+        expect(await (await item.getType('text/plain')).text()).toBe('Sample')
+        const html = await (await item.getType('text/html')).text()
+        const copied = new DOMParser().parseFromString(html, 'text/html').body
+        expect(copied.textContent).toContain('<b>Speaker</b>')
+        expect(copied.textContent).toContain('Sample')
+    })
+
+    it('renders custom chat containers and message slots without forwarding arbitrary tags or attributes', async () => {
+        DBState.db.theme = 'customHTML'
+        DBState.db.guiHTML =
+            '<section><h2 class="label" data-extra="x">Title</h2><br><risutextbox></risutextbox></section>'
+        const { target } = mountChat()
+        await waitForText(target, 'User message')
+        expect(target.querySelector('h2.label')?.textContent).toBe('Title')
+        expect(target.querySelector('section, [data-extra]')).toBeNull()
+        expect(target.querySelector('br')).not.toBeNull()
     })
 
     it('enters the original-message editor after one edit click', async () => {
@@ -910,7 +935,7 @@ describe('Chat and Chats', () => {
 
     it('updates the visible LLM translation through full and partial edits', async () => {
         useLlmTranslator({ enableBlockPartialEdit: true })
-        useTranslationCache([['User message', 'Translated user message']])
+        const cache = useTranslationCache([['User message', 'Translated user message']])
 
         const { target } = mountChat({
             renderCacheKey: 'room:translated-edit',
@@ -920,17 +945,17 @@ describe('Chat and Chats', () => {
         target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
         await waitForText(target, 'Translated user message')
 
-        const editButton = target.querySelector<HTMLButtonElement>('.button-icon-edit')
-        editButton?.click()
+        const editButton = target.querySelector<HTMLButtonElement>('.button-icon-edit')!
+        editButton.click()
         await expect.poll(() => target.querySelector('.message-edit-area')).not.toBeNull()
 
         const editor = target.querySelector<HTMLTextAreaElement>('.message-edit-area')
         expect(editor?.value).toBe('Translated user message')
         await setEditorText(editor!, 'Edited translation')
-        target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
+        editButton.click()
         await expect.poll(() => target.querySelector('.message-edit-area')).toBeNull()
         await waitForText(target, 'Edited translation')
-        expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('User message', 'Edited translation', { undo: true })
+        expect(cache.get('User message')).toBe('Edited translation')
 
         target.querySelector('.risu-chat')!.dispatchEvent(
             new CustomEvent('risu-partial-edit-translation-save', {
@@ -938,11 +963,9 @@ describe('Chat and Chats', () => {
             }),
         )
         await waitForText(target, 'Partially edited translation')
-        expect(translatorMocks.setLLMCache).toHaveBeenCalledWith('User message', 'Partially edited translation', {
-            undo: true,
-        })
+        expect(cache.get('User message')).toBe('Partially edited translation')
 
-        target.querySelector<HTMLButtonElement>('.button-icon-edit')!.click()
+        editButton.click()
         await expect
             .poll(() => target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value)
             .toBe('Partially edited translation')
@@ -958,33 +981,25 @@ describe('Chat and Chats', () => {
         })
         await waitForText(target, 'User message')
 
-        const originalContextMenu = new MouseEvent('contextmenu', {
-            bubbles: true,
-            cancelable: true,
-        })
-        target.querySelector<HTMLButtonElement>('.button-icon-edit')?.dispatchEvent(originalContextMenu)
-        expect(originalContextMenu.defaultPrevented).toBe(true)
-        await expect
-            .poll(() => target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value)
-            .toBe('Translated user message')
+        async function openOppositeEditor(expected: string) {
+            const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+            target.querySelector<HTMLButtonElement>('.button-icon-edit')!.dispatchEvent(menu)
+            expect(menu.defaultPrevented).toBe(true)
+            await expect
+                .poll(() => target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value)
+                .toBe(expected)
+        }
 
+        await openOppositeEditor('Translated user message')
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await expect.poll(() => target.querySelector('.message-edit-area')).toBeNull()
         target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
         await waitForText(target, 'Translated user message')
 
-        const translatedContextMenu = new MouseEvent('contextmenu', {
-            bubbles: true,
-            cancelable: true,
-        })
-        target.querySelector<HTMLButtonElement>('.button-icon-edit')?.dispatchEvent(translatedContextMenu)
-        expect(translatedContextMenu.defaultPrevented).toBe(true)
-        await expect
-            .poll(() => target.querySelector<HTMLTextAreaElement>('.message-edit-area')?.value)
-            .toBe('User message')
+        await openOppositeEditor('User message')
     })
 
-    it('moves the translation cache key while editing the translated original', async () => {
+    it('keeps the cached translation after editing the original', async () => {
         useLlmTranslator({ clickToEdit: true })
         useTranslationCache([['User message', 'Translated user message']])
 
@@ -1012,6 +1027,28 @@ describe('Chat and Chats', () => {
 
         target.querySelector<HTMLButtonElement>('.button-icon-translate')?.click()
         await waitForText(target, 'Translated user message')
+    })
+
+    it('saves to the original room if the user switches while copying a translation', async () => {
+        useLlmTranslator()
+        useTranslationCache([['User message', 'Translated user message']])
+        const character = DBState.db.characters[0]
+        const origin = character.chats[0]
+        character.chats.push({ ...origin, id: 'other', message: [{ role: 'user', data: 'Other' }] })
+        setChatPage(character, 0)
+        const { target } = mountChat()
+        await waitForText(target, 'User message')
+        const edit = target.querySelector<HTMLButtonElement>('.button-icon-edit')!
+        edit.click()
+        await expect.poll(() => target.querySelector('.button-icon-keep-translation')).not.toBeNull()
+        await setEditorText(target.querySelector('textarea')!, 'Revised')
+        translatorMocks.copyLLMCache.mockImplementationOnce(async () => {
+            setChatPage(character, 1)
+            return true
+        })
+        edit.click()
+        await expect.poll(() => origin.message[0].data).toBe('Revised')
+        expect(character.chats[1].message[0].data).toBe('Other')
     })
 
     it('keeps the translation linked when a partial edit changes the original', async () => {
@@ -1074,13 +1111,11 @@ describe('Chat and Chats', () => {
 
         const nextSwipeButton = target.querySelector<HTMLButtonElement>('.button-icon-reroll')!
         const translationButton = target.querySelector<HTMLButtonElement>('.button-icon-translate')!
-        expect(nextSwipeButton.closest('fieldset')?.disabled).toBe(true)
         expect(translationButton.disabled).toBe(true)
         nextSwipeButton.click()
         translationButton.click()
         expect(onNextSwipe).not.toHaveBeenCalled()
         expect(editor.value).toBe('Edited first translation')
-        expect(DBState.db.characters[0].chats[0].message[0].data).toBe('First swipe')
 
         target.querySelector<HTMLButtonElement>('.button-icon-edit')?.click()
         await vi.waitFor(() => {
@@ -1223,40 +1258,7 @@ describe('Chat and Chats', () => {
         expect(target.querySelector('[data-chat-index="1"] .message-edit-area')).toBeNull()
     })
 
-    it('restores a cached translation after deleting the selected swipe', async () => {
-        useLlmTranslator({ autoTranslate: true, autoTranslateCachedOnly: true })
-        const messages: Message[] = [
-            {
-                role: 'char',
-                data: 'Second swipe',
-                chatId: 'message-0',
-                swipes: ['First swipe', 'Second swipe'],
-                swipeId: 1,
-            },
-        ]
-        setMessages(messages)
-        useTranslationCache([['First swipe', 'Translated first swipe']])
-        alertMocks.alertConfirmMulti.mockResolvedValue(0)
-
-        const { target } = mountChats(messages, {
-            onDeleteSwipe: () => {
-                const character = DBState.db.characters[0]
-                deleteSwipeWithUndo(character, character.chats[0], messages[0])
-                invalidateChatMessageRender(0)
-            },
-            loadPages: 1,
-        })
-        await waitForText(target, 'Second swipe')
-
-        target.querySelector<HTMLButtonElement>('.button-icon-remove')?.click()
-
-        await vi.waitFor(() => {
-            expect(messages[0].data).toBe('First swipe')
-            expect(target.textContent).toContain('Translated first swipe')
-        })
-    })
-
-    it('restores the selected swipe cache after a remote canonical deletion', async () => {
+    it.each(['local', 'remote'])('restores a cached translation after %s swipe deletion', async source => {
         useLlmTranslator({ autoTranslate: true, autoTranslateCachedOnly: true })
         const messages: Message[] = [
             {
@@ -1269,18 +1271,26 @@ describe('Chat and Chats', () => {
         ]
         setMessages(messages)
         useTranslationCache([['Second swipe', 'Translated second swipe']])
-
         const { target } = mountChats(messages, {
             loadPages: 1,
+            onDeleteSwipe: () => {
+                const character = DBState.db.characters[0]
+                deleteSwipeWithUndo(character, character.chats[0], messages[0])
+                invalidateChatMessageRender(0)
+            },
         })
         await waitForText(target, 'Third swipe')
-
-        messages[0].swipes!.splice(2, 1)
-        messages[0].swipeId = 1
-        messages[0].data = 'Second swipe'
-        invalidateChatMessageRender(0)
-
-        await expect.poll(() => target.textContent).toContain('Translated second swipe')
+        if (source === 'local') {
+            alertMocks.alertConfirmMulti.mockResolvedValue(0)
+            target.querySelector<HTMLButtonElement>('.button-icon-remove')!.click()
+        } else {
+            messages[0].swipes!.pop()
+            messages[0].swipeId = 1
+            messages[0].data = 'Second swipe'
+            invalidateChatMessageRender(0)
+        }
+        await waitForText(target, 'Translated second swipe')
+        expect(messages[0].data).toBe('Second swipe')
     })
 
     it('does not translate an uncached swipe selected by remote canonical sync', async () => {

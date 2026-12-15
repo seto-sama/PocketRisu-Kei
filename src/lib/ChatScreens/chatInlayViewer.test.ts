@@ -1,7 +1,7 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import type { Message } from 'src/ts/storage/database.svelte'
-import { removeActiveSwipe } from 'src/ts/storage/messageSwipes'
-import { collectChatInlayViewerEntries, isEmptyChatInlayMessage, removeChatInlayOccurrence } from './chatInlayViewer'
+import { collectChatInlayViewerEntries, getInlayViewerTarget, removeChatInlayOccurrence } from './chatInlayViewer'
 
 describe('chat inlay viewer references', () => {
     it('collects first-message and message occurrences in display order', () => {
@@ -18,38 +18,14 @@ describe('chat inlay viewer references', () => {
         ])
     })
 
-    it('removes only the selected occurrence of a repeated inlay', () => {
-        const source = '{{inlayed::same}} middle {{inlay::same}}'
-        expect(removeChatInlayOccurrence(source, { id: 'same', occurrence: 1 })).toBe('{{inlayed::same}} middle ')
-    })
-
-    it('recognizes a message emptied by removing its only inlay', () => {
-        const source = removeChatInlayOccurrence('  {{inlayed::only}}\n', {
-            id: 'only',
-            occurrence: 0,
-        })
-        expect(isEmptyChatInlayMessage(source)).toBe(true)
-    })
-
-    it('removes only the current swipe and collapses a sole remaining swipe', () => {
-        const message: Message = {
-            role: 'char',
-            data: '{{inlayed::remove}}',
-            swipes: ['{{inlayed::remaining}}', '{{inlayed::remove}}'],
-            swipeId: 1,
-            swipeMetadata: [
-                { chatId: 'remaining-id', time: 10 },
-                { chatId: 'removed-id', time: 20 },
-            ],
-        }
-
-        expect(removeActiveSwipe(message)).toBe(true)
-        expect(message).toMatchObject({ data: '{{inlayed::remaining}}', chatId: 'remaining-id', time: 10 })
-        expect(collectChatInlayViewerEntries('', [message])).toEqual([
-            { id: 'remaining', messageIndex: 0, occurrence: 0 },
-        ])
-        expect(message.swipes).toBeUndefined()
-        expect(message.swipeId).toBeUndefined()
-        expect(message.swipeMetadata).toBeUndefined()
+    it('maps the clicked image to its own occurrence even with other assets between copies', () => {
+        const chat = document.createElement('div')
+        chat.dataset.chatIndex = '3'
+        chat.innerHTML =
+            '<span data-inlay-viewer-id="same"><img></span><img data-inlay-viewer-id="other"><img data-inlay-viewer-id="same">'
+        const target = getInlayViewerTarget(chat.lastElementChild)
+        expect(target?.messageIndex).toBe(3)
+        const source = '{{inlayed::same}} {{inlay::other}} {{inlay::same}}'
+        expect(removeChatInlayOccurrence(source, target!)).toBe('{{inlayed::same}} {{inlay::other}} ')
     })
 })

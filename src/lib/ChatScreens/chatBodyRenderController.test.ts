@@ -30,7 +30,6 @@ function createDeferredTranslation() {
     let resolve!: (value: string) => void
     let signal: AbortSignal | undefined
     let publish: ((text: string) => void) | undefined
-    let taskCompleted = false
     const completion = new Promise<string>(done => {
         resolve = done
     })
@@ -46,16 +45,13 @@ function createDeferredTranslation() {
         ) => {
             publish = onSnapshot
             signal = taskSignal
-            const result = await completion
-            taskCompleted = true
-            return result
+            return completion
         },
     )
     return {
         resolve,
         publish: (text: string) => publish!(text),
         getSignal: () => signal,
-        isCompleted: () => taskCompleted,
     }
 }
 
@@ -83,71 +79,49 @@ describe('chat body translation task lifetime', () => {
         mocks.translateHTML.mockReset()
     })
 
-    it('keeps an issued LLM translation alive when its chat body is disposed', async () => {
+    it('shares one request when two bodies miss the same cache concurrently', async () => {
         const deferred = createDeferredTranslation()
-        const controller = createChatBodyRenderController(() => {})
-        const result = renderTranslation(controller)
+        const first = createChatBodyRenderController(() => {})
+        const second = createChatBodyRenderController(() => {})
+        const results = Promise.all([renderTranslation(first), renderTranslation(second)])
         await expect.poll(() => deferred.getSignal()).toBeDefined()
-        expect(hasSharedTranslationTask('room:message:swipe:0')).toBe(true)
-
-        controller.dispose()
-
-        expect(deferred.getSignal()?.aborted).toBe(false)
         deferred.resolve('translated')
-        await expect(result).rejects.toMatchObject({ name: 'AbortError' })
-        expect(deferred.isCompleted()).toBe(true)
+        await expect(results).resolves.toEqual(['translated', 'translated'])
+        expect(mocks.translateHTML).toHaveBeenCalledOnce()
+        first.dispose()
+        second.dispose()
     })
 
-    it('rejoins an issued LLM translation after its chat body is remounted', async () => {
+    it.each([
+        { retranslate: false, cached: null },
+        { retranslate: true, cached: 'older translation' },
+    ])('rejoins a pending translation after remount with cached value $cached', async ({ retranslate, cached }) => {
+        mocks.getLLMCache.mockResolvedValue(cached)
         const deferred = createDeferredTranslation()
-        const firstController = createChatBodyRenderController(() => {})
-        const firstResult = renderTranslation(firstController, { onPreview: vi.fn() })
+        const first = createChatBodyRenderController(() => {})
+        const original = renderTranslation(first, { retranslate, onPreview: vi.fn() })
         await expect.poll(() => deferred.getSignal()).toBeDefined()
 
-        firstController.dispose()
+        first.dispose()
+        expect(deferred.getSignal()?.aborted).toBe(false)
         deferred.publish('partial')
 
-        const taskChanges: number[] = []
-        const restoredController = createChatBodyRenderController(delta => taskChanges.push(delta))
-        expect(restoredController.getActiveTranslationCacheKey('room:message:swipe:0')).toBe('source')
-        expect(restoredController.isTranslationBusy(false, false, 'room:message:swipe:0')).toBe(true)
+        const changes: number[] = []
+        const restored = createChatBodyRenderController(delta => changes.push(delta))
         const onPreview = vi.fn()
-        const restoredResult = renderTranslation(restoredController, { onPreview })
-        await vi.waitFor(() => expect(onPreview).toHaveBeenCalledWith('partial'))
-
-        deferred.resolve('translated')
-        await expect(firstResult).rejects.toMatchObject({ name: 'AbortError' })
-        await expect(restoredResult).resolves.toBe('translated')
-        expect(hasSharedTranslationTask('room:message:swipe:0')).toBe(false)
-        expect(mocks.translateHTML).toHaveBeenCalledTimes(1)
-        expect(taskChanges).toEqual([1, -1])
-        restoredController.dispose()
-    })
-
-    it('rejoins an issued retranslation after remount even when an older cache exists', async () => {
-        mocks.getLLMCache.mockResolvedValue('older cached translation')
-        const deferred = createDeferredTranslation()
-        const firstController = createChatBodyRenderController(() => {})
-        const firstResult = renderTranslation(firstController, { retranslate: true })
-        await expect.poll(() => deferred.getSignal()).toBeDefined()
-
-        firstController.dispose()
-
-        const taskChanges: number[] = []
-        const restoredController = createChatBodyRenderController(delta => taskChanges.push(delta))
-        expect(restoredController.isTranslationBusy(false, false, 'room:message:swipe:0')).toBe(true)
-        const restoredResult = renderTranslation(restoredController)
-        await expect.poll(() => taskChanges).toContain(1)
-        expect(mocks.translateHTML).toHaveBeenCalledTimes(1)
-
+        const resumed = renderTranslation(restored, { onPreview })
+        await expect.poll(() => onPreview).toHaveBeenCalledWith('partial')
         deferred.resolve('fresh translation')
-        await expect(firstResult).rejects.toMatchObject({ name: 'AbortError' })
-        await expect(restoredResult).resolves.toBe('fresh translation')
-        expect(taskChanges).toEqual([1, -1])
-        restoredController.dispose()
+
+        await expect(original).rejects.toMatchObject({ name: 'AbortError' })
+        await expect(resumed).resolves.toBe('fresh translation')
+        expect(mocks.translateHTML).toHaveBeenCalledOnce()
+        expect(changes).toEqual([1, -1])
+        expect(hasSharedTranslationTask('room:message:swipe:0')).toBe(false)
+        restored.dispose()
     })
 
-    it('still aborts an LLM translation on explicit cancellation', async () => {
+    it('aborts an LLM translation on explicit cancellation', async () => {
         const deferred = createDeferredTranslation()
         let cancel: (() => void) | null = null
         const controller = createChatBodyRenderController(
@@ -165,7 +139,7 @@ describe('chat body translation task lifetime', () => {
         controller.dispose()
     })
 
-    it('still aborts non-LLM translation work when its chat body is disposed', async () => {
+    it('aborts non-LLM translation work when its chat body is disposed', async () => {
         mocks.db.translatorType = 'google'
         const deferred = createDeferredTranslation()
         const controller = createChatBodyRenderController(() => {})
