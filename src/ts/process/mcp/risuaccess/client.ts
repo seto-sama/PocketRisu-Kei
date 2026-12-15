@@ -81,7 +81,7 @@ backgroundEmbedding is an HTML string mainly for custom styling. It can, and mos
         return tools
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]> {
         try {
             for (const handler of this.handlers) {
                 const result = await handler.handle(toolName, args)

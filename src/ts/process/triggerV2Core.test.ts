@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTriggerV2Core, type TriggerV2Effect } from './triggerV2Core'
-import type { Message } from '../storage/database.svelte'
+import type { Message, loreBook } from '../storage/database.svelte'
 
 function runCore(effects: TriggerV2Effect[], chat?: { id: string; message: Message[] }) {
     const variables: Record<string, string> = {}
@@ -129,7 +129,7 @@ describe('Trigger v2 core', () => {
                 insertOrderType: 'value',
             },
         ]
-        const character = { desc: 'old', globalLore: [] as any[] }
+        const character = { desc: 'old', globalLore: [] as Partial<loreBook>[] }
         const database = { personaPrompt: 'old', selectedPersona: 0, personas: [{ personaPrompt: 'old' }] }
         const core = createTriggerV2Core({
             effects,

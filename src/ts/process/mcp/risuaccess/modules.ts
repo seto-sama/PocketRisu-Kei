@@ -1,3 +1,4 @@
+import type { RisuAccessArgs } from './utils'
 import { language } from 'src/lang'
 import { alertConfirm } from 'src/ts/alert.svelte'
 import { DBState } from 'src/ts/stores.svelte'
@@ -305,7 +306,7 @@ export class ModuleHandler extends MCPToolHandler {
         ]
     }
 
-    async handle(toolName: string, args: Record<string, any>): Promise<RPCToolCallContent[] | null> {
+    async handle(toolName: string, args: RisuAccessArgs): Promise<RPCToolCallContent[] | null> {
         switch (toolName) {
             case 'risu-list-modules':
                 return await this.listModules(args.count, args.offset)
@@ -376,7 +377,7 @@ export class ModuleHandler extends MCPToolHandler {
         ]
     }
 
-    async getModuleInfo(id: string, fields?: string[]): Promise<RPCToolCallContent[]> {
+    async getModuleInfo(id: string, fields?: readonly string[]): Promise<RPCToolCallContent[]> {
         const module = DBState.db.modules.find(m => m.id === id)
 
         if (!module || module.mcp) {
@@ -397,7 +398,7 @@ export class ModuleHandler extends MCPToolHandler {
             'customModuleToggle',
         ])
 
-        const obj: any = {}
+        const obj: Record<string, unknown> = {}
         for (const field of targetFields) {
             if (!allowedFields.has(field)) continue
 
@@ -419,7 +420,7 @@ export class ModuleHandler extends MCPToolHandler {
         ]
     }
 
-    async setModuleInfo(id: string, data: any): Promise<RPCToolCallContent[]> {
+    async setModuleInfo(id: string, data: Record<string, unknown>): Promise<RPCToolCallContent[]> {
         const module = DBState.db.modules.find(m => m.id === id)
         if (!module || module.mcp) {
             return [
@@ -454,7 +455,6 @@ export class ModuleHandler extends MCPToolHandler {
             if (key === 'enabled') {
                 setGlobalModuleEnabled(DBState.db, id, Boolean(value))
             } else {
-                // @ts-ignore
                 module[key] = value
             }
         }
@@ -847,7 +847,6 @@ export class ModuleHandler extends MCPToolHandler {
 
         const firstTrigger = module.trigger?.[0]
         if (firstTrigger?.effect?.[0]?.type === 'triggerlua') {
-            // @ts-ignore
             firstTrigger.effect[0].code = code
             return [
                 {

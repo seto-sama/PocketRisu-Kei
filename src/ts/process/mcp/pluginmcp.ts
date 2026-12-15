@@ -5,14 +5,14 @@ export const registeredCustomPluginMCPs: Map<string, CustomPluginMCPClient> = ne
 
 export class CustomPluginMCPClient extends MCPClientLike {
     #getToolList: () => Promise<MCPTool[]>
-    #callTool: (toolName: string, content: any) => Promise<RPCToolCallContent[]>
+    #callTool: (toolName: string, content: unknown) => Promise<RPCToolCallContent[]>
     constructor(arg: {
         identifier: string
         name: string
         version: string
         description: string
         getToolList: () => Promise<MCPTool[]>
-        callTool: (toolName: string, content: any) => Promise<RPCToolCallContent[]>
+        callTool: (toolName: string, content: unknown) => Promise<RPCToolCallContent[]>
     }) {
         super(arg.identifier)
         this.serverInfo.serverInfo.name = arg.name
@@ -26,7 +26,7 @@ export class CustomPluginMCPClient extends MCPClientLike {
         return await this.#getToolList()
     }
 
-    async callTool(toolName: string, args: any) {
+    async callTool(toolName: string, args: unknown) {
         return await this.#callTool(toolName, args)
     }
 }
@@ -39,7 +39,7 @@ export async function registerMCPModule(
         description: string
     },
     getToolList: () => Promise<MCPTool[]>,
-    callTool: (toolName: string, content: any) => Promise<RPCToolCallContent[]>,
+    callTool: (toolName: string, content: unknown) => Promise<RPCToolCallContent[]>,
 ) {
     if (!arg.identifier.startsWith('plugin:')) {
         throw new Error(`MCP module identifier must start with 'plugin:'.`)

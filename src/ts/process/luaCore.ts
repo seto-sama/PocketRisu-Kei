@@ -30,7 +30,8 @@ export type LuaCoreAdapter = {
     markCharacterMutation?: (field: keyof LuaCoreCharacter, value: string) => void
 }
 
-export type LuaApiDeclarer = (name: string, handler: (...args: any[]) => unknown) => void
+export type LuaApiHandler = (...args: unknown[]) => unknown
+export type LuaApiDeclarer = (name: string, handler: LuaApiHandler) => void
 
 export const LUA_EFFECT_API_POLICIES = {
     alertError: 'safe',
@@ -278,7 +279,7 @@ export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => L
 }
 
 type LuaGlobal = {
-    get: (name: string) => ((...args: any[]) => unknown) | undefined
+    get: (name: string) => LuaApiHandler | undefined
 }
 
 const LUA_EDIT_MODES = new Set(['editRequest', 'editDisplay', 'editInput', 'editOutput'])

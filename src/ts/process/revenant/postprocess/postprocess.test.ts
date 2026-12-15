@@ -22,14 +22,17 @@ function recipe(): RevenantPostprocessRecipe {
                     flag: 'g',
                 },
             ],
-        } as any,
+        } as RevenantPostprocessRecipe['character'],
         chat: {
+            name: '',
+            note: '',
+            localLore: [],
             id: 'room-1',
             message: [
                 { role: 'user', data: 'Hi', chatId: 'message-1' },
                 { role: 'char', data: '', chatId: 'message-2' },
             ],
-        } as any,
+        },
         database: {
             presetRegex: [
                 {

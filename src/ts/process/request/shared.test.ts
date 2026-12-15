@@ -1,3 +1,4 @@
+import type { RequestDataArgumentExtended } from './request'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { OpenAIChat } from '../index.svelte'
 import { setChatPage } from 'src/ts/storage/chatSelection.svelte'
@@ -133,7 +134,7 @@ describe('buildGenerationRequest', () => {
                 chaId: 'character-1',
                 chats: [{ id: 'submitted-room', message: [] }],
             },
-        } as any
+        } as RequestDataArgumentExtended
 
         buildGenerationRequest(arg)
 
@@ -201,7 +202,7 @@ describe('buildGenerationRequest', () => {
                 chaId: 'character-1',
                 chats: [{ id: 'room-1', message: [] }],
             },
-        } as any
+        } as RequestDataArgumentExtended
 
         const first = buildGenerationRequest(arg)
         const second = buildGenerationRequest(arg)
@@ -226,7 +227,7 @@ describe('buildGenerationRequest', () => {
                 chats: [{ id: 'room-1', message: [] }],
             },
             revenantWorkflowId: 'submitted-workflow',
-        } as any)
+        } as RequestDataArgumentExtended)
 
         expect(request?.workflow).toMatchObject({
             workflowId: 'submitted-workflow',
@@ -250,7 +251,7 @@ describe('buildGenerationRequest', () => {
             chatId: 'message-1',
             currentChar,
             revenantRoomId: 'submitted-room',
-        } as any)
+        } as RequestDataArgumentExtended)
 
         expect(request?.job).toMatchObject({
             characterId: 'character-navigation-test',
@@ -274,7 +275,7 @@ describe('buildGenerationRequest', () => {
                 actionId: 'trigger.0.provider.llm',
                 executionId: 'action-execution-1',
             },
-        } as any)
+        } as RequestDataArgumentExtended)
 
         expect(request?.workflow).toEqual({
             workflowId: 'workflow-1',
@@ -305,7 +306,7 @@ describe('buildGenerationRequest', () => {
                 executionId: 'action-execution-1',
                 jobStepKey: 'model.main',
             },
-        } as any)
+        } as RequestDataArgumentExtended)
 
         expect(request?.job.jobType).toBe('model')
         expect(request?.workflow).toEqual({

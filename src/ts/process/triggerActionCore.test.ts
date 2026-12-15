@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { buildTriggerAction, canExecuteTriggerAction, normalizeTriggerActionResult } from './triggerActionCore'
 
 const context = {
-    read: (effect: any, field = 'value', typeField = `${field}Type`) =>
+    read: (effect: Record<string, unknown>, field = 'value', typeField = `${field}Type`) =>
         effect[typeField] === 'var' ? `var:${effect[field]}` : String(effect[field] ?? ''),
     render: String,
-    outputVar: (effect: any) => String(effect.outputVar ?? ''),
+    outputVar: (effect: Record<string, unknown>) => String(effect.outputVar ?? ''),
 }
 
 describe('Trigger typed actions', () => {

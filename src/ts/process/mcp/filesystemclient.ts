@@ -254,7 +254,20 @@ export class FileSystemClient extends MCPClientLike {
         ]
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(
+        toolName: string,
+        args: {
+            path?: string
+            content?: string
+            source?: string
+            destination?: string
+            pattern?: string
+            byContent?: boolean
+            maxDepth?: number
+            showHidden?: boolean
+            caseSensitive?: boolean
+        },
+    ): Promise<RPCToolCallContent[]> {
         try {
             switch (toolName) {
                 case 'fs_read_file':

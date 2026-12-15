@@ -2,6 +2,13 @@ import { MCPClientLike } from './internalmcp'
 import type { MCPTool, RPCToolCallContent } from './mcplib'
 import { fetchNative } from '../../globalApi.svelte'
 import { alertInput } from '../../alert.svelte'
+interface SearchResult {
+    title?: string
+    link: string
+    snippet?: string
+    displayLink?: string
+    image?: { thumbnailLink?: string; contextLink?: string; width?: number; height?: number; byteSize?: number }
+}
 interface WebSearchArgs {
     query: string
     num?: number
@@ -158,7 +165,7 @@ export class GoogleSearchClient extends MCPClientLike {
         ]
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, args: WebSearchArgs | ImageSearchArgs): Promise<RPCToolCallContent[]> {
         try {
             switch (toolName) {
                 case 'google_search':
@@ -224,7 +231,7 @@ export class GoogleSearchClient extends MCPClientLike {
                 return [{ type: 'text', text: `No search results found for query: "${query}"` }]
             }
 
-            const results = data.items.map((item: any, index: number) => ({
+            const results = data.items.map((item: SearchResult, index: number) => ({
                 position: start + index,
                 title: item.title || 'No title',
                 link: item.link,
@@ -286,7 +293,7 @@ export class GoogleSearchClient extends MCPClientLike {
                 return [{ type: 'text', text: `No image results found for query: "${query}"` }]
             }
 
-            const results = data.items.map((item: any, index: number) => ({
+            const results = data.items.map((item: SearchResult, index: number) => ({
                 position: start + index,
                 title: item.title || 'No title',
                 link: item.link,

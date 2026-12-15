@@ -9,6 +9,9 @@ type GraphIndex = {
     connections: string[]
 }
 
+type WriteMemory = Pick<GraphIndex, 'name' | 'summary'> & { connections?: string[] }
+type ReadMemory = { query: string[]; search_depth?: number; threshold?: number }
+
 export class GraphMemClient extends MCPClientLike {
     constructor() {
         super('internal:graphmem')
@@ -69,14 +72,14 @@ export class GraphMemClient extends MCPClientLike {
         ]
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, args: WriteMemory | ReadMemory): Promise<RPCToolCallContent[]> {
         try {
             switch (toolName) {
                 case 'writeMemory': {
-                    return await this.handleWriteMemory(args)
+                    return await this.handleWriteMemory(args as WriteMemory)
                 }
                 case 'readMemory': {
-                    return await this.handleReadMemory(args)
+                    return await this.handleReadMemory(args as ReadMemory)
                 }
                 default:
                     return [{ type: 'text', text: `Unknown tool: ${toolName}` }]
@@ -87,16 +90,8 @@ export class GraphMemClient extends MCPClientLike {
         }
     }
 
-    private async handleWriteMemory(args: any): Promise<RPCToolCallContent[]> {
-        const {
-            name,
-            summary,
-            connections = [],
-        }: {
-            name: string
-            summary: string
-            connections: string[]
-        } = args
+    private async handleWriteMemory(args: WriteMemory): Promise<RPCToolCallContent[]> {
+        const { name, summary, connections = [] } = args
 
         let graph: GraphIndex[] = []
 
@@ -110,15 +105,8 @@ export class GraphMemClient extends MCPClientLike {
         return [{ type: 'text', text: `Memory entry "${name}" written successfully.` }]
     }
 
-    private async handleReadMemory(args: any): Promise<RPCToolCallContent[]> {
-        const {
-            query,
-            search_depth = 2,
-        }: {
-            query: string[]
-            search_depth?: number
-            threshold?: number
-        } = args
+    private async handleReadMemory(args: ReadMemory): Promise<RPCToolCallContent[]> {
+        const { query, search_depth = 2 } = args
 
         let graph: GraphIndex[] = []
 

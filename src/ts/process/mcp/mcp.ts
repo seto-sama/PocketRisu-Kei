@@ -161,7 +161,7 @@ export async function getMCPMeta(additionalMCPs?: string[]) {
     return meta
 }
 
-export async function callMCPTool(methodName: string, args: any): Promise<RPCToolCallContent[]> {
+export async function callMCPTool(methodName: string, args: unknown): Promise<RPCToolCallContent[]> {
     await initializeMCPs()
     for (const key of Object.keys(MCPs)) {
         const tools = await MCPs[key].getToolList()
@@ -182,7 +182,7 @@ export async function getTools() {
     return await getMCPTools()
 }
 
-export async function callTool(methodName: string, args: any) {
+export async function callTool(methodName: string, args: unknown) {
     return await callMCPTool(methodName, args)
 }
 
@@ -249,7 +249,7 @@ export type toolCallData = {
     call: {
         id: string
         name: string
-        arg: any
+        arg: unknown
     }
     response: RPCToolCallContent[]
 }

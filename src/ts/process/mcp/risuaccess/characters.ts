@@ -4,7 +4,7 @@ import { type character, type loreBook } from 'src/ts/storage/database.svelte'
 import { DBState } from 'src/ts/stores.svelte'
 import { pickHashRand } from 'src/ts/util'
 import { type MCPTool, MCPToolHandler, type RPCToolCallContent } from '../mcplib'
-import { getCharacter } from './utils'
+import { getCharacter, type RisuAccessArgs } from './utils'
 
 export class CharacterHandler extends MCPToolHandler {
     private promptAccess(tool: string, action: string) {
@@ -345,7 +345,7 @@ export class CharacterHandler extends MCPToolHandler {
         ]
     }
 
-    async handle(toolName: string, args: any): Promise<RPCToolCallContent[] | null> {
+    async handle(toolName: string, args: RisuAccessArgs): Promise<RPCToolCallContent[] | null> {
         switch (toolName) {
             case 'risu-get-character-info':
                 return await this.getCharacterInfo(args.id, args.fields)
@@ -395,7 +395,7 @@ export class CharacterHandler extends MCPToolHandler {
         return null
     }
 
-    async getCharacterInfo(id: string, fields: string[]): Promise<RPCToolCallContent[]> {
+    async getCharacterInfo(id: string, fields: readonly string[]): Promise<RPCToolCallContent[]> {
         const char: character = getCharacter(id)
         if (!char) {
             return [
@@ -405,7 +405,7 @@ export class CharacterHandler extends MCPToolHandler {
                 },
             ]
         }
-        const response: Record<string, any> = {}
+        const response: Record<string, unknown> = {}
 
         const fieldRemap = {
             name: 'name',
@@ -418,7 +418,7 @@ export class CharacterHandler extends MCPToolHandler {
         } as const
 
         for (const field of fields) {
-            if (fieldRemap[field as keyof typeof fieldRemap]) {
+            if (Object.prototype.hasOwnProperty.call(fieldRemap, field)) {
                 const realField = fieldRemap[field as keyof typeof fieldRemap]
                 response[field] = char[realField]
             } else {
@@ -509,7 +509,7 @@ export class CharacterHandler extends MCPToolHandler {
         ]
     }
 
-    async setCharacterInfo(id: string, data: any): Promise<RPCToolCallContent[]> {
+    async setCharacterInfo(id: string, data: Record<string, unknown>): Promise<RPCToolCallContent[]> {
         const char: character = getCharacter(id)
         if (!char) {
             return [
@@ -538,10 +538,18 @@ export class CharacterHandler extends MCPToolHandler {
         } as const
 
         for (const [field, value] of Object.entries(data)) {
-            if (fieldRemap[field as keyof typeof fieldRemap]) {
+            if (Object.prototype.hasOwnProperty.call(fieldRemap, field)) {
                 const realField = fieldRemap[field as keyof typeof fieldRemap]
-                // @ts-ignore
-                char[realField] = value
+                if (realField === 'alternateGreetings') {
+                    if (Array.isArray(value) && value.every(item => typeof item === 'string')) {
+                        char[realField] = value
+                        continue
+                    }
+                } else if (typeof value === 'string') {
+                    char[realField] = value
+                    continue
+                }
+                return [{ type: 'text', text: `Error: Invalid value for field ${field}.` }]
             } else {
                 return [
                     {

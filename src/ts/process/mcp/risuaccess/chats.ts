@@ -34,7 +34,10 @@ export class ChatHandler extends MCPToolHandler {
         ]
     }
 
-    async handle(toolName: string, args: any): Promise<RPCToolCallContent[] | null> {
+    async handle(
+        toolName: string,
+        args: { id: string; count?: number; offset?: number },
+    ): Promise<RPCToolCallContent[] | null> {
         if (toolName === 'risu-get-chat-history') {
             return await this.getChatHistory(args.id, args.count, args.offset)
         }

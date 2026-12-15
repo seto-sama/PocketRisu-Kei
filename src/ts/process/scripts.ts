@@ -49,7 +49,7 @@ export async function importRegex(o: customscript[]): Promise<customscript[]> {
     if (!filedata) {
         return o
     }
-    let imported: any
+    let imported: { type?: unknown; data?: unknown }
     try {
         imported = JSON.parse(Buffer.from(filedata).toString('utf-8'))
     } catch {

@@ -2,7 +2,7 @@ import { calculateExpression } from './calculate.ts'
 import { setMessageContent } from '../storage/messageContent.ts'
 import { ensureMessageId } from '../storage/messageIdentity.ts'
 import { selectedFirstMessage } from './selectedFirstMessage.ts'
-import type { Message } from '../storage/database.svelte.ts'
+import type { Message, loreBook } from '../storage/database.svelte.ts'
 import { applyScriptMessageDeletion } from './scriptMessageDeletion.ts'
 
 export type TriggerV2Effect = Record<string, unknown> & { type?: string; indent?: number }
@@ -27,7 +27,7 @@ export type TriggerV2CoreAdapter = {
         alternateGreetings?: string[]
         desc?: string
         replaceGlobalNote?: string
-        globalLore?: any[]
+        globalLore?: Partial<loreBook>[]
     }
     database?: {
         personaPrompt?: string
@@ -692,7 +692,7 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
                 const lore = adapter.character.globalLore?.[loreIndex]
                 if (lore) {
                     if (Array.isArray(lore)) lore[2] = effect.value
-                    else lore.alwaysActive = effect.value
+                    else lore.alwaysActive = effect.value as boolean
                     markCharacter('globalLore', adapter.character.globalLore)
                 }
                 break

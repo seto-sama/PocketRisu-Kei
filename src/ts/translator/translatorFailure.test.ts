@@ -172,7 +172,7 @@ describe('translation lifecycle', () => {
     })
 
     it('delegates failure cleanup to the shared retain-success policy', async () => {
-        let requestArg: Record<string, any> | undefined
+        let requestArg: Record<string, unknown> | undefined
         mocks.requestChatData.mockImplementationOnce(async arg => {
             requestArg = arg
             return {
@@ -189,7 +189,7 @@ describe('translation lifecycle', () => {
     })
 
     it('does not read or write the translation cache for an ephemeral prompt translation', async () => {
-        let requestArg: Record<string, any> | undefined
+        let requestArg: Record<string, unknown> | undefined
         mocks.requestChatData.mockImplementationOnce(async arg => {
             requestArg = arg
             return { type: 'success', result: 'translated' }

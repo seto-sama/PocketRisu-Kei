@@ -7,6 +7,11 @@ import { createEntityId } from '../../../id'
 import { createComfyUrl } from '../../../network/comfyUrl'
 import { sleep } from '../../../sleep'
 
+interface ComfyHistoryItem {
+    status?: { status_str?: string; messages?: [string, unknown][] }
+    outputs?: Record<string, { images?: { filename: string; subfolder?: string; type?: string }[] }>
+}
+
 const HANDLE_KEY = 'risu-comfy-bridge-handles'
 const MAX_STORED_HANDLES = 32
 
@@ -165,7 +170,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
     const socket = openProgressSocket(baseUrl, handle, jobId)
     try {
         const deadline = Date.now() + timeoutMs
-        let item: any
+        let item: ComfyHistoryItem
         while (!item) {
             if (Date.now() >= deadline) throw new Error('ComfyUI image generation timed out')
             const response = await directFetch(createComfyUrl(baseUrl, '/history'), {
@@ -174,7 +179,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
                 requestTimeoutMs: Math.min(timeoutMs, 30_000),
             })
             if (!response.ok) throw new Error(`ComfyUI history failed: ${response.status}`)
-            const history = (await response.json()) as Record<string, unknown>
+            const history = (await response.json()) as Record<string, ComfyHistoryItem>
             item = history[handle.promptId]
             if (!item) await sleep(1000)
         }
@@ -185,11 +190,11 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
                     Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]),
             )
         if (failure || ['error', 'failed'].includes(item?.status?.status_str)) {
-            throw new Error(JSON.stringify((failure as any)?.[1] || item?.status || 'ComfyUI generation failed'))
+            throw new Error(JSON.stringify(failure?.[1] || item?.status || 'ComfyUI generation failed'))
         }
         const output = Object.values(item.outputs || {})
-            .flatMap((value: any) => (Array.isArray(value?.images) ? value.images : []))
-            .find((image: any) => image && typeof image.filename === 'string') as any
+            .flatMap(value => (Array.isArray(value?.images) ? value.images : []))
+            .find(image => image && typeof image.filename === 'string')
         if (!output) throw new Error('ComfyUI completed without an image output')
         const response = await directFetch(
             createComfyUrl(baseUrl, '/view', {

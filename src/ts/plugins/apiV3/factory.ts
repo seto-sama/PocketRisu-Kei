@@ -17,8 +17,8 @@ interface RpcMessage {
     reqId?: string
     id?: string
     method?: string
-    args?: any[]
-    result?: any
+    args?: unknown[]
+    result?: unknown
     error?: string
     abortId?: string
 }
@@ -53,8 +53,18 @@ export function getRpcAbortSignalMetadata(signal: AbortSignal | undefined, key: 
     return signal ? rpcAbortSignalMetadata.get(signal)?.[key] : undefined
 }
 
+function errorMessage(error: unknown, fallback = 'Unknown error'): string {
+    if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message)
+        return error.message
+    return String(error || fallback)
+}
+
+function hasTag<T extends string>(value: unknown, tag: T): value is { __type: T } {
+    return !!value && typeof value === 'object' && '__type' in value && value.__type === tag
+}
+
 function collectTransferables(
-    obj: any,
+    obj: unknown,
     transferables: Transferable[] = [],
     seen = new WeakSet<object>(transferables),
 ): Transferable[] {
@@ -84,12 +94,17 @@ function collectTransferables(
     return transferables
 }
 
-function replaceStreamsWithPorts(obj: any, release: () => void, cleanups: (() => void)[], active?: Set<() => void>) {
+function replaceStreamsWithPorts(
+    obj: unknown,
+    release: () => void,
+    cleanups: (() => void)[],
+    active?: Set<() => void>,
+) {
     let remaining = 0
     const ports: MessagePort[] = []
     if (!obj || typeof obj !== 'object') return { result: obj, ports }
 
-    const replace = (val: any): any => {
+    const replace = (val: unknown) => {
         if (!(val instanceof ReadableStream)) return val
 
         const reader = val.getReader()
@@ -133,9 +148,9 @@ function replaceStreamsWithPorts(obj: any, release: () => void, cleanups: (() =>
                     }
                     ch.port1.postMessage({ done: false, value })
                 }
-            } catch (e: any) {
+            } catch (e) {
                 try {
-                    ch.port1.postMessage({ done: true, error: e.message })
+                    ch.port1.postMessage({ done: true, error: errorMessage(e) })
                 } catch {}
                 finish()
             } finally {
@@ -157,7 +172,7 @@ function replaceStreamsWithPorts(obj: any, release: () => void, cleanups: (() =>
 
     if (obj instanceof ReadableStream) return { result: replace(obj), ports }
     if (obj.constructor === Object) {
-        const out: any = {}
+        const out: Record<string, unknown> = {}
         for (const k of Object.keys(obj)) out[k] = replace(obj[k])
         return { result: ports.length ? out : obj, ports }
     }
@@ -497,29 +512,32 @@ function quietSandboxTerminated(): Promise<never> {
 
 export class SandboxHost {
     private iframe: HTMLIFrameElement
-    private apiFactory: any
+    private apiFactory: Record<string, unknown>
     private nonce = createEntityId()
     private csp: string
 
-    private instanceRegistry = new Map<string, any>()
+    private instanceRegistry = new Map<string, object>()
     private abortControllers = new Map<string, AbortController>()
     private messageHandlerRef: ((event: MessageEvent) => void) | null = null
-    private callbackWrapperCache = new Map<string, Function>()
+    private callbackWrapperCache = new Map<string, (...args: unknown[]) => Promise<unknown>>()
 
-    private pendingCallbacks = new Map<string, { resolve: Function; reject: Function; call?: Promise<unknown> }>()
+    private pendingCallbacks = new Map<
+        string,
+        { resolve: (value: unknown) => void; reject: (reason: unknown) => void; call?: Promise<unknown> }
+    >()
     private terminated = false
 
     // Close bridged streams on termination so peers do not wait for an iframe that is gone.
     private activeStreamCleanups = new Set<() => void>()
 
-    constructor(apiFactory: any) {
+    constructor(apiFactory: Record<string, unknown>) {
         this.apiFactory = apiFactory
         const appOrigin = new URL(window.location.href).origin
         const resourceOrigin = appOrigin === 'null' ? '' : `${appOrigin}/assets/ `
         this.csp = `connect-src 'none'; script-src 'nonce-${this.nonce}' 'wasm-unsafe-eval'; frame-src 'none'; object-src 'none'; style-src ${resourceOrigin}https://fonts.googleapis.com 'unsafe-inline'; default-src 'none'; img-src ${resourceOrigin}data: blob:; font-src * data: blob:; media-src ${resourceOrigin}data: blob:; form-action 'none'; base-uri 'none';`
     }
 
-    public executeInIframe(code: string): Promise<any> {
+    public executeInIframe(code: string): Promise<unknown> {
         return new Promise((resolve, reject) => {
             const reqId = 'exec_' + Math.random().toString(36).substring(2)
 
@@ -550,8 +568,13 @@ export class SandboxHost {
         })
     }
 
-    private serialize(val: any): any {
-        if (val && (typeof val === 'object' || typeof val === 'function') && val.__classType === 'REMOTE_REQUIRED') {
+    private serialize(val: unknown) {
+        if (
+            val &&
+            (typeof val === 'object' || typeof val === 'function') &&
+            '__classType' in val &&
+            val.__classType === 'REMOTE_REQUIRED'
+        ) {
             const id = 'ref_' + Math.random().toString(36).substring(2)
             this.instanceRegistry.set(id, val)
             return { __type: 'REMOTE_REF', id } as RemoteRef
@@ -580,15 +603,15 @@ export class SandboxHost {
         return val
     }
 
-    private deserializeArgs(args: any[], usedAbortIds?: string[]) {
+    private deserializeArgs(args: unknown[], usedAbortIds?: string[]) {
         return args.map(arg => {
-            if (arg && arg.__type === 'CALLBACK_REF') {
+            if (hasTag(arg, 'CALLBACK_REF')) {
                 const cbRef = arg as CallbackRef
 
                 const cached = this.callbackWrapperCache.get(cbRef.id)
                 if (cached) return cached
 
-                const wrapper = (...innerArgs: any[]) => {
+                const wrapper = (...innerArgs: unknown[]) => {
                     if (this.terminated) return quietSandboxTerminated()
                     const reqId = 'cb_req_' + Math.random().toString(36).substring(2)
                     const call = new Promise((resolve, reject) => {
@@ -642,7 +665,7 @@ export class SandboxHost {
                 this.callbackWrapperCache.set(cbRef.id, wrapper)
                 return wrapper
             }
-            if (arg && arg.__type === 'REMOTE_REF') {
+            if (hasTag(arg, 'REMOTE_REF')) {
                 const remoteRef = arg as RemoteRef
                 const instance = this.instanceRegistry.get(remoteRef.id)
                 if (instance) {
@@ -650,9 +673,9 @@ export class SandboxHost {
                 }
             }
             if (arg && typeof arg === 'object' && arg.constructor === Object) {
-                let out: any = null
-                for (const [key, val] of Object.entries<any>(arg)) {
-                    if (val && val.__type === 'ABORT_SIGNAL_REF') {
+                let out: Record<string, unknown> = null
+                for (const [key, val] of Object.entries(arg as Record<string, unknown>)) {
+                    if (hasTag(val, 'ABORT_SIGNAL_REF')) {
                         if (!out) out = { ...arg }
                         const abortRef = val as AbortSignalRef,
                             controller = new AbortController()
@@ -673,11 +696,11 @@ export class SandboxHost {
         })
     }
 
-    private reconstructStreamsFromPorts(obj: any, ports: readonly MessagePort[]): any {
+    private reconstructStreamsFromPorts(obj: unknown, ports: readonly MessagePort[]): unknown {
         if (!obj || typeof obj !== 'object' || ports.length === 0) return obj
 
-        const reconstruct = (val: any): any => {
-            if (val?.__type !== 'STREAM_PORT' || typeof val.portIndex !== 'number') return val
+        const reconstruct = (val: unknown) => {
+            if (!hasTag(val, 'STREAM_PORT') || !('portIndex' in val) || typeof val.portIndex !== 'number') return val
 
             const port = ports[val.portIndex]
             if (!port) throw new Error(`Stream port at index ${val.portIndex} not received`)
@@ -723,8 +746,8 @@ export class SandboxHost {
             })
         }
 
-        if (obj.__type === 'STREAM_PORT') return reconstruct(obj)
-        const out: any = {}
+        if (hasTag(obj, 'STREAM_PORT')) return reconstruct(obj)
+        const out: Record<string, unknown> = {}
         for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k])
         return out
     }
@@ -805,7 +828,7 @@ export class SandboxHost {
 
                 try {
                     const args = this.deserializeArgs(data.args || [], usedAbortIds)
-                    let result: any
+                    let result: unknown
 
                     if (data.type === 'CALL_ROOT') {
                         const fn = this.apiFactory[data.method!]
@@ -815,9 +838,9 @@ export class SandboxHost {
                     } else {
                         const instance = this.instanceRegistry.get(data.id!)
                         if (!instance) throw new Error('Instance not found or released')
-                        if (typeof instance[data.method!] !== 'function')
-                            throw new Error(`Method ${data.method} missing on instance`)
-                        result = await instance[data.method!](...args)
+                        const method: unknown = instance[data.method!]
+                        if (typeof method !== 'function') throw new Error(`Method ${data.method} missing on instance`)
+                        result = await Reflect.apply(method, instance, args)
                     }
 
                     response.result = this.serialize(result)
@@ -829,10 +852,10 @@ export class SandboxHost {
                     )
                     response.result = streamResult
                     transferables = collectTransferables(response, streamPorts)
-                } catch (err: any) {
+                } catch (err) {
                     for (const cleanup of streamCleanups) cleanup()
                     delete response.result
-                    response.error = err?.message || String(err || 'Host execution error')
+                    response.error = errorMessage(err, 'Host execution error')
                 } finally {
                     if (!streamCleanups.length) release()
                 }
@@ -850,9 +873,7 @@ export class SandboxHost {
                             {
                                 type: 'RESPONSE',
                                 reqId: data.reqId,
-                                error:
-                                    'Failed to post message to iframe: ' +
-                                    ((error as any)?.message || String(error || 'Unknown error')),
+                                error: 'Failed to post message to iframe: ' + errorMessage(error),
                             },
                             '*',
                         )

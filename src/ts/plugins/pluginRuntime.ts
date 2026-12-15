@@ -1,3 +1,4 @@
+import type { character, Chat } from '../storage/database.svelte'
 import type { OpenAIChat } from '../process/index.svelte'
 import type { RevenantGenerationRequest } from '../process/revenant'
 import type { LLMExecutionPolicy } from '../network/transportTypes'
@@ -36,8 +37,8 @@ export type ReplacerFunction = (content: OpenAIChat[], type: string) => OpenAICh
 type AfterRequestReplacerFunction = (content: string, type: string) => string | Promise<string>
 
 type ChatOutputListenerArg = {
-    char: any
-    chat: any
+    char: character
+    chat: Chat
     characterIndex: number
     chatIndex: number
     messageIndex: number

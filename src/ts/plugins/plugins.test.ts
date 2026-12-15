@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ db: { plugins: [] } as Record<string, any> }))
+const state = vi.hoisted(() => ({ db: { plugins: [] } as Record<string, unknown> }))
 vi.mock('src/lang', () => ({ language: { pluginApiUnsupported: 'API 3.0 required' } }))
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => state.db,

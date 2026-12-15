@@ -475,8 +475,23 @@ export async function replaceAsync(
     return string.replace(regexp, () => replacements[i++])
 }
 
+interface JsonSchema {
+    type?: string | string[]
+    properties?: Record<string, JsonSchema>
+    items?: JsonSchema
+    anyOf?: JsonSchema[]
+    required?: string[]
+    enum?: unknown[]
+    format?: string
+    nullable?: boolean
+    minLength?: number
+    maxLength?: number
+    minProperties?: number
+    maxProperties?: number
+    description?: string
+}
 export function simplifySchema(
-    schema: any,
+    schema: JsonSchema,
     args: {
         upperType?: boolean
     } = {},
@@ -493,7 +508,7 @@ export function simplifySchema(
         schema.type = (schema.type as string[]).filter(v => v !== 'null')[0]
     }
 
-    const result: any = {}
+    const result: JsonSchema = {}
 
     if (schema.type) {
         result.type = (schema.type as string)?.toLowerCase()
@@ -544,7 +559,7 @@ export function simplifySchema(
     }
 
     if (schema.anyOf && schema.anyOf.length > 0) {
-        result.anyOf = schema.anyOf.map((v: any) => simplifySchema(v, args))
+        result.anyOf = schema.anyOf.map(v => simplifySchema(v, args))
     }
 
     return result

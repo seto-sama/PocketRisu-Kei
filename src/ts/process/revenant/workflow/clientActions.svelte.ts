@@ -25,7 +25,7 @@ import { risuChatParser } from '../../../parser/cbsParser'
 import { HypaProcesser } from '../../memory/hypamemory'
 import { tokenize } from '../../../tokenizer'
 import type { OpenAIChat } from '../../index.svelte'
-import type { RevenantClientAction, RevenantWorkflow } from '../types'
+import type { RevenantClientAction, RevenantWorkflow, RevenantWorkflowDependency } from '../types'
 import { registerRevenantGenerationMetadata } from '../transport/client'
 import { coordinateRevenantGeneration } from './coordinator'
 import { claimRevenantWorkflowClientAction, resolveRevenantWorkflowClientAction } from './workflow'
@@ -105,7 +105,7 @@ async function executeProviderAction(
                     forceStreaming: true,
                     noMultiGen: true,
                     chatId,
-                    revenantWorkflowDependency: options.workflowDependency as any,
+                    revenantWorkflowDependency: options.workflowDependency as RevenantWorkflowDependency,
                     onRevenantJobCreated: lifecycle.onJobCreated,
                     onRevenantJobRegistrationUnavailable: lifecycle.onJobRegistrationUnavailable,
                     onRevenantProviderStarted: lifecycle.onProviderStarted,

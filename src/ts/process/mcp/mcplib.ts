@@ -18,18 +18,18 @@ export type MCPPrompt = {
 export type MCPTool = {
     name: string
     description: string
-    inputSchema: any
-    annotations?: any
+    inputSchema: Record<string, unknown>
+    annotations?: Record<string, unknown>
 }
 
 export type JsonRPC = {
     jsonrpc: '2.0'
     id: number | string
-    result?: any
+    result?: unknown
     error?: {
         code: number
         message: string
-        data?: any
+        data?: unknown
     }
 }
 
@@ -76,7 +76,7 @@ export type RPCToolCallContent = RPCToolCallTextContent | RPCToolCallImageAudioC
 
 export abstract class MCPToolHandler {
     abstract getTools(): MCPTool[]
-    abstract handle(toolName: string, args: any): Promise<RPCToolCallContent[] | null>
+    abstract handle(toolName: string, args: unknown): Promise<RPCToolCallContent[] | null>
 }
 
 export class MCPClient {
@@ -100,9 +100,9 @@ export class MCPClient {
     }
     onDestroy: (() => void) | null = null
     serverInfo: {
-        protocolVersion: string
+        protocolVersion: MCPClient['protocolVersion']
         capabilities: {
-            [key: string]: any
+            [key: string]: unknown
         }
         serverInfo: {
             name: string
@@ -239,7 +239,7 @@ export class MCPClient {
 
     async request(
         method: string,
-        params?: any,
+        params?: unknown,
         options: {
             notifications?: boolean
             initMethod?: 'init' | 'none'
@@ -561,7 +561,7 @@ export class MCPClient {
                 document.addEventListener('mcp-sse', sseListener)
             })
 
-            const endpoint = connectionResult.rpc.result.endpoint
+            const endpoint = (connectionResult.rpc.result as { endpoint?: string }).endpoint
 
             if (!endpoint) {
                 throw new Error('Failed to get endpoint from MCP server')
@@ -595,17 +595,18 @@ export class MCPClient {
             return this.handshake()
         }
 
-        if (d?.result?.serverInfo) {
-            this.serverInfo = d.result
+        const info = d?.result as MCPClient['serverInfo']
+        if (info?.serverInfo) {
+            this.serverInfo = info
 
             await this.request('notifications/initialized', null, {
                 notifications: true,
             })
 
-            if (d?.result?.protocolVersion !== '2025-03-26' && d?.result?.protocolVersion !== '2024-11-05') {
-                console.warn('MCP Server is using an unsupported protocol version', d.result.protocolVersion)
+            if (info.protocolVersion !== '2025-03-26' && info.protocolVersion !== '2024-11-05') {
+                console.warn('MCP Server is using an unsupported protocol version', info.protocolVersion)
             } else {
-                this.protocolVersion = d.result.protocolVersion
+                this.protocolVersion = info.protocolVersion
             }
 
             if (isDebugEnabled()) {
@@ -770,19 +771,14 @@ export class MCPClient {
         const prompts: MCPPrompt[] = []
         let cursor: string | null = null
         while (true) {
-            const args = {
-                cursor: cursor,
-            } as Record<string, any>
-
-            if (!args.cursor) {
-                delete args.cursor
-            }
+            const args = cursor ? { cursor } : {}
 
             const response = await this.request('prompts/list', args)
-            if (response.rpc.result?.prompts) {
-                prompts.push(...response.rpc.result.prompts)
-                if (response.rpc.result.nextCursor) {
-                    cursor = response.rpc.result.nextCursor
+            const page = response.rpc.result as { prompts?: MCPPrompt[]; nextCursor?: string }
+            if (page?.prompts) {
+                prompts.push(...page.prompts)
+                if (page.nextCursor) {
+                    cursor = page.nextCursor
                 } else {
                     break
                 }
@@ -807,22 +803,17 @@ export class MCPClient {
         const tools: MCPTool[] = []
         let cursor: string | null = null
         while (true) {
-            const args = {
-                cursor: cursor,
-            } as Record<string, any>
-
-            if (!args.cursor) {
-                delete args.cursor
-            }
+            const args = cursor ? { cursor } : {}
 
             const response = await this.request('tools/list', args)
             if (isDebugEnabled()) {
                 console.debug('MCP Tools List Response', response)
             }
-            if (response.rpc.result?.tools) {
-                tools.push(...response.rpc.result.tools)
-                if (response.rpc.result.nextCursor) {
-                    cursor = response.rpc.result.nextCursor
+            const page = response.rpc.result as { tools?: MCPTool[]; nextCursor?: string }
+            if (page?.tools) {
+                tools.push(...page.tools)
+                if (page.nextCursor) {
+                    cursor = page.nextCursor
                 } else {
                     break
                 }
@@ -836,7 +827,7 @@ export class MCPClient {
         return tools
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, args: unknown): Promise<RPCToolCallContent[]> {
         await this.checkHandshake()
         if (!this.serverInfo.capabilities?.tools) {
             throw new Error('MCP Server does not support tools')
@@ -856,7 +847,7 @@ export class MCPClient {
             ]
         }
 
-        return response.rpc?.result?.content
+        return (response.rpc?.result as { content: RPCToolCallContent[] })?.content
     }
 
     destroy() {

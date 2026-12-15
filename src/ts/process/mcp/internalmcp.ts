@@ -1,20 +1,10 @@
 // Keep the MCP name user-facing even for internal tools.
 
-import type { MCPTool, RPCToolCallContent } from './mcplib'
+import type { MCPClient, MCPTool, RPCToolCallContent } from './mcplib'
 
 export class MCPClientLike {
     url: string
-    serverInfo: {
-        protocolVersion: string
-        capabilities: {
-            [key: string]: any
-        }
-        serverInfo: {
-            name: string
-            version: string
-        }
-        instructions?: string
-    }
+    serverInfo: MCPClient['serverInfo']
 
     constructor(url: string) {
         this.url = url
@@ -38,7 +28,7 @@ export class MCPClientLike {
         return []
     }
 
-    async callTool(toolName: string, _args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, _args: unknown): Promise<RPCToolCallContent[]> {
         return [
             {
                 type: 'text',

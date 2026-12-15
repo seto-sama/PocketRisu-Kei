@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ db: {} as Record<string, any> }))
+const state = vi.hoisted(() => ({ db: {} as Record<string, unknown> }))
 
 vi.mock('src/lang', () => ({
     language: {
@@ -12,7 +12,7 @@ vi.mock('src/lang', () => ({
 }))
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => state.db,
-    setDatabase: (db: Record<string, any>) => {
+    setDatabase: (db: Record<string, unknown>) => {
         state.db = db
     },
     setDatabaseLite: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('src/ts/stores.svelte', () => ({
         get db() {
             return state.db
         },
-        set db(db: Record<string, any>) {
+        set db(db: Record<string, unknown>) {
             state.db = db
         },
     },

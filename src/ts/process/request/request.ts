@@ -5,7 +5,11 @@ import { formatPresetMessages } from './formatMessages'
 import { language } from '../../../lang'
 import { v3ProviderModels } from '../../plugins/apiV3/providerModels.svelte'
 import { risuEscape, risuUnescape } from '../../parser/cbsCore'
-import { pluginProviderRequestContextKey, pluginRuntime } from '../../plugins/pluginRuntime'
+import {
+    pluginProviderRequestContextKey,
+    pluginRuntime,
+    type PluginProviderArgument,
+} from '../../plugins/pluginRuntime'
 import {
     getCurrentCharacter,
     getCurrentChat,
@@ -691,7 +695,7 @@ async function requestPluginPresetProvider(
     })
 
     try {
-        const response = await provider(providerArgs as any, arg.abortSignal)
+        const response = await provider(providerArgs as PluginProviderArgument, arg.abortSignal)
         if (!response) {
             return {
                 type: 'fail',

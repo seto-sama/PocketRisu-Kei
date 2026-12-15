@@ -56,7 +56,7 @@ export function getTTSPostprocessors(): ReadonlyArray<TTSHookFn<AfterTTSContext,
     return postprocessors.slice()
 }
 
-export async function runHookPipeline<Ctx extends object, Res extends { skip?: boolean }>(
+export async function runHookPipeline<Ctx extends object, Res extends Partial<Ctx> & { skip?: boolean }>(
     hooks: ReadonlyArray<TTSHookFn<Ctx, Res>>,
     ctx: Ctx,
     timeoutMs?: number,
@@ -92,10 +92,11 @@ export async function runHookPipeline<Ctx extends object, Res extends { skip?: b
             return { ctx: current, skip: true }
         }
 
-        for (const key of Object.keys(result) as (keyof Res)[]) {
+        const updates: Partial<Ctx> = result
+        for (const key of Object.keys(result) as (keyof Ctx)[]) {
             if (key === 'skip') continue
-            const v = (result as any)[key]
-            if (v !== undefined) (current as any)[key] = v
+            const v = updates[key]
+            if (v !== undefined) current[key] = v
         }
     }
 

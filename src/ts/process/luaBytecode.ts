@@ -1,3 +1,4 @@
+import type { LuaApiHandler } from './luaCore.ts'
 import { decorateFunction, LuaRawResult, type LuaEngine, type LuaFactory, type LuaThread } from 'wasmoon'
 
 // wasmoon only loads source text; luaBytecode.test.ts fails if these internals change.
@@ -166,7 +167,7 @@ end
 `
 }
 
-export type LuaApis = ReadonlyMap<string, (...args: any[]) => unknown>
+export type LuaApis = ReadonlyMap<string, LuaApiHandler>
 
 /** Declares the host APIs and makes Lua's load() reuse compiled chunks; run it before any script code. */
 export async function prepareLuaEngine(engine: LuaEngine, apis: LuaApis): Promise<void> {

@@ -25,11 +25,11 @@ describe('SandboxHost lifecycle', () => {
         const host = new SandboxHost({ ping })
 
         host.run(iframe, '')
-        let resolveResponse!: (message: any) => void
-        const responsePromise = new Promise<any>(resolve => {
+        let resolveResponse!: (message: unknown) => void
+        const responsePromise = new Promise<unknown>(resolve => {
             resolveResponse = resolve
         })
-        const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation((message: any) => {
+        const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation((message: unknown) => {
             resolveResponse(message)
         })
         const sendRequest = (reqId: string) =>
@@ -80,15 +80,22 @@ describe('SandboxHost lifecycle', () => {
         document.body.appendChild(iframe)
         const backing = new ArrayBuffer(4)
         new Uint8Array(backing).set([1, 2, 3, 4])
-        const value: any = { buffer: backing, view: new Uint8Array(backing) }
+        const value: { buffer: ArrayBuffer; view: Uint8Array; self?: unknown; map?: Map<string, Uint8Array> } = {
+            buffer: backing,
+            view: new Uint8Array(backing),
+        }
         value.self = value
         value.map = new Map([['view', value.view]])
         const host = new SandboxHost({ read: () => value })
         host.run(iframe, '')
 
-        const responsePromise = new Promise<any>(resolve => {
+        const responsePromise = new Promise<{ error?: string; result: typeof value }>(resolve => {
             vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(
-                (message: any, _origin?: string | WindowPostMessageOptions, transfer?: Transferable[]) => {
+                (
+                    message: { error?: string; result: typeof value },
+                    _origin?: string | WindowPostMessageOptions,
+                    transfer?: Transferable[],
+                ) => {
                     resolve(structuredClone(message, { transfer }))
                 },
             )
@@ -125,28 +132,25 @@ function startGuestBridge(iframe: HTMLIFrameElement) {
     const guestDocument = iframe.contentDocument!
     Object.assign(guestGlobal, { MessageChannel, ReadableStream })
     guestDocument.execCommand = vi.fn(() => false)
-    const messages: any[] = []
+    const messages: { type: string; summary?: unknown }[] = []
     function cloneMessage(data: unknown, transfer: Transferable[]) {
         const ports = transfer.filter(item => 'postMessage' in item)
         return structuredClone({ data, ports }, { transfer })
     }
-    vi.spyOn(parentGlobal, 'postMessage').mockImplementation(((
-        data: unknown,
-        _origin: string,
-        transfer: Transferable[] = [],
-    ) => {
-        messages.push(data)
-        window.dispatchEvent(new MessageEvent('message', { source: guestWindow, ...cloneMessage(data, transfer) }))
-    }) as any)
-    vi.spyOn(guestGlobal, 'postMessage').mockImplementation(((
-        data: unknown,
-        _origin: string,
-        transfer: Transferable[] = [],
-    ) => {
-        guestGlobal.dispatchEvent(
-            new MessageEvent('message', { source: parentGlobal, ...cloneMessage(data, transfer) }),
-        )
-    }) as any)
+    vi.spyOn(parentGlobal, 'postMessage').mockImplementation(
+        (data: unknown, _origin?: string | WindowPostMessageOptions, transfer: Transferable[] = []) => {
+            if (data && typeof data === 'object' && 'type' in data && typeof data.type === 'string')
+                messages.push({ type: data.type, summary: 'summary' in data ? data.summary : undefined })
+            window.dispatchEvent(new MessageEvent('message', { source: guestWindow, ...cloneMessage(data, transfer) }))
+        },
+    )
+    vi.spyOn(guestGlobal, 'postMessage').mockImplementation(
+        (data: unknown, _origin?: string | WindowPostMessageOptions, transfer: Transferable[] = []) => {
+            guestGlobal.dispatchEvent(
+                new MessageEvent('message', { source: parentGlobal, ...cloneMessage(data, transfer) }),
+            )
+        },
+    )
     const script = new DOMParser()
         .parseFromString(iframe.srcdoc, 'text/html')
         .querySelector('script[nonce]')!.textContent!
@@ -235,7 +239,7 @@ describe('SandboxHost guest bridge', () => {
     })
 
     it('delivers host abort until the last provider stream ends', async () => {
-        let provider!: (signal: AbortSignal) => Promise<any>
+        let provider!: (signal: AbortSignal) => Promise<{ first: ReadableStream; second: ReadableStream }>
         const aborted = vi.fn()
         const host = new SandboxHost({
             _getPropertiesForInitialization: () => ({ list: [] }),
@@ -364,8 +368,9 @@ describe('SandboxHost guest bridge', () => {
         target.replaceChildren(document.createElement('span'))
         await vi.waitFor(() => {
             const records = messages.find(message => message.type === 'test-records')?.summary
-            expect(records?.flatMap((record: { added: string[] }) => record.added)).toEqual(['SPAN'])
-            expect(records?.flatMap((record: { removed: string[] }) => record.removed)).toEqual(['P'])
+            if (!Array.isArray(records)) throw new Error('Missing mutation records')
+            expect(records.flatMap((record: { added: string[] }) => record.added)).toEqual(['SPAN'])
+            expect(records.flatMap((record: { removed: string[] }) => record.removed)).toEqual(['P'])
             expect(records).toEqual(
                 expect.arrayContaining([expect.objectContaining({ type: 'childList', target: 'DIV' })]),
             )

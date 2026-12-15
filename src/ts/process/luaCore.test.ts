@@ -1,3 +1,4 @@
+import type { LuaApiHandler, LuaCoreMessage } from './luaCore'
 import { describe, expect, it } from 'vitest'
 import { assertChatIdentity } from '../../../shared/chatShape.mjs'
 import {
@@ -9,7 +10,7 @@ import {
 } from './luaCore'
 
 function apiHarness() {
-    const functions: Record<string, (...args: any[]) => any> = {}
+    const functions: Record<string, LuaApiHandler> = {}
     let stopped = false
     let chat: LuaCoreChat = { message: [{ role: 'char', data: 'hello', chatId: 'existing-message' }], note: 'note' }
     const character = { name: 'Alice', firstMessage: 'first' }
@@ -136,10 +137,10 @@ describe('Lua core', () => {
                 generationInfo: { model: 'model-b' },
             },
         ]
-        const roundTrip = (edit: (chat: any[]) => any[]) => {
+        const roundTrip = (edit: (chat: LuaCoreMessage[]) => LuaCoreMessage[]) => {
             const harness = apiHarness()
             harness.chat.message = stored()
-            const chat = JSON.parse(harness.functions.getFullChatMain())
+            const chat = JSON.parse(String(harness.functions.getFullChatMain()))
             harness.functions.setFullChatMain('allowed', JSON.stringify(edit(chat)))
             return harness.chat.message
         }
@@ -147,7 +148,7 @@ describe('Lua core', () => {
         it('exposes message ids and keeps every field on an identity round-trip', () => {
             const harness = apiHarness()
             harness.chat.message = stored()
-            expect(JSON.parse(harness.functions.getChatMain('allowed', 1)).chatId).toBe('char-1')
+            expect(JSON.parse(String(harness.functions.getChatMain('allowed', 1))).chatId).toBe('char-1')
             expect(roundTrip(chat => chat)).toEqual(stored())
         })
 
@@ -241,7 +242,7 @@ describe('Lua core', () => {
     })
 
     it('does not retain state from a previous cached-engine invocation', () => {
-        const functions: Record<string, (...args: any[]) => any> = {}
+        const functions: Record<string, LuaApiHandler> = {}
         const first = apiHarness()
         const second = apiHarness()
         let active = first

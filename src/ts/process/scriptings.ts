@@ -49,6 +49,7 @@ import {
     invokeLuaMode,
     registerLuaCoreApis,
     registerLuaEffectApis,
+    type LuaApiHandler,
     type LuaCoreAdapter,
     type LuaEffectAdapter,
     type LuaEffectApiName,
@@ -77,7 +78,7 @@ interface ScriptingEngineState {
     getVar?: (key: string) => string
     luaCoreAdapter?: LuaCoreAdapter
     luaEffectAdapter?: LuaEffectAdapter
-    luaEffectHandlers?: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>>
+    luaEffectHandlers?: Partial<Record<LuaEffectApiName, LuaApiHandler>>
     moduleId?: string
     engine?: LuaEngine
 }
@@ -214,13 +215,13 @@ export async function runScripted(
         {
             ScriptingEngineState.engine = await luaFactory.createEngine({ injectObjects: true, enableProxy: false })
             const luaEngine = ScriptingEngineState.engine
-            const apis = new Map<string, (...args: any[]) => unknown>()
-            const declareAPI = (name: string, func: (...args: any[]) => unknown) => {
+            const apis = new Map<string, LuaApiHandler>()
+            const declareAPI = (name: string, func: LuaApiHandler) => {
                 apis.set(name, func)
             }
             registerLuaCoreApis(declareAPI, () => ScriptingEngineState.luaCoreAdapter!)
-            const effectHandlers: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>> = {}
-            const addEffect = (name: LuaEffectApiName, handler: (...args: any[]) => unknown) => {
+            const effectHandlers: Partial<Record<LuaEffectApiName, LuaApiHandler>> = {}
+            const addEffect = (name: LuaEffectApiName, handler: LuaApiHandler) => {
                 effectHandlers[name] = handler
             }
             ScriptingEngineState.luaEffectHandlers = effectHandlers
@@ -511,7 +512,7 @@ export async function runScripted(
 
             addEffect(
                 'LLMMain',
-                async (_id: string, promptStr: string, useMultimodal = false, optionsStr?: string) =>
+                async (_id: string, promptStr: string, useMultimodal: boolean = false, optionsStr?: string) =>
                     await runLuaLlm('model', promptStr, useMultimodal, optionsStr),
             )
 
@@ -666,7 +667,7 @@ export async function runScripted(
 
             addEffect(
                 'axLLMMain',
-                async (_id: string, promptStr: string, useMultimodal = false, optionsStr?: string) => {
+                async (_id: string, promptStr: string, useMultimodal: boolean = false, optionsStr?: string) => {
                     const options = parseLuaLlmOptions(optionsStr)
                     let mode: LuaAxLlmMode
                     try {
@@ -690,7 +691,7 @@ export async function runScripted(
                 ScriptingLowLevelIds.add(accessKey)
             }
         }
-        let res: any
+        let res: unknown
         let scriptCompleted = false
         const luaEngine = ScriptingEngineState.engine
         try {
@@ -895,7 +896,7 @@ export async function runLuaEditTrigger<T extends string | OpenAIChat[]>(
                         meta,
                     })
                 const runResult = await (mode === 'editDisplay' ? queueDisplayLua(run) : run())
-                data = runResult.res ?? data
+                data = (runResult.res as T | undefined) ?? data
             }
         }
 

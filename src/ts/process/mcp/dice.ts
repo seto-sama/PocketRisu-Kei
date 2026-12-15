@@ -26,7 +26,7 @@ export class DiceClient extends MCPClientLike {
             },
         ]
     }
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, args: { notation: string }): Promise<RPCToolCallContent[]> {
         if (toolName === 'rollDice') {
             const notation: string = args.notation
             const result = rollDice(notation)
