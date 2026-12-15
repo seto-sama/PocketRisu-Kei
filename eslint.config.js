@@ -49,5 +49,10 @@ export default defineConfig(
             'svelte/prefer-const': preferConst,
         },
     },
+    {
+        // In modules the rule flags every Map/Set inside an exported function, even local scratch collections.
+        files: ['src/**/*.svelte.{ts,js}'],
+        rules: { 'svelte/prefer-svelte-reactivity': 'off' },
+    },
     prettier,
 )
