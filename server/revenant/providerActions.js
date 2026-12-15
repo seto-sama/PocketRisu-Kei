@@ -15,7 +15,7 @@ import {
     normalizeLuaLlmPrompt,
     extractLuaLlmInlays,
 } from '../../src/ts/process/luaLlmCore.ts';
-import { createRevenantRenderer } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
+import { renderRevenantTemplate } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
 import { GENERATION_REQUEST_DEFAULT_TIMEOUT_MS } from './generationConfig.js';
 import { resolveRevenantPostprocessRecipe } from './generation.js';
 import { revenantJournalKind } from './generationStream.js';
@@ -86,12 +86,12 @@ function createServerProviderActionExecutor(options) {
             );
             if (!recipe) throw new Error('Workflow postprocess context is invalid');
             const currentChat = chat || recipe.chat;
-            const render = createRevenantRenderer(recipe, currentChat);
             const rawPrompt = payload.prompt;
             let prompt = action.kind === 'provider.simplellm'
                 ? [{ role: 'user', content: String(rawPrompt ?? '') }]
                 : Array.isArray(rawPrompt) ? normalizeLuaLlmPrompt(rawPrompt)
-                    : parseChatMLCore(String(rawPrompt ?? ''), render)
+                    : parseChatMLCore(String(rawPrompt ?? ''), text =>
+                        renderRevenantTemplate(text, recipe, currentChat).text)
                         || [{ role: 'user', content: String(rawPrompt ?? '') }];
             if (payload.useMultimodal === true) {
                 for (const message of prompt) {
@@ -180,7 +180,8 @@ function createServerProviderActionExecutor(options) {
                 messages, fetchImpl, abortSignal: signal, tokenCache,
                 ...(compiled.features.jsonSchema ? {
                     structuredOutput: {
-                        schema: convertInterfaceToSchemaCore(settings.jsonSchema, render),
+                        schema: convertInterfaceToSchemaCore(settings.jsonSchema, text =>
+                            renderRevenantTemplate(text, recipe, currentChat).text),
                         strict: settings.strictJsonSchema,
                     },
                 } : {}),

@@ -1,9 +1,54 @@
 import fc from 'fast-check'
-import { beforeEach, expect, test } from 'vitest'
-import { resetChatVariables } from './__testCbsHelpers'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { DBState, selectCharacter } from '../stores.svelte'
 import { getChatVar, getGlobalChatVar, setChatVar } from './chatVar.svelte'
 import { risuChatParser } from './cbsParser'
+import { resetChatVariables } from './__testCbsHelpers'
+
+//#region module mocks
+
+vi.mock(
+    import('../storage/database.svelte'),
+    () =>
+        ({
+            pocketKeiVer: '1234.5.67',
+            getCurrentCharacter: () => ({}),
+            getDatabase: () => ({}),
+        }) as typeof import('../storage/database.svelte'),
+)
+
+vi.mock(import('../globalApi.svelte'), () => ({
+    aiWatermarkingLawApplies: () => false,
+    getFileSrc: () => Promise.resolve(''),
+}))
+
+vi.mock(import('../stores.svelte'), () => {
+    const selIdState = { selId: 0 }
+    return {
+        DBState: {
+            db: {
+                characters: [
+                    {
+                        chats: [
+                            {
+                                scriptstate: {},
+                            },
+                        ],
+                        defaultVariables: '',
+                    },
+                ],
+                globalChatVariables: {},
+                templateDefaultVariables: '',
+            },
+        },
+        selIdState,
+        selectCharacter: (id: number) => {
+            selIdState.selId = id
+        },
+    } as unknown as typeof import('../stores.svelte')
+})
+
+//#endregion
 
 const anyValidDefaultVarKey = fc.string({ minLength: 1, unit: 'grapheme' }).filter(s => !/[=\n]/.test(s))
 const anyValidDefaultVarValue = fc
@@ -12,6 +57,7 @@ const anyValidDefaultVarValue = fc
     .filter(s => s !== undefined && !/[=\n]/.test(s))
 
 beforeEach(() => {
+    vi.resetAllMocks()
     resetChatVariables()
     selectCharacter(0)
 })

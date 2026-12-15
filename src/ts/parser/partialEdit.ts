@@ -316,25 +316,18 @@ export function findAllOriginalRangesFromText(
         }
     }
 
-    const results: RangeResultWithContext[] = []
-
-    function finalizeMatches() {
-        results.sort((a, b) => {
-            if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
-                return b.confidence - a.confidence
-            }
-            return a.start - b.start
-        })
-
+    function deduplicateByLine(matches: RangeResultWithContext[]): RangeResultWithContext[] {
         const byLine = new Map<number, RangeResultWithContext>()
-        for (const match of results) {
+        for (const match of matches) {
             const existing = byLine.get(match.lineNumber)
             if (!existing || match.confidence > existing.confidence) {
                 byLine.set(match.lineNumber, match)
             }
         }
-        return Array.from(byLine.values()).slice(0, MAX_RESULTS)
+        return Array.from(byLine.values())
     }
+
+    const results: RangeResultWithContext[] = []
 
     let searchPos = 0
     while (results.length < MAX_RESULTS && searchPos <= mdN.length - plN.length) {
@@ -345,7 +338,16 @@ export function findAllOriginalRangesFromText(
         searchPos = idx + plN.length
     }
 
-    if (results.length > 0) return finalizeMatches()
+    if (results.length > 0) {
+        results.sort((a, b) => {
+            if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
+                return b.confidence - a.confidence
+            }
+            return a.start - b.start
+        })
+        const deduplicated = deduplicateByLine(results)
+        return deduplicated.slice(0, MAX_RESULTS)
+    }
 
     const N = Math.max(8, Math.min(ANCH, Math.floor(plN.length / 3)))
     if (plN.length >= N * 2) {
@@ -370,7 +372,16 @@ export function findAllOriginalRangesFromText(
         }
     }
 
-    if (results.length > 0) return finalizeMatches()
+    if (results.length > 0) {
+        results.sort((a, b) => {
+            if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
+                return b.confidence - a.confidence
+            }
+            return a.start - b.start
+        })
+        const deduplicated = deduplicateByLine(results)
+        return deduplicated.slice(0, MAX_RESULTS)
+    }
 
     if (plN.length <= FUZZY_MAX) {
         const step = Math.max(1, Math.min(8, Math.floor(plN.length / 20)))
@@ -441,7 +452,16 @@ export function findAllOriginalRangesFromText(
         }
     }
 
-    if (results.length > 0) return finalizeMatches()
+    if (results.length > 0) {
+        results.sort((a, b) => {
+            if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
+                return b.confidence - a.confidence
+            }
+            return a.start - b.start
+        })
+        const deduplicated = deduplicateByLine(results)
+        return deduplicated.slice(0, MAX_RESULTS)
+    }
 
     if (plN.length > FUZZY_MAX || plN.length <= BIGRAM_MAX) {
         const step = Math.max(1, Math.floor(plN.length / 10))
@@ -517,7 +537,14 @@ export function findAllOriginalRangesFromText(
         }
     }
 
-    return finalizeMatches()
+    results.sort((a, b) => {
+        if (Math.abs(a.confidence - b.confidence) > CONFIDENCE_EPSILON) {
+            return b.confidence - a.confidence
+        }
+        return a.start - b.start
+    })
+    const deduplicated = deduplicateByLine(results)
+    return deduplicated.slice(0, MAX_RESULTS)
 }
 
 export function findAllOriginalRangesFromHtml(

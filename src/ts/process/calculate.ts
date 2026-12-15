@@ -23,11 +23,54 @@ const operators = {
 
 type Operator = keyof typeof operators
 
-function evaluateOperators(expression: string): number {
-    const stack: number[] = []
-    const pending: Operator[] = []
+function toRPN(expression: string): string {
+    let output = ''
+    const stack: Operator[] = []
+    const operatorKeys = Object.keys(operators) as Operator[]
+    const tokens: string[] = []
+    let token = ''
 
-    function apply(token: Operator) {
+    expression = expression.replace(/\s+/g, '')
+    for (let index = 0; index < expression.length; index++) {
+        const character = expression[index]
+        if (
+            character === '-' &&
+            (index === 0 || operatorKeys.includes(expression[index - 1] as Operator) || expression[index - 1] === '(')
+        ) {
+            token += character
+        } else if (operatorKeys.includes(character as Operator)) {
+            tokens.push(token || '0', character)
+            token = ''
+        } else token += character
+    }
+    tokens.push(token || '0')
+
+    for (const item of tokens) {
+        if (Number.parseFloat(item) || item === '0') output += `${item} `
+        else if (operatorKeys.includes(item as Operator)) {
+            const operator = item as Operator
+            while (
+                stack.length > 0 &&
+                ((operators[operator].associativity === 'Left' &&
+                    operators[operator].precedence <= operators[stack.at(-1)!].precedence) ||
+                    (operators[operator].associativity === 'Right' &&
+                        operators[operator].precedence < operators[stack.at(-1)!].precedence))
+            )
+                output += `${stack.pop()} `
+            stack.push(operator)
+        }
+    }
+    while (stack.length > 0) output += `${stack.pop()} `
+    return output.trim()
+}
+
+function evaluateRPN(expression: string): number {
+    const stack: number[] = []
+    for (const token of expression.split(' ')) {
+        if (Number.parseFloat(token) || token === '0') {
+            stack.push(Number.parseFloat(token))
+            continue
+        }
         const right = stack.pop() ?? 0
         const left = stack.pop() ?? 0
         switch (token) {
@@ -78,36 +121,6 @@ function evaluateOperators(expression: string): number {
                 break
         }
     }
-
-    function pushOperator(token: Operator) {
-        const { precedence, associativity } = operators[token]
-        while (pending.length) {
-            const top = operators[pending[pending.length - 1]].precedence
-            if (top < precedence || (top === precedence && associativity === 'Right')) break
-            apply(pending.pop()!)
-        }
-        pending.push(token)
-    }
-
-    function pushOperand(token: string) {
-        const value = Number.parseFloat(token)
-        if (value || token === '0') stack.push(value)
-        else if (token === '-') pushOperator(token)
-    }
-
-    expression = expression.replace(/\s+/g, '')
-    let start = 0
-    for (let i = 0; i < expression.length; i++) {
-        const token = expression[i] as Operator
-        if (!Object.hasOwn(operators, token)) continue
-        if (token === '-' && (i === 0 || Object.hasOwn(operators, expression[i - 1]) || expression[i - 1] === '('))
-            continue
-        pushOperand(expression.slice(start, i) || '0')
-        pushOperator(token)
-        start = i + 1
-    }
-    pushOperand(expression.slice(start) || '0')
-    while (pending.length) apply(pending.pop()!)
     return stack.pop() ?? 0
 }
 
@@ -117,7 +130,6 @@ function numericVariable(value: string | undefined): string {
 }
 
 function evaluateFlatExpression(text: string, resolvers: VariableResolvers): number {
-    if (!/[$@]|&&|\|\||[<>!=]=|null/i.test(text)) return evaluateOperators(text)
     const normalized = text
         .replace(/\$([a-zA-Z0-9_]+)/g, (_whole, key: string) => numericVariable(resolvers.chat?.(key)))
         .replace(/@([a-zA-Z0-9_]+)/g, (_whole, key: string) => numericVariable(resolvers.global?.(key)))
@@ -128,11 +140,10 @@ function evaluateFlatExpression(text: string, resolvers: VariableResolvers): num
         .replace(/==/g, '=')
         .replace(/!=/g, '≠')
         .replace(/null/gi, '0')
-    return evaluateOperators(normalized)
+    return evaluateRPN(toRPN(normalized))
 }
 
 export function calculateExpression(text: string, resolvers: VariableResolvers = {}): number {
-    if (!text.includes('(')) return evaluateFlatExpression(text, resolvers)
     const levels = ['']
     for (const character of text) {
         if (character === '(') levels.push('')

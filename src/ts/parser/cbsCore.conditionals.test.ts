@@ -1,9 +1,62 @@
 import fc from 'fast-check'
-import { describe, expect, test } from 'vitest'
-import { echoVariableNames, validCBSArgProp } from './__testCbsHelpers'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { risuChatParser } from './cbsParser'
+import { trimVarPrefix, validCBSArgProp } from './__testCbsHelpers'
 
-echoVariableNames()
+//#region module mocks
+
+vi.mock(
+    import('../storage/database.svelte'),
+    () =>
+        ({
+            pocketKeiVer: '1234.5.67',
+            getCurrentCharacter: () => ({}),
+            getDatabase: () => ({}),
+        }) as typeof import('../storage/database.svelte'),
+)
+
+vi.mock(import('../globalApi.svelte'), () => ({
+    aiWatermarkingLawApplies: () => false,
+    getFileSrc: () => Promise.resolve(''),
+}))
+
+const varStorage = vi.hoisted(
+    () =>
+        new Proxy(
+            {},
+            {
+                get(_, prop) {
+                    return trimVarPrefix(prop)
+                },
+            },
+        ),
+)
+
+vi.mock(import('../stores.svelte'), () => {
+    return {
+        DBState: {
+            db: {
+                characters: [
+                    {
+                        chats: [
+                            {
+                                scriptstate: varStorage,
+                            },
+                        ],
+                        defaultVariables: '',
+                    },
+                ],
+                globalChatVariables: varStorage,
+                templateDefaultVariables: '',
+            },
+        },
+        selIdState: {
+            selId: 0,
+        },
+    } as typeof import('../stores.svelte')
+})
+
+//#endregion
 
 const template = (op: string, body: string) => `0 {{${op}}}${body}{{/}} 9`
 const quickParse = (...args: Parameters<typeof template>) => risuChatParser(template(...args))
@@ -44,6 +97,10 @@ test.each([
         }),
     ).toBe(expected)
     expect(risuChatParser(text)).toBe(storedResult)
+})
+
+afterEach(() => {
+    vi.resetAllMocks()
 })
 
 describe.each([
@@ -224,6 +281,7 @@ describe('#when', () => {
         test('::keep preserves branch whitespace except for the standalone :else delimiter line', () => {
             const revBody = [...indentedBody].reverse().join('')
 
+            // The delimiter line and its separating newline are syntax, not part of either branch.
             expect(quickParse('#when::keep::1', `${indentedBody}{{:else}}${revBody}`)).toBe(
                 `0 ${indentedBody.replace(/\n$/, '')} 9`,
             )

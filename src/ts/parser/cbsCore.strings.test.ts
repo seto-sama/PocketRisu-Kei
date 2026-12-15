@@ -1,9 +1,62 @@
 import fc from 'fast-check'
-import { expect, test } from 'vitest'
-import { cbs, echoVariableNames, validCBSArgProp } from './__testCbsHelpers'
+import { expect, test, vi } from 'vitest'
 import { risuChatParser } from './cbsParser'
+import { cbs, trimVarPrefix, validCBSArgProp } from './__testCbsHelpers'
 
-echoVariableNames()
+//#region module mocks
+
+vi.mock(
+    import('../storage/database.svelte'),
+    () =>
+        ({
+            pocketKeiVer: '1234.5.67',
+            getCurrentCharacter: () => ({}),
+            getDatabase: () => ({}),
+        }) as typeof import('../storage/database.svelte'),
+)
+
+vi.mock(import('../globalApi.svelte'), () => ({
+    aiWatermarkingLawApplies: () => false,
+    getFileSrc: () => Promise.resolve(''),
+}))
+
+const varStorage = vi.hoisted(
+    () =>
+        new Proxy(
+            {},
+            {
+                get(_, prop) {
+                    return trimVarPrefix(prop)
+                },
+            },
+        ),
+)
+
+vi.mock(import('../stores.svelte'), () => {
+    return {
+        DBState: {
+            db: {
+                characters: [
+                    {
+                        chats: [
+                            {
+                                scriptstate: varStorage,
+                            },
+                        ],
+                        defaultVariables: '',
+                    },
+                ],
+                globalChatVariables: varStorage,
+                templateDefaultVariables: '',
+            },
+        },
+        selIdState: {
+            selId: 0,
+        },
+    } as typeof import('../stores.svelte')
+})
+
+//#endregion
 
 const validCBSArgPropLong = validCBSArgProp.filter(s => s.length > 1)
 

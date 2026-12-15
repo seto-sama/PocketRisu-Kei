@@ -534,14 +534,14 @@ async function hypaMemoryV3Main(
 
     if (data.summaries.length > 0) {
         const lastSummary = data.summaries.at(-1)
-        const lastChatIndex = chats.findIndex(chat => chat.memo === [...lastSummary.chatMemos].at(-1))
+        const lastMemo = [...lastSummary.chatMemos].at(-1)
+        const lastChatIndex = chats.findIndex(chat => chat.memo === lastMemo)
 
         if (lastChatIndex !== -1) {
             startIdx = lastChatIndex + 1
 
-            const summarizedChats = chats.slice(0, lastChatIndex + 1)
-            for (const chat of summarizedChats) {
-                currentTokens -= await tokenizer.tokenizeChat(chat)
+            for (let i = 0; i < startIdx; i++) {
+                currentTokens -= await tokenizer.tokenizeChat(chats[i])
             }
         }
     }

@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { executeRevenantLua } from './luaExecutor.js';
 import { resolveReplayAction } from './replayAction.js';
 
-import { createRevenantRenderer } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
+import { renderRevenantTemplate } from '../../src/ts/process/revenant/postprocess/headlessParser.ts';
 import { evaluateTriggerConditions } from '../../src/ts/process/triggerConditionCore.ts';
 import { runRevenantTriggerProgram } from '../../src/ts/process/revenant/trigger/runtime.ts';
 
@@ -25,11 +25,11 @@ function setTriggerVar(chat, key, value) {
     chat.scriptstate[`$${key}`] = String(value);
 }
 
-function passesConditions(trigger, recipe, chat, render) {
+function passesConditions(trigger, recipe, chat) {
     return evaluateTriggerConditions({
         conditions: trigger.conditions || [],
         getVar: key => triggerVar(chat, recipe, key),
-        render,
+        render: value => renderRevenantTemplate(String(value ?? ''), recipe, chat).text,
         messages: chat.message,
     });
 }
@@ -78,10 +78,6 @@ async function executeRevenantOutputTriggers(options) {
         modelPreset: recipe.modelPreset,
     };
 
-    const activeRecipe = { ...recipe, character, database };
-    let renderer;
-    const render = value => (renderer ??= createRevenantRenderer(activeRecipe, chat))(String(value ?? ''));
-
     for (const [triggerIndex, trigger] of triggers.entries()) {
         if (trigger.effect?.[0]?.type === 'v2Header') continue;
         const lua = trigger.effect?.[0]?.type === 'triggerlua';
@@ -89,7 +85,7 @@ async function executeRevenantOutputTriggers(options) {
             if (trigger.type !== 'manual' || trigger.comment !== options.manualName) continue;
         }
         else if (!lua && trigger.type !== 'output') continue;
-        if (!passesConditions(trigger, activeRecipe, chat, render)) continue;
+        if (!passesConditions(trigger, { ...recipe, character, database }, chat)) continue;
         const effects = trigger.effect || [];
         const localScopes = {};
         let currentIndent = 0;
@@ -99,7 +95,7 @@ async function executeRevenantOutputTriggers(options) {
             }
             return undefined;
         };
-        const getVar = key => getLocalVar(key) ?? triggerVar(chat, activeRecipe, key);
+        const getVar = key => getLocalVar(key) ?? triggerVar(chat, { ...recipe, character, database }, key);
         const setVar = (key, value) => {
             for (let indent = currentIndent; indent >= 0; indent--) {
                 if (localScopes[indent]?.[key] !== undefined) {
@@ -118,6 +114,9 @@ async function executeRevenantOutputTriggers(options) {
                 if (Number(key) >= indent) delete localScopes[key];
             }
         };
+        const render = (value) => renderRevenantTemplate(
+            String(value ?? ''), { ...recipe, character, database }, chat,
+        ).text;
         const coreChat = {};
         Object.defineProperties(coreChat, {
             id: { get: () => chat.id },
@@ -152,7 +151,6 @@ async function executeRevenantOutputTriggers(options) {
             lowLevelAccess: trigger.lowLevelAccess === true,
             onIndent: indent => { currentIndent = indent; },
             onMutations: patch => {
-                renderer = undefined;
                 if (patch.character) {
                     mutations.character = {
                         ...(mutations.character || {}), ...patch.character,
@@ -196,7 +194,7 @@ async function executeRevenantOutputTriggers(options) {
                         case 'trigger.run': {
                             if (recursionDepth >= 10 && !trigger.lowLevelAccess) break;
                             const nested = await executeRevenantOutputTriggers({
-                                recipe: activeRecipe,
+                                recipe: { ...recipe, character, database },
                                 chat,
                                 text: options.text,
                                 responses,
@@ -205,7 +203,6 @@ async function executeRevenantOutputTriggers(options) {
                                 actionPrefix: `${prefix}.manual`,
                             });
                             chat = nested.chat;
-                            renderer = undefined;
                             resend ||= nested.resend === true;
                             foregroundEffects.push(...(nested.foregroundEffects || []));
                             errors.push(...(nested.errors || []));
@@ -283,7 +280,6 @@ async function executeRevenantOutputTriggers(options) {
                             return { stop: true };
                         }
                         chat = result.chat;
-                        renderer = undefined;
                         break;
                     }
                     case 'v2GetDisplayState':

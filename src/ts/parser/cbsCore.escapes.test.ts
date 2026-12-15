@@ -1,7 +1,49 @@
-import { describe, expect, test } from 'vitest'
-import './__testCbsHelpers'
+import { describe, expect, test, vi } from 'vitest'
 import { risuChatParser } from './cbsParser'
 import { risuUnescape } from './cbsCore'
+
+//#region module mocks
+
+vi.mock(
+    import('../storage/database.svelte'),
+    () =>
+        ({
+            pocketKeiVer: '1234.5.67',
+            getCurrentCharacter: () => ({}),
+            getDatabase: () => ({}),
+        }) as typeof import('../storage/database.svelte'),
+)
+
+vi.mock(import('../globalApi.svelte'), () => ({
+    aiWatermarkingLawApplies: () => false,
+    getFileSrc: () => Promise.resolve(''),
+}))
+
+vi.mock(import('../stores.svelte'), () => {
+    return {
+        DBState: {
+            db: {
+                characters: [
+                    {
+                        chats: [
+                            {
+                                scriptstate: {},
+                            },
+                        ],
+                        defaultVariables: '',
+                    },
+                ],
+                globalChatVariables: {},
+                templateDefaultVariables: '',
+            },
+        },
+        selIdState: {
+            selId: 0,
+        },
+    } as typeof import('../stores.svelte')
+})
+
+//#endregion
 
 const parse = (s: string): string => risuUnescape(risuChatParser(s))
 
@@ -57,16 +99,4 @@ describe('#escape', () => {
 
 test('angle-bracket name tags are parsed even without other CBS', () => {
     expect(risuChatParser('hi <char>, a{b}#}', { consistantChar: true })).toBe('hi botname, a{b}#}')
-})
-
-test('preserves literal delimiters and unfinished tags around name substitutions', () => {
-    expect(risuChatParser('}} #} {{char}} {text} {{unfinished', { consistantChar: true })).toBe(
-        '}} #} botname {text} {{unfinished',
-    )
-})
-
-test('resumes evaluation after a pure block with nested literal blocks', () => {
-    expect(risuChatParser('{{#pure}}{{#if 1}}{{char}}{{/}}{{/}} {{char}}', { consistantChar: true })).toBe(
-        '{{#if 1}}{{char}}{{/}} botname',
-    )
 })

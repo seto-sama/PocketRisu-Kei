@@ -1,6 +1,6 @@
 import type { Chat } from '../../../storage/database.svelte.ts'
 import { applyRegexScripts } from '../../regexScriptCore.ts'
-import { createRevenantRenderer } from './headlessParser.ts'
+import { renderRevenantTemplate } from './headlessParser.ts'
 import type { RevenantPostprocessRecipe } from '../types.ts'
 
 export interface RevenantOutputTransformResult {
@@ -12,13 +12,12 @@ export interface RevenantOutputTransformResult {
 export function runRevenantOutputTransform(
     content: string,
     recipe: RevenantPostprocessRecipe,
-    sourceChat: Chat = recipe.chat,
+    sourceChat: Chat = structuredClone(recipe.chat),
 ): RevenantOutputTransformResult {
     const chat = structuredClone(sourceChat)
     const chatID = chat.message.findIndex(message => message?.chatId === recipe.messageChatId)
     // Rendering mutates `chat` in place, so variable writes carry across scripts.
-    const render = createRevenantRenderer(recipe, chat)
-    const parse = (text: string) => render(text, { chatID })
+    const parse = (text: string) => renderRevenantTemplate(text, recipe, chat, { chatID }).text
     const errors: string[] = []
     const scripts = [
         ...(recipe.database.presetRegex ?? []),
