@@ -581,7 +581,7 @@
         <div class="flex flex-col gap-1.5">
             <span class="text-sm text-subtext">{language.mcpImport.source}</span>
             <Select bind:value={mcpImportSource}>
-                {#each builtInMCPIds as id}
+                {#each builtInMCPIds as id (id)}
                     <SelectOption value={id}>{builtInMCPLabel(id)} ({id})</SelectOption>
                 {/each}
                 <SelectOption value="custom">{language.mcpImport.customSource}</SelectOption>

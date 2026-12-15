@@ -44,8 +44,8 @@
     let characterIndex = $state<CharacterChatIndexItem[]>([])
     let loading = $state(true)
     let galleryScrollContainer: HTMLDivElement | null = $state(null)
-    const selection = $state<Set<string>>(new SvelteSet())
-    const failedVideoThumbnails = $state<Set<string>>(new SvelteSet())
+    const selection = new SvelteSet<string>()
+    const failedVideoThumbnails = new SvelteSet<string>()
 
     let sortKey = $state<SortKey>('updated-desc')
     let characterFilter = $state('')
@@ -288,24 +288,24 @@
     }
 
     $effect(() => {
-        settingsMenu.inlayGallery
+        void settingsMenu.inlayGallery
         selection.clear()
         closeViewer()
     })
 
     $effect(() => {
-        characterFilter
+        void characterFilter
         const validChatIds = availableChats.map(chat => chat.id)
         if (chatFilter && !validChatIds.includes(chatFilter)) chatFilter = ''
     })
 
     $effect(() => {
-        settingsMenu.inlayGallery
-        allItems.length
-        sortKey
-        characterFilter
-        chatFilter
-        specialFilter
+        void settingsMenu.inlayGallery
+        void allItems.length
+        void sortKey
+        void characterFilter
+        void chatFilter
+        void specialFilter
         incrementalList.reset()
         galleryScrollContainer?.scrollTo({ top: 0 })
     })
@@ -313,7 +313,7 @@
     // Rescan on each entry. Do not treat missing/failed scan results as unused.
     $effect(() => {
         const filter = specialFilter
-        allItems
+        void allItems
         untrack(() => {
             selection.clear()
             if (filter === 'orphan-message') void refreshReferenceScan().catch(notifyError)

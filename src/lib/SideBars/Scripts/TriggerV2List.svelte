@@ -494,7 +494,7 @@
                                         bind:value={selectedCategory}
                                         onchange={() => (selectedEffectType = '')}
                                     >
-                                        {#each getAvailableCategories() as category}
+                                        {#each getAvailableCategories() as category (category)}
                                             <SelectOption value={category}>
                                                 {language.triggerCategories[category] || category}
                                             </SelectOption>
@@ -513,7 +513,7 @@
                                             }}
                                         >
                                             <SelectOption value="">{language.select}</SelectOption>
-                                            {#each getFilteredTriggers() as type}
+                                            {#each getFilteredTriggers() as type (type)}
                                                 <SelectOption value={type}>{language.triggerDesc[type]}</SelectOption>
                                             {/each}
                                         </Select>

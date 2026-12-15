@@ -54,7 +54,7 @@
 
 <Accordion name={language.banCharacterset} variant="card" class="mt-2" extras={helpExtras}>
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {#each characterSets as set}
+        {#each characterSets as set (set)}
             <Button
                 className={`w-full justify-start whitespace-normal${DBState.db.banCharacterset.includes(set) ? '' : ' text-subtext'}`}
                 size="sm"

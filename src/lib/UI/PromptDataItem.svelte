@@ -129,7 +129,7 @@
                         }
                     }}
                 >
-                    {#each promptTypes as type}
+                    {#each promptTypes as type (type)}
                         <SelectOption value={type}>{promptTypeLabel(type)}</SelectOption>
                     {/each}
                 </Select>
@@ -141,7 +141,7 @@
                 <div data-disclosure-label>{language.specialType}</div>
                 <div data-disclosure-control>
                     <Select bind:value={promptItem.type2}>
-                        {#each promptType2s as type2}
+                        {#each promptType2s as type2 (type2)}
                             <SelectOption value={type2}>
                                 {promptType2Label(type2) ?? language.noSpecialType}
                             </SelectOption>
@@ -163,7 +163,7 @@
                 <div data-disclosure-label>{language.role}</div>
                 <div data-disclosure-control>
                     <Select bind:value={promptItem.role}>
-                        {#each promptRoles as role}
+                        {#each promptRoles as role (role)}
                             <SelectOption value={role}>{promptRoleLabel(role)}</SelectOption>
                         {/each}
                     </Select>
@@ -174,7 +174,7 @@
                 <div data-disclosure-label>{language.role}</div>
                 <div data-disclosure-control>
                     <Select bind:value={promptItem.role}>
-                        {#each cacheRoles as role}
+                        {#each cacheRoles as role (role)}
                             <SelectOption value={role}>{promptRoleLabel(role)}</SelectOption>
                         {/each}
                     </Select>
@@ -192,7 +192,7 @@
                             }
                         }}
                     >
-                        {#each promptRoles as role}
+                        {#each promptRoles as role (role)}
                             <SelectOption value={role}>{promptRoleLabel(role)}</SelectOption>
                         {/each}
                     </Select>

@@ -251,8 +251,8 @@
     }
 
     $effect(() => {
-        revision
-        requestQuery
+        void revision
+        void requestQuery
         untrack(() => loadServerRequestLogs())
     })
 </script>

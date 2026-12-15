@@ -229,7 +229,7 @@
     {/snippet}
     <div class="flex min-h-0 flex-col gap-4 pr-1">
         <div class="grid grid-cols-2 gap-x-3">
-            {#each comparisonSides as side}
+            {#each comparisonSides as side (side)}
                 {const label = $derived(
                     side === 'server'
                         ? (activeDialog?.serverLabel ?? language.saveConflict.server)
@@ -256,7 +256,7 @@
                 </h3>
                 {#if activeDialog?.multiple}
                     <div class="mb-2 grid grid-cols-2 gap-x-3">
-                        {#each comparisonSides as side}
+                        {#each comparisonSides as side (side)}
                             {const label = $derived(
                                 side === 'server'
                                     ? (activeDialog.serverLabel ?? language.saveConflict.server)

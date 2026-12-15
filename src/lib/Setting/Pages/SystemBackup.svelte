@@ -630,7 +630,7 @@
             {snapshotError}
         </Alert>
     {/if}
-    {#each snapshotKinds as kind}
+    {#each snapshotKinds as kind (kind)}
         {@const entries = allSnapshots.filter(snapshot => snapshot.kind === kind)}
         <div class="flex items-center gap-2 text-maintext mb-2" class:mt-4={kind === 'manual'}>
             <span class="text-sm font-medium">

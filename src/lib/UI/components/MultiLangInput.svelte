@@ -48,7 +48,7 @@
     orientation="horizontal"
     class="flex flex-wrap max-w-fit p-1 gap-2"
 >
-    {#each Object.keys(valueObject) as lang}
+    {#each Object.keys(valueObject) as lang (lang)}
         {#if lang !== 'xx'}
             <RadioGroup.Item value={lang}>
                 {#snippet child({ props })}
@@ -67,7 +67,7 @@
 </RadioGroup.Root>
 {#if addingLang}
     <div class="m-1 p-1 g-2 flex max-w-fit rounded-md border-t-lightbg flex-wrap gap-1">
-        {#each languageCodes as lang}
+        {#each languageCodes as lang (lang)}
             {#if toLangName(lang) !== lang}
                 <Button
                     size="sm"

@@ -137,8 +137,8 @@
     }
 
     $effect(() => {
-        character.chaId
-        character.chats?.[getChatPage(character)]?.id
+        void character.chaId
+        void character.chats?.[getChatPage(character)]?.id
         // Tracking recovery's generating/recovering writes would cause a loop on failed or busy claims.
         untrack(() => void recoverActiveWorkflow())
     })

@@ -72,7 +72,7 @@
                     <div class="border-l border-l-selected h-6"></div>
                 {/if}
             {/if}
-            {#each sortedLangs.rest as lang}
+            {#each sortedLangs.rest as lang (lang)}
                 {#if lang !== 'xx' || Object.keys(valueObject).length === 1}
                     {@render langButton(lang)}
                 {/if}

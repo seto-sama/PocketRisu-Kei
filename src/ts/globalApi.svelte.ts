@@ -425,7 +425,7 @@ export async function saveDb(onReady?: () => Promise<void>) {
             saveTimeoutExecute()
         })
         $effect(() => {
-            DBState.db.activePromptPresetId
+            void DBState.db.activePromptPresetId
             try {
                 deepTouch(DBState.db.botPresets)
             } catch (e) {

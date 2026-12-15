@@ -61,7 +61,7 @@
 
     const resummarySelectionState = $state<ResummarySelectionState>({
         isEnabled: false,
-        selectedSummaries: new Set(),
+        selectedSummaries: new SvelteSet(),
     })
 
     const filterState = $state<FilterState>({
@@ -83,10 +83,10 @@
     }
 
     $effect.pre(() => {
-        hypaV3Data?.summaries?.length
-        filterSelected
-        filterState.showImportantOnly
-        filterState.selectedCategoryFilter
+        void hypaV3Data?.summaries?.length
+        void filterSelected
+        void filterState.showImportantOnly
+        void filterState.selectedCategoryFilter
 
         untrack(() => {
             DBState.db.characters[selIdState.selId].chats[
@@ -118,13 +118,12 @@
     })
 
     function handleToggleSummarySelection(summaryIndex: number) {
-        const newSelection = new Set(resummarySelectionState.selectedSummaries)
-        if (newSelection.has(summaryIndex)) {
-            newSelection.delete(summaryIndex)
+        const selection = resummarySelectionState.selectedSummaries
+        if (selection.has(summaryIndex)) {
+            selection.delete(summaryIndex)
         } else {
-            newSelection.add(summaryIndex)
+            selection.add(summaryIndex)
         }
-        resummarySelectionState.selectedSummaries = newSelection
     }
 
     function handleToggleManualSummaryMode() {
@@ -133,7 +132,7 @@
         resummarySearch = ''
         searchState = null
         resummarySelectionState.isEnabled = false
-        resummarySelectionState.selectedSummaries = new Set()
+        resummarySelectionState.selectedSummaries.clear()
         resummaryState = null
     }
 
@@ -143,7 +142,7 @@
         resummarySearch = ''
         searchState = null
         resummarySelectionState.isEnabled = resummaryMode
-        resummarySelectionState.selectedSummaries = new Set()
+        resummarySelectionState.selectedSummaries.clear()
         resummaryState = null
     }
 
@@ -279,7 +278,7 @@
         collapseAllSummaries()
 
         resummaryState = null
-        resummarySelectionState.selectedSummaries = new Set()
+        resummarySelectionState.selectedSummaries.clear()
         resummarySelectionState.isEnabled = false
         resummaryMode = false
     }

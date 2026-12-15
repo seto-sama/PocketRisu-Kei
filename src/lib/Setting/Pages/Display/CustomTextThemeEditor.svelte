@@ -32,7 +32,7 @@
     }
 </script>
 
-{#each textThemeColorKeys as key}
+{#each textThemeColorKeys as key (key)}
     <SettingLayout variant="row" title={language[labels[key]]}>
         {#snippet control()}
             <div class="shrink-0">

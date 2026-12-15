@@ -221,14 +221,14 @@
     })
 
     $effect(() => {
-        diffStyle
+        void diffStyle
         expandedRanges = []
         void recomputeDiff(firstCards, secondCards, getAbortSignal())
     })
 
     $effect(() => {
-        showOnlyChanges
-        contextRadius
+        void showOnlyChanges
+        void contextRadius
         expandedRanges = []
     })
 

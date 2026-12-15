@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { SvelteSet } from 'svelte/reactivity'
     import { DBState, selIdState } from 'src/ts/stores.svelte'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
@@ -19,7 +20,7 @@
 
     let submenu = $state('character')
     let loreSubmenu = $derived(submenu === 'character' ? 0 : 1)
-    let openedRefs = $state(new Set<loreBook>())
+    const openedRefs = new SvelteSet<loreBook>()
     const currentChat = $derived(
         DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])],
     )
@@ -52,7 +53,7 @@
     function removeCurrentLore() {
         if (submenu === 'character') deactivateLorebookEntries(currentLore, currentChat.localLore)
         currentLore.splice(0)
-        openedRefs = new Set()
+        openedRefs.clear()
     }
 
     function setUseGlobalSettings(useGlobal: boolean) {
@@ -95,7 +96,7 @@
         className="mb-4 shrink-0"
     />
     {#if submenu !== 'settings'}
-        <LoreBookList submenu={loreSubmenu} bind:openedRefs />
+        <LoreBookList submenu={loreSubmenu} {openedRefs} />
     {:else}
         <SettingsList spacing="none">
             <SettingsList variant="row">

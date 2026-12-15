@@ -660,7 +660,7 @@ function hello(): string {
         <div class="flex flex-col gap-1.5">
             <span class="text-xs text-subtext">긴 Select (50개) — 키보드 nav 스크롤 검증</span>
             <Select bind:value={galleryLongSelectValue} className="max-w-xs">
-                {#each galleryLongOptions as opt}
+                {#each galleryLongOptions as opt (opt)}
                     <SelectOption value={opt}>{opt}</SelectOption>
                 {/each}
             </Select>

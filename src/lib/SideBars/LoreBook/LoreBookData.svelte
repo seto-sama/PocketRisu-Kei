@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { SvelteSet } from 'svelte/reactivity'
     import { contextAction } from 'src/ts/gui/longtouch'
     import {
         TrashIcon,
@@ -46,7 +47,7 @@
         isOpen?: boolean
         isLastInContainer?: boolean
         moduleMode?: boolean
-        openedRefs?: Set<loreBook>
+        openedRefs?: SvelteSet<loreBook>
     }
 
     let {
@@ -60,7 +61,7 @@
         isOpen = false,
         isLastInContainer = false,
         moduleMode = false,
-        openedRefs = $bindable(new Set<loreBook>()),
+        openedRefs = new SvelteSet<loreBook>(),
     }: Props = $props()
     const renameController = new InlineEditableNameController()
 
@@ -327,7 +328,7 @@
 
     {#if value.mode === 'folder'}
         <div class="border-0 outline-hidden w-full flex flex-col">
-            <LoreBookList {externalLoreBooks} showFolder={value.key} {moduleMode} bind:openedRefs />
+            <LoreBookList {externalLoreBooks} showFolder={value.key} {moduleMode} {openedRefs} />
         </div>
     {:else}
         <div class="border-0 outline-hidden w-full flex flex-col">

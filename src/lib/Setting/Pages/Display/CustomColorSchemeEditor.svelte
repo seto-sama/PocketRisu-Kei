@@ -52,7 +52,7 @@
     {/snippet}
 </SettingLayout>
 
-{#each colors as color}
+{#each colors as color (color)}
     <SettingLayout variant="row" title={language.colorSchemeLabels[color]}>
         {#snippet control()}
             <div class="shrink-0">

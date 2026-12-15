@@ -102,7 +102,7 @@
     })
 
     $effect.pre(() => {
-        summary?.chatMemos?.length
+        void summary?.chatMemos?.length
 
         untrack(() => {
             summaryItemState.chatMemoRefs = new Array(summary.chatMemos.length).fill(null)

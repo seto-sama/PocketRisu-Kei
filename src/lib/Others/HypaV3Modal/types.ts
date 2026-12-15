@@ -1,3 +1,5 @@
+import type { SvelteSet } from 'svelte/reactivity'
+
 export interface SummaryItemState {
     originalRef: HTMLTextAreaElement | null
     translationRef: HTMLTextAreaElement | null
@@ -61,7 +63,7 @@ export interface CategoryManagerState {
 
 export interface ResummarySelectionState {
     isEnabled: boolean
-    selectedSummaries: Set<number>
+    selectedSummaries: SvelteSet<number>
 }
 
 export interface FilterState {

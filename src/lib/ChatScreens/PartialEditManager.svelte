@@ -714,7 +714,7 @@
 </script>
 
 {#snippet editButtons(onAction: (action: EditAction) => void)}
-    {#each editActions as { action, Icon }}
+    {#each editActions as { action, Icon } (action)}
         <Tooltip size="compact">
             {#snippet trigger(props)}
                 <button

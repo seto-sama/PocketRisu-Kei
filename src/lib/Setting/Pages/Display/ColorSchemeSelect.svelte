@@ -36,7 +36,7 @@
             value={DBState.db.colorSchemeName}
             onchange={onSchemeInputChange}
         >
-            {#each visibleSchemes as scheme}
+            {#each visibleSchemes as scheme (scheme)}
                 <SelectOption value={scheme}>{optionLabel(scheme)}</SelectOption>
             {/each}
             <SelectOption value="custom">Custom</SelectOption>

@@ -365,7 +365,7 @@
                 </span>
             {:else if hasVisibleParams(plugin) && showParams.includes(pluginKey(plugin, index))}
                 <div class="flex flex-col bg-dark-900/50 p-3 rounded-md border border-darkborderc">
-                    {#each Object.keys(plugin.arguments) as arg}
+                    {#each Object.keys(plugin.arguments) as arg (arg)}
                         {#if !arg.startsWith('hidden_')}
                             {#if typeof plugin?.argMeta?.[arg]?.divider === 'string'}
                                 {#if plugin?.argMeta?.[arg]?.divider}

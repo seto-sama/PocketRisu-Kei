@@ -35,7 +35,7 @@
     const ttsPreset = $derived(ttsPresets[DBState.db.ttsPresetId])
     const settings = $derived(ttsPreset.settings)
     const allKeys = $derived.by(() => {
-        DBState.db.apiKeyPool
+        void DBState.db.apiKeyPool
         return listApiKeys()
     })
     const elevenLabsKeyRef = $derived(validKeyRef('elevenlabs'))
@@ -95,7 +95,7 @@
 
     // Re-init only on preset switch; tracking the key refs would undo the mode toggle.
     $effect(() => {
-        ttsPreset.id
+        void ttsPreset.id
         untrack(() => {
             elevenLabsKeyMode = getInitialApiKeyInputMode(elevenLabsKeyRef, settings.elevenLabsKey)
             fishAudioKeyMode = getInitialApiKeyInputMode(fishAudioKeyRef, settings.fishAudioKey)
@@ -397,7 +397,7 @@
                                     size="sm"
                                     bind:value={settings.gptSoVits.referenceAudioLanguage}
                                 >
-                                    {#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>
+                                    {#each gptSoVitsLanguageOptions as [value, label] (value)}<SelectOption {value}>
                                             {label}
                                         </SelectOption>{/each}
                                 </Select>{/snippet}
@@ -409,7 +409,7 @@
                                 size="sm"
                                 bind:value={settings.gptSoVits.textLanguage}
                             >
-                                {#each gptSoVitsLanguageOptions as [value, label]}<SelectOption {value}>
+                                {#each gptSoVitsLanguageOptions as [value, label] (value)}<SelectOption {value}>
                                         {label}
                                     </SelectOption>{/each}
                             </Select>{/snippet}
@@ -420,7 +420,7 @@
                                 size="sm"
                                 bind:value={settings.gptSoVits.textSplitMethod}
                             >
-                                {#each gptSoVitsTextSplitOptions as [value, label]}<SelectOption {value}>
+                                {#each gptSoVitsTextSplitOptions as [value, label] (value)}<SelectOption {value}>
                                         {label}
                                     </SelectOption>{/each}
                             </Select>{/snippet}

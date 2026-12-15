@@ -53,7 +53,7 @@
     {/snippet}
 
     <div class="flex flex-col gap-1 pr-1">
-        {#each bundledSoundIds as id}
+        {#each bundledSoundIds as id (id)}
             {const selected = $derived(value === id || (!value && id === 'silent'))}
             <div
                 class="flex items-center gap-2 rounded-md px-3 py-2 transition-colors {selected

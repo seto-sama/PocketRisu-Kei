@@ -10,7 +10,7 @@
     let moduleMode = $state(0)
     // Settings search can switch tabs mid-edit; the next module tab should open on its list.
     $effect(() => {
-        settingsMenu.addon
+        void settingsMenu.addon
         moduleMode = 0
     })
 </script>

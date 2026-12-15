@@ -14,18 +14,18 @@ export function startModuleSync() {
                 console.warn('[ModuleUpdate] deepTouch(modules) failed:', e)
                 return
             }
-            db.enabledModules
-            db.enabledModules?.length
-            db.personaEnabledModules
-            db.showPersonaInSidebar
-            db.selectedPersona
+            void db.enabledModules
+            void db.enabledModules?.length
+            void db.personaEnabledModules
+            void db.showPersonaInSidebar
+            void db.selectedPersona
             const char = db.characters[selIdState.selId]
             const chat = char?.chats?.[getChatPage(char)]
-            chat?.bindedPersona
-            chat?.modules?.length
-            char?.hideChatIcon
-            char?.backgroundHTML
-            db.moduleIntergration
+            void chat?.bindedPersona
+            void chat?.modules?.length
+            void char?.hideChatIcon
+            void char?.backgroundHTML
+            void db.moduleIntergration
             moduleUpdate()
         })
     })

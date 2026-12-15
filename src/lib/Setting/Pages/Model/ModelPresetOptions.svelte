@@ -81,7 +81,7 @@
     </div>
     <SettingRenderer items={separateAuxItems} target={defaultBinding} layout="row" hideFirstDivider={false} />
     {#if defaultBinding.separateAux}
-        {#each [{ label: language.axModelMemory, key: 'memory' as const }, { label: language.axModelTranslate, key: 'translate' as const }, { label: language.axModelOther, key: 'otherAx' as const }] as aux}
+        {#each [{ label: language.axModelMemory, key: 'memory' as const }, { label: language.axModelTranslate, key: 'translate' as const }, { label: language.axModelOther, key: 'otherAx' as const }] as aux (aux.key)}
             <div class="flex items-center justify-between gap-3 py-3 pl-4 border-t border-darkborderc">
                 <span class="text-sm text-maintext">{aux.label}</span>
                 <ModelPresetList compact blankable bind:value={defaultBinding.aux[aux.key]} />

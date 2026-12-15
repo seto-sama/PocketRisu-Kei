@@ -136,7 +136,7 @@
     let hasMoreRecentChars = $derived(recentChatsIncrementalList.hasMore(filteredRecentChars.length))
 
     $effect(() => {
-        recentSearchQuery
+        void recentSearchQuery
         recentChatsIncrementalList.reset()
     })
     let sidebarMenuOrder = $derived(DBState.db.sidebarMenuOrder ?? DEFAULT_SIDEBAR_MENU_ORDER)

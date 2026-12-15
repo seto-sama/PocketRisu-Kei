@@ -118,12 +118,12 @@
         event.stopPropagation()
         if (event.key === 'Enter') {
             event.preventDefault()
-            event.currentTarget instanceof HTMLInputElement && event.currentTarget.blur()
+            if (event.currentTarget instanceof HTMLInputElement) event.currentTarget.blur()
         } else if (event.key === 'Escape') {
             event.preventDefault()
             value = originalValue
             onValueChange?.(originalValue)
-            event.currentTarget instanceof HTMLInputElement && event.currentTarget.blur()
+            if (event.currentTarget instanceof HTMLInputElement) event.currentTarget.blur()
         }
     }
 </script>

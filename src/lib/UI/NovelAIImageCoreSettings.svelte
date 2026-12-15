@@ -142,7 +142,7 @@
                 }
             }
         >
-            {#each samplerOptions as [value, label]}
+            {#each samplerOptions as [value, label] (value)}
                 <SelectOption {value}>{label}</SelectOption>
             {/each}
         </Select>

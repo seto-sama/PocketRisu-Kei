@@ -27,7 +27,7 @@
     let imageState = $state<'loading' | 'ready' | 'failed'>('loading')
 
     $effect(() => {
-        imageSrc
+        void imageSrc
         imageState = 'loading'
     })
 </script>

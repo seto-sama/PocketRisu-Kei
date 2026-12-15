@@ -239,7 +239,7 @@
     }
 
     $effect(() => {
-        cacheQuery
+        void cacheQuery
         untrack(() => loadTranslationCacheEntries())
     })
 

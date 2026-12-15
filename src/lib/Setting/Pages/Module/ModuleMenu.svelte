@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { SvelteSet } from 'svelte/reactivity'
     import { jsonObjectBlob } from 'src/ts/jsonExport'
     import { Buffer } from 'buffer'
     import type { Snippet } from 'svelte'
@@ -29,7 +30,7 @@
     import RemoveAllButton from '../../../UI/components/RemoveAllButton.svelte'
 
     let submenu = $state(0)
-    let openedLoreRefs = $state(new Set<loreBook>())
+    const openedLoreRefs = new SvelteSet<loreBook>()
     interface Props {
         currentModule: RisuModule
         control?: Snippet
@@ -163,7 +164,7 @@
 {/if}
 {#if submenu === 1 && currentModule.lorebook}
     <div class="mt-2">
-        <LoreBookList externalLoreBooks={currentModule.lorebook} moduleMode bind:openedRefs={openedLoreRefs} />
+        <LoreBookList externalLoreBooks={currentModule.lorebook} moduleMode openedRefs={openedLoreRefs} />
     </div>
     <ActionBar mode="footer">
         <IconButtonGroup>
@@ -206,7 +207,7 @@
                 className=""
                 onRemove={() => {
                     currentModule.lorebook.splice(0)
-                    openedLoreRefs = new Set()
+                    openedLoreRefs.clear()
                 }}
             />
         </IconButtonGroup>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { SvelteSet } from 'svelte/reactivity'
     import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
@@ -19,7 +20,7 @@
         externalLoreBooks?: loreBook[]
         showFolder?: string
         moduleMode?: boolean
-        openedRefs?: Set<loreBook>
+        openedRefs?: SvelteSet<loreBook>
     }
 
     let {
@@ -27,7 +28,7 @@
         externalLoreBooks = $bindable(null),
         showFolder = '',
         moduleMode = false,
-        openedRefs = $bindable(new Set<loreBook>()),
+        openedRefs = new SvelteSet<loreBook>(),
     }: Props = $props()
     let ele: HTMLDivElement = $state()
     let sorted = $state(0)
@@ -120,13 +121,11 @@
     const onOpen = (_isDetail: boolean = true, bookRef?: loreBook) => {
         if (bookRef) {
             openedRefs.add(bookRef)
-            openedRefs = new Set(openedRefs)
         }
     }
     const onClose = (_isDetail: boolean = true, bookRef?: loreBook) => {
         if (bookRef) {
             openedRefs.delete(bookRef)
-            openedRefs = new Set(openedRefs)
         }
     }
 </script>
@@ -158,7 +157,7 @@
                             bind:value={externalLoreBooks[i]}
                             idx={i}
                             {moduleMode}
-                            bind:openedRefs
+                            {openedRefs}
                             isOpen={openedRefs.has(book)}
                             isLastInContainer={book === lastVisibleItem}
                             onRemove={() => {
@@ -205,7 +204,7 @@
                             {idgroup}
                             bind:value={DBState.db.characters[selIdState.selId].globalLore[i]}
                             idx={i}
-                            bind:openedRefs
+                            {openedRefs}
                             isOpen={openedRefs.has(book)}
                             isLastInContainer={book === lastVisibleItem}
                             onRemove={() => {
@@ -258,7 +257,7 @@
                                 ].localLore[i]
                             }
                             idx={i}
-                            bind:openedRefs
+                            {openedRefs}
                             isOpen={openedRefs.has(book)}
                             isLastInContainer={book === lastVisibleItem}
                             onRemove={() => {

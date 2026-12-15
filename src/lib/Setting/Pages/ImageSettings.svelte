@@ -26,7 +26,7 @@
     const imagePreset = $derived(DBState.db.imageGenerationPresets[DBState.db.imageGenerationPresetId])
     const settings = $derived(imagePreset.settings)
     const imageNovelAIKeys = $derived.by(() => {
-        DBState.db.apiKeyPool
+        void DBState.db.apiKeyPool
         return listApiKeys('novelai')
     })
     const imageNovelAIKeyRef = $derived(validImageKeyRef(imageNovelAIKeys))
@@ -54,7 +54,7 @@
 
     // Re-init only on preset switch; tracking the key ref would undo the mode toggle.
     $effect(() => {
-        imagePreset.id
+        void imagePreset.id
         untrack(() => {
             imageNovelAIKeyMode = getInitialApiKeyInputMode(imageNovelAIKeyRef, settings.NAIApiKey)
         })

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { SvelteSet } from 'svelte/reactivity'
     import { onDestroy } from 'svelte'
     import TrashSettingsPopup from '../UI/components/TrashSettingsPopup.svelte'
     import SortableList from '../UI/components/SortableList.svelte'
@@ -139,7 +140,7 @@
         })
     }
 
-    let collapsedFolders = $state<Set<string>>(new Set())
+    const collapsedFolders = new SvelteSet<string>()
     const listEntries = $derived.by(() => {
         const byId = new Map(visibleCharacters.map(character => [character.chaId, character]))
         const entries: (
@@ -168,10 +169,8 @@
 
     function toggleFolder(id: string) {
         if (suppressRowClick) return
-        const next = new Set(collapsedFolders)
-        if (next.has(id)) next.delete(id)
-        else next.add(id)
-        collapsedFolders = next
+        if (collapsedFolders.has(id)) collapsedFolders.delete(id)
+        else collapsedFolders.add(id)
     }
 
     async function deleteCharacter(

@@ -292,7 +292,7 @@
     }
 
     $effect(() => {
-        editingId
+        void editingId
         testResult = null
         return () => {
             testing?.abort()
@@ -442,7 +442,7 @@
                                             }
                                         }
                                     >
-                                        {#each visionQualityOptions as option}
+                                        {#each visionQualityOptions as option (option)}
                                             <SelectOption value={option}>
                                                 {option[0].toUpperCase() + option.slice(1)}
                                             </SelectOption>
@@ -579,7 +579,7 @@
                                             ? ` (${editingPreset.profileSnapshot.recommendedTokenizer})`
                                             : ''}
                                     </SelectOption>
-                                    {#each tokenizerList as [value, label]}
+                                    {#each tokenizerList as [value, label] (value)}
                                         <SelectOption {value}>{label}</SelectOption>
                                     {/each}
                                 </Select>
