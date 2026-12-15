@@ -179,7 +179,7 @@
     let showNewMessageButton = $state(false)
     let showScrollNav = $state(false)
     let scrollNavTimer: ReturnType<typeof setTimeout> | null = null
-    let chatsInstance: any = $state()
+    let chatsInstance: ReturnType<typeof Chats> | undefined = $state()
     let chatScreenRoot: HTMLDivElement | null = $state(null)
     let composerHeight = $state(0)
     let composerToolbarOffset = $state(0)

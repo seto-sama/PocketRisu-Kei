@@ -20,7 +20,7 @@ export function resolveRequestedJSONSchema(
 export function getGeneralJSONSchema(schema?: string, excludes: string[] = []) {
     const db = getDatabase()
 
-    function process(data: any) {
+    function process<T>(data: T) {
         const keys = Object.keys(data)
         for (const key of keys) {
             if (excludes.includes(key)) {
@@ -38,7 +38,7 @@ export function getGeneralJSONSchema(schema?: string, excludes: string[] = []) {
 }
 
 export function extractJSON(data: string, format: string) {
-    const extract = (data: any, format: string) => {
+    const extract = (data: unknown, format: string) => {
         try {
             if (data === undefined || data === null) {
                 return ''

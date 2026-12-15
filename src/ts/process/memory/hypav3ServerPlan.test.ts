@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { Chat, character } from '../../storage/database.svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hypaMemoryV3 } from './hypav3'
 import { createHypaV3Preset } from './hypav3Preset'
@@ -6,8 +7,15 @@ import { requestChatData } from '../request/request'
 import { reissueMessageIds } from '../../chatClone'
 import { getMessagePromptIdentity } from '../../storage/messageIdentity'
 
+function fixedTokenizer(tokens: number) {
+    return {
+        tokenizeChat: async () => tokens,
+        getRevenantSpec: () => ({ tokenizer: 'tik', chatAdditionalTokens: 0, useName: 'noName' as const }),
+    }
+}
+
 const state = vi.hoisted(() => ({
-    db: {} as any,
+    db: {} as Record<string, unknown>,
     embedQueries: vi.fn(async (contents: string[]) => contents.map(() => [1, 0])),
 }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db, getCurrentCharacter: () => null }))
@@ -92,9 +100,9 @@ describe('Hypa planning before durable main registration', () => {
             chats,
             100,
             80,
-            room as any,
-            { chaId: 'test' } as any,
-            { tokenizeChat: async () => 10 } as any,
+            room as Chat,
+            { chaId: 'test' } as character,
+            fixedTokenizer(10),
             { preview: true },
         )
 
@@ -158,11 +166,8 @@ describe('Hypa planning before durable main registration', () => {
                 content: message.data,
                 ...getMessagePromptIdentity(message),
             }))
-            const tokenizer = {
-                tokenizeChat: async () => 10,
-                getRevenantSpec: () => ({ tokenizer: 'tik', chatAdditionalTokens: 0 }),
-            }
-            const result = await hypaMemoryV3(chats, 70, 50, room, { chaId: 'character' } as any, tokenizer as any, {
+            const tokenizer = fixedTokenizer(10)
+            const result = await hypaMemoryV3(chats, 70, 50, room, { chaId: 'character' } as character, tokenizer, {
                 planServerExecution: true,
                 deferredMemoryPrompt: '__memory__',
             })
@@ -214,17 +219,14 @@ describe('Hypa planning before durable main registration', () => {
                     memo: `memo-${index}`,
                 })),
             ]
-            const tokenizer = {
-                tokenizeChat: async () => 20,
-                getRevenantSpec: () => ({ tokenizer: 'tik', chatAdditionalTokens: 0 }),
-            }
+            const tokenizer = fixedTokenizer(20)
             const result = await hypaMemoryV3(
                 chats,
                 190,
                 100,
-                { id: `room-${experimental}` } as any,
-                { chaId: 'character' } as any,
-                tokenizer as any,
+                { id: `room-${experimental}` } as Chat,
+                { chaId: 'character' } as character,
+                tokenizer,
                 { planServerExecution: true, deferredMemoryPrompt: '__memory__' },
             )
             expect(result.error).toBeUndefined()
@@ -237,7 +239,7 @@ describe('Hypa planning before durable main registration', () => {
                     queryMode: experimental ? 'paragraph' : 'chat',
                 },
             })
-            const requests = result.serverExecution!.summaryRequests as any[]
+            const requests = result.serverExecution!.summaryRequests
             expect(requests.filter(request => request.purpose === 'memory')).toHaveLength(3)
             expect(requests[0].chatMemos).toEqual([null, 'memo-0'])
             expect(result.chats[0]).toMatchObject({ memo: 'supaMemory', content: '__memory__' })
@@ -272,17 +274,14 @@ describe('Hypa planning before durable main registration', () => {
                     })),
                 },
             }
-            const tokenizer = {
-                tokenizeChat: async () => 10,
-                getRevenantSpec: () => ({ tokenizer: 'tik', chatAdditionalTokens: 0 }),
-            }
+            const tokenizer = fixedTokenizer(10)
             const result = await hypaMemoryV3(
                 [{ role: 'user', content: 'question match', memo: 'm1' }],
                 30,
                 100,
-                room as any,
-                { chaId: 'character' } as any,
-                tokenizer as any,
+                room as Chat,
+                { chaId: 'character' } as character,
+                tokenizer,
             )
 
             expect(result.error).toBeUndefined()

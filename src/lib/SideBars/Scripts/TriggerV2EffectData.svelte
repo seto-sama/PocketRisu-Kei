@@ -33,7 +33,7 @@
         onRemove = () => {},
     }: Props = $props()
 
-    let effect = $derived(value as any)
+    let effect = $derived(value as triggerEffectV2 & { condition?: string })
     let fields = $derived(
         Object.keys(effect).filter(field => field !== 'type' && field !== 'indent' && field !== 'endOfLoop'),
     )

@@ -5,7 +5,7 @@ function isPlainObject(value: object): boolean {
     return proto === Object.prototype || proto === null
 }
 
-export function deepTouch(value: any, seen?: WeakSet<object>): void {
+export function deepTouch(value: unknown, seen?: WeakSet<object>): void {
     if (value === null || typeof value !== 'object') return
     if (!seen) seen = new WeakSet()
     if (seen.has(value)) return

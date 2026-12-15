@@ -5,6 +5,7 @@ import {
     buildModelsDevRegistry,
     MODELS_DEV_REGISTRY_ID,
     type ModelsDevCatalog,
+    type ModelsDevModel,
     validateModelsDevCatalog,
 } from './modelsDev'
 
@@ -21,7 +22,7 @@ function provider(overrides: Partial<ModelsDevCatalog[string]> = {}): ModelsDevC
     }
 }
 
-function model(overrides: Record<string, unknown> = {}) {
+function model(overrides: Record<string, unknown> = {}): ModelsDevModel {
     return {
         id: 'chat',
         name: 'Chat',
@@ -42,7 +43,7 @@ function model(overrides: Record<string, unknown> = {}) {
 describe('buildModelsDevRegistry', () => {
     function buildDemoSnapshot() {
         const registry = buildModelsDevRegistry({
-            demo: provider({ models: { chat: model() } as any }),
+            demo: provider({ models: { chat: model() } }),
         })
         return { registry, snapshot: resolveSnapshot(registry, 'demo:chat') }
     }
@@ -145,7 +146,7 @@ describe('buildModelsDevRegistry', () => {
                         { type: 'budget_tokens', min: 1024 },
                     ],
                 }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(
             buildModelsDevRegistry({ [fixture.providerId]: entry }),
@@ -162,7 +163,7 @@ describe('buildModelsDevRegistry', () => {
         const google = provider({
             id: 'google',
             npm: '@ai-sdk/google',
-            models: { 'gemini-pro': model({ id: 'gemini-pro', family: 'gemini' }) } as any,
+            models: { 'gemini-pro': model({ id: 'gemini-pro', family: 'gemini' }) },
         })
         const snapshot = resolveSnapshot(buildModelsDevRegistry({ google }), 'google:gemini-pro')
 
@@ -181,12 +182,12 @@ describe('buildModelsDevRegistry', () => {
                 models: {
                     cached: model({ id: 'cached', family: 'gemini', cost }),
                     uncached: model({ id: 'uncached', family: 'gemini', cost: { input: 1, output: 2 } }),
-                } as any,
+                },
             }),
             proxy: provider({
                 id: 'proxy',
                 npm: '@ai-sdk/google',
-                models: { gemini: model({ id: 'gemini', family: 'gemini', cost }) } as any,
+                models: { gemini: model({ id: 'gemini', family: 'gemini', cost }) },
             }),
         })
         const proxied = resolveSnapshot(registry, 'proxy:gemini')
@@ -232,7 +233,7 @@ describe('buildModelsDevRegistry', () => {
             npm: fixture.npm,
             models: {
                 [fixture.modelId]: model({ id: fixture.modelId, family: fixture.family }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(
             buildModelsDevRegistry({ [fixture.providerId]: entry }),
@@ -271,7 +272,7 @@ describe('buildModelsDevRegistry', () => {
                     id: 'google/gemini-3.6-flash',
                     family: 'gemini',
                 }),
-            } as any,
+            },
         })
         const vertexSnapshot = resolveSnapshot(
             buildModelsDevRegistry({ 'google-vertex': vertex }),
@@ -300,7 +301,7 @@ describe('buildModelsDevRegistry', () => {
                 'opaque-reasoner': model({
                     id: 'opaque-reasoner',
                 }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(buildModelsDevRegistry({ deepseek }), 'deepseek:opaque-reasoner')
 
@@ -329,7 +330,7 @@ describe('buildModelsDevRegistry', () => {
             npm: '@ai-sdk/openai-compatible',
             models: {
                 reasoner: model({ id: 'reasoner', reasoning: true }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(
             buildModelsDevRegistry({ 'reasoning-provider': reasoningProvider }),
@@ -359,7 +360,7 @@ describe('buildModelsDevRegistry', () => {
                         output: ['text', 'image', 'audio'],
                     },
                 }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(buildModelsDevRegistry({ google }), 'google:gemini-media')
 
@@ -384,7 +385,7 @@ describe('buildModelsDevRegistry', () => {
                     family: 'gpt-image',
                     modalities: { input: ['text', 'image'], output: ['image'] },
                 }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(buildModelsDevRegistry({ openai }), 'openai:gpt-image-2')
 
@@ -404,7 +405,7 @@ describe('buildModelsDevRegistry', () => {
                     family: 'deepseek',
                     reasoning: true,
                 }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(
             buildModelsDevRegistry({ 'hosted-models': hosted }),
@@ -429,7 +430,7 @@ describe('buildModelsDevRegistry', () => {
                         description: 'A demo model.',
                         knowledge: '2025-12',
                     }),
-                } as any,
+                },
             }),
         }
         const profile = buildModelsDevRegistry(catalog).registries[MODELS_DEV_REGISTRY_ID]?.profiles?.['demo:chat']
@@ -456,7 +457,7 @@ describe('buildModelsDevRegistry', () => {
                     name: 'Claude Sonnet',
                     family: 'claude',
                 }),
-            } as any,
+            },
         })
         const registry = buildModelsDevRegistry({ 'other-gateway': gateway })
         return {
@@ -509,7 +510,7 @@ describe('buildModelsDevRegistry', () => {
                         family: 'custom',
                         provider: { shape: 'responses' },
                     }),
-                } as any,
+                },
             }),
         }
         const snapshot = resolveSnapshot(buildModelsDevRegistry(catalog), 'demo:chat')
@@ -531,7 +532,7 @@ describe('buildModelsDevRegistry', () => {
         const openai = provider({
             id: 'openai',
             npm: '@ai-sdk/openai',
-            models: { 'gpt-6': model({ id: 'gpt-6', family: 'gpt' }) } as any,
+            models: { 'gpt-6': model({ id: 'gpt-6', family: 'gpt' }) },
         })
         const snapshot = resolveSnapshot(buildModelsDevRegistry({ openai }), 'openai:gpt-6')
 
@@ -551,7 +552,7 @@ describe('buildModelsDevRegistry', () => {
             id: 'github-copilot',
             name: 'Private Provider',
             api: 'https://private-provider.example.test/v1',
-            models: { 'gpt-5-mini': model({ id: 'gpt-5-mini', name: 'GPT-5 Mini' }) } as any,
+            models: { 'gpt-5-mini': model({ id: 'gpt-5-mini', name: 'GPT-5 Mini' }) },
         })
         const entry = buildModelsDevRegistry({ 'github-copilot': privateProvider }).registries[MODELS_DEV_REGISTRY_ID]
 
@@ -570,7 +571,7 @@ describe('buildModelsDevRegistry', () => {
                     id: 'google/gemini-2.5-pro',
                     name: 'Gemini 2.5 Pro',
                 }),
-            } as any,
+            },
         })
         const snapshot = resolveSnapshot(
             buildModelsDevRegistry({ 'google-vertex': vertex }),
@@ -596,14 +597,14 @@ describe('buildModelsDevRegistry', () => {
             name: 'Google',
             npm: '@ai-sdk/google',
             api: undefined,
-            models: { gemini: model({ id: 'gemini', name: 'Gemini' }) } as any,
+            models: { gemini: model({ id: 'gemini', name: 'Gemini' }) },
         })
         const vertex = provider({
             id: 'google-vertex',
             name: 'Google Vertex',
             npm: '@ai-sdk/google-vertex',
             api: undefined,
-            models: { 'google/gemini': model({ id: 'google/gemini', name: 'Gemini' }) } as any,
+            models: { 'google/gemini': model({ id: 'google/gemini', name: 'Gemini' }) },
         })
         const entry = buildModelsDevRegistry({ google, 'google-vertex': vertex }).registries[MODELS_DEV_REGISTRY_ID]
 
@@ -637,7 +638,7 @@ describe('buildModelsDevRegistry', () => {
                         shape: 'responses',
                     },
                 }),
-            } as any,
+            },
         })
         const registry = buildModelsDevRegistry({ 'amazon-bedrock': bedrock })
         return {
@@ -695,7 +696,7 @@ describe('buildModelsDevRegistry', () => {
                     name: 'GPT OSS',
                     family: 'gpt',
                 }),
-            } as any,
+            },
         })
         const registry = buildModelsDevRegistry({ 'cloudflare-workers-ai': workers })
         const profiles = registry.registries[MODELS_DEV_REGISTRY_ID]?.profiles ?? {}
@@ -747,7 +748,7 @@ describe('buildModelsDevRegistry', () => {
                         api: 'https://api.anthropic.com/v1',
                     },
                 }),
-            } as any,
+            },
         })
         const registry = buildModelsDevRegistry({ 'cloudflare-ai-gateway': gateway })
         return resolveSnapshot(registry, `cloudflare-ai-gateway:${modelId}`)
@@ -794,7 +795,7 @@ describe('buildModelsDevRegistry', () => {
                     id: 'claude-sonnet',
                     provider: { npm: '@ai-sdk/openai-compatible', api: 'https://vertex.example.test/v1' },
                 }),
-            } as any,
+            },
         })
         const profiles = buildModelsDevRegistry({ 'google-vertex': vertex }).registries[MODELS_DEV_REGISTRY_ID]
             ?.profiles
@@ -808,7 +809,7 @@ describe('buildModelsDevRegistry', () => {
             provider({
                 id: 'unsupported',
                 npm: '@ai-sdk/amazon-bedrock',
-                models: { chat: model() } as any,
+                models: { chat: model() },
             }),
         ],
         [
@@ -816,7 +817,7 @@ describe('buildModelsDevRegistry', () => {
             'audio',
             provider({
                 id: 'audio',
-                models: { speech: model({ id: 'speech', modalities: { input: ['text'], output: ['audio'] } }) } as any,
+                models: { speech: model({ id: 'speech', modalities: { input: ['text'], output: ['audio'] } }) },
             }),
         ],
         [
@@ -825,7 +826,7 @@ describe('buildModelsDevRegistry', () => {
             provider({
                 id: 'local',
                 api: 'http://localhost:11434/v1',
-                models: { chat: model() } as any,
+                models: { chat: model() },
             }),
         ],
         [
@@ -834,7 +835,7 @@ describe('buildModelsDevRegistry', () => {
             provider({
                 id: 'templated',
                 api: 'https://${REGION}.example.test/v1',
-                models: { chat: model() } as any,
+                models: { chat: model() },
             }),
         ],
     ] as const)('filters a provider with %s', (_reason, id, entry) => {

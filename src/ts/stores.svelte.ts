@@ -220,7 +220,7 @@ export function createSimpleCharacter(char: character) {
 }
 
 export const DBState = $state({
-    db: {} as any as Database,
+    db: {} as Database,
 })
 
 export const LoadingStatusState = $state({
@@ -255,7 +255,7 @@ export type MenuDef = {
     sidebarKey?: string
     icon: string
     iconType: 'html' | 'img' | 'none'
-    callback: any
+    callback: () => unknown
     id: string
 }
 
@@ -274,7 +274,7 @@ export const chatPanelStore = $state([] as ChatPanelDef[])
 export const bodyIntercepterStore = $state(
     [] as {
         id: string
-        callback: (body: any, type: string) => Promise<any>
+        callback: (body: unknown, type: string) => Promise<unknown>
     }[],
 )
 export interface PopupEditorMetadata {

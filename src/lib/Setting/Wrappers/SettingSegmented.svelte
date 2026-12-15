@@ -13,9 +13,9 @@
 
     let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx))
+    let localValue = $derived(getSettingValue(item, ctx) as string | number)
 
-    function commitValue(val: any) {
+    function commitValue(val: string | number) {
         localValue = val
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
@@ -29,7 +29,7 @@
             .filter(opt => !opt.condition || opt.condition(ctx))
             .map(opt => ({
                 value: opt.value,
-                label: opt.labelKey ? ((language as any)[opt.labelKey] ?? opt.label ?? '') : (opt.label ?? ''),
+                label: opt.labelKey ? (language[opt.labelKey] ?? opt.label ?? '') : (opt.label ?? ''),
             })),
     )
 
@@ -47,7 +47,7 @@
 
 <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
     {getLabel(item)}
-    {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
+    {#if item.helpKey}<Help key={item.helpKey} />{/if}
 </span>
 <!-- ChoiceGroup values are strings, so numeric options are mapped back on change. -->
 <ChoiceGroup

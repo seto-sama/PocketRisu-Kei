@@ -14,7 +14,7 @@
 
     let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx))
+    let localValue = $derived(getSettingValue(item, ctx) as number)
     let disabled = $derived(
         typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled,
     )
@@ -72,7 +72,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     <NumberInput
         className="mt-2"

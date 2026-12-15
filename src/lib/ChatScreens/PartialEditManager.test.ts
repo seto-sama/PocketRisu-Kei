@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storeMocks = vi.hoisted(() => ({
-    DBState: { db: {} as any },
+    DBState: { db: {} },
     selIdState: { selId: 0 },
     invalidateChatMessageRender: vi.fn(),
 }))

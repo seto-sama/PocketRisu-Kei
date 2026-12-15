@@ -549,7 +549,7 @@ export function setDatabase(data: Database) {
     data.banCharacterset ??= []
     data.hypaV3Presets ??= [
         createHypaV3Preset('Default', {
-            summarizationPrompt: (data as any).supaMemoryPrompt || '',
+            summarizationPrompt: (data as Database & { supaMemoryPrompt?: string }).supaMemoryPrompt || '',
             ...data.hypaV3Settings,
         }),
     ]
@@ -1073,7 +1073,7 @@ export interface Database {
     privacyGuardIdleLockMinutes: number
     showFirstMessagePages: boolean
     verbosity: number
-    pluginCustomStorage: { [key: string]: any }
+    pluginCustomStorage: { [key: string]: unknown }
     // Ownership stays separate so existing plugin storage values keep their shape.
     pluginStorageMeta?: { [key: string]: { plugin: string; updatedAt: number } }
     showInputActionBar?: boolean
@@ -1190,7 +1190,7 @@ export interface character {
     scenario: string
     firstMsgIndex: number
     loreSettings?: loreSettings
-    loreExt?: any
+    loreExt?: Record<string, unknown> & { risu_fullWordMatching?: boolean; risu_imageTagBundleLorebookId?: string }
     additionalData?: {
         tag?: string[]
         creator?: string
@@ -1206,7 +1206,7 @@ export interface character {
     additionalText: string
     scriptstate?: { [key: string]: string | number | boolean }
     depth_prompt?: { depth: number; prompt: string }
-    extentions?: { [key: string]: any }
+    extentions?: Record<string, unknown>
     largePortrait?: boolean
     trashTime?: number
     /** Folder the character left when trashed; restoring recreates it if it was dropped while empty. */
@@ -1248,7 +1248,7 @@ export interface loreSettings {
 
 export function purgeUnsupportedGroupChats(db: Database): number {
     const before = db.characters.length
-    db.characters = db.characters.filter((char): char is character => (char as any)?.type !== 'group')
+    db.characters = db.characters.filter((char): char is character => (char as { type?: string })?.type !== 'group')
     if (db.characterOrder?.length) {
         const validIds = new Set(db.characters.map(char => char.chaId))
         const nextOrder: (string | folder)[] = []

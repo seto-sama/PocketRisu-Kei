@@ -123,11 +123,15 @@ export function detectPromptJSONType(text: string) {
 
 const typePriority = ['PARAMETERS', 'STCHAT']
 
-export function stChatConvert(pre: any) {
+export function stChatConvert(pre: {
+    assistant_prefill?: string
+    prompts: { identifier: string; content?: string; role?: unknown }[]
+    prompt_order?: { order?: { identifier?: string; enabled?: boolean }[] }[]
+}) {
     const promptTemplate = []
 
-    function findPrompt(identifier: number) {
-        return pre.prompts.find((p: any) => p.identifier === identifier)
+    function findPrompt(identifier: string) {
+        return pre.prompts.find(p => p.identifier === identifier)
     }
 
     for (const prompt of pre?.prompt_order?.[0]?.order ?? []) {

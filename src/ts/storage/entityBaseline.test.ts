@@ -42,7 +42,7 @@ describe('entity save baselines', () => {
             const key = entityKey(target)
             server.set(key, { target, value: applyEntityDelta(server.get(key)?.value, changes) })
         }
-        const restored: any = entitiesToDatabase([...server.values()])
+        const restored = entitiesToDatabase([...server.values()]) as typeof before
         expect(restored).toMatchObject({
             futureSetting: before.futureSetting,
             statics: { messages: 7, imports: 2 },
@@ -61,7 +61,7 @@ describe('entity save baselines', () => {
         await baseline.init(input)
         input.customSetting.nested = 'mutated by caller'
 
-        expect(baseline.getBaselineSnapshot().customSetting.nested).toBe('original')
+        expect(baseline.getBaselineSnapshot().customSetting).toEqual({ nested: 'original' })
     })
 
     it('does not advance scoped state when entity diffing rejects an unsafe path', async () => {
@@ -121,7 +121,7 @@ describe('entity save baselines', () => {
                 { chaId: 'untouched', name: 'Safe' },
             ],
         })
-        const untouched: any = { chaId: 'untouched' }
+        const untouched = { chaId: 'untouched' }
         Object.defineProperty(untouched, 'name', {
             enumerable: true,
             get() {
@@ -141,7 +141,7 @@ describe('entity save baselines', () => {
         })
 
         expect(operations.map(({ target }) => target)).toEqual([{ kind: 'character', id: 'selected' }])
-        expect(baseline.getBaselineSnapshot().characters.map(({ name }: any) => name)).toEqual(['After', 'Safe'])
+        expect(baseline.getBaselineSnapshot().characters.map(({ name }) => name)).toEqual(['After', 'Safe'])
     })
 
     it('updates character insertions, removals, and ordering within a scoped save', async () => {
@@ -169,7 +169,7 @@ describe('entity save baselines', () => {
             pluginCustomStorage: false,
         })
 
-        expect(baseline.getBaselineSnapshot().characters.map(({ chaId }: any) => chaId)).toEqual(['added', 'first'])
+        expect(baseline.getBaselineSnapshot().characters.map(({ chaId }) => chaId)).toEqual(['added', 'first'])
         expect(operations.map(({ target }) => target)).toEqual(
             expect.arrayContaining([
                 { kind: 'character-index' },
@@ -200,14 +200,14 @@ describe('entity save baselines', () => {
                 value,
             },
         ]
-        const before: any = Object.fromEntries(rootCollectionFields.map(field => [field, collection(field, 'old')]))
+        const before = Object.fromEntries(rootCollectionFields.map(field => [field, collection(field, 'old')]))
         Object.assign(before, {
             botPresets: [{ id: 'bot', value: 'old' }],
             modules: [{ id: 'module', value: 'old' }],
             plugins: [{ name: 'plugin', value: 'old' }],
         })
         await baseline.init(before)
-        const next: any = Object.fromEntries(rootCollectionFields.map(field => [field, collection(field, 'new')]))
+        const next = Object.fromEntries(rootCollectionFields.map(field => [field, collection(field, 'new')]))
         Object.assign(next, {
             botPresets: [{ id: 'bot', value: 'dedicated change' }],
             modules: [{ id: 'module', value: 'dedicated change' }],

@@ -708,9 +708,11 @@ const pluginDirectRequestPolicy = {
     providerRoute: 'direct',
 } as const satisfies LLMExecutionPolicy
 
-function sanitizePluginFetchOptions(options: any): SanitizedPluginFetchOptions {
+type PluginRisuFetchOptions = Parameters<ReturnType<typeof createPluginApis>['risuFetch']>[1] & { signal?: AbortSignal }
+
+function sanitizePluginFetchOptions(options?: FetchNativeArgs): SanitizedPluginFetchOptions {
     return {
-        method: options?.method?.toUpperCase() ?? 'POST',
+        method: (options?.method?.toUpperCase() ?? 'POST') as SanitizedPluginFetchOptions['method'],
         body: options?.body,
         headers: Object.fromEntries(new Headers(options?.headers).entries()),
         signal: options?.signal,
@@ -718,16 +720,16 @@ function sanitizePluginFetchOptions(options: any): SanitizedPluginFetchOptions {
     }
 }
 
-function sanitizeRisuFetchOptions(options: any): SanitizedPluginFetchOptions {
-    const form = options?.body instanceof URLSearchParams
-    const normalized = sanitizePluginFetchOptions(options)
-    normalized.headers['content-type'] ??= form ? 'application/x-www-form-urlencoded' : 'application/json'
-    return {
-        ...normalized,
-        body: form ? options.body.toString() : (JSON.stringify(options?.body) ?? ''),
+function sanitizeRisuFetchOptions(options?: PluginRisuFetchOptions): SanitizedPluginFetchOptions {
+    const body = options?.body
+    const form = body instanceof URLSearchParams
+    const normalized = sanitizePluginFetchOptions({
+        ...options,
+        body: form ? body.toString() : (JSON.stringify(body) ?? ''),
         signal: options?.abortSignal ?? options?.signal,
-        rawResponse: options?.rawResponse,
-    }
+    })
+    normalized.headers['content-type'] ??= form ? 'application/x-www-form-urlencoded' : 'application/json'
+    return { ...normalized, rawResponse: options?.rawResponse }
 }
 
 const makeRisuaiAPIV3 = (iframe: HTMLIFrameElement, plugin: RisuPlugin) => {
@@ -1473,7 +1475,7 @@ const makeRisuaiAPIV3 = (iframe: HTMLIFrameElement, plugin: RisuPlugin) => {
             return v
         },
         _getPluginStorage: apis.pluginStorage.getItem,
-        _setPluginStorage: (key: string, value: any) => {
+        _setPluginStorage: (key: string, value: string) => {
             apis.pluginStorage.setItem(key, value)
             recordOwner(key, plugin.name)
         },
@@ -1689,7 +1691,7 @@ async function executePluginV3(plugin: RisuPlugin) {
     }
 }
 
-globalThis.__debugV3Plugin = (code: string | Function, pluginName: string = '') => {
+globalThis.__debugV3Plugin = (code: string | (() => unknown), pluginName: string = '') => {
     if (code instanceof Function) {
         code = `(${code.toString()})()`
     }

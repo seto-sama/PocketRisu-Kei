@@ -15,7 +15,7 @@ describe('changeColorScheme', () => {
         const { DBState } = await import('../stores.svelte')
         const { colorSchemes, changeColorScheme } = await import('./colorscheme')
         for (const [name, definition] of Object.entries(colorSchemes)) {
-            DBState.db = {} as any
+            DBState.db = {} as typeof DBState.db
             changeColorScheme(name)
             expect(DBState.db.colorSchemeName).toBe(name)
             expect(DBState.db.colorScheme).not.toBe(definition.colors)

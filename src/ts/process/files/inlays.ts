@@ -236,7 +236,7 @@ class NodeInlayStorage {
     }
 }
 
-function toCoreInlayAsset(asset: any): InlayAsset {
+function toCoreInlayAsset(asset: InlayAsset): InlayAsset {
     return {
         data: asset.data,
         ext: asset.ext,

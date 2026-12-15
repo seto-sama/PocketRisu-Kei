@@ -85,7 +85,7 @@ export function createChatCommitSnapshot(
     const base = dirty ? dirty.baseChat : server?.chat
     const baseChat = base ? (JSON.parse(JSON.stringify(base)) as Chat) : undefined
     let edited = JSON.parse(JSON.stringify(chat)) as Chat
-    for (const field of runtimeOnlyChatFields) delete (edited as any)[field]
+    for (const field of runtimeOnlyChatFields) delete edited[field]
     let projectionSave: ChatCommitSnapshot['projection']
     if (projection && baseChat) {
         const userOwnedView = userOwnedProjectionView(edited, projection.ownedMessageIds)

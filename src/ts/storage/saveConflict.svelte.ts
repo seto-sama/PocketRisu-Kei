@@ -136,9 +136,10 @@ export async function chooseEntitySaveConflict<T>(base: T, local: T, server: T):
             entry => entry.target.kind === 'character' && entry.value !== undefined,
         )
         const ids = new Set(characters.map(entry => entry.target.id))
-        index.value = (index.value ?? []).filter(({ chaId }: any) => ids.has(chaId))
+        index.value = (index.value ?? []).filter(({ chaId }: { chaId: string }) => ids.has(chaId))
         for (const { target } of characters) {
-            if (!index.value.some(({ chaId }: any) => chaId === target.id)) index.value.push({ chaId: target.id })
+            if (!index.value.some(({ chaId }: { chaId: string }) => chaId === target.id))
+                index.value.push({ chaId: target.id })
         }
     }
     return entitiesToDatabase([...latest.values()]) as T

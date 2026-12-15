@@ -14,7 +14,7 @@
 
     let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx))
+    let localValue = $derived(getSettingValue(item, ctx) as string)
     let suggestions = $derived(item.options?.suggestions ?? [])
 
     function commitValue(val: string) {
@@ -56,7 +56,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     {#if suggestions.length > 0 && !item.options?.hideText}
         <Combobox

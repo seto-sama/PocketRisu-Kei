@@ -65,7 +65,7 @@ export function createFetchLogEntry(
     }
 }
 
-export function formatFetchLogValue(value: any): string {
+export function formatFetchLogValue(value: unknown): string {
     if (typeof value === 'string') return value
     const formatted = JSON.stringify(value, null, 2)
     return formatted === undefined ? '' : formatted

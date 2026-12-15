@@ -32,7 +32,7 @@
             id: 'modelPreset.defaultBinding.separateAux',
             type: 'check' as const,
             labelKey: 'seperateModelsForAxModels',
-            helpKey: 'modelPresetGlobalAuxBindingHelp',
+            helpKey: 'modelPresetGlobalAuxBindingHelp' as const,
             bindPath: 'separateAux',
         },
     ]

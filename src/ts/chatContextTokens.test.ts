@@ -1,15 +1,17 @@
+import type { Message } from './storage/database.svelte'
+import { makeTestChat } from './storage/__testChat'
 import { describe, expect, it, vi } from 'vitest'
 import { getRecentChatToken, getRecentContextToken, selectActiveChatMessages } from './chatContextTokens'
 
-function chatWith(message: any[]) {
-    return { message } as any
+function chatWith(message: Message[]) {
+    return makeTestChat({ message })
 }
 
 describe('chat context token selection', () => {
     it('matches generation filtering and cutoff behavior', () => {
-        const cutoff = { role: 'user', data: 'cutoff', disabled: 'allBefore' }
-        const keptUser = { role: 'user', data: 'hello' }
-        const keptAssistant = { role: 'char', data: 'world' }
+        const cutoff: Message = { role: 'user', data: 'cutoff', disabled: 'allBefore' }
+        const keptUser: Message = { role: 'user', data: 'hello' }
+        const keptAssistant: Message = { role: 'char', data: 'world' }
         const selected = selectActiveChatMessages(
             chatWith([
                 { role: 'user', data: 'old' },

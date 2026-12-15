@@ -31,7 +31,7 @@ async function importCharactersAndPackages() {
 
 export async function addCharacter(
     arg: {
-        reseter?: () => any
+        reseter?: () => void
     } = {},
 ) {
     const r = await alertAddCharacter()

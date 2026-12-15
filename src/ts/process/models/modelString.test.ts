@@ -1,8 +1,9 @@
+import type { Database, Chat } from '../../storage/database.svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ModelPreset } from 'src/ts/preset/types'
 
-let mockDb: any
-let mockChat: any
+let mockDb: Partial<Database>
+let mockChat: Partial<Chat>
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => mockDb,
     getCurrentChat: () => mockChat,

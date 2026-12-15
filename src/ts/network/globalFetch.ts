@@ -10,7 +10,7 @@ import type { LLMExecutionPolicy } from './transportTypes'
 interface GlobalFetchArgs {
     plainFetchForce?: boolean
     plainFetchDeforce?: boolean
-    body?: any
+    body?: unknown
     headers?: Record<string, string>
     rawResponse?: boolean
     method?: 'POST' | 'GET'
@@ -25,7 +25,7 @@ interface GlobalFetchArgs {
 
 interface GlobalFetchResult {
     ok: boolean
-    data: any
+    data: unknown
     headers: Record<string, string>
     status: number
 }
@@ -50,7 +50,7 @@ export async function globalFetch(url: string, input: GlobalFetchArgs = {}): Pro
                 llmExecutionPolicy: arg.llmExecutionPolicy,
             })
             const text = await response.text()
-            let data: any = text
+            let data: unknown = text
             try {
                 data = JSON.parse(text)
             } catch {}

@@ -55,7 +55,7 @@ describe('save conflict choices', () => {
         const base = { message: [message, kept], settings: { prompt: 'before' }, note: '' }
         const local = { message: [kept], settings: { prompt: 'mine' }, note: 'local note' }
         const server = { message: [added, { ...message, data: 'remote' }, kept], note: '' }
-        const plan = prepareSaveConflict<any>(base, createDelta(base, local), server)
+        const plan = prepareSaveConflict<unknown>(base, createDelta(base, local), server)
         expect(plan.items).toHaveLength(2)
         expect(plan.resolve(['server', 'local'])).toEqual({
             message: server.message,

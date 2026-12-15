@@ -2539,7 +2539,7 @@ export const languageEnglish = {
     risuTosGateButton: 'Review terms',
 } satisfies I18nTranslation
 
-type I18nTranslationFunction = (...args: any[]) => string
+type I18nTranslationFunction = (...args: never[]) => string
 
 type I18nTranslation = {
     [key: string]: string | I18nTranslation | string[] | I18nTranslationFunction

@@ -22,7 +22,7 @@
         id?: string
         padding?: boolean
         margin?: 'none' | 'top' | 'bottom' | 'both'
-        onInput?: any
+        onInput?: () => void
         fullwidth?: boolean
         height?: '20' | '24' | '28' | '32' | '36' | 'full' | 'default'
         className?: string

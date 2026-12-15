@@ -218,7 +218,7 @@ async function translateMain(
                     },
                 )
                 const parser = new DOMParser()
-                const dom = parser.parseFromString(d.data, 'text/html')
+                const dom = parser.parseFromString(String(d.data), 'text/html')
                 const result = dom.querySelector('.result-container')?.textContent?.trim()
                 if (result) {
                     return result

@@ -52,7 +52,7 @@ describe('plugin storage value display', () => {
 
     test('keeps values that JSON would change read-only', () => {
         const shared = { value: 1 }
-        const cycle: any = {}
+        const cycle: Record<string, unknown> = {}
         cycle.self = cycle
         for (const value of [
             new Map(),

@@ -1,5 +1,3 @@
-import type { Component } from 'svelte'
-
 import TranslatorPresetSettings from 'src/lib/Setting/Pages/Language/TranslatorPresetSettings.svelte'
 import BanCharacterSetSettings from 'src/lib/Setting/Pages/Advanced/BanCharacterSetSettings.svelte'
 import InlayCompressButton from 'src/lib/Setting/Pages/Advanced/InlayCompressButton.svelte'
@@ -15,21 +13,21 @@ import PromptEditorSection from 'src/lib/Setting/Pages/PromptPreset/PromptEditor
 import ModelRegistryRefresh from 'src/lib/Setting/Pages/Model/ModelRegistryRefresh.svelte'
 import ModelProviderFilter from 'src/lib/Setting/Pages/Model/ModelProviderFilter.svelte'
 
-export const customComponents: Record<string, Component<any>> = {
-    TranslatorPresetSettings: TranslatorPresetSettings,
-    BanCharacterSetSettings: BanCharacterSetSettings,
-    InlayCompressButton: InlayCompressButton,
-    PrivacyGuardToggle: PrivacyGuardToggle,
-    ColorSchemeSelect: ColorSchemeSelect,
-    CustomColorSchemeEditor: CustomColorSchemeEditor,
-    CustomTextThemeEditor: CustomTextThemeEditor,
-    TextThemeSelect: TextThemeSelect,
-    CustomBackgroundToggle: CustomBackgroundToggle,
-    NullableTextColorToggle: NullableTextColorToggle,
-    NotificationToggle: NotificationToggle,
-    PromptEditorSection: PromptEditorSection,
-    ModelRegistryRefresh: ModelRegistryRefresh,
-    ModelProviderFilter: ModelProviderFilter,
+export const customComponents = {
+    TranslatorPresetSettings,
+    BanCharacterSetSettings,
+    InlayCompressButton,
+    PrivacyGuardToggle,
+    ColorSchemeSelect,
+    CustomColorSchemeEditor,
+    CustomTextThemeEditor,
+    TextThemeSelect,
+    CustomBackgroundToggle,
+    NullableTextColorToggle,
+    NotificationToggle,
+    PromptEditorSection,
+    ModelRegistryRefresh,
+    ModelProviderFilter,
 } as const
 
 export type CustomComponentId = keyof typeof customComponents

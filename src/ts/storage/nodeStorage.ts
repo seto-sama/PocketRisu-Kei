@@ -52,7 +52,7 @@ async function ensurePluginStorageMigration(): Promise<void> {
     await migrate()
 }
 
-function serverErrorMessage(body: any, fallback: string): string {
+function serverErrorMessage(body: { code?: unknown; error?: unknown; message?: unknown }, fallback: string): string {
     return localizedApiErrorMessage({
         code: typeof body?.code === 'string' ? body.code : undefined,
         message: typeof body?.error === 'string' ? body.error : typeof body?.message === 'string' ? body.message : '',
@@ -60,17 +60,21 @@ function serverErrorMessage(body: any, fallback: string): string {
     })
 }
 
-async function readBackupResult<T>(
+type BackupEvent<T, P> =
+    | ({ type: 'progress' } & P)
+    | ({ type: 'done' } & T)
+    | { type: 'error'; code?: string; error?: string; message?: string }
+
+async function readBackupResult<T, P = BackupProgress>(
     response: Response,
-    onProgress: ((progress: any) => void) | undefined,
+    onProgress: ((progress: P) => void) | undefined,
     failureMessage: string,
 ): Promise<T> {
     let result: T | undefined
-    for await (const message of readNdjson(response)) {
+    for await (const message of readNdjson<BackupEvent<T, P>>(response)) {
         if (message.type === 'progress') {
-            const progress = { ...message }
-            delete progress.type
-            onProgress?.(progress)
+            const { type: _type, ...progress } = message
+            onProgress?.(progress as P)
         } else if (message.type === 'done') result = message
         else if (message.type === 'error') throw new Error(serverErrorMessage(message, failureMessage))
     }
@@ -305,7 +309,7 @@ export class NodeStorage {
     async setItem(key: string, value: Uint8Array) {
         const da = await this.authFetch(getAssetDataUrl(key), {
             method: 'PUT',
-            body: value as any,
+            body: value as BodyInit,
             headers: { 'content-type': 'application/octet-stream' },
         })
         if (da.status < 200 || da.status >= 300) {
@@ -320,7 +324,7 @@ export class NodeStorage {
     async encodeInlayWebp(value: Uint8Array, options: { lossy: boolean; quality: number }): Promise<Blob> {
         const response = await this.authFetch('/api/assets/inlays/encode-webp', {
             method: 'POST',
-            body: value as any,
+            body: value as BodyInit,
             headers: {
                 'content-type': 'application/octet-stream',
                 'x-inlay-lossy': options.lossy ? '1' : '0',
@@ -732,7 +736,7 @@ export class NodeStorage {
     > {
         const response = await this.authFetch('/api/assets/hypa-metadata')
         if (!response.ok) throw await storageRequestError('hypaMetadata', response)
-        yield* readNdjson(response)
+        yield* readNdjson<{ storageKey: string; bytes: number; content?: string; cacheKey?: string }[]>(response)
     }
 
     async removeCacheKeys(keys: string[]) {
@@ -809,7 +813,7 @@ export class NodeStorage {
         return this.fileFormatRequest(format, 'encode', encode(value))
     }
 
-    async decodeFile(format: FileFormat, bytes: Uint8Array): Promise<any> {
+    async decodeFile(format: FileFormat, bytes: Uint8Array): Promise<unknown> {
         return decode(await this.fileFormatRequest(format, 'decode', bytes))
     }
 
@@ -1014,7 +1018,7 @@ export class NodeStorage {
                 leftover = lines.pop() ?? ''
                 for (const line of lines) {
                     if (!line) continue
-                    let msg: any
+                    let msg: BackupEvent<BackupRestoreResult, { bytes: number; totalBytes: number }>
                     try {
                         msg = JSON.parse(line)
                     } catch {
@@ -1100,7 +1104,7 @@ export class NodeStorage {
 
         return readBackupResult(
             da,
-            progress => onProgress?.(progress.bytes, progress.totalBytes),
+            (progress: { bytes: number; totalBytes: number }) => onProgress?.(progress.bytes, progress.totalBytes),
             'Server backup restore failed',
         )
     }
@@ -1128,7 +1132,7 @@ export class NodeStorage {
 
         return readBackupResult(
             da,
-            progress => onProgress?.(progress.bytes, progress.totalBytes),
+            (progress: { bytes: number; totalBytes: number }) => onProgress?.(progress.bytes, progress.totalBytes),
             'Server backup asset restore failed',
         )
     }
@@ -1211,7 +1215,7 @@ export class NodeStorage {
         chaId: string,
         chatId: string,
         base?: ChatReadBaseline,
-    ): Promise<{ chat: any; baseline: any; etag?: string; sync?: ChatSyncCursor } | null> {
+    ): Promise<{ chat: Chat; baseline: Chat; etag?: string; sync?: ChatSyncCursor } | null> {
         const headers: Record<string, string> = {}
         if (base?.sync) {
             headers['x-chat-base-revision'] = String(base.sync.revision)
@@ -1249,7 +1253,7 @@ export class NodeStorage {
         )
         if (!response.ok) throw await storageRequestError('exportChats', response)
         let index = 0
-        for await (const chat of readNdjson(response)) {
+        for await (const chat of readNdjson<Chat>(response)) {
             if (chat?.id !== targets[index++]?.chatId || !Array.isArray(chat.message))
                 throw new Error('Invalid chat export')
             yield normalizeChat(chat)

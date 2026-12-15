@@ -589,7 +589,7 @@ describe('vision (Stage 3)', () => {
             },
             { apiKey: 'sk' },
         )
-        const wire = calls[0].body.messages as Array<{ content: Array<Record<string, any>> }>
+        const wire = calls[0].body.messages as Array<{ content: Array<Record<string, unknown>> }>
         expect(wire[0].content[1].image_url).toEqual({
             url: 'data:image/png;base64,HQ',
             detail: 'high',

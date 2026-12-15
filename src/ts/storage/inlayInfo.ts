@@ -59,7 +59,8 @@ export function normalizeInlayMeta(value: unknown): InlayAssetMeta | undefined {
     }
 }
 
-export function normalizeInlayInfo(id: string, info: any) {
+export function normalizeInlayInfo(id: string, value: unknown) {
+    const info = value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
     const meta = normalizeInlayMeta(info?.meta)
     return {
         ext: normalizeInlayExt(info?.ext),

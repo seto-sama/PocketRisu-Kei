@@ -3,20 +3,18 @@ import { DBState } from '../stores.svelte'
 import { language } from 'src/lang'
 
 export function getLabel(item: SettingItem): string {
-    if (item.labelKey && (language as any)[item.labelKey]) {
-        return (language as any)[item.labelKey]
-    }
-    return item.fallbackLabel ?? ''
+    const label: unknown = item.labelKey && language[item.labelKey]
+    return typeof label === 'string' && label ? label : (item.fallbackLabel ?? '')
 }
 
-export function getSettingValue(item: SettingItem, ctx: SettingContext): any {
+export function getSettingValue(item: SettingItem, ctx: SettingContext): unknown {
     if (item.getValue) {
         return item.getValue(DBState.db, ctx)
     }
-    const root: any = ctx.target ?? DBState.db
+    const root = ctx.target ?? DBState.db
     if (item.bindPath) {
         const parts = item.bindPath.split('.')
-        let value: any = root
+        let value = root
         for (const part of parts) {
             value = value?.[part]
         }
@@ -29,19 +27,19 @@ export function getSettingValue(item: SettingItem, ctx: SettingContext): any {
     return undefined
 }
 
-export function setSettingValue(item: SettingItem, newValue: any, ctx: SettingContext): void {
+export function setSettingValue(item: SettingItem, newValue: unknown, ctx: SettingContext): void {
     if (item.setValue) {
         item.setValue(DBState.db, newValue, ctx)
     } else if (item.bindPath) {
-        const root: any = ctx.target ?? DBState.db
+        const root = ctx.target ?? DBState.db
         const parts = item.bindPath.split('.')
-        let obj: any = root
+        let obj = root
         for (let i = 0; i < parts.length - 1; i++) {
             obj = obj[parts[i]] ??= {}
         }
         obj[parts[parts.length - 1]] = newValue
     } else if (item.bindKey) {
-        const root: any = ctx.target ?? DBState.db
+        const root = ctx.target ?? DBState.db
         root[item.bindKey] = newValue
     }
 

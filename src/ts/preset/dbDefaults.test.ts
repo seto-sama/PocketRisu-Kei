@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { applyModelPresetDefaults } from './dbDefaults'
+import { applyModelPresetDefaults, type ModelPresetDefaultsTarget } from './dbDefaults'
+
+// Saved profiles may predate the current schema or contain incomplete fields.
+function applyPersistedDefaults(data: Partial<Record<keyof ModelPresetDefaultsTarget, unknown>>) {
+    applyModelPresetDefaults(data as ModelPresetDefaultsTarget)
+}
 
 describe('applyModelPresetDefaults', () => {
     test('initializes v4 model preset storage fields', () => {
-        const db: any = {}
+        const db: ModelPresetDefaultsTarget = {}
 
         applyModelPresetDefaults(db)
 
@@ -21,50 +26,50 @@ describe('applyModelPresetDefaults', () => {
     })
 
     test('migrates the removed current-only visibility level', () => {
-        const db: any = { modelProfileVisibilityLevel: 'currentOnly' }
+        const db = { modelProfileVisibilityLevel: 'currentOnly' }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelProfileVisibilityLevel).toBe('hideDeprecated')
     })
 
     test.each(['hideDeprecated', 'all'])('preserves the supported %s visibility level', level => {
-        const db: any = { modelProfileVisibilityLevel: level }
+        const db = { modelProfileVisibilityLevel: level }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelProfileVisibilityLevel).toBe(level)
     })
 
     test('normalizes the hidden provider filter', () => {
-        const db: any = {
+        const db = {
             modelProfileHiddenProviderIds: ['openai', 'openai', '', 42, 'anthropic'],
         }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelProfileHiddenProviderIds).toEqual(['openai', 'anthropic'])
-        expect(db.modelProfileProviderFilterInitialized).toBe(true)
+        expect(db).toMatchObject({ modelProfileProviderFilterInitialized: true })
     })
 
     test('preserves an explicitly initialized provider filter', () => {
-        const db: any = {
+        const db = {
             modelProfileHiddenProviderIds: [],
             modelProfileProviderFilterInitialized: true,
         }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelProfileHiddenProviderIds).toEqual([])
-        expect(db.modelProfileProviderFilterInitialized).toBe(true)
+        expect(db).toMatchObject({ modelProfileProviderFilterInitialized: true })
     })
 
     test('normalizes visible provider IDs when present', () => {
-        const db: any = {
+        const db = {
             modelProfileVisibleProviderIds: ['openai', '', 'openai', 42, 'anthropic'],
         }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelProfileVisibleProviderIds).toEqual(['openai', 'anthropic'])
     })
@@ -72,14 +77,14 @@ describe('applyModelPresetDefaults', () => {
     test('drops legacy official catalog data', () => {
         const existingCache = { schemaVersion: 4, registries: {} as Record<string, unknown> }
         existingCache.registries.official = { fetchedAt: 123, indexVersion: 7 }
-        const db: any = {
+        const db = {
             modelPresets: [{ id: 'preset-a' }],
             apiKeyPool: { keyA: { id: 'keyA' } },
             modelProfileRegistryCache: existingCache,
             modelProfileRegistryLastFetched: 456,
         }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets).toEqual([{ id: 'preset-a' }])
         expect(db.apiKeyPool).toEqual({ keyA: { id: 'keyA' } })
@@ -88,7 +93,7 @@ describe('applyModelPresetDefaults', () => {
     })
 
     test('removes retired profile revision counters from persisted data', () => {
-        const db: any = {
+        const db = {
             modelPresets: [
                 {
                     id: 'preset-a',
@@ -114,7 +119,7 @@ describe('applyModelPresetDefaults', () => {
             },
         }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0].profileSnapshot.profileVersion).toBeUndefined()
         expect(db.modelPresets[0].profileSnapshot.providerBaseVersion).toBeUndefined()
@@ -124,7 +129,7 @@ describe('applyModelPresetDefaults', () => {
         expect(db.modelProfileRegistryCache.registries.custom.baseProviders['base-a'].version).toBeUndefined()
     })
 
-    function healthyCache(): any {
+    function healthyCache() {
         return {
             schemaVersion: 4,
             registries: {
@@ -171,7 +176,7 @@ describe('applyModelPresetDefaults', () => {
         }
     }
 
-    function degeneratePreset(): any {
+    function degeneratePreset() {
         return {
             id: 'p1',
             sourceProfile: { registryId: 'custom', profileId: 'testprofile', fetchedAt: 0, profileUpdatedAt: 100 },
@@ -182,7 +187,8 @@ describe('applyModelPresetDefaults', () => {
                 auth: { kind: 'bearer', fields: ['apiKey'] },
                 endpoint: { kind: 'static', url: 'https://x/v1' },
             },
-            userValues: { modelId: 'gpt-x' },
+            userValues: { modelId: 'gpt-x' } as Record<string, unknown>,
+            orphanValues: undefined as Record<string, unknown> | undefined,
             createdAt: 0,
             updatedAt: 0,
         }
@@ -218,9 +224,9 @@ describe('applyModelPresetDefaults', () => {
     ])('repairs a snapshot with %s without losing values or leaving an update badge', (_label, corrupt) => {
         const preset = degeneratePreset()
         corrupt(preset)
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0]).toMatchObject({
             profileSnapshot: {
@@ -238,9 +244,9 @@ describe('applyModelPresetDefaults', () => {
     test('leaves a degenerate snapshot untouched when it has no sourceProfile', () => {
         const preset = degeneratePreset()
         delete preset.sourceProfile
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0].profileSnapshot.uiSchema.fields).toEqual([])
     })
@@ -249,9 +255,9 @@ describe('applyModelPresetDefaults', () => {
         const preset = degeneratePreset()
         preset.sourceProfile.profileId = 'missing-profile'
         preset.profileSnapshot.profileId = 'missing-profile'
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0].profileSnapshot.uiSchema.fields).toEqual([])
     })
@@ -259,9 +265,9 @@ describe('applyModelPresetDefaults', () => {
     test('moves a userValue to orphanValues on heal when its type changed vs the fresh schema', () => {
         const preset = degeneratePreset()
         preset.profileSnapshot.schema = [{ key: 'modelId', type: 'number', label: 'Model' }]
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         const healed = db.modelPresets[0]
         expect(healed.userValues).toEqual({})
@@ -277,9 +283,9 @@ describe('applyModelPresetDefaults', () => {
         })
         preset.userValues.removedField = 'legacy-value'
         preset.orphanValues = { olderField: 'older-value' }
-        const db: any = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [preset], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0].userValues).toEqual({ modelId: 'gpt-x' })
         expect(db.modelPresets[0].orphanValues).toEqual({
@@ -289,7 +295,7 @@ describe('applyModelPresetDefaults', () => {
     })
 
     test('does not flag a snapshot that already has an auth-mapped field', () => {
-        const healthy: any = {
+        const healthy = {
             id: 'p4',
             sourceProfile: { registryId: 'bundled', profileId: 'testprofile', fetchedAt: 0 },
             profileSnapshot: {
@@ -305,16 +311,16 @@ describe('applyModelPresetDefaults', () => {
             userValues: {},
             updatedAt: 777,
         }
-        const db: any = { modelPresets: [healthy], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [healthy], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0]).toBe(healthy)
         expect(db.modelPresets[0].updatedAt).toBe(777)
     })
 
     test('does not heal an intentionally fixed profile with an empty settings form', () => {
-        const fixed: any = {
+        const fixed = {
             id: 'fixed',
             sourceProfile: {
                 registryId: 'custom',
@@ -335,9 +341,9 @@ describe('applyModelPresetDefaults', () => {
             userValues: {},
             updatedAt: 444,
         }
-        const db: any = { modelPresets: [fixed], modelProfileRegistryCache: healthyCache() }
+        const db = { modelPresets: [fixed], modelProfileRegistryCache: healthyCache() }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         expect(db.modelPresets[0]).toBe(fixed)
         expect(db.modelPresets[0].profileSnapshot.adapterKind).toBe('plugin')
@@ -346,7 +352,7 @@ describe('applyModelPresetDefaults', () => {
     })
 
     test('strips null elements from persisted profileSnapshot schema/uiSchema arrays', () => {
-        const db: any = {
+        const db = {
             modelPresets: [
                 {
                     id: 'preset-legacy',
@@ -361,7 +367,7 @@ describe('applyModelPresetDefaults', () => {
             ],
         }
 
-        applyModelPresetDefaults(db)
+        applyPersistedDefaults(db)
 
         const snap = db.modelPresets[0].profileSnapshot
         expect(snap.schema).toEqual([{ key: 'apiKey' }, { key: 'modelId' }])

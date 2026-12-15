@@ -1,7 +1,9 @@
+import type { Database } from '../../storage/database.svelte'
+import type { ModelPreset } from '../../preset/types'
 import { describe, expect, test, beforeEach, vi } from 'vitest'
 
 // Mock only getDatabase to stay off the big import graph.
-let mockDb: any
+let mockDb: Partial<Omit<Database, 'modelPresets'>> & { modelPresets: Pick<ModelPreset, 'id' | 'name'>[] }
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => mockDb,
 }))
@@ -15,7 +17,7 @@ import {
 } from './modelPresetBinding'
 import { emptyModelBinding } from 'src/ts/preset/types'
 
-const PRESET = { id: 'p-main', name: 'Main' } as any
+const PRESET = { id: 'p-main', name: 'Main' }
 
 function bindingWith(main?: string) {
     const b = emptyModelBinding()
@@ -43,7 +45,7 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
                     separateAux: true,
                     aux: { memory: 'p-main', translate: 'p-main', otherAx: 'p-main' },
                 },
-            } as any
+            }
             mockDb.defaultModelBinding = {
                 main: 'p-global',
                 sub: 'p-global',
@@ -62,32 +64,32 @@ describe('resolveChatModelBinding — model-preset-only mode', () => {
 
     test('does not fall back to the hidden chat binding when the global binding is unset', () => {
         mockDb.showModelInSidebar = false
-        const chat = { modelBinding: bindingWith('p-main') } as any
+        const chat = { modelBinding: bindingWith('p-main') }
         expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'block', reason: 'main-unset' })
     })
 
     test('uses the global sub slot when separate auxiliary bindings are off', () => {
         mockDb.showModelInSidebar = false
         mockDb.defaultModelBinding = { ...emptyModelBinding(), sub: 'p-main' }
-        const chat = { modelBinding: bindingWith('missing') } as any
+        const chat = { modelBinding: bindingWith('missing') }
         expect(resolveChatModelBinding(chat, 'translate')).toEqual({ kind: 'modelPreset', preset: PRESET })
     })
 
     test('a chat without its own binding resolves through the global default', () => {
         mockDb.defaultModelBinding = bindingWith('p-main')
-        const chat = { modelBinding: undefined } as any
+        const chat = { modelBinding: undefined }
         expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'modelPreset', preset: PRESET })
     })
 
     test('blocks when neither the chat nor the global default has a binding', () => {
-        const chat = { modelBinding: undefined } as any
+        const chat = { modelBinding: undefined }
         expect(resolveChatModelBinding(chat, 'model')).toEqual({ kind: 'block', reason: 'main-unset' })
     })
 })
 
 describe('resolveChatModelBinding — per-module override', () => {
-    const MODULE_PRESET = { id: 'p-module', name: 'Module' } as any
-    const chat = { modelBinding: bindingWith('p-main') } as any
+    const MODULE_PRESET = { id: 'p-module', name: 'Module' }
+    const chat = { modelBinding: bindingWith('p-main') }
 
     beforeEach(() => {
         mockDb.modelPresets = [PRESET, MODULE_PRESET]
@@ -112,8 +114,8 @@ describe('resolveChatModelBinding — per-module override', () => {
 })
 
 describe('resolveChatModelBinding — one-request override', () => {
-    const OVERRIDE_PRESET = { id: 'p-override', name: 'Override' } as any
-    const chat = { modelBinding: bindingWith('p-main') } as any
+    const OVERRIDE_PRESET = { id: 'p-override', name: 'Override' }
+    const chat = { modelBinding: bindingWith('p-main') }
 
     beforeEach(() => {
         mockDb.modelPresets = [PRESET, OVERRIDE_PRESET]
@@ -137,9 +139,9 @@ describe('resolveChatModelBinding — one-request override', () => {
 
 function presetWith(
     opts: {
-        schema?: any[]
-        userValues?: any
-        defaults?: any
+        schema?: unknown[]
+        userValues?: ModelPreset['userValues']
+        defaults?: Record<string, unknown>
         maxContext?: number
         contextWindowTokens?: number
     } = {},
@@ -154,11 +156,11 @@ function presetWith(
             limits: opts.contextWindowTokens ? { contextWindowTokens: opts.contextWindowTokens } : undefined,
         },
         userValues: opts.userValues ?? {},
-    } as any
+    } as ModelPreset
 }
 
 describe('resolveChatMaxContextTokens — input budget comes from the bound preset', () => {
-    const chat = { modelBinding: bindingWith('p-main') } as any
+    const chat = { modelBinding: bindingWith('p-main') }
 
     test('uses the preset input budget independently from output settings', () => {
         mockDb.maxContext = 4096
@@ -305,7 +307,7 @@ describe('resolvePresetMaxOutputTokens — output cap comes from the preset, not
 describe('resolveChatMaxResponseTokens — output limit comes from the bound preset', () => {
     test('an unresolved binding falls back to the global db.maxResponse', () => {
         mockDb.maxResponse = 300
-        const chat = { modelBinding: undefined } as any
+        const chat = { modelBinding: undefined }
         expect(resolveChatMaxResponseTokens(chat)).toBe(300)
     })
 
@@ -318,14 +320,14 @@ describe('resolveChatMaxResponseTokens — output limit comes from the bound pre
                 userValues: { max_tokens: 8192 },
             }),
         ]
-        const chat = { modelBinding: bindingWith('p-main') } as any
+        const chat = { modelBinding: bindingWith('p-main') }
         expect(resolveChatMaxResponseTokens(chat)).toBe(8192)
     })
 
     test('preset with no output-token field falls back to db.maxResponse', () => {
         mockDb.maxResponse = 500
         mockDb.modelPresets = [presetWith()]
-        const chat = { modelBinding: bindingWith('p-main') } as any
+        const chat = { modelBinding: bindingWith('p-main') }
         expect(resolveChatMaxResponseTokens(chat)).toBe(500)
     })
 
@@ -338,7 +340,7 @@ describe('resolveChatMaxResponseTokens — output limit comes from the bound pre
                 userValues: { max_tokens: 8192 },
             }),
         ]
-        const chat = { modelBinding: { ...bindingWith('p-main'), sub: 'p-main' } } as any
+        const chat = { modelBinding: { ...bindingWith('p-main'), sub: 'p-main' } }
         expect(resolveChatMaxResponseTokens(chat, 'translate')).toBe(8192)
         expect(resolveChatMaxResponseTokens(chat)).toBe(128)
     })
@@ -361,12 +363,12 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
         mockDb.maxResponse = 65535
     })
 
-    const onChat = { usePromptPresetParams: true } as any
+    const onChat = { usePromptPresetParams: true }
 
     test('identity when the chat did not opt in', () => {
         const preset = presetWith({ schema: SAMPLING_SCHEMA })
-        expect(applyPromptPresetParams(preset, { usePromptPresetParams: false } as any, 'model')).toBe(preset)
-        expect(applyPromptPresetParams(preset, {} as any, 'model')).toBe(preset)
+        expect(applyPromptPresetParams(preset, { usePromptPresetParams: false }, 'model')).toBe(preset)
+        expect(applyPromptPresetParams(preset, {}, 'model')).toBe(preset)
         expect(applyPromptPresetParams(preset, undefined, 'model')).toBe(preset)
     })
 
@@ -376,7 +378,7 @@ describe('applyPromptPresetParams — prompt-preset sampling override', () => {
             schema: SAMPLING_SCHEMA,
             userValues: { temperature: 0.2 },
         })
-        const out = applyPromptPresetParams(preset, { usePromptPresetParams: false } as any, 'model')
+        const out = applyPromptPresetParams(preset, { usePromptPresetParams: false }, 'model')
         expect(out.userValues.temperature).toBe(0.8)
         expect(out.userValues.top_p).toBe(0.9)
     })

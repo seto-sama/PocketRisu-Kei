@@ -8,7 +8,7 @@
         value: string
         addingLang?: boolean
         className?: string
-        onInput?: any
+        onInput?: () => void
     }
 
     let { value = $bindable(), addingLang = $bindable(false), className = '', onInput = () => {} }: Props = $props()

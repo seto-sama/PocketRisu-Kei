@@ -82,7 +82,8 @@ export async function fetchNative(url: string, input: FetchNativeArgs): Promise<
         if (arg.interceptor) {
             for (const interceptor of bodyIntercepterStore) {
                 try {
-                    body = (await interceptor.callback(body, arg.interceptor)) || body
+                    const transformed = await interceptor.callback(body, arg.interceptor)
+                    if (typeof transformed === 'string' && transformed) body = transformed
                 } catch (error) {
                     console.error(error)
                 }

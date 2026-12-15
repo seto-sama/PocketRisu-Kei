@@ -17,7 +17,7 @@
     let { field, toggleField, labelKey, defaultColor, helpKey, alwaysEnabled = false }: Props = $props()
     let currentValue = $derived(DBState.db[field])
     let enabled = $derived(alwaysEnabled || (toggleField ? !!DBState.db[toggleField] : !!currentValue))
-    const helpText = $derived(helpKey ? (language.help as any)[helpKey] : undefined)
+    const helpText = $derived(helpKey ? language.help[helpKey] : undefined)
 
     $effect(() => {
         if (alwaysEnabled && !DBState.db[field]) DBState.db[field] = defaultColor

@@ -646,7 +646,7 @@ export async function importLoreBook(mode: 'global' | 'local') {
     if (!lorebook) {
         return
     }
-    let importedlore: any
+    let importedlore: { type?: unknown; data?: unknown; entries?: Record<string, CCLorebook> }
     try {
         importedlore = JSON.parse(Buffer.from(lorebook).toString('utf-8'))
     } catch {

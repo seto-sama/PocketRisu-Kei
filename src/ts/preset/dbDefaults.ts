@@ -24,18 +24,18 @@ export interface ModelPresetDefaultsTarget {
 function sanitizeModelPresetSnapshots(presets: ModelPreset[]): Set<ModelPreset> {
     const structurallyIncomplete = new Set<ModelPreset>()
     for (const preset of presets) {
-        const snapshot = preset?.profileSnapshot as any
+        const snapshot = preset?.profileSnapshot
         // Revisions use timestamps; discard obsolete counters from saved presets.
         if (preset.sourceProfile) {
-            delete (preset.sourceProfile as any).profileVersion
-            delete (preset.sourceProfile as any).providerBaseVersion
+            Reflect.deleteProperty(preset.sourceProfile, 'profileVersion')
+            Reflect.deleteProperty(preset.sourceProfile, 'providerBaseVersion')
         }
         if (!snapshot) {
             if (preset) structurallyIncomplete.add(preset)
             continue
         }
-        delete snapshot.profileVersion
-        delete snapshot.providerBaseVersion
+        Reflect.deleteProperty(snapshot, 'profileVersion')
+        Reflect.deleteProperty(snapshot, 'providerBaseVersion')
         // Preserve the array reference for already-clean snapshots.
         if (!Array.isArray(snapshot.schema)) {
             structurallyIncomplete.add(preset)
@@ -139,10 +139,10 @@ export function applyModelPresetDefaults(data: ModelPresetDefaultsTarget): void 
             ? data.modelProfileRegistryCache.registries?.custom
             : undefined
     for (const profile of Object.values(customEntry?.profiles ?? {})) {
-        delete (profile as any).version
+        Reflect.deleteProperty(profile, 'version')
     }
     for (const baseProvider of Object.values(customEntry?.baseProviders ?? {})) {
-        delete (baseProvider as any).version
+        Reflect.deleteProperty(baseProvider, 'version')
     }
     // The official catalog lives in KV; persist only imported profiles here.
     data.modelProfileRegistryCache = {

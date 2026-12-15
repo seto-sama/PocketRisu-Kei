@@ -134,7 +134,7 @@
             if (data.status === 'downloading') status = 'downloading'
             if (pollTimer) clearInterval(pollTimer)
             pollTimer = setInterval(fetchStatus, 2000)
-        } catch (e: any) {
+        } catch (e) {
             status = 'error'
             tunnelError = e.message
         }

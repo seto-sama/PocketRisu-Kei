@@ -48,20 +48,20 @@ export function chatToStub(chat: Chat | ChatStub): ChatStub {
 }
 
 export function mergeHydratedChatWithMetadata(chat: Chat, metadata: Chat | ChatStub): Chat {
-    const merged = { ...chat } as Record<string, any>
+    const merged: Chat & { _stub?: boolean } = { ...chat }
     for (const key of Object.keys(chatToStub(chat))) delete merged[key]
     Object.assign(merged, chatToStub(metadata))
     delete merged._stub
     delete merged._placeholder
-    return merged as Chat
+    return merged
 }
 
 /** Keep full messages even if a malformed chat also carries the stub flag. */
 export function convertStubsToPlaceholders(chats: ChatOrStub[]): Chat[] {
     return chats.map(c => {
         if (!c) return c as Chat
-        if ((c as any)._stub === true && Array.isArray((c as any).message)) {
-            const { _stub: _drop, ...rest } = c as any
+        if ('_stub' in c && c._stub === true && 'message' in c && Array.isArray(c.message)) {
+            const { _stub: _drop, ...rest } = c
             return rest as Chat
         }
         return isChatStub(c) ? stubToPlaceholder(c) : (c as Chat)

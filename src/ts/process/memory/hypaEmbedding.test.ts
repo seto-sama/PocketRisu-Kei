@@ -14,7 +14,7 @@ import { TaskConcurrencyLimiter } from './taskConcurrencyLimiter'
 import { isLocalNetworkUrl } from 'src/ts/network/localNetwork'
 import { getContextProvider } from './contextualEmbedding'
 
-const state = vi.hoisted(() => ({ db: {} as Record<string, any> }))
+const state = vi.hoisted(() => ({ db: {} as Partial<import('../../storage/database.svelte').Database> }))
 vi.mock('src/ts/storage/database.svelte', () => ({ getDatabase: () => state.db }))
 vi.mock('src/ts/globalApi.svelte', () => ({ globalFetch: vi.fn() }))
 const storage = vi.hoisted(() => ({
@@ -134,8 +134,10 @@ describe('Hypa embedding infrastructure', () => {
         expect(readPersistentJsonBatch).toHaveBeenCalledTimes(1)
         vi.mocked(globalFetch).mockResolvedValueOnce({
             ok: true,
+            headers: {},
+            status: 200,
             data: { data: [{ embedding: [0, 1] }] },
-        } as any)
+        })
         expect((await processor.similaritySearchScored('query')).map(([, score]) => score)).toEqual([1, 1, 0])
 
         hypaVectorCache.clear()
@@ -159,8 +161,10 @@ describe('Hypa embedding infrastructure', () => {
         vi.mocked(readPersistentJsonBatch).mockRejectedValueOnce(new Error('cache unavailable'))
         vi.mocked(globalFetch).mockResolvedValueOnce({
             ok: true,
+            headers: {},
+            status: 200,
             data: { data: [{ embedding: [0, 1] }] },
-        } as any)
+        })
         vi.mocked(isLocalNetworkUrl).mockReturnValueOnce(true)
         state.db.hypaCustomSettings.url = 'http://localhost:8000'
         const vectors = await embedder().documents([
@@ -183,8 +187,10 @@ describe('Hypa embedding infrastructure', () => {
         state.db.voyageApiKey = 'key'
         vi.mocked(globalFetch).mockResolvedValue({
             ok: true,
+            headers: {},
+            status: 200,
             data: { data: [{ embedding: [1, 0] }] },
-        } as any)
+        })
         const selectionEmbedder = embedder()
         await selectionEmbedder.documents([{ content: 'document', summaryIndex: 0 }])
         expect(globalFetch).toHaveBeenLastCalledWith(
@@ -205,12 +211,17 @@ describe('Hypa embedding infrastructure', () => {
         state.db.hypaCustomSettings.url = 'https://embedding.test'
         let active = 0
         let peak = 0
-        vi.mocked(globalFetch).mockImplementation(async (_url, init: any) => {
+        vi.mocked(globalFetch).mockImplementation(async (_url, init) => {
             active++
             peak = Math.max(peak, active)
             await new Promise(resolve => setTimeout(resolve, 1))
             active--
-            return { ok: true, data: { data: init.body.input.map(() => ({ embedding: [1, 0] })) } } as any
+            return {
+                ok: true,
+                headers: {},
+                status: 200,
+                data: { data: (init.body as { input: string[] }).input.map(() => ({ embedding: [1, 0] })) },
+            }
         })
         const selectionEmbedder = embedder()
 

@@ -201,8 +201,8 @@ it('transfers file formats with authentication and preserves binary values', asy
 
     fetchMock.mockResolvedValueOnce(new Response(encode(value)))
     const received = await storage.decodeFile('preset', bytes)
-    expect(received.name).toBe(value.name)
-    expect(new Uint8Array(received.bytes)).toEqual(bytes)
+    expect(received).toMatchObject({ name: value.name, bytes: expect.any(Uint8Array) })
+    expect(new Uint8Array((received as typeof value).bytes)).toEqual(bytes)
     expect(fetchMock.mock.calls[1][0]).toBe('/api/file-formats/preset/decode')
 
     fetchMock.mockResolvedValueOnce(new Response('{"code":"AUTH_REQUIRED"}', { status: 401 }))

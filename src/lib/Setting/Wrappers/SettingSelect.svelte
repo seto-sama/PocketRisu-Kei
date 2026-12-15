@@ -15,9 +15,9 @@
 
     let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx))
+    let localValue = $derived(getSettingValue(item, ctx) as string)
 
-    function commitValue(val: any) {
+    function commitValue(val: string) {
         localValue = val
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
@@ -49,7 +49,7 @@
             <Select className="w-(--risu-control-width)" size="sm" bind:value={() => localValue, commitValue}>
                 {#each processedOptions as opt}
                     <SelectOption value={opt.value}>
-                        {opt.labelKey ? (language as any)[opt.labelKey] : opt.label}
+                        {opt.labelKey ? language[opt.labelKey] : opt.label}
                     </SelectOption>
                 {/each}
             </Select>
@@ -58,12 +58,12 @@
 {:else}
     <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     <Select className="mt-2 mb-4" bind:value={() => localValue, commitValue}>
         {#each processedOptions as opt}
             <SelectOption value={opt.value}>
-                {opt.labelKey ? (language as any)[opt.labelKey] : opt.label}
+                {opt.labelKey ? language[opt.labelKey] : opt.label}
             </SelectOption>
         {/each}
     </Select>

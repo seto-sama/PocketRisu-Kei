@@ -122,6 +122,14 @@ function stopBufferedTTS() {
     if (currentContext) void currentContext.close()
 }
 
+function audioBuffer({ ok, data }: Awaited<ReturnType<typeof globalFetch>>): ArrayBuffer {
+    if (!(data instanceof Uint8Array)) throw new Error(String(data))
+    if (!ok) throw new Error(Buffer.from(data).toString('utf-8'))
+    if (data.buffer instanceof ArrayBuffer && data.byteOffset === 0 && data.byteLength === data.buffer.byteLength)
+        return data.buffer
+    return new Uint8Array(data).buffer
+}
+
 export async function sayTTS(character: character, text: string) {
     try {
         if (!character) {
@@ -267,15 +275,10 @@ export async function sayTTS(character: character, text: string) {
                     body: body,
                     rawResponse: true,
                 })
-                if (response.ok) {
-                    await playAudio(response.data.buffer, 'audio/wav', {
-                        ttsMode: settings.provider,
-                        characterId: character.chaId,
-                    })
-                } else {
-                    const textBuffer: Uint8Array = response.data.buffer
-                    throw new Error(Buffer.from(textBuffer).toString('utf-8'))
-                }
+                await playAudio(audioBuffer(response), 'audio/wav', {
+                    ttsMode: settings.provider,
+                    characterId: character.chaId,
+                })
                 break
             }
             case 'fishspeech': {
@@ -308,16 +311,10 @@ export async function sayTTS(character: character, text: string) {
                     body: body,
                     rawResponse: true,
                 })
-                if (response.ok) {
-                    await playAudio(response.data.buffer, 'audio/mpeg', {
-                        ttsMode: settings.provider,
-                        characterId: character.chaId,
-                    })
-                } else {
-                    const textBuffer: Uint8Array = response.data.buffer
-                    const text = Buffer.from(textBuffer).toString('utf-8')
-                    throw new Error(text)
-                }
+                await playAudio(audioBuffer(response), 'audio/mpeg', {
+                    ttsMode: settings.provider,
+                    characterId: character.chaId,
+                })
                 break
             }
         }

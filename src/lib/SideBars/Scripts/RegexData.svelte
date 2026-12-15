@@ -190,7 +190,7 @@
             <Textarea
                 autocomplete="off"
                 bind:value={value.out}
-                onInput={_e => {
+                onInput={() => {
                     onSharedChange()
                     invalidateDisplay()
                 }}

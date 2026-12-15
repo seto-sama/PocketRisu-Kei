@@ -12,7 +12,7 @@ describe('normalizeJSON path-based cycle detection', () => {
     })
 
     test('real circular reference is replaced with null without infinite loop', () => {
-        const o: any = {}
+        const o: Record<string, unknown> = {}
         o.self = o
         const result = normalizeJSON(o)
         expect(result).toEqual({ self: null })

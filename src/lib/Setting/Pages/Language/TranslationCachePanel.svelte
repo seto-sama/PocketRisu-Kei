@@ -176,7 +176,7 @@
             }
             await downloadFile('translation_cache.json', cache)
             notifySuccess(language.browserDownloadStarted)
-        } catch (error: any) {
+        } catch (error) {
             alertError(error?.message ?? String(error))
         }
     }
@@ -197,7 +197,7 @@
             } else {
                 notifySuccess(language.importTranslationCacheSuccess.replace('{0}', String(count)))
             }
-        } catch (error: any) {
+        } catch (error) {
             alertError(error?.message ?? String(error))
         }
     }
@@ -211,7 +211,7 @@
             originalVisibleCacheEntries = {}
             resetTranslationCacheEditState()
             alertNormal(language.clearTranslationCacheSuccess)
-        } catch (error: any) {
+        } catch (error) {
             alertError(error?.message ?? String(error))
         }
     }

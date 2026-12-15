@@ -2,7 +2,7 @@
     import AvatarFallback from '../UI/AvatarFallback.svelte'
 
     interface Props {
-        onClick?: any
+        onClick?: (event: MouseEvent) => void
         additionalStyle?: string | Promise<string>
         interactive?: boolean
         label?: string

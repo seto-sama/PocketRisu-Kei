@@ -52,7 +52,7 @@ function defineTransfer<Snapshot, Imported>(transfer: PresetTransfer<Snapshot, I
     return transfer
 }
 
-function readJson(file: PresetImportFile): any {
+function readJson(file: PresetImportFile): Record<string, unknown> & { data?: Record<string, unknown> } {
     return JSON.parse(Buffer.from(file.data).toString('utf-8'))
 }
 
@@ -157,7 +157,10 @@ const presetTransfers = {
         async import(db, [file]) {
             const container = readJson(file)
             if (container?.type !== 'risu' || !container.data) throw invalidPresetFile()
-            const preset = createHypaV3Preset(container.data.name || 'Imported Preset', container.data.settings || {})
+            const preset = createHypaV3Preset(
+                (typeof container.data.name === 'string' && container.data.name) || 'Imported Preset',
+                (typeof container.data.settings === 'object' && container.data.settings) || {},
+            )
             preset.tagIds = normalizeTagIds(container.data.tagIds ?? container.data.folderId)
             const result = appendPresetItem(db.hypaV3Presets, preset)
             db.hypaV3Presets = result.items
@@ -270,7 +273,7 @@ export type PresetTransferKind = keyof typeof presetTransfers
 type ImportedPreset<Kind extends PresetTransferKind> = Awaited<ReturnType<(typeof presetTransfers)[Kind]['import']>>
 
 export async function exportPreset(kind: PresetTransferKind, index: number): Promise<void> {
-    const transfer: PresetTransfer<any, unknown> = presetTransfers[kind]
+    const transfer: PresetTransfer<unknown, unknown> = presetTransfers[kind]
     try {
         const preset = transfer.snapshot(getDatabase(), index)
         if (preset === undefined) return

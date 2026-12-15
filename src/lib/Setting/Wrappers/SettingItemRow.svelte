@@ -13,7 +13,7 @@
 
     let { item, compact = false, control }: Props = $props()
 
-    const helpText = $derived(item.helpKey ? (language.help as any)[item.helpKey] : item.description)
+    const helpText = $derived(item.helpKey ? language.help[item.helpKey] : item.description)
 </script>
 
 <SettingRow

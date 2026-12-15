@@ -24,6 +24,8 @@ import { createEntityId } from 'src/ts/id'
 import type { PresetTagFields } from 'src/ts/preset/tags'
 import type { ModelPreset } from 'src/ts/preset/types'
 
+type HypaTokenizer = Pick<ChatTokenizer, 'getRevenantSpec' | 'tokenizeChat'>
+
 export interface HypaV3Preset extends PresetTagFields {
     id: string
     name: string
@@ -92,7 +94,7 @@ export interface HypaV3Result {
     memory?: SerializableHypaV3Data
     summaryPending?: boolean
     deferredRemoteSelection?: boolean
-    serverExecution?: Record<string, unknown>
+    serverExecution?: Record<string, unknown> & { summaryRequests: { purpose: string; chatMemos: (string | null)[] }[] }
 }
 
 export interface HypaV3ExecutionOptions {
@@ -164,7 +166,7 @@ function getServerHypaSummaryProvider(
 function planServerHypaSelection(input: {
     deferredMemoryPrompt: string
     summaryProvider: ModelPreset
-    tokenizer: ChatTokenizer
+    tokenizer: HypaTokenizer
     settings: HypaV3Settings
     chats: OpenAIChat[]
     data: HypaV3Data
@@ -436,7 +438,7 @@ export async function hypaMemoryV3(
     maxContextTokens: number,
     room: Chat,
     char: character,
-    tokenizer: ChatTokenizer,
+    tokenizer: HypaTokenizer,
     options?: HypaV3ExecutionOptions,
 ): Promise<HypaV3Result> {
     const settings = getCurrentHypaV3Preset().settings
@@ -503,7 +505,7 @@ async function hypaMemoryV3Main(
     maxContextTokens: number,
     room: Chat,
     char: character,
-    tokenizer: ChatTokenizer,
+    tokenizer: HypaTokenizer,
     settings: HypaV3Settings,
     options?: HypaV3ExecutionOptions,
 ): Promise<HypaV3Result> {

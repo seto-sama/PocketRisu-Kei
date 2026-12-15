@@ -626,7 +626,7 @@ export async function emptyCharacterTrash() {
 export function changeChar(
     characterId: string,
     arg: {
-        reseter?: () => any
+        reseter?: () => void
     } = {},
 ): boolean {
     const characters = getDatabase().characters

@@ -37,7 +37,7 @@ describe('OpenAI Responses Vision Quality', () => {
             { apiKey: 'sk-test' },
         )
 
-        const input = prepared.body.input as Array<Record<string, any>>
+        const input = prepared.body.input as Array<Record<string, unknown>>
         expect(input[0].content).toEqual([
             { type: 'input_text', text: 'inspect' },
             {

@@ -117,13 +117,13 @@
         }
     }
 
-    const onOpen = (_isDetail: boolean = true, bookRef?: any) => {
+    const onOpen = (_isDetail: boolean = true, bookRef?: loreBook) => {
         if (bookRef) {
             openedRefs.add(bookRef)
             openedRefs = new Set(openedRefs)
         }
     }
-    const onClose = (_isDetail: boolean = true, bookRef?: any) => {
+    const onClose = (_isDetail: boolean = true, bookRef?: loreBook) => {
         if (bookRef) {
             openedRefs.delete(bookRef)
             openedRefs = new Set(openedRefs)

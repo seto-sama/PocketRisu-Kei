@@ -1,3 +1,4 @@
+import type { language } from 'src/lang'
 import type { Database } from '../storage/database.svelte'
 import type { CustomComponentId, CustomComponentProps } from './customComponents'
 import type { InputCommitMode } from '../inputCommit'
@@ -94,7 +95,7 @@ export interface SettingItem {
     // Already-localized description for settings assembled inside a component.
     description?: string
 
-    helpKey?: string
+    helpKey?: keyof typeof language.help
 
     helpUnrecommended?: boolean
 
@@ -120,11 +121,11 @@ export interface SettingItem {
 
     componentProps?: CustomComponentProps
 
-    getValue?: (db: Database, ctx?: SettingContext) => any
+    getValue?: (db: Database, ctx?: SettingContext) => unknown
 
-    setValue?: (db: Database, val: any, ctx?: SettingContext) => void
+    setValue?: (db: Database, val: unknown, ctx?: SettingContext) => void
 
-    onChange?: (val: any, ctx: SettingContext) => void
+    onChange?: (val: unknown, ctx: SettingContext) => void
 }
 
 export interface SettingCategory {

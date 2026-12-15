@@ -86,7 +86,7 @@ export const advancedSettingsItems: SettingItem[] = [
         labelKey: 'pluginMemoryWarningTitle',
         helpKey: 'pluginStorageWarningThreshold',
         getValue: () => getPluginStorageWarningMB(),
-        setValue: (_db, value) => setPluginStorageWarningMB(value),
+        setValue: (_db, value) => setPluginStorageWarningMB(Number(value)),
         options: { min: 0, suffix: 'MB', disableable: true, defaultValue: DEFAULT_PLUGIN_STORAGE_WARNING_MB },
     },
     {

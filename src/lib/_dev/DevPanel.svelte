@@ -61,7 +61,7 @@
             savedToggleValues: { prompt: 'C' },
         }
         try {
-            const result = await chooseSaveConflict<any>(
+            const result = await chooseSaveConflict<unknown>(
                 base,
                 createDelta(base, local),
                 server,

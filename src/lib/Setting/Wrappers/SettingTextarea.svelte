@@ -14,7 +14,7 @@
 
     let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx))
+    let localValue = $derived(getSettingValue(item, ctx) as string)
     let draftValue = $derived(localValue ?? '')
 
     function commitValue(val: string) {
@@ -29,8 +29,8 @@
 {#if ctx.layout === 'row'}
     <div class="py-3 border-t border-darkborderc" data-setting-id={item.id}>
         <span class="text-sm text-maintext">{getLabel(item)}</span>
-        {#if item.helpKey && (language.help as any)[item.helpKey]}
-            <p class="text-xs text-subtext mt-0.5">{(language.help as any)[item.helpKey]}</p>
+        {#if item.helpKey && language.help[item.helpKey]}
+            <p class="text-xs text-subtext mt-0.5">{language.help[item.helpKey]}</p>
         {/if}
         <Textarea
             className="mt-2"
@@ -49,7 +49,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     <Textarea
         className="mt-2 mb-4"

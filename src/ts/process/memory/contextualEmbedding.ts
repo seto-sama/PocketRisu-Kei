@@ -39,6 +39,12 @@ const VOYAGE_API_URL = 'https://api.voyageai.com/v1/contextualizedembeddings'
 const MAX_CHUNKS_PER_REQUEST = 16000
 const MAX_INPUTS_PER_REQUEST = 1000
 
+function embeddingGroups({ ok, data }: Awaited<ReturnType<typeof globalFetch>>) {
+    const groups = (data as { data?: { data: { embedding: VectorArray }[] }[] })?.data
+    if (!ok || !Array.isArray(groups)) throw new Error(JSON.stringify(data))
+    return groups
+}
+
 class VoyageContextProvider implements ContextualEmbeddingProvider {
     readonly modelId: 'voyage-context-3' | 'voyage-context-4'
 
@@ -74,14 +80,10 @@ class VoyageContextProvider implements ContextualEmbeddingProvider {
                 },
             })
 
-            if (!response.ok || !response.data.data) {
-                throw new Error(JSON.stringify(response.data))
-            }
+            const embeddings = embeddingGroups(response)
 
             for (let i = 0; i < batch.length; i++) {
-                const groupEmbeddings: VectorArray[] = response.data.data[i].data.map(
-                    (item: { embedding: VectorArray }) => item.embedding,
-                )
+                const groupEmbeddings: VectorArray[] = embeddings[i].data.map(item => item.embedding)
                 allResults[groupOffset + i] = groupEmbeddings
             }
 
@@ -105,11 +107,9 @@ class VoyageContextProvider implements ContextualEmbeddingProvider {
             },
         })
 
-        if (!response.ok || !response.data.data) {
-            throw new Error(JSON.stringify(response.data))
-        }
+        const embeddings = embeddingGroups(response)
 
-        return response.data.data.map((group: { data: { embedding: VectorArray }[] }) => group.data[0].embedding)
+        return embeddings.map(group => group.data[0].embedding)
     }
 
     getCacheKeySuffix(contextTexts?: string[]): string {

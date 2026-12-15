@@ -2,28 +2,32 @@ import isEqual from 'fast-deep-equal'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 
 const identityKeys = ['chaId', 'id', 'chatId'] as const
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export type MergePath = Array<string | { key: string; value: string }>
-export type MergeConflict = { path: MergePath; base: any; local: any; server: any; kind?: 'order' }
+export type MergeConflict = { path: MergePath } & (
+    | { kind: 'order'; base: string[]; local: string[]; server: string[] }
+    | { kind?: 'value'; base: unknown; local: unknown; server: unknown }
+)
 export type ConflictChoice = 'local' | 'server'
 type ConflictResolver = (conflict: MergeConflict) => ConflictChoice
 
-function resolveValue(base: any, local: any, server: any, path: MergePath, resolve?: ConflictResolver) {
+function resolveValue(base: unknown, local: unknown, server: unknown, path: MergePath, resolve?: ConflictResolver) {
     if (isEqual(base, local)) return server
     if (isEqual(base, server) || isEqual(local, server)) return local
     return resolve?.({ path, base, local, server }) === 'server' ? server : local
 }
 
 function resolveArrayOrder(
-    before: Map<string, any>,
-    ours: Map<string, any>,
-    theirs: Map<string, any>,
-    merged: Map<string, any>,
+    before: Map<string, unknown>,
+    ours: Map<string, unknown>,
+    theirs: Map<string, unknown>,
+    merged: Map<string, unknown>,
     path: MergePath,
     resolve: ConflictResolver,
 ) {
-    const ids = (items: Map<string, any>) => ({ items: [...items.keys()].map(id => ({ id })) })
+    const ids = (items: Map<string, unknown>) => ({ items: [...items.keys()].map(id => ({ id })) })
     const serverIds = [...theirs.keys()]
     const present = new Set(serverIds)
     const changes = createDelta(ids(before), ids(ours)).filter(change => {
@@ -46,28 +50,29 @@ function resolveArrayOrder(
 }
 
 function mergeLocalChanges(
-    base: any,
-    local: any,
-    server: any,
+    base: unknown,
+    local: unknown,
+    server: unknown,
     atomicMessages = false,
     resolveConflict?: ConflictResolver,
     path: MergePath = [],
-): any {
+): unknown {
     if (isEqual(base, local)) return server
     if (resolveConflict && (isEqual(base, server) || isEqual(local, server))) return local
     if (Array.isArray(local) && Array.isArray(server) && (base === undefined || Array.isArray(base))) {
-        const lists = [base ?? [], local, server]
+        const original = Array.isArray(base) ? base : []
+        const lists = [original, local, server]
         const identity = identityKeys.find(
             key =>
                 lists.some(list => list.length > 0) &&
                 lists.every(list => list.every(item => typeof item?.[key] === 'string' && item[key])),
         )
         if (identity) {
-            const byId = (list: any[]) => new Map(list.map(item => [item[identity], item]))
-            const before = byId(base ?? []),
+            const byId = (list: unknown[]) => new Map<string, unknown>(list.map(item => [item[identity], item]))
+            const before = byId(original),
                 ours = byId(local),
                 theirs = byId(server)
-            const merged = new Map<string, any>()
+            const merged = new Map<string, unknown>()
             for (const [id, item] of ours) {
                 // Preserve a server deletion unless this client edited the item.
                 if (before.has(id) && !theirs.has(id) && isEqual(before.get(id), item)) continue
@@ -116,7 +121,10 @@ function mergeLocalChanges(
     if (isObject(local) && isObject(server) && (base === undefined || isObject(base))) {
         const result = { ...server }
         for (const key of new Set([...Object.keys(base ?? {}), ...Object.keys(local)])) {
-            if (Object.hasOwn(base ?? {}, key) === Object.hasOwn(local, key) && isEqual(base?.[key], local[key]))
+            if (
+                Object.hasOwn(isObject(base) ? base : {}, key) === Object.hasOwn(local, key) &&
+                isEqual(base?.[key], local[key])
+            )
                 continue
             if (!Object.hasOwn(local, key) && !resolveConflict) delete result[key]
             else {

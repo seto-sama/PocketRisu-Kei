@@ -63,14 +63,18 @@
                     requestTimeoutMs: 15_000,
                 })
                 if (!active) return
-                const steps = result.data?.trainingStepsLeft
+                const subscription = result.data as {
+                    trainingStepsLeft?: { fixedTrainingStepsLeft: number; purchasedTrainingSteps: number }
+                    usage?: { percent?: number; isNegative?: boolean; timeUntilNextPercent?: number }
+                }
+                const steps = subscription?.trainingStepsLeft
                 anlas =
                     result.ok &&
                     Number.isFinite(steps?.fixedTrainingStepsLeft) &&
                     Number.isFinite(steps?.purchasedTrainingSteps)
                         ? { subscription: steps.fixedTrainingStepsLeft, paid: steps.purchasedTrainingSteps }
                         : null
-                const usage = result.data?.usage
+                const usage = subscription?.usage
                 if (result.ok && typeof usage?.percent === 'number' && Number.isFinite(usage.percent)) {
                     now = Date.now()
                     percent = usage.isNegative ? 0 : Math.max(0, usage.percent)

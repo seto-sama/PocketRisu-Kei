@@ -182,7 +182,7 @@
         },
     }
     interface Props {
-        openGrid?: any
+        openGrid?: () => void
         openDrive?: () => void
         onNavigate?: () => void
         hidden?: boolean

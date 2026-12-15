@@ -26,7 +26,7 @@ const fieldAliases: Record<string, keyof typeof language> = {
     hypaV3Data: 'longTermMemory',
 }
 
-const isObject = (value: unknown): value is Record<string, any> =>
+const isObject = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
 
 function format(template: string, index: number) {
@@ -46,7 +46,7 @@ function fieldLabel(field: string, path: MergePath, source: unknown) {
     const key = fieldAliases[field] ?? toggleKey
     const namespace = path
         .slice(0, -1)
-        .reduce<any>((current, part) => (typeof part === 'string' ? current?.[part] : current), language)
+        .reduce<unknown>((current, part) => (typeof part === 'string' ? current?.[part] : current), language)
     for (const candidate of [
         namespace?.[key],
         (language as Record<string, unknown>)[key],
@@ -59,7 +59,7 @@ function fieldLabel(field: string, path: MergePath, source: unknown) {
 }
 
 function conflictPathLabel(path: MergePath, source: unknown, index: number): string {
-    let current: any = source
+    let current = source
     const labels: string[] = []
     for (let position = 0; position < path.length; position++) {
         const part = path[position]
@@ -75,7 +75,7 @@ function conflictPathLabel(path: MergePath, source: unknown, index: number): str
                 : -1
             current = itemIndex >= 0 ? current[itemIndex] : undefined
             labels.push(
-                current?.name ||
+                (isObject(current) && typeof current.name === 'string' && current.name) ||
                     (part.key === 'chatId'
                         ? format(language.saveConflict.message, itemIndex >= 0 ? itemIndex : index)
                         : format(language.saveConflict.item, itemIndex >= 0 ? itemIndex : index)),
@@ -119,7 +119,7 @@ export function presentSaveConflict(conflict: MergeConflict, index: number, sour
             : label
         const parentPath = path.at(-2)
         if (path.at(-1) === 'data' && typeof parentPath !== 'string' && parentPath?.key === 'chatId') {
-            const parent = conflict[side]
+            const parent = isObject(conflict[side]) ? conflict[side] : undefined
             const type =
                 parent?.kind === 'imageGeneration'
                     ? language.imageGeneration
@@ -127,7 +127,10 @@ export function presentSaveConflict(conflict: MergeConflict, index: number, sour
                       ? roleLabel(parent.role)
                       : valueType(value)
             return {
-                name: parent?.name || parent?.saying || label,
+                name:
+                    (typeof parent?.name === 'string' && parent.name) ||
+                    (typeof parent?.saying === 'string' && parent.saying) ||
+                    label,
                 type: value === undefined ? language.saveConflict.deleted : type,
                 text: valueText(value),
             }
@@ -135,7 +138,7 @@ export function presentSaveConflict(conflict: MergeConflict, index: number, sour
         const text = path.at(-1) === 'role' && message ? roleLabel(value) : valueText(value)
         return { name, type: valueType(value), text }
     }
-    const collect = (server: any, local: any, path: MergePath) => {
+    const collect = (server: unknown, local: unknown, path: MergePath) => {
         if (valuesEqual(server, local)) return
         if ((isObject(server) || server === undefined) && (isObject(local) || local === undefined)) {
             const keys = new Set([...Object.keys(server ?? {}), ...Object.keys(local ?? {})])

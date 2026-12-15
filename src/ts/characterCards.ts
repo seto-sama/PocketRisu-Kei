@@ -70,7 +70,7 @@ function isLegacyCharacterCardJSON(value: unknown): boolean {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         return false
     }
-    const data = value as Record<string, any>
+    const data = value as Record<string, unknown>
     return !!(
         (data.char_name || data.name) &&
         (data.char_persona || data.description) &&
@@ -82,8 +82,13 @@ function isCharacterImportJSON(value: unknown): boolean {
     return isCurrentCharacterCard(value) || isLegacyCharacterCardJSON(value)
 }
 
-function isCurrentCharacterCard(value: any): boolean {
-    return value?.spec === 'chara_card_v2' || value?.spec === 'chara_card_v3'
+function isCurrentCharacterCard(value: unknown): value is CharacterCardV2Risu | CharacterCardV3 {
+    return (
+        !!value &&
+        typeof value === 'object' &&
+        'spec' in value &&
+        (value.spec === 'chara_card_v2' || value.spec === 'chara_card_v3')
+    )
 }
 
 export async function getCharacterImageFormat(data: Uint8Array | Blob): Promise<'png' | 'charx' | null> {
@@ -155,18 +160,22 @@ export async function importFile(name: string, data: Uint8Array | File): Promise
     return true
 }
 
-export async function importCharacterProcess<T extends boolean = false>(f: {
+type CharacterImport<T extends boolean> = {
     name: string
     data: Uint8Array | File | ReadableStream<Uint8Array>
     returnCharacter?: T // Only works with v3 charx.
-}): Promise<T extends true ? character | number | null : number | null> {
+}
+export function importCharacterProcess<T extends boolean = false>(
+    f: CharacterImport<T>,
+): Promise<T extends true ? character | number | null : number | null>
+export async function importCharacterProcess(f: CharacterImport<boolean>): Promise<character | number | null> {
     const fileName = f.name.toLowerCase()
     if (fileName.endsWith('.json')) {
         if (f.data instanceof ReadableStream) {
             return null
         }
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer())
-        let da: any
+        let da: unknown
         try {
             da = JSON.parse(bytesToUtf8(data))
         } catch {
@@ -187,7 +196,7 @@ export async function importCharacterProcess<T extends boolean = false>(f: {
         }
         if (imported) {
             const db = getDatabase()
-            return (db.characters.length - 1) as any
+            return db.characters.length - 1
         } else {
             alertError(language.errors.noData)
             return
@@ -230,9 +239,7 @@ export async function importCharacterProcess<T extends boolean = false>(f: {
         if (!v) {
             return v === null ? null : undefined
         }
-        if (f.returnCharacter) {
-            return v as any
-        }
+        if (typeof v === 'object') return v
         return getDatabase().characters.length - 1
     }
 
@@ -297,7 +304,7 @@ export async function importCharacterProcess<T extends boolean = false>(f: {
         return
     }
 
-    let parsed: any
+    let parsed: unknown
     try {
         parsed = JSON.parse(bytesToUtf8(base64ToBytes(readedChara)))
     } catch {
@@ -526,14 +533,14 @@ export async function exportChar(charaID: number): Promise<string> {
     return ''
 }
 
-async function importCharacterCardSpec<T extends boolean = false>(
+async function importCharacterCardSpec(
     card: CharacterCardV2Risu | CharacterCardV3,
     img?: Uint8Array,
     mode: 'hub' | 'normal' = 'normal',
     assetDict: { [key: string]: string } = {},
     overrideLorebook: loreBook[] = null,
-    returnValue: T = false as T,
-): Promise<(T extends true ? character | false : boolean) | null> {
+    returnValue = false,
+): Promise<character | boolean | null> {
     if (!card || (card.spec !== 'chara_card_v2' && card.spec !== 'chara_card_v3')) {
         return false
     }
@@ -627,7 +634,7 @@ async function importCharacterCardSpec<T extends boolean = false>(
                     await sleep(10)
                 }
                 let fileName = ''
-                let imgp = ''
+                let imgp: string
                 if (data.assets[i].name) {
                     fileName = data.assets[i].name
                 }
@@ -683,13 +690,12 @@ async function importCharacterCardSpec<T extends boolean = false>(
     const charbook = data.character_book
     let lorebook: loreBook[] = overrideLorebook ?? []
     let loresettings: undefined | loreSettings = undefined
-    let loreExt: undefined | any = undefined
+    let loreExt: CharacterBook['extensions']
     if (charbook) {
         const a = convertCharbook({
             lorebook: overrideLorebook ? [] : lorebook,
             charbook,
             loresettings,
-            loreExt,
         })
 
         if (!overrideLorebook) {
@@ -787,21 +793,16 @@ async function importCharacterCardSpec<T extends boolean = false>(
     migrateEmotionImagesToAssets(char)
 
     if (returnValue) {
-        return char as any
+        return char
     }
 
     db.characters.push(char)
     notifySuccess(language.importedCharacter)
-    return true as any
+    return true
 }
 
-function convertCharbook(arg: {
-    lorebook: loreBook[]
-    charbook: CharacterBook
-    loresettings: loreSettings
-    loreExt: any
-}) {
-    let { lorebook, loresettings, loreExt, charbook } = arg
+function convertCharbook(arg: { lorebook: loreBook[]; charbook: CharacterBook; loresettings: loreSettings }) {
+    let { lorebook, loresettings, charbook } = arg
     if (
         !checkNullish(charbook.recursive_scanning) &&
         !checkNullish(charbook.scan_depth) &&
@@ -815,7 +816,7 @@ function convertCharbook(arg: {
         }
     }
 
-    loreExt = charbook.extensions
+    const loreExt = charbook.extensions
 
     for (const book of charbook.entries) {
         let content = book.content
@@ -886,7 +887,7 @@ function convertCharbook(arg: {
             insertorder: book.insertion_order,
             comment: book.name ?? book.comment ?? '',
             content: content,
-            mode: (book.mode as any) ?? 'normal',
+            mode: book.mode ?? 'normal',
             alwaysActive: book.constant ?? false,
             selective: book.selective ?? false,
             extentions: { ...extensions, risu_case_sensitive: book.case_sensitive },
@@ -1141,7 +1142,7 @@ export async function exportCharacterCard(
 }
 
 type RisuLorebookEntry = LorebookEntry & {
-    mode?: string
+    mode?: loreBook['mode']
     folder?: string
 }
 
@@ -1488,14 +1489,14 @@ type CharacterBook = {
     scan_depth?: number // agnai: "Memory: Chat History Depth"
     token_budget?: number // agnai: "Memory: Context Limit"
     recursive_scanning?: boolean // no agnai equivalent. whether entry content can trigger other entries
-    extensions: Record<string, any>
+    extensions: Record<string, unknown> & { risu_fullWordMatching?: boolean }
     entries: Array<charBookEntry>
 }
 
 interface charBookEntry {
     keys: Array<string>
     content: string
-    extensions: Record<string, any>
+    extensions: Record<string, unknown> & { risu_activationPercent?: number; risu_loreCache?: loreBook['loreCache'] }
     enabled: boolean
     insertion_order: number // if two entries inserted, lower "insertion order" = inserted higher
 
@@ -1510,7 +1511,7 @@ interface charBookEntry {
     position?: 'before_char' | 'after_char'
     case_sensitive?: boolean
     use_regex?: boolean
-    mode?: string
+    mode?: loreBook['mode']
     folder?: string
 }
 

@@ -1,3 +1,5 @@
+import { makeTestChat } from './__testChat'
+import type { Chat, Message } from './database.svelte'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyDelta, DeltaConflictError } from '../../../shared/guardedDelta.mjs'
 import {
@@ -14,6 +16,10 @@ import {
     prepareChatGenerationInput,
 } from './chatWorkingCopy'
 
+function room(fields: Pick<Chat, 'message' | 'scriptstate'>): Chat {
+    return makeTestChat({ id: 'room', ...fields })
+}
+
 describe('chat working copies', () => {
     beforeEach(() => {
         discardAllChatWorkingCopies()
@@ -22,7 +28,7 @@ describe('chat working copies', () => {
     })
 
     it('rejects a missing message ID without changing the live chat during save', () => {
-        const chat = { id: 'room', message: [{ data: 'missing ID' }] } as any
+        const chat = room({ message: [{ role: 'user', data: 'missing ID' }] })
         const before = structuredClone(chat)
 
         expect(() => createChatCommitSnapshot('character', chat)).toThrow()
@@ -30,17 +36,14 @@ describe('chat working copies', () => {
     })
 
     it('installs a cancelled reroll swipe even when its local projection was marked dirty', () => {
-        const target = {
+        const target: Message = {
             chatId: 'target',
             role: 'char',
             data: 'old',
             swipes: ['old'],
             swipeId: 0,
         }
-        const base = {
-            id: 'room',
-            message: [{ chatId: 'earlier', role: 'user', data: 'before' }, target],
-        } as any
+        const base = room({ message: [{ chatId: 'earlier', role: 'user', data: 'before' }, target] })
         beginChatGenerationProjection('character', base, {
             messageChatId: 'generated',
             rerollSnapshot: { targetMessage: target },
@@ -64,13 +67,12 @@ describe('chat working copies', () => {
     })
 
     it('rebases a real earlier-message edit over the terminal canonical target', () => {
-        const base = {
-            id: 'room',
+        const base = room({
             message: [
                 { chatId: 'earlier', role: 'user', data: 'before' },
                 { chatId: 'target', role: 'char', data: 'old' },
             ],
-        } as any
+        })
         beginChatGenerationProjection('character', base, {
             messageChatId: 'generated',
             rerollSnapshot: { targetMessage: base.message[1] },
@@ -96,19 +98,18 @@ describe('chat working copies', () => {
     it.each([false, true])(
         'commits hook effects without saving the generated message or trimming reroll history (reroll=%s)',
         reroll => {
-            const base = {
-                id: 'room',
+            const base = room({
                 message: [
                     { chatId: 'user', role: 'user', data: 'question' },
                     ...(reroll
                         ? [
-                              { chatId: 'target', role: 'char', data: 'old answer', swipes: ['old answer'] },
-                              { chatId: 'comment', role: 'user', data: 'note', isComment: true },
+                              { chatId: 'target', role: 'char' as const, data: 'old answer', swipes: ['old answer'] },
+                              { chatId: 'comment', role: 'user' as const, data: 'note', isComment: true },
                           ]
                         : []),
                 ],
                 scriptstate: { $state: 'input' },
-            } as any
+            })
             recordChatServerState('character', base, 'input')
             const submitted = { ...structuredClone(base), note: 'submitted note' }
             const input = createChatCommitSnapshot('character', submitted)
@@ -141,11 +142,10 @@ describe('chat working copies', () => {
     )
 
     it('keeps a local variable edit alongside the completed generation state', () => {
-        const input = {
-            id: 'room',
+        const input = room({
             message: [{ chatId: 'user', role: 'user', data: 'question' }],
             scriptstate: { $state: '{"turn":1,"days":2}', $display: 'full' },
-        } as any
+        })
         // Lua start hooks can reorder serialized state keys.
         const prepared = structuredClone(input)
         prepared.scriptstate.$state = '{"days":2,"turn":1}'
@@ -168,20 +168,19 @@ describe('chat working copies', () => {
     })
 
     it.each([false, true])('autosaves only user edits and preserves reversions (reroll=%s)', reroll => {
-        const initialMessages = [
+        const initialMessages: Message[] = [
             { chatId: 'user', role: 'user', data: 'question' },
             ...(reroll
                 ? [
-                      { chatId: 'previous', role: 'char', data: 'previous reply' },
-                      { chatId: 'comment', role: 'user', data: 'note', isComment: true },
+                      { chatId: 'previous', role: 'char' as const, data: 'previous reply' },
+                      { chatId: 'comment', role: 'user' as const, data: 'note', isComment: true },
                   ]
                 : []),
         ]
-        let server = {
-            id: 'room',
+        let server = room({
             message: structuredClone(initialMessages),
             scriptstate: { $state: 'prepared', $display: 'full' },
-        } as any
+        })
         const initialServer = structuredClone(server)
         recordChatServerState('character', server, 'input')
         const prepared = structuredClone(server)
@@ -222,10 +221,7 @@ describe('chat working copies', () => {
     })
 
     it('retains a same-message conflict through terminal generation handoff', () => {
-        const base = {
-            id: 'room',
-            message: [{ chatId: 'earlier', role: 'user', data: 'before' }],
-        } as any
+        const base = room({ message: [{ chatId: 'earlier', role: 'user', data: 'before' }] })
         recordChatServerState('character', base, 'base')
         beginChatGenerationProjection('character', base, { messageChatId: 'generated' })
         const local = structuredClone(base)

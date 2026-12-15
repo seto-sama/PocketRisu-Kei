@@ -6,6 +6,8 @@ import type { ModelPreset } from 'src/ts/preset/types'
 import { getPresetMaxOutputTokens, isOutputTokenField, isPositiveNumber } from 'src/ts/preset/runtime/effectiveConfig'
 import type { ModelModeExtended } from './shared'
 
+type BindingChat = Pick<Chat, 'modelBinding' | 'usePromptPresetParams'>
+
 export type ResolvedBinding =
     { kind: 'modelPreset'; preset: ModelPreset } | { kind: 'block'; reason: 'main-unset' | 'sub-unset' }
 
@@ -17,7 +19,7 @@ function findPreset(id: string | undefined, presets: ModelPreset[]): ModelPreset
 // Unresolved main or sub bindings block instead of silently choosing another
 // model, which could incur cost. Keep dangling IDs so a re-import can reconnect them.
 export function resolveChatModelBinding(
-    chat: Chat | null | undefined,
+    chat: BindingChat | null | undefined,
     mode: ModelModeExtended,
     moduleId?: string,
     presetOverrideId?: string,
@@ -62,7 +64,7 @@ export function resolvePresetMaxOutputTokens(preset: ModelPreset, defaultValue?:
 
 export const DEFAULT_MODEL_PRESET_MAX_CONTEXT = 65_000
 
-export function resolveChatMaxContextTokens(chat: Chat | null | undefined): number {
+export function resolveChatMaxContextTokens(chat: BindingChat | null | undefined): number {
     const db = getDatabase()
     const binding = resolveChatModelBinding(chat, 'model')
     if (binding.kind !== 'modelPreset') return db.maxContext
@@ -79,7 +81,10 @@ export function resolveChatMaxContextTokens(chat: Chat | null | undefined): numb
     return isPositiveNumber(modelLimit) ? Math.min(configuredBudget, modelLimit) : configuredBudget
 }
 
-export function resolveChatMaxResponseTokens(chat: Chat | null | undefined, mode: ModelModeExtended = 'model'): number {
+export function resolveChatMaxResponseTokens(
+    chat: BindingChat | null | undefined,
+    mode: ModelModeExtended = 'model',
+): number {
     const db = getDatabase()
     let binding = resolveChatModelBinding(chat, mode)
     let isMain = mode === 'model'
@@ -125,7 +130,7 @@ function hundredScale(value: number | undefined): number | undefined {
 // Custom-body and additional-parameter overrides are merged later and keep precedence.
 export function applyPromptPresetParams(
     preset: ModelPreset,
-    chat: Chat | null | undefined,
+    chat: BindingChat | null | undefined,
     mode: ModelModeExtended,
 ): ModelPreset {
     if (mode !== 'model') return preset

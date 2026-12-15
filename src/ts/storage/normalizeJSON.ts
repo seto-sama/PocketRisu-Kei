@@ -1,9 +1,11 @@
-export function normalizeJSON(value: any, seen?: WeakSet<object>): any {
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+export function normalizeJSON(value: unknown, seen?: WeakSet<object>): JsonValue | undefined {
     if (value === null || value === undefined) return null
     if (typeof value !== 'object') {
         if (typeof value === 'number' && !isFinite(value)) return null
-        if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') return undefined
-        return value
+        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+        return undefined
     }
     if (value instanceof Date) return value.toISOString()
     if (value instanceof RegExp || value instanceof Error) return {}
@@ -14,7 +16,7 @@ export function normalizeJSON(value: any, seen?: WeakSet<object>): any {
     }
     seen.add(value)
     if (Array.isArray(value)) {
-        const result: any[] = []
+        const result: JsonValue[] = []
         for (const item of value) {
             if (item === undefined) {
                 result.push(null)
@@ -26,7 +28,7 @@ export function normalizeJSON(value: any, seen?: WeakSet<object>): any {
         seen.delete(value)
         return result
     }
-    const result: Record<string, any> = {}
+    const result: Record<string, JsonValue> = {}
     for (const key in value) {
         if (Object.prototype.hasOwnProperty.call(value, key)) {
             const propValue = value[key]

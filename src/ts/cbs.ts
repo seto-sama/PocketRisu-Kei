@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import { selectedFirstMessage } from './process/selectedFirstMessage.ts'
-import type { Database, character, loreBook } from './storage/database.svelte.ts'
+import type { Database, Message, character, loreBook } from './storage/database.svelte.ts'
 import type { CbsConditions } from './parser/cbsCore.ts'
 import { characterAssetPromptList } from './assetPromptList.ts'
 import { codePlaceholder } from './parser/codePlaceholder.ts'
@@ -633,8 +633,8 @@ export function registerCBS(arg: CBSRegisterArg) {
 
             let pointer = matcherArg.chatID
             let pointerMode: 'findLast' | 'findSecondLast' = 'findLast'
-            let message: any
-            let previous_message: any
+            let message: Message | undefined
+            let previous_message: Message | undefined
             while (pointer >= 0) {
                 if (chat.message[pointer].role === 'user') {
                     if (pointerMode === 'findLast') {

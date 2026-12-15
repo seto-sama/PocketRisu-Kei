@@ -15,12 +15,12 @@
 
     let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx))
+    let localValue = $derived(getSettingValue(item, ctx) as number)
     let disabled = $derived(
         typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled,
     )
 
-    function commitValue(val: any) {
+    function commitValue(val: number) {
         localValue = val
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
@@ -38,7 +38,7 @@
 
     // Convert raw stored units at the binding boundary (e.g. temperature 0–200 ↔ 0–2).
     // -1000 marks a disabled slider; enabling restores defaultValue or min.
-    let blockHelpText = $derived(item.helpKey ? (language.help as any)[item.helpKey] : undefined)
+    let blockHelpText = $derived(item.helpKey ? language.help[item.helpKey] : undefined)
 
     function roundReal(v: number): number {
         return Math.round(v * 1e6) / 1e6
@@ -125,7 +125,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
+        {#if item.helpKey}<Help key={item.helpKey} />{/if}
     </span>
     {#if !item.options?.disableable || sliderEnabled}
         <Slider

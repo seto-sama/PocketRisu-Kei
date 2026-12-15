@@ -62,7 +62,7 @@ it('keeps explicitly direct requests out of the server proxy', async () => {
 
 it('applies interceptors once without mutating the caller body', async () => {
     const callback = vi.fn(async () => ({ transformed: true }))
-    bodyIntercepterStore.push({ callback } as any)
+    bodyIntercepterStore.push({ id: 'test', callback })
     const options = { body: { original: true }, interceptor: 'service' }
     await globalFetch('https://provider.example/data', options)
     expect(callback).toHaveBeenCalledOnce()
