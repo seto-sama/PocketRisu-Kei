@@ -1,6 +1,5 @@
 <script lang="ts">
     import { language } from 'src/lang'
-    import Help from 'src/lib/Others/Help.svelte'
     import PresetPickerActions from 'src/lib/UI/PresetPickerActions.svelte'
     import PresetPickerLayout from 'src/lib/UI/PresetPickerLayout.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'

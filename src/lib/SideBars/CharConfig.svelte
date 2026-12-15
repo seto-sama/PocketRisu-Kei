@@ -514,7 +514,7 @@
     {#if !licenseRestricted}
         <Button
             onclick={async () => {
-                const res = await exportChar(selIdState.selId)
+                await exportChar(selIdState.selId)
             }}
             className="mt-6"
         >

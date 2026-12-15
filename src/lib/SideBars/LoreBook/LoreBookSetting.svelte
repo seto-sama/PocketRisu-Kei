@@ -9,7 +9,6 @@
     import SettingsList from '../../UI/components/SettingsList.svelte'
     import Switch from '../../UI/components/Switch.svelte'
     import LoreBookList from './LoreBookList.svelte'
-    import Help from 'src/lib/Others/Help.svelte'
     import IconButton from '../../UI/components/IconButton.svelte'
     import ActionBar from '../../UI/components/ActionBar.svelte'
     import IconButtonGroup from '../../UI/components/IconButtonGroup.svelte'

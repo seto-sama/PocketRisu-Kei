@@ -599,7 +599,7 @@
                         onDragStart={startSidebarDrag}
                         onDragEnd={finishSidebarDrag}
                     >
-                        {#each charImages as char, ind}
+                        {#each charImages as char}
                             <div
                                 class="flex flex-col items-center"
                                 data-sidebar-order-key={char.type === 'normal' ? char.chaId : char.id}
@@ -663,7 +663,7 @@
                                                 onDragStart={startSidebarDrag}
                                                 onDragEnd={finishSidebarDrag}
                                             >
-                                                {#each char.folder as char2, ind}
+                                                {#each char.folder as char2}
                                                     <div
                                                         class="group relative flex items-center z-10"
                                                         role="listitem"

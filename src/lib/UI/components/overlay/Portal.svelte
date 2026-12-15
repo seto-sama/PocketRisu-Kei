@@ -1,10 +1,10 @@
 <script lang="ts">
-    import { getAllContexts, mount, unmount } from 'svelte'
+    import { type Snippet, getAllContexts, mount, unmount } from 'svelte'
     import PortalConsumer from './PortalConsumer.svelte'
 
     interface Props {
         target?: HTMLElement
-        children: any
+        children: Snippet
     }
 
     const { target: target = document.body, children }: Props = $props()

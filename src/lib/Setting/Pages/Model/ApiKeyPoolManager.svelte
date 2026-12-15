@@ -142,7 +142,7 @@
             disabled={formOpen}
             onReorder={orderedIds => reorderApiKeys(orderedIds)}
         >
-            {#each entries as entry, i (entry.id)}
+            {#each entries as entry (entry.id)}
                 <div
                     data-sortable-key={entry.id}
                     class="flex items-center border border-darkborderc rounded-md p-3 gap-2 risu-interactive-surface transition-colors"

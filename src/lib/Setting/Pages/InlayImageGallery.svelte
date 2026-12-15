@@ -30,7 +30,6 @@
     import SettingRenderer from '../SettingRenderer.svelte'
     import { inlayImageSettingsItems } from 'src/ts/setting/inlayImageSettingsData'
     import FullscreenImageViewer from '../../UI/components/FullscreenImageViewer.svelte'
-    import IconButton from '../../UI/components/IconButton.svelte'
     import AssetViewerActions from '../../UI/components/AssetViewerActions.svelte'
     import InlayViewerMetadata from '../../UI/components/InlayViewerMetadata.svelte'
     import Tooltip from '../../UI/components/Tooltip.svelte'

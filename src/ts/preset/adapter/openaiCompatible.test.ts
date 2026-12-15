@@ -277,7 +277,8 @@ describe('streamChatRequest', () => {
             profileSnapshot: makeSnapshot({ providerBaseId: 'openai' }),
         })
 
-        for await (const _delta of streamChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })) {
+        for await (const delta of streamChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })) {
+            expect(delta.textDelta).toBeFalsy()
         }
 
         expect(calls[0].body.stream_options).toEqual({ include_usage: true })

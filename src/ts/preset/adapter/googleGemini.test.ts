@@ -1129,12 +1129,15 @@ describe('context caching wiring', () => {
                 'data: {"candidates":[{"content":{"parts":[]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10000,"candidatesTokenCount":2,"totalTokenCount":10002}}\n\n',
             ]),
         )
-        for await (const _ of streamGoogleChatRequest(
+        let streamedText = ''
+        for await (const delta of streamGoogleChatRequest(
             makePreset(),
             { messages: turnOneMessages, fetchImpl, cache: makeCacheContext(fetchImpl) },
             { apiKey: 'k' },
         )) {
+            streamedText += delta.textDelta ?? ''
         }
+        expect(streamedText).toBe('ok')
         await settleGeminiCacheTasks()
         expect(calls).toHaveLength(2)
         expect(calls[1].method).toBe('POST')
