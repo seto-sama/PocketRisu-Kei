@@ -40,7 +40,9 @@ vi.mock('src/ts/storage/exportAsDataset', () => ({ exportAsDataset: vi.fn() }))
 
 function deferred<T>() {
     let resolve!: (value: T) => void
-    const promise = new Promise<T>(done => { resolve = done })
+    const promise = new Promise<T>(done => {
+        resolve = done
+    })
     return { promise, resolve }
 }
 
@@ -73,8 +75,11 @@ describe('SystemBackup initial settings', () => {
         const settingsResponse = deferred<Response>()
         const snapshotsResponse = deferred<Response>()
         const limits = {
-            maxCount: 50, maxBytes: 500 * 1024 * 1024,
-            currentCount: 1, currentBytes: 84 * 1024 * 1024, logicalBytes: 5511 * 1024 * 1024,
+            maxCount: 50,
+            maxBytes: 500 * 1024 * 1024,
+            currentCount: 1,
+            currentBytes: 84 * 1024 * 1024,
+            logicalBytes: 5511 * 1024 * 1024,
             bounds: { minCount: 1, maxCount: 100, minBytes: 1, maxBytes: 1000 * 1024 * 1024 },
             defaults: { count: 20, bytes: 500 * 1024 * 1024 },
         }
@@ -82,9 +87,13 @@ describe('SystemBackup initial settings', () => {
             const url = String(input)
             if (url === '/api/backup/settings') return settingsResponse.promise
             if (url === '/api/backup/snapshots') return snapshotsResponse.promise
-            if (url === '/api/database/stats?scope=backup') return Promise.resolve(ndjson({
-                backupDisk: { free: 1000, total: 2000 }, estimatedBackupSize: 100,
-            }))
+            if (url === '/api/database/stats?scope=backup')
+                return Promise.resolve(
+                    ndjson({
+                        backupDisk: { free: 1000, total: 2000 },
+                        estimatedBackupSize: 100,
+                    }),
+                )
             throw new Error(`Unexpected request: ${url}`)
         })
 
@@ -94,12 +103,17 @@ describe('SystemBackup initial settings', () => {
 
         expect(target.textContent).toContain(language.backupCreateSection)
         expect(settingSwitch(target, 'backup.schedule.enabled').disabled).toBe(true)
-        settingsResponse.resolve(Response.json({
-            bootReminder: false, schedule: { enabled: true, serverDays: 7, snapshotDays: 3 },
-            directory: { path: '/synthetic/backups', default: '/synthetic/default', isDefault: false },
-            snapshots: limits,
-        }))
-        await expect.poll(() => settingSwitch(target, 'backup.schedule.enabled').getAttribute('aria-checked')).toBe('true')
+        settingsResponse.resolve(
+            Response.json({
+                bootReminder: false,
+                schedule: { enabled: true, serverDays: 7, snapshotDays: 3 },
+                directory: { path: '/synthetic/backups', default: '/synthetic/default', isDefault: false },
+                snapshots: limits,
+            }),
+        )
+        await expect
+            .poll(() => settingSwitch(target, 'backup.schedule.enabled').getAttribute('aria-checked'))
+            .toBe('true')
         expect(target.textContent).toContain('/synthetic/backups')
 
         const limitsButton = Array.from(target.querySelectorAll('button')).find(button =>
@@ -111,10 +125,20 @@ describe('SystemBackup initial settings', () => {
 
         expect(limitsButton.disabled).toBe(false)
 
-        snapshotsResponse.resolve(ndjson({ snapshots: [
-            { kind: 'automatic', id: 'dbbackup-1.bin', note: '', size: 1024, timestamp: 1_800_000_000_000 },
-            { kind: 'manual', id: 'dbbackup-1.bin', note: 'preserved snapshot', size: 1024, timestamp: 1_800_000_000_000 },
-        ] }))
+        snapshotsResponse.resolve(
+            ndjson({
+                snapshots: [
+                    { kind: 'automatic', id: 'dbbackup-1.bin', note: '', size: 1024, timestamp: 1_800_000_000_000 },
+                    {
+                        kind: 'manual',
+                        id: 'dbbackup-1.bin',
+                        note: 'preserved snapshot',
+                        size: 1024,
+                        timestamp: 1_800_000_000_000,
+                    },
+                ],
+            }),
+        )
         await expect.poll(() => summary.getAttribute('aria-busy')).toBe('false')
         expect(target.querySelectorAll(`[aria-label="${language.backupSnapshotRestore}"]`)).toHaveLength(2)
         expect(target.textContent).toContain('preserved snapshot')

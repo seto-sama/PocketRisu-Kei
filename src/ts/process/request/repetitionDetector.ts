@@ -22,11 +22,7 @@ const THOUGHTS_OPEN = '<Thoughts>\n'
 const THOUGHTS_CLOSE = '\n</Thoughts>\n\n'
 
 function normalizeUnit(value: string): string {
-    return value
-        .replace(TRAILING_END, '')
-        .trim()
-        .replace(EDGE_QUOTES, '')
-        .replace(/\s+/gu, ' ')
+    return value.replace(TRAILING_END, '').trim().replace(EDGE_QUOTES, '').replace(/\s+/gu, ' ')
 }
 
 function splitSnapshotChannels(snapshot: string): Array<[suffix: string, text: string]> {

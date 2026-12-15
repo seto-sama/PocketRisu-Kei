@@ -14,7 +14,8 @@ describe('JSON metadata with binary payload', () => {
 
     it('supports an empty body', () => {
         expect(decodeBinaryMessage(encodeBinaryMessage({ method: 'GET' }))).toEqual({
-            metadata: { method: 'GET' }, bytes: new Uint8Array(),
+            metadata: { method: 'GET' },
+            bytes: new Uint8Array(),
         })
     })
 

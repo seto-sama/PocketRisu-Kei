@@ -10,17 +10,11 @@
         chatStatus?: string | null
     }
 
-    let {
-        item,
-        characterName = null,
-        chatName = null,
-        characterStatus = null,
-        chatStatus = null,
-    }: Props = $props()
+    let { item, characterName = null, chatName = null, characterStatus = null, chatStatus = null }: Props = $props()
 
-    const createdAt = $derived(item.meta?.createdAt && item.meta.createdAt > 0
-        ? new Date(item.meta.createdAt).toLocaleString()
-        : null)
+    const createdAt = $derived(
+        item.meta?.createdAt && item.meta.createdAt > 0 ? new Date(item.meta.createdAt).toLocaleString() : null,
+    )
 </script>
 
 <div class="space-y-2 text-xs">
@@ -34,7 +28,9 @@
             <dt class="text-subtext">{language.linkedChat}</dt>
             <dd class="flex min-w-0 items-center gap-1.5 overflow-hidden text-maintext">
                 {#if characterStatus}
-                    <span class="risu-status-warning shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium">{characterStatus}</span>
+                    <span class="risu-status-warning shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium">
+                        {characterStatus}
+                    </span>
                 {:else if characterName}
                     <span class="truncate">{characterName}</span>
                 {/if}
@@ -42,7 +38,9 @@
                     <span class="shrink-0 text-subtext">/</span>
                 {/if}
                 {#if chatStatus}
-                    <span class="risu-status-warning shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium">{chatStatus}</span>
+                    <span class="risu-status-warning shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium">
+                        {chatStatus}
+                    </span>
                 {:else if chatName}
                     <span class="truncate">{chatName}</span>
                 {/if}
@@ -55,7 +53,8 @@
                 <span class="shrink-0 text-subtext">/</span>
             {/if}
             <span class="shrink-0">
-                {#if item.width && item.height}{item.width} × {item.height}{#if item.ext} ({item.ext.toUpperCase()}){/if}{:else}{item.ext?.toUpperCase() ?? ''}{/if}
+                {#if item.width && item.height}{item.width} × {item.height}{#if item.ext}
+                        ({item.ext.toUpperCase()}){/if}{:else}{item.ext?.toUpperCase() ?? ''}{/if}
             </span>
         </dd>
         {#if item.meta?.imageGeneration?.seed !== undefined}

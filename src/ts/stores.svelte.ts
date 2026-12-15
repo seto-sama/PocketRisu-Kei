@@ -1,6 +1,6 @@
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
-import type { character, Database } from "./storage/database.svelte";
-import type { simpleCharacterArgument } from "./parser/types";
+import type { character, Database } from './storage/database.svelte'
+import type { simpleCharacterArgument } from './parser/types'
 import { INPUT_COMMIT_DEBOUNCE_MS } from './inputCommit'
 import type { PopupEditorCommitMode, PopupEditorCommitResult } from './popupEditorCommit'
 import { lgViewport } from './gui/breakpoints'
@@ -8,7 +8,11 @@ import type { language } from 'src/lang'
 import type { hubType } from './characterCards'
 
 // Below Tailwind's lg breakpoint the sidebar overlays the chat instead of docking.
-export const DynamicGUI = { get current() { return !lgViewport.current } }
+export const DynamicGUI = {
+    get current() {
+        return !lgViewport.current
+    },
+}
 
 export const uiState = $state({
     loaded: false,
@@ -101,7 +105,9 @@ export type SettingsSubmenuKey = Exclude<keyof typeof settingsMenu, 'index'>
 
 let selectedCharIndex = $state(-1)
 export const selIdState = {
-    get selId() { return selectedCharIndex },
+    get selId() {
+        return selectedCharIndex
+    },
 }
 
 export function selectCharacter(id: number) {
@@ -122,9 +128,15 @@ let chatRoomRevision = $state(0)
 let messageRevisions = $state.raw<Record<number, number>>({})
 
 export const renderRevision = {
-    get display() { return displayRevision },
-    get chatRoom() { return chatRoomRevision },
-    get messages() { return messageRevisions },
+    get display() {
+        return displayRevision
+    },
+    get chatRoom() {
+        return chatRoomRevision
+    },
+    get messages() {
+        return messageRevisions
+    },
 }
 
 export function invalidateDisplay() {
@@ -178,10 +190,9 @@ export function clearMessageScrollRequest() {
 
 export function applyCustomCSS(css: string) {
     const q = document.querySelector('#customcss')
-    if(q){
+    if (q) {
         q.textContent = css
-    }
-    else{
+    } else {
         const s = document.createElement('style')
         s.id = 'customcss'
         s.textContent = css
@@ -189,13 +200,13 @@ export function applyCustomCSS(css: string) {
     }
 }
 
-export function createSimpleCharacter(char:character){
-    if(!char){
+export function createSimpleCharacter(char: character) {
+    if (!char) {
         return null
     }
 
-    const simpleChar:simpleCharacterArgument = {
-        type: "simple",
+    const simpleChar: simpleCharacterArgument = {
+        type: 'simple',
         name: char.name,
         customscript: char.customscript,
         chaId: char.chaId,
@@ -206,12 +217,11 @@ export function createSimpleCharacter(char:character){
     }
 
     return simpleChar
-
 }
 
 export const DBState = $state({
-    db: {} as any as Database
-});
+    db: {} as any as Database,
+})
 
 export const LoadingStatusState = $state({
     text: '',
@@ -236,24 +246,24 @@ export function dismissClaimedLoadingOverlay(): void {
 
 export const QuickSettings = $state({
     open: false,
-    index: 0
+    index: 0,
 })
 
 export type MenuDef = {
-    name: string,
-    pluginName?: string,
-    sidebarKey?: string,
-    icon: string,
-    iconType:'html'|'img'|'none',
-    callback: any,
-    id: string,
+    name: string
+    pluginName?: string
+    sidebarKey?: string
+    icon: string
+    iconType: 'html' | 'img' | 'none'
+    callback: any
+    id: string
 }
 
 export type ChatPanelDef = {
-    id: string,
-    pluginName: string,
-    html: string,
-    className?: string,
+    id: string
+    pluginName: string
+    html: string
+    className?: string
 }
 
 export const additionalSettingsMenu = $state([] as MenuDef[])
@@ -261,10 +271,12 @@ export const additionalFloatingActionButtons = $state([] as MenuDef[])
 export const additionalHamburgerMenu = $state([] as MenuDef[])
 export const additionalChatMenu = $state([] as MenuDef[])
 export const chatPanelStore = $state([] as ChatPanelDef[])
-export const bodyIntercepterStore = $state([] as {
-    id: string,
-    callback: (body: any, type: string) => Promise<any>
-}[])
+export const bodyIntercepterStore = $state(
+    [] as {
+        id: string
+        callback: (body: any, type: string) => Promise<any>
+    }[],
+)
 export interface PopupEditorMetadata {
     label: string
     value: string
@@ -304,7 +316,7 @@ export const popUpEditorStore = $state({
     hideCancel: false,
     submitKind: 'save' as NonNullable<PopupEditorOptions['submitKind']>,
     onCommit: null as null | ((value: string) => PopupEditorCommitResult | Promise<PopupEditorCommitResult>),
-    onSubmit: null as null | ((value: string) => PopupEditorCommitResult | Promise<PopupEditorCommitResult>)
+    onSubmit: null as null | ((value: string) => PopupEditorCommitResult | Promise<PopupEditorCommitResult>),
 })
 
 export function showPopupEditor(options: PopupEditorOptions) {

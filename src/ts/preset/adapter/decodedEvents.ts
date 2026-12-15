@@ -12,9 +12,9 @@ import type {
  * carries a decoding failure so the adapter can rethrow it as its own error.
  */
 export type DecodedChatEvent =
-    | { type: 'delta', delta: AdapterChatStreamDelta }
-    | { type: 'response', response: AdapterChatResponse }
-    | { type: 'error', error: Omit<AdapterError, 'cause'> }
+    | { type: 'delta'; delta: AdapterChatStreamDelta }
+    | { type: 'response'; response: AdapterChatResponse }
+    | { type: 'error'; error: Omit<AdapterError, 'cause'> }
 
 export interface DecodedChatProgress {
     thinking: string
@@ -28,9 +28,10 @@ export function encodeDecodedChatEvent(event: DecodedChatEvent): string {
 }
 
 export function decodedChatErrorEvent(error: unknown): DecodedChatEvent {
-    const adapterError = error instanceof ModelPresetAdapterError
-        ? error
-        : new ModelPresetAdapterError('parse', error instanceof Error ? error.message : String(error))
+    const adapterError =
+        error instanceof ModelPresetAdapterError
+            ? error
+            : new ModelPresetAdapterError('parse', error instanceof Error ? error.message : String(error))
     const { cause: _cause, ...serialized } = adapterError.toAdapterError()
     return { type: 'error', error: serialized }
 }
@@ -124,16 +125,16 @@ export function createDecodedChatProjection() {
                 text = response.text
                 usage = response.usage ?? usage
                 // The browser executes tools and stores media before posting the final result.
-                awaitingProviderResult ||= !!response.toolCalls?.length
-                    || !!response.media?.length
-                    || isToolFinish(response.finishReason)
+                awaitingProviderResult ||=
+                    !!response.toolCalls?.length || !!response.media?.length || isToolFinish(response.finishReason)
                 return
             }
             const delta = event.delta
             text += delta.textDelta
             if (delta.reasoningDelta) {
                 const last = reasoning.at(-1)
-                if (last && last.text !== undefined && last.redactedData === undefined) last.text += delta.reasoningDelta
+                if (last && last.text !== undefined && last.redactedData === undefined)
+                    last.text += delta.reasoningDelta
                 else reasoning.push({ text: delta.reasoningDelta })
             }
             usage = delta.usage ?? usage

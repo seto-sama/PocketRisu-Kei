@@ -7,7 +7,15 @@
     import Dialog from '../UI/components/Dialog.svelte'
     import EmptyState from '../UI/components/EmptyState.svelte'
 
-    let { entry, file, thumbnailUrl = '', busy = false, onImport, onDownload, onClose }: {
+    let {
+        entry,
+        file,
+        thumbnailUrl = '',
+        busy = false,
+        onImport,
+        onDownload,
+        onClose,
+    }: {
         entry: DriveEntry
         // Pass null to preview the server thumbnail.
         file: File | null
@@ -18,11 +26,21 @@
         onClose: () => void
     } = $props()
     const maxTextBytes = 1024 * 1024
-    const kind = $derived(!file ? (thumbnailUrl ? 'image' : 'unsupported')
-        : getFileType(file.name) === 'image' || /\.(svg|ico)$/i.test(file.name) ? 'image'
-        : /\.(mp4|webm|mov|m4v)$/i.test(file.name) ? 'video'
-        : /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(file.name) ? 'audio'
-        : /\.pdf$/i.test(file.name) ? 'unsupported' : 'text')
+    const kind = $derived(
+        !file
+            ? thumbnailUrl
+                ? 'image'
+                : 'unsupported'
+            : getFileType(file.name) === 'image' || /\.(svg|ico)$/i.test(file.name)
+              ? 'image'
+              : /\.(mp4|webm|mov|m4v)$/i.test(file.name)
+                ? 'video'
+                : /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(file.name)
+                  ? 'audio'
+                  : /\.pdf$/i.test(file.name)
+                    ? 'unsupported'
+                    : 'text',
+    )
     let url = $state('')
     let loading = $state(true)
     let failed = $state(false)
@@ -48,27 +66,48 @@
             return () => URL.revokeObjectURL(objectUrl)
         }
         let cancelled = false
-        void source.slice(0, maxTextBytes).arrayBuffer().then(buffer => {
-            if (cancelled) return
-            // Stream truncated previews to leave partial UTF-8 sequences undecoded.
-            const decoded = new TextDecoder('utf-8', { fatal: true }).decode(buffer, { stream: source.size > maxTextBytes })
-            if (/[\x00-\x08\x0e-\x1f]/.test(decoded)) throw new Error('Binary file')
-            showPopupEditor({
-                value: decoded,
-                title: source.name,
-                description: source.size > maxTextBytes ? language.serverDrive.previewTruncated : '',
-                mode: 'plain',
-                submitKind: 'download',
-                onSubmit: () => { onDownload(); return false },
+        void source
+            .slice(0, maxTextBytes)
+            .arrayBuffer()
+            .then(buffer => {
+                if (cancelled) return
+                // Stream truncated previews to leave partial UTF-8 sequences undecoded.
+                const decoded = new TextDecoder('utf-8', { fatal: true }).decode(buffer, {
+                    stream: source.size > maxTextBytes,
+                })
+                if (/[\x00-\x08\x0e-\x1f]/.test(decoded)) throw new Error('Binary file')
+                showPopupEditor({
+                    value: decoded,
+                    title: source.name,
+                    description: source.size > maxTextBytes ? language.serverDrive.previewTruncated : '',
+                    mode: 'plain',
+                    submitKind: 'download',
+                    onSubmit: () => {
+                        onDownload()
+                        return false
+                    },
+                })
+                onClose()
             })
-            onClose()
-        }).catch(() => { if (!cancelled) failed = true })
-            .finally(() => { if (!cancelled) loading = false })
-        return () => { cancelled = true }
+            .catch(() => {
+                if (!cancelled) failed = true
+            })
+            .finally(() => {
+                if (!cancelled) loading = false
+            })
+        return () => {
+            cancelled = true
+        }
     })
 </script>
 
-<Dialog open={kind !== 'text' || failed} onOpenChange={(open) => { if (!open) onClose() }} size="lg">
+<Dialog
+    open={kind !== 'text' || failed}
+    onOpenChange={open => {
+        if (!open) onClose()
+    }}
+    size="lg"
+>
     {#snippet title()}<span class="break-all">{entry.name}</span>{/snippet}
     <div class="flex h-[min(60dvh,32rem)] items-center justify-center overflow-hidden">
         {#if loading}
@@ -76,11 +115,33 @@
         {:else if failed}
             <EmptyState title={language.serverDrive.previewUnavailable} description="" layout="section" />
         {:else if kind === 'image'}
-            <img src={url} alt={entry.name} class="max-h-full max-w-full object-contain" onerror={() => { failed = true }} />
+            <img
+                src={url}
+                alt={entry.name}
+                class="max-h-full max-w-full object-contain"
+                onerror={() => {
+                    failed = true
+                }}
+            />
         {:else if kind === 'video'}
-            <video src={url} controls playsinline class="max-h-full max-w-full" onerror={() => { failed = true }}></video>
+            <video
+                src={url}
+                controls
+                playsinline
+                class="max-h-full max-w-full"
+                onerror={() => {
+                    failed = true
+                }}
+            ></video>
         {:else if kind === 'audio'}
-            <audio src={url} controls class="w-full" onerror={() => { failed = true }}></audio>
+            <audio
+                src={url}
+                controls
+                class="w-full"
+                onerror={() => {
+                    failed = true
+                }}
+            ></audio>
         {/if}
     </div>
     {#snippet footer()}

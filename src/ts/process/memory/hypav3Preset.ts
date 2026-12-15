@@ -1,13 +1,10 @@
 import { createEntityId } from 'src/ts/id'
 import type { HypaV3Preset, HypaV3Settings } from './hypav3'
 
-export function createHypaV3Preset(
-    name = "New Preset",
-    existingSettings = {}
-): HypaV3Preset {
+export function createHypaV3Preset(name = 'New Preset', existingSettings = {}): HypaV3Preset {
     const settings: HypaV3Settings = {
-        summarizationPrompt: "",
-        reSummarizationPrompt: "",
+        summarizationPrompt: '',
+        reSummarizationPrompt: '',
         memoryTokensRatio: 0.2,
         extraSummarizationRatio: 0,
         maxChatsPerSummary: 6,
@@ -17,22 +14,18 @@ export function createHypaV3Preset(
         preserveOrphanedMemory: false,
         processRegexScript: false,
         doNotSummarizeUserMessage: false,
-        summaryChunkSeparator: "\\n\\n",
+        summaryChunkSeparator: '\\n\\n',
         useExperimentalImpl: false,
         summarizationMaxConcurrent: 1,
         embeddingMaxConcurrent: 1,
         alwaysToggleOn: false,
         queryChatCount: 3,
-    };
+    }
 
-    if (
-        existingSettings &&
-        typeof existingSettings === "object" &&
-        !Array.isArray(existingSettings)
-    ) {
+    if (existingSettings && typeof existingSettings === 'object' && !Array.isArray(existingSettings)) {
         for (const [key, value] of Object.entries(existingSettings)) {
             if (key in settings && typeof value === typeof settings[key]) {
-                settings[key] = value;
+                settings[key] = value
             }
         }
     }
@@ -41,5 +34,5 @@ export function createHypaV3Preset(
         id: createEntityId(),
         name,
         settings,
-    };
+    }
 }

@@ -26,11 +26,13 @@ describe('OpenAI Responses Vision Quality', () => {
         const prepared = await previewResponsesRequest(
             makePreset(),
             {
-                messages: [{
-                    role: 'user',
-                    content: 'inspect',
-                    images: [{ kind: 'image', base64: 'LOW', mime: 'image/jpeg' }],
-                }],
+                messages: [
+                    {
+                        role: 'user',
+                        content: 'inspect',
+                        images: [{ kind: 'image', base64: 'LOW', mime: 'image/jpeg' }],
+                    },
+                ],
             },
             { apiKey: 'sk-test' },
         )
@@ -133,8 +135,7 @@ describe('OpenAI Responses Vision Quality', () => {
             { apiKey: 'bedrock-api-key' },
         )
 
-        expect(prepared.url)
-            .toBe('https://bedrock-mantle.ap-northeast-2.api.aws/openai/v1/responses')
+        expect(prepared.url).toBe('https://bedrock-mantle.ap-northeast-2.api.aws/openai/v1/responses')
         expect(prepared.headers.Authorization).toBe('Bearer bedrock-api-key')
         expect(prepared.body.model).toBe('xai.grok-4.3')
     })
@@ -142,27 +143,35 @@ describe('OpenAI Responses Vision Quality', () => {
 
 describe('OpenAI Responses stream errors', () => {
     test('classifies an in-stream overload as retryable rate limiting', () => {
-        expect(() => parseResponsesStreamEvent({
-            type: 'error',
-            error: {
-                type: 'server_error',
-                message: "We're currently processing too many requests — please try again later.",
-            },
-        })).toThrowError(expect.objectContaining({
-            name: 'ModelPresetAdapterError',
-            kind: 'rate-limit',
-            retryable: true,
-            fallbackEligible: false,
-        }))
+        expect(() =>
+            parseResponsesStreamEvent({
+                type: 'error',
+                error: {
+                    type: 'server_error',
+                    message: "We're currently processing too many requests — please try again later.",
+                },
+            }),
+        ).toThrowError(
+            expect.objectContaining({
+                name: 'ModelPresetAdapterError',
+                kind: 'rate-limit',
+                retryable: true,
+                fallbackEligible: false,
+            }),
+        )
     })
 
     test('keeps unknown permanent stream failures non-retryable', () => {
-        expect(() => parseResponsesStreamEvent({
-            type: 'response.failed',
-            response: { error: { message: 'unclassified failure' } },
-        })).toThrowError(expect.objectContaining({
-            kind: 'unknown',
-            retryable: false,
-        }))
+        expect(() =>
+            parseResponsesStreamEvent({
+                type: 'response.failed',
+                response: { error: { message: 'unclassified failure' } },
+            }),
+        ).toThrowError(
+            expect.objectContaining({
+                kind: 'unknown',
+                retryable: false,
+            }),
+        )
     })
 })

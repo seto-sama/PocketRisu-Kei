@@ -52,16 +52,31 @@
 </script>
 
 {#snippet requestLogSettings()}
-    <SettingLayout variant="row" title={language.requestLogsStorage}
-        description={requestStorageError ?? (requestStorage
-            ? language.requestLogsStorageUsage(Number((requestStorage.currentBytes / MB).toFixed(1)), requestStorage.maxBytes / MB)
-            : language.systemLogsLoading)} className="border-0 py-0">
+    <SettingLayout
+        variant="row"
+        title={language.requestLogsStorage}
+        description={requestStorageError ??
+            (requestStorage
+                ? language.requestLogsStorageUsage(
+                      Number((requestStorage.currentBytes / MB).toFixed(1)),
+                      requestStorage.maxBytes / MB,
+                  )
+                : language.systemLogsLoading)}
+        className="border-0 py-0"
+    >
         {#snippet control()}
             {#if requestStorage}
                 <div class="flex items-center gap-2">
-                    <NumberInput className="w-24" size="sm" min={requestStorage.minBytes / MB} step={1}
-                        bind:value={requestLimitMB} disabled={requestLimitSaving}
-                        ariaLabel={language.backupSnapshotLimitsBytes} onCommit={saveRequestLimit} />
+                    <NumberInput
+                        className="w-24"
+                        size="sm"
+                        min={requestStorage.minBytes / MB}
+                        step={1}
+                        bind:value={requestLimitMB}
+                        disabled={requestLimitSaving}
+                        ariaLabel={language.backupSnapshotLimitsBytes}
+                        onCommit={saveRequestLimit}
+                    />
                     <span class="text-subtext text-xs shrink-0">MB</span>
                 </div>
             {/if}
@@ -71,17 +86,25 @@
 {/snippet}
 
 <SettingPage title={language.adminAndStats}>
-    <SettingTabs tabs={[
-        { label: language.systemLogs, value: 0 },
-        { label: language.requestLogs, value: 1, contextMenu: requestLogSettings, onContextMenuOpen: loadRequestStorage },
-        { label: language.usage, value: 2 },
-    ]} bind:selected={settingsMenu.adminStats} />
+    <SettingTabs
+        tabs={[
+            { label: language.systemLogs, value: 0 },
+            {
+                label: language.requestLogs,
+                value: 1,
+                contextMenu: requestLogSettings,
+                onContextMenuOpen: loadRequestStorage,
+            },
+            { label: language.usage, value: 2 },
+        ]}
+        bind:selected={settingsMenu.adminStats}
+    />
 
     {#if settingsMenu.adminStats === 0}
-    <SystemLogsPanel />
+        <SystemLogsPanel />
     {:else if settingsMenu.adminStats === 1}
-    <RequestLogsPanel revision={requestLogsRevision} />
+        <RequestLogsPanel revision={requestLogsRevision} />
     {:else if settingsMenu.adminStats === 2}
-    <UsagePanel />
+        <UsagePanel />
     {/if}
 </SettingPage>

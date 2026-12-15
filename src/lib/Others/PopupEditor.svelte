@@ -1,13 +1,28 @@
 <script lang="ts">
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-    import { AlignLeftIcon, BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, MenuIcon, SquarePenIcon, SaveIcon, SearchIcon, SendIcon, TextWrapIcon, XIcon } from '@lucide/svelte'
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
+    import {
+        AlignLeftIcon,
+        BookOpenIcon,
+        CheckIcon,
+        ChevronDownIcon,
+        ChevronUpIcon,
+        DownloadIcon,
+        EyeIcon,
+        MenuIcon,
+        SquarePenIcon,
+        SaveIcon,
+        SearchIcon,
+        SendIcon,
+        TextWrapIcon,
+        XIcon,
+    } from '@lucide/svelte'
     import { language } from 'src/lang'
     import { alertConfirm, notifyError } from 'src/ts/alert.svelte'
     import { DBState, popUpEditorStore } from 'src/ts/stores.svelte'
     import Button from '../UI/components/Button.svelte'
     import Dialog from '../UI/components/Dialog.svelte'
     import Help from './Help.svelte'
-    import * as DropdownMenu from '../UI/components/dropdown-menu';
+    import * as DropdownMenu from '../UI/components/dropdown-menu'
     import CBSCodeEditor from '../UI/components/CBSCodeEditor.svelte'
     import Input from '../UI/components/Input.svelte'
     import Textarea from '../UI/components/Textarea.svelte'
@@ -31,45 +46,50 @@
     import { listImageTagBundles } from 'src/ts/imageGeneration/tagBundles'
 
     type PreviewToggleDefinition = {
-        key:string
-        value:string
-        type:'select'|'text'|'textarea'|undefined
-        options:string[]
+        key: string
+        value: string
+        type: 'select' | 'text' | 'textarea' | undefined
+        options: string[]
     }
 
     type PreviewVariable = {
-        id:string
-        kind:'expression'|'chat'|'global'|'toggle'
-        label:string
-        expression?:string
-        key?:string
-        value:string
-        dirty:boolean
-        toggle?:PreviewToggleDefinition
+        id: string
+        kind: 'expression' | 'chat' | 'global' | 'toggle'
+        label: string
+        expression?: string
+        key?: string
+        value: string
+        dirty: boolean
+        toggle?: PreviewToggleDefinition
     }
 
     let busy = $state(false)
     let wordWrap = $state(true)
     let previewing = $state(false)
-    let previewVariables:PreviewVariable[] = $state([])
-    const previewVariableOverrides = new Map<string, Pick<PreviewVariable, 'value'|'dirty'>>()
+    let previewVariables: PreviewVariable[] = $state([])
+    const previewVariableOverrides = new Map<string, Pick<PreviewVariable, 'value' | 'dirty'>>()
     let previewText = $state('')
     let previewError = $state('')
     let searchRequest = $state(0)
     let previewSearchOpen = $state(false)
     let previewSearchQuery = $state('')
     let previewSearchIndex = $state(0)
-    let previewSearchInput:HTMLInputElement | null = $state(null)
-    let previewPane:HTMLDivElement | undefined = $state()
+    let previewSearchInput: HTMLInputElement | null = $state(null)
+    let previewPane: HTMLDivElement | undefined = $state()
     let documentationOpen = $state(false)
     let imageTagStatus = $state<ImageTagStatus>('idle')
-    const imageTagCompletion = $derived(popUpEditorStore.imageTags
-        ? createImageTagCompletionSource({
-            onStatus: status => { imageTagStatus = status },
-            getBundles: () => listImageTagBundles(DBState.db, getCurrentCharacter()),
-        }) : undefined)
+    const imageTagCompletion = $derived(
+        popUpEditorStore.imageTags
+            ? createImageTagCompletionSource({
+                  onStatus: status => {
+                      imageTagStatus = status
+                  },
+                  getBundles: () => listImageTagBundles(DBState.db, getCurrentCharacter()),
+              })
+            : undefined,
+    )
     const commitController = createPopupEditorCommitController(
-        async (value) => popUpEditorStore.onCommit?.(value),
+        async value => popUpEditorStore.onCommit?.(value),
         () => popUpEditorStore.debounceMs,
     )
 
@@ -80,10 +100,10 @@
 
     const previewSearchMatches = $derived.by(() => {
         const query = previewSearchQuery.toLocaleLowerCase()
-        if (!query) return [] as { from:number, to:number }[]
+        if (!query) return [] as { from: number; to: number }[]
 
         const text = previewText.toLocaleLowerCase()
-        const matches:{ from:number, to:number }[] = []
+        const matches: { from: number; to: number }[] = []
         let from = 0
         while (from <= text.length - query.length) {
             const index = text.indexOf(query, from)
@@ -97,7 +117,7 @@
     const previewSearchChunks = $derived.by(() => {
         if (previewSearchMatches.length === 0) return [{ text: previewText }]
 
-        const chunks:{ text:string, matchIndex?:number }[] = []
+        const chunks: { text: string; matchIndex?: number }[] = []
         let from = 0
         for (const [matchIndex, match] of previewSearchMatches.entries()) {
             if (match.from > from) chunks.push({ text: previewText.slice(from, match.from) })
@@ -150,7 +170,7 @@
             if (popUpEditorStore.commitMode !== 'submit') {
                 await commitController.flush(popUpEditorStore.value, popUpEditorStore.commitMode)
             } else if (popUpEditorStore.value !== popUpEditorStore.originalValue) {
-                if (!await alertConfirm(language.popupEditorDiscardConfirm)) return
+                if (!(await alertConfirm(language.popupEditorDiscardConfirm))) return
             }
             closeEditor()
         } finally {
@@ -224,7 +244,7 @@
             ?.scrollIntoView({ block: 'center' })
     }
 
-    function movePreviewSearchMatch(offset:number) {
+    function movePreviewSearchMatch(offset: number) {
         const count = previewSearchMatches.length
         if (count === 0) return
         previewSearchIndex = (previewSearchIndex + offset + count) % count
@@ -236,23 +256,22 @@
         void scrollToPreviewSearchMatch()
     }
 
-    function handlePreviewSearchKeydown(event:KeyboardEvent) {
+    function handlePreviewSearchKeydown(event: KeyboardEvent) {
         if (event.key !== 'Enter') return
         event.preventDefault()
         movePreviewSearchMatch(event.shiftKey ? -1 : 1)
     }
 
-    function resolveCBSPreviewValue(expression:string):string {
+    function resolveCBSPreviewValue(expression: string): string {
         const character = getCurrentCharacter()
-        return risuChatParser(expression, character
-            ? { chara: character }
-            : {})
+        return risuChatParser(expression, character ? { chara: character } : {})
     }
 
-    function getToggleDefinitions():Map<string, PreviewToggleDefinition> {
+    function getToggleDefinitions(): Map<string, PreviewToggleDefinition> {
         const definitions = new Map<string, PreviewToggleDefinition>()
         for (const item of parseToggleSyntax(getToggleTemplate())) {
-            if (item.type === 'group' || item.type === 'groupEnd' || item.type === 'caption' || item.type === 'divider') continue
+            if (item.type === 'group' || item.type === 'groupEnd' || item.type === 'caption' || item.type === 'divider')
+                continue
             definitions.set(item.key, {
                 key: item.key,
                 value: item.value,
@@ -280,15 +299,18 @@
         try {
             const source = applyCBSPreviewValues(
                 popUpEditorStore.value,
-                previewVariables.flatMap(variable => variable.dirty && variable.expression
-                    ? [{ expression: variable.expression, value: variable.value }]
-                    : []),
+                previewVariables.flatMap(variable =>
+                    variable.dirty && variable.expression
+                        ? [{ expression: variable.expression, value: variable.value }]
+                        : [],
+                ),
             )
             const character = getCurrentCharacter()
             const variableOverrides = getVariableOverrides()
-            const parsedSource = risuChatParser(source, character
-                ? { chara: character, variableOverrides }
-                : { variableOverrides })
+            const parsedSource = risuChatParser(
+                source,
+                character ? { chara: character, variableOverrides } : { variableOverrides },
+            )
             previewText = parsedSource
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
@@ -300,7 +322,7 @@
     const debouncedPreviewRenderer = createDebouncedDraftWriter<void>(() => renderPreview(), 150)
     onDestroy(debouncedPreviewRenderer.cancel)
 
-    function updatePreviewVariable(index:number, immediate = false) {
+    function updatePreviewVariable(index: number, immediate = false) {
         previewVariables[index].dirty = true
         previewVariableOverrides.set(previewVariables[index].id, {
             value: previewVariables[index].value,
@@ -358,9 +380,8 @@
                 }
                 const id = `${reference.kind}:${reference.key}`
                 const previous = previewVariableOverrides.get(id)
-                const storedValue = reference.kind === 'global'
-                    ? getGlobalChatVar(reference.key)
-                    : getChatVar(reference.key)
+                const storedValue =
+                    reference.kind === 'global' ? getGlobalChatVar(reference.key) : getChatVar(reference.key)
                 return {
                     id,
                     kind: reference.kind,
@@ -440,12 +461,18 @@
         {/if}
 
         {#if previewing}
-            <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,7fr)_minmax(0,3fr)] gap-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,0.42fr)] md:grid-rows-[minmax(0,1fr)] md:gap-2">
+            <div
+                class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,7fr)_minmax(0,3fr)] gap-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,0.42fr)] md:grid-rows-[minmax(0,1fr)] md:gap-2"
+            >
                 <div class="relative min-h-0 overflow-hidden rounded-md border border-darkborderc bg-lightbg">
                     {#if previewSearchOpen}
-                        <div class="absolute top-1.5 right-1.5 z-10 flex w-[min(22rem,calc(100%-0.75rem))] items-center gap-0.5 overflow-hidden rounded-md border border-darkborderc bg-darkbg p-1 shadow-lg">
+                        <div
+                            class="absolute top-1.5 right-1.5 z-10 flex w-[min(22rem,calc(100%-0.75rem))] items-center gap-0.5 overflow-hidden rounded-md border border-darkborderc bg-darkbg p-1 shadow-lg"
+                        >
                             <div class="relative min-w-0 flex-1">
-                                <SearchIcon class="pointer-events-none absolute left-1.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-subtext" />
+                                <SearchIcon
+                                    class="pointer-events-none absolute left-1.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-subtext"
+                                />
                                 <Input
                                     bind:ref={previewSearchInput}
                                     bind:value={previewSearchQuery}
@@ -509,34 +536,48 @@
                                 class:min-w-max={!wordWrap}
                                 class:whitespace-pre-wrap={wordWrap}
                                 class:break-all={wordWrap}
-                                class:whitespace-pre={!wordWrap}
-                            >{#each previewSearchChunks as chunk}{#if chunk.matchIndex !== undefined}<mark
-                                        data-preview-search-match={chunk.matchIndex}
-                                        class="rounded-[1px] bg-primary/20 text-inherit"
-                                        class:ring-1={chunk.matchIndex === previewSearchIndex}
-                                        class:ring-primary={chunk.matchIndex === previewSearchIndex}
-                                    >{chunk.text}</mark>{:else}{chunk.text}{/if}{/each}</pre>
+                                class:whitespace-pre={!wordWrap}>{#each previewSearchChunks as chunk}{#if chunk.matchIndex !== undefined}<mark
+                                            data-preview-search-match={chunk.matchIndex}
+                                            class="rounded-[1px] bg-primary/20 text-inherit"
+                                            class:ring-1={chunk.matchIndex === previewSearchIndex}
+                                            class:ring-primary={chunk.matchIndex === previewSearchIndex}
+                                            >{chunk.text}</mark
+                                        >{:else}{chunk.text}{/if}{/each}</pre>
                         {/if}
                     </div>
                 </div>
-                <aside class="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto rounded-md border border-darkborderc bg-lightbg p-2 md:p-3">
-                    <h3 class="mb-1 text-xs font-semibold text-maintext md:mb-3 md:text-sm">{language.popupEditorPreviewVariables}</h3>
+                <aside
+                    class="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto rounded-md border border-darkborderc bg-lightbg p-2 md:p-3"
+                >
+                    <h3 class="mb-1 text-xs font-semibold text-maintext md:mb-3 md:text-sm">
+                        {language.popupEditorPreviewVariables}
+                    </h3>
                     {#if previewVariables.length === 0}
                         <p class="text-xs text-subtext md:text-sm">{language.popupEditorPreviewNoVariables}</p>
                     {:else}
                         <SettingsList spacing="none" className="gap-1 md:gap-2">
                             {#each previewVariables as variable, index (variable.id)}
-                                <SettingsList variant="row" size="compact" align={variable.toggle?.type === 'textarea' ? 'start' : 'center'} layout="grid" className="min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 px-0 md:gap-2">
+                                <SettingsList
+                                    variant="row"
+                                    size="compact"
+                                    align={variable.toggle?.type === 'textarea' ? 'start' : 'center'}
+                                    layout="grid"
+                                    className="min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 px-0 md:gap-2"
+                                >
                                     <div class="min-w-0 flex-1 pl-1 pr-1 md:pr-2">
                                         <span
                                             class="block truncate whitespace-nowrap text-xs leading-tight text-maintext"
                                             title={variable.label}
-                                        >{variable.label}</span>
+                                        >
+                                            {variable.label}
+                                        </span>
                                         {#if variable.kind !== 'expression'}
                                             <code
                                                 class="block truncate whitespace-nowrap text-[9px] leading-tight text-subtext md:text-[10px]"
                                                 title={`${variable.kind}: ${variable.key}`}
-                                            >{variable.kind}: {variable.key}</code>
+                                            >
+                                                {variable.kind}: {variable.key}
+                                            </code>
                                         {/if}
                                     </div>
 
@@ -573,7 +614,7 @@
                                             className="shrink-0 justify-self-end"
                                             size="sm"
                                             checked={previewVariables[index].value === '1'}
-                                            onCheckedChange={(checked) => {
+                                            onCheckedChange={checked => {
                                                 previewVariables[index].value = checked ? '1' : '0'
                                                 updatePreviewVariable(index, true)
                                             }}
@@ -627,8 +668,7 @@
                 autocapitalize="off"
                 spellcheck="false"
                 oninput={() => updateEditorValue(popUpEditorStore.value)}
-                onkeydown={handleKeydown}
-            ></textarea>
+                onkeydown={handleKeydown}></textarea>
         {/if}
     </div>
 

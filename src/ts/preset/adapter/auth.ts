@@ -35,11 +35,9 @@ export function applyAuth(
             return prepared
         default: {
             const exhaustiveCheck: never = auth.kind
-            throw new ModelPresetAdapterError(
-                'unsupported',
-                `Unknown auth kind '${exhaustiveCheck as string}'`,
-                { retryable: false },
-            )
+            throw new ModelPresetAdapterError('unsupported', `Unknown auth kind '${exhaustiveCheck as string}'`, {
+                retryable: false,
+            })
         }
     }
 }
@@ -47,20 +45,14 @@ export function applyAuth(
 function requireApiKey(kind: string, credential: AdapterCredential | undefined): string {
     const key = credential?.apiKey
     if (typeof key !== 'string' || key.length === 0) {
-        throw new ModelPresetAdapterError(
-            'auth',
-            `Auth kind '${kind}' requires an apiKey in credential`,
-            { retryable: false },
-        )
+        throw new ModelPresetAdapterError('auth', `Auth kind '${kind}' requires an apiKey in credential`, {
+            retryable: false,
+        })
     }
     return key
 }
 
-function withHeader(
-    prepared: AdapterPreparedRequest,
-    name: string,
-    value: string,
-): AdapterPreparedRequest {
+function withHeader(prepared: AdapterPreparedRequest, name: string, value: string): AdapterPreparedRequest {
     const headers: Record<string, string> = {}
     const normalized = name.toLowerCase()
     for (const [existingName, existingValue] of Object.entries(prepared.headers)) {

@@ -18,10 +18,12 @@ const undoToastDuration = 10_000
 function notifyUndo(message: string) {
     notifySuccess(message, {
         id: toastId,
-        ...(history.length ? {
-            action: { label: language.undoAction, icon: Undo2Icon, onClick: undoLastAction },
-            duration: undoToastDuration,
-        } : {}),
+        ...(history.length
+            ? {
+                  action: { label: language.undoAction, icon: Undo2Icon, onClick: undoLastAction },
+                  duration: undoToastDuration,
+              }
+            : {}),
     })
 }
 

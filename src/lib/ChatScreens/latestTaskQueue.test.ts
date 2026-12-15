@@ -16,7 +16,7 @@ describe('latest task queue', () => {
         const running = deferred<string>()
         const latest = deferred<string>()
         const started: string[] = []
-        const queue = createLatestTaskQueue<string, string>((request) => {
+        const queue = createLatestTaskQueue<string, string>(request => {
             started.push(request)
             return request === 'first' ? running.promise : latest.promise
         })
@@ -38,7 +38,7 @@ describe('latest task queue', () => {
     it('continues with the latest request after a running task fails', async () => {
         const running = deferred<string>()
         const started: string[] = []
-        const queue = createLatestTaskQueue<string, string>(async (request) => {
+        const queue = createLatestTaskQueue<string, string>(async request => {
             started.push(request)
             if (request === 'first') return running.promise
             return `${request} result`
@@ -56,7 +56,7 @@ describe('latest task queue', () => {
     it('drops pending work when an immediate caller supersedes the queue', async () => {
         const running = deferred<string>()
         const started: string[] = []
-        const queue = createLatestTaskQueue<string, string>(async (request) => {
+        const queue = createLatestTaskQueue<string, string>(async request => {
             started.push(request)
             return request === 'first' ? running.promise : request
         })

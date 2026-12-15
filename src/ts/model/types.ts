@@ -34,9 +34,9 @@ export const LLMFlags = {
     deepSeekThinkingOutput: 19,
     noCivilIntegrity: 20,
     claudeThinking: 21,
-    claudeAdaptiveThinking: 22
-} as const;
-export type LLMFlags = (typeof LLMFlags)[keyof typeof LLMFlags];
+    claudeAdaptiveThinking: 22,
+} as const
+export type LLMFlags = (typeof LLMFlags)[keyof typeof LLMFlags]
 
 export const LLMProvider = {
     OpenAI: 0,
@@ -52,9 +52,9 @@ export const LLMProvider = {
     DeepSeek: 12,
     DeepInfra: 13,
     Echo: 14,
-    NanoGPT: 15
-} as const;
-export type LLMProvider = (typeof LLMProvider)[keyof typeof LLMProvider];
+    NanoGPT: 15,
+} as const
+export type LLMProvider = (typeof LLMProvider)[keyof typeof LLMProvider]
 
 export const LLMFormat = {
     OpenAICompatible: 0,
@@ -78,9 +78,9 @@ export const LLMFormat = {
     NanoGPT: 20,
     NanoGPTResponses: 21,
     NanoGPTMessages: 22,
-    NanoGPTLegacy: 23
-} as const;
-export type LLMFormat = (typeof LLMFormat)[keyof typeof LLMFormat];
+    NanoGPTLegacy: 23,
+} as const
+export type LLMFormat = (typeof LLMFormat)[keyof typeof LLMFormat]
 
 export const LLMTokenizer = {
     Unknown: 0,
@@ -94,11 +94,11 @@ export const LLMTokenizer = {
     Llama3: 8,
     Gemma: 9,
     GoogleCloud: 10,
-    DeepSeek: 13
-} as const;
-export type LLMTokenizer = (typeof LLMTokenizer)[keyof typeof LLMTokenizer];
+    DeepSeek: 13,
+} as const
+export type LLMTokenizer = (typeof LLMTokenizer)[keyof typeof LLMTokenizer]
 
-export interface LLMModel{
+export interface LLMModel {
     id: string
     name: string
     shortName?: string
@@ -107,7 +107,7 @@ export interface LLMModel{
     provider: LLMProvider
     flags: LLMFlags[]
     format: LLMFormat
-    parameters: LLMParameter[],
+    parameters: LLMParameter[]
     tokenizer: LLMTokenizer
     recommended?: boolean
     keyIdentifier?: string

@@ -14,20 +14,20 @@ import {
     type PluginStorageRequest,
     type PluginStorageResponse,
     type KeyPageOptions,
-} from "./nodeStorage"
+} from './nodeStorage'
 
-export class AutoStorage{
-    realStorage:NodeStorage
+export class AutoStorage {
+    realStorage: NodeStorage
     private bootstrapRevision: number | null = null
 
-    async setItem(key:string, value:Uint8Array):Promise<string|null> {
+    async setItem(key: string, value: Uint8Array): Promise<string | null> {
         await this.realStorage.setItem(key, value)
         return null
     }
-    async getItem(key:string):Promise<Uint8Array> {
+    async getItem(key: string): Promise<Uint8Array> {
         return await this.realStorage.getItem(key)
     }
-    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>):Promise<string[]>{
+    async keys(prefix: string = '', options?: Omit<KeyPageOptions, 'withBytes'>): Promise<string[]> {
         await this.Init()
         return await this.realStorage.keys(prefix, options)
     }
@@ -35,14 +35,14 @@ export class AutoStorage{
         await this.Init()
         return await this.realStorage.keyPage(prefix, options)
     }
-    async removeItem(key:string){
+    async removeItem(key: string) {
         return await this.realStorage.removeItem(key)
     }
 
-    async Init(){
-        if(!this.realStorage){
+    async Init() {
+        if (!this.realStorage) {
             if (isDebugEnabled()) {
-                console.debug("using node storage")
+                console.debug('using node storage')
             }
             this.realStorage = new NodeStorage()
         }
@@ -53,10 +53,7 @@ export class AutoStorage{
         return this.realStorage.createAuth()
     }
 
-    async downloadBackupExport(
-        opts?: ExportBackupOptions,
-        onProgress?: (progress: BackupProgress) => void,
-    ) {
+    async downloadBackupExport(opts?: ExportBackupOptions, onProgress?: (progress: BackupProgress) => void) {
         await this.Init()
         return this.realStorage.downloadBackupExport(opts, onProgress)
     }
@@ -87,7 +84,7 @@ export class AutoStorage{
 
     async getBootstrapDatabase<T = unknown>(): Promise<DatabaseSnapshot<T>> {
         const snapshot = await this.getEntitySnapshot()
-        return { ...snapshot, database: snapshot.initialized ? entitiesToDatabase(snapshot.entries) as T : null }
+        return { ...snapshot, database: snapshot.initialized ? (entitiesToDatabase(snapshot.entries) as T) : null }
     }
 
     async getEntitySnapshot(targets?: EntityTarget[]) {
@@ -95,7 +92,9 @@ export class AutoStorage{
         return this.realStorage.getEntityBootstrap(targets)
     }
 
-    getBootstrapRevision() { return this.bootstrapRevision }
+    getBootstrapRevision() {
+        return this.bootstrapRevision
+    }
 
     markBootstrapApplied(revision: number) {
         if (Number.isSafeInteger(revision) && (this.bootstrapRevision === null || revision >= this.bootstrapRevision)) {
@@ -108,7 +107,10 @@ export class AutoStorage{
         return this.realStorage.getPluginStorageStartupStats()
     }
 
-    async pluginStorageRequest(namespace: PluginStorageNamespace, request: PluginStorageRequest): Promise<PluginStorageResponse> {
+    async pluginStorageRequest(
+        namespace: PluginStorageNamespace,
+        request: PluginStorageRequest,
+    ): Promise<PluginStorageResponse> {
         await this.Init()
         return this.realStorage.pluginStorageRequest(namespace, request)
     }
@@ -139,7 +141,9 @@ export class AutoStorage{
         return this.realStorage._lastDbRevision
     }
 
-    async getItems(keys: string[]) { return this.realStorage.getItems(keys) }
+    async getItems(keys: string[]) {
+        return this.realStorage.getItems(keys)
+    }
 
     async saveServerBackup(note = '', onProgress?: (progress: BackupProgress) => void) {
         await this.Init()
@@ -149,11 +153,22 @@ export class AutoStorage{
         await this.Init()
         return this.realStorage.listServerBackups(onEntry, signal)
     }
-    async restoreServerBackup(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) { await this.Init(); return this.realStorage.restoreServerBackup(filename, onProgress) }
-    async restoreMissingServerBackupAssets(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) { await this.Init(); return this.realStorage.restoreMissingServerBackupAssets(filename, onProgress) }
-    async deleteServerBackup(filename: string) { await this.Init(); return this.realStorage.deleteServerBackup(filename) }
-    async downloadServerBackup(filename: string) { await this.Init(); return this.realStorage.downloadServerBackup(filename) }
-
+    async restoreServerBackup(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) {
+        await this.Init()
+        return this.realStorage.restoreServerBackup(filename, onProgress)
+    }
+    async restoreMissingServerBackupAssets(filename: string, onProgress?: (bytes: number, totalBytes: number) => void) {
+        await this.Init()
+        return this.realStorage.restoreMissingServerBackupAssets(filename, onProgress)
+    }
+    async deleteServerBackup(filename: string) {
+        await this.Init()
+        return this.realStorage.deleteServerBackup(filename)
+    }
+    async downloadServerBackup(filename: string) {
+        await this.Init()
+        return this.realStorage.downloadServerBackup(filename)
+    }
 }
 
 export const forageStorage = new AutoStorage()

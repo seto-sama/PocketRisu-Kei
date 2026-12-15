@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTriggerV2Core, type TriggerV2Effect } from './triggerV2Core'
 import type { Message } from '../storage/database.svelte'
 
-function runCore(effects: TriggerV2Effect[], chat?: { id: string, message: Message[] }) {
+function runCore(effects: TriggerV2Effect[], chat?: { id: string; message: Message[] }) {
     const variables: Record<string, string> = {}
     const locals: Record<number, Record<string, string>> = {}
     let indent = 0
@@ -71,15 +71,28 @@ describe('Trigger v2 core', () => {
             { type: 'v2LoopNTimes', value: '3', valueType: 'value', indent: 0 },
             { type: 'v2SetVar', var: 'sum', value: '1', valueType: 'value', operator: '+=', indent: 1 },
             { type: 'v2EndIndent', indent: 1, endOfLoop: true },
-            { type: 'v2IfAdvanced', source: 'sum', sourceType: 'var', target: '3', targetType: 'value', condition: '=', indent: 0 },
+            {
+                type: 'v2IfAdvanced',
+                source: 'sum',
+                sourceType: 'var',
+                target: '3',
+                targetType: 'value',
+                condition: '=',
+                indent: 0,
+            },
             { type: 'v2SetVar', var: 'passed', value: 'yes', valueType: 'value', operator: '=', indent: 1 },
             { type: 'v2EndIndent', indent: 1 },
             { type: 'v2MakeArrayVar', var: 'items', indent: 0 },
             { type: 'v2PushArrayVar', var: 'items', value: 'alpha', valueType: 'value', indent: 0 },
             { type: 'v2PushArrayVar', var: 'items', value: 'beta', valueType: 'value', indent: 0 },
             {
-                type: 'v2JoinArrayVar', var: 'items', varType: 'var', delimiter: ',',
-                delimiterType: 'value', outputVar: 'joined', indent: 0,
+                type: 'v2JoinArrayVar',
+                var: 'items',
+                varType: 'var',
+                delimiter: ',',
+                delimiterType: 'value',
+                outputVar: 'joined',
+                indent: 0,
             },
         ])
 
@@ -105,9 +118,15 @@ describe('Trigger v2 core', () => {
             { type: 'v2SetCharacterDesc', value: 'new description', valueType: 'value' },
             { type: 'v2SetPersonaDesc', value: 'new persona', valueType: 'value' },
             {
-                type: 'v2CreateLorebook', name: 'Entry', nameType: 'value',
-                key: 'key', keyType: 'value', content: 'content', contentType: 'value',
-                insertOrder: '10', insertOrderType: 'value',
+                type: 'v2CreateLorebook',
+                name: 'Entry',
+                nameType: 'value',
+                key: 'key',
+                keyType: 'value',
+                content: 'content',
+                contentType: 'value',
+                insertOrder: '10',
+                insertOrderType: 'value',
             },
         ]
         const character = { desc: 'old', globalLore: [] as any[] }

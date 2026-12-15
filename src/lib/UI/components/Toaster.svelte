@@ -1,11 +1,11 @@
 <script lang="ts">
-    import { Toaster as SonnerToaster, type ToasterProps } from 'svelte-sonner';
-    import { isTouchDevice } from 'src/ts/gui/breakpoints';
-    import { DBState } from 'src/ts/stores.svelte';
+    import { Toaster as SonnerToaster, type ToasterProps } from 'svelte-sonner'
+    import { isTouchDevice } from 'src/ts/gui/breakpoints'
+    import { DBState } from 'src/ts/stores.svelte'
 
-    let { ...rest }: ToasterProps = $props();
+    let { ...rest }: ToasterProps = $props()
 
-    const position = $derived<ToasterProps['position']>(isTouchDevice.current ? 'top-center' : 'top-right');
+    const position = $derived<ToasterProps['position']>(isTouchDevice.current ? 'top-center' : 'top-right')
 </script>
 
 <SonnerToaster

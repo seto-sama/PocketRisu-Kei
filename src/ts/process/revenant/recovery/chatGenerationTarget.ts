@@ -20,20 +20,13 @@ function metadataFromMessage(message: Message): MessageSwipeMetadata {
     return {
         chatId: message.chatId,
         time: message.time,
-        generationInfo: message.generationInfo
-            ? structuredClone(message.generationInfo)
-            : undefined,
-        promptInfo: message.promptInfo
-            ? structuredClone(message.promptInfo)
-            : undefined,
+        generationInfo: message.generationInfo ? structuredClone(message.generationInfo) : undefined,
+        promptInfo: message.promptInfo ? structuredClone(message.promptInfo) : undefined,
     }
 }
 
 /** Legacy message-level diagnostics belong to the last swipe. */
-export function buildRerollSwipeMetadata(
-    message: Message,
-    next: MessageSwipeMetadata,
-): MessageSwipeMetadata[] {
+export function buildRerollSwipeMetadata(message: Message, next: MessageSwipeMetadata): MessageSwipeMetadata[] {
     const swipeCount = Array.isArray(message.swipes) ? message.swipes.length : 1
     const existing = Array.isArray(message.swipeMetadata)
         ? structuredClone(message.swipeMetadata.slice(0, swipeCount))
@@ -51,9 +44,7 @@ export function buildRerollSwipeMetadata(
 
 export function getActiveSwipeMetadata(message: Message): MessageSwipeMetadata | undefined {
     if (!Array.isArray(message.swipeMetadata) || message.swipeMetadata.length === 0) return undefined
-    const index = Array.isArray(message.swipes)
-        ? message.swipeId ?? 0
-        : 0
+    const index = Array.isArray(message.swipes) ? (message.swipeId ?? 0) : 0
     if (index < 0 || index >= message.swipeMetadata.length) return undefined
     return message.swipeMetadata[index]
 }
@@ -68,7 +59,7 @@ export function setGenerationMessageContent(message: Message, content: string): 
 export function beginGenerationMessageProjection(
     chat: Chat,
     options: GenerationMessageTargetOptions,
-): { message: Message, index: number } {
+): { message: Message; index: number } {
     const target = ensureGenerationMessageTarget(chat, options)
     target.message.isRecovering = true
     return target
@@ -78,21 +69,18 @@ export function beginGenerationMessageProjection(
 export function ensureGenerationMessageTarget(
     chat: Chat,
     options: GenerationMessageTargetOptions,
-): { message: Message, index: number } {
-    const existingIndex = chat.message.findIndex(message =>
-        message?.chatId === options.messageChatId)
-    if(existingIndex >= 0){
+): { message: Message; index: number } {
+    const existingIndex = chat.message.findIndex(message => message?.chatId === options.messageChatId)
+    if (existingIndex >= 0) {
         return { message: chat.message[existingIndex], index: existingIndex }
     }
 
     let placeholder: Message
     let insertIndex = chat.message.length
-    if(options.rerollSnapshot){
+    if (options.rerollSnapshot) {
         const snapshot = options.rerollSnapshot
         const target = snapshot.targetMessage
-        const previousSwipes = Array.isArray(target.swipes)
-            ? [...target.swipes]
-            : [target.data]
+        const previousSwipes = Array.isArray(target.swipes) ? [...target.swipes] : [target.data]
         placeholder = {
             ...structuredClone(target),
             role: 'char',
@@ -111,17 +99,9 @@ export function ensureGenerationMessageTarget(
                 promptInfo: options.promptInfo,
             }),
         }
-        insertIndex = Math.min(
-            Math.max(0, snapshot.targetIndex),
-            chat.message.length,
-        )
-        chat.message.splice(
-            insertIndex,
-            Math.max(0, chat.message.length - insertIndex),
-            placeholder,
-        )
-    }
-    else{
+        insertIndex = Math.min(Math.max(0, snapshot.targetIndex), chat.message.length)
+        chat.message.splice(insertIndex, Math.max(0, chat.message.length - insertIndex), placeholder)
+    } else {
         placeholder = {
             role: 'char',
             data: '',

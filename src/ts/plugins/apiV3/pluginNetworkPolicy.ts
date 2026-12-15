@@ -26,8 +26,7 @@ function isComfyBridgeRequest(url: URL, baseUrl: string, method: string): boolea
         return COMFY_HTTP_ROUTES.some(([path, expectedMethod]) => {
             if (method !== expectedMethod) return false
             const endpoint = createComfyUrl(baseUrl, path)
-            return url.origin === endpoint.origin
-                && url.pathname === endpoint.pathname
+            return url.origin === endpoint.origin && url.pathname === endpoint.pathname
         })
     } catch {
         return false
@@ -37,7 +36,7 @@ function isComfyBridgeRequest(url: URL, baseUrl: string, method: string): boolea
 export function authorizePluginRequest(
     input: string,
     options: PluginNetworkPolicyOptions,
-): { url: string, useServer: boolean } {
+): { url: string; useServer: boolean } {
     if (typeof input !== 'string' || input.length === 0) {
         throw new Error('Plugin network request URL is required')
     }

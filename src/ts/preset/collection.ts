@@ -58,9 +58,7 @@ export function removePresetItem<T>(
     target: number | string,
     minimumItems = 1,
 ): PresetCollectionResult<T> {
-    const index = typeof target === 'string'
-        ? items.findIndex(item => presetId(item) === target)
-        : target
+    const index = typeof target === 'string' ? items.findIndex(item => presetId(item) === target) : target
     if (items.length <= minimumItems || !items[index]) {
         return { items, selectedIndex, changed: false }
     }
@@ -79,13 +77,7 @@ export function movePresetItem<T>(
     fromIndex: number,
     toIndex: number,
 ): PresetCollectionResult<T> {
-    if (
-        fromIndex === toIndex
-        || fromIndex < 0
-        || toIndex < 0
-        || fromIndex >= items.length
-        || toIndex > items.length
-    ) {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= items.length || toIndex > items.length) {
         return { items, selectedIndex, changed: false }
     }
 
@@ -97,7 +89,10 @@ export function movePresetItem<T>(
 
     return {
         items: next,
-        selectedIndex: Math.max(0, next.findIndex(item => presetIdentity(item) === selectedIdentity)),
+        selectedIndex: Math.max(
+            0,
+            next.findIndex(item => presetIdentity(item) === selectedIdentity),
+        ),
         changed: true,
     }
 }
@@ -127,7 +122,10 @@ export function reorderPresetSubset<T>(
 
     return {
         items: next,
-        selectedIndex: Math.max(0, next.findIndex(item => presetIdentity(item) === selectedIdentity)),
+        selectedIndex: Math.max(
+            0,
+            next.findIndex(item => presetIdentity(item) === selectedIdentity),
+        ),
         changed: next.some((item, index) => item !== items[index]),
     }
 }

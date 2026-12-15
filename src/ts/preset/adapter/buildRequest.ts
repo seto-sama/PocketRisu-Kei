@@ -1,17 +1,8 @@
 import type { ResolvedModelProfileSnapshot } from '../types.ts'
-import {
-    getEffectiveMappedValue,
-    getEffectivePresetValue,
-} from '../runtime/effectiveConfig.ts'
-import {
-    applyAdditionalParameters,
-    parseAdditionalParametersText,
-} from '../runtime/additionalParameters.ts'
+import { getEffectiveMappedValue, getEffectivePresetValue } from '../runtime/effectiveConfig.ts'
+import { applyAdditionalParameters, parseAdditionalParametersText } from '../runtime/additionalParameters.ts'
 import { appendQuery, applyAuth } from './auth.ts'
-import {
-    buildCloudflareAiEndpointUrl,
-    CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID,
-} from './cloudflareEndpoint.ts'
+import { buildCloudflareAiEndpointUrl, CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID } from './cloudflareEndpoint.ts'
 import {
     BEDROCK_CUSTOM_PATH_REGION,
     buildBedrockConverseEndpointUrl,
@@ -32,10 +23,11 @@ const VERTEX_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Request-Type'
 const VERTEX_SHARED_REQUEST_TYPE_HEADER = 'X-Vertex-AI-LLM-Shared-Request-Type'
 
 // Refreshed profiles remove Budget, but saved presets may retain it.
-const RETIRED_BUDGET_MESSAGE = 'Reasoning Effort "Budget" is no longer supported. '
-    + 'Choose another Reasoning Effort, or set a thinking budget in Additional Parameters, '
-    + 'e.g. thinking=json::{"type":"enabled","budget_tokens":4096} for Claude or '
-    + 'generationConfig.thinkingConfig.thinkingBudget=json::4096 for Gemini.'
+const RETIRED_BUDGET_MESSAGE =
+    'Reasoning Effort "Budget" is no longer supported. ' +
+    'Choose another Reasoning Effort, or set a thinking budget in Additional Parameters, ' +
+    'e.g. thinking=json::{"type":"enabled","budget_tokens":4096} for Claude or ' +
+    'generationConfig.thinkingConfig.thinkingBudget=json::4096 for Gemini.'
 
 export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPreparedRequest {
     const snapshot = ctx.preset.profileSnapshot
@@ -76,10 +68,7 @@ export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPrepare
     }
 
     // Vertex routing requires the companion request-type header for shared tiers.
-    if (
-        snapshot.endpoint.kind === 'vertex-gemini'
-        && headers[VERTEX_SHARED_REQUEST_TYPE_HEADER]
-    ) {
+    if (snapshot.endpoint.kind === 'vertex-gemini' && headers[VERTEX_SHARED_REQUEST_TYPE_HEADER]) {
         headers[VERTEX_REQUEST_TYPE_HEADER] = 'shared'
     }
 
@@ -96,11 +85,7 @@ export function buildPreparedRequest(ctx: AdapterRequestContext): AdapterPrepare
     // User overrides follow customBody but cannot override auth headers.
     const additionalText = ctx.preset.additionalParamsText
     if (typeof additionalText === 'string' && additionalText.trim().length > 0) {
-        applyAdditionalParameters(
-            body,
-            headers,
-            parseAdditionalParametersText(additionalText),
-        )
+        applyAdditionalParameters(body, headers, parseAdditionalParametersText(additionalText))
     }
 
     let url = baseUrl
@@ -123,26 +108,19 @@ export function resolveEndpointUrl(
     serviceAccountJson?: string,
 ): string {
     // Vertex assembles URLs for blank overrides; custom endpoints have no fallback.
-    const overrideOptional =
-        snapshot.endpoint.kind === 'vertex-openai' || snapshot.endpoint.kind === 'vertex-gemini'
+    const overrideOptional = snapshot.endpoint.kind === 'vertex-openai' || snapshot.endpoint.kind === 'vertex-gemini'
     const override = pickEndpointOverride(snapshot, userValues)
     if (override !== undefined && !(overrideOptional && override.trim().length === 0)) {
         if (override.length === 0) {
-            throw new ModelPresetAdapterError(
-                'invalid-request',
-                'Endpoint URL override is empty',
-                { retryable: false },
-            )
+            throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL override is empty', { retryable: false })
         }
         return override
     }
     if (snapshot.endpoint.kind === 'static') {
         if (!snapshot.endpoint.url) {
-            throw new ModelPresetAdapterError(
-                'invalid-request',
-                'Endpoint URL is missing in profile snapshot',
-                { retryable: false },
-            )
+            throw new ModelPresetAdapterError('invalid-request', 'Endpoint URL is missing in profile snapshot', {
+                retryable: false,
+            })
         }
         return snapshot.endpoint.url
     }
@@ -165,14 +143,10 @@ export function resolveEndpointUrl(
         )
     }
     if (snapshot.endpoint.kind === 'vertex-openai') {
-        return buildVertexOpenAIEndpointUrl(
-            resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson),
-        )
+        return buildVertexOpenAIEndpointUrl(resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson))
     }
     if (snapshot.endpoint.kind === 'vertex-gemini') {
-        return buildVertexGeminiEndpointUrl(
-            resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson),
-        )
+        return buildVertexGeminiEndpointUrl(resolveVertexEndpointInput(snapshot, userValues, serviceAccountJson))
     }
     throw new ModelPresetAdapterError(
         'unsupported',
@@ -188,8 +162,7 @@ function resolveVertexEndpointInput(
     credentialServiceAccountJson?: string,
 ): VertexEndpointInput {
     const rawLocation = pickCustomString(snapshot, userValues, VERTEX_CUSTOM_PATH_LOCATION)
-    const location =
-        typeof rawLocation === 'string' && rawLocation.trim().length > 0 ? rawLocation : 'global'
+    const location = typeof rawLocation === 'string' && rawLocation.trim().length > 0 ? rawLocation : 'global'
     const project = resolveVertexProject(credentialServiceAccountJson)
     return { project, location }
 }
@@ -206,11 +179,7 @@ function pickCustomString(
     userValues: Record<string, unknown>,
     path: string,
 ): string | undefined {
-    const value = getEffectiveMappedValue(
-        { profileSnapshot: snapshot, userValues },
-        'custom',
-        path,
-    )
+    const value = getEffectiveMappedValue({ profileSnapshot: snapshot, userValues }, 'custom', path)
     return typeof value === 'string' ? value : undefined
 }
 

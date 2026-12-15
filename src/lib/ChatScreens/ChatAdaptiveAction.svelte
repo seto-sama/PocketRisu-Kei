@@ -1,25 +1,18 @@
 <script lang="ts">
-    import type { Snippet } from "svelte";
-    import IconButton, { type IconButtonTone } from "../UI/components/IconButton.svelte";
-    import { Item as DropdownMenuItem } from "../UI/components/dropdown-menu";
+    import type { Snippet } from 'svelte'
+    import IconButton, { type IconButtonTone } from '../UI/components/IconButton.svelte'
+    import { Item as DropdownMenuItem } from '../UI/components/dropdown-menu'
 
     interface Props {
-        menu?: boolean;
-        tone?: IconButtonTone;
-        className?: string;
-        disabled?: boolean;
-        onclick?: () => void | Promise<void>;
-        children: Snippet;
+        menu?: boolean
+        tone?: IconButtonTone
+        className?: string
+        disabled?: boolean
+        onclick?: () => void | Promise<void>
+        children: Snippet
     }
 
-    let {
-        menu = false,
-        tone = 'default',
-        className = '',
-        disabled = false,
-        onclick,
-        children,
-    }: Props = $props();
+    let { menu = false, tone = 'default', className = '', disabled = false, onclick, children }: Props = $props()
 </script>
 
 {#if menu}

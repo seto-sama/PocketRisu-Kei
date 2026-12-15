@@ -9,8 +9,16 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('./stores.svelte', () => ({ DBState: mocks.dbState }))
 
-import { clearRealmMutes, filterMutedRealmCharacters, getRealmMutes, migrateRealmMutes,
-    muteRealmCharacter, muteRealmCreator, setRealmCharacterMuteNote, unmuteRealmCharacter } from './realmMute'
+import {
+    clearRealmMutes,
+    filterMutedRealmCharacters,
+    getRealmMutes,
+    migrateRealmMutes,
+    muteRealmCharacter,
+    muteRealmCreator,
+    setRealmCharacterMuteNote,
+    unmuteRealmCharacter,
+} from './realmMute'
 
 beforeEach(() => {
     localStorage.clear()
@@ -34,13 +42,16 @@ it('stores mutes and notes in the database and updates visible cards when unmute
 
 it('merges local mutes into existing database entries and removes the migrated local key', async () => {
     mocks.dbState.db.blockedRealmCreators = [{ id: 'creator', name: 'Database name' }]
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        characters: [{ id: 'character', name: 'Character', note: 'Spam' }],
-        creators: [
-            { id: 'creator', name: 'Old name', note: 'Local note' },
-            { id: 'local-creator', name: 'Local creator' },
-        ],
-    }))
+    localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+            characters: [{ id: 'character', name: 'Character', note: 'Spam' }],
+            creators: [
+                { id: 'creator', name: 'Old name', note: 'Local note' },
+                { id: 'local-creator', name: 'Local creator' },
+            ],
+        }),
+    )
 
     await migrateRealmMutes(async () => {})
 

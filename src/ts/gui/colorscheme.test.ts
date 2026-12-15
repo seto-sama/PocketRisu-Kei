@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../stores.svelte', () => ({ DBState: { db: {} }, selIdState: { selId: -1 }, applyCustomCSS: () => {}, uiState: {} }))
+vi.mock('../stores.svelte', () => ({
+    DBState: { db: {} },
+    selIdState: { selId: -1 },
+    applyCustomCSS: () => {},
+    uiState: {},
+}))
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 const legacyAliases = ['bgcolor', 'borderc', 'darkBorderc', 'darkbutton', 'textcolor', 'textcolor2', 'draculared']

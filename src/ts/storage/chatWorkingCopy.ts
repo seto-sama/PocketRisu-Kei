@@ -23,7 +23,7 @@ export type ChatCommitSnapshot = ChatWorkingCopyTarget & {
     expectedEtag?: string
     revision?: number
     changes: ReturnType<typeof createDelta>
-    projection?: { messageChatId: string, userOwnedView: Chat }
+    projection?: { messageChatId: string; userOwnedView: Chat }
 }
 
 type DirtyChat = ChatWorkingCopyTarget & {
@@ -33,7 +33,7 @@ type DirtyChat = ChatWorkingCopyTarget & {
 }
 
 const dirtyChats = new Map<string, DirtyChat>()
-const serverChats = new Map<string, { chat: Chat, etag?: string, sync?: ChatSyncCursor }>()
+const serverChats = new Map<string, { chat: Chat; etag?: string; sync?: ChatSyncCursor }>()
 const syncAppliedChats = new WeakMap<object, Chat>()
 let nextRevision = 1
 
@@ -42,11 +42,7 @@ function chatWorkingCopyKey(characterId: string, chatId: string) {
 }
 
 /** Keep original preimages so a later fetch cannot hide a concurrent edit. */
-export function markChatWorkingCopyDirty(
-    characterId: string,
-    chatId: string,
-    currentServerEtag?: string,
-) {
+export function markChatWorkingCopyDirty(characterId: string, chatId: string, currentServerEtag?: string) {
     if (!characterId || !chatId) return
     const key = chatWorkingCopyKey(characterId, chatId)
     const existing = dirtyChats.get(key)
@@ -54,7 +50,7 @@ export function markChatWorkingCopyDirty(
     dirtyChats.set(key, {
         characterId,
         chatId,
-        baseEtag: existing ? existing.baseEtag : server?.etag ?? currentServerEtag,
+        baseEtag: existing ? existing.baseEtag : (server?.etag ?? currentServerEtag),
         revision: nextRevision++,
         baseChat: existing ? existing.baseChat : server?.chat,
     })
@@ -87,7 +83,7 @@ export function createChatCommitSnapshot(
     const server = serverChats.get(key)
     const projection = serverProjections.get(key)
     const base = dirty ? dirty.baseChat : server?.chat
-    const baseChat = base ? JSON.parse(JSON.stringify(base)) as Chat : undefined
+    const baseChat = base ? (JSON.parse(JSON.stringify(base)) as Chat) : undefined
     let edited = JSON.parse(JSON.stringify(chat)) as Chat
     for (const field of runtimeOnlyChatFields) delete (edited as any)[field]
     let projectionSave: ChatCommitSnapshot['projection']
@@ -103,7 +99,7 @@ export function createChatCommitSnapshot(
         chat: edited,
         baseChat,
         projection: projectionSave,
-        expectedEtag: dirty ? dirty.baseEtag : server?.etag ?? currentServerEtag,
+        expectedEtag: dirty ? dirty.baseEtag : (server?.etag ?? currentServerEtag),
         ...(dirty ? { revision: dirty.revision } : {}),
         changes: createDelta(baseChat, edited, {
             ignoredRootKeys: [...runtimeOnlyChatFields, ...(baseChat ? chatMetadataFields : [])],
@@ -136,10 +132,12 @@ export function rebaseChatWorkingCopy(characterId: string, chatId: string, baseE
     const key = chatWorkingCopyKey(characterId, chatId)
     const dirty = dirtyChats.get(key)
     const server = serverChats.get(key)
-    if (dirty) dirtyChats.set(key, {
-        ...dirty, baseEtag,
-        baseChat: server?.etag === baseEtag ? server.chat : dirty.baseChat,
-    })
+    if (dirty)
+        dirtyChats.set(key, {
+            ...dirty,
+            baseEtag,
+            baseChat: server?.etag === baseEtag ? server.chat : dirty.baseChat,
+        })
 }
 
 export function recordChatServerState(characterId: string, chat: Chat, etag?: string, sync?: ChatSyncCursor) {
@@ -171,7 +169,10 @@ export function reconcileChatWorkingCopy(characterId: string, local: Chat, canon
     const dirty = dirtyChats.get(key)
     if (!dirty?.baseChat) return dirty ? local : canonical
     const { mergedValue, baseline } = reconcilePendingChanges(
-        dirty.baseChat, JSON.parse(JSON.stringify(local)), canonical, true,
+        dirty.baseChat,
+        JSON.parse(JSON.stringify(local)),
+        canonical,
+        true,
     )
     dirtyChats.set(key, { ...dirty, baseChat: baseline, baseEtag: etag })
     return mergedValue
@@ -223,23 +224,24 @@ type ServerProjection = {
 const serverProjections = new Map<string, ServerProjection>()
 
 function generationOwnedMessageIds(operation: ChatGenerationProjection) {
-    return new Set([
-        operation.messageChatId,
-        operation.rerollSnapshot?.targetMessage?.chatId,
-        ...(operation.rerollSnapshot?.trailingMessages ?? []).map(message => message?.chatId),
-    ].filter((id): id is string => !!id))
+    return new Set(
+        [
+            operation.messageChatId,
+            operation.rerollSnapshot?.targetMessage?.chatId,
+            ...(operation.rerollSnapshot?.trailingMessages ?? []).map(message => message?.chatId),
+        ].filter((id): id is string => !!id),
+    )
 }
 
-export function prepareChatGenerationInput(
-    input: Chat,
-    preparedChat: Chat,
-    operation: ChatGenerationProjection,
-): Chat {
+export function prepareChatGenerationInput(input: Chat, preparedChat: Chat, operation: ChatGenerationProjection): Chat {
     // Reroll history stays canonical until the generated response materializes.
-    return applyDelta(input, createDelta(input, preparedChat, {
-        ignoredRootKeys: runtimeOnlyChatFields,
-        ignoredMessageIds: [...generationOwnedMessageIds(operation)],
-    })) as Chat
+    return applyDelta(
+        input,
+        createDelta(input, preparedChat, {
+            ignoredRootKeys: runtimeOnlyChatFields,
+            ignoredMessageIds: [...generationOwnedMessageIds(operation)],
+        }),
+    ) as Chat
 }
 
 function userOwnedProjectionView(chat: Chat, ownedMessageIds: Set<string>) {
@@ -277,10 +279,7 @@ export function beginChatGenerationProjection(
     })
 }
 
-export function observeChatGenerationProjection(
-    characterId: string,
-    chat: Chat,
-): ChatProjectionObservation {
+export function observeChatGenerationProjection(characterId: string, chat: Chat): ChatProjectionObservation {
     if (!chat.id) return 'inactive'
     const projection = serverProjections.get(chatWorkingCopyKey(characterId, chat.id))
     if (!projection) return 'inactive'
@@ -307,11 +306,7 @@ export function isChatGenerationProjectionActive(characterId: string, chatId: st
     return serverProjections.has(chatWorkingCopyKey(characterId, chatId))
 }
 
-export function canApplyChatGenerationCanonical(
-    characterId: string,
-    chatId: string,
-    terminalCanonical: boolean,
-) {
+export function canApplyChatGenerationCanonical(characterId: string, chatId: string, terminalCanonical: boolean) {
     const projection = serverProjections.get(chatWorkingCopyKey(characterId, chatId))
     return !projection || (projection.awaitingCanonical && terminalCanonical)
 }

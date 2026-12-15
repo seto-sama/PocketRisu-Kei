@@ -1,5 +1,9 @@
 function normalizeHost(hostname: string): string {
-    return hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0]
+    return hostname
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '')
+        .split('%')[0]
 }
 
 function isIPv4(host: string): boolean {
@@ -23,7 +27,7 @@ function isLocalIPv4(host: string): boolean {
     if (!isIPv4(host)) {
         return false
     }
-    const [a, b] = host.split('.').map((v) => Number(v))
+    const [a, b] = host.split('.').map(v => Number(v))
     if (a === 10) {
         return true
     }
@@ -105,8 +109,7 @@ export function isLocalNetworkUrl(url: string): boolean {
     try {
         const parsed = new URL(url)
         return isLocalNetworkHost(parsed.hostname)
-    }
-    catch {
+    } catch {
         return false
     }
 }

@@ -1,66 +1,111 @@
 <script lang="ts">
-    import { getChatBoundPersona } from "src/ts/chatBindingState";
+    import { getChatBoundPersona } from 'src/ts/chatBindingState'
 
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
-    import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage';
-    import { deleteMessages, deleteSwipeWithUndo, editMessageWithUndo } from 'src/ts/chatUndo';
+    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
+    import { selectedFirstMessage } from 'src/ts/process/selectedFirstMessage'
+    import { deleteMessages, deleteSwipeWithUndo, editMessageWithUndo } from 'src/ts/chatUndo'
 
-    import { ChevronUpIcon, ChevronDownIcon, ChevronsUpIcon, ChevronsDownIcon, DatabaseIcon, ImagePlusIcon, LanguagesIcon, MenuIcon, MicOffIcon, PackageIcon, RefreshCcwIcon, SendIcon, XIcon, BrainIcon, ArrowDownIcon, WandSparklesIcon, CompassIcon, ClipboardListIcon } from "@lucide/svelte";
-    import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { onPopupEditorRequest } from 'src/ts/gui/editableField';
-    import * as DropdownMenu from '../UI/components/dropdown-menu';
-    import IconButtonGroup from '../UI/components/IconButtonGroup.svelte';
-    import { createSimpleCharacter, ScrollToMessageStore, clearMessageScrollRequest, additionalChatMenu, additionalFloatingActionButtons, chatPanelStore, selIdState, overlayState, uiState } from "../../ts/stores.svelte";
-    import { onDestroy, tick, untrack } from 'svelte';
-    import type { Attachment } from 'svelte/attachments';
+    import {
+        ChevronUpIcon,
+        ChevronDownIcon,
+        ChevronsUpIcon,
+        ChevronsDownIcon,
+        DatabaseIcon,
+        ImagePlusIcon,
+        LanguagesIcon,
+        MenuIcon,
+        MicOffIcon,
+        PackageIcon,
+        RefreshCcwIcon,
+        SendIcon,
+        XIcon,
+        BrainIcon,
+        ArrowDownIcon,
+        WandSparklesIcon,
+        CompassIcon,
+        ClipboardListIcon,
+    } from '@lucide/svelte'
+    import { openKeiClipboardPicker, keiClipboardEnabled } from 'src/ts/clipboard/keiClipboard.svelte'
+    import { onPopupEditorRequest } from 'src/ts/gui/editableField'
+    import * as DropdownMenu from '../UI/components/dropdown-menu'
+    import IconButtonGroup from '../UI/components/IconButtonGroup.svelte'
+    import {
+        createSimpleCharacter,
+        ScrollToMessageStore,
+        clearMessageScrollRequest,
+        additionalChatMenu,
+        additionalFloatingActionButtons,
+        chatPanelStore,
+        selIdState,
+        overlayState,
+        uiState,
+    } from '../../ts/stores.svelte'
+    import { onDestroy, tick, untrack } from 'svelte'
+    import type { Attachment } from 'svelte/attachments'
     import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
-    import Chat from "./Chat.svelte";
-    import { getAdditionalChatLoadPages, getInitialChatLoadPages } from 'src/ts/chatLoadPages';
-    import { loadTogglesFromChat, type Chat as ChatData, type Message, type character } from "../../ts/storage/database.svelte";
-    import { ensureMessageId } from 'src/ts/storage/messageIdentity';
-    import { DBState, invalidateChatMessageRender, showPopupEditor } from 'src/ts/stores.svelte';
-    import { getCharImage } from "../../ts/characters";
-    import { chatProcessState, recoverRevenantGenerationsForChat, sendChat } from "../../ts/process/index.svelte";
-    import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation';
+    import Chat from './Chat.svelte'
+    import { getAdditionalChatLoadPages, getInitialChatLoadPages } from 'src/ts/chatLoadPages'
+    import {
+        loadTogglesFromChat,
+        type Chat as ChatData,
+        type Message,
+        type character,
+    } from '../../ts/storage/database.svelte'
+    import { ensureMessageId } from 'src/ts/storage/messageIdentity'
+    import { DBState, invalidateChatMessageRender, showPopupEditor } from 'src/ts/stores.svelte'
+    import { getCharImage } from '../../ts/characters'
+    import { chatProcessState, recoverRevenantGenerationsForChat, sendChat } from '../../ts/process/index.svelte'
+    import { shouldSuppressGenerationErrorModal } from '../../ts/process/generationErrorPresentation'
     import {
         chatHydrationFailures,
         chatHydrationKey,
         chatPreviews,
         ensureChatHydrated,
         flushDirtyChatToServer,
-    } from "../../ts/storage/chatStorage";
-    import { createFrameScheduler, sleep } from "../../ts/util";
-    import { floorCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel';
-    import { language } from "../../lang";
-    import { recoverAuxiliaryTranslationJobs } from "../../ts/translator/translator";
-    import { alertError, notifyError } from "../../ts/alert.svelte";
+    } from '../../ts/storage/chatStorage'
+    import { createFrameScheduler, sleep } from '../../ts/util'
+    import { floorCssLengthToPhysicalPixel } from 'src/ts/gui/physicalPixel'
+    import { language } from '../../lang'
+    import { recoverAuxiliaryTranslationJobs } from '../../ts/translator/translator'
+    import { alertError, notifyError } from '../../ts/alert.svelte'
     import { playNotificationSound } from '../../ts/notificationSound'
-import { isMobile } from 'src/ts/platform'
-    import { processScript } from "src/ts/process/scripts";
-    import CreatorQuote from "./CreatorQuote.svelte";
-    import { stopTTS } from "src/ts/process/tts";
-    import MainMenu from '../UI/MainMenu.svelte';
-    import { CHAT_HISTORY_LOAD_THRESHOLD, createChatScrollController, isChatNearBottom, type ChatScrollController } from './chatScroll';
-    import { aiLawApplies, chatFoldedState, chatFoldedStateMessageIndex } from 'src/ts/globalApi.svelte';
-    import { isRevenantGenerationLocallyObserved } from 'src/ts/process/revenant/transport';
-    import { listRecoverableAuxiliaryGenerations } from 'src/ts/process/revenant/auxiliary';
-    import type { RevenantRerollSnapshot } from 'src/ts/process/revenant';
+    import { isMobile } from 'src/ts/platform'
+    import { processScript } from 'src/ts/process/scripts'
+    import CreatorQuote from './CreatorQuote.svelte'
+    import { stopTTS } from 'src/ts/process/tts'
+    import MainMenu from '../UI/MainMenu.svelte'
+    import {
+        CHAT_HISTORY_LOAD_THRESHOLD,
+        createChatScrollController,
+        isChatNearBottom,
+        type ChatScrollController,
+    } from './chatScroll'
+    import { aiLawApplies, chatFoldedState, chatFoldedStateMessageIndex } from 'src/ts/globalApi.svelte'
+    import { isRevenantGenerationLocallyObserved } from 'src/ts/process/revenant/transport'
+    import { listRecoverableAuxiliaryGenerations } from 'src/ts/process/revenant/auxiliary'
+    import type { RevenantRerollSnapshot } from 'src/ts/process/revenant'
     import {
         applyCancelledRerollSession,
         prepareChatReroll,
         shouldRetainRerollProjectionForCanonical,
         type ActiveRerollSession,
         type PreparedChatReroll,
-    } from 'src/ts/process/revenant/chatGeneration';
-    import { runTrigger } from 'src/ts/process/triggers';
-    import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings';
-    import { createEntityId } from 'src/ts/id';
-    import { processMultiCommand } from 'src/ts/process/command';
-    import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll';
-    import { postChatFile } from 'src/ts/process/files/multisend';
-    import { getInlayAsset, getInlayAssetUrl, getInlayExplorerItemsBatch, getInlayMeta, type InlayExplorerItem } from 'src/ts/process/files/inlays';
-    import { getFirstInlayId, canonicalizeInlayTokens, INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens';
-    import { loadChatDraft, scheduleSaveChatDraft, flushChatDraft, removeChatDraft } from 'src/ts/storage/chatDraft';
+    } from 'src/ts/process/revenant/chatGeneration'
+    import { runTrigger } from 'src/ts/process/triggers'
+    import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings'
+    import { createEntityId } from 'src/ts/id'
+    import { processMultiCommand } from 'src/ts/process/command'
+    import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll'
+    import { postChatFile } from 'src/ts/process/files/multisend'
+    import {
+        getInlayAsset,
+        getInlayAssetUrl,
+        getInlayExplorerItemsBatch,
+        getInlayMeta,
+        type InlayExplorerItem,
+    } from 'src/ts/process/files/inlays'
+    import { getFirstInlayId, canonicalizeInlayTokens, INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens'
+    import { loadChatDraft, scheduleSaveChatDraft, flushChatDraft, removeChatDraft } from 'src/ts/storage/chatDraft'
     import {
         getLocalRevenantWorkflow,
         beginImageGenerationWorkflow,
@@ -68,65 +113,69 @@ import { isMobile } from 'src/ts/platform'
         getActiveRevenantWorkflow,
         subscribeRevenantWorkflowSyncReady,
         subscribeRevenantWorkflowUpdates,
-    } from 'src/ts/process/revenant/workflow';
-    import { observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow';
+    } from 'src/ts/process/revenant/workflow'
+    import { observeRevenantImageGenerationWorkflow } from 'src/ts/process/revenant/workflow/imageWorkflow'
     import {
         beginGenerationMessageProjection,
         updateRevenantAuxiliaryRecoveryStatus,
-    } from 'src/ts/process/revenant/recovery';
+    } from 'src/ts/process/revenant/recovery'
 
-    import Chats from './Chats.svelte';
-    import PartialEditManager from './PartialEditManager.svelte';
-    import Button from '../UI/components/Button.svelte';
-    import Alert from '../UI/components/Alert.svelte';
-    import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte';
-    import Portal from '../UI/components/overlay/Portal.svelte';
-    import ImageGenerationDialog from './ImageGenerationDialog.svelte';
-    import TranslationDialog from './TranslationDialog.svelte';
-    import OnboardingDialog from '../Others/OnboardingDialog.svelte';
-    import { getActiveOnboarding } from 'src/ts/onboarding';
-    import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets';
-    import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation';
-    import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, replaceBrokenChatImage } from 'src/ts/parser/imageNotice';
-    import { isChatImagePreloadingEnabled } from 'src/ts/parser/chatImagePreload';
-    import { preloadInlayAssets } from 'src/ts/parser/inlayRender';
-    import AssetViewerActions from '../UI/components/AssetViewerActions.svelte';
-    import FullscreenImageViewer from '../UI/components/FullscreenImageViewer.svelte';
-    import InlayViewerMetadata from '../UI/components/InlayViewerMetadata.svelte';
-    import { copyInlayReference, downloadInlayAsset } from 'src/lib/UI/inlayViewerActions';
+    import Chats from './Chats.svelte'
+    import PartialEditManager from './PartialEditManager.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import Alert from '../UI/components/Alert.svelte'
+    import PluginDefinedIcon from '../Others/PluginDefinedIcon.svelte'
+    import Portal from '../UI/components/overlay/Portal.svelte'
+    import ImageGenerationDialog from './ImageGenerationDialog.svelte'
+    import TranslationDialog from './TranslationDialog.svelte'
+    import OnboardingDialog from '../Others/OnboardingDialog.svelte'
+    import { getActiveOnboarding } from 'src/ts/onboarding'
+    import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets'
+    import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation'
+    import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, replaceBrokenChatImage } from 'src/ts/parser/imageNotice'
+    import { isChatImagePreloadingEnabled } from 'src/ts/parser/chatImagePreload'
+    import { preloadInlayAssets } from 'src/ts/parser/inlayRender'
+    import AssetViewerActions from '../UI/components/AssetViewerActions.svelte'
+    import FullscreenImageViewer from '../UI/components/FullscreenImageViewer.svelte'
+    import InlayViewerMetadata from '../UI/components/InlayViewerMetadata.svelte'
+    import { copyInlayReference, downloadInlayAsset } from 'src/lib/UI/inlayViewerActions'
     import {
         collectChatInlayViewerEntries,
         isEmptyChatInlayMessage,
         removeChatInlayOccurrence,
         type ChatInlayViewerEntry,
-    } from './chatInlayViewer';
+    } from './chatInlayViewer'
 
     function shouldSendOnEnter(e: KeyboardEvent): boolean {
-        const mode = isMobile ? DBState.db.sendKeyMobile : DBState.db.sendKeyPC;
+        const mode = isMobile ? DBState.db.sendKeyMobile : DBState.db.sendKeyPC
         // Extra modifiers must keep Enter available for inserting a newline.
         switch (mode) {
-            case 'enter': return !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
-            case 'ctrl-enter': return (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
-            case 'shift-enter': return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
-            default: return false;
+            case 'enter':
+                return !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
+            case 'ctrl-enter':
+                return (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
+            case 'shift-enter':
+                return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
+            default:
+                return false
         }
     }
 
     interface Props {
-        openModuleList?: boolean;
-        openChatList?: boolean;
-        customStyle?: string;
-        portalTarget?: HTMLElement | null;
+        openModuleList?: boolean
+        openChatList?: boolean
+        customStyle?: string
+        portalTarget?: HTMLElement | null
     }
 
-    let messageInput:string = $state('')
+    let messageInput: string = $state('')
     let openMenu = $state(false)
     let imageGenerationOpen = $state(false)
     let translationOpen = $state(false)
     let onboardingOpen = $state(false)
-    let imageRerollingTarget = $state.raw<{ roomId: string, messageId: string } | null>(null)
+    let imageRerollingTarget = $state.raw<{ roomId: string; messageId: string } | null>(null)
     let loadPages = $state(getInitialChatLoadPages(DBState.db))
-    let fileInput:string[] = $state([])
+    let fileInput: string[] = $state([])
     let showNewMessageButton = $state(false)
     let showScrollNav = $state(false)
     let scrollNavTimer: ReturnType<typeof setTimeout> | null = null
@@ -144,7 +193,12 @@ import { isMobile } from 'src/ts/platform'
         loadPages: number
         promise: Promise<void>
     } | null = null
-    let { openModuleList = $bindable(false), openChatList = $bindable(false), customStyle = '', portalTarget }: Props = $props();
+    let {
+        openModuleList = $bindable(false),
+        openChatList = $bindable(false),
+        customStyle = '',
+        portalTarget,
+    }: Props = $props()
     let currentCharacter = $derived(DBState.db.characters[selIdState.selId])
     let currentChatSlot = $derived(currentCharacter?.chats[getChatPage(currentCharacter)])
     let currentChatReady = $derived(!!currentChatSlot && !currentChatSlot._placeholder)
@@ -167,10 +221,14 @@ import { isMobile } from 'src/ts/platform'
     )
     let currentChatFmIndex = $derived.by(() => {
         const index = currentChatReady ? (currentChatSlot.fmIndex ?? -1) : -1
-        return Number.isInteger(index) && index >= 0 && index < (currentCharacter?.alternateGreetings.length ?? 0) ? index : -1
+        return Number.isInteger(index) && index >= 0 && index < (currentCharacter?.alternateGreetings.length ?? 0)
+            ? index
+            : -1
     })
     let loadPagesRoomKey = $state('')
-    let currentChatRoomKey = $derived(`${selIdState.selId}:${currentCharacter ? getChatPage(currentCharacter) : -1}:${currentChatSlot?.id ?? ''}`)
+    let currentChatRoomKey = $derived(
+        `${selIdState.selId}:${currentCharacter ? getChatPage(currentCharacter) : -1}:${currentChatSlot?.id ?? ''}`,
+    )
     let currentRoomHasImageReroll = $derived(imageRerollingTarget?.roomId === currentChatSlot?.id)
     let inlayViewerOpen = $state(false)
     let inlayViewerEntries: ChatInlayViewerEntry[] = $state([])
@@ -194,8 +252,9 @@ import { isMobile } from 'src/ts/platform'
     }
 
     function refreshInlayViewerEntries(fallbackIndex: number): ChatInlayViewerEntry | null {
-        const imageEntries = collectCurrentRoomInlayEntries().filter(entry =>
-            (inlayViewerItems[entry.id]?.type ?? 'image') === 'image')
+        const imageEntries = collectCurrentRoomInlayEntries().filter(
+            entry => (inlayViewerItems[entry.id]?.type ?? 'image') === 'image',
+        )
         if (imageEntries.length === 0) {
             closeInlayViewer()
             return null
@@ -205,19 +264,20 @@ import { isMobile } from 'src/ts/platform'
         return imageEntries[inlayViewerIndex] ?? null
     }
 
-    async function loadInlayViewerEntries(
-        target: ChatInlayViewerEntry | null,
-        fallbackIndex = 0,
-    ) {
+    async function loadInlayViewerEntries(target: ChatInlayViewerEntry | null, fallbackIndex = 0) {
         const request = ++inlayViewerRequest
         const roomKey = currentChatRoomKey
         const roomEntries = collectCurrentRoomInlayEntries()
         const roomIds = [...new Set([...roomEntries.map(entry => entry.id), ...(target ? [target.id] : [])])]
-        const indexOfTarget = (entries: ChatInlayViewerEntry[]) => target
-            ? entries.findIndex(entry => entry.id === target.id
-                && entry.messageIndex === target.messageIndex
-                && entry.occurrence === target.occurrence)
-            : -1
+        const indexOfTarget = (entries: ChatInlayViewerEntry[]) =>
+            target
+                ? entries.findIndex(
+                      entry =>
+                          entry.id === target.id &&
+                          entry.messageIndex === target.messageIndex &&
+                          entry.occurrence === target.occurrence,
+                  )
+                : -1
         try {
             const items = await getInlayExplorerItemsBatch(roomIds)
             if (request !== inlayViewerRequest || roomKey !== currentChatRoomKey) return
@@ -231,17 +291,15 @@ import { isMobile } from 'src/ts/platform'
                 return
             }
             inlayViewerEntries = imageEntries
-            inlayViewerIndex = targetIndex >= 0
-                ? targetIndex
-                : Math.min(Math.max(0, fallbackIndex), imageEntries.length - 1)
+            inlayViewerIndex =
+                targetIndex >= 0 ? targetIndex : Math.min(Math.max(0, fallbackIndex), imageEntries.length - 1)
         } catch (error) {
             console.warn('[InlayViewer] Failed to resolve room assets', error)
             const targetIndex = indexOfTarget(roomEntries)
             if (request === inlayViewerRequest && roomKey === currentChatRoomKey && (!target || targetIndex >= 0)) {
                 inlayViewerEntries = roomEntries
-                inlayViewerIndex = targetIndex >= 0
-                    ? targetIndex
-                    : Math.min(Math.max(0, fallbackIndex), roomEntries.length - 1)
+                inlayViewerIndex =
+                    targetIndex >= 0 ? targetIndex : Math.min(Math.max(0, fallbackIndex), roomEntries.length - 1)
             }
         }
     }
@@ -274,7 +332,9 @@ import { isMobile } from 'src/ts/platform'
         if (event.target instanceof Element && event.target.closest(`[${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}]`)) {
             event.preventDefault()
             event.stopPropagation()
-            void import('src/ts/setting/searchIndex').then(({ openSettingItem }) => openSettingItem('display.hideAllImages'))
+            void import('src/ts/setting/searchIndex').then(({ openSettingItem }) =>
+                openSettingItem('display.hideAllImages'),
+            )
             return
         }
         handleInlayViewerClick(event)
@@ -284,7 +344,8 @@ import { isMobile } from 'src/ts/platform'
         const target = event.target
         if (!(target instanceof HTMLImageElement) || !target.closest('[data-chat-index]')) return
         // ChatBody owns bare asset names until it marks them unmatched with noimage.
-        if (!target.hasAttribute('noimage') && !/^([a-z][a-z\d+.-]*:|\/)/i.test(target.getAttribute('src') ?? '')) return
+        if (!target.hasAttribute('noimage') && !/^([a-z][a-z\d+.-]*:|\/)/i.test(target.getAttribute('src') ?? ''))
+            return
         replaceBrokenChatImage(target)
     }
 
@@ -363,18 +424,13 @@ import { isMobile } from 'src/ts/platform'
         if (inlayViewerOpen && inlayViewerRoomKey !== currentChatRoomKey) closeInlayViewer()
     })
 
-    const trackComposerMetrics: Attachment<HTMLElement> = (node) => {
+    const trackComposerMetrics: Attachment<HTMLElement> = node => {
         const update = () => {
             composerHeight = node.getBoundingClientRect().height
-            composerToolbarOffset = floorCssLengthToPhysicalPixel(
-                composerHeight,
-                globalThis.devicePixelRatio,
-            )
+            composerToolbarOffset = floorCssLengthToPhysicalPixel(composerHeight, globalThis.devicePixelRatio)
         }
         const scheduler = createFrameScheduler(update)
-        const resizeObserver = typeof ResizeObserver === 'undefined'
-            ? null
-            : new ResizeObserver(scheduler.schedule)
+        const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduler.schedule)
         resizeObserver?.observe(node)
         window.addEventListener('resize', scheduler.schedule)
         untrack(update)
@@ -386,57 +442,59 @@ import { isMobile } from 'src/ts/platform'
         }
     }
 
-    const trackFixedComposerBounds = (enabled: boolean): Attachment<HTMLElement> => (node) => {
-        if (!enabled) return
-        const update = () => {
-            const bounds = node.getBoundingClientRect()
-            if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
-            if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
-        }
-        const scheduler = createFrameScheduler(update)
-        let resizeObserver: ResizeObserver | null = null
-        if (typeof ResizeObserver === 'undefined') {
-            window.addEventListener('resize', scheduler.schedule)
-        }
-        else {
-            const observedWidths = new WeakMap<Element, number>()
-            resizeObserver = new ResizeObserver((entries) => {
-                let horizontalLayoutChanged = false
-                for (const entry of entries) {
-                    const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
-                    if (observedWidths.get(entry.target) !== width) {
-                        observedWidths.set(entry.target, width)
-                        horizontalLayoutChanged = true
+    const trackFixedComposerBounds =
+        (enabled: boolean): Attachment<HTMLElement> =>
+        node => {
+            if (!enabled) return
+            const update = () => {
+                const bounds = node.getBoundingClientRect()
+                if (bounds.left !== fixedComposerLeft) fixedComposerLeft = bounds.left
+                if (bounds.width !== fixedComposerWidth) fixedComposerWidth = bounds.width
+            }
+            const scheduler = createFrameScheduler(update)
+            let resizeObserver: ResizeObserver | null = null
+            if (typeof ResizeObserver === 'undefined') {
+                window.addEventListener('resize', scheduler.schedule)
+            } else {
+                const observedWidths = new WeakMap<Element, number>()
+                resizeObserver = new ResizeObserver(entries => {
+                    let horizontalLayoutChanged = false
+                    for (const entry of entries) {
+                        const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width
+                        if (observedWidths.get(entry.target) !== width) {
+                            observedWidths.set(entry.target, width)
+                            horizontalLayoutChanged = true
+                        }
                     }
+                    if (horizontalLayoutChanged) scheduler.schedule()
+                })
+                for (let current: Element | null = node; current; current = current.parentElement) {
+                    observedWidths.set(current, current.getBoundingClientRect().width)
+                    resizeObserver.observe(current)
                 }
-                if (horizontalLayoutChanged) scheduler.schedule()
-            })
-            for (let current: Element | null = node; current; current = current.parentElement) {
-                observedWidths.set(current, current.getBoundingClientRect().width)
-                resizeObserver.observe(current)
+            }
+            untrack(update)
+
+            return () => {
+                resizeObserver?.disconnect()
+                window.removeEventListener('resize', scheduler.schedule)
+                scheduler.cancel()
             }
         }
-        untrack(update)
-
-        return () => {
-            resizeObserver?.disconnect()
-            window.removeEventListener('resize', scheduler.schedule)
-            scheduler.cancel()
-        }
-    }
 
     function getLastActiveMessage() {
         return currentChat.findLast(message => !message.isComment && !message.disabled)
     }
 
     async function rerollGeneratedImage(message: Message) {
-        if(
-            imageRerollingTarget
-            || message.kind !== 'imageGeneration'
-            || currentCharacter?.type !== 'character'
-            || !currentChatSlot?.id
-        ) return
-        if(!getCurrentImageGenerationPreset(DBState.db).settings.sdProvider) {
+        if (
+            imageRerollingTarget ||
+            message.kind !== 'imageGeneration' ||
+            currentCharacter?.type !== 'character' ||
+            !currentChatSlot?.id
+        )
+            return
+        if (!getCurrentImageGenerationPreset(DBState.db).settings.sdProvider) {
             notifyError(language.imageProviderNotConfigured)
             return
         }
@@ -449,7 +507,7 @@ import { isMobile } from 'src/ts/platform'
         try {
             const inlayId = getFirstInlayId(message.data)
             const prompt = inlayId ? (await getInlayMeta(inlayId))?.imageGeneration : undefined
-            if(!prompt) {
+            if (!prompt) {
                 notifyError(language.imageGenerationPromptNotFound)
                 return
             }
@@ -464,19 +522,17 @@ import { isMobile } from 'src/ts/platform'
                 messageId,
             })
             await observeRevenantImageGenerationWorkflow(workflow, () => {
-                if (!navigateToRequestStatusChat(messageId, character.chaId)) navigateToRequestStatusChat(chat.id, character.chaId)
+                if (!navigateToRequestStatusChat(messageId, character.chaId))
+                    navigateToRequestStatusChat(chat.id, character.chaId)
             })
             await tick()
-            const isLastActiveMessage = chat.message.findLast(
-                item => !item.isComment && !item.disabled,
-            )?.chatId === messageId
-            if(currentChatSlot?.id === chat.id && isLastActiveMessage) scrollToBottom()
-        }
-        catch(error) {
+            const isLastActiveMessage =
+                chat.message.findLast(item => !item.isComment && !item.disabled)?.chatId === messageId
+            if (currentChatSlot?.id === chat.id && isLastActiveMessage) scrollToBottom()
+        } catch (error) {
             notifyError(`${error}`)
-        }
-        finally {
-            if(imageRerollingTarget?.messageId === messageId) imageRerollingTarget = null
+        } finally {
+            if (imageRerollingTarget?.messageId === messageId) imageRerollingTarget = null
         }
     }
 
@@ -504,8 +560,7 @@ import { isMobile } from 'src/ts/platform'
     let currentRevenantWorkflow = $derived(getLocalRevenantWorkflow(currentCharacter?.chaId, currentChatSlot?.id))
     let workflowCancellationIds = $state.raw<string[]>([])
     let workflowCancelInFlight = $derived(
-        !!currentRevenantWorkflow
-        && workflowCancellationIds.includes(currentRevenantWorkflow.workflowId)
+        !!currentRevenantWorkflow && workflowCancellationIds.includes(currentRevenantWorkflow.workflowId),
     )
     interface ForegroundGenerationContext {
         abortController: AbortController
@@ -526,15 +581,13 @@ import { isMobile } from 'src/ts/platform'
 
     let foregroundGenerationContexts = $state.raw<ForegroundGenerationContext[]>([])
     let currentRoomForegroundGeneration = $derived(
-        foregroundGenerationContexts.find(context =>
-            context.origin.characterId === currentCharacter?.chaId
-            && context.origin.roomId === currentChatSlot?.id
-        )
+        foregroundGenerationContexts.find(
+            context =>
+                context.origin.characterId === currentCharacter?.chaId && context.origin.roomId === currentChatSlot?.id,
+        ),
     )
     let currentRoomOwnsForegroundGeneration = $derived(!!currentRoomForegroundGeneration)
-    let currentRoomHasMainGeneration = $derived(
-        currentRoomOwnsForegroundGeneration || !!currentRevenantWorkflow
-    )
+    let currentRoomHasMainGeneration = $derived(currentRoomOwnsForegroundGeneration || !!currentRevenantWorkflow)
 
     onDestroy(() => {
         // Unmount can precede the selection change; detach any remaining observers.
@@ -548,10 +601,7 @@ import { isMobile } from 'src/ts/platform'
         const characterId = currentCharacter?.chaId
         const roomId = currentChatSlot?.id
         for (const context of foregroundGenerationContexts) {
-            if (
-                context.origin.characterId !== characterId
-                || context.origin.roomId !== roomId
-            ) {
+            if (context.origin.characterId !== characterId || context.origin.roomId !== roomId) {
                 context.detachController.abort()
             }
         }
@@ -562,8 +612,9 @@ import { isMobile } from 'src/ts/platform'
         const roomId = currentChatSlot?.id
         if (!characterId || !roomId) return
         const refresh = () => {
-            void getActiveRevenantWorkflow(characterId, roomId)
-                .catch(error => console.warn('[GenerationWorkflow] Active refresh failed:', error))
+            void getActiveRevenantWorkflow(characterId, roomId).catch(error =>
+                console.warn('[GenerationWorkflow] Active refresh failed:', error),
+            )
         }
         refresh()
         const unsubscribeUpdates = subscribeRevenantWorkflowUpdates(event => {
@@ -588,7 +639,10 @@ import { isMobile } from 'src/ts/platform'
         const chaId = draftChaId
         const chatId = draftChatId
         if (!chaId || !chatId) return
-        untrack(() => { messageInput = ''; draftLoading = true })
+        untrack(() => {
+            messageInput = ''
+            draftLoading = true
+        })
         let active = true
         ;(async () => {
             const draft = await loadChatDraft(chaId, chatId)
@@ -620,7 +674,9 @@ import { isMobile } from 'src/ts/platform'
 
     // Flush on tab hide and page teardown, which can bypass component cleanup.
     $effect(() => {
-        const onHide = () => { if (document.visibilityState === 'hidden') persistDraftNow() }
+        const onHide = () => {
+            if (document.visibilityState === 'hidden') persistDraftNow()
+        }
         const onPageHide = () => persistDraftNow()
         document.addEventListener('visibilitychange', onHide)
         window.addEventListener('pagehide', onPageHide)
@@ -630,15 +686,10 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    async function ensureActiveChatReady(
-        selectedChar = selIdState.selId,
-        roomId?: string,
-    ): Promise<ChatData | null> {
+    async function ensureActiveChatReady(selectedChar = selIdState.selId, roomId?: string): Promise<ChatData | null> {
         const char = DBState.db.characters[selectedChar]
         if (!char) return null
-        const chatPage = roomId
-            ? char.chats.findIndex(chat => chat?.id === roomId)
-            : getChatPage(char)
+        const chatPage = roomId ? char.chats.findIndex(chat => chat?.id === roomId) : getChatPage(char)
         if (chatPage < 0) return null
         const chat = char.chats[chatPage]
         if (!chat) return null
@@ -657,10 +708,10 @@ import { isMobile } from 'src/ts/platform'
             const chat = await ensureActiveChatReady(characterIndex, roomId)
             const activeCharacter = DBState.db.characters[selIdState.selId]
             if (
-                chat
-                && selIdState.selId === characterIndex
-                && activeCharacter?.chaId === characterId
-                && activeCharacter.chats[getChatPage(activeCharacter)]?.id === roomId
+                chat &&
+                selIdState.selId === characterIndex &&
+                activeCharacter?.chaId === characterId &&
+                activeCharacter.chats[getChatPage(activeCharacter)]?.id === roomId
             ) {
                 loadTogglesFromChat(chat)
             }
@@ -684,50 +735,58 @@ import { isMobile } from 'src/ts/platform'
             }
             recoveryInFlight = true
             recoveryRequested = false
-            void ensureActiveChatReady(selectedChar, chatId).then(async chat => {
-                if (!chat) return
-                const detachedTranslationJobs = await listRecoverableAuxiliaryGenerations()
-                    .then(jobs => jobs.filter(job =>
-                        job.jobType === 'translate'
-                        && job.characterId === char.chaId
-                        && job.roomId === chat.id
-                        && !isRevenantGenerationLocallyObserved(job.jobId)
-                    ))
-                    .catch(error => {
-                        console.warn('[GenerationJob] Translation recovery list unavailable:', error)
-                        return []
-                    })
-                detachedTranslationJobs.forEach(job =>
-                    updateRevenantAuxiliaryRecoveryStatus(job, chat.id))
-                const [recoveredTranslations, recoveredOther] = await Promise.all([
-                    detachedTranslationJobs.length > 0
-                        ? recoverAuxiliaryTranslationJobs(false, {
-                            characterId: char.chaId,
-                            roomId: chat.id,
-                        }, job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id))
-                        : Promise.resolve(0),
-                    recoverRevenantGenerationsForChat(char, chat, {
-                        onDeferredRecovered: recovered => {
-                            if (recovered > 0) {
-                                playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
-                            }
-                        },
-                    }),
-                ])
-                if (recoveredTranslations + recoveredOther === 0) return
+            void ensureActiveChatReady(selectedChar, chatId)
+                .then(async chat => {
+                    if (!chat) return
+                    const detachedTranslationJobs = await listRecoverableAuxiliaryGenerations()
+                        .then(jobs =>
+                            jobs.filter(
+                                job =>
+                                    job.jobType === 'translate' &&
+                                    job.characterId === char.chaId &&
+                                    job.roomId === chat.id &&
+                                    !isRevenantGenerationLocallyObserved(job.jobId),
+                            ),
+                        )
+                        .catch(error => {
+                            console.warn('[GenerationJob] Translation recovery list unavailable:', error)
+                            return []
+                        })
+                    detachedTranslationJobs.forEach(job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id))
+                    const [recoveredTranslations, recoveredOther] = await Promise.all([
+                        detachedTranslationJobs.length > 0
+                            ? recoverAuxiliaryTranslationJobs(
+                                  false,
+                                  {
+                                      characterId: char.chaId,
+                                      roomId: chat.id,
+                                  },
+                                  job => updateRevenantAuxiliaryRecoveryStatus(job, chat.id),
+                              )
+                            : Promise.resolve(0),
+                        recoverRevenantGenerationsForChat(char, chat, {
+                            onDeferredRecovered: recovered => {
+                                if (recovered > 0) {
+                                    playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
+                                }
+                            },
+                        }),
+                    ])
+                    if (recoveredTranslations + recoveredOther === 0) return
 
-                if (recoveredOther > 0) {
-                    playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
-                }
-                else if (recoveredTranslations > 0) {
-                    playNotificationSound(DBState.db.translateSound, DBState.db.translateSoundVolume)
-                }
-            }).catch(error => {
-                console.error('[GenerationJob] Failed to recover pending chat work:', error)
-            }).finally(() => {
-                recoveryInFlight = false
-                if (recoveryRequested) recover()
-            })
+                    if (recoveredOther > 0) {
+                        playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
+                    } else if (recoveredTranslations > 0) {
+                        playNotificationSound(DBState.db.translateSound, DBState.db.translateSoundVolume)
+                    }
+                })
+                .catch(error => {
+                    console.error('[GenerationJob] Failed to recover pending chat work:', error)
+                })
+                .finally(() => {
+                    recoveryInFlight = false
+                    if (recoveryRequested) recover()
+                })
         }
         recover()
         const onOnline = () => recover()
@@ -744,7 +803,7 @@ import { isMobile } from 'src/ts/platform'
     })
 
     function scrollToBottom() {
-        chatsInstance?.scrollToLatestMessage();
+        chatsInstance?.scrollToLatestMessage()
     }
 
     function getChatScrollController() {
@@ -754,7 +813,9 @@ import { isMobile } from 'src/ts/platform'
     function bumpScrollNav() {
         showScrollNav = true
         if (scrollNavTimer) clearTimeout(scrollNavTimer)
-        scrollNavTimer = setTimeout(() => { showScrollNav = false }, 1500)
+        scrollNavTimer = setTimeout(() => {
+            showScrollNav = false
+        }, 1500)
     }
 
     function scrollToLoadedTop() {
@@ -781,24 +842,19 @@ import { isMobile } from 'src/ts/platform'
 
             const release = chatScrollController?.preserveViewportPosition({ followLayout: true })
             try {
-                loadPages = Math.min(
-                    currentChat.length,
-                    loadPages + getAdditionalChatLoadPages(DBState.db),
-                )
+                loadPages = Math.min(currentChat.length, loadPages + getAdditionalChatLoadPages(DBState.db))
                 // Wait twice for message wrappers and child layouts to mount.
                 await tick()
                 await tick()
-            }
-            finally {
+            } finally {
                 release?.()
             }
-        }
-        finally {
+        } finally {
             if (historyLoadToken === loadToken) historyLoadToken = null
         }
     }
 
-    function getLoadedHistoryRange(pageCount: number): { start: number, end: number } {
+    function getLoadedHistoryRange(pageCount: number): { start: number; end: number } {
         const foldedIndex = chatFoldedStateMessageIndex.index
         if (foldedIndex === -1) {
             return {
@@ -827,22 +883,18 @@ import { isMobile } from 'src/ts/platform'
         if (!isChatImagePreloadingEnabled()) return Promise.resolve()
         const roomKey = currentChatRoomKey
         const previousLoadPages = loadPages
-        if (historyInlayPreload?.roomKey === roomKey
-            && historyInlayPreload.loadPages === previousLoadPages) {
+        if (historyInlayPreload?.roomKey === roomKey && historyInlayPreload.loadPages === previousLoadPages) {
             return historyInlayPreload.promise
         }
 
         const { start: currentStart } = getLoadedHistoryRange(previousLoadPages)
-        const nextStart = Math.max(
-            0,
-            currentStart - getAdditionalChatLoadPages(DBState.db),
-        )
+        const nextStart = Math.max(0, currentStart - getAdditionalChatLoadPages(DBState.db))
         const promise = preloadInlayAssets(getHistoryInlaySources(nextStart, currentStart))
         historyInlayPreload = { roomKey, loadPages: previousLoadPages, promise }
         return promise
     }
     $effect(() => {
-        if(ScrollToMessageStore.value !== -1){
+        if (ScrollToMessageStore.value !== -1) {
             const requestedIndex = ScrollToMessageStore.value
             const exact = ScrollToMessageStore.exact
             const targetCharacterId = ScrollToMessageStore.targetCharacterId
@@ -871,22 +923,22 @@ import { isMobile } from 'src/ts/platform'
         }
     })
 
-    async function scrollToMessage(index: number, skipLoadingVeil = false){
+    async function scrollToMessage(index: number, skipLoadingVeil = false) {
         // Request-status jumps skip the loading veil; bookmark/history navigation uses it.
         if (!skipLoadingVeil) isScrollingToMessage = true
         try {
             const totalMessages = currentChat.length
             const neededLoadPages = totalMessages - index + 5
 
-            if(loadPages < neededLoadPages){
+            if (loadPages < neededLoadPages) {
                 loadPages = neededLoadPages
                 await tick()
             }
 
-            let element: Element | null = null;
-            for(let i = 0; i < 50; i++){
+            let element: Element | null = null
+            for (let i = 0; i < 50; i++) {
                 element = chatScreenRoot?.querySelector(`[data-chat-index="${index}"]`) ?? null
-                if(element && chatScrollController) break;
+                if (element && chatScrollController) break
                 await sleep(100)
             }
             // Keep the target pinned through late image loads.
@@ -903,13 +955,13 @@ import { isMobile } from 'src/ts/platform'
 
     async function send() {
         const selectedChar = selIdState.selId
-        if(currentRoomHasMainGeneration || !currentChatReady){
+        if (currentRoomHasMainGeneration || !currentChatReady) {
             return
         }
 
         const generationCharacter = DBState.db.characters[selectedChar]
         const generationChat = generationCharacter?.chats[getChatPage(generationCharacter)]
-        if(!generationCharacter?.chaId || !generationChat?.id) return
+        if (!generationCharacter?.chaId || !generationChat?.id) return
         const generationTarget = {
             characterId: generationCharacter.chaId,
             roomId: generationChat.id,
@@ -925,82 +977,78 @@ import { isMobile } from 'src/ts/platform'
 
         try {
             const activeChat = await ensureActiveChatReady(selectedChar, generationTarget.roomId)
-            if(!activeChat) return
+            if (!activeChat) return
 
             let cha = activeChat.message
 
-            if(submittedMessageInput.startsWith('/')){
+            if (submittedMessageInput.startsWith('/')) {
                 const commandProcessed = await processMultiCommand(submittedMessageInput)
-                if(commandProcessed !== false){
+                if (commandProcessed !== false) {
                     return
                 }
             }
 
-            if(submittedFiles.length > 0){
-                for(const file of submittedFiles){
+            if (submittedFiles.length > 0) {
+                for (const file of submittedFiles) {
                     submittedMessageInput += `{{inlayed::${file}}}`
                 }
             }
 
-            if(submittedMessageInput === ''){
-                if(cha.length === 0 || cha[cha.length - 1].role !== 'user'){
-                    if(DBState.db.useSayNothing){
-                        cha.push(ensureMessageId({
-                            role: 'user',
-                            data: '*says nothing*',
-                            name: null
-                        }))
+            if (submittedMessageInput === '') {
+                if (cha.length === 0 || cha[cha.length - 1].role !== 'user') {
+                    if (DBState.db.useSayNothing) {
+                        cha.push(
+                            ensureMessageId({
+                                role: 'user',
+                                data: '*says nothing*',
+                                name: null,
+                            }),
+                        )
                     }
                 }
-            }
-            else{
+            } else {
                 const char = DBState.db.characters[selectedChar]
-                if(char.type === 'character'){
-                    const triggerResult = await runTrigger(char,'input', {chat: activeChat})
-                    if(triggerResult){
+                if (char.type === 'character') {
+                    const triggerResult = await runTrigger(char, 'input', { chat: activeChat })
+                    if (triggerResult) {
                         cha = triggerResult.chat.message
                     }
 
-                    cha.push(ensureMessageId({
-                        role: 'user',
-                        data: canonicalizeInlayTokens(await processScript(char,submittedMessageInput,'editinput')),
-                        time: Date.now(),
-                        name: null
-                    }))
-                }
-                else{
-                    cha.push(ensureMessageId({
-                        role: 'user',
-                        data: canonicalizeInlayTokens(submittedMessageInput),
-                        time: Date.now(),
-                        name: null
-                    }))
+                    cha.push(
+                        ensureMessageId({
+                            role: 'user',
+                            data: canonicalizeInlayTokens(
+                                await processScript(char, submittedMessageInput, 'editinput'),
+                            ),
+                            time: Date.now(),
+                            name: null,
+                        }),
+                    )
+                } else {
+                    cha.push(
+                        ensureMessageId({
+                            role: 'user',
+                            data: canonicalizeInlayTokens(submittedMessageInput),
+                            time: Date.now(),
+                            name: null,
+                        }),
+                    )
                 }
             }
-            const targetChatIndex = DBState.db.characters[selectedChar].chats.findIndex(chat =>
-                chat?.id === generationTarget.roomId)
-            if(targetChatIndex === -1) return
+            const targetChatIndex = DBState.db.characters[selectedChar].chats.findIndex(
+                chat => chat?.id === generationTarget.roomId,
+            )
+            if (targetChatIndex === -1) return
             DBState.db.characters[selectedChar].chats[targetChatIndex].message = cha
 
             await tick()
             foregroundHandedOff = true
-            const initialResult = await sendChatMain(
-                undefined,
-                generationTarget,
-                foregroundContext,
-            )
-            if (
-                initialResult.generated
-                && !initialResult.detached
-                && !initialResult.toolExecuted
-            ) {
-                await runAutomaticRerolls(
-                    DBState.db.genTime,
-                    () => reroll(undefined, true),
-                )
+            const initialResult = await sendChatMain(undefined, generationTarget, foregroundContext)
+            if (initialResult.generated && !initialResult.detached && !initialResult.toolExecuted) {
+                await runAutomaticRerolls(DBState.db.genTime, () => reroll(undefined, true))
             }
         } finally {
-            if(!foregroundHandedOff){
+            if (!foregroundHandedOff) {
                 releaseForegroundGeneration(foregroundContext)
             }
         }
@@ -1014,8 +1062,10 @@ import { isMobile } from 'src/ts/platform'
             commitMode: 'debounce',
             hideCancel: true,
             submitKind: 'send',
-            onCommit: (nextValue) => { messageInput = nextValue },
-            onSubmit: (nextValue) => {
+            onCommit: nextValue => {
+                messageInput = nextValue
+            },
+            onSubmit: nextValue => {
                 messageInput = nextValue
                 void send()
                 return true
@@ -1033,7 +1083,9 @@ import { isMobile } from 'src/ts/platform'
     })
 
     function getLastCharMsg() {
-        const msgs = DBState.db.characters[selIdState.selId]?.chats[getChatPage(DBState.db.characters[selIdState.selId])]?.message
+        const msgs =
+            DBState.db.characters[selIdState.selId]?.chats[getChatPage(DBState.db.characters[selIdState.selId])]
+                ?.message
         if (!msgs || msgs.length === 0) return null
         for (let i = msgs.length - 1; i >= 0; i--) {
             if (msgs[i].role === 'char' && !msgs[i].isComment && !msgs[i].disabled) return msgs[i]
@@ -1042,7 +1094,9 @@ import { isMobile } from 'src/ts/platform'
     }
 
     function getSwipeTargetMsg(idx?: number) {
-        const msgs = DBState.db.characters[selIdState.selId]?.chats[getChatPage(DBState.db.characters[selIdState.selId])]?.message
+        const msgs =
+            DBState.db.characters[selIdState.selId]?.chats[getChatPage(DBState.db.characters[selIdState.selId])]
+                ?.message
         if (idx === undefined) return getLastCharMsg()
         if (!msgs?.[idx]) return null
         const msg = msgs[idx]
@@ -1056,16 +1110,16 @@ import { isMobile } from 'src/ts/platform'
     }
 
     async function reroll(idx?: number, automatic = false): Promise<AutomaticRerollResult> {
-        if(currentRoomHasMainGeneration || currentRoomHasImageReroll || !currentChatReady) {
+        if (currentRoomHasMainGeneration || currentRoomHasImageReroll || !currentChatReady) {
             return failedGenerationAttempt()
         }
         const activeMessage = idx === undefined ? getLastActiveMessage() : currentChat[idx]
-        if(activeMessage?.kind === 'imageGeneration') {
+        if (activeMessage?.kind === 'imageGeneration') {
             await rerollGeneratedImage(activeMessage)
             return failedGenerationAttempt()
         }
         // Historical rerolls are image-only; text generation targets the latest active response.
-        if(idx !== undefined) return failedGenerationAttempt()
+        if (idx !== undefined) return failedGenerationAttempt()
         const selectedChar = selIdState.selId
         const rerollCharacter = DBState.db.characters[selectedChar]
         const rerollChat = rerollCharacter?.chats?.[getChatPage(rerollCharacter)]
@@ -1107,11 +1161,8 @@ import { isMobile } from 'src/ts/platform'
         // A user-triggered cancel keeps the partial reroll as the active swipe.
         if (!attempt.generated) {
             if (
-                foregroundContext.abortRequested
-                && applyCancelledRerollSession(
-                    rerollChat,
-                    foregroundContext.rerollSession,
-                )
+                foregroundContext.abortRequested &&
+                applyCancelledRerollSession(rerollChat, foregroundContext.rerollSession)
             ) {
                 return { ...attempt, generated: false }
             }
@@ -1119,10 +1170,10 @@ import { isMobile } from 'src/ts/platform'
             if (shouldRetainRerollProjectionForCanonical(foregroundContext)) {
                 return attempt
             }
-            const failedCharacter = DBState.db.characters.find(character =>
-                character?.chaId === generationTarget.characterId)
-            const failedChat = failedCharacter?.chats?.find(chat =>
-                chat?.id === generationTarget.roomId)
+            const failedCharacter = DBState.db.characters.find(
+                character => character?.chaId === generationTarget.characterId,
+            )
+            const failedChat = failedCharacter?.chats?.find(chat => chat?.id === generationTarget.roomId)
             if (failedChat) {
                 failedChat.message = prepared.originalMessages
                 failedChat.isStreaming = false
@@ -1156,9 +1207,7 @@ import { isMobile } from 'src/ts/platform'
         invalidateSwipeMessage(lastMsg, idx)
     }
 
-    function beginForegroundGeneration(
-        origin: ForegroundGenerationContext['origin'],
-    ): ForegroundGenerationContext {
+    function beginForegroundGeneration(origin: ForegroundGenerationContext['origin']): ForegroundGenerationContext {
         const context = {
             abortController: new AbortController(),
             detachController: new AbortController(),
@@ -1170,9 +1219,7 @@ import { isMobile } from 'src/ts/platform'
     }
 
     function releaseForegroundGeneration(context: ForegroundGenerationContext) {
-        foregroundGenerationContexts = foregroundGenerationContexts.filter(
-            activeContext => activeContext !== context
-        )
+        foregroundGenerationContexts = foregroundGenerationContexts.filter(activeContext => activeContext !== context)
     }
 
     async function sendChatMain(
@@ -1183,16 +1230,15 @@ import { isMobile } from 'src/ts/platform'
         messageChatId?: string,
         automatic = false,
     ): Promise<AutomaticRerollResult> {
-
-        const origin = generationTarget ?? (
-            currentCharacter?.chaId && currentChatSlot?.id
+        const origin =
+            generationTarget ??
+            (currentCharacter?.chaId && currentChatSlot?.id
                 ? {
-                    characterId: currentCharacter.chaId,
-                    roomId: currentChatSlot.id,
-                }
-                : null
-        )
-        if(!origin) return failedGenerationAttempt()
+                      characterId: currentCharacter.chaId,
+                      roomId: currentChatSlot.id,
+                  }
+                : null)
+        if (!origin) return failedGenerationAttempt()
         const foregroundContext = preparedContext ?? beginForegroundGeneration(origin)
         const detachController = foregroundContext.detachController
         let generated = false
@@ -1200,9 +1246,9 @@ import { isMobile } from 'src/ts/platform'
         let toolExecuted = false
         try {
             generated = await sendChat(-1, {
-                signal:foregroundContext.abortController.signal,
+                signal: foregroundContext.abortController.signal,
                 detachSignal: detachController.signal,
-                onDetached: () => detached = true,
+                onDetached: () => (detached = true),
                 onWorkflowStarted: workflowId => {
                     foregroundContext.workflowId = workflowId
                 },
@@ -1216,14 +1262,14 @@ import { isMobile } from 'src/ts/platform'
                 generationTarget: origin,
             })
         } catch (error) {
-            if(!detached && !shouldSuppressGenerationErrorModal(error, foregroundContext.abortController.signal)){
+            if (!detached && !shouldSuppressGenerationErrorModal(error, foregroundContext.abortController.signal)) {
                 console.error(error)
                 alertError(error)
             }
         }
-        if(!detached) chatProcessState.busy = false
+        if (!detached) chatProcessState.busy = false
         releaseForegroundGeneration(foregroundContext)
-        if(!detached){
+        if (!detached) {
             playNotificationSound(DBState.db.messageSound, DBState.db.messageSoundVolume)
         }
         // Retain detached generations so reroll cleanup leaves their branch in place.
@@ -1234,47 +1280,44 @@ import { isMobile } from 'src/ts/platform'
         }
     }
 
-    async function abortChat(){
+    async function abortChat() {
         const foregroundContext = currentRoomForegroundGeneration
-        if(foregroundContext){
+        if (foregroundContext) {
             foregroundContext.abortRequested = true
             foregroundContext.abortController.abort()
         }
         const workflow = currentRevenantWorkflow
-        if(!workflow || workflowCancelInFlight) return
+        if (!workflow || workflowCancelInFlight) return
         workflowCancellationIds = [...workflowCancellationIds, workflow.workflowId]
         const workflowBelongsToCurrentChat =
-            currentCharacter?.chaId === workflow.characterId
-            && currentChatSlot?.id === workflow.roomId
-        try{
+            currentCharacter?.chaId === workflow.characterId && currentChatSlot?.id === workflow.roomId
+        try {
             await finishRevenantWorkflow(workflow.workflowId, 'cancelled')
-        }
-        catch(error){
+        } catch (error) {
             console.error('[GenerationWorkflow] Failed to cancel workflow:', error)
             alertError(error)
             if (workflowBelongsToCurrentChat) {
                 void recoverRevenantGenerationsForChat(currentCharacter, currentChatSlot)
             }
-        }
-        finally{
-            workflowCancellationIds = workflowCancellationIds.filter(
-                workflowId => workflowId !== workflow.workflowId
-            )
+        } finally {
+            workflowCancellationIds = workflowCancellationIds.filter(workflowId => workflowId !== workflow.workflowId)
         }
     }
 
-    const boundPersona = $derived(getChatBoundPersona(
-        DBState.db,
-        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
-    ))
+    const boundPersona = $derived(
+        getChatBoundPersona(
+            DBState.db,
+            DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
+        ),
+    )
 
     let { userIconPortrait, currentUsername, userIcon } = $derived.by(() => {
         const persona = boundPersona
-        if(persona){
+        if (persona) {
             return {
                 currentUsername: persona.name,
                 userIconPortrait: persona.largePortrait,
-                userIcon: persona.icon
+                userIcon: persona.icon,
             }
         }
 
@@ -1282,29 +1325,28 @@ import { isMobile } from 'src/ts/platform'
         return {
             currentUsername: DBState.db.username,
             userIconPortrait: DBState.db.personas[selectedPersonaIndex].largePortrait,
-            userIcon: DBState.db.personas[selectedPersonaIndex].icon
+            userIcon: DBState.db.personas[selectedPersonaIndex].icon,
         }
     })
 
     let inputHeight = $state('auto')
     let inputOverflow = $state(false)
-    let inputEle:HTMLTextAreaElement = $state()
+    let inputEle: HTMLTextAreaElement = $state()
 
     let isStandardTheme = $derived(DBState.db.theme === '')
     let composerWidthClass = $derived(
-        !isStandardTheme ? '' :
-        DBState.db.standardChatWidth === 'full' ? 'max-w-full' :
-        DBState.db.standardChatWidth === 'wide' ? 'max-w-6xl' :
-        'max-w-3xl'
+        !isStandardTheme
+            ? ''
+            : DBState.db.standardChatWidth === 'full'
+              ? 'max-w-full'
+              : DBState.db.standardChatWidth === 'wide'
+                ? 'max-w-6xl'
+                : 'max-w-3xl',
     )
-    let activePersonaName = $derived(
-        (boundPersona ?? DBState.db.personas[DBState.db.selectedPersona])?.name || 'User'
-    )
+    let activePersonaName = $derived((boundPersona ?? DBState.db.personas[DBState.db.selectedPersona])?.name || 'User')
 
     function appendTranslationToMessageInput(translation: string) {
-        const addition = messageInput
-            ? `${messageInput.endsWith('\n') ? '' : '\n'}${translation}`
-            : translation
+        const addition = messageInput ? `${messageInput.endsWith('\n') ? '' : '\n'}${translation}` : translation
 
         // Use one native edit transaction so Ctrl+Z removes the translation before earlier typing.
         inputEle.focus({ preventScroll: true })
@@ -1322,10 +1364,7 @@ import { isMobile } from 'src/ts/platform'
             inputOverflow = overflow
         },
     })
-
 </script>
-
-
 
 <div
     class="w-full h-full relative"
@@ -1335,109 +1374,132 @@ import { isMobile } from 'src/ts/platform'
     {@attach trackFixedComposerBounds(DBState.db.fixedChatTextarea)}
 >
     {#if currentCharacter?.type === 'character'}
-        <ImageGenerationDialog
-            bind:open={imageGenerationOpen}
-            character={currentCharacter as character}
-        />
+        <ImageGenerationDialog bind:open={imageGenerationOpen} character={currentCharacter as character} />
     {/if}
-    <TranslationDialog
-        bind:open={translationOpen}
-        onConfirm={appendTranslationToMessageInput}
-    />
+    <TranslationDialog bind:open={translationOpen} onConfirm={appendTranslationToMessageInput} />
     {#if activeOnboarding}
-        <OnboardingDialog
-            bind:open={onboardingOpen}
-            character={currentCharacter as character}
-            chat={currentChatSlot}
-        />
+        <OnboardingDialog bind:open={onboardingOpen} character={currentCharacter as character} chat={currentChatSlot} />
     {/if}
-    
+
     {#if DBState.db.scrollButtonType !== 'off' && currentChat.length > 0}
         <Portal>
-        <div
-            class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg bg-lightbg/70 backdrop-blur-sm border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
-            class:opacity-0={!showScrollNav}
-            class:pointer-events-none={!showScrollNav}
-        >
-            {#if DBState.db.scrollButtonType === 'four'}
+            <div
+                class="chat-side-navigation risu-layer-sticky fixed right-3 flex flex-col rounded-lg bg-lightbg/70 backdrop-blur-sm border border-darkborderc border-opacity-30 shadow-lg overflow-hidden transition-opacity duration-300"
+                class:opacity-0={!showScrollNav}
+                class:pointer-events-none={!showScrollNav}
+            >
+                {#if DBState.db.scrollButtonType === 'four'}
+                    <button
+                        class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
+                        onclick={() => {
+                            bumpScrollNav()
+                            scrollToLoadedTop()
+                        }}
+                    >
+                        <ChevronsUpIcon size={18} />
+                    </button>
+                    <div class="border-t border-darkborderc border-opacity-30"></div>
+                {/if}
                 <button
                     class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
-                    onclick={() => { bumpScrollNav(); scrollToLoadedTop() }}
+                    onclick={() => {
+                        bumpScrollNav()
+                        navigateMessage('prev')
+                    }}
                 >
-                    <ChevronsUpIcon size={18} />
+                    <ChevronUpIcon size={18} />
                 </button>
-                <div class="border-t border-darkborderc border-opacity-30"></div>
-            {/if}
-            <button
-                class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
-                onclick={() => { bumpScrollNav(); navigateMessage('prev') }}
-            >
-                <ChevronUpIcon size={18} />
-            </button>
-            <div class="border-t border-darkborderc border-opacity-30"></div>
-            <button
-                class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
-                onclick={() => { bumpScrollNav(); navigateMessage('next') }}
-            >
-                <ChevronDownIcon size={18} />
-            </button>
-            {#if DBState.db.scrollButtonType === 'four'}
                 <div class="border-t border-darkborderc border-opacity-30"></div>
                 <button
                     class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
-                    onclick={() => { bumpScrollNav(); scrollToLoadedBottom() }}
+                    onclick={() => {
+                        bumpScrollNav()
+                        navigateMessage('next')
+                    }}
                 >
-                    <ChevronsDownIcon size={18} />
+                    <ChevronDownIcon size={18} />
                 </button>
-            {/if}
-        </div>
+                {#if DBState.db.scrollButtonType === 'four'}
+                    <div class="border-t border-darkborderc border-opacity-30"></div>
+                    <button
+                        class="w-9 h-9 text-subtext risu-interactive-foreground hover:bg-darkbg/50 flex items-center justify-center transition-colors"
+                        onclick={() => {
+                            bumpScrollNav()
+                            scrollToLoadedBottom()
+                        }}
+                    >
+                        <ChevronsDownIcon size={18} />
+                    </button>
+                {/if}
+            </div>
         </Portal>
     {/if}
 
     {#if showNewMessageButton && DBState.db.newMessageButtonStyle !== 'off'}
-        {#if (DBState.db.newMessageButtonStyle === 'bottom-center' || !DBState.db.newMessageButtonStyle)}
-            <button class="risu-layer-chrome absolute bottom-16 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+        {#if DBState.db.newMessageButtonStyle === 'bottom-center' || !DBState.db.newMessageButtonStyle}
+            <button
+                class="risu-layer-chrome absolute bottom-16 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
+                onclick={scrollToBottom}
+            >
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'bottom-right'}
-            <button class="risu-layer-chrome absolute bottom-20 right-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button
+                class="risu-layer-chrome absolute bottom-20 right-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
+                onclick={scrollToBottom}
+            >
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'bottom-left'}
-            <button class="risu-layer-chrome absolute bottom-20 left-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button
+                class="risu-layer-chrome absolute bottom-20 left-4 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
+                onclick={scrollToBottom}
+            >
                 <ArrowDownIcon size={16} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'floating-circle'}
-            <button class="risu-layer-chrome absolute bottom-36 right-4 bg-primary text-on-primary w-12 h-12 rounded-full shadow-lg flex items-center justify-center risu-interactive-primary transition-colors" onclick={scrollToBottom} title={language.newMessage}>
+            <button
+                class="risu-layer-chrome absolute bottom-36 right-4 bg-primary text-on-primary w-12 h-12 rounded-full shadow-lg flex items-center justify-center risu-interactive-primary transition-colors"
+                onclick={scrollToBottom}
+                title={language.newMessage}
+            >
                 <ArrowDownIcon size={20} />
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'right-center'}
-            <button class="risu-layer-chrome absolute top-1/2 right-2 -translate-y-1/2 bg-primary text-on-primary px-2 py-3 rounded-l-lg shadow-lg flex flex-col items-center gap-1 risu-interactive-primary transition-colors" onclick={scrollToBottom}>
+            <button
+                class="risu-layer-chrome absolute top-1/2 right-2 -translate-y-1/2 bg-primary text-on-primary px-2 py-3 rounded-l-lg shadow-lg flex flex-col items-center gap-1 risu-interactive-primary transition-colors"
+                onclick={scrollToBottom}
+            >
                 <ArrowDownIcon size={12} />
                 <span class="text-xs writing-mode-vertical">{language.newMessage}</span>
             </button>
         {/if}
 
         {#if DBState.db.newMessageButtonStyle === 'top-bar'}
-            <button class="risu-layer-chrome absolute top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-6 py-1.5 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors text-sm" onclick={scrollToBottom}>
+            <button
+                class="risu-layer-chrome absolute top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary px-6 py-1.5 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors text-sm"
+                onclick={scrollToBottom}
+            >
                 <ArrowDownIcon size={12} />
                 <span>{language.newMessage}</span>
             </button>
         {/if}
     {/if}
     {#if isScrollingToMessage}
-        <div class="risu-layer-chrome absolute inset-0 flex items-center justify-center bg-themeblack/50 text-themewhite text-xl font-bold backdrop-blur-sm">
+        <div
+            class="risu-layer-chrome absolute inset-0 flex items-center justify-center bg-themeblack/50 text-themewhite text-xl font-bold backdrop-blur-sm"
+        >
             {language.loading}
         </div>
     {/if}
@@ -1450,179 +1512,230 @@ import { isMobile } from 'src/ts/platform'
     {:else}
         {#snippet composerCluster()}
             <div
-                    class="{DBState.db.fixedChatTextarea ? 'chat-composer-fixed-layer fixed risu-layer-composer pt-2 pb-2 bottom-0 bg-transparent' : 'mt-2 mb-2'} w-full"
-                    class:chat-composer-sticky-backdrop={DBState.db.fixedChatTextarea && DBState.db.stickyChatToolbar && DBState.db.theme === ''}
-                    style:left={DBState.db.fixedChatTextarea ? `${fixedComposerLeft}px` : undefined}
-                    style:width={DBState.db.fixedChatTextarea ? `${fixedComposerWidth}px` : undefined}
-                    {@attach trackComposerMetrics}
+                class="{DBState.db.fixedChatTextarea
+                    ? 'chat-composer-fixed-layer fixed risu-layer-composer pt-2 pb-2 bottom-0 bg-transparent'
+                    : 'mt-2 mb-2'} w-full"
+                class:chat-composer-sticky-backdrop={DBState.db.fixedChatTextarea &&
+                    DBState.db.stickyChatToolbar &&
+                    DBState.db.theme === ''}
+                style:left={DBState.db.fixedChatTextarea ? `${fixedComposerLeft}px` : undefined}
+                style:width={DBState.db.fixedChatTextarea ? `${fixedComposerWidth}px` : undefined}
+                {@attach trackComposerMetrics}
             >
-              <div class="mx-auto w-full {composerWidthClass} px-2">
-                <!-- Plugins locate the composer through div[class*="items-stretch"]. -->
-                <IconButtonGroup size="lg" className="risu-field-border risu-chat-composer-field items-end gap-1 rounded-3xl bg-lightbg px-2 py-1.5 plugin-compat-items-stretch">
-                    <DropdownMenu.Root bind:open={openMenu}>
-                        <DropdownMenu.Trigger>
-                            {#snippet child({ props })}
-                                <button {...props}
+                <div class="mx-auto w-full {composerWidthClass} px-2">
+                    <!-- Plugins locate the composer through div[class*="items-stretch"]. -->
+                    <IconButtonGroup
+                        size="lg"
+                        className="risu-field-border risu-chat-composer-field items-end gap-1 rounded-3xl bg-lightbg px-2 py-1.5 plugin-compat-items-stretch"
+                    >
+                        <DropdownMenu.Root bind:open={openMenu}>
+                            <DropdownMenu.Trigger>
+                                {#snippet child({ props })}
+                                    <button
+                                        {...props}
                                         aria-label={language.menu}
-                                        class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors">
-                                    <MenuIcon />
-                                </button>
-                            {/snippet}
-                        </DropdownMenu.Trigger>
-                        <DropdownMenu.Content side="top" align="start" class="min-w-48">
-                            <IconButtonGroup size="sm" direction="vertical" className="w-full items-stretch">
-                                {#if DBState.db.ttsEnabled && DBState.db.characters[selIdState.selId].ttsPresetId}
-                                    <DropdownMenu.Item onSelect={() => stopTTS()}>
-                                        <MicOffIcon /><span>{language.ttsStop}</span>
+                                        class="shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors"
+                                    >
+                                        <MenuIcon />
+                                    </button>
+                                {/snippet}
+                            </DropdownMenu.Trigger>
+                            <DropdownMenu.Content side="top" align="start" class="min-w-48">
+                                <IconButtonGroup size="sm" direction="vertical" className="w-full items-stretch">
+                                    {#if DBState.db.ttsEnabled && DBState.db.characters[selIdState.selId].ttsPresetId}
+                                        <DropdownMenu.Item onSelect={() => stopTTS()}>
+                                            <MicOffIcon /><span>{language.ttsStop}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                    {#if DBState.db.showMenuChatList}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                openChatList = true
+                                            }}
+                                        >
+                                            <DatabaseIcon /><span>{language.chatList}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                    {#each additionalChatMenu as menu}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                menu.callback()
+                                            }}
+                                        >
+                                            <PluginDefinedIcon ico={menu} /><span>{menu.name}</span>
+                                        </DropdownMenu.Item>
+                                    {/each}
+                                    {#if DBState.db.hypaV3}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                overlayState.hypaV3ModalOpen = true
+                                            }}
+                                        >
+                                            <BrainIcon /><span>{language.hypaMemoryV3Modal}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                    <DropdownMenu.Item
+                                        data-file-picker
+                                        onSelect={async () => {
+                                            const results = await postChatFile(messageInput)
+                                            if (!results) return
+                                            for (const res of results) {
+                                                if (res?.type === 'asset') {
+                                                    fileInput.push(res.data)
+                                                }
+                                                if (res?.type === 'text') {
+                                                    messageInput += `{{file::${res.name}::${res.data}}}`
+                                                }
+                                            }
+                                        }}
+                                    >
+                                        <ImagePlusIcon /><span>{language.postFile}</span>
                                     </DropdownMenu.Item>
-                                {/if}
-                                {#if DBState.db.showMenuChatList}
-                                    <DropdownMenu.Item onSelect={() => { openChatList = true }}>
-                                        <DatabaseIcon /><span>{language.chatList}</span>
+                                    {#if currentCharacter?.type === 'character'}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                imageGenerationOpen = true
+                                            }}
+                                        >
+                                            <WandSparklesIcon /><span>{language.imageGeneration}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                    <DropdownMenu.Item
+                                        onSelect={() => {
+                                            translationOpen = true
+                                        }}
+                                    >
+                                        <LanguagesIcon /><span>{language.translate}</span>
                                     </DropdownMenu.Item>
-                                {/if}
-                                {#each additionalChatMenu as menu}
-                                    <DropdownMenu.Item onSelect={() => { menu.callback() }}>
-                                        <PluginDefinedIcon ico={menu} /><span>{menu.name}</span>
+                                    <DropdownMenu.Item
+                                        onSelect={() => {
+                                            DBState.db.characters[selIdState.selId].chats[
+                                                getChatPage(DBState.db.characters[selIdState.selId])
+                                            ].modules ??= []
+                                            openModuleList = true
+                                        }}
+                                    >
+                                        <PackageIcon /><span>{language.module.plural}</span>
                                     </DropdownMenu.Item>
-                                {/each}
-                                {#if DBState.db.hypaV3}
-                                    <DropdownMenu.Item onSelect={() => { overlayState.hypaV3ModalOpen = true }}>
-                                        <BrainIcon /><span>{language.hypaMemoryV3Modal}</span>
-                                    </DropdownMenu.Item>
-                                {/if}
-                                <DropdownMenu.Item data-file-picker onSelect={async () => {
-                                    const results = await postChatFile(messageInput)
-                                    if(!results) return
-                                    for(const res of results){
-                                        if(res?.type === 'asset'){
-                                            fileInput.push(res.data)
-                                        }
-                                        if(res?.type === 'text'){
-                                            messageInput += `{{file::${res.name}::${res.data}}}`
-                                        }
+                                    {#if activeOnboarding}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                onboardingOpen = true
+                                            }}
+                                        >
+                                            <CompassIcon /><span>{language.onboarding}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                    {#if keiClipboardEnabled()}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                openKeiClipboardPicker(inputEle)
+                                            }}
+                                        >
+                                            <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                    {#if DBState.db.sideMenuRerollButton}
+                                        <DropdownMenu.Item
+                                            onSelect={() => {
+                                                reroll()
+                                            }}
+                                        >
+                                            <RefreshCcwIcon /><span>{language.reroll}</span>
+                                        </DropdownMenu.Item>
+                                    {/if}
+                                </IconButtonGroup>
+                            </DropdownMenu.Content>
+                        </DropdownMenu.Root>
+
+                        <textarea
+                            class="text-input-area outline-hidden text-maintext py-1.5 min-w-0 flex-1 bg-transparent input-text text-base resize-none overflow-x-hidden max-w-full"
+                            class:overflow-y-auto={inputOverflow}
+                            class:overflow-y-hidden={!inputOverflow}
+                            placeholder={willResend
+                                ? language.resendLastMessage
+                                : language.enterMessageToPersona(activePersonaName)}
+                            bind:value={messageInput}
+                            bind:this={inputEle}
+                            {@attach onPopupEditorRequest(openMessageInputPopupEditor)}
+                            onkeydown={e => {
+                                if (e.key.toLocaleLowerCase() === 'enter' && !e.isComposing) {
+                                    if (shouldSendOnEnter(e)) {
+                                        send()
+                                        e.preventDefault()
                                     }
-                                }}>
-                                    <ImagePlusIcon /><span>{language.postFile}</span>
-                                </DropdownMenu.Item>
-                                {#if currentCharacter?.type === 'character'}
-                                    <DropdownMenu.Item onSelect={() => { imageGenerationOpen = true }}>
-                                        <WandSparklesIcon /><span>{language.imageGeneration}</span>
-                                    </DropdownMenu.Item>
-                                {/if}
-                                <DropdownMenu.Item onSelect={() => { translationOpen = true }}>
-                                    <LanguagesIcon /><span>{language.translate}</span>
-                                </DropdownMenu.Item>
-                                <DropdownMenu.Item onSelect={() => {
-                                    DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].modules ??= []
-                                    openModuleList = true
-                                }}>
-                                    <PackageIcon /><span>{language.module.plural}</span>
-                                </DropdownMenu.Item>
-                                {#if activeOnboarding}
-                                    <DropdownMenu.Item onSelect={() => { onboardingOpen = true }}>
-                                        <CompassIcon /><span>{language.onboarding}</span>
-                                    </DropdownMenu.Item>
-                                {/if}
-                                {#if keiClipboardEnabled()}
-                                    <DropdownMenu.Item onSelect={() => { openKeiClipboardPicker(inputEle) }}>
-                                        <ClipboardListIcon /><span>{language.keiClipboardHistory}</span>
-                                    </DropdownMenu.Item>
-                                {/if}
-                                {#if DBState.db.sideMenuRerollButton}
-                                    <DropdownMenu.Item onSelect={() => { reroll() }}>
-                                        <RefreshCcwIcon /><span>{language.reroll}</span>
-                                    </DropdownMenu.Item>
-                                {/if}
-                            </IconButtonGroup>
-                        </DropdownMenu.Content>
-                </DropdownMenu.Root>
-
-                <textarea class="text-input-area outline-hidden text-maintext py-1.5 min-w-0 flex-1 bg-transparent input-text text-base resize-none overflow-x-hidden max-w-full"
-                          class:overflow-y-auto={inputOverflow}
-                          class:overflow-y-hidden={!inputOverflow}
-                          placeholder={willResend ? language.resendLastMessage : language.enterMessageToPersona(activePersonaName)}
-                          bind:value={messageInput}
-                          bind:this={inputEle}
-                          {@attach onPopupEditorRequest(openMessageInputPopupEditor)}
-                          onkeydown={(e) => {
-                        if(e.key.toLocaleLowerCase() === "enter" && !e.isComposing){
-                            if(shouldSendOnEnter(e)){
-                                send()
-                                e.preventDefault()
-                            }
-                        }
-                        if(e.key.toLocaleLowerCase() === "m" && (e.ctrlKey)){
-                            reroll()
-                            e.preventDefault()
-                        }
-                    }}
-                          onpaste={(e) => {
-                        const items = e.clipboardData?.items
-                        if(!items){
-                            return
-                        }
-                        let canceled = false
-
-                        for(const item of items){
-                            if(item.kind === 'file' && item.type.startsWith('image')){
-                                if(!canceled){
+                                }
+                                if (e.key.toLocaleLowerCase() === 'm' && e.ctrlKey) {
+                                    reroll()
                                     e.preventDefault()
-                                    canceled = true
                                 }
-                                const file = item.getAsFile()
-                                if(file){
-                                    const reader = new FileReader()
-                                    reader.onload = async (e) => {
-                                        const buf = e.target?.result as ArrayBuffer
-                                        const uint8 = new Uint8Array(buf)
-                                        const results = await postChatFile({
-                                            name: file.name,
-                                            data: uint8
-                                        })
-                                        if(!results) return
-                                        for(const res of results){
-                                            if(res?.type === 'asset'){
-                                                fileInput.push(res.data)
+                            }}
+                            onpaste={e => {
+                                const items = e.clipboardData?.items
+                                if (!items) {
+                                    return
+                                }
+                                let canceled = false
+
+                                for (const item of items) {
+                                    if (item.kind === 'file' && item.type.startsWith('image')) {
+                                        if (!canceled) {
+                                            e.preventDefault()
+                                            canceled = true
+                                        }
+                                        const file = item.getAsFile()
+                                        if (file) {
+                                            const reader = new FileReader()
+                                            reader.onload = async e => {
+                                                const buf = e.target?.result as ArrayBuffer
+                                                const uint8 = new Uint8Array(buf)
+                                                const results = await postChatFile({
+                                                    name: file.name,
+                                                    data: uint8,
+                                                })
+                                                if (!results) return
+                                                for (const res of results) {
+                                                    if (res?.type === 'asset') {
+                                                        fileInput.push(res.data)
+                                                    }
+                                                    if (res?.type === 'text') {
+                                                        messageInput += `{{file::${res.name}::${res.data}}}`
+                                                    }
+                                                }
                                             }
-                                            if(res?.type === 'text'){
-                                                messageInput += `{{file::${res.name}::${res.data}}}`
-                                            }
+                                            reader.readAsArrayBuffer(file)
                                         }
                                     }
-                                    reader.readAsArrayBuffer(file)
                                 }
-                            }
-                        }
-                    }}
-                          onblur={persistDraftNow}
-                          style:height={inputHeight}
-                ></textarea>
+                            }}
+                            onblur={persistDraftNow}
+                            style:height={inputHeight}></textarea>
 
-                {#if currentRoomHasMainGeneration}
-                    <button
-                            aria-labelledby="cancel"
-                            disabled={workflowCancelInFlight}
-                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50" onclick={abortChat}
-                    >
-                        <div class="loadmove chat-process-stage-{chatProcessState.stage}"></div>
-                    </button>
-                {:else}
-                    <button
-                            onclick={send}
-                            disabled={!currentChatReady}
-                            aria-label={willResend ? language.reroll : language.send}
-                            class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
-                    >
-                        {#if willResend}
-                            <RefreshCcwIcon />
+                        {#if currentRoomHasMainGeneration}
+                            <button
+                                aria-labelledby="cancel"
+                                disabled={workflowCancelInFlight}
+                                class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full text-maintext risu-interactive-primary-soft transition-colors disabled:opacity-50"
+                                onclick={abortChat}
+                            >
+                                <div class="loadmove chat-process-stage-{chatProcessState.stage}"></div>
+                            </button>
                         {:else}
-                            <SendIcon />
+                            <button
+                                onclick={send}
+                                disabled={!currentChatReady}
+                                aria-label={willResend ? language.reroll : language.send}
+                                class="order-2 shrink-0 flex justify-center items-center w-9 h-9 rounded-full bg-primary text-on-primary hover:bg-primary/80 transition-colors button-icon-send disabled:opacity-50"
+                            >
+                                {#if willResend}
+                                    <RefreshCcwIcon />
+                                {:else}
+                                    <SendIcon />
+                                {/if}
+                            </button>
                         {/if}
-                    </button>
-                {/if}
-                </IconButtonGroup>
-              </div>
+                    </IconButtonGroup>
+                </div>
             </div>
             {#if fileInput.length > 0}
                 <div class="flex items-center ml-4 flex-wrap p-2 m-2 border-darkborderc border rounded-md">
@@ -1630,7 +1743,11 @@ import { isMobile } from 'src/ts/platform'
                         {#await getInlayAsset(file) then inlayAsset}
                             <div class="relative">
                                 {#if inlayAsset.type === 'image'}
-                                    <img src={inlayAsset.data} alt="Inlay" class="max-w-48 max-h-48 border border-darkborderc">
+                                    <img
+                                        src={inlayAsset.data}
+                                        alt="Inlay"
+                                        class="max-w-48 max-h-48 border border-darkborderc"
+                                    />
                                 {:else if inlayAsset.type === 'video'}
                                     <video controls class="max-w-48 max-h-48 border border-darkborderc">
                                         <source src={inlayAsset.data} type="video/mp4" />
@@ -1645,21 +1762,24 @@ import { isMobile } from 'src/ts/platform'
                                 {:else}
                                     <div class="max-w-24 max-h-24">{file}</div>
                                 {/if}
-                                <button class="absolute -right-1 -top-1 p-1 bg-darkbg text-maintext rounded-md transition-colors risu-interactive-danger" onclick={() => {
-                                    fileInput.splice(i, 1)
-                                }}>
+                                <button
+                                    class="absolute -right-1 -top-1 p-1 bg-darkbg text-maintext rounded-md transition-colors risu-interactive-danger"
+                                    onclick={() => {
+                                        fileInput.splice(i, 1)
+                                    }}
+                                >
                                     <XIcon size={18} />
                                 </button>
                             </div>
                         {/await}
                     {/each}
                 </div>
-
             {/if}
-
         {/snippet}
 
-        <div class="h-full w-full flex flex-col overflow-y-auto overscroll-y-contain relative default-chat-screen" data-chat-scroll-root
+        <div
+            class="h-full w-full flex flex-col overflow-y-auto overscroll-y-contain relative default-chat-screen"
+            data-chat-scroll-root
             bind:this={chatScreenRoot}
             onclickcapture={handleChatScreenClick}
             onkeydowncapture={handleInlayViewerKeydown}
@@ -1667,26 +1787,23 @@ import { isMobile } from 'src/ts/platform'
             class:pocketrisu-standard={DBState.db.theme === ''}
             class:no-chat-width-wide={DBState.db.theme === '' && DBState.db.standardChatWidth === 'wide'}
             class:no-chat-width-full={DBState.db.theme === '' && DBState.db.standardChatWidth === 'full'}
-            onscroll={(e) => {
-            if (DBState.db.scrollButtonType !== 'off') {
-                bumpScrollNav()
-            }
-            const chatTarget = e.currentTarget as HTMLElement;
-            const hasMoreHistory = currentChat.length > loadPages
-            if(hasMoreHistory && chatTarget.scrollTop < chatTarget.clientHeight){
-                void preloadNextHistoryPage()
-            }
-            if(hasMoreHistory && chatTarget.scrollTop < CHAT_HISTORY_LOAD_THRESHOLD){
-                void loadMoreHistory()
-            }
-            if(isChatNearBottom(
-                chatTarget.scrollTop,
-                chatTarget.scrollHeight,
-                chatTarget.clientHeight,
-            )){
-                showNewMessageButton = false;
-            }
-        }}>
+            onscroll={e => {
+                if (DBState.db.scrollButtonType !== 'off') {
+                    bumpScrollNav()
+                }
+                const chatTarget = e.currentTarget as HTMLElement
+                const hasMoreHistory = currentChat.length > loadPages
+                if (hasMoreHistory && chatTarget.scrollTop < chatTarget.clientHeight) {
+                    void preloadNextHistoryPage()
+                }
+                if (hasMoreHistory && chatTarget.scrollTop < CHAT_HISTORY_LOAD_THRESHOLD) {
+                    void loadMoreHistory()
+                }
+                if (isChatNearBottom(chatTarget.scrollTop, chatTarget.scrollHeight, chatTarget.clientHeight)) {
+                    showNewMessageButton = false
+                }
+            }}
+        >
             <div class="chat-scroll-phase" data-chat-scroll-phase aria-hidden="true"></div>
 
             {#if !currentChatReady && (currentChatHydrationFailure || !currentChatPreview)}
@@ -1709,120 +1826,146 @@ import { isMobile } from 'src/ts/platform'
                     </div>
                 {/if}
             {:else}
+                {#if currentChatReady}
+                    {#if chatFoldedStateMessageIndex.index !== -1}
+                        <button class="w-full flex justify-center max-w-full p-4">
+                            <Button
+                                className="max-w-xl w-full"
+                                onclick={() => {
+                                    loadPages += chatFoldedStateMessageIndex.index + 1
+                                    chatFoldedState.data = null
+                                }}
+                            >
+                                {language.loadMore}
+                            </Button>
+                        </button>
+                    {/if}
 
-            {#if currentChatReady}
-            {#if chatFoldedStateMessageIndex.index !== -1}
-                <button class="w-full flex justify-center max-w-full p-4">
-                    <Button className="max-w-xl w-full" onclick={() => {
-                        loadPages += chatFoldedStateMessageIndex.index + 1
-                        chatFoldedState.data = null
-                    }}>
-                        {language.loadMore}
-                    </Button>
-                </button>
-            {/if}
-            
-            {#if chatScreenRoot && (DBState.db.enableBlockPartialEdit || DBState.db.enableDragPartialEdit)}
-                <PartialEditManager
-                    screenRoot={chatScreenRoot}
-                    messages={currentChat}
-                    characterIndex={selIdState.selId}
-                    chatPage={getChatPage(currentCharacter)}
-                    chatId={currentChatSlot?.id ?? null}
-                    blockEditEnabled={DBState.db.enableBlockPartialEdit}
-                    dragEditEnabled={DBState.db.enableDragPartialEdit}
+                    {#if chatScreenRoot && (DBState.db.enableBlockPartialEdit || DBState.db.enableDragPartialEdit)}
+                        <PartialEditManager
+                            screenRoot={chatScreenRoot}
+                            messages={currentChat}
+                            characterIndex={selIdState.selId}
+                            chatPage={getChatPage(currentCharacter)}
+                            chatId={currentChatSlot?.id ?? null}
+                            blockEditEnabled={DBState.db.enableBlockPartialEdit}
+                            dragEditEnabled={DBState.db.enableDragPartialEdit}
+                            getScrollController={getChatScrollController}
+                        />
+                    {/if}
+
+                    {#if currentChat.length <= loadPages}
+                        {#if activeOnboarding && !currentChatSlot.onboardingDone}
+                            <div class="mx-4 my-2 flex justify-center">
+                                <Alert className="w-full max-w-xl">
+                                    {#snippet icon()}<CompassIcon />{/snippet}
+                                    {#snippet title()}{language.onboardingAvailable}{/snippet}
+                                    {language.onboardingAvailableDesc}
+                                    {#snippet action()}
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            onclick={() => {
+                                                onboardingOpen = true
+                                            }}
+                                        >
+                                            {language.onboardingStart}
+                                        </Button>
+                                    {/snippet}
+                                </Alert>
+                            </div>
+                        {/if}
+                        {#if aiLawApplies() && DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message.length === 0}
+                            <div
+                                class="generated-by-ai-disclaimer ml-auto mr-auto mt-4 text-subtext italic max-w-2/3 wrap-break-word text-center"
+                            >
+                                {language.generatedByAIDisclaimer}
+                            </div>
+                        {/if}
+                        {#if !DBState.db.characters[selIdState.selId].removedQuotes && DBState.db.characters[selIdState.selId].creatorNotes.length >= 2}
+                            <CreatorQuote
+                                quote={DBState.db.characters[selIdState.selId].creatorNotes}
+                                onRemove={() => {
+                                    const cha = DBState.db.characters[selIdState.selId]
+                                    cha.removedQuotes = true
+                                    DBState.db.characters[selIdState.selId] = cha
+                                }}
+                            />
+                        {/if}
+                        <Chat
+                            character={createSimpleCharacter(DBState.db.characters[selIdState.selId])}
+                            name={DBState.db.characters[selIdState.selId].name}
+                            message={selectedFirstMessage(currentCharacter, currentChatFmIndex)}
+                            role="char"
+                            img={getCharImage(DBState.db.characters[selIdState.selId].image, 'css')}
+                            idx={-1}
+                            totalLength={currentChat.length}
+                            altGreeting={DBState.db.characters[selIdState.selId].alternateGreetings.length > 0 &&
+                                (DBState.db.characters[selIdState.selId].chats[
+                                    getChatPage(DBState.db.characters[selIdState.selId])
+                                ].message.length === 0 ||
+                                    DBState.db.showPreviousChatSwipeButtons)}
+                            disabled={DBState.db.characters[selIdState.selId].chats[
+                                getChatPage(DBState.db.characters[selIdState.selId])
+                            ].firstMessageDisabled === true}
+                            largePortrait={DBState.db.characters[selIdState.selId].largePortrait}
+                            firstMessage={true}
+                            onReroll={() => {
+                                if (!currentChatReady) return
+                                currentChatSlot.fmIndex =
+                                    currentChatFmIndex >= currentCharacter.alternateGreetings.length - 1
+                                        ? -1
+                                        : currentChatFmIndex + 1
+                            }}
+                            unReroll={() => {
+                                if (!currentChatReady) return
+                                currentChatSlot.fmIndex =
+                                    currentChatFmIndex === -1
+                                        ? currentCharacter.alternateGreetings.length - 1
+                                        : currentChatFmIndex - 1
+                            }}
+                            currentPage={currentChatFmIndex + 2}
+                            totalPages={DBState.db.characters[selIdState.selId].alternateGreetings.length + 1}
+                            renderCacheKey={`${currentChatRoomKey}:first-message`}
+                            translationRecoveryScope={currentCharacter.chaId && currentChatSlot?.id
+                                ? { characterId: currentCharacter.chaId, roomId: currentChatSlot.id }
+                                : null}
+                            translationRecoveryTarget={null}
+                        />
+                    {/if}
+                {/if}
+
+                <Chats
+                    bind:this={chatsInstance}
                     getScrollController={getChatScrollController}
-                />
-            {/if}
-
-            {#if currentChat.length <= loadPages}
-                {#if activeOnboarding && !currentChatSlot.onboardingDone}
-                    <div class="mx-4 my-2 flex justify-center">
-                        <Alert className="w-full max-w-xl">
-                            {#snippet icon()}<CompassIcon />{/snippet}
-                            {#snippet title()}{language.onboardingAvailable}{/snippet}
-                            {language.onboardingAvailableDesc}
-                            {#snippet action()}
-                                <Button size="sm" variant="primary" onclick={() => { onboardingOpen = true }}>
-                                    {language.onboardingStart}
-                                </Button>
-                            {/snippet}
-                        </Alert>
-                    </div>
-                {/if}
-                {#if (aiLawApplies() && DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message.length === 0)}
-                    <div class="generated-by-ai-disclaimer ml-auto mr-auto mt-4 text-subtext italic max-w-2/3 wrap-break-word text-center">
-                        {language.generatedByAIDisclaimer}
-                    </div>
-                {/if}
-                {#if !DBState.db.characters[selIdState.selId].removedQuotes && DBState.db.characters[selIdState.selId].creatorNotes.length >= 2}
-                    <CreatorQuote quote={DBState.db.characters[selIdState.selId].creatorNotes} onRemove={() => {
-                        const cha = DBState.db.characters[selIdState.selId]
-                        cha.removedQuotes = true
-                        DBState.db.characters[selIdState.selId] = cha
-                    }} />
-                {/if}
-                <Chat
-                    character={createSimpleCharacter(DBState.db.characters[selIdState.selId])}
-                    name={DBState.db.characters[selIdState.selId].name}
-                    message={selectedFirstMessage(currentCharacter, currentChatFmIndex)}
-                    role='char'
-                    img={getCharImage(DBState.db.characters[selIdState.selId].image, 'css')}
-                    idx={-1}
-                    totalLength={currentChat.length}
-                    altGreeting={DBState.db.characters[selIdState.selId].alternateGreetings.length > 0 && (DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].message.length === 0 || DBState.db.showPreviousChatSwipeButtons)}
-                    disabled={DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].firstMessageDisabled === true}
-                    largePortrait={DBState.db.characters[selIdState.selId].largePortrait}
-                    firstMessage={true}
-                    onReroll={() => {
-                        if (!currentChatReady) return
-                        currentChatSlot.fmIndex = currentChatFmIndex >= currentCharacter.alternateGreetings.length - 1 ? -1 : currentChatFmIndex + 1
-                    }}
-                    unReroll={() => {
-                        if (!currentChatReady) return
-                        currentChatSlot.fmIndex = currentChatFmIndex === -1 ? currentCharacter.alternateGreetings.length - 1 : currentChatFmIndex - 1
-                    }}
-                    currentPage={currentChatFmIndex + 2}
-                    totalPages={DBState.db.characters[selIdState.selId].alternateGreetings.length + 1}
-                    renderCacheKey={`${currentChatRoomKey}:first-message`}
-                    translationRecoveryScope={currentCharacter.chaId && currentChatSlot?.id
-                        ? { characterId: currentCharacter.chaId, roomId: currentChatSlot.id }
+                    messages={currentChatPreview?.messages ?? currentChat}
+                    messageIndexOffset={currentChatPreview?.offset ?? 0}
+                    {loadPages}
+                    onReroll={reroll}
+                    onNextSwipe={nextSwipe}
+                    onDeleteSwipe={deleteSwipe}
+                    {unReroll}
+                    {currentCharacter}
+                    {currentUsername}
+                    {userIcon}
+                    chatRoomId={currentChatSlot?.id ?? ''}
+                    roomIsStreaming={currentChatSlot?.isStreaming ?? false}
+                    roomIsResponding={currentRoomHasMainGeneration}
+                    imageRerollingMessageId={imageRerollingTarget?.roomId === currentChatSlot?.id
+                        ? imageRerollingTarget.messageId
                         : null}
-                    translationRecoveryTarget={null}
-
+                    {userIconPortrait}
+                    bind:hasNewUnreadMessage={showNewMessageButton}
                 />
-            {/if}
-            {/if}
-
-            <Chats
-                bind:this={chatsInstance}
-                getScrollController={getChatScrollController}
-                messages={currentChatPreview?.messages ?? currentChat}
-                messageIndexOffset={currentChatPreview?.offset ?? 0}
-                loadPages={loadPages}
-                onReroll={reroll}
-                onNextSwipe={nextSwipe}
-                onDeleteSwipe={deleteSwipe}
-                unReroll={unReroll}
-                currentCharacter={currentCharacter}
-                currentUsername={currentUsername}
-                userIcon={userIcon}
-                chatRoomId={currentChatSlot?.id ?? ''}
-                roomIsStreaming={currentChatSlot?.isStreaming ?? false}
-                roomIsResponding={currentRoomHasMainGeneration}
-                imageRerollingMessageId={imageRerollingTarget?.roomId === currentChatSlot?.id
-                    ? imageRerollingTarget.messageId
-                    : null}
-                userIconPortrait={userIconPortrait}
-                bind:hasNewUnreadMessage={showNewMessageButton}
-            />
-
             {/if}
 
             {#if chatPanelStore.length > 0}
                 <div class="mx-4 my-2 flex flex-col gap-2">
                     {#each chatPanelStore as panel (panel.id)}
-                        <section class={`rounded-md border border-darkborderc bg-darkbg/80 p-3 text-maintext ${panel.className ?? ''}`} data-plugin-chat-panel={panel.id}>
+                        <section
+                            class={`rounded-md border border-darkborderc bg-darkbg/80 p-3 text-maintext ${panel.className ?? ''}`}
+                            data-plugin-chat-panel={panel.id}
+                        >
                             {@html panel.html}
                         </section>
                     {/each}
@@ -1830,17 +1973,12 @@ import { isMobile } from 'src/ts/platform'
             {/if}
 
             {#if DBState.db.fixedChatTextarea}
-                <div
-                    class="w-full shrink-0"
-                    style:height={`${composerHeight}px`}
-                    aria-hidden="true"
-                ></div>
+                <div class="w-full shrink-0" style:height={`${composerHeight}px`} aria-hidden="true"></div>
             {:else}
                 {@render composerCluster()}
             {/if}
 
             <div class="chat-scroll-anchor" data-chat-scroll-anchor aria-hidden="true"></div>
-
         </div>
 
         {#if DBState.db.fixedChatTextarea}
@@ -1848,28 +1986,35 @@ import { isMobile } from 'src/ts/platform'
                 {@render composerCluster()}
             </Portal>
         {/if}
-
     {/if}
 </div>
 
 {#if additionalFloatingActionButtons.length > 0 || activeOnboarding?.floatingButton}
     <Portal target={portalTarget ?? undefined}>
-    <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
-        {#if activeOnboarding?.floatingButton}
-            <button class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" title={language.onboarding} aria-label={language.onboarding} onclick={() => {
-                onboardingOpen = true
-            }}>
-                <CompassIcon size={20} />
-            </button>
-        {/if}
-        {#each additionalFloatingActionButtons as button}
-            <button class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors" onclick={() => {
-                button.callback()
-            }}>
-                <PluginDefinedIcon ico={button} />
-            </button>
-        {/each}
-    </div>
+        <div class="risu-layer-chrome fixed top-4 right-4 flex flex-col gap-3">
+            {#if activeOnboarding?.floatingButton}
+                <button
+                    class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
+                    title={language.onboarding}
+                    aria-label={language.onboarding}
+                    onclick={() => {
+                        onboardingOpen = true
+                    }}
+                >
+                    <CompassIcon size={20} />
+                </button>
+            {/if}
+            {#each additionalFloatingActionButtons as button}
+                <button
+                    class="bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg flex items-center gap-2 risu-interactive-primary transition-colors"
+                    onclick={() => {
+                        button.callback()
+                    }}
+                >
+                    <PluginDefinedIcon ico={button} />
+                </button>
+            {/each}
+        </div>
     </Portal>
 {/if}
 
@@ -1883,7 +2028,9 @@ import { isMobile } from 'src/ts/platform'
     total={inlayViewerEntries.length}
     canGoPrev={inlayViewerIndex > 0}
     canGoNext={inlayViewerIndex >= 0 && inlayViewerIndex < inlayViewerEntries.length - 1}
-    onOpenChange={(open) => { if (!open) closeInlayViewer() }}
+    onOpenChange={open => {
+        if (!open) closeInlayViewer()
+    }}
     onPrev={() => moveInlayViewer(-1)}
     onNext={() => moveInlayViewer(1)}
     onDelete={(currentInlayViewerEntry?.messageIndex ?? -1) >= 0 ? deleteCurrentInlayReference : undefined}
@@ -1953,22 +2100,22 @@ import { isMobile } from 'src/ts/platform'
         overflow-anchor: auto;
     }
 
-    .chat-process-stage-1{
+    .chat-process-stage-1 {
         border-top-color: var(--risu-theme-primary);
         border-left-color: var(--risu-theme-primary);
     }
 
-    .chat-process-stage-2{
+    .chat-process-stage-2 {
         border-top-color: var(--risu-theme-danger);
         border-left-color: var(--risu-theme-danger);
     }
 
-    .chat-process-stage-3{
+    .chat-process-stage-3 {
         border-top-color: var(--risu-theme-success);
         border-left-color: var(--risu-theme-success);
     }
 
-    .chat-process-stage-4{
+    .chat-process-stage-4 {
         border-top-color: var(--risu-theme-scoped);
         border-left-color: var(--risu-theme-scoped);
     }

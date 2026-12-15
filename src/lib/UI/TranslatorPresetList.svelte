@@ -48,7 +48,7 @@
 <TranslatorPresetPicker
     bind:open
     selectedIndex={selectedItemIndex}
-    onSelect={(index) => bindPreset(presets[index])}
+    onSelect={index => bindPreset(presets[index])}
     onAdded={bindPreset}
     onDeleted={rebindDeleted}
     configure={showConfigure ? configure : undefined}
@@ -58,6 +58,8 @@
     {compact}
     label={language.translationPrompt}
     activeName={selectedPreset?.name ?? language.modelPresetDeleted}
-    onOpen={() => { open = true }}
+    onOpen={() => {
+        open = true
+    }}
     state={selectedPreset ? 'selected' : 'warning'}
 />

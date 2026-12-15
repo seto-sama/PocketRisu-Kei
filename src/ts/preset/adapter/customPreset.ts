@@ -1,10 +1,4 @@
-import type {
-    AdapterKind,
-    AuthKind,
-    ModelPreset,
-    RegistryAuth,
-    RegistryCapability,
-} from '../types.ts'
+import type { AdapterKind, AuthKind, ModelPreset, RegistryAuth, RegistryCapability } from '../types.ts'
 import { getEffectivePresetValue } from '../runtime/effectiveConfig.ts'
 
 const CUSTOM_ADAPTER_KIND = 'custom'
@@ -13,11 +7,7 @@ const CUSTOM_AUTH_KIND_KEY = 'customAuthKind'
 const CUSTOM_STOP_KEY = 'stopSequences'
 const CUSTOM_FLAG_PREFIX = 'customFlag_'
 
-type CustomFormat =
-    | 'openai-chat'
-    | 'openai-responses'
-    | 'anthropic-messages'
-    | 'google-gemini'
+type CustomFormat = 'openai-chat' | 'openai-responses' | 'anthropic-messages' | 'google-gemini'
 
 const FORMAT_ADAPTERS: Record<CustomFormat, AdapterKind> = {
     'openai-chat': 'openai-compatible',
@@ -26,13 +16,7 @@ const FORMAT_ADAPTERS: Record<CustomFormat, AdapterKind> = {
     'google-gemini': 'google-gemini',
 }
 
-const CUSTOM_AUTH_KINDS = new Set<AuthKind>([
-    'none',
-    'bearer',
-    'x-api-key',
-    'x-goog-api-key',
-    'query',
-])
+const CUSTOM_AUTH_KINDS = new Set<AuthKind>(['none', 'bearer', 'x-api-key', 'x-goog-api-key', 'query'])
 
 export function isCustomPreset(preset: ModelPreset): boolean {
     return preset.profileSnapshot.adapterKind === CUSTOM_ADAPTER_KIND
@@ -40,23 +24,17 @@ export function isCustomPreset(preset: ModelPreset): boolean {
 
 export function resolveCustomFormat(preset: ModelPreset): CustomFormat {
     const value = preset.userValues?.[CUSTOM_FORMAT_KEY]
-    return typeof value === 'string' && value in FORMAT_ADAPTERS
-        ? value as CustomFormat
-        : 'openai-chat'
+    return typeof value === 'string' && value in FORMAT_ADAPTERS ? (value as CustomFormat) : 'openai-chat'
 }
 
 export function resolveCustomAdapterKind(preset: ModelPreset): AdapterKind | undefined {
-    return isCustomPreset(preset)
-        ? FORMAT_ADAPTERS[resolveCustomFormat(preset)]
-        : undefined
+    return isCustomPreset(preset) ? FORMAT_ADAPTERS[resolveCustomFormat(preset)] : undefined
 }
 
 export function resolvePresetAuth(preset: ModelPreset): RegistryAuth {
     if (!isCustomPreset(preset)) return preset.profileSnapshot.auth
     const value = preset.userValues?.[CUSTOM_AUTH_KIND_KEY]
-    const kind = typeof value === 'string' && CUSTOM_AUTH_KINDS.has(value as AuthKind)
-        ? value as AuthKind
-        : 'bearer'
+    const kind = typeof value === 'string' && CUSTOM_AUTH_KINDS.has(value as AuthKind) ? (value as AuthKind) : 'bearer'
     return {
         kind,
         fields: preset.profileSnapshot.auth.fields,
@@ -72,13 +50,11 @@ export function hasPresetFlag(preset: ModelPreset, name: string): boolean {
 }
 
 export function hasFixedImageOutput(preset: ModelPreset): boolean {
-    return !isCustomPreset(preset)
-        && preset.profileSnapshot.capabilities?.includes('image-output') === true
+    return !isCustomPreset(preset) && preset.profileSnapshot.capabilities?.includes('image-output') === true
 }
 
 export function hasPresetImageOutput(preset: ModelPreset): boolean {
-    return hasFixedImageOutput(preset)
-        || (isCustomPreset(preset) && hasPresetFlag(preset, 'hasImageOutput'))
+    return hasFixedImageOutput(preset) || (isCustomPreset(preset) && hasPresetFlag(preset, 'hasImageOutput'))
 }
 
 export function hasCustomModelIdToken(preset: ModelPreset, token: string): boolean {
@@ -139,15 +115,13 @@ export function applyCustomRequestValues(
     const stop = stringArray(values[CUSTOM_STOP_KEY])
     const reasoningEffort = resolveCustomReasoningEffort(preset)
     const verbosity = nonEmptyString(values.verbosity)
-    const promptCacheMode = values.prompt_cache_mode === 'implicit'
-        || values.prompt_cache_mode === 'explicit'
-        ? values.prompt_cache_mode
-        : undefined
+    const promptCacheMode =
+        values.prompt_cache_mode === 'implicit' || values.prompt_cache_mode === 'explicit'
+            ? values.prompt_cache_mode
+            : undefined
 
     if (format === 'google-gemini') {
-        const generationConfig = isPlainObject(body.generationConfig)
-            ? { ...body.generationConfig }
-            : {}
+        const generationConfig = isPlainObject(body.generationConfig) ? { ...body.generationConfig } : {}
         assignDefined(generationConfig, 'maxOutputTokens', maxTokens)
         assignDefined(generationConfig, 'temperature', temperature)
         assignDefined(generationConfig, 'topP', topP)
@@ -155,10 +129,7 @@ export function applyCustomRequestValues(
         assignDefined(generationConfig, 'frequencyPenalty', frequencyPenalty)
         assignDefined(generationConfig, 'presencePenalty', presencePenalty)
         assignDefined(generationConfig, 'seed', seed)
-        if (
-            reasoningEffort
-            && ['minimal', 'low', 'medium', 'high'].includes(reasoningEffort)
-        ) {
+        if (reasoningEffort && ['minimal', 'low', 'medium', 'high'].includes(reasoningEffort)) {
             const thinkingConfig = isPlainObject(generationConfig.thinkingConfig)
                 ? { ...generationConfig.thinkingConfig }
                 : {}
@@ -168,11 +139,12 @@ export function applyCustomRequestValues(
         if (stop) generationConfig.stopSequences = stop
         if (Object.keys(generationConfig).length > 0) body.generationConfig = generationConfig
     } else {
-        const maxKey = format === 'openai-responses'
-            ? 'max_output_tokens'
-            : format === 'openai-chat' && hasCustomFlag(preset, 'OAICompletionTokens')
-                ? 'max_completion_tokens'
-                : 'max_tokens'
+        const maxKey =
+            format === 'openai-responses'
+                ? 'max_output_tokens'
+                : format === 'openai-chat' && hasCustomFlag(preset, 'OAICompletionTokens')
+                  ? 'max_completion_tokens'
+                  : 'max_tokens'
         assignDefined(body, maxKey, maxTokens)
         assignDefined(body, 'temperature', temperature)
         assignDefined(body, 'top_p', topP)
@@ -191,13 +163,11 @@ export function applyCustomRequestValues(
             body.thinking = { type: 'adaptive' }
         }
         if (
-            format === 'anthropic-messages'
-            && reasoningEffort
-            && ['low', 'medium', 'high', 'max', 'xhigh'].includes(reasoningEffort)
+            format === 'anthropic-messages' &&
+            reasoningEffort &&
+            ['low', 'medium', 'high', 'max', 'xhigh'].includes(reasoningEffort)
         ) {
-            const outputConfig = isPlainObject(body.output_config)
-                ? { ...body.output_config }
-                : {}
+            const outputConfig = isPlainObject(body.output_config) ? { ...body.output_config } : {}
             outputConfig.effort = reasoningEffort
             body.output_config = outputConfig
         } else if (format === 'openai-responses') {
@@ -216,13 +186,8 @@ export function applyCustomRequestValues(
             assignDefined(body, 'verbosity', verbosity)
         }
 
-        if (
-            (format === 'openai-chat' || format === 'openai-responses')
-            && promptCacheMode
-        ) {
-            const options = isPlainObject(body.prompt_cache_options)
-                ? { ...body.prompt_cache_options }
-                : {}
+        if ((format === 'openai-chat' || format === 'openai-responses') && promptCacheMode) {
+            const options = isPlainObject(body.prompt_cache_options) ? { ...body.prompt_cache_options } : {}
             options.mode = promptCacheMode
             body.prompt_cache_options = options
         }
@@ -230,7 +195,6 @@ export function applyCustomRequestValues(
     if (format === 'anthropic-messages' && !hasHeader(headers, 'anthropic-version')) {
         headers['anthropic-version'] = '2023-06-01'
     }
-
 }
 
 // Custom Gemini URLs may be complete; preserve auth and query parameters when switching methods.
@@ -246,10 +210,7 @@ export function resolveCustomGeminiEndpoint(
     const target = stream ? 'streamGenerateContent' : 'generateContent'
     const url = new URL(preparedUrl)
     if (/:(?:streamGenerateContent|generateContent)$/.test(url.pathname)) {
-        url.pathname = url.pathname.replace(
-            /:(?:streamGenerateContent|generateContent)$/,
-            `:${target}`,
-        )
+        url.pathname = url.pathname.replace(/:(?:streamGenerateContent|generateContent)$/, `:${target}`)
     } else {
         const trimmed = url.pathname.replace(/\/+$/, '')
         url.pathname = `${trimmed}/models/${encodeURIComponent(modelId)}:${target}`

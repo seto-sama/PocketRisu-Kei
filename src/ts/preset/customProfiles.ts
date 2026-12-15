@@ -7,11 +7,7 @@ export function getProfileUpdateStatus(
     recordedUpdatedAt: number | undefined,
 ): ProfileUpdateStatus {
     if (!current) return 'missing'
-    if (
-        recordedUpdatedAt !== undefined
-        && current.updatedAt !== undefined
-        && current.updatedAt > recordedUpdatedAt
-    ) {
+    if (recordedUpdatedAt !== undefined && current.updatedAt !== undefined && current.updatedAt > recordedUpdatedAt) {
         return 'updatable'
     }
     return 'none'
@@ -28,8 +24,8 @@ export function migrateUserValues(
     newSchema: RegistryFieldSchema[],
     options: MigrateUserValuesOptions = {},
 ): { values: Record<string, unknown>; droppedKeys: string[] } {
-    const newByKey = new Map(newSchema.map((f) => [f.key, f]))
-    const currentByKey = new Map((options.currentSchema ?? []).map((f) => [f.key, f]))
+    const newByKey = new Map(newSchema.map(f => [f.key, f]))
+    const currentByKey = new Map((options.currentSchema ?? []).map(f => [f.key, f]))
     const values: Record<string, unknown> = {}
     const droppedKeys: string[] = []
     for (const [k, v] of Object.entries(oldValues ?? {})) {

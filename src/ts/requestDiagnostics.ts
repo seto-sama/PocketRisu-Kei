@@ -1,9 +1,4 @@
-import type {
-    Message,
-    MessageGenerationInfo,
-    MessagePresetInfo,
-    MessageSwipeMetadata,
-} from './storage/database.svelte'
+import type { Message, MessageGenerationInfo, MessagePresetInfo, MessageSwipeMetadata } from './storage/database.svelte'
 import { getActiveSwipeMetadata } from './process/revenant/recovery/chatGenerationTarget'
 
 export interface RequestDiagnosticContext {
@@ -25,16 +20,13 @@ export function resolveRequestDiagnosticContext(
         const hasSwipeMetadata = Array.isArray(message.swipeMetadata)
         const swipeMetadata = getActiveSwipeMetadata(message)
         // Legacy message-level diagnostics belong to the newest swipe, regardless of swipeId.
-        const isLegacyNewestSwipe = !hasSwipeMetadata
-            && (message.swipeId ?? 0) === message.swipes!.length - 1
-        const generationInfo = swipeMetadata?.generationInfo
-            ?? (isLegacyNewestSwipe
-                ? message.generationInfo ?? fallbackGenerationInfo ?? {}
-                : {})
+        const isLegacyNewestSwipe = !hasSwipeMetadata && (message.swipeId ?? 0) === message.swipes!.length - 1
+        const generationInfo =
+            swipeMetadata?.generationInfo ??
+            (isLegacyNewestSwipe ? (message.generationInfo ?? fallbackGenerationInfo ?? {}) : {})
         return {
             generationInfo,
-            promptInfo: swipeMetadata?.promptInfo
-                ?? (isLegacyNewestSwipe ? message.promptInfo : undefined),
+            promptInfo: swipeMetadata?.promptInfo ?? (isLegacyNewestSwipe ? message.promptInfo : undefined),
             swipeMetadata,
             requestKey: swipeMetadata?.chatId ?? swipeMetadata?.generationInfo?.generationId ?? '',
             time: swipeMetadata?.time ?? (isLegacyNewestSwipe ? message.time : undefined),

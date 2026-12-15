@@ -94,6 +94,5 @@ export async function playSoundPreview(value: string | undefined, volume?: numbe
         audio.onended = release
         audio.onerror = release
         audio.play().catch(release)
-    } catch {
-    }
+    } catch {}
 }

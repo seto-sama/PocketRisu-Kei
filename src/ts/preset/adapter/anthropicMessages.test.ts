@@ -23,8 +23,11 @@ function makeSnapshot(overrides: Partial<ResolvedModelProfileSnapshot> = {}): Re
 
 function makePreset(overrides: Partial<ModelPreset> = {}): ModelPreset {
     return createTestModelPreset({
-        id: 'preset-anthropic', name: 'Anthropic',
-        profileSnapshot: makeSnapshot(), createdAt: 0, updatedAt: 0,
+        id: 'preset-anthropic',
+        name: 'Anthropic',
+        profileSnapshot: makeSnapshot(),
+        createdAt: 0,
+        updatedAt: 0,
         ...overrides,
     })
 }
@@ -58,9 +61,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
             model: 'claude-demo',
             stream: false,
             system: 'You are kind.',
-            messages: [
-                { role: 'user', content: [{ type: 'text', text: 'Hi' }] },
-            ],
+            messages: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }],
         })
         expect(calls[0].body.max_tokens).toBe(4096)
     })
@@ -87,9 +88,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
             },
             additionalParamsText: 'thinking=json::{"type":"enabled","budget_tokens":2048}',
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
 
         await sendAnthropicChatRequest(
             value,
@@ -121,9 +120,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
                 effort: 'medium',
             },
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
 
         await sendAnthropicChatRequest(
             value,
@@ -155,9 +152,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
                 effort: 'medium',
             },
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
 
         await sendAnthropicChatRequest(
             value,
@@ -170,9 +165,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('joins multiple system messages with double newline', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             {
@@ -189,9 +182,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('maps native cachePoint to a one-hour Anthropic cache boundary', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset({ claude1HourCaching: true }),
             {
@@ -212,12 +203,16 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('uses the default five-minute cache boundary when one-hour caching is off', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
-            { messages: [{ role: 'system', content: 'cached system', cachePoint: true }, { role: 'user', content: 'hi' }], fetchImpl },
+            {
+                messages: [
+                    { role: 'system', content: 'cached system', cachePoint: true },
+                    { role: 'user', content: 'hi' },
+                ],
+                fetchImpl,
+            },
             { apiKey: 'k' },
         )
         expect(calls[0].body.system).toEqual([
@@ -238,17 +233,20 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
                 })
             }
             const requests = captured.calls[0].body.requests as Array<{ custom_id: string }>
-            return new Response(JSON.stringify({
-                custom_id: requests[0].custom_id,
-                result: {
-                    type: 'succeeded',
-                    message: {
-                        content: [{ type: 'text', text: 'batched' }],
-                        stop_reason: 'end_turn',
-                        usage: { input_tokens: 4, output_tokens: 2 },
+            return new Response(
+                JSON.stringify({
+                    custom_id: requests[0].custom_id,
+                    result: {
+                        type: 'succeeded',
+                        message: {
+                            content: [{ type: 'text', text: 'batched' }],
+                            stop_reason: 'end_turn',
+                            usage: { input_tokens: 4, output_tokens: 2 },
+                        },
                     },
-                },
-            }) + '\n', { status: 200 })
+                }) + '\n',
+                { status: 200 },
+            )
         })
 
         const result = await sendAnthropicChatRequest(
@@ -260,7 +258,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
         expect(result.text).toBe('batched')
         expect(result.usage).toEqual({ promptTokens: 4, completionTokens: 2, totalTokens: 6 })
         expect(result.deferredUsageJobId).toBe('usage-job-1')
-        expect(captured.calls.map((call) => call.url)).toEqual([
+        expect(captured.calls.map(call => call.url)).toEqual([
             'https://demo.test/v1/messages/batches',
             'https://demo.test/v1/messages/batches/batch-1/results',
         ])
@@ -270,9 +268,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('omits system field when no system messages present', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             { messages: [{ role: 'user', content: 'plain' }], fetchImpl },
@@ -282,55 +278,35 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('snapshot defaults.max_tokens overrides the registry-supplied default', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         const preset = makePreset({
             profileSnapshot: makeSnapshot({ defaults: { max_tokens: 200 } }),
         })
-        await sendAnthropicChatRequest(
-            preset,
-            { messages: messagesWithSystem, fetchImpl },
-            { apiKey: 'k' },
-        )
+        await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
         expect(calls[0].body.max_tokens).toBe(200)
     })
 
     test('stale v1 snapshots (empty defaults) get max_tokens from the adapter safety net', async () => {
         // Old snapshots keep empty defaults until refreshed.
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         const preset = makePreset({
             profileSnapshot: makeSnapshot({ defaults: {} }),
         })
-        await sendAnthropicChatRequest(
-            preset,
-            { messages: messagesWithSystem, fetchImpl },
-            { apiKey: 'k' },
-        )
+        await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
         expect(calls[0].body.max_tokens).toBe(4096)
     })
 
     test('explicit zero max_tokens in defaults is preserved by the adapter (not clobbered by the safety net)', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         const preset = makePreset({
             profileSnapshot: makeSnapshot({ defaults: { max_tokens: 0 } }),
         })
-        await sendAnthropicChatRequest(
-            preset,
-            { messages: messagesWithSystem, fetchImpl },
-            { apiKey: 'k' },
-        )
+        await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
         expect(calls[0].body.max_tokens).toBe(0)
     })
 
     test('maps user/assistant roles to user/assistant', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             {
@@ -349,18 +325,20 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('serializes tool turns: assistant tool_use + grouped tool_result on a user turn', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             {
                 messages: [
                     { role: 'user', content: 'q1' },
-                    { role: 'assistant', content: 'using tools', toolCalls: [
-                        { id: 'call-1', name: 'a', arguments: '{"x":1}' },
-                        { id: 'call-2', name: 'b', arguments: '{}' },
-                    ] },
+                    {
+                        role: 'assistant',
+                        content: 'using tools',
+                        toolCalls: [
+                            { id: 'call-1', name: 'a', arguments: '{"x":1}' },
+                            { id: 'call-2', name: 'b', arguments: '{}' },
+                        ],
+                    },
                     { role: 'tool', content: 'r1', toolCallId: 'call-1', name: 'a' },
                     { role: 'tool', content: 'r2', toolCallId: 'call-2', name: 'b' },
                 ],
@@ -389,9 +367,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('round-trips thinking blocks (with signature) ahead of tool_use', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             {
@@ -400,10 +376,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
                     {
                         role: 'assistant',
                         content: '',
-                        reasoning: [
-                            { text: 'let me think', signature: 'sig-abc' },
-                            { redactedData: 'REDACTED' },
-                        ],
+                        reasoning: [{ text: 'let me think', signature: 'sig-abc' }, { redactedData: 'REDACTED' }],
                         toolCalls: [{ id: 'c1', name: 'a', arguments: '{}' }],
                     },
                 ],
@@ -442,11 +415,15 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('strips customBody.tools/tool_choice when the request carries no tools (off = hard gate)', async () => {
-        const preset = makePreset({ customBody: { tools: [{ name: 'sneaky', input_schema: {} }], tool_choice: { type: 'any' } } })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
+        const preset = makePreset({
+            customBody: { tools: [{ name: 'sneaky', input_schema: {} }], tool_choice: { type: 'any' } },
+        })
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+        await sendAnthropicChatRequest(
+            preset,
+            { messages: [{ role: 'user', content: 'q' }], fetchImpl },
+            { apiKey: 'k' },
         )
-        await sendAnthropicChatRequest(preset, { messages: [{ role: 'user', content: 'q' }], fetchImpl }, { apiKey: 'k' })
         expect(calls[0].body.tools).toBeUndefined()
         expect(calls[0].body.tool_choice).toBeUndefined()
     })
@@ -457,15 +434,18 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
             { type: 'text', text: 'answer' },
             { type: 'tool_use', id: 'tu1', name: 'a', input: {} },
         ]
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'done' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'done' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             {
                 messages: [
                     { role: 'user', content: 'q' },
-                    { role: 'assistant', content: 'answer', toolCalls: [{ id: 'tu1', name: 'a', arguments: '{}' }], providerEcho: rawContent },
+                    {
+                        role: 'assistant',
+                        content: 'answer',
+                        toolCalls: [{ id: 'tu1', name: 'a', arguments: '{}' }],
+                        providerEcho: rawContent,
+                    },
                     { role: 'tool', content: 'r', toolCallId: 'tu1', name: 'a' },
                 ],
                 tools: [{ name: 'a', parameters: {} }],
@@ -481,9 +461,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
         const preset = makePreset({
             customBody: { system: 'HIJACK', extra: 'kept' },
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             preset,
             { messages: [{ role: 'user', content: 'hi' }], fetchImpl },
@@ -497,14 +475,8 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
         const preset = makePreset({
             customBody: { system: 'HIJACK' },
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
-        await sendAnthropicChatRequest(
-            preset,
-            { messages: messagesWithSystem, fetchImpl },
-            { apiKey: 'k' },
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+        await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
         expect(calls[0].body.system).toBe('You are kind.')
     })
 
@@ -513,14 +485,8 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
             userValues: { modelId: 'claude-real' },
             customBody: { model: 'HIJACK' },
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
-        await sendAnthropicChatRequest(
-            preset,
-            { messages: messagesWithSystem, fetchImpl },
-            { apiKey: 'k' },
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+        await sendAnthropicChatRequest(preset, { messages: messagesWithSystem, fetchImpl }, { apiKey: 'k' })
         expect(calls[0].body.model).toBe('claude-real')
     })
 
@@ -664,16 +630,21 @@ describe('streamAnthropicChatRequest', () => {
         abort.name = 'AbortError'
         const stream = new ReadableStream<Uint8Array>({
             pull(controller) {
-                controller.enqueue(new TextEncoder().encode(
-                    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}\n\n',
-                ))
+                controller.enqueue(
+                    new TextEncoder().encode(
+                        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}\n\n',
+                    ),
+                )
                 controller.error(abort)
             },
         })
-        const fetchImpl: typeof fetch = decodingFetch(async () => new Response(stream, {
-            status: 200,
-            headers: { 'Content-Type': 'text/event-stream' },
-        }))
+        const fetchImpl: typeof fetch = decodingFetch(
+            async () =>
+                new Response(stream, {
+                    status: 200,
+                    headers: { 'Content-Type': 'text/event-stream' },
+                }),
+        )
         const gen = streamAnthropicChatRequest(
             makePreset(),
             { messages: messagesWithSystem, fetchImpl },
@@ -692,13 +663,17 @@ describe('streamAnthropicChatRequest', () => {
 
 describe('vision (Stage 3)', () => {
     test('appends an image block (raw base64 + media_type) to the user turn', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             {
-                messages: [{ role: 'user', content: 'describe', images: [{ kind: 'image', base64: 'BBBB', mime: 'image/png' }] }],
+                messages: [
+                    {
+                        role: 'user',
+                        content: 'describe',
+                        images: [{ kind: 'image', base64: 'BBBB', mime: 'image/png' }],
+                    },
+                ],
                 fetchImpl,
             },
             { apiKey: 'k' },
@@ -714,9 +689,7 @@ describe('vision (Stage 3)', () => {
     })
 
     test('a text-only user turn keeps a single text block (no regression)', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ content: [{ type: 'text', text: 'ok' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
         await sendAnthropicChatRequest(
             makePreset(),
             { messages: [{ role: 'user', content: 'plain' }], fetchImpl },

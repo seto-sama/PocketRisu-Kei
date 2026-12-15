@@ -8,7 +8,7 @@ export interface CompletionContent {
 
 // Native fields and CodeMirror use the same markup for completion rows.
 export function completionContent(content: CompletionContent): Attachment<HTMLElement> {
-    return (node) => {
+    return node => {
         node.classList.add('risu-completion-content')
         const children = (['label', 'detail', 'description'] as const).flatMap(key => {
             if (!content[key]) return []

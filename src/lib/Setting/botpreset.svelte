@@ -1,38 +1,40 @@
 <script lang="ts">
-    import { getChatBoundPromptPreset } from "src/ts/chatBindingState";
-    import { alertConfirm, notifyError, notifySuccess } from "../../ts/alert.svelte";
-    import { language } from "../../lang";
-    import { changeToPreset, copyPreset, getCurrentChat, saveCurrentPreset } from "../../ts/storage/database.svelte";
-    import { exportPreset, importPresets } from "../../ts/preset/transfer";
-    import { DBState, overlayState, uiState } from 'src/ts/stores.svelte';
-    import { openSettings, SettingsRoute } from 'src/ts/routing';
-    import { GitCompareIcon } from "@lucide/svelte";
-    import InlineEditableName from "../UI/components/InlineEditableName.svelte";
-    import { prebuiltPresets } from "src/ts/process/templates/templates";
-    import PromptDiffModal from "../Others/PromptDiffModal.svelte";
-    import PresetPickerLayout from "../UI/PresetPickerLayout.svelte";
-    import PresetPickerActions from "../UI/PresetPickerActions.svelte";
-    import IconButton from "../UI/components/IconButton.svelte";
-    import { removeTagFromItems, toggleItemTag } from "src/ts/preset/tags";
-    import { appendPresetItem, movePresetItem, removePresetItem } from "src/ts/preset/collection";
-    import { withPresetUndo } from "src/ts/preset/undo";
-    import { createEntityId } from "src/ts/id";
+    import { getChatBoundPromptPreset } from 'src/ts/chatBindingState'
+    import { alertConfirm, notifyError, notifySuccess } from '../../ts/alert.svelte'
+    import { language } from '../../lang'
+    import { changeToPreset, copyPreset, getCurrentChat, saveCurrentPreset } from '../../ts/storage/database.svelte'
+    import { exportPreset, importPresets } from '../../ts/preset/transfer'
+    import { DBState, overlayState, uiState } from 'src/ts/stores.svelte'
+    import { openSettings, SettingsRoute } from 'src/ts/routing'
+    import { GitCompareIcon } from '@lucide/svelte'
+    import InlineEditableName from '../UI/components/InlineEditableName.svelte'
+    import { prebuiltPresets } from 'src/ts/process/templates/templates'
+    import PromptDiffModal from '../Others/PromptDiffModal.svelte'
+    import PresetPickerLayout from '../UI/PresetPickerLayout.svelte'
+    import PresetPickerActions from '../UI/PresetPickerActions.svelte'
+    import IconButton from '../UI/components/IconButton.svelte'
+    import { removeTagFromItems, toggleItemTag } from 'src/ts/preset/tags'
+    import { appendPresetItem, movePresetItem, removePresetItem } from 'src/ts/preset/collection'
+    import { withPresetUndo } from 'src/ts/preset/undo'
+    import { createEntityId } from 'src/ts/id'
 
     let selectedFolder = $state<string>('all')
 
     const tags = $derived(DBState.db.promptPresetTags ?? [])
-    const selectedPresetId = $derived(overlayState.presetSelectCallback
-        ? getChatBoundPromptPreset(DBState.db, getCurrentChat())?.id ?? ''
-        : DBState.db.activePromptPresetId)
-    const selectedPresetIndex = $derived(selectedPresetId
-        ? DBState.db.botPresets.findIndex(preset => preset.id === selectedPresetId)
-        : -1)
+    const selectedPresetId = $derived(
+        overlayState.presetSelectCallback
+            ? (getChatBoundPromptPreset(DBState.db, getCurrentChat())?.id ?? '')
+            : DBState.db.activePromptPresetId,
+    )
+    const selectedPresetIndex = $derived(
+        selectedPresetId ? DBState.db.botPresets.findIndex(preset => preset.id === selectedPresetId) : -1,
+    )
 
     function assignPresetToTag(index: number, tagId: string | undefined) {
         DBState.db.botPresets = toggleItemTag(DBState.db.botPresets, index, tagId)
     }
 
-    let { open = $bindable(true) }: { open?: boolean } = $props();
+    let { open = $bindable(true) }: { open?: boolean } = $props()
 
     function close() {
         open = false
@@ -41,19 +43,19 @@
     // Clear pending callbacks on unmount so stale selections cannot fire later.
     $effect(() => {
         return () => {
-            overlayState.presetSelectCallback = null;
-        };
-    });
+            overlayState.presetSelectCallback = null
+        }
+    })
 
     let showDiffModal = $state(false)
     let compareMode = $state(false)
-    let firstPresetIndex = $state<number | null>(null);
-    let secondPresetIndex = $state<number | null>(null);
+    let firstPresetIndex = $state<number | null>(null)
+    let secondPresetIndex = $state<number | null>(null)
 
     function movePreset(fromIndex: number, toIndex: number) {
-        const result = movePresetItem(DBState.db.botPresets, -1, fromIndex, toIndex);
-        if (!result.changed) return;
-        DBState.db.botPresets = result.items;
+        const result = movePresetItem(DBState.db.botPresets, -1, fromIndex, toIndex)
+        if (!result.changed) return
+        DBState.db.botPresets = result.items
     }
 
     function selectPreset(index: number) {
@@ -88,7 +90,7 @@
             notifyError(language.errors.onlyOnePreset)
             return
         }
-        if (!await alertConfirm(language.deleteConfirm(preset.name))) return
+        if (!(await alertConfirm(language.deleteConfirm(preset.name)))) return
 
         // Flush in-flight top-level edits before mutating the preset array.
         saveCurrentPreset()
@@ -101,15 +103,14 @@
         })
     }
 
-
     function resetDiffSelection() {
-        firstPresetIndex = null;
-        secondPresetIndex = null;
+        firstPresetIndex = null
+        secondPresetIndex = null
     }
 
     function toggleCompareMode() {
-        compareMode = !compareMode;
-        resetDiffSelection();
+        compareMode = !compareMode
+        resetDiffSelection()
     }
 
     function selectDiffPreset(index: number) {
@@ -133,89 +134,88 @@
     }
 
     function closeDiff() {
-        showDiffModal = false;
-        compareMode = false;
-        resetDiffSelection();
+        showDiffModal = false
+        compareMode = false
+        resetDiffSelection()
     }
-
 </script>
 
 <PresetPickerLayout
-        title={language.promptPresets}
-        folders={tags}
-        itemFolderIds={DBState.db.botPresets.map(preset => preset.tagIds)}
-        organizationKind="tag"
-        organizationUndoKeys={['botPresets', 'promptPresetTags']}
-        itemNames={DBState.db.botPresets.map(preset => preset.name ?? '')}
-        bind:selectedFolder
-        itemDragDataKey="presetIndex"
-        bind:open
-        configure={!uiState.settingsOpen ? () => {
-                close()
-                openSettings(SettingsRoute.PromptPreset)
-            } : undefined}
-        onFoldersChange={(next) => { DBState.db.promptPresetTags = next }}
-        onAssignItem={assignPresetToTag}
-        onDeleteFolder={(tagId) => {
-            DBState.db.botPresets = removeTagFromItems(DBState.db.botPresets, tagId)
+    title={language.promptPresets}
+    folders={tags}
+    itemFolderIds={DBState.db.botPresets.map(preset => preset.tagIds)}
+    organizationKind="tag"
+    organizationUndoKeys={['botPresets', 'promptPresetTags']}
+    itemNames={DBState.db.botPresets.map(preset => preset.name ?? '')}
+    bind:selectedFolder
+    itemDragDataKey="presetIndex"
+    bind:open
+    configure={!uiState.settingsOpen
+        ? () => {
+              close()
+              openSettings(SettingsRoute.PromptPreset)
+          }
+        : undefined}
+    onFoldersChange={next => {
+        DBState.db.promptPresetTags = next
+    }}
+    onAssignItem={assignPresetToTag}
+    onDeleteFolder={tagId => {
+        DBState.db.botPresets = removeTagFromItems(DBState.db.botPresets, tagId)
+    }}
+    selectedItemIndex={compareMode ? (firstPresetIndex ?? -1) : selectedPresetIndex}
+    onSelectNone={overlayState.presetSelectCallback ? () => selectPreset(-1) : undefined}
+    noneSelected={selectedPresetIndex < 0}
+    onMoveItem={movePreset}
+    onSelectItem={handlePresetClick}
+    onDuplicateItem={duplicatePreset}
+    onExportItem={index => exportPreset('prompt', index)}
+    onDeleteItem={deletePreset}
+    itemRenameable
+>
+    {#snippet itemContent(index, renameController)}
+        {const preset = $derived(DBState.db.botPresets[index])}
+        {#if preset.image}
+            <img src={preset.image} alt="icon" class="mr-2 min-w-6 min-h-6 w-6 h-6 rounded-md" decoding="async" />
+        {/if}
+        <InlineEditableName
+            controller={renameController}
+            bind:value={DBState.db.botPresets[index].name}
+            size="default"
+            editorLeadingInset={preset.image ? 'border' : 'row'}
+            placeholder="string"
+            onActivate={() => handlePresetClick(index)}
+        />
+    {/snippet}
+    <PresetPickerActions
+        onCreate={() => {
+            const botPresets = DBState.db.botPresets
+            const newPreset = structuredClone(prebuiltPresets.OAI2)
+            newPreset.id = createEntityId()
+            newPreset.name = language.promptPresetNewName
+            newPreset.tagIds = undefined
+            DBState.db.botPresets = appendPresetItem(botPresets, newPreset).items
+            activatePreset(newPreset.id)
+            close()
         }}
-        selectedItemIndex={compareMode ? (firstPresetIndex ?? -1) : selectedPresetIndex}
-        onSelectNone={overlayState.presetSelectCallback ? () => selectPreset(-1) : undefined}
-        noneSelected={selectedPresetIndex < 0}
-        onMoveItem={movePreset}
-        onSelectItem={handlePresetClick}
-        onDuplicateItem={duplicatePreset}
-        onExportItem={(index) => exportPreset('prompt', index)}
-        onDeleteItem={deletePreset}
-        itemRenameable
+        onImport={async () => {
+            const preset = await importPresets('prompt')
+            if (preset) activatePreset(preset.id)
+        }}
     >
-        {#snippet itemContent(index, renameController)}
-            {const preset = $derived(DBState.db.botPresets[index])}
-            {#if preset.image}
-                <img src={preset.image} alt="icon" class="mr-2 min-w-6 min-h-6 w-6 h-6 rounded-md" decoding="async"/>
-            {/if}
-            <InlineEditableName
-                controller={renameController}
-                bind:value={DBState.db.botPresets[index].name}
-                size="default"
-                editorLeadingInset={preset.image ? 'border' : 'row'}
-                placeholder="string"
-                onActivate={() => handlePresetClick(index)}
-            />
-        {/snippet}
-        <PresetPickerActions
-            onCreate={() => {
-                const botPresets = DBState.db.botPresets
-                const newPreset = structuredClone(prebuiltPresets.OAI2)
-                newPreset.id = createEntityId()
-                newPreset.name = language.promptPresetNewName
-                newPreset.tagIds = undefined
-                DBState.db.botPresets = appendPresetItem(botPresets, newPreset).items
-                activatePreset(newPreset.id)
-                close()
-            }}
-            onImport={async () => {
-                const preset = await importPresets('prompt')
-                if (preset) activatePreset(preset.id)
-            }}
+        <IconButton
+            active={compareMode}
+            activeColor="primary"
+            title={language.showPromptComparison}
+            aria-label={language.showPromptComparison}
+            aria-pressed={compareMode}
+            onclick={toggleCompareMode}
         >
-            <IconButton
-                active={compareMode}
-                activeColor="primary"
-                title={language.showPromptComparison}
-                aria-label={language.showPromptComparison}
-                aria-pressed={compareMode}
-                onclick={toggleCompareMode}
-            >
-                <GitCompareIcon />
-            </IconButton>
-        </PresetPickerActions>
+            <GitCompareIcon />
+        </IconButton>
+    </PresetPickerActions>
 </PresetPickerLayout>
 
 {#if showDiffModal && firstPresetIndex !== null && secondPresetIndex !== null}
-  <PromptDiffModal
-    {firstPresetIndex}
-    {secondPresetIndex}
-    onClose={closeDiff}
-  />
+    <PromptDiffModal {firstPresetIndex} {secondPresetIndex} onClose={closeDiff} />
 {/if}

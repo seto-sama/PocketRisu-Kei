@@ -8,11 +8,7 @@ vi.mock('src/ts/storage/database.svelte', () => ({
     getCurrentChat: () => mockChat,
 }))
 
-import {
-    getGenerationModelMetadata,
-    getGenerationModelString,
-    getModelPresetTokenizer,
-} from './modelString'
+import { getGenerationModelMetadata, getGenerationModelString, getModelPresetTokenizer } from './modelString'
 
 function preset(id: string, name: string, modelId: string): ModelPreset {
     return {
@@ -25,12 +21,14 @@ function preset(id: string, name: string, modelId: string): ModelPreset {
             auth: { kind: 'bearer', fields: ['apiKey'] },
             endpoint: { kind: 'static', url: 'https://example.test/v1' },
             modelId,
-            schema: [{
-                key: 'modelId',
-                type: 'string',
-                label: 'Model',
-                semantic: 'modelId',
-            }],
+            schema: [
+                {
+                    key: 'modelId',
+                    type: 'string',
+                    label: 'Model',
+                    semantic: 'modelId',
+                },
+            ],
             uiSchema: { groups: [], fields: [] },
             defaults: {},
             capabilities: ['streaming', 'vision'],

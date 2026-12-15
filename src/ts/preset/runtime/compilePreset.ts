@@ -76,10 +76,7 @@ export interface CompiledEchoModelPreset extends CompiledModelPresetBase {
     readonly adapterKind: 'echo'
 }
 
-export type CompiledModelPreset =
-    | CompiledHttpModelPreset
-    | CompiledPluginModelPreset
-    | CompiledEchoModelPreset
+export type CompiledModelPreset = CompiledHttpModelPreset | CompiledPluginModelPreset | CompiledEchoModelPreset
 
 export interface CompileModelPresetOptions {
     jsonSchemaRequested?: boolean
@@ -99,18 +96,15 @@ export function compileModelPreset(
 
     const foldingPolicy = adapter?.support.systemPromptFolding
     const keepOnlyLeadingSystemPrompt = foldingPolicy === 'leading-only'
-    const canFoldSystemPrompt = adapterKind === 'plugin'
-        || foldingPolicy === 'always'
-        || (foldingPolicy === 'custom-only' && custom)
-    const imageOutput = adapterKind === 'google-gemini'
-        && hasPresetImageOutput(preset)
-    const audioOutput = adapterKind === 'google-gemini'
-        && hasPresetFlag(preset, 'hasAudioOutput')
+    const canFoldSystemPrompt =
+        adapterKind === 'plugin' || foldingPolicy === 'always' || (foldingPolicy === 'custom-only' && custom)
+    const imageOutput = adapterKind === 'google-gemini' && hasPresetImageOutput(preset)
+    const audioOutput = adapterKind === 'google-gemini' && hasPresetFlag(preset, 'hasAudioOutput')
     const availability: CompiledPresetAvailability = {
-        streaming: adapterKind === 'plugin' || adapterKind === 'echo'
-            ? declared.has('streaming')
-            : adapter?.support.streaming === true
-                && (!capabilitiesDeclared || declared.has('streaming')),
+        streaming:
+            adapterKind === 'plugin' || adapterKind === 'echo'
+                ? declared.has('streaming')
+                : adapter?.support.streaming === true && (!capabilitiesDeclared || declared.has('streaming')),
         tools: adapter?.support.tools === true && declared.has('tools'),
         vision: adapter?.support.vision === true,
         cache: adapterKind === 'google-gemini' && declared.has('cache'),
@@ -120,44 +114,30 @@ export function compileModelPreset(
     const features: CompiledPresetFeatures = {
         streaming: availability.streaming,
         tools: availability.tools && preset.toolUse === true,
-        vision: availability.vision
-            && (declared.has('vision') || preset.imageInput === true),
-        audioInput: adapterKind === 'google-gemini'
-            && hasPresetFlag(preset, 'hasAudioInput'),
-        videoInput: adapterKind === 'google-gemini'
-            && hasPresetFlag(preset, 'hasVideoInput'),
-        mediaOutput: imageOutput
-            || audioOutput
-            || (
-                adapterKind === 'openai-compatible'
-                && preset.profileSnapshot.providerBaseId === 'openai'
-                && preset.profileSnapshot.endpoint.url?.includes('/images/generations') === true
-            ),
+        vision: availability.vision && (declared.has('vision') || preset.imageInput === true),
+        audioInput: adapterKind === 'google-gemini' && hasPresetFlag(preset, 'hasAudioInput'),
+        videoInput: adapterKind === 'google-gemini' && hasPresetFlag(preset, 'hasVideoInput'),
+        mediaOutput:
+            imageOutput ||
+            audioOutput ||
+            (adapterKind === 'openai-compatible' &&
+                preset.profileSnapshot.providerBaseId === 'openai' &&
+                preset.profileSnapshot.endpoint.url?.includes('/images/generations') === true),
         cache: availability.cache && preset.promptCaching?.enabled === true,
-        jsonSchema:
-            availability.jsonSchema
-            && options.jsonSchemaRequested === true,
+        jsonSchema: availability.jsonSchema && options.jsonSchemaRequested === true,
     }
     const behavior: CompiledPresetBehavior = {
         canFoldSystemPrompt,
-        foldSystemPrompt: keepOnlyLeadingSystemPrompt
-            || (canFoldSystemPrompt && preset.foldSystemPrompt === true),
+        foldSystemPrompt: keepOnlyLeadingSystemPrompt || (canFoldSystemPrompt && preset.foldSystemPrompt === true),
         keepFirstSystemPrompt:
-            keepOnlyLeadingSystemPrompt
-            || (canFoldSystemPrompt
-                && preset.foldSystemPrompt === true
-                && preset.keepFirstSystemPrompt === true),
+            keepOnlyLeadingSystemPrompt ||
+            (canFoldSystemPrompt && preset.foldSystemPrompt === true && preset.keepFirstSystemPrompt === true),
         alternateRole: preset.alternateRole === true,
         startWithUserInput: preset.startWithUserInput === true,
         developerRole:
-            hasCustomFlag(preset, 'DeveloperRole')
-            && (
-                adapterKind === 'openai-compatible'
-                || adapterKind === 'openai-responses'
-            ),
-        deepSeekThinkingInput:
-            adapterKind === 'openai-compatible'
-            && hasPresetFlag(preset, 'deepSeekThinkingInput'),
+            hasCustomFlag(preset, 'DeveloperRole') &&
+            (adapterKind === 'openai-compatible' || adapterKind === 'openai-responses'),
+        deepSeekThinkingInput: adapterKind === 'openai-compatible' && hasPresetFlag(preset, 'deepSeekThinkingInput'),
     }
     const common = {
         sourcePreset,
@@ -178,9 +158,7 @@ export function compileModelPreset(
     }
     if (!adapter) {
         // Fail malformed imported snapshots here before they reach a transport.
-        throw new Error(
-            `Model preset adapter "${adapterKind}" does not have an HTTP implementation.`,
-        )
+        throw new Error(`Model preset adapter "${adapterKind}" does not have an HTTP implementation.`)
     }
     return {
         ...common,

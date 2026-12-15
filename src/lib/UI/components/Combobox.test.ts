@@ -34,15 +34,18 @@ describe('Combobox', () => {
 
         expect(target.querySelector('[role="listbox"]')).toBeNull()
         expect(document.querySelector('[role="listbox"]')).not.toBeNull()
-        expect([...document.querySelectorAll('[role="option"]')].map(option => option.textContent?.trim()))
-            .toEqual(['SUIT Variable', 'Example Thin'])
+        expect([...document.querySelectorAll('[role="option"]')].map(option => option.textContent?.trim())).toEqual([
+            'SUIT Variable',
+            'Example Thin',
+        ])
 
         input.value = 'suit'
         input.dispatchEvent(new Event('input', { bubbles: true }))
         await tick()
 
-        expect([...document.querySelectorAll('[role="option"]')].map(option => option.textContent?.trim()))
-            .toEqual(['SUIT Variable'])
+        expect([...document.querySelectorAll('[role="option"]')].map(option => option.textContent?.trim())).toEqual([
+            'SUIT Variable',
+        ])
     })
 
     it('selects the highlighted suggestion with the keyboard', async () => {

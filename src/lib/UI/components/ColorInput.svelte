@@ -6,31 +6,48 @@
     type Hsla = { h: number; s: number; l: number; a: number }
     type InputEvent<E extends Event> = E & { currentTarget: HTMLInputElement }
 
-    const FORMAT_OPTIONS = (['hex', 'rgb', 'hsl', 'hsb'] as const).map(format => ({ value: format, label: format.toUpperCase() }))
+    const FORMAT_OPTIONS = (['hex', 'rgb', 'hsl', 'hsb'] as const).map(format => ({
+        value: format,
+        label: format.toUpperCase(),
+    }))
     const CHANNELS: Record<ChannelFormat, { label: string; max: number }[]> = {
-        rgb: [{ label: 'Red', max: 255 }, { label: 'Green', max: 255 }, { label: 'Blue', max: 255 }],
-        hsl: [{ label: 'Hue', max: 360 }, { label: 'Saturation', max: 100 }, { label: 'Lightness', max: 100 }],
-        hsb: [{ label: 'Hue', max: 360 }, { label: 'Saturation', max: 100 }, { label: 'Brightness', max: 100 }],
+        rgb: [
+            { label: 'Red', max: 255 },
+            { label: 'Green', max: 255 },
+            { label: 'Blue', max: 255 },
+        ],
+        hsl: [
+            { label: 'Hue', max: 360 },
+            { label: 'Saturation', max: 100 },
+            { label: 'Lightness', max: 100 },
+        ],
+        hsb: [
+            { label: 'Hue', max: 360 },
+            { label: 'Saturation', max: 100 },
+            { label: 'Brightness', max: 100 },
+        ],
     }
     const CHECKERBOARD = 'repeating-conic-gradient(#d4d4d4 0% 25%, #fff 0% 50%) 50% / 8px 8px'
-    const HUE_GRADIENT = 'linear-gradient(to right, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%)'
+    const HUE_GRADIENT =
+        'linear-gradient(to right, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%)'
     const STEP = 1
     const LARGE_STEP = 10
 
     const HEX_REGEX = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-    const RGB_REGEX = /^rgba?\(\s*(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)(?:[\s,/]+(\d*\.?\d+%?))?\s*\)$/i
-    const hueFunctionRegex = (name: string) => new RegExp(
-        `^${name}a?\\(\\s*(\\d+(?:\\.\\d+)?)(?:deg)?[\\s,]+(\\d+(?:\\.\\d+)?)%?[\\s,]+(\\d+(?:\\.\\d+)?)%?(?:[\\s,/]+(\\d*\\.?\\d+%?))?\\s*\\)$`,
-        'i',
-    )
+    const RGB_REGEX =
+        /^rgba?\(\s*(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)(?:[\s,/]+(\d*\.?\d+%?))?\s*\)$/i
+    const hueFunctionRegex = (name: string) =>
+        new RegExp(
+            `^${name}a?\\(\\s*(\\d+(?:\\.\\d+)?)(?:deg)?[\\s,]+(\\d+(?:\\.\\d+)?)%?[\\s,]+(\\d+(?:\\.\\d+)?)%?(?:[\\s,/]+(\\d*\\.?\\d+%?))?\\s*\\)$`,
+            'i',
+        )
     const HSL_REGEX = hueFunctionRegex('hsl')
     const HSB_REGEX = hueFunctionRegex('hsb')
 
     const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
     const toHexByte = (value: number) => Math.round(value).toString(16).padStart(2, '0')
-    const parseAlpha = (value: string | undefined) => value === undefined
-        ? 1
-        : clamp(value.endsWith('%') ? parseFloat(value) / 100 : parseFloat(value), 0, 1)
+    const parseAlpha = (value: string | undefined) =>
+        value === undefined ? 1 : clamp(value.endsWith('%') ? parseFloat(value) / 100 : parseFloat(value), 0, 1)
 
     function hsvaToRgba({ h, s, v, a }: Hsva): Rgba {
         const f = (n: number) => {
@@ -138,7 +155,9 @@
         stepper?: { get: () => number; set: (value: number) => void },
     ) {
         // an applied draft may not change the color (invalid or no-op), so resync explicitly
-        const reset = (input: HTMLInputElement) => { input.value = display() }
+        const reset = (input: HTMLInputElement) => {
+            input.value = display()
+        }
         const commit = (input: HTMLInputElement) => {
             if (input.value === display()) return
             apply(input.value)
@@ -302,9 +321,11 @@
     }
 
     const alphaField = wholeNumberField(() => alpha, setAlpha, 100, '%')
-    const fieldClass = 'risu-field-border h-8 w-full min-w-0 rounded-md bg-transparent px-2 font-mono text-xs text-maintext outline-none'
+    const fieldClass =
+        'risu-field-border h-8 w-full min-w-0 rounded-md bg-transparent px-2 font-mono text-xs text-maintext outline-none'
     const sliderClass = 'relative flex h-2 w-full touch-none items-center rounded-sm select-none'
-    const thumbClass = 'block size-4 rounded-full border-2 border-white shadow-md ring-1 ring-black/10 outline-hidden transition-transform focus-visible:scale-125'
+    const thumbClass =
+        'block size-4 rounded-full border-2 border-white shadow-md ring-1 ring-black/10 outline-hidden transition-transform focus-visible:scale-125'
 </script>
 
 <Popover.Root {onOpenChange}>
@@ -326,25 +347,37 @@
                     role="group"
                     aria-label="Saturation and brightness"
                     class="group relative aspect-square w-full shrink-0 touch-none rounded-md select-none"
-                    style:background="linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), {hueColor}"
+                    style:background="linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff,
+                    transparent), {hueColor}"
                     onpointerdown={onAreaPointerDown}
-                    onpointermove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateFromPointer(event) }}
+                    onpointermove={event => {
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) updateFromPointer(event)
+                    }}
                     onkeydown={onAreaKeyDown}
                 >
                     <input
-                        type="range" class="sr-only" min={0} max={100} step={1}
+                        type="range"
+                        class="sr-only"
+                        min={0}
+                        max={100}
+                        step={1}
                         value={saturation}
                         aria-label="Saturation"
                         aria-valuetext={areaValueText}
-                        oninput={(event) => update({ s: event.currentTarget.valueAsNumber })}
+                        oninput={event => update({ s: event.currentTarget.valueAsNumber })}
                     />
                     <input
-                        type="range" class="sr-only" min={0} max={100} step={1} tabindex={-1}
+                        type="range"
+                        class="sr-only"
+                        min={0}
+                        max={100}
+                        step={1}
+                        tabindex={-1}
                         value={brightness}
                         aria-label="Brightness"
                         aria-orientation="vertical"
                         aria-valuetext={areaValueText}
-                        oninput={(event) => update({ v: event.currentTarget.valueAsNumber })}
+                        oninput={event => update({ v: event.currentTarget.valueAsNumber })}
                     />
                     <div
                         class="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ring-1 ring-black/10 transition-transform group-has-[input:focus-visible]:scale-125"
@@ -354,12 +387,33 @@
                     ></div>
                 </div>
 
-                <Slider.Root type="single" min={0} max={360} step={1} bind:value={() => hue, setHue} class={sliderClass} style="background: {HUE_GRADIENT}">
+                <Slider.Root
+                    type="single"
+                    min={0}
+                    max={360}
+                    step={1}
+                    bind:value={() => hue, setHue}
+                    class={sliderClass}
+                    style="background: {HUE_GRADIENT}"
+                >
                     <Slider.Thumb index={0} aria-label="Hue" class={thumbClass} style="background-color: {hueColor}" />
                 </Slider.Root>
 
-                <Slider.Root type="single" min={0} max={100} step={1} bind:value={() => alpha, setAlpha} class={sliderClass} style="background: linear-gradient(to right, transparent, {opaqueColor}), {CHECKERBOARD}">
-                    <Slider.Thumb index={0} aria-label="Alpha" class={thumbClass} style="background: linear-gradient({currentColor}, {currentColor}), {CHECKERBOARD}" />
+                <Slider.Root
+                    type="single"
+                    min={0}
+                    max={100}
+                    step={1}
+                    bind:value={() => alpha, setAlpha}
+                    class={sliderClass}
+                    style="background: linear-gradient(to right, transparent, {opaqueColor}), {CHECKERBOARD}"
+                >
+                    <Slider.Thumb
+                        index={0}
+                        aria-label="Alpha"
+                        class={thumbClass}
+                        style="background: linear-gradient({currentColor}, {currentColor}), {CHECKERBOARD}"
+                    />
                 </Slider.Root>
 
                 <ChoiceGroup
@@ -367,13 +421,15 @@
                     fullWidth
                     value={format}
                     options={FORMAT_OPTIONS}
-                    onValueChange={next => format = next as ColorFormat}
+                    onValueChange={next => (format = next as ColorFormat)}
                 />
 
                 <div class="grid grid-cols-4 gap-1.5">
                     {#if format === 'hex'}
                         <input
-                            type="text" spellcheck={false} autocomplete="off"
+                            type="text"
+                            spellcheck={false}
+                            autocomplete="off"
                             aria-label="Color value"
                             class="{fieldClass} col-span-3"
                             value={toHex({ ...hsva, a: 1 })}
@@ -383,7 +439,9 @@
                         {@const channelFormat = format}
                         {#each CHANNELS[channelFormat] as channel, index (`${channelFormat}-${channel.label}`)}
                             <input
-                                type="text" inputmode="numeric" autocomplete="off"
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="off"
                                 aria-label={channel.label}
                                 class="{fieldClass} text-center"
                                 value={getChannelValues(hsva, channelFormat)[index]}
@@ -392,7 +450,9 @@
                         {/each}
                     {/if}
                     <input
-                        type="text" inputmode="numeric" autocomplete="off"
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="off"
                         aria-label="Alpha"
                         class="{fieldClass} text-center"
                         value="{alpha}%"

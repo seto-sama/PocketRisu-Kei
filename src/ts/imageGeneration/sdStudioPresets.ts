@@ -17,12 +17,18 @@ export function parseSDStudioPresets(json: string): SDStudioPrompt[] {
         let combinations = ['']
         for (const column of slots) {
             if (!Array.isArray(column)) throw new Error('Invalid SDStudio prompt slots')
-            const candidates = column.filter(slot => slot?.enabled !== false).map(slot => {
-                if (typeof slot?.prompt !== 'string') throw new Error('Invalid SDStudio prompt')
-                // Piece references require a separate SDStudio library, unavailable in a single project file.
-                return slot.prompt.replace(/<[^<>.\r\n]+\.[^<>.\r\n]+>/g, '')
-                    .split(',').map((tag: string) => tag.trim()).filter(Boolean).join(', ')
-            })
+            const candidates = column
+                .filter(slot => slot?.enabled !== false)
+                .map(slot => {
+                    if (typeof slot?.prompt !== 'string') throw new Error('Invalid SDStudio prompt')
+                    // Piece references require a separate SDStudio library, unavailable in a single project file.
+                    return slot.prompt
+                        .replace(/<[^<>.\r\n]+\.[^<>.\r\n]+>/g, '')
+                        .split(',')
+                        .map((tag: string) => tag.trim())
+                        .filter(Boolean)
+                        .join(', ')
+                })
             combinations = combinations.flatMap(prefix => candidates.map(prompt => joinImagePrompts(prefix, prompt)))
         }
         for (const prompt of combinations) {

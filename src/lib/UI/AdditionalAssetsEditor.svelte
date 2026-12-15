@@ -1,247 +1,274 @@
 <script lang="ts">
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
-    import { FileIcon, FileMusicIcon, FileVideoIcon, ImageIcon, ImageOffIcon, PlusIcon, TrashIcon } from '@lucide/svelte';
-    import { language } from 'src/lang';
-    import { notifyError, notifySuccess } from 'src/ts/alert.svelte';
-    import { removeWithUndo } from 'src/ts/listUndo';
-    import { copyText } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { forageStorage, getFileSrc, saveAsset } from 'src/ts/globalApi.svelte';
-    import { DBState } from 'src/ts/stores.svelte';
-    import { selectMultipleFile } from 'src/ts/util';
-    import { onDestroy } from 'svelte';
-    import type { Attachment } from 'svelte/attachments';
-    import FullscreenImageViewer from './components/FullscreenImageViewer.svelte';
-    import AssetViewerActions from './components/AssetViewerActions.svelte';
-    import IconButton from './components/IconButton.svelte';
-    import IconButtonGroup from './components/IconButtonGroup.svelte';
-    import ActionBar from './components/ActionBar.svelte';
-    import Input from './components/Input.svelte';
-    import { createIncrementalList } from './incrementalList.svelte';
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
+    import {
+        FileIcon,
+        FileMusicIcon,
+        FileVideoIcon,
+        ImageIcon,
+        ImageOffIcon,
+        PlusIcon,
+        TrashIcon,
+    } from '@lucide/svelte'
+    import { language } from 'src/lang'
+    import { notifyError, notifySuccess } from 'src/ts/alert.svelte'
+    import { removeWithUndo } from 'src/ts/listUndo'
+    import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+    import { forageStorage, getFileSrc, saveAsset } from 'src/ts/globalApi.svelte'
+    import { DBState } from 'src/ts/stores.svelte'
+    import { selectMultipleFile } from 'src/ts/util'
+    import { onDestroy } from 'svelte'
+    import type { Attachment } from 'svelte/attachments'
+    import FullscreenImageViewer from './components/FullscreenImageViewer.svelte'
+    import AssetViewerActions from './components/AssetViewerActions.svelte'
+    import IconButton from './components/IconButton.svelte'
+    import IconButtonGroup from './components/IconButtonGroup.svelte'
+    import ActionBar from './components/ActionBar.svelte'
+    import Input from './components/Input.svelte'
+    import { createIncrementalList } from './incrementalList.svelte'
 
-    type AdditionalAsset = [string, string, string];
+    type AdditionalAsset = [string, string, string]
 
     interface Props {
-        assets: AdditionalAsset[];
-        onChange: (assets: AdditionalAsset[]) => void;
-        showExclusionToggle?: boolean;
-        excludedPaths?: string[];
-        onExcludedPathsChange?: (paths: string[]) => void;
+        assets: AdditionalAsset[]
+        onChange: (assets: AdditionalAsset[]) => void
+        showExclusionToggle?: boolean
+        excludedPaths?: string[]
+        onExcludedPathsChange?: (paths: string[]) => void
     }
 
-    let {
-        assets,
-        onChange,
-        showExclusionToggle = false,
-        excludedPaths = [],
-        onExcludedPathsChange,
-    }: Props = $props();
+    let { assets, onChange, showExclusionToggle = false, excludedPaths = [], onExcludedPathsChange }: Props = $props()
 
-    const acceptedExtensions = ['png', 'webp', 'mp4', 'mp3', 'gif', 'jpeg', 'jpg', 'ttf', 'otf', 'css', 'webm', 'woff', 'woff2', 'svg', 'avif'];
+    const acceptedExtensions = [
+        'png',
+        'webp',
+        'mp4',
+        'mp3',
+        'gif',
+        'jpeg',
+        'jpg',
+        'ttf',
+        'otf',
+        'css',
+        'webm',
+        'woff',
+        'woff2',
+        'svg',
+        'avif',
+    ]
 
-    const previewableImageExtensions = ['png', 'webp', 'jpeg', 'jpg', 'gif', 'svg', 'avif'];
-    const loadingAssetPaths = new Set<string>();
-    const observedAssetPaths = new WeakMap<Element, string>();
-    let assetObserver: IntersectionObserver | null = null;
-    let destroyed = false;
-    const assetFilePaths = $state<Record<string, string>>({});
-    const assetImageDimensions = $state<Record<string, { width: number, height: number }>>({});
-    let previewIndex = $state(-1);
-    let deletingAsset = false;
-    const incrementalList = createIncrementalList({ pageSize: 40, rootMargin: '400px 0px' });
-    const observePagingSentinel = incrementalList.observeSentinel;
+    const previewableImageExtensions = ['png', 'webp', 'jpeg', 'jpg', 'gif', 'svg', 'avif']
+    const loadingAssetPaths = new Set<string>()
+    const observedAssetPaths = new WeakMap<Element, string>()
+    let assetObserver: IntersectionObserver | null = null
+    let destroyed = false
+    const assetFilePaths = $state<Record<string, string>>({})
+    const assetImageDimensions = $state<Record<string, { width: number; height: number }>>({})
+    let previewIndex = $state(-1)
+    let deletingAsset = false
+    const incrementalList = createIncrementalList({ pageSize: 40, rootMargin: '400px 0px' })
+    const observePagingSentinel = incrementalList.observeSentinel
 
-    const extensionOf = (asset: AdditionalAsset) => (asset[2] || asset[1].split('.').pop() || '').toLowerCase();
-    let previewIndexes = $derived.by(() => assets
-        .map((asset, index) => ({ asset, index }))
-        .filter(({ asset }) => previewableImageExtensions.includes(extensionOf(asset)))
-        .map(({ index }) => index));
-    let previewPosition = $derived(previewIndexes.indexOf(previewIndex));
-    let previewAsset = $derived(previewIndex >= 0 ? assets[previewIndex] ?? null : null);
-    let previewPath = $derived(previewAsset ? assetFilePaths[previewAsset[1]] ?? '' : '');
-    let previewDimensions = $derived(previewAsset ? assetImageDimensions[previewAsset[1]] : undefined);
-    let displayedAssets = $derived(incrementalList.slice(assets));
-    let hasMoreAssets = $derived(incrementalList.hasMore(assets.length));
-    let currentAssetPaths = $derived(new Set(assets.map((asset) => asset[1])));
+    const extensionOf = (asset: AdditionalAsset) => (asset[2] || asset[1].split('.').pop() || '').toLowerCase()
+    let previewIndexes = $derived.by(() =>
+        assets
+            .map((asset, index) => ({ asset, index }))
+            .filter(({ asset }) => previewableImageExtensions.includes(extensionOf(asset)))
+            .map(({ index }) => index),
+    )
+    let previewPosition = $derived(previewIndexes.indexOf(previewIndex))
+    let previewAsset = $derived(previewIndex >= 0 ? (assets[previewIndex] ?? null) : null)
+    let previewPath = $derived(previewAsset ? (assetFilePaths[previewAsset[1]] ?? '') : '')
+    let previewDimensions = $derived(previewAsset ? assetImageDimensions[previewAsset[1]] : undefined)
+    let displayedAssets = $derived(incrementalList.slice(assets))
+    let hasMoreAssets = $derived(incrementalList.hasMore(assets.length))
+    let currentAssetPaths = $derived(new Set(assets.map(asset => asset[1])))
 
     function loadAssetPreview(path: string) {
-        if(assetFilePaths[path] || loadingAssetPaths.has(path)){
-            return;
+        if (assetFilePaths[path] || loadingAssetPaths.has(path)) {
+            return
         }
-        loadingAssetPaths.add(path);
+        loadingAssetPaths.add(path)
         void getFileSrc(path)
-            .then((filePath) => {
-                if(!destroyed && filePath && currentAssetPaths.has(path)){
-                    assetFilePaths[path] = filePath;
+            .then(filePath => {
+                if (!destroyed && filePath && currentAssetPaths.has(path)) {
+                    assetFilePaths[path] = filePath
                 }
             })
             .finally(() => {
-                loadingAssetPaths.delete(path);
-            });
+                loadingAssetPaths.delete(path)
+            })
     }
 
     function getAssetObserver() {
-        if(assetObserver || typeof IntersectionObserver === 'undefined'){
-            return assetObserver;
+        if (assetObserver || typeof IntersectionObserver === 'undefined') {
+            return assetObserver
         }
-        assetObserver = new IntersectionObserver((entries) => {
-            for(const entry of entries){
-                if(!entry.isIntersecting){
-                    continue;
+        assetObserver = new IntersectionObserver(
+            entries => {
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) {
+                        continue
+                    }
+                    const path = observedAssetPaths.get(entry.target)
+                    assetObserver?.unobserve(entry.target)
+                    if (path) {
+                        loadAssetPreview(path)
+                    }
                 }
-                const path = observedAssetPaths.get(entry.target);
-                assetObserver?.unobserve(entry.target);
-                if(path){
-                    loadAssetPreview(path);
-                }
-            }
-        }, { rootMargin: '200px 0px' });
-        return assetObserver;
+            },
+            { rootMargin: '200px 0px' },
+        )
+        return assetObserver
     }
 
-    const lazyLoadAssetPreview = (path: string, enabled: boolean): Attachment<HTMLElement> => (node) => {
-        observedAssetPaths.set(node, path);
-        if(!enabled || assetFilePaths[path]){
-            return;
+    const lazyLoadAssetPreview =
+        (path: string, enabled: boolean): Attachment<HTMLElement> =>
+        node => {
+            observedAssetPaths.set(node, path)
+            if (!enabled || assetFilePaths[path]) {
+                return
+            }
+            const observer = getAssetObserver()
+            if (!observer) {
+                loadAssetPreview(path)
+                return
+            }
+            observer.observe(node)
+            return () => observer.unobserve(node)
         }
-        const observer = getAssetObserver();
-        if(!observer){
-            loadAssetPreview(path);
-            return;
-        }
-        observer.observe(node);
-        return () => observer.unobserve(node);
-    }
 
     onDestroy(() => {
-        destroyed = true;
-        assetObserver?.disconnect();
-    });
+        destroyed = true
+        assetObserver?.disconnect()
+    })
 
     $effect(() => {
-        if(previewIndex >= assets.length){
-            previewIndex = -1;
+        if (previewIndex >= assets.length) {
+            previewIndex = -1
         }
-    });
+    })
 
     $effect(() => {
-        if(previewAsset){
-            loadAssetPreview(previewAsset[1]);
+        if (previewAsset) {
+            loadAssetPreview(previewAsset[1])
         }
-    });
+    })
 
     async function addAssets() {
-        const files = await selectMultipleFile(acceptedExtensions);
-        if(!files){
-            return;
+        const files = await selectMultipleFile(acceptedExtensions)
+        if (!files) {
+            return
         }
-        const added: AdditionalAsset[] = [];
-        for(const file of files){
-            const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
-            const path = await saveAsset(file.data, '', extension);
-            added.push([file.name, path, extension]);
+        const added: AdditionalAsset[] = []
+        for (const file of files) {
+            const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+            const path = await saveAsset(file.data, '', extension)
+            added.push([file.name, path, extension])
         }
-        onChange([...assets, ...added]);
+        onChange([...assets, ...added])
     }
 
     function renameAsset(index: number, name: string) {
-        onChange(assets.map((asset, assetIndex) => assetIndex === index ? [name, asset[1], asset[2]] : asset));
+        onChange(assets.map((asset, assetIndex) => (assetIndex === index ? [name, asset[1], asset[2]] : asset)))
     }
 
     function openPreview(index: number) {
-        previewIndex = index;
+        previewIndex = index
     }
 
     function recordImageDimensions(event: Event, assetPath: string) {
-        const image = event.currentTarget as HTMLImageElement;
-        if(image.naturalWidth > 0 && image.naturalHeight > 0){
+        const image = event.currentTarget as HTMLImageElement
+        if (image.naturalWidth > 0 && image.naturalHeight > 0) {
             assetImageDimensions[assetPath] = {
                 width: image.naturalWidth,
                 height: image.naturalHeight,
-            };
+            }
         }
     }
 
     async function copyRawReference(name: string) {
         try {
-            await copyText(`{{raw::${name}}}`);
-            notifySuccess(language.copied);
-        }
-        catch(error){
-            notifyError(`${error}`);
+            await copyText(`{{raw::${name}}}`)
+            notifySuccess(language.copied)
+        } catch (error) {
+            notifyError(`${error}`)
         }
     }
 
     async function downloadPreview() {
-        if(!previewAsset){
-            return;
+        if (!previewAsset) {
+            return
         }
         try {
-            const name = previewAsset[0];
-            const extension = previewAsset[2];
-            const downloadName = extension && !name.toLowerCase().endsWith(`.${extension.toLowerCase()}`)
-                ? `${name}.${extension}`
-                : name;
-            await forageStorage.downloadAsset(previewAsset[1], downloadName);
-            notifySuccess(language.browserDownloadStarted);
-        }
-        catch(error){
-            notifyError(`${error}`);
+            const name = previewAsset[0]
+            const extension = previewAsset[2]
+            const downloadName =
+                extension && !name.toLowerCase().endsWith(`.${extension.toLowerCase()}`) ? `${name}.${extension}` : name
+            await forageStorage.downloadAsset(previewAsset[1], downloadName)
+            notifySuccess(language.browserDownloadStarted)
+        } catch (error) {
+            notifyError(`${error}`)
         }
     }
 
     async function deleteAsset(index: number) {
-        if(deletingAsset){
-            return;
+        if (deletingAsset) {
+            return
         }
-        const asset = assets[index];
-        if(!asset){
-            return;
+        const asset = assets[index]
+        if (!asset) {
+            return
         }
-        deletingAsset = true;
+        deletingAsset = true
         try {
-            const currentPreviewPosition = previewIndexes.indexOf(index);
-            const neighborIndex = currentPreviewPosition >= 0
-                ? previewIndexes[currentPreviewPosition + 1] ?? previewIndexes[currentPreviewPosition - 1]
-                : undefined;
+            const currentPreviewPosition = previewIndexes.indexOf(index)
+            const neighborIndex =
+                currentPreviewPosition >= 0
+                    ? (previewIndexes[currentPreviewPosition + 1] ?? previewIndexes[currentPreviewPosition - 1])
+                    : undefined
 
-            const excluded = excludedPaths.includes(asset[1]);
-            const removed = await removeWithUndo(excluded ? [assets, excludedPaths] : [assets], () => {
-                onChange(assets.filter((_, assetIndex) => assetIndex !== index));
-                if(excluded){
-                    onExcludedPathsChange?.(excludedPaths.filter((path) => path !== asset[1]));
-                }
-            }, language.assetDeleted, language.deleteConfirm(asset[0]));
-            if(!removed){
-                return;
+            const excluded = excludedPaths.includes(asset[1])
+            const removed = await removeWithUndo(
+                excluded ? [assets, excludedPaths] : [assets],
+                () => {
+                    onChange(assets.filter((_, assetIndex) => assetIndex !== index))
+                    if (excluded) {
+                        onExcludedPathsChange?.(excludedPaths.filter(path => path !== asset[1]))
+                    }
+                },
+                language.assetDeleted,
+                language.deleteConfirm(asset[0]),
+            )
+            if (!removed) {
+                return
             }
-            delete assetImageDimensions[asset[1]];
+            delete assetImageDimensions[asset[1]]
 
-            if(previewIndex === index){
-                previewIndex = neighborIndex === undefined ? -1 : neighborIndex > index ? neighborIndex - 1 : neighborIndex;
-            }
-            else if(previewIndex > index){
-                previewIndex -= 1;
+            if (previewIndex === index) {
+                previewIndex =
+                    neighborIndex === undefined ? -1 : neighborIndex > index ? neighborIndex - 1 : neighborIndex
+            } else if (previewIndex > index) {
+                previewIndex -= 1
             }
         } finally {
-            deletingAsset = false;
+            deletingAsset = false
         }
     }
 
     function toggleExcluded(assetPath: string) {
-        if(excludedPaths.includes(assetPath)){
-            onExcludedPathsChange?.(excludedPaths.filter((path) => path !== assetPath));
-        }
-        else {
-            onExcludedPathsChange?.([...excludedPaths, assetPath]);
+        if (excludedPaths.includes(assetPath)) {
+            onExcludedPathsChange?.(excludedPaths.filter(path => path !== assetPath))
+        } else {
+            onExcludedPathsChange?.([...excludedPaths, assetPath])
         }
     }
 
     function goToPreviewNeighbor(offset: -1 | 1) {
-        if(previewPosition < 0 || previewIndexes.length < 2){
-            return;
+        if (previewPosition < 0 || previewIndexes.length < 2) {
+            return
         }
-        const nextPosition = (previewPosition + offset + previewIndexes.length) % previewIndexes.length;
-        previewIndex = previewIndexes[nextPosition];
+        const nextPosition = (previewPosition + offset + previewIndexes.length) % previewIndexes.length
+        previewIndex = previewIndexes[nextPosition]
     }
 </script>
 
@@ -270,11 +297,13 @@
                                     alt={asset[0]}
                                     loading="lazy"
                                     decoding="async"
-                                    onload={(event) => recordImageDimensions(event, asset[1])}
+                                    onload={event => recordImageDimensions(event, asset[1])}
                                 />
                             </button>
                         {:else if ['mp4', 'webm'].includes(extension)}
-                            <video class="w-full h-full object-cover" preload="none"><source src={assetFilePaths[asset[1]]} /></video>
+                            <video class="w-full h-full object-cover" preload="none">
+                                <source src={assetFilePaths[asset[1]]} />
+                            </video>
                         {:else if extension === 'mp3'}
                             <FileMusicIcon size={22} />
                         {:else}
@@ -293,7 +322,7 @@
                     <Input
                         autocomplete="off"
                         value={asset[0]}
-                        oninput={(event) => renameAsset(i, event.currentTarget.value)}
+                        oninput={event => renameAsset(i, event.currentTarget.value)}
                         placeholder="..."
                         className="h-9 min-h-9"
                     />
@@ -302,8 +331,16 @@
 
                 <IconButtonGroup direction="vertical" size="sm" className="self-center">
                     {#if showExclusionToggle}
-                        {const exclusionLabel = $derived(excludedPaths.includes(asset[1]) ? language.assetPromptExcluded : language.assetPromptIncluded)}
-                        <IconButton onclick={() => toggleExcluded(asset[1])} title={exclusionLabel} aria-label={exclusionLabel}>
+                        {const exclusionLabel = $derived(
+                            excludedPaths.includes(asset[1])
+                                ? language.assetPromptExcluded
+                                : language.assetPromptIncluded,
+                        )}
+                        <IconButton
+                            onclick={() => toggleExcluded(asset[1])}
+                            title={exclusionLabel}
+                            aria-label={exclusionLabel}
+                        >
                             {#if excludedPaths.includes(asset[1])}
                                 <ImageOffIcon />
                             {:else}
@@ -341,7 +378,9 @@
     canGoPrev={previewPosition >= 0 && previewIndexes.length > 1}
     canGoNext={previewPosition >= 0 && previewIndexes.length > 1}
     loading={!previewPath}
-    onOpenChange={(open) => { if (!open) previewIndex = -1 }}
+    onOpenChange={open => {
+        if (!open) previewIndex = -1
+    }}
     onPrev={() => goToPreviewNeighbor(-1)}
     onNext={() => goToPreviewNeighbor(1)}
     onDelete={() => deleteAsset(previewIndex)}
@@ -362,7 +401,10 @@
             <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
                 <dt class="text-subtext">{language.imageInfo}</dt>
                 <dd class="text-maintext">
-                    {#if previewDimensions}{previewDimensions.width} × {previewDimensions.height}{#if extensionOf(previewAsset)} ({extensionOf(previewAsset).toUpperCase()}){/if}{:else}{extensionOf(previewAsset)?.toUpperCase() ?? ''}{/if}
+                    {#if previewDimensions}{previewDimensions.width} × {previewDimensions.height}{#if extensionOf(previewAsset)}
+                            ({extensionOf(previewAsset).toUpperCase()}){/if}{:else}{extensionOf(
+                            previewAsset,
+                        )?.toUpperCase() ?? ''}{/if}
                 </dd>
             </dl>
         {/if}

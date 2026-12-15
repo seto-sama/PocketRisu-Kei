@@ -12,7 +12,9 @@ vi.mock('src/ts/util', () => ({ selectSingleImportFile: vi.fn() }))
 vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('./apiV3/v3.svelte', () => ({ loadV3Plugins: vi.fn(), reloadV3Plugin: vi.fn() }))
 vi.mock('./apiV3/transpiler', () => ({ pluginCodeTranspiler: vi.fn(async code => code) }))
-vi.mock('./pluginMemorySafety.svelte', () => ({ pluginDisabledForMemorySession: (plugin: { name: string }) => plugin.name === 'session-disabled' }))
+vi.mock('./pluginMemorySafety.svelte', () => ({
+    pluginDisabledForMemorySession: (plugin: { name: string }) => plugin.name === 'session-disabled',
+}))
 
 import { alertError } from '../alert.svelte'
 import { loadV3Plugins, reloadV3Plugin } from './apiV3/v3.svelte'
@@ -50,14 +52,25 @@ describe('plugin API support', () => {
     })
 
     it('upgrades an installed legacy plugin to declared API 3.0 without losing its arguments or storage', async () => {
-        state.db.plugins = [{
-            name: 'plugin', version: '2.1', enabled: true, script: 'old script',
-            arguments: { token: 'string' }, realArg: { token: 'saved token' },
-        }]
+        state.db.plugins = [
+            {
+                name: 'plugin',
+                version: '2.1',
+                enabled: true,
+                script: 'old script',
+                arguments: { token: 'string' },
+                realArg: { token: 'saved token' },
+            },
+        ]
         const script = '//@name plugin\n//@api 2.0 2.1 3.0\n//@arg token string\nRisuai.log("updated")'
         expect(await importPlugin(script, { isUpdate: true, originalPluginName: 'plugin' })).toBe(true)
         expect(state.db.plugins).toHaveLength(1)
-        expect(state.db.plugins[0]).toMatchObject({ name: 'plugin', version: '3.0', script, realArg: { token: 'saved token' } })
+        expect(state.db.plugins[0]).toMatchObject({
+            name: 'plugin',
+            version: '3.0',
+            script,
+            realArg: { token: 'saved token' },
+        })
         expect(loadV3Plugins).toHaveBeenCalledWith([state.db.plugins[0]])
         expect(state.db.pluginCustomStorage).toEqual({ retained: 'data' })
     })

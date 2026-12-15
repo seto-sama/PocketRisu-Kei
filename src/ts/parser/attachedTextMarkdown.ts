@@ -8,10 +8,10 @@ const isCjk = (code: number) => cjkRegex.test(String.fromCodePoint(code))
 function codePointBefore(text: string, index: number) {
     if (index <= 0) return 0x20
     const low = text.charCodeAt(index - 1)
-    return low >= 0xDC00 && low <= 0xDFFF && index >= 2 ? text.codePointAt(index - 2)! : low
+    return low >= 0xdc00 && low <= 0xdfff && index >= 2 ? text.codePointAt(index - 2)! : low
 }
 
-const ASTERISK = 0x2A
+const ASTERISK = 0x2a
 const QUOTE_TEST_RE = /['"]/
 const QUOTE_RE = /['"]/g
 const APOSTROPHE = '’'
@@ -52,7 +52,7 @@ export function allowAttachedText(md: MarkdownIt): void {
         }
     }
     const addReplacement = (replacements: Replacements, tokenIdx: number, pos: number, ch: string) => {
-        (replacements[tokenIdx] ??= {})[pos] = ch
+        ;(replacements[tokenIdx] ??= {})[pos] = ch
     }
     const adjacentChar = (tokens: Token[], from: number, step: 1 | -1) => {
         for (let j = from + step; j >= 0 && j < tokens.length; j += step) {
@@ -91,9 +91,10 @@ export function allowAttachedText(md: MarkdownIt): void {
                 let canClose = !isLastWhiteSpace && (!isLastPunctChar || isNextWhiteSpace || isNextPunctChar)
                 // 1"" reads as inches, not a quote.
                 if (!isSingle && nextChar === 0x22 && lastChar >= 0x30 && lastChar <= 0x39) canClose = canOpen = false
-                if (!canClose && isLastPunctChar && opener && attachesToText(isSingle, nextChar)) [canOpen, canClose] = [false, true]
+                if (!canClose && isLastPunctChar && opener && attachesToText(isSingle, nextChar))
+                    [canOpen, canClose] = [false, true]
                 if (canOpen && canClose) {
-                    [canOpen, canClose] = attachesToText(isSingle, lastChar, nextChar)
+                    ;[canOpen, canClose] = attachesToText(isSingle, lastChar, nextChar)
                         ? [!opener, !!opener]
                         : [isLastPunctChar, isNextPunctChar]
                 }
@@ -116,7 +117,7 @@ export function allowAttachedText(md: MarkdownIt): void {
         }
     }
 
-    md.core.ruler.at('smartquotes', (state) => {
+    md.core.ruler.at('smartquotes', state => {
         if (!state.md.options.typographer) return
         for (let blkIdx = state.tokens.length - 1; blkIdx >= 0; blkIdx--) {
             const token = state.tokens[blkIdx]

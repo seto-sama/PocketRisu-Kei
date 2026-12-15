@@ -1,16 +1,72 @@
 import { shouldRenderAsBlockquote } from '../parser/markdownRender'
 
 const BLOCK_TAGS = new Set([
-    'address', 'article', 'aside', 'blockquote', 'caption', 'dd', 'details', 'div', 'dl', 'dt',
-    'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-    'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table',
-    'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul',
+    'address',
+    'article',
+    'aside',
+    'blockquote',
+    'caption',
+    'dd',
+    'details',
+    'div',
+    'dl',
+    'dt',
+    'fieldset',
+    'figcaption',
+    'figure',
+    'footer',
+    'form',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'header',
+    'hr',
+    'li',
+    'main',
+    'nav',
+    'ol',
+    'p',
+    'pre',
+    'section',
+    'summary',
+    'table',
+    'tbody',
+    'td',
+    'tfoot',
+    'th',
+    'thead',
+    'tr',
+    'ul',
 ])
 // Elements markdown itself produces; any other element came from HTML the model wrote.
 const MARKDOWN_TAGS = new Set([
-    'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ol', 'p', 'table',
-    'tbody', 'td', 'th', 'thead', 'tr', 'ul',
-    'a', 'code', 'del', 'em', 'mark', 's', 'strong',
+    'blockquote',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'li',
+    'ol',
+    'p',
+    'table',
+    'tbody',
+    'td',
+    'th',
+    'thead',
+    'tr',
+    'ul',
+    'a',
+    'code',
+    'del',
+    'em',
+    'mark',
+    's',
+    'strong',
 ])
 // `notrim` renders keep <style> as hex-encoded <risu-style>, which must not read as text.
 const HIDDEN_TAGS = new Set(['script', 'style', 'template', 'risu-style'])
@@ -56,7 +112,7 @@ interface Unit {
     words: Set<string>
     // Words a translation left in a non-target script: names and glosses that point at their source.
     kept: string[]
-    segment?: { block: Element, lineBreak: Element | null, last: boolean }
+    segment?: { block: Element; lineBreak: Element | null; last: boolean }
 }
 
 interface Context {
@@ -65,9 +121,9 @@ interface Context {
 }
 
 type Step =
-    | { kind: 'pair', source: Unit[], translated: Unit[] }
-    | { kind: 'source', source: Unit }
-    | { kind: 'translated', translated: Unit }
+    | { kind: 'pair'; source: Unit[]; translated: Unit[] }
+    | { kind: 'source'; source: Unit }
+    | { kind: 'translated'; translated: Unit }
 
 /** Interleaves the source into rendered translation HTML, aligning blocks rather than pairing them by index. */
 export function composeBilingualHtml(sourceHtml: string, translatedHtml: string, targetLanguage: string): string {
@@ -94,15 +150,12 @@ function pairChildren(sourceParent: Node, translatedParent: Node, inHtml: boolea
         const step = steps[index]
         if (step.kind === 'translated') {
             anchor = step.translated.node
-        }
-        else if (step.kind === 'pair') {
+        } else if (step.kind === 'pair') {
             anchor = pairUnits(step.source, step.translated, inHtml, context)
-        }
-        else {
+        } else {
             if (anchor && anchor.parentNode !== translatedParent) {
                 anchor = anchor.parentNode!.insertBefore(sourceLine([childrenOf(step.source)]), anchor)
-            }
-            else {
+            } else {
                 const copy = textCopy(step.source.node)
                 if (copy) anchor = translatedParent.insertBefore(markAsSource(copy), anchor)
             }
@@ -147,7 +200,7 @@ interface Pin {
 function findPins(source: Unit[], translated: Unit[]): Pin[] {
     const pins: Pin[] = []
     translated.forEach((unit, j) => {
-        const matches = source.flatMap((candidate, i) => isEvidence(candidate, unit) ? [i] : [])
+        const matches = source.flatMap((candidate, i) => (isEvidence(candidate, unit) ? [i] : []))
         if (matches.length !== 1) return
         const last = pins.at(-1)
         // Neighbours pinned to one source are a split; containers only ever pair one to one.
@@ -174,9 +227,11 @@ function isEvidence(source: Unit, translated: Unit): boolean {
     if (!compatible(source, translated)) return false
     if (source.text === translated.text) return true
     if (translated.kept.length && translated.kept.every(word => source.words.has(word))) return true
-    return translated.numbers.size > 0
-        && translated.numbers.size === source.numbers.size
-        && [...translated.numbers].every(number => source.numbers.has(number))
+    return (
+        translated.numbers.size > 0 &&
+        translated.numbers.size === source.numbers.size &&
+        [...translated.numbers].every(number => source.numbers.has(number))
+    )
 }
 
 function alignGap(source: Unit[], translated: Unit[]): Step[] {
@@ -196,13 +251,21 @@ function alignGap(source: Unit[], translated: Unit[]): Step[] {
         const flush = (until: number) => {
             for (; next < until; next++) {
                 const unit = units[next]
-                if (unmatched.has(unit)) merged.push(side === 'source'
-                    ? { kind: 'source', source: unit } : { kind: 'translated', translated: unit })
+                if (unmatched.has(unit))
+                    merged.push(
+                        side === 'source' ? { kind: 'source', source: unit } : { kind: 'translated', translated: unit },
+                    )
             }
         }
         for (const step of steps) {
-            const last = step.kind === 'pair' ? step[side].at(-1)
-                : step.kind === side ? (step.kind === 'source' ? step.source : step.translated) : undefined
+            const last =
+                step.kind === 'pair'
+                    ? step[side].at(-1)
+                    : step.kind === side
+                      ? step.kind === 'source'
+                          ? step.source
+                          : step.translated
+                      : undefined
             if (last) flush(units.indexOf(last, next) + 1)
             merged.push(step)
         }
@@ -221,15 +284,14 @@ function alignGap(source: Unit[], translated: Unit[]): Step[] {
 }
 
 // Headings with the body that follows them; text before the first heading forms its own section.
-function sections(units: Unit[]): { headings: Unit[], body: Unit[] }[] {
-    const result: { headings: Unit[], body: Unit[] }[] = []
+function sections(units: Unit[]): { headings: Unit[]; body: Unit[] }[] {
+    const result: { headings: Unit[]; body: Unit[] }[] = []
     for (const unit of units) {
         const last = result.at(-1)
         if (unit.role === 'heading') {
             if (last && !last.body.length) last.headings.push(unit)
             else result.push({ headings: [unit], body: [] })
-        }
-        else if (last) last.body.push(unit)
+        } else if (last) last.body.push(unit)
         else result.push({ headings: [], body: [unit] })
     }
     return result
@@ -238,8 +300,10 @@ function sections(units: Unit[]): { headings: Unit[], body: Unit[] }[] {
 function alignRun(source: Unit[], translated: Unit[]): Step[] {
     if (zippable(source, translated)) return source.map((unit, index) => pair([unit], [translated[index]]))
     const units = [...source, ...translated]
-    const sameText = source.length && translated.length
-        && units.every(unit => unit.role !== 'container' && unit.role === units[0].role)
+    const sameText =
+        source.length &&
+        translated.length &&
+        units.every(unit => unit.role !== 'container' && unit.role === units[0].role)
     if (!sameText) {
         return [
             ...source.map(unit => ({ kind: 'source', source: unit }) as const),
@@ -251,8 +315,7 @@ function alignRun(source: Unit[], translated: Unit[]): Step[] {
 }
 
 function zippable(source: Unit[], translated: Unit[]) {
-    return source.length === translated.length
-        && source.every((unit, index) => compatible(unit, translated[index]))
+    return source.length === translated.length && source.every((unit, index) => compatible(unit, translated[index]))
 }
 
 function compatible(source: Unit, translated: Unit) {
@@ -277,9 +340,16 @@ function pairUnits(source: Unit[], translated: Unit[], inHtml: boolean, context:
 
     // Display policy only, the pair stays marked: repeating identical, untranslated or already glossed text
     // adds nothing, and labels in model-written layouts have no room for a second line.
-    if (sourceText === joinText(translated) || isUntranslated(source, translated, context)
-        || containsBody(holders, source.map(unit => unit.node))
-        || (html && !isSentenceLike(sourceText))) return target
+    if (
+        sourceText === joinText(translated) ||
+        isUntranslated(source, translated, context) ||
+        containsBody(
+            holders,
+            source.map(unit => unit.node),
+        ) ||
+        (html && !isSentenceLike(sourceText))
+    )
+        return target
 
     // A block line would become an item of a flex row, or leave a list marker alone on the empty line
     // an inline holder opens before it.
@@ -287,8 +357,13 @@ function pairUnits(source: Unit[], translated: Unit[], inHtml: boolean, context:
         stackOverText(target, sourceLine(source.map(childrenOf)))
         return target
     }
-    if (source.length === 1 && holders.length === 1 && first.node instanceof Element
-        && pairDialogue(first.node, target)) return target
+    if (
+        source.length === 1 &&
+        holders.length === 1 &&
+        first.node instanceof Element &&
+        pairDialogue(first.node, target)
+    )
+        return target
     target.insertBefore(sourceLine(source.map(childrenOf)), target.firstChild)
     return target
 }
@@ -365,23 +440,24 @@ function pairDialogue(source: Element, translated: Element): boolean {
     const translatedDialogue = translatedRuns.filter(run => run.dialogue)
     if (!sourceDialogue.length || sourceDialogue.length !== translatedDialogue.length) return false
 
-    translatedDialogue.forEach((run, index) => glossDialogue(run.nodes[0] as Element, sourceDialogue[index].nodes[0] as Element))
+    translatedDialogue.forEach((run, index) =>
+        glossDialogue(run.nodes[0] as Element, sourceDialogue[index].nodes[0] as Element),
+    )
     const sourceNarration = sourceRuns.filter(run => !run.dialogue)
     const translatedNarration = translatedRuns.filter(run => !run.dialogue)
     if (sourceNarration.length === translatedNarration.length) {
         sourceNarration.forEach((run, index) => {
             translated.insertBefore(sourceLine([run.nodes]), translatedNarration[index].nodes[0])
         })
-    }
-    else if (sourceNarration.length) {
+    } else if (sourceNarration.length) {
         const line = sourceLine([sourceNarration.flatMap(run => run.nodes)])
         translated.insertBefore(line, translatedNarration[0]?.nodes[0] ?? translated.firstChild)
     }
     return true
 }
 
-function dialogueRuns(element: Element): { dialogue: boolean, nodes: Node[] }[] {
-    const runs: { dialogue: boolean, nodes: Node[] }[] = []
+function dialogueRuns(element: Element): { dialogue: boolean; nodes: Node[] }[] {
+    const runs: { dialogue: boolean; nodes: Node[] }[] = []
     for (const node of element.childNodes) {
         const dialogue = isDialogue(node)
         const last = runs.at(-1)
@@ -392,11 +468,19 @@ function dialogueRuns(element: Element): { dialogue: boolean, nodes: Node[] }[] 
 }
 
 function isDialogue(node: Node) {
-    while (node instanceof Element && (node.localName === 'em' || node.localName === 'strong') && node.childNodes.length === 1) {
+    while (
+        node instanceof Element &&
+        (node.localName === 'em' || node.localName === 'strong') &&
+        node.childNodes.length === 1
+    ) {
         node = node.firstChild!
     }
-    return node instanceof Element && node.localName === 'mark' && node.hasAttribute('risu-mark')
-        && shouldRenderAsBlockquote(node.textContent ?? '')
+    return (
+        node instanceof Element &&
+        node.localName === 'mark' &&
+        node.hasAttribute('risu-mark') &&
+        shouldRenderAsBlockquote(node.textContent ?? '')
+    )
 }
 
 const QUOTE_OPENING = /^[\s\p{Ps}\p{Pi}"']+/u
@@ -409,7 +493,14 @@ function bodyOf(text: string) {
 
 function containsBody(translated: Node[], source: Node[]) {
     const body = bodyOf(source.map(node => node.textContent).join('')).toLowerCase()
-    return body !== '' && translated.map(node => node.textContent).join('').toLowerCase().includes(body)
+    return (
+        body !== '' &&
+        translated
+            .map(node => node.textContent)
+            .join('')
+            .toLowerCase()
+            .includes(body)
+    )
 }
 
 // `“아,”` with source `“Ah,”` becomes `“아 (Ah),”`.
@@ -435,8 +526,8 @@ function childrenOf(unit: Unit): Node[] {
     return unit.node instanceof Element ? [...unit.node.childNodes] : [unit.node]
 }
 
-function lineSegments(element: Element): { nodes: Node[], lineBreak: Element | null }[] {
-    const segments: { nodes: Node[], lineBreak: Element | null }[] = [{ nodes: [], lineBreak: null }]
+function lineSegments(element: Element): { nodes: Node[]; lineBreak: Element | null }[] {
+    const segments: { nodes: Node[]; lineBreak: Element | null }[] = [{ nodes: [], lineBreak: null }]
     for (const node of element.childNodes) {
         if (node instanceof Element && node.localName === 'br') segments.push({ nodes: [], lineBreak: node })
         else segments.at(-1)!.nodes.push(node)
@@ -460,7 +551,11 @@ function unitsOf(parent: Node, inHtml: boolean, context: Context): Unit[] {
         function add(part: Node, content: string, segment?: Unit['segment']) {
             const words = wordsOf(content)
             units.push({
-                node: part, tag, role, text: content, segment,
+                node: part,
+                tag,
+                role,
+                text: content,
+                segment,
                 numbers: new Set(content.match(/\d+(?:[.,]\d+)*/g)),
                 words: new Set(words),
                 kept: context.targetScripts
@@ -468,8 +563,13 @@ function unitsOf(parent: Node, inHtml: boolean, context: Context): Unit[] {
                     : [],
             })
         }
-        if (node instanceof Element && role === 'prose' && !html
-            && BLOCK_TAGS.has(tag) && node.querySelector(':scope > br')) {
+        if (
+            node instanceof Element &&
+            role === 'prose' &&
+            !html &&
+            BLOCK_TAGS.has(tag) &&
+            node.querySelector(':scope > br')
+        ) {
             const segments = lineSegments(node)
             if (segments.length > 1) {
                 // Temporary holders let each line use the same dialogue and gloss renderer as a paragraph.
@@ -496,9 +596,11 @@ function isContainer(element: Element, inHtml: boolean) {
     const children = [...element.children]
     if (children.some(child => BLOCK_TAGS.has(child.localName))) return true
     // A model-written row of inline items (spans split by <br>, flex chips) pairs item by item.
-    return inHtml
-        && children.filter(child => child.localName !== 'br').length >= 2
-        && [...element.childNodes].every(child => child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim())
+    return (
+        inHtml &&
+        children.filter(child => child.localName !== 'br').length >= 2 &&
+        [...element.childNodes].every(child => child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim())
+    )
 }
 
 function isProtected(node: Node) {
@@ -524,7 +626,9 @@ function textWithBreaks(root: Node, skip?: Set<Node>, skipProtected = false): st
 
 // markdown-it puts a newline after each <br>, so a break reads as one newline, like the raw source.
 function plainText(node: Node): string {
-    return textWithBreaks(node).replace(/\n\s*\n/g, '\n').trim()
+    return textWithBreaks(node)
+        .replace(/\n\s*\n/g, '\n')
+        .trim()
 }
 
 function joinText(units: Unit[]) {
@@ -589,7 +693,7 @@ function dominantScript(text: string): Script | null {
 function scriptOf(character: string): Script | null {
     const code = character.charCodeAt(0)
     if (code < 128) {
-        return code >= 65 && code <= 90 || code >= 97 && code <= 122 ? 'Latin' : null
+        return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ? 'Latin' : null
     }
     if (!/\p{Letter}/u.test(character)) return null
     if (/\p{Script=Latin}/u.test(character)) return 'Latin'
@@ -605,7 +709,9 @@ function formatGlossesIn(node: Node, sourceLower: string) {
     if (node instanceof Text) {
         const parts = glossParts(node.data, sourceLower)
         if (parts.some(part => part.gloss)) {
-            node.replaceWith(...parts.map(part => part.gloss ? glossSpan(part.text) : document.createTextNode(part.text)))
+            node.replaceWith(
+                ...parts.map(part => (part.gloss ? glossSpan(part.text) : document.createTextNode(part.text))),
+            )
         }
         return
     }
@@ -622,8 +728,8 @@ function glossSpan(text: string): HTMLElement {
 
 // Rewrites `Source(번역)` and `번역(Source)` as `번역 (Source)` when the source contains that Source;
 // the ` (Source)` parts are glosses, shown dimmed like the rest of the source.
-function glossParts(text: string, sourceLower: string): { text: string, gloss: boolean }[] {
-    const parts: { text: string, gloss: boolean }[] = []
+function glossParts(text: string, sourceLower: string): { text: string; gloss: boolean }[] {
+    const parts: { text: string; gloss: boolean }[] = []
     let result = ''
     let copied = 0
     const pushGloss = (body: string) => {
@@ -659,7 +765,12 @@ function glossParts(text: string, sourceLower: string): { text: string, gloss: b
 
 // The longest run of trailing words the source contains (`length` includes trailing spaces). It crosses
 // in-sentence punctuation and as many sentence ends as the gloss has, so a two-sentence gloss takes two.
-function findEchoedSuffix(before: string, gloss: string, glossScript: Script, sourceLower: string): { text: string, length: number } | null {
+function findEchoedSuffix(
+    before: string,
+    gloss: string,
+    glossScript: Script,
+    sourceLower: string,
+): { text: string; length: number } | null {
     const trimmed = before.trimEnd()
     let sentenceEnds = gloss.match(/[.!?…。！？](?=\s*\S)/gu)?.length ?? 0
     let start = trimmed.length
@@ -675,7 +786,8 @@ function findEchoedSuffix(before: string, gloss: string, glossScript: Script, so
     const wordStarts = [...run.matchAll(/\S+/g)].map(word => word.index)
     for (const wordStart of wordStarts) {
         const candidate = run.slice(wordStart)
-        if (/^[\p{L}\p{N}]/u.test(candidate) && occursIn(candidate, sourceLower)) return { text: candidate, length: before.length - start - wordStart }
+        if (/^[\p{L}\p{N}]/u.test(candidate) && occursIn(candidate, sourceLower))
+            return { text: candidate, length: before.length - start - wordStart }
     }
     return null
 }
@@ -771,7 +883,8 @@ export function bilingualBlockParts(block: Element): BilingualBlockPart[] {
         skip += text.replace(/\s/g, '').length
     }
     const translationStart = sourceNodes.length > 0 ? positionAfter(translationNodes, 0) : null
-    if (sourceNodes.length > 0) parts.push({ text: translationNodes.map(node => node.data).join(''), start: translationStart })
+    if (sourceNodes.length > 0)
+        parts.push({ text: translationNodes.map(node => node.data).join(''), start: translationStart })
     // Glossing can reorder text, so keep the pre-gloss translation as an alias.
     const pairedTranslation = block.getAttribute(PAIR_TRANSLATION_ATTRIBUTE)?.split('\n\n')[0]
     if (pairedTranslation) parts.push({ text: pairedTranslation, start: translationStart })
@@ -816,7 +929,11 @@ export function splitBilingualSelection(range: Range): BilingualSelection {
                 ? pairHolder
                 : pairHolder.ownerDocument.querySelector(`[${PAIR_ATTRIBUTE}="${id}"][${PAIR_SOURCE_ATTRIBUTE}]`)
             original.push({ text: first?.getAttribute(PAIR_SOURCE_ATTRIBUTE) ?? '', block: pairHolder, whole: true })
-            translation.push({ text: first?.getAttribute(PAIR_TRANSLATION_ATTRIBUTE) ?? '', block: pairHolder, whole: true })
+            translation.push({
+                text: first?.getAttribute(PAIR_TRANSLATION_ATTRIBUTE) ?? '',
+                block: pairHolder,
+                whole: true,
+            })
             continue
         }
         if (node.parentElement?.closest(`.${SOURCE_GLOSS_CLASS}`)) continue
@@ -843,7 +960,7 @@ function joinSelected(pieces: SelectedText[]): string {
         else blocks.push({ ...piece })
     }
     return blocks
-        .map(({ text, whole }) => whole ? text : text.replace(/\n\s*\n/g, '\n').trim())
+        .map(({ text, whole }) => (whole ? text : text.replace(/\n\s*\n/g, '\n').trim()))
         .filter(Boolean)
         .join('\n\n')
 }

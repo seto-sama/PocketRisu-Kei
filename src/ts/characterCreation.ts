@@ -24,16 +24,19 @@ async function importCharactersAndPackages() {
             checkCharOrder()
         }
     }
-    return getDatabase().characters.findLast(character =>
-        !character.trashTime && !existingCharacterIds.has(character.chaId))?.chaId
+    return getDatabase().characters.findLast(
+        character => !character.trashTime && !existingCharacterIds.has(character.chaId),
+    )?.chaId
 }
 
-export async function addCharacter(arg:{
-    reseter?:()=>any,
-} = {}){
+export async function addCharacter(
+    arg: {
+        reseter?: () => any
+    } = {},
+) {
     const r = await alertAddCharacter()
     let characterId: string | undefined
-    switch(r){
+    switch (r) {
         case 'importFromRealm':
             selectCharacter(-1)
             overlayState.realmOpen = true
@@ -51,5 +54,5 @@ export async function addCharacter(arg:{
         default:
             return
     }
-    if(characterId) changeChar(characterId, arg)
+    if (characterId) changeChar(characterId, arg)
 }

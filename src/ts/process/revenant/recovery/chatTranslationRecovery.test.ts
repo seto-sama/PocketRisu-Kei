@@ -48,12 +48,14 @@ describe('chat translation recovery', () => {
             translationCache: cache,
         })
 
-        await expect(recovery.waitForResult({
-            pending: true,
-            cacheKey: 'source',
-            scope: { characterId: 'character-1', roomId: 'room-1' },
-            target: null,
-        })).resolves.toBe(false)
+        await expect(
+            recovery.waitForResult({
+                pending: true,
+                cacheKey: 'source',
+                scope: { characterId: 'character-1', roomId: 'room-1' },
+                target: null,
+            }),
+        ).resolves.toBe(false)
 
         expect(mocks.recover).toHaveBeenCalledOnce()
         expect(cache.get).toHaveBeenCalledWith('source')
@@ -63,7 +65,7 @@ describe('chat translation recovery', () => {
         mocks.DBState.db.autoTranslateLastOutputOnly = true
         mocks.DBState.db.autoTranslateCachedOnly = true
         const cache = {
-            get: vi.fn(async (key: string) => key === 'older cached output' ? 'cached translation' : null),
+            get: vi.fn(async (key: string) => (key === 'older cached output' ? 'cached translation' : null)),
             store: vi.fn(async () => {}),
         }
         const recovery = createRevenantChatTranslationRecovery({
@@ -73,26 +75,32 @@ describe('chat translation recovery', () => {
         })
         const parseMarkdown = vi.fn(async (value: string) => value)
 
-        await expect(recovery.shouldDisplayTranslation(recovery.capture(), {
-            data: 'latest uncached output',
-            translated: false,
-            streaming: false,
-            lastOutputAutoTranslationEligible: true,
-            parseMarkdown,
-        })).resolves.toBe(true)
-        await expect(recovery.shouldDisplayTranslation(recovery.capture(), {
-            data: 'older cached output',
-            translated: false,
-            streaming: false,
-            lastOutputAutoTranslationEligible: false,
-            parseMarkdown,
-        })).resolves.toBe(true)
-        await expect(recovery.shouldDisplayTranslation(recovery.capture(), {
-            data: 'older uncached output',
-            translated: false,
-            streaming: false,
-            lastOutputAutoTranslationEligible: false,
-            parseMarkdown,
-        })).resolves.toBe(false)
+        await expect(
+            recovery.shouldDisplayTranslation(recovery.capture(), {
+                data: 'latest uncached output',
+                translated: false,
+                streaming: false,
+                lastOutputAutoTranslationEligible: true,
+                parseMarkdown,
+            }),
+        ).resolves.toBe(true)
+        await expect(
+            recovery.shouldDisplayTranslation(recovery.capture(), {
+                data: 'older cached output',
+                translated: false,
+                streaming: false,
+                lastOutputAutoTranslationEligible: false,
+                parseMarkdown,
+            }),
+        ).resolves.toBe(true)
+        await expect(
+            recovery.shouldDisplayTranslation(recovery.capture(), {
+                data: 'older uncached output',
+                translated: false,
+                streaming: false,
+                lastOutputAutoTranslationEligible: false,
+                parseMarkdown,
+            }),
+        ).resolves.toBe(false)
     })
 })

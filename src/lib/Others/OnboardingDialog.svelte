@@ -36,7 +36,7 @@
 
     const preview = $derived(!chat)
     const onboarding = $derived(preview ? character.onboarding : getActiveOnboarding(character))
-    const questions = $derived(onboarding?.questions?.filter((q) => q.varName) ?? [])
+    const questions = $derived(onboarding?.questions?.filter(q => q.varName) ?? [])
 
     // Stage answers so Skip or dismissal can discard them.
     let answers: Record<string, string> = $state({})
@@ -49,11 +49,11 @@
     const htmlBindings = new Map<string, HTMLElement[]>()
 
     const missingRequired = $derived(
-        onboarding?.mode === 'form' && questions.some((q) => q.required && !isQuestionAnswered(q, answers))
+        onboarding?.mode === 'form' && questions.some(q => q.required && !isQuestionAnswered(q, answers)),
     )
 
     $effect(() => {
-        if(!open){
+        if (!open) {
             return
         }
         let cancelled = false
@@ -62,7 +62,7 @@
             answers = chat ? readFormAnswers(character, chat, questions) : {}
             showRequiredError = false
             renderedHTML = ''
-            if(onboarding?.mode === 'html'){
+            if (onboarding?.mode === 'html') {
                 renderHTML(onboarding.html ?? '', () => cancelled)
             }
         })
@@ -72,36 +72,35 @@
         }
     })
 
-    async function renderHTML(html: string, isCancelled: () => boolean){
+    async function renderHTML(html: string, isCancelled: () => boolean) {
         const rendered = await parseOnboardingHTML(html, character)
-        if(isCancelled()){
+        if (isCancelled()) {
             return
         }
         renderedHTML = rendered
         await tick()
-        if(isCancelled()){
+        if (isCancelled()) {
             return
         }
-        for(const el of htmlContainer?.querySelectorAll<HTMLElement>(`[${onboardingVarNameAttr}]`) ?? []){
+        for (const el of htmlContainer?.querySelectorAll<HTMLElement>(`[${onboardingVarNameAttr}]`) ?? []) {
             const varName = el.getAttribute(onboardingVarNameAttr)
             const elements = htmlBindings.get(varName)
-            if(elements){
+            if (elements) {
                 elements.push(el)
-            }
-            else{
+            } else {
                 htmlBindings.set(varName, [el])
             }
         }
-        for(const varName of htmlBindings.keys()){
+        for (const varName of htmlBindings.keys()) {
             syncHTMLState(true, varName)
         }
     }
 
-    function choiceOptions(question: OnboardingQuestion){
+    function choiceOptions(question: OnboardingQuestion) {
         const seen = new Set<string>()
-        return question.options.flatMap((option) => {
+        return question.options.flatMap(option => {
             const value = getOptionValue(option)
-            if(!value || seen.has(value)){
+            if (!value || seen.has(value)) {
                 return []
             }
             seen.add(value)
@@ -114,24 +113,23 @@
     }
 
     function getStagedValue(varName: string): string | undefined {
-        if(varName in answers){
+        if (varName in answers) {
             return answers[varName]
         }
         return chat ? readOnboardingVar(character, chat, varName) : undefined
     }
 
-    function syncHTMLState(fillInputs: boolean, varName: string){
+    function syncHTMLState(fillInputs: boolean, varName: string) {
         const current = getStagedValue(varName)
-        for(const el of htmlBindings.get(varName) ?? []){
-            if(isFormControl(el)){
-                if(!fillInputs || current === undefined){
+        for (const el of htmlBindings.get(varName) ?? []) {
+            if (isFormControl(el)) {
+                if (!fillInputs || current === undefined) {
                     continue
                 }
-                if(el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')){
+                if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
                     const onValue = el.getAttribute(onboardingVarValueAttr) ?? (el.type === 'checkbox' ? '1' : el.value)
                     el.checked = current === onValue
-                }
-                else{
+                } else {
                     el.value = current
                 }
                 continue
@@ -141,9 +139,9 @@
         }
     }
 
-    function onHTMLClick(e: MouseEvent){
+    function onHTMLClick(e: MouseEvent) {
         const target = (e.target as Element)?.closest?.(`[${onboardingVarNameAttr}]`)
-        if(!target || !htmlContainer?.contains(target) || isFormControl(target)){
+        if (!target || !htmlContainer?.contains(target) || isFormControl(target)) {
             return
         }
         e.preventDefault()
@@ -152,31 +150,29 @@
         syncHTMLState(false, varName)
     }
 
-    function onHTMLInput(e: Event){
+    function onHTMLInput(e: Event) {
         const target = e.target as Element
-        if(!isFormControl(target) || !target.hasAttribute(onboardingVarNameAttr)){
+        if (!isFormControl(target) || !target.hasAttribute(onboardingVarNameAttr)) {
             return
         }
         const varName = target.getAttribute(onboardingVarNameAttr)
         const fixedValue = target.getAttribute(onboardingVarValueAttr)
-        if(target instanceof HTMLInputElement && target.type === 'checkbox'){
+        if (target instanceof HTMLInputElement && target.type === 'checkbox') {
             answers[varName] = target.checked ? (fixedValue ?? '1') : '0'
-        }
-        else if(target instanceof HTMLInputElement && target.type === 'radio'){
-            if(target.checked){
+        } else if (target instanceof HTMLInputElement && target.type === 'radio') {
+            if (target.checked) {
                 answers[varName] = fixedValue ?? target.value
             }
-        }
-        else{
+        } else {
             answers[varName] = target.value
         }
         syncHTMLState(false, varName)
     }
 
-    async function complete(staged: Record<string, string>){
+    async function complete(staged: Record<string, string>) {
         submitting = true
         try {
-            if(target){
+            if (target) {
                 await applyOnboardingAnswers(target, staged)
             }
             open = false
@@ -187,8 +183,8 @@
         }
     }
 
-    function finish(){
-        if(missingRequired){
+    function finish() {
+        if (missingRequired) {
             showRequiredError = true
             return
         }
@@ -217,7 +213,7 @@
                 onclick={onHTMLClick}
                 oninput={onHTMLInput}
                 onchange={onHTMLInput}
-                onsubmit={(e) => e.preventDefault()}
+                onsubmit={e => e.preventDefault()}
             >
                 {@html renderedHTML}
             </div>
@@ -243,20 +239,26 @@
                             size="sm"
                             placeholder={question.placeholder ?? ''}
                             value={answers[question.varName] ?? ''}
-                            oninput={(e) => { answers[question.varName] = (e.currentTarget as HTMLInputElement).value }}
+                            oninput={e => {
+                                answers[question.varName] = (e.currentTarget as HTMLInputElement).value
+                            }}
                         />
                     {:else if question.type === 'multiple'}
                         <ChoiceGroup
                             mode="multiple"
                             options={choiceOptions(question)}
                             values={parseMultipleValue(answers[question.varName])}
-                            onValuesChange={(values) => { answers[question.varName] = stringifyMultipleValue(values) }}
+                            onValuesChange={values => {
+                                answers[question.varName] = stringifyMultipleValue(values)
+                            }}
                         />
                     {:else}
                         <ChoiceGroup
                             options={choiceOptions(question)}
                             value={answers[question.varName] ?? ''}
-                            onValueChange={(value) => { answers[question.varName] = value }}
+                            onValueChange={value => {
+                                answers[question.varName] = value
+                            }}
                         />
                     {/if}
                     {#if showRequiredError && question.required && !isQuestionAnswered(question, answers)}

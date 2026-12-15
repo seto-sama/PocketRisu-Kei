@@ -20,7 +20,11 @@ describe('plugin storage value display', () => {
             jsonEditable: true,
         })
         const jsonString = '{ "id": 9007199254740993, "enabled": true }\n'
-        expect(describePluginStorageValue(jsonString)).toMatchObject({ str: jsonString, type: 'string', jsonEditable: true })
+        expect(describePluginStorageValue(jsonString)).toMatchObject({
+            str: jsonString,
+            type: 'string',
+            jsonEditable: true,
+        })
     })
 
     test('summarizes a binary value without expanding its bytes', () => {
@@ -50,8 +54,16 @@ describe('plugin storage value display', () => {
         const shared = { value: 1 }
         const cycle: any = {}
         cycle.self = cycle
-        for (const value of [new Map(), { value: undefined }, { value: 1n }, { value: NaN }, { value: -0 },
-            { first: shared, second: shared }, cycle, new Array(2)]) {
+        for (const value of [
+            new Map(),
+            { value: undefined },
+            { value: 1n },
+            { value: NaN },
+            { value: -0 },
+            { first: shared, second: shared },
+            cycle,
+            new Array(2),
+        ]) {
             expect(describePluginStorageValue(value).jsonEditable).toBe(false)
         }
     })

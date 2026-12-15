@@ -29,11 +29,7 @@ describe('sendChatRequest (non-stream)', () => {
                 usage: { prompt_tokens: 9, completion_tokens: 2, total_tokens: 11 },
             }),
         )
-        const result = await sendChatRequest(
-            makePreset(),
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk-test' },
-        )
+        const result = await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk-test' })
         expect(result.text).toBe('hi there')
         expect(result.finishReason).toBe('stop')
         expect(result.usage).toEqual({ promptTokens: 9, completionTokens: 2, totalTokens: 11 })
@@ -115,9 +111,7 @@ describe('sendChatRequest (non-stream)', () => {
     })
 
     test('throws server error on 500 with parsed message', async () => {
-        const { fetchImpl } = captureFetch(
-            jsonResponse({ error: { message: 'upstream down' } }, { status: 500 }),
-        )
+        const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'upstream down' } }, { status: 500 }))
         await expect(
             sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' }),
         ).rejects.toMatchObject({ kind: 'server', status: 500, fallbackEligible: true })
@@ -157,9 +151,7 @@ describe('sendChatRequest (non-stream)', () => {
     })
 
     test('translates AdapterChatMessage fields to wire format (name, tool_call_id)', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
         await sendChatRequest(
             makePreset(),
             {
@@ -280,18 +272,12 @@ describe('streamChatRequest', () => {
     })
 
     test('requests usage in first-party OpenAI streams', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            sseResponse(['data: [DONE]\n\n']),
-        )
+        const { fetchImpl, calls } = captureFetch(sseResponse(['data: [DONE]\n\n']))
         const preset = makePreset({
             profileSnapshot: makeSnapshot({ providerBaseId: 'openai' }),
         })
 
-        for await (const _delta of streamChatRequest(
-            preset,
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk' },
-        )) {
+        for await (const _delta of streamChatRequest(preset, { messages: userMessages, fetchImpl }, { apiKey: 'sk' })) {
         }
 
         expect(calls[0].body.stream_options).toEqual({ include_usage: true })
@@ -299,23 +285,13 @@ describe('streamChatRequest', () => {
 
     test('throws parse error on non-JSON SSE data', async () => {
         const { fetchImpl } = captureFetch(sseResponse(['data: {not json}\n\n']))
-        const gen = streamChatRequest(
-            makePreset(),
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk' },
-        )
+        const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
         await expect(gen.next()).rejects.toMatchObject({ kind: 'parse' })
     })
 
     test('classifies HTTP errors before streaming starts', async () => {
-        const { fetchImpl } = captureFetch(
-            jsonResponse({ error: { message: 'Rate limit exceeded' } }, { status: 429 }),
-        )
-        const gen = streamChatRequest(
-            makePreset(),
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk' },
-        )
+        const { fetchImpl } = captureFetch(jsonResponse({ error: { message: 'Rate limit exceeded' } }, { status: 429 }))
+        const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
         await expect(gen.next()).rejects.toMatchObject({
             kind: 'rate-limit',
             retryable: true,
@@ -332,15 +308,14 @@ describe('streamChatRequest', () => {
                 controller.error(abort)
             },
         })
-        const fetchImpl: typeof fetch = decodingFetch(async () => new Response(stream, {
-            status: 200,
-            headers: { 'Content-Type': 'text/event-stream' },
-        }))
-        const gen = streamChatRequest(
-            makePreset(),
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk' },
+        const fetchImpl: typeof fetch = decodingFetch(
+            async () =>
+                new Response(stream, {
+                    status: 200,
+                    headers: { 'Content-Type': 'text/event-stream' },
+                }),
         )
+        const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
         const collect = async () => {
             const out: string[] = []
             for await (const delta of gen) {
@@ -362,15 +337,14 @@ describe('streamChatRequest', () => {
                 controller.error(networkErr)
             },
         })
-        const fetchImpl: typeof fetch = decodingFetch(async () => new Response(stream, {
-            status: 200,
-            headers: { 'Content-Type': 'text/event-stream' },
-        }))
-        const gen = streamChatRequest(
-            makePreset(),
-            { messages: userMessages, fetchImpl },
-            { apiKey: 'sk' },
+        const fetchImpl: typeof fetch = decodingFetch(
+            async () =>
+                new Response(stream, {
+                    status: 200,
+                    headers: { 'Content-Type': 'text/event-stream' },
+                }),
         )
+        const gen = streamChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
         await expect(gen.next()).rejects.toMatchObject({
             name: 'ModelPresetAdapterError',
             kind: 'network',
@@ -391,11 +365,7 @@ describe('tool use (Stage 1)', () => {
         const { fetchImpl, calls } = captureFetch(
             jsonResponse({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
         )
-        await sendChatRequest(
-            makePreset(),
-            { messages: userMessages, tools: [toolDef], fetchImpl },
-            { apiKey: 'sk' },
-        )
+        await sendChatRequest(makePreset(), { messages: userMessages, tools: [toolDef], fetchImpl }, { apiKey: 'sk' })
         expect(calls[0].body.tools).toEqual([
             {
                 type: 'function',
@@ -414,14 +384,14 @@ describe('tool use (Stage 1)', () => {
         )
         const convo: AdapterChatMessage[] = [
             { role: 'user', content: 'find x' },
-            { role: 'assistant', content: 'checking', toolCalls: [{ id: 'c1', name: 'search', arguments: '{"q":"x"}' }] },
+            {
+                role: 'assistant',
+                content: 'checking',
+                toolCalls: [{ id: 'c1', name: 'search', arguments: '{"q":"x"}' }],
+            },
             { role: 'tool', content: 'result text', toolCallId: 'c1', name: 'search' },
         ]
-        await sendChatRequest(
-            makePreset(),
-            { messages: convo, tools: [toolDef], fetchImpl },
-            { apiKey: 'sk' },
-        )
+        await sendChatRequest(makePreset(), { messages: convo, tools: [toolDef], fetchImpl }, { apiKey: 'sk' })
         const wire = calls[0].body.messages as Array<Record<string, unknown>>
         expect(wire[1]).toEqual({
             role: 'assistant',
@@ -434,17 +404,19 @@ describe('tool use (Stage 1)', () => {
     test('parses tool_calls (including parallel) from the response', async () => {
         const { fetchImpl } = captureFetch(
             jsonResponse({
-                choices: [{
-                    message: {
-                        role: 'assistant',
-                        content: '',
-                        tool_calls: [
-                            { id: 'a', type: 'function', function: { name: 'alpha', arguments: '{"n":1}' } },
-                            { id: 'b', type: 'function', function: { name: 'beta', arguments: '{}' } },
-                        ],
+                choices: [
+                    {
+                        message: {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [
+                                { id: 'a', type: 'function', function: { name: 'alpha', arguments: '{"n":1}' } },
+                                { id: 'b', type: 'function', function: { name: 'beta', arguments: '{}' } },
+                            ],
+                        },
+                        finish_reason: 'tool_calls',
                     },
-                    finish_reason: 'tool_calls',
-                }],
+                ],
             }),
         )
         const result = await sendChatRequest(
@@ -487,7 +459,12 @@ describe('tool use (Stage 1)', () => {
             {
                 messages: [
                     { role: 'user', content: 'q' },
-                    { role: 'assistant', content: 'thinking out loud', toolCalls: [{ id: 't1', name: 'a', arguments: '{}' }], providerEcho: rawAssistant },
+                    {
+                        role: 'assistant',
+                        content: 'thinking out loud',
+                        toolCalls: [{ id: 't1', name: 'a', arguments: '{}' }],
+                        providerEcho: rawAssistant,
+                    },
                     { role: 'tool', content: 'r', toolCallId: 't1', name: 'a' },
                 ],
                 tools: [toolDef],
@@ -502,18 +479,22 @@ describe('tool use (Stage 1)', () => {
     test('round-trips Gemini thought signature via extra_content (OpenRouter)', async () => {
         const { fetchImpl } = captureFetch(
             jsonResponse({
-                choices: [{
-                    message: {
-                        role: 'assistant',
-                        content: '',
-                        tool_calls: [{
-                            id: 'g1',
-                            type: 'function',
-                            function: { name: 'search', arguments: '{}' },
-                            extra_content: { google: { thought_signature: 'SIG-XYZ' } },
-                        }],
+                choices: [
+                    {
+                        message: {
+                            role: 'assistant',
+                            content: '',
+                            tool_calls: [
+                                {
+                                    id: 'g1',
+                                    type: 'function',
+                                    function: { name: 'search', arguments: '{}' },
+                                    extra_content: { google: { thought_signature: 'SIG-XYZ' } },
+                                },
+                            ],
+                        },
                     },
-                }],
+                ],
             }),
         )
         const result = await sendChatRequest(
@@ -531,7 +512,11 @@ describe('tool use (Stage 1)', () => {
             {
                 messages: [
                     { role: 'user', content: 'q' },
-                    { role: 'assistant', content: '', toolCalls: [{ id: 'g1', name: 'search', arguments: '{}', signature: 'SIG-XYZ' }] },
+                    {
+                        role: 'assistant',
+                        content: '',
+                        toolCalls: [{ id: 'g1', name: 'search', arguments: '{}', signature: 'SIG-XYZ' }],
+                    },
                     { role: 'tool', content: 'r', toolCallId: 'g1', name: 'search' },
                 ],
                 tools: [toolDef],
@@ -540,25 +525,29 @@ describe('tool use (Stage 1)', () => {
             { apiKey: 'sk' },
         )
         const wire = calls[0].body.messages as Array<Record<string, unknown>>
-        expect(wire[1].tool_calls).toEqual([{
-            id: 'g1',
-            type: 'function',
-            function: { name: 'search', arguments: '{}' },
-            extra_content: { google: { thought_signature: 'SIG-XYZ' } },
-        }])
+        expect(wire[1].tool_calls).toEqual([
+            {
+                id: 'g1',
+                type: 'function',
+                function: { name: 'search', arguments: '{}' },
+                extra_content: { google: { thought_signature: 'SIG-XYZ' } },
+            },
+        ])
     })
 })
 
 describe('vision (Stage 3)', () => {
     test('serializes a user image as a content-part array with text + image_url', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
         await sendChatRequest(
             makePreset(),
             {
                 messages: [
-                    { role: 'user', content: 'what is this', images: [{ kind: 'image', base64: 'AAAA', mime: 'image/jpeg' }] },
+                    {
+                        role: 'user',
+                        content: 'what is this',
+                        images: [{ kind: 'image', base64: 'AAAA', mime: 'image/jpeg' }],
+                    },
                 ],
                 fetchImpl,
             },
@@ -575,18 +564,14 @@ describe('vision (Stage 3)', () => {
     })
 
     test('a text-only user turn stays a plain string (no regression)', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
         await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
         const wire = calls[0].body.messages as Array<Record<string, unknown>>
         expect(wire[1]).toEqual({ role: 'user', content: 'Hello' })
     })
 
     test('maps the preset Vision Quality to image_url.detail', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
         await sendChatRequest(
             makePreset({
                 profileSnapshot: makeSnapshot({
@@ -611,9 +596,7 @@ describe('vision (Stage 3)', () => {
     })
 
     test('defaults mime to image/png when omitted', async () => {
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
         await sendChatRequest(
             makePreset(),
             { messages: [{ role: 'user', content: '', images: [{ kind: 'image', base64: 'ZZ' }] }], fetchImpl },
@@ -642,14 +625,17 @@ describe('reasoning display (Stage 4a)', () => {
     })
 
     test('gates DeepSeek reasoning output behind its per-preset flag', async () => {
-        const response = () => jsonResponse({
-            choices: [{
-                message: {
-                    content: 'answer',
-                    reasoning_content: 'hidden reasoning',
-                },
-            }],
-        })
+        const response = () =>
+            jsonResponse({
+                choices: [
+                    {
+                        message: {
+                            content: 'answer',
+                            reasoning_content: 'hidden reasoning',
+                        },
+                    },
+                ],
+            })
         const deepSeekSnapshot = makeSnapshot({
             providerBaseId: 'deepseek',
             modelId: 'opaque-chat-model',
@@ -682,14 +668,17 @@ describe('reasoning display (Stage 4a)', () => {
     })
 
     test('gates output for a DeepSeek-family profile served by another provider', async () => {
-        const response = () => jsonResponse({
-            choices: [{
-                message: {
-                    content: 'answer',
-                    reasoning_content: 'hosted reasoning',
-                },
-            }],
-        })
+        const response = () =>
+            jsonResponse({
+                choices: [
+                    {
+                        message: {
+                            content: 'answer',
+                            reasoning_content: 'hosted reasoning',
+                        },
+                    },
+                ],
+            })
         const baseSnapshot = makeSnapshot()
         const hostedSnapshot = makeSnapshot({
             providerBaseId: 'ollama-cloud',
@@ -725,11 +714,13 @@ describe('reasoning display (Stage 4a)', () => {
     test('uses think tags when enabled DeepSeek output has no native reasoning field', async () => {
         const { fetchImpl } = captureFetch(
             jsonResponse({
-                choices: [{
-                    message: {
-                        content: '<think>fallback reasoning</think>visible answer',
+                choices: [
+                    {
+                        message: {
+                            content: '<think>fallback reasoning</think>visible answer',
+                        },
                     },
-                }],
+                ],
             }),
         )
         const result = await sendChatRequest(
@@ -748,9 +739,7 @@ describe('reasoning display (Stage 4a)', () => {
     })
 
     test('no reasoning field → undefined (non-reasoning models unchanged)', async () => {
-        const { fetchImpl } = captureFetch(
-            jsonResponse({ choices: [{ message: { content: 'a' } }] }),
-        )
+        const { fetchImpl } = captureFetch(jsonResponse({ choices: [{ message: { content: 'a' } }] }))
         const result = await sendChatRequest(makePreset(), { messages: userMessages, fetchImpl }, { apiKey: 'sk' })
         expect(result.reasoning).toBeUndefined()
     })
@@ -759,7 +748,10 @@ describe('reasoning display (Stage 4a)', () => {
 describe('previewChatRequest (no network)', () => {
     test('returns the prepared body without fetching', async () => {
         let fetched = false
-        const fetchImpl: typeof fetch = decodingFetch(async () => { fetched = true; return jsonResponse({}) })
+        const fetchImpl: typeof fetch = decodingFetch(async () => {
+            fetched = true
+            return jsonResponse({})
+        })
         const prepared = await previewChatRequest(
             makePreset(),
             { messages: userMessages, tools: [{ name: 'a', parameters: { type: 'object' } }], fetchImpl },
@@ -783,9 +775,7 @@ describe('previewChatRequest (no network)', () => {
             }),
             userValues: { modelId: 'gpt-image-2' },
         })
-        const { fetchImpl, calls } = captureFetch(
-            jsonResponse({ data: [{ b64_json: 'PNGDATA' }] }),
-        )
+        const { fetchImpl, calls } = captureFetch(jsonResponse({ data: [{ b64_json: 'PNGDATA' }] }))
         const response = await sendChatRequest(
             preset,
             {
@@ -802,9 +792,7 @@ describe('previewChatRequest (no network)', () => {
             model: 'gpt-image-2',
             prompt: 'draw a cat',
         })
-        expect(response.media).toEqual([
-            { kind: 'image', mime: 'image/png', base64: 'PNGDATA' },
-        ])
+        expect(response.media).toEqual([{ kind: 'image', mime: 'image/png', base64: 'PNGDATA' }])
     })
 
     test.each([
@@ -961,13 +949,11 @@ describe('previewChatRequest (no network)', () => {
             { apiKey: 'bedrock-api-key' },
         )
 
-        expect(prepared.url)
-            .toBe('https://bedrock-mantle.us-west-2.api.aws/openai/v1/chat/completions')
+        expect(prepared.url).toBe('https://bedrock-mantle.us-west-2.api.aws/openai/v1/chat/completions')
         expect(prepared.headers.Authorization).toBe('Bearer bedrock-api-key')
         expect(prepared.body.model).toBe('openai.gpt-5.6-sol')
     })
 })
-
 
 test('replays stored Gemini reasoning and tool signatures with edited history', async () => {
     const details = [
@@ -975,27 +961,78 @@ test('replays stored Gemini reasoning and tool signatures with edited history', 
         { type: 'reasoning.encrypted', data: 'opaque reasoning', format: 'google-gemini-v1', index: 1 },
     ]
     const collector = createThoughtSignatureCollector('openai-compatible')
-    collector.add({ choices: [{ delta: { reasoning_details: [details[0]], tool_calls: [
-        { index: 0, id: 'call', function: { name: 'search', arguments: '{"q":' } },
-    ] } }] })
-    collector.add({ choices: [{ delta: { reasoning_details: [details[1]], tool_calls: [
-        { index: 0, function: { arguments: '"x"}' }, extra_content: { google: { thought_signature: 'tool signature' } } },
-    ] } }] })
+    collector.add({
+        choices: [
+            {
+                delta: {
+                    reasoning_details: [details[0]],
+                    tool_calls: [{ index: 0, id: 'call', function: { name: 'search', arguments: '{"q":' } }],
+                },
+            },
+        ],
+    })
+    collector.add({
+        choices: [
+            {
+                delta: {
+                    reasoning_details: [details[1]],
+                    tool_calls: [
+                        {
+                            index: 0,
+                            function: { arguments: '"x"}' },
+                            extra_content: { google: { thought_signature: 'tool signature' } },
+                        },
+                    ],
+                },
+            },
+        ],
+    })
     const final = createThoughtSignatureCollector('openai-compatible')
-    final.add({ choices: [{ message: { content: 'original answer', extra_content: { google: { thought_signature: 'final signature' } } } }] })
-    const messages = await expandAdapterMessages([
-        { role: 'assistant', memo: 'response', content: '<tool_call>call</tool_call>edited answer' },
-    ], async () => ({ call: { id: 'call', name: 'search', arg: { q: 'x' } }, response: [{ type: 'text', text: 'result' }] }))
-    const restored = restoreThoughtSignatures(messages, [{
-        responseId: 'response', adapterKind: 'openai-compatible', model: 'demo-fast',
-        turns: [collector.finish()!, final.finish()!],
-    }])
+    final.add({
+        choices: [
+            {
+                message: {
+                    content: 'original answer',
+                    extra_content: { google: { thought_signature: 'final signature' } },
+                },
+            },
+        ],
+    })
+    const messages = await expandAdapterMessages(
+        [{ role: 'assistant', memo: 'response', content: '<tool_call>call</tool_call>edited answer' }],
+        async () => ({
+            call: { id: 'call', name: 'search', arg: { q: 'x' } },
+            response: [{ type: 'text', text: 'result' }],
+        }),
+    )
+    const restored = restoreThoughtSignatures(messages, [
+        {
+            responseId: 'response',
+            adapterKind: 'openai-compatible',
+            model: 'demo-fast',
+            turns: [collector.finish()!, final.finish()!],
+        },
+    ])
     const prepared = await previewChatRequest(makePreset(), { messages: restored }, { apiKey: 'test' })
     expect(prepared.body.messages).toEqual([
-        { role: 'assistant', content: '', reasoning_details: details, tool_calls: [
-            { id: 'call', type: 'function', function: { name: 'search', arguments: '{"q":"x"}' }, extra_content: { google: { thought_signature: 'tool signature' } } },
-        ] },
+        {
+            role: 'assistant',
+            content: '',
+            reasoning_details: details,
+            tool_calls: [
+                {
+                    id: 'call',
+                    type: 'function',
+                    function: { name: 'search', arguments: '{"q":"x"}' },
+                    extra_content: { google: { thought_signature: 'tool signature' } },
+                },
+            ],
+        },
         { role: 'tool', name: 'search', content: 'result', tool_call_id: 'call' },
-        { role: 'assistant', content: 'edited answer', extra_content: { google: { thought_signature: 'final signature' } } },
+        {
+            role: 'assistant',
+            content: 'edited answer',
+            extra_content: { google: { thought_signature: 'final signature' } },
+        },
     ])
 })

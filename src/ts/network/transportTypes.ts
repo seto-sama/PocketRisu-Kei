@@ -3,21 +3,20 @@ import type { AdapterResponseDecoder } from '../preset/adapter/types'
 // Workflow and standalone calls are recoverable so they run on the server; ephemeral calls skip the journal.
 export type LLMExecutionPolicy =
     | {
-        kind: 'workflow'
-        durability: 'required'
-        providerRoute: 'server'
-    }
-
+          kind: 'workflow'
+          durability: 'required'
+          providerRoute: 'server'
+      }
     | {
-        kind: 'single'
-        durability: 'required'
-        providerRoute: 'server'
-    }
+          kind: 'single'
+          durability: 'required'
+          providerRoute: 'server'
+      }
     | {
-        kind: 'ephemeral'
-        durability: 'off'
-        providerRoute: 'server' | 'direct'
-    }
+          kind: 'ephemeral'
+          durability: 'off'
+          providerRoute: 'server' | 'direct'
+      }
 
 export const WORKFLOW_LLM_EXECUTION = Object.freeze({
     kind: 'workflow',

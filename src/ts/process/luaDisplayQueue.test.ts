@@ -3,20 +3,24 @@ import { queueDisplayLua } from './luaDisplayQueue'
 
 function busy(ms: number) {
     const end = performance.now() + ms
-    while (performance.now() < end) { /* simulate a Lua run */ }
+    while (performance.now() < end) {
+        /* simulate a Lua run */
+    }
 }
 
 it('runs display Lua in call order and lets other tasks in between slices', async () => {
     const events: string[] = []
     setTimeout(() => events.push('timer'), 0)
-    const runs = [1, 2, 3, 4].map(id => queueDisplayLua(async () => {
-        events.push(`start ${id}`)
-        await Promise.resolve()
-        busy(5)
-        events.push(`end ${id}`)
-        if (id === 2) throw new Error('synthetic failure')
-        return id
-    }))
+    const runs = [1, 2, 3, 4].map(id =>
+        queueDisplayLua(async () => {
+            events.push(`start ${id}`)
+            await Promise.resolve()
+            busy(5)
+            events.push(`end ${id}`)
+            if (id === 2) throw new Error('synthetic failure')
+            return id
+        }),
+    )
     const results = await Promise.allSettled(runs)
 
     expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled'])

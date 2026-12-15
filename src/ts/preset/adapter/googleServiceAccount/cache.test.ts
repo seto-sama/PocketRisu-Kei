@@ -72,15 +72,20 @@ describe('createServiceAccountTokenCache', () => {
 
     test('rejects an already aborted request without starting an exchange', async () => {
         const { cache, exchange } = makeTokenCacheFixture()
-        await expect(cache.getAccessToken({ serviceAccount, abortSignal: AbortSignal.abort() }))
-            .rejects.toMatchObject(aborted)
+        await expect(cache.getAccessToken({ serviceAccount, abortSignal: AbortSignal.abort() })).rejects.toMatchObject(
+            aborted,
+        )
         expect(exchange).not.toHaveBeenCalled()
     })
 
     test('retries after the only caller aborts and the background exchange fails', async () => {
         const { cache, exchange } = makeTokenCacheFixture()
         let rejectExchange!: (error: Error) => void
-        exchange.mockReturnValueOnce(new Promise((_, reject) => { rejectExchange = reject }))
+        exchange.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectExchange = reject
+            }),
+        )
         const controller = new AbortController()
         const caller = cache.getAccessToken({ serviceAccount, abortSignal: controller.signal })
         controller.abort()

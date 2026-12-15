@@ -12,7 +12,7 @@ vi.mock('src/ts/storage/database.svelte', () => ({
 }))
 vi.mock('../revenant/workflow', () => ({
     getLocalRevenantWorkflow: () => workflowState.workflow,
-    getRevenantWorkflowStepKey: (jobType: string) => jobType === 'model' ? 'model.main' : `job.${jobType}`,
+    getRevenantWorkflowStepKey: (jobType: string) => (jobType === 'model' ? 'model.main' : `job.${jobType}`),
 }))
 
 import {
@@ -35,16 +35,20 @@ describe('chat message payload filtering', () => {
 
     test('keeps text, multimodal, and thought payloads', () => {
         expect(hasMessagePayload({ role: 'assistant', content: 'answer' })).toBe(true)
-        expect(hasMessagePayload({
-            role: 'user',
-            content: '',
-            multimodals: [{ type: 'image', base64: 'image-data' }],
-        })).toBe(true)
-        expect(hasMessagePayload({
-            role: 'assistant',
-            content: '',
-            thoughts: ['reasoning'],
-        })).toBe(true)
+        expect(
+            hasMessagePayload({
+                role: 'user',
+                content: '',
+                multimodals: [{ type: 'image', base64: 'image-data' }],
+            }),
+        ).toBe(true)
+        expect(
+            hasMessagePayload({
+                role: 'assistant',
+                content: '',
+                thoughts: ['reasoning'],
+            }),
+        ).toBe(true)
     })
 
     test('does not treat empty non-text arrays as payload', () => {
@@ -67,10 +71,12 @@ describe('chat message payload filtering', () => {
     })
 
     test('keeps persisted tool-call markers for adapter expansion', () => {
-        expect(hasMessagePayload({
-            role: 'assistant',
-            content: '<tool_call>persisted-id</tool_call>',
-        })).toBe(true)
+        expect(
+            hasMessagePayload({
+                role: 'assistant',
+                content: '<tool_call>persisted-id</tool_call>',
+            }),
+        ).toBe(true)
     })
 })
 
@@ -136,24 +142,26 @@ describe('buildGenerationRequest', () => {
     })
 
     test('targets the translated message more precisely than its room', () => {
-        expect(getRequestStatusNavigationId({
-            formated: [],
-            bias: {},
-            revenantRoomId: 'room-1',
-            revenantOperationContext: {
-                kind: 'translation',
-                operationId: 'translation-1',
-                cacheKey: 'cache-1',
-                styleDecodes: [],
-                replaceExisting: false,
-                target: {
-                    kind: 'chat-message',
-                    messageChatId: 'message-1',
-                    messageIndex: 1,
-                    swipeId: 0,
+        expect(
+            getRequestStatusNavigationId({
+                formated: [],
+                bias: {},
+                revenantRoomId: 'room-1',
+                revenantOperationContext: {
+                    kind: 'translation',
+                    operationId: 'translation-1',
+                    cacheKey: 'cache-1',
+                    styleDecodes: [],
+                    replaceExisting: false,
+                    target: {
+                        kind: 'chat-message',
+                        messageChatId: 'message-1',
+                        messageIndex: 1,
+                        swipeId: 0,
+                    },
                 },
-            },
-        })).toBe('message-1')
+            }),
+        ).toBe('message-1')
     })
 
     test('forwards the durable registration lifecycle callbacks', () => {
@@ -253,7 +261,9 @@ describe('buildGenerationRequest', () => {
     test('links a delegated client action to its parent step', () => {
         workflowState.workflow = { workflowId: 'workflow-1' }
         const request = buildGenerationRequest({
-            formated: [], bias: {}, mode: 'model',
+            formated: [],
+            bias: {},
+            mode: 'model',
             currentChar: {
                 chaId: 'character-1',
                 chats: [{ id: 'room-1', message: [] }],
@@ -280,7 +290,10 @@ describe('buildGenerationRequest', () => {
     test('links a delegated main plugin dispatch to model.main', () => {
         workflowState.workflow = { workflowId: 'workflow-1' }
         const request = buildGenerationRequest({
-            formated: [], bias: {}, mode: 'model', chatId: 'message-1',
+            formated: [],
+            bias: {},
+            mode: 'model',
+            chatId: 'message-1',
             currentChar: {
                 chaId: 'character-1',
                 chats: [{ id: 'room-1', message: [] }],

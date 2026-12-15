@@ -17,13 +17,17 @@ async function waitForDialog(title: string) {
 
 const comparison = (title: string) => ({
     title,
-    items: [{
-        label: 'Name',
-        blocks: [{
-            server: { name: 'Name', type: 'Text', text: 'Server value' },
-            local: { name: 'Name', type: 'Text', text: 'Local value' },
-        }],
-    }],
+    items: [
+        {
+            label: 'Name',
+            blocks: [
+                {
+                    server: { name: 'Name', type: 'Text', text: 'Server value' },
+                    local: { name: 'Name', type: 'Text', text: 'Local value' },
+                },
+            ],
+        },
+    ],
 })
 
 afterEach(() => {
@@ -36,20 +40,28 @@ describe('save conflict choices', () => {
         const local = { ...base, toggles: { a: 'mine', b: 'mine' }, note: 'local note' }
         const server = { ...base, toggles: { a: 'server', b: 'server' }, serverNote: 'remote note' }
         const plan = prepareSaveConflict(base, createDelta(base, local), server)
-        expect(plan.items.map(item => item.path)).toEqual([['toggles', 'a'], ['toggles', 'b']])
+        expect(plan.items.map(item => item.path)).toEqual([
+            ['toggles', 'a'],
+            ['toggles', 'b'],
+        ])
         const resolved = plan.resolve(['server', 'local'])
         expect(resolved).toEqual({ toggles: { a: 'server', b: 'mine' }, note: 'local note', serverNote: 'remote note' })
     })
 
     it('supports a deleted message and a parent deleted on the server without discarding other changes', () => {
         const message = { chatId: 'm', data: 'before' }
-        const kept = { chatId: 'kept', data: 'unchanged' }, added = { chatId: 'image', data: 'new image' }
+        const kept = { chatId: 'kept', data: 'unchanged' },
+            added = { chatId: 'image', data: 'new image' }
         const base = { message: [message, kept], settings: { prompt: 'before' }, note: '' }
         const local = { message: [kept], settings: { prompt: 'mine' }, note: 'local note' }
         const server = { message: [added, { ...message, data: 'remote' }, kept], note: '' }
         const plan = prepareSaveConflict<any>(base, createDelta(base, local), server)
         expect(plan.items).toHaveLength(2)
-        expect(plan.resolve(['server', 'local'])).toEqual({ message: server.message, settings: local.settings, note: 'local note' })
+        expect(plan.resolve(['server', 'local'])).toEqual({
+            message: server.message,
+            settings: local.settings,
+            note: 'local note',
+        })
         expect(plan.resolve(['local', 'server'])).toEqual({ message: [added, kept], note: 'local note' })
     })
 
@@ -64,7 +76,9 @@ describe('save conflict choices', () => {
     })
 
     it('resolves concurrent order changes while preserving independent message edits', () => {
-        const a = { chatId: 'a', data: 'a' }, b = { chatId: 'b', data: 'b' }, c = { chatId: 'c', data: 'c' }
+        const a = { chatId: 'a', data: 'a' },
+            b = { chatId: 'b', data: 'b' },
+            c = { chatId: 'c', data: 'c' }
         const base = { message: [a, b, c] }
         const local = { message: [c, { ...a, data: 'mine' }, b] }
         const server = { message: [b, c, a] }
@@ -83,13 +97,17 @@ describe('save conflict choices', () => {
         const state = await shown
 
         expect(state.multiple).not.toBe(true)
-        expect(state.items).toEqual([{
-            label: language.name,
-            blocks: [{
-                server: { name: language.name, type: language.saveConflict.valueTypes.string, text: 'Theirs' },
-                local: { name: language.name, type: language.saveConflict.valueTypes.string, text: 'Mine' },
-            }],
-        }])
+        expect(state.items).toEqual([
+            {
+                label: language.name,
+                blocks: [
+                    {
+                        server: { name: language.name, type: language.saveConflict.valueTypes.string, text: 'Theirs' },
+                        local: { name: language.name, type: language.saveConflict.valueTypes.string, text: 'Mine' },
+                    },
+                ],
+            },
+        ])
         state.complete(['local'])
         await expect(pending).resolves.toEqual(local)
     })

@@ -1,41 +1,34 @@
 <script lang="ts">
-    import { DBState, selIdState } from 'src/ts/stores.svelte';
-    import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
+    import { DBState, selIdState } from 'src/ts/stores.svelte'
+    import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 
-    import { emptyModelBinding } from 'src/ts/preset/types';
-    import { getEffectiveModelBinding } from 'src/ts/chatBindingState';
-    import ModelPresetList from './ModelPresetList.svelte';
+    import { emptyModelBinding } from 'src/ts/preset/types'
+    import { getEffectiveModelBinding } from 'src/ts/chatBindingState'
+    import ModelPresetList from './ModelPresetList.svelte'
 
     interface Props {
-        open?: boolean;
+        open?: boolean
     }
 
-    let { open = $bindable(false) }: Props = $props();
+    let { open = $bindable(false) }: Props = $props()
 
     const currentChat = $derived(
-        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])]
-    );
-    const activePresetId = $derived(
-        getEffectiveModelBinding(DBState.db, currentChat)?.main ?? ''
-    );
+        DBState.db.characters[selIdState.selId]?.chats?.[getChatPage(DBState.db.characters[selIdState.selId])],
+    )
+    const activePresetId = $derived(getEffectiveModelBinding(DBState.db, currentChat)?.main ?? '')
 
     function selectPreset(id: string) {
         if (DBState.db.showModelInSidebar === false) {
-            DBState.db.defaultModelBinding ??= emptyModelBinding();
-            DBState.db.defaultModelBinding.main = id;
-            return;
+            DBState.db.defaultModelBinding ??= emptyModelBinding()
+            DBState.db.defaultModelBinding.main = id
+            return
         }
-        if (!currentChat) return;
+        if (!currentChat) return
         currentChat.modelBinding ??= DBState.db.defaultModelBinding
             ? structuredClone(DBState.db.defaultModelBinding)
-            : emptyModelBinding();
-        currentChat.modelBinding.main = id;
+            : emptyModelBinding()
+        currentChat.modelBinding.main = id
     }
 </script>
 
-<ModelPresetList
-    pickerOnly
-    bind:open
-    value={activePresetId}
-    onChange={selectPreset}
-/>
+<ModelPresetList pickerOnly bind:open value={activePresetId} onChange={selectPreset} />

@@ -1,21 +1,11 @@
 import type { Chat, Database } from '../storage/database.svelte'
-import type {
-    BookmarkCatalog,
-    BookmarkCompatibilityData,
-    GlobalBookmarkEntry,
-} from './bookmarkTypes'
+import type { BookmarkCatalog, BookmarkCompatibilityData, GlobalBookmarkEntry } from './bookmarkTypes'
 
-export function collectGlobalBookmarks(
-    db: Database,
-    catalog: BookmarkCatalog,
-): GlobalBookmarkEntry[] {
+export function collectGlobalBookmarks(db: Database, catalog: BookmarkCatalog): GlobalBookmarkEntry[] {
     const characters = new Map(
         (db.characters ?? [])
             .filter(character => character?.chaId)
-            .map((character, characterIndex) => [
-                character.chaId,
-                { character, characterIndex },
-            ] as const),
+            .map((character, characterIndex) => [character.chaId, { character, characterIndex }] as const),
     )
     const entries: GlobalBookmarkEntry[] = []
     for (const bookmark of catalog.entries) {
@@ -36,38 +26,28 @@ export function collectGlobalBookmarks(
     return entries
 }
 
-export function applyBookmarkCompatibility(
-    chat: Chat,
-    data?: BookmarkCompatibilityData,
-): Chat {
+export function applyBookmarkCompatibility(chat: Chat, data?: BookmarkCompatibilityData): Chat {
     const compatible = { ...chat }
     compatible.bookmarks = [...(data?.bookmarks ?? [])]
     if (data?.bookmarkNames && Object.keys(data.bookmarkNames).length > 0) {
         compatible.bookmarkNames = { ...data.bookmarkNames }
-    }
-    else {
+    } else {
         delete compatible.bookmarkNames
     }
     if (data?.bookmarkTagIds && Object.keys(data.bookmarkTagIds).length > 0) {
         compatible.bookmarkTagIds = Object.fromEntries(
             Object.entries(data.bookmarkTagIds).map(([id, tagIds]) => [id, [...tagIds]]),
         )
-    }
-    else {
+    } else {
         delete compatible.bookmarkTagIds
     }
     return compatible
 }
 
-export function remapBookmarkTags(
-    chat: Chat,
-    idMap: Record<string, string>,
-): void {
+export function remapBookmarkTags(chat: Chat, idMap: Record<string, string>): void {
     if (!chat.bookmarkTagIds) return
     for (const messageId of Object.keys(chat.bookmarkTagIds)) {
-        chat.bookmarkTagIds[messageId] = chat.bookmarkTagIds[messageId]
-            .map(id => idMap[id])
-            .filter(Boolean)
+        chat.bookmarkTagIds[messageId] = chat.bookmarkTagIds[messageId].map(id => idMap[id]).filter(Boolean)
     }
 }
 

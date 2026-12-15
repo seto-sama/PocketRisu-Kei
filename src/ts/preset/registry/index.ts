@@ -1,12 +1,5 @@
-export {
-    loadSpecialRegistry,
-    getOfficialRegistryId,
-} from './loader'
-export {
-    resolveSnapshot,
-    RegistryProfileNotFoundError,
-    RegistryBaseProviderNotFoundError,
-} from './snapshot'
+export { loadSpecialRegistry, getOfficialRegistryId } from './loader'
+export { resolveSnapshot, RegistryProfileNotFoundError, RegistryBaseProviderNotFoundError } from './snapshot'
 export {
     syncRemoteRegistry,
     isRefetchGuarded,

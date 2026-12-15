@@ -25,7 +25,9 @@ test('persists a new browser identity and reuses its short log label', () => {
 })
 
 test.each(['getItem', 'setItem'] as const)('keeps a stable log identity when storage %s fails', method => {
-    vi.spyOn(localStorage, method).mockImplementation(() => { throw new Error('Storage unavailable') })
+    vi.spyOn(localStorage, method).mockImplementation(() => {
+        throw new Error('Storage unavailable')
+    })
     const clientId = getLogClientId()
     expect(clientId).toMatch(/^[0-9a-f]{6}$/)
     expect(getLogClientId()).toBe(clientId)

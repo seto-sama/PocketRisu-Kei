@@ -16,7 +16,9 @@
     import { createBrowserDraftStore } from 'src/ts/storage/draftPersistence'
 
     const DRAFT_STORAGE_KEY = 'risu-translation-dialog-cache'
-    interface TranslationDraft { input: string }
+    interface TranslationDraft {
+        input: string
+    }
     const draftStore = createBrowserDraftStore<TranslationDraft>(DRAFT_STORAGE_KEY)
 
     interface Props {
@@ -34,14 +36,15 @@
 
     onMount(() => {
         const cached = draftStore.load()
-        if(typeof cached?.input === 'string') input = cached.input
+        if (typeof cached?.input === 'string') input = cached.input
     })
 
     async function translateInput() {
-        const preset = DBState.db.translatorPresets?.find(candidate =>
-            candidate.id === DBState.db.translationDialogPromptPresetId)
+        const preset = DBState.db.translatorPresets?.find(
+            candidate => candidate.id === DBState.db.translationDialogPromptPresetId,
+        )
         const modelPresetId = DBState.db.translationDialogModelPresetId
-        if(!DBState.db.translator || !input.trim() || !preset || translating) return
+        if (!DBState.db.translator || !input.trim() || !preset || translating) return
 
         translating = true
         output = ''
@@ -49,32 +52,36 @@
         const abortController = new AbortController()
         controller = abortController
         try {
-            output = await runPromptTranslator(input, {
-                preset,
-                modelPresetId,
-                regenerate: true,
-                cache: false,
-                onRequestStatusActivate: () => { open = true },
-                onRequestStatusCancel: () => abortController.abort(),
-            }, abortController.signal)
-        }
-        catch(error) {
-            if(!abortController.signal.aborted) notifyError(`${error}`)
-        }
-        finally {
+            output = await runPromptTranslator(
+                input,
+                {
+                    preset,
+                    modelPresetId,
+                    regenerate: true,
+                    cache: false,
+                    onRequestStatusActivate: () => {
+                        open = true
+                    },
+                    onRequestStatusCancel: () => abortController.abort(),
+                },
+                abortController.signal,
+            )
+        } catch (error) {
+            if (!abortController.signal.aborted) notifyError(`${error}`)
+        } finally {
             translating = false
             controller = null
         }
     }
 
     async function confirmOutput() {
-        if(!output) return
+        if (!output) return
         const translation = output
         output = ''
         open = false
         await tick()
         await onConfirm(translation)
-        if(DBState.db.translationDialogClearAfterConfirm){
+        if (DBState.db.translationDialogClearAfterConfirm) {
             input = ''
             await draftStore.flush({ input: '' })
         }
@@ -86,11 +93,7 @@
     })
 </script>
 
-<Dialog
-    bind:open
-    size="default"
-    closable
->
+<Dialog bind:open size="default" closable>
     {#snippet title()}
         <span class="inline-flex items-center">
             {language.translator}<Help key="translationDialog" name={language.translator} />
@@ -107,7 +110,9 @@
                         bind:value={DBState.db.translationDialogPromptPresetId}
                         bind:open={promptPickerOpen}
                         showConfigure
-                        onConfigure={() => { open = false }}
+                        onConfigure={() => {
+                            open = false
+                        }}
                     />
                 </div>
                 <div class="flex min-h-8 items-center justify-between gap-3">
@@ -117,7 +122,9 @@
                         bind:value={DBState.db.translationDialogModelPresetId}
                         bind:open={modelPickerOpen}
                         showConfigure
-                        onConfigure={() => { open = false }}
+                        onConfigure={() => {
+                            open = false
+                        }}
                         blankable
                     />
                 </div>
@@ -163,7 +170,12 @@
                         <CopyIcon />
                     {/if}
                 </IconButton>
-                <IconButton title={language.retranslate} aria-label={language.retranslate} disabled={!DBState.db.translator} onclick={translateInput}>
+                <IconButton
+                    title={language.retranslate}
+                    aria-label={language.retranslate}
+                    disabled={!DBState.db.translator}
+                    onclick={translateInput}
+                >
                     <RefreshCwIcon />
                 </IconButton>
             {/snippet}
@@ -179,15 +191,23 @@
     </div>
 
     {#snippet footer()}
-        <Button variant="outline" onclick={() => { open = false }}>
+        <Button
+            variant="outline"
+            onclick={() => {
+                open = false
+            }}
+        >
             {translating ? language.close : language.cancel}
         </Button>
         <Button
             variant="primary"
-            disabled={translating || (!output && (
-                !DBState.db.translator || !input.trim()
-                || !DBState.db.translatorPresets?.some(preset => preset.id === DBState.db.translationDialogPromptPresetId)
-            ))}
+            disabled={translating ||
+                (!output &&
+                    (!DBState.db.translator ||
+                        !input.trim() ||
+                        !DBState.db.translatorPresets?.some(
+                            preset => preset.id === DBState.db.translationDialogPromptPresetId,
+                        )))}
             onclick={output ? confirmOutput : translateInput}
         >
             {#if output && !translating}

@@ -28,7 +28,7 @@ describe('applyModelPresetDefaults', () => {
         expect(db.modelProfileVisibilityLevel).toBe('hideDeprecated')
     })
 
-    test.each(['hideDeprecated', 'all'])('preserves the supported %s visibility level', (level) => {
+    test.each(['hideDeprecated', 'all'])('preserves the supported %s visibility level', level => {
         const db: any = { modelProfileVisibilityLevel: level }
 
         applyModelPresetDefaults(db)
@@ -89,17 +89,19 @@ describe('applyModelPresetDefaults', () => {
 
     test('removes retired profile revision counters from persisted data', () => {
         const db: any = {
-            modelPresets: [{
-                id: 'preset-a',
-                profileSnapshot: { profileVersion: 3, providerBaseVersion: 2 },
-                sourceProfile: {
-                    registryId: 'custom',
-                    profileId: 'profile-a',
-                    profileVersion: 3,
-                    providerBaseVersion: 2,
-                    fetchedAt: 1,
+            modelPresets: [
+                {
+                    id: 'preset-a',
+                    profileSnapshot: { profileVersion: 3, providerBaseVersion: 2 },
+                    sourceProfile: {
+                        registryId: 'custom',
+                        profileId: 'profile-a',
+                        profileVersion: 3,
+                        providerBaseVersion: 2,
+                        fetchedAt: 1,
+                    },
                 },
-            }],
+            ],
             modelProfileRegistryCache: {
                 schemaVersion: 4,
                 registries: {
@@ -133,7 +135,13 @@ describe('applyModelPresetDefaults', () => {
                             id: 'testbase',
                             adapterKind: 'openai-compatible',
                             requestSchema: [
-                                { key: 'apiKey', type: 'string', label: 'API Key', secret: true, mapsTo: { target: 'auth', path: 'apiKey' } },
+                                {
+                                    key: 'apiKey',
+                                    type: 'string',
+                                    label: 'API Key',
+                                    secret: true,
+                                    mapsTo: { target: 'auth', path: 'apiKey' },
+                                },
                                 { key: 'modelId', type: 'string', label: 'Model' },
                             ],
                             uiSchema: {
@@ -182,17 +190,31 @@ describe('applyModelPresetDefaults', () => {
 
     test.each<[string, (preset: ReturnType<typeof degeneratePreset>) => void]>([
         ['empty settings form', () => {}],
-        ['missing snapshot', preset => { delete preset.profileSnapshot }],
-        ['null schema entries and auth/endpoint', preset => {
-            Object.assign(preset.profileSnapshot, { schema: [null], auth: null, endpoint: null })
-        }],
-        ['missing schema and UI schema', preset => {
-            delete preset.profileSnapshot.schema
-            delete preset.profileSnapshot.uiSchema
-        }],
-        ['missing auth schema mapping', preset => {
-            preset.profileSnapshot.uiSchema.fields = [{ key: 'modelId', widget: 'combobox', visibility: 'basic' }]
-        }],
+        [
+            'missing snapshot',
+            preset => {
+                delete preset.profileSnapshot
+            },
+        ],
+        [
+            'null schema entries and auth/endpoint',
+            preset => {
+                Object.assign(preset.profileSnapshot, { schema: [null], auth: null, endpoint: null })
+            },
+        ],
+        [
+            'missing schema and UI schema',
+            preset => {
+                delete preset.profileSnapshot.schema
+                delete preset.profileSnapshot.uiSchema
+            },
+        ],
+        [
+            'missing auth schema mapping',
+            preset => {
+                preset.profileSnapshot.uiSchema.fields = [{ key: 'modelId', widget: 'combobox', visibility: 'basic' }]
+            },
+        ],
     ])('repairs a snapshot with %s without losing values or leaving an update badge', (_label, corrupt) => {
         const preset = degeneratePreset()
         corrupt(preset)

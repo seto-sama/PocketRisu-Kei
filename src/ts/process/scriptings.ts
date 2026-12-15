@@ -1,43 +1,50 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { getChatVarOf, getGlobalChatVar, setChatVarOf } from "../parser/chatVar.svelte";
-import type { simpleCharacterArgument } from "../parser/types";
-import { risuChatParser } from "../parser/cbsParser";
-import { sha256Hex } from "src/ts/hash";
-import { LuaEngine, LuaFactory } from "wasmoon";
-import luaWasmUrl from "wasmoon/dist/glue.wasm?url";
-import { getCurrentCharacter, getCurrentChat, getDatabase, type Chat, type character, type triggerscript } from "../storage/database.svelte";
-import { invalidateChatMessageRender, invalidateDisplay } from "../stores.svelte";
-import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from "../alert.svelte";
-import { HypaProcesser } from "./memory/hypamemory";
-import { generateImageThroughWorkflow } from "./revenant/workflow/imageWorkflow";
-import { parseImageGenerationOptions } from '../imageGeneration/options';
-import { getInlayAsset } from "./files/inlays";
-import { assetToInlay } from "./files/assetInlay";
-import type { OpenAIChat, MultiModal } from "./index.svelte";
-import { requestChatData, type StreamResponseChunk } from "./request/request";
-import { createEntityId } from 'src/ts/id';
-import { getModuleLorebooks, getModuleTriggers } from "./modules";
-import { tokenize } from "../tokenizer";
-import { fetchNative } from "../globalApi.svelte";
+import { getChatVarOf, getGlobalChatVar, setChatVarOf } from '../parser/chatVar.svelte'
+import type { simpleCharacterArgument } from '../parser/types'
+import { risuChatParser } from '../parser/cbsParser'
+import { sha256Hex } from 'src/ts/hash'
+import { LuaEngine, LuaFactory } from 'wasmoon'
+import luaWasmUrl from 'wasmoon/dist/glue.wasm?url'
+import {
+    getCurrentCharacter,
+    getCurrentChat,
+    getDatabase,
+    type Chat,
+    type character,
+    type triggerscript,
+} from '../storage/database.svelte'
+import { invalidateChatMessageRender, invalidateDisplay } from '../stores.svelte'
+import { alertSelect, alertError, alertInput, alertNormal, alertConfirm, notifyError } from '../alert.svelte'
+import { HypaProcesser } from './memory/hypamemory'
+import { generateImageThroughWorkflow } from './revenant/workflow/imageWorkflow'
+import { parseImageGenerationOptions } from '../imageGeneration/options'
+import { getInlayAsset } from './files/inlays'
+import { assetToInlay } from './files/assetInlay'
+import type { OpenAIChat, MultiModal } from './index.svelte'
+import { requestChatData, type StreamResponseChunk } from './request/request'
+import { createEntityId } from 'src/ts/id'
+import { getModuleLorebooks, getModuleTriggers } from './modules'
+import { tokenize } from '../tokenizer'
+import { fetchNative } from '../globalApi.svelte'
 import {
     consumeRecoverableAuxiliaryGeneration,
     findRecoverableAuxiliaryGeneration,
     listRecoverableAuxiliaryGenerations,
     resolveRecoverableAuxiliaryGenerations,
-} from "./revenant/auxiliary";
-import { loadLoreBookV3Prompt } from './lorebook.svelte';
-import { getPersonaPrompt, getUserName, getUserIcon } from '../util';
-import { commitTriggerChat } from './triggerOrigin';
+} from './revenant/auxiliary'
+import { loadLoreBookV3Prompt } from './lorebook.svelte'
+import { getPersonaPrompt, getUserName, getUserIcon } from '../util'
+import { commitTriggerChat } from './triggerOrigin'
 import {
     createRevenantOperation,
     isRevenantJobActive,
     isRevenantLuaLlmOperation,
     type RecoverableAuxiliaryJob,
     type RevenantLuaLlmOperation,
-} from './revenant';
-import { wrapRevenantLua } from './revenant/postprocess';
-import { mountLuaModule, prepareLuaEngine, runLuaSource } from './luaBytecode';
-import { queueDisplayLua } from './luaDisplayQueue';
+} from './revenant'
+import { wrapRevenantLua } from './revenant/postprocess'
+import { mountLuaModule, prepareLuaEngine, runLuaSource } from './luaBytecode'
+import { queueDisplayLua } from './luaDisplayQueue'
 import {
     invokeLuaMode,
     registerLuaCoreApis,
@@ -46,7 +53,7 @@ import {
     type LuaEffectAdapter,
     type LuaEffectApiName,
     luaMayListenForEditMode,
-} from './luaCore';
+} from './luaCore'
 import {
     extractLuaLlmInlays,
     luaLlmResult,
@@ -55,8 +62,8 @@ import {
     parseLuaLlmOptions,
     resolveLuaAxLlmMode,
     type LuaAxLlmMode,
-} from './luaLlmCore';
-let luaFactory:LuaFactory
+} from './luaLlmCore'
+let luaFactory: LuaFactory
 const ScriptingSafeIds = new Set<string>()
 const ScriptingEditDisplayIds = new Set<string>()
 const ScriptingLowLevelIds = new Set<string>()
@@ -64,18 +71,18 @@ let lastRequestResetTime = 0
 let lastRequestsCount = 0
 
 interface ScriptingEngineState {
-    chat?: Chat;
-    character?: character|simpleCharacterArgument;
-    setVar?: (key:string, value:string) => void,
-    getVar?: (key:string) => string,
-    luaCoreAdapter?: LuaCoreAdapter,
-    luaEffectAdapter?: LuaEffectAdapter,
-    luaEffectHandlers?: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>>,
-    moduleId?: string,
-    engine?: LuaEngine;
+    chat?: Chat
+    character?: character | simpleCharacterArgument
+    setVar?: (key: string, value: string) => void
+    getVar?: (key: string) => string
+    luaCoreAdapter?: LuaCoreAdapter
+    luaEffectAdapter?: LuaEffectAdapter
+    luaEffectHandlers?: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>>
+    moduleId?: string
+    engine?: LuaEngine
 }
 
-let luaFactoryPromise: Promise<void> | null = null;
+let luaFactoryPromise: Promise<void> | null = null
 
 type LuaExecution = Omit<RevenantLuaLlmOperation, 'operationId' | 'replayKey' | 'callIndex'>
 
@@ -101,28 +108,35 @@ function ownsLuaJob(context: RevenantLuaLlmOperation) {
 }
 
 async function getLuaReplayJob(replayKey: string): Promise<RecoverableAuxiliaryJob | undefined> {
-    return await findRecoverableAuxiliaryGeneration(job =>
-        isRevenantLuaLlmOperation(job.operationContext)
-        && ownsLuaJob(job.operationContext)
-        && job.operationContext.replayKey === replayKey)
+    return await findRecoverableAuxiliaryGeneration(
+        job =>
+            isRevenantLuaLlmOperation(job.operationContext) &&
+            ownsLuaJob(job.operationContext) &&
+            job.operationContext.replayKey === replayKey,
+    )
 }
 
-export async function runScripted(code:string, arg:{
-    char?:character|simpleCharacterArgument,
-    chat?:Chat
-    data?: string|OpenAIChat[],
-    setVar?: (key:string, value:string) => void,
-    getVar?: (key:string) => string,
-    lowLevelAccess?: boolean,
-    meta?: object,
-    mode?: string,
-    moduleId?: string
-    revenantReplayJobIds?: string[]
-}){
+export async function runScripted(
+    code: string,
+    arg: {
+        char?: character | simpleCharacterArgument
+        chat?: Chat
+        data?: string | OpenAIChat[]
+        setVar?: (key: string, value: string) => void
+        getVar?: (key: string) => string
+        lowLevelAccess?: boolean
+        meta?: object
+        mode?: string
+        moduleId?: string
+        revenantReplayJobIds?: string[]
+    },
+) {
     const requestedCharacter = arg.char ?? getCurrentCharacter()
-    const char = requestedCharacter.type === 'simple' && requestedCharacter.chaId
-        ? getDatabase().characters.find(character => character.chaId === requestedCharacter.chaId) ?? requestedCharacter
-        : requestedCharacter
+    const char =
+        requestedCharacter.type === 'simple' && requestedCharacter.chaId
+            ? (getDatabase().characters.find(character => character.chaId === requestedCharacter.chaId) ??
+              requestedCharacter)
+            : requestedCharacter
     const data = arg.data ?? ''
     const chat = arg.chat ?? getCurrentChat()
     const setVar = arg.setVar ?? ((key, value) => setChatVarOf(chat, key, value))
@@ -135,21 +149,20 @@ export async function runScripted(code:string, arg:{
     let execution: LuaExecution | undefined
     let nextCallIndex = 0
     const completedJobIds = new Set(arg.revenantReplayJobIds)
-    if (
-        char.type === 'character'
-        && char.chaId
-        && chat?.id
-        && lowLevelAccess
-    ) {
+    if (char.type === 'character' && char.chaId && chat?.id && lowLevelAccess) {
         const lastMessage = chat.message?.at(-1)
-        const anchorMessageId = lastMessage?.chatId
-            ?? await sha256Hex(new TextEncoder().encode(
-                `${chat.message?.length ?? 0}:${lastMessage?.role ?? ''}:${lastMessage?.data ?? ''}`,
+        const anchorMessageId =
+            lastMessage?.chatId ??
+            (await sha256Hex(
+                new TextEncoder().encode(
+                    `${chat.message?.length ?? 0}:${lastMessage?.role ?? ''}:${lastMessage?.data ?? ''}`,
+                ),
             ))
         const codeHash = await sha256Hex(new TextEncoder().encode(code))
-        const interactionInput = (mode === 'onButtonClick' || mode === 'onFormSubmit') && typeof data === 'string'
-            ? { data, meta }
-            : undefined
+        const interactionInput =
+            (mode === 'onButtonClick' || mode === 'onFormSubmit') && typeof data === 'string'
+                ? { data, meta }
+                : undefined
         const inputHash = interactionInput
             ? await sha256Hex(new TextEncoder().encode(JSON.stringify([data, meta])))
             : undefined
@@ -170,7 +183,7 @@ export async function runScripted(code:string, arg:{
 
     await ensureLuaFactory()
     const ScriptingEngineState: ScriptingEngineState = {}
-    
+
     try {
         ScriptingEngineState.moduleId = arg.moduleId
         ScriptingEngineState.chat = chat
@@ -178,9 +191,7 @@ export async function runScripted(code:string, arg:{
         ScriptingEngineState.setVar = setVar
         ScriptingEngineState.getVar = getVar
         ScriptingEngineState.luaCoreAdapter = {
-            canSetVariable: accessKey => (
-                ScriptingSafeIds.has(accessKey) || ScriptingEditDisplayIds.has(accessKey)
-            ),
+            canSetVariable: accessKey => ScriptingSafeIds.has(accessKey) || ScriptingEditDisplayIds.has(accessKey),
             canMutate: accessKey => ScriptingSafeIds.has(accessKey),
             getChat: () => ScriptingEngineState.chat!,
             getCharacter: () => {
@@ -190,7 +201,9 @@ export async function runScripted(code:string, arg:{
             getVar: key => ScriptingEngineState.getVar?.(key) ?? 'null',
             setVar: (key, value) => ScriptingEngineState.setVar?.(key, value),
             getGlobalVar: getGlobalChatVar,
-            stop: () => { stopSending = true },
+            stop: () => {
+                stopSending = true
+            },
             render: value => risuChatParser(value, { chara: char.type === 'character' ? char : undefined }),
         }
         ScriptingEngineState.luaEffectAdapter = {
@@ -205,54 +218,48 @@ export async function runScripted(code:string, arg:{
             const declareAPI = (name: string, func: (...args: any[]) => unknown) => {
                 apis.set(name, func)
             }
-            registerLuaCoreApis(
-                declareAPI,
-                () => ScriptingEngineState.luaCoreAdapter!,
-            )
+            registerLuaCoreApis(declareAPI, () => ScriptingEngineState.luaCoreAdapter!)
             const effectHandlers: Partial<Record<LuaEffectApiName, (...args: any[]) => unknown>> = {}
             const addEffect = (name: LuaEffectApiName, handler: (...args: any[]) => unknown) => {
                 effectHandlers[name] = handler
             }
             ScriptingEngineState.luaEffectHandlers = effectHandlers
-            registerLuaEffectApis(
-                declareAPI,
-                () => ScriptingEngineState.luaEffectAdapter!,
-            )
-            addEffect('alertError', (id:string, value:string) => {
+            registerLuaEffectApis(declareAPI, () => ScriptingEngineState.luaEffectAdapter!)
+            addEffect('alertError', (id: string, value: string) => {
                 alertError(value)
             })
-            addEffect('alertNormal', (id:string, value:string) => {
+            addEffect('alertNormal', (id: string, value: string) => {
                 alertNormal(value)
             })
-            addEffect('alertInput', (id:string, value:string, defaultValue?:unknown) => {
+            addEffect('alertInput', (id: string, value: string, defaultValue?: unknown) => {
                 return alertInput(value, undefined, typeof defaultValue === 'string' ? defaultValue : undefined)
             })
-            addEffect('alertSelect', (id:string, value:string[]) => {
+            addEffect('alertSelect', (id: string, value: string[]) => {
                 return alertSelect(value)
             })
-            addEffect('alertConfirm', (id:string, value:string) => {
-                return alertConfirm(value).then(res => res ? true : false)
+            addEffect('alertConfirm', (id: string, value: string) => {
+                return alertConfirm(value).then(res => (res ? true : false))
             })
 
-            addEffect('getTokens', async (id:string, value:string) => {
+            addEffect('getTokens', async (id: string, value: string) => {
                 return await tokenize(value)
             })
 
-            addEffect('sleep', (id:string, time:number) => {
-                return new Promise((resolve) => {
+            addEffect('sleep', (id: string, time: number) => {
+                return new Promise(resolve => {
                     setTimeout(() => {
                         resolve(true)
                     }, time)
                 })
             })
 
-            addEffect('logMain', (value:string) => {
+            addEffect('logMain', (value: string) => {
                 if (isDebugEnabled()) {
                     console.debug(JSON.parse(value))
                 }
             })
 
-            addEffect('reloadDisplay', (_id:string) => {
+            addEffect('reloadDisplay', (_id: string) => {
                 invalidateDisplay()
             })
 
@@ -260,98 +267,96 @@ export async function runScripted(code:string, arg:{
                 invalidateChatMessageRender(index)
             })
 
-            addEffect('similarity', async (id:string, source:string, value:string[]) => {
+            addEffect('similarity', async (id: string, source: string, value: string[]) => {
                 const processer = new HypaProcesser()
                 await processer.addText(value)
                 return await processer.similaritySearch(source)
             })
 
-            addEffect('request', async (id:string, url:string) => {
-                if(lastRequestResetTime + 60000 < Date.now()){
+            addEffect('request', async (id: string, url: string) => {
+                if (lastRequestResetTime + 60000 < Date.now()) {
                     lastRequestsCount = 0
                     lastRequestResetTime = Date.now()
                 }
-                
-                if(lastRequestsCount > 5){
+
+                if (lastRequestsCount > 5) {
                     return JSON.stringify({
                         status: 429,
-                        data: 'Too many requests. you can request 5 times per minute'
+                        data: 'Too many requests. you can request 5 times per minute',
                     })
                 }
 
                 lastRequestsCount++
 
                 try {
-                    if(url.length > 120){
+                    if (url.length > 120) {
                         return JSON.stringify({
                             status: 413,
-                            data: 'URL to large. max is 120 characters'
+                            data: 'URL to large. max is 120 characters',
                         })
                     }
 
-                    if(!url.startsWith('https://')){
+                    if (!url.startsWith('https://')) {
                         return JSON.stringify({
                             status: 400,
-                            data: "Only https requests are allowed"
+                            data: 'Only https requests are allowed',
                         })
                     }
 
-                    const bannedURL = [
-                        "https://realm.risuai.net",
-                        "https://risuai.net",
-                        "https://risuai.xyz"
-                    ]
+                    const bannedURL = ['https://realm.risuai.net', 'https://risuai.net', 'https://risuai.xyz']
 
-                    for(const burl of bannedURL){
-
-                        if(url.startsWith(burl)){
+                    for (const burl of bannedURL) {
+                        if (url.startsWith(burl)) {
                             return JSON.stringify({
                                 status: 400,
-                                data: "request to " + url + ' is not allowed'
+                                data: 'request to ' + url + ' is not allowed',
                             })
                         }
                     }
 
                     const d = await fetchNative(url, {
-                        method: "GET"
+                        method: 'GET',
                     })
                     const text = await d.text()
                     return JSON.stringify({
                         status: d.status,
-                        data: text
+                        data: text,
                     })
-
                 } catch {
                     return JSON.stringify({
                         status: 400,
-                        data: 'internal error'
+                        data: 'internal error',
                     })
                 }
             })
 
-            addEffect('generateImage', async (id:string, value:string, negValue:string = '', rawOptions?: unknown) => {
-                let options
-                try {
-                    options = parseImageGenerationOptions(rawOptions)
-                } catch (error) {
-                    return 'Error: ' + (error instanceof Error ? error.message : String(error))
-                }
-                const imageCharacter = ScriptingEngineState.character?.type === 'character'
-                    ? ScriptingEngineState.character
-                    : getCurrentCharacter()
-                try {
-                    return await generateImageThroughWorkflow({
-                        characterId: imageCharacter.chaId,
-                        roomId: chat.id,
-                        prompt: value,
-                        negativePrompt: negValue,
-                        ...options,
-                    })
-                } catch (error) {
-                    notifyError(error)
-                    return 'Error: Image generation failed'
-                }
-            })
+            addEffect(
+                'generateImage',
+                async (id: string, value: string, negValue: string = '', rawOptions?: unknown) => {
+                    let options
+                    try {
+                        options = parseImageGenerationOptions(rawOptions)
+                    } catch (error) {
+                        return 'Error: ' + (error instanceof Error ? error.message : String(error))
+                    }
+                    const imageCharacter =
+                        ScriptingEngineState.character?.type === 'character'
+                            ? ScriptingEngineState.character
+                            : getCurrentCharacter()
+                    try {
+                        return await generateImageThroughWorkflow({
+                            characterId: imageCharacter.chaId,
+                            roomId: chat.id,
+                            prompt: value,
+                            negativePrompt: negValue,
+                            ...options,
+                        })
+                    } catch (error) {
+                        notifyError(error)
+                        return 'Error: Image generation failed'
+                    }
+                },
+            )
 
             // The asset ID doubles as the inlay ID, so repeated calls reuse one inlay.
             const assetImageInlay = (asset: string | undefined) => assetToInlay(asset, asset)
@@ -361,69 +366,69 @@ export async function runScripted(code:string, arg:{
             })
             addEffect('getPersonaImageMain', async () => assetImageInlay(getUserIcon()))
 
-            addEffect('hash', async (id:string, value:string) => {
+            addEffect('hash', async (id: string, value: string) => {
                 return await sha256Hex(new TextEncoder().encode(value))
             })
 
             const collectLuaStreamText = async (stream: ReadableStream<StreamResponseChunk>) => {
-                const reader = stream.getReader();
-                let text = '';
+                const reader = stream.getReader()
+                let text = ''
                 try {
                     while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
+                        const { done, value } = await reader.read()
+                        if (done) break
                         if (value && typeof value['0'] === 'string') {
-                            text = value['0'];
+                            text = value['0']
                         }
                     }
                 } finally {
-                    reader.releaseLock();
+                    reader.releaseLock()
                 }
-                return text;
-            };
+                return text
+            }
 
             const prepareRevenantLuaCall = async (
                 modelMode: 'model' | LuaAxLlmMode,
                 requestIdentity: string,
             ): Promise<{
-                replay?: string;
-                operationContext?: RevenantLuaLlmOperation;
+                replay?: string
+                operationContext?: RevenantLuaLlmOperation
             }> => {
-                if (!execution) return {};
-                runningLuaExecutions.add(execution);
-                const callIndex = nextCallIndex++;
-                const requestHash = await sha256Hex(new TextEncoder().encode(
-                    `${modelMode}\n${requestIdentity}`,
-                ));
-                const replayKey = `${execution.executionKey}:${callIndex}:${requestHash}`;
-                const existing = await getLuaReplayJob(replayKey);
-                const projectedContent = existing?.projection?.content ?? '';
+                if (!execution) return {}
+                runningLuaExecutions.add(execution)
+                const callIndex = nextCallIndex++
+                const requestHash = await sha256Hex(new TextEncoder().encode(`${modelMode}\n${requestIdentity}`))
+                const replayKey = `${execution.executionKey}:${callIndex}:${requestHash}`
+                const existing = await getLuaReplayJob(replayKey)
+                const projectedContent = existing?.projection?.content ?? ''
                 if (existing?.status === 'generated' && projectedContent.length > 0) {
-                    completedJobIds.add(existing.jobId);
-                    return { replay: projectedContent };
+                    completedJobIds.add(existing.jobId)
+                    return { replay: projectedContent }
                 }
                 if (existing) {
                     // Failed or interrupted work has no reliable return value; consume it before retrying.
-                    await consumeRecoverableAuxiliaryGeneration(existing.jobId);
+                    await consumeRecoverableAuxiliaryGeneration(existing.jobId)
                 }
                 return {
                     operationContext: createRevenantOperation({ ...execution, replayKey, callIndex }),
-                };
-            };
+                }
+            }
 
             const completeRevenantLuaCall = async (
                 operationContext: RevenantLuaLlmOperation | undefined,
             ): Promise<boolean> => {
-                if (!operationContext) return true;
-                const jobs = await listRecoverableAuxiliaryGenerations(true);
-                const job = jobs.find(candidate =>
-                    isRevenantLuaLlmOperation(candidate.operationContext)
-                    && candidate.operationContext.operationId === operationContext.operationId);
-                if (!job) return false;
-                if (isRevenantJobActive(job.status)) return false;
-                completedJobIds.add(job.jobId);
-                return true;
-            };
+                if (!operationContext) return true
+                const jobs = await listRecoverableAuxiliaryGenerations(true)
+                const job = jobs.find(
+                    candidate =>
+                        isRevenantLuaLlmOperation(candidate.operationContext) &&
+                        candidate.operationContext.operationId === operationContext.operationId,
+                )
+                if (!job) return false
+                if (isRevenantJobActive(job.status)) return false
+                completedJobIds.add(job.jobId)
+                return true
+            }
 
             const runLuaLlm = async (
                 modelMode: 'model' | LuaAxLlmMode,
@@ -435,101 +440,109 @@ export async function runScripted(code:string, arg:{
                 const promptbody: OpenAIChat[] = normalizeLuaLlmPrompt(promptStr)
                 // Built before multimodal handling rewrites the message content.
                 const requestIdentity = luaLlmRequestIdentity(promptbody, useMultimodal, options)
-                if(useMultimodal){
-                    for(const message of promptbody){
+                if (useMultimodal) {
+                    for (const message of promptbody) {
                         const normalized = extractLuaLlmInlays({
-                            role: message.role === 'system' || message.role === 'user'
-                                ? message.role
-                                : 'assistant',
+                            role: message.role === 'system' || message.role === 'user' ? message.role : 'assistant',
                             content: String(message.content ?? ''),
                         })
                         message.content = normalized.content
-                        const multimodals: MultiModal[] = await Promise.all(normalized.inlayIds.map(async inlayId => {
-                            const inlayData = await getInlayAsset(inlayId)
-                            return {
-                                type: inlayData?.type,
-                                base64: inlayData?.data,
-                                width: inlayData?.width,
-                                height: inlayData?.height,
-                            }
-                        }))
+                        const multimodals: MultiModal[] = await Promise.all(
+                            normalized.inlayIds.map(async inlayId => {
+                                const inlayData = await getInlayAsset(inlayId)
+                                return {
+                                    type: inlayData?.type,
+                                    base64: inlayData?.data,
+                                    width: inlayData?.width,
+                                    height: inlayData?.height,
+                                }
+                            }),
+                        )
                         message.multimodals = multimodals.length > 0 ? multimodals : undefined
                     }
                 }
 
                 const revenantCall = await prepareRevenantLuaCall(modelMode, requestIdentity)
-                if(revenantCall.replay !== undefined){
+                if (revenantCall.replay !== undefined) {
                     return JSON.stringify(luaLlmResult(true, revenantCall.replay))
                 }
-                const result = await requestChatData({
-                    formated: promptbody,
-                    bias: {},
-                    currentChar: ScriptingEngineState.character?.type === 'character'
-                        ? ScriptingEngineState.character
-                        : undefined,
-                    useStreaming: options.streaming === true,
-                    forceStreaming: options.streaming === true,
-                    noMultiGen: true,
-                    revenantOperationContext: revenantCall.operationContext,
-                    moduleId: ScriptingEngineState.moduleId,
-                    currentChat: chat,
-                }, modelMode)
+                const result = await requestChatData(
+                    {
+                        formated: promptbody,
+                        bias: {},
+                        currentChar:
+                            ScriptingEngineState.character?.type === 'character'
+                                ? ScriptingEngineState.character
+                                : undefined,
+                        useStreaming: options.streaming === true,
+                        forceStreaming: options.streaming === true,
+                        noMultiGen: true,
+                        revenantOperationContext: revenantCall.operationContext,
+                        moduleId: ScriptingEngineState.moduleId,
+                        currentChat: chat,
+                    },
+                    modelMode,
+                )
 
-                if(result.type === 'fail'){
+                if (result.type === 'fail') {
                     const failure = luaLlmResult(false, result.result, true)
                     const completed = await completeRevenantLuaCall(revenantCall.operationContext)
-                    if(!completed && revenantCall.operationContext){
+                    if (!completed && revenantCall.operationContext) {
                         throw new Error('Revenant Lua generation detached; awaiting automatic recovery')
                     }
                     return JSON.stringify(failure)
                 }
-                if(result.type === 'streaming'){
+                if (result.type === 'streaming') {
                     try {
                         const text = await collectLuaStreamText(result.result)
                         await completeRevenantLuaCall(revenantCall.operationContext)
                         return JSON.stringify(luaLlmResult(true, text))
-                    }
-                    catch(error){
-                        if(revenantCall.operationContext) throw error
+                    } catch (error) {
+                        if (revenantCall.operationContext) throw error
                         return JSON.stringify(luaLlmResult(false, error, true))
                     }
                 }
-                if(result.type === 'multiline'){
+                if (result.type === 'multiline') {
                     return JSON.stringify(luaLlmResult(false, result.result))
                 }
                 await completeRevenantLuaCall(revenantCall.operationContext)
                 return JSON.stringify(luaLlmResult(true, result.result))
             }
 
-            addEffect('LLMMain', async (
-                _id: string,
-                promptStr: string,
-                useMultimodal = false,
-                optionsStr?: string,
-            ) => await runLuaLlm('model', promptStr, useMultimodal, optionsStr))
+            addEffect(
+                'LLMMain',
+                async (_id: string, promptStr: string, useMultimodal = false, optionsStr?: string) =>
+                    await runLuaLlm('model', promptStr, useMultimodal, optionsStr),
+            )
 
-            addEffect('simpleLLM', async (_id:string, prompt:string) => {
+            addEffect('simpleLLM', async (_id: string, prompt: string) => {
                 const revenantCall = await prepareRevenantLuaCall('model', prompt)
                 if (revenantCall.replay !== undefined) {
                     return luaLlmResult(true, revenantCall.replay)
                 }
-                const result = await requestChatData({
-                    formated: [{
-                        role: 'user',
-                        content: prompt
-                    }],
-                    bias: {},
-                    currentChar: ScriptingEngineState.character?.type === 'character'
-                        ? ScriptingEngineState.character
-                        : undefined,
-                    useStreaming: false,
-                    noMultiGen: true,
-                    revenantOperationContext: revenantCall.operationContext,
-                    moduleId: ScriptingEngineState.moduleId,
-                    currentChat: chat,
-                }, 'model')
+                const result = await requestChatData(
+                    {
+                        formated: [
+                            {
+                                role: 'user',
+                                content: prompt,
+                            },
+                        ],
+                        bias: {},
+                        currentChar:
+                            ScriptingEngineState.character?.type === 'character'
+                                ? ScriptingEngineState.character
+                                : undefined,
+                        useStreaming: false,
+                        noMultiGen: true,
+                        revenantOperationContext: revenantCall.operationContext,
+                        moduleId: ScriptingEngineState.moduleId,
+                        currentChat: chat,
+                    },
+                    'model',
+                )
 
-                if(result.type === 'fail'){
+                if (result.type === 'fail') {
                     const failure = luaLlmResult(false, result.result, true)
                     const completed = await completeRevenantLuaCall(revenantCall.operationContext)
                     if (!completed && revenantCall.operationContext) {
@@ -538,23 +551,23 @@ export async function runScripted(code:string, arg:{
                     return failure
                 }
 
-                if(result.type === 'streaming' || result.type === 'multiline'){
+                if (result.type === 'streaming' || result.type === 'multiline') {
                     return luaLlmResult(false, result.result)
                 }
 
                 await completeRevenantLuaCall(revenantCall.operationContext)
                 return luaLlmResult(true, result.result)
             })
-            
-            addEffect('getPersonaName', (_id:string) => {
+
+            addEffect('getPersonaName', (_id: string) => {
                 return getUserName()
             })
 
-            addEffect('getPersonaDescription', (_id:string) => {
+            addEffect('getPersonaDescription', (_id: string) => {
                 return risuChatParser(getPersonaPrompt(), { chara: char.type === 'character' ? char : undefined })
             })
 
-            addEffect('getLoreBooksMain', (id:string, search:string) => {
+            addEffect('getLoreBooksMain', (id: string, search: string) => {
                 const selectedChar = ScriptingEngineState.character
                 if (selectedChar.type !== 'character') {
                     return
@@ -563,7 +576,7 @@ export async function runScripted(code:string, arg:{
                 const loreSources = [
                     chat.localLore ?? [],
                     selectedChar.globalLore,
-                    getModuleLorebooks(selectedChar, chat)
+                    getModuleLorebooks(selectedChar, chat),
                 ]
 
                 const found = []
@@ -586,36 +599,33 @@ export async function runScripted(code:string, arg:{
                 regex?: boolean
             }
 
-            addEffect('upsertLocalLoreBook', (id:string, name:string, content:string, options:upsertLoreBookOptions) => {
-                const activeCharacter = ScriptingEngineState.character
-                if (activeCharacter?.type !== 'character') {
-                    return
-                }
+            addEffect(
+                'upsertLocalLoreBook',
+                (id: string, name: string, content: string, options: upsertLoreBookOptions) => {
+                    const activeCharacter = ScriptingEngineState.character
+                    if (activeCharacter?.type !== 'character') {
+                        return
+                    }
 
-                const {
-                    alwaysActive = false,
-                    insertOrder = 100,
-                    key = '',
-                    regex = false,
-                    secondKey = '',
-                } = options
+                    const { alwaysActive = false, insertOrder = 100, key = '', regex = false, secondKey = '' } = options
 
-                const newLocalLoreBooks = (chat.localLore ?? []).filter((book) => book.comment !== name)
-                newLocalLoreBooks.push({
-                    alwaysActive,
-                    comment: name,
-                    content: content,
-                    insertorder: insertOrder,
-                    mode: 'normal',
-                    key,
-                    secondkey: secondKey,
-                    selective: !!secondKey,
-                    useRegex: regex,
-                })
-                chat.localLore = newLocalLoreBooks
-            })
+                    const newLocalLoreBooks = (chat.localLore ?? []).filter(book => book.comment !== name)
+                    newLocalLoreBooks.push({
+                        alwaysActive,
+                        comment: name,
+                        content: content,
+                        insertorder: insertOrder,
+                        mode: 'normal',
+                        key,
+                        secondkey: secondKey,
+                        selective: !!secondKey,
+                        useRegex: regex,
+                    })
+                    chat.localLore = newLocalLoreBooks
+                },
+            )
 
-            addEffect('loadLoreBooksMain', async (id:string, reserve:number) => {
+            addEffect('loadLoreBooksMain', async (id: string, reserve: number) => {
                 const db = getDatabase()
 
                 const selectedChar = ScriptingEngineState.character
@@ -654,42 +664,39 @@ export async function runScripted(code:string, arg:{
                 return JSON.stringify(loreBooks)
             })
 
-            addEffect('axLLMMain', async (
-                _id: string,
-                promptStr: string,
-                useMultimodal = false,
-                optionsStr?: string,
-            ) => {
-                const options = parseLuaLlmOptions(optionsStr)
-                let mode: LuaAxLlmMode
-                try {
-                    mode = resolveLuaAxLlmMode(options)
-                } catch (error) {
-                    return JSON.stringify(luaLlmResult(false, error instanceof Error ? error.message : error, true))
-                }
-                return runLuaLlm(mode, promptStr, useMultimodal, optionsStr, options)
-            })
+            addEffect(
+                'axLLMMain',
+                async (_id: string, promptStr: string, useMultimodal = false, optionsStr?: string) => {
+                    const options = parseLuaLlmOptions(optionsStr)
+                    let mode: LuaAxLlmMode
+                    try {
+                        mode = resolveLuaAxLlmMode(options)
+                    } catch (error) {
+                        return JSON.stringify(luaLlmResult(false, error instanceof Error ? error.message : error, true))
+                    }
+                    return runLuaLlm(mode, promptStr, useMultimodal, optionsStr, options)
+                },
+            )
 
             await prepareLuaEngine(luaEngine, apis)
             await runLuaSource(luaEngine, wrapRevenantLua(code))
         }
         const accessKey = createEntityId()
-        if(mode === 'editDisplay'){
+        if (mode === 'editDisplay') {
             ScriptingEditDisplayIds.add(accessKey)
-        }
-        else{
+        } else {
             ScriptingSafeIds.add(accessKey)
-            if(lowLevelAccess){
+            if (lowLevelAccess) {
                 ScriptingLowLevelIds.add(accessKey)
             }
         }
-        let res:any
+        let res: any
         let scriptCompleted = false
         const luaEngine = ScriptingEngineState.engine
         try {
             const invoked = await invokeLuaMode(luaEngine.global, mode, accessKey, data, meta)
             res = invoked.result
-            if(res === false){
+            if (res === false) {
                 stopSending = true
             }
             scriptCompleted = true
@@ -712,7 +719,10 @@ export async function runScripted(code:string, arg:{
         }
 
         return {
-            stopSending, chat, res, chatSaved
+            stopSending,
+            chat,
+            res,
+            chatSaved,
         }
     } finally {
         if (execution) runningLuaExecutions.delete(execution)
@@ -741,14 +751,18 @@ export async function recoverRevenantLuaJobsForChat(
             onJobUpdate,
             isContext: isRevenantLuaLlmOperation,
             matchesContext: context =>
-                context.characterId === char.chaId && context.roomId === chat.id
-                && ownsLuaJob(context)
-                && !Array.from(runningLuaExecutions).some(run => run.executionKey === context.executionKey),
+                context.characterId === char.chaId &&
+                context.roomId === chat.id &&
+                ownsLuaJob(context) &&
+                !Array.from(runningLuaExecutions).some(run => run.executionKey === context.executionKey),
         })
-        const grouped = new Map<string, {
-            context: RevenantLuaLlmOperation
-            jobIds: string[]
-        }>()
+        const grouped = new Map<
+            string,
+            {
+                context: RevenantLuaLlmOperation
+                jobIds: string[]
+            }
+        >()
         for (const job of jobs) {
             const context = job.operationContext
             const group = grouped.get(context.executionKey) ?? { context, jobIds: [] }
@@ -761,7 +775,7 @@ export async function recoverRevenantLuaJobsForChat(
             char.triggerscript
                 .concat(getModuleTriggers(char, chat))
                 .flatMap(trigger => trigger.effect)
-                .flatMap(effect => effect.type === 'triggerlua' ? [effect.code] : []),
+                .flatMap(effect => (effect.type === 'triggerlua' ? [effect.code] : [])),
         )
         for (const { context, jobIds } of grouped.values()) {
             if (!availableLuaCodes.has(context.code)) {
@@ -771,8 +785,7 @@ export async function recoverRevenantLuaJobsForChat(
                 }
                 continue
             }
-            const anchorExists = chat.message.some(message =>
-                message?.chatId === context.anchorMessageId)
+            const anchorExists = chat.message.some(message => message?.chatId === context.anchorMessageId)
             if (!anchorExists && chat.message.at(-1)?.chatId) {
                 // Removed or replaced triggering messages invalidate old script results.
                 continue
@@ -797,14 +810,14 @@ export async function recoverRevenantLuaJobsForChat(
     return recovery
 }
 
-async function makeLuaFactory(){
+async function makeLuaFactory() {
     const _luaFactory = new LuaFactory(import.meta.env.SSR ? undefined : luaWasmUrl)
-    async function mountFile(name:string){
+    async function mountFile(name: string) {
         let code = ''
-        for(let i = 0; i < 3; i++){
+        for (let i = 0; i < 3; i++) {
             try {
                 const res = await fetch('/lua/' + name)
-                if(res.status >= 200 && res.status < 300){
+                if (res.status >= 200 && res.status < 300) {
                     code = await res.text()
                     break
                 }
@@ -818,18 +831,18 @@ async function makeLuaFactory(){
 }
 
 async function ensureLuaFactory() {
-    if (luaFactory) return;
-    
+    if (luaFactory) return
+
     if (luaFactoryPromise) {
-        await luaFactoryPromise;
+        await luaFactoryPromise
         return
     }
 
     try {
-        luaFactoryPromise = makeLuaFactory();
-        await luaFactoryPromise;
+        luaFactoryPromise = makeLuaFactory()
+        await luaFactoryPromise
     } finally {
-        luaFactoryPromise = null;
+        luaFactoryPromise = null
     }
 }
 
@@ -844,8 +857,13 @@ export function hasLuaTrigger(char: character, chat?: Chat): boolean {
         .some(trigger => trigger?.effect?.some(effect => effect?.type === 'triggerlua'))
 }
 
-export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:character|simpleCharacterArgument, mode:string, content:T, meta?:object):Promise<T>{
-    switch(mode){
+export async function runLuaEditTrigger<T extends string | OpenAIChat[]>(
+    char: character | simpleCharacterArgument,
+    mode: string,
+    content: T,
+    meta?: object,
+): Promise<T> {
+    switch (mode) {
         case 'editinput':
             mode = 'editInput'
             break
@@ -863,58 +881,68 @@ export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:char
         let data = content
 
         const triggers = char.triggerscript.concat(getModuleTriggers())
-    
-        for(const trigger of triggers){
-            if(trigger?.effect?.[0]?.type === 'triggerlua'){
+
+        for (const trigger of triggers) {
+            if (trigger?.effect?.[0]?.type === 'triggerlua') {
                 const code = trigger.effect[0].code
                 if (!luaMayListenForEditMode(code, mode)) continue
-                const run = () => runScripted(code, {
-                    char: char,
-                    lowLevelAccess: false,
-                    mode: mode,
-                    data,
-                    meta,
-                })
+                const run = () =>
+                    runScripted(code, {
+                        char: char,
+                        lowLevelAccess: false,
+                        mode: mode,
+                        data,
+                        meta,
+                    })
                 const runResult = await (mode === 'editDisplay' ? queueDisplayLua(run) : run())
                 data = runResult.res ?? data
             }
         }
-        
-    
-        return data   
+
+        return data
     } catch {
         return content
     }
 }
 
 export function hasLuaEditListener(
-    char: character|simpleCharacterArgument,
-    mode: 'editinput'|'editoutput'|'editdisplay'|'editRequest',
+    char: character | simpleCharacterArgument,
+    mode: 'editinput' | 'editoutput' | 'editdisplay' | 'editRequest',
 ): boolean {
-    const runtimeMode = mode === 'editinput' ? 'editInput'
-        : mode === 'editoutput' ? 'editOutput'
-            : mode === 'editdisplay' ? 'editDisplay'
+    const runtimeMode =
+        mode === 'editinput'
+            ? 'editInput'
+            : mode === 'editoutput'
+              ? 'editOutput'
+              : mode === 'editdisplay'
+                ? 'editDisplay'
                 : mode
-    return char.triggerscript
-        .concat(getModuleTriggers())
-        .some(trigger => {
-            const effect = trigger?.effect?.[0]
-            if (effect?.type !== 'triggerlua') return false
-            return luaMayListenForEditMode(effect.code, runtimeMode)
-        })
+    return char.triggerscript.concat(getModuleTriggers()).some(trigger => {
+        const effect = trigger?.effect?.[0]
+        if (effect?.type !== 'triggerlua') return false
+        return luaMayListenForEditMode(effect.code, runtimeMode)
+    })
 }
 
-export function hasLuaEditRequestListener(char: character|simpleCharacterArgument): boolean {
+export function hasLuaEditRequestListener(char: character | simpleCharacterArgument): boolean {
     return hasLuaEditListener(char, 'editRequest')
 }
 
-export async function runLuaInteractionTrigger(type:'button'|'form', char:character|simpleCharacterArgument, data:string, chat:Chat, meta:object = {}){
+export async function runLuaInteractionTrigger(
+    type: 'button' | 'form',
+    char: character | simpleCharacterArgument,
+    data: string,
+    chat: Chat,
+    meta: object = {},
+) {
     let runResult
     const mode = type === 'button' ? 'onButtonClick' : 'onFormSubmit'
-    const triggers = char.triggerscript.map<triggerscript>((v) => ({
-        ...v,
-        lowLevelAccess: char.type !== 'simple' ? char.lowLevelAccess ?? false : false
-    })).concat(getModuleTriggers(char.type === 'character' ? char : undefined, chat))
+    const triggers = char.triggerscript
+        .map<triggerscript>(v => ({
+            ...v,
+            lowLevelAccess: char.type !== 'simple' ? (char.lowLevelAccess ?? false) : false,
+        }))
+        .concat(getModuleTriggers(char.type === 'character' ? char : undefined, chat))
 
     for (const trigger of triggers) {
         const effect = trigger?.effect?.[0]
@@ -929,5 +957,5 @@ export async function runLuaInteractionTrigger(type:'button'|'form', char:charac
             moduleId: trigger.moduleId,
         })
     }
-    return runResult   
+    return runResult
 }

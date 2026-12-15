@@ -1,6 +1,6 @@
-import "core-js/actual"
-import "virtual:pocketrisu-local-fonts.css"
-import { applyEarlyLanguage, language } from "./lang"
+import 'core-js/actual'
+import 'virtual:pocketrisu-local-fonts.css'
+import { applyEarlyLanguage, language } from './lang'
 
 if (window.isSecureContext) {
     // Database defaults create UUIDs during module evaluation, so defer app imports until this check passes.

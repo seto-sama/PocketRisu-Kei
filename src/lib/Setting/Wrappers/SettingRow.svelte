@@ -1,18 +1,18 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte';
-    import { cn } from 'src/lib/utils';
-    import { language } from 'src/lang';
-    import Help from 'src/lib/Others/Help.svelte';
+    import type { Snippet } from 'svelte'
+    import { cn } from 'src/lib/utils'
+    import { language } from 'src/lang'
+    import Help from 'src/lib/Others/Help.svelte'
 
     interface Props {
-        title?: string;
-        description?: string;
-        stacked?: boolean;
-        compact?: boolean;
-        helpKey?: keyof typeof language.help;
-        className?: string;
-        settingId?: string;
-        control?: Snippet;
+        title?: string
+        description?: string
+        stacked?: boolean
+        compact?: boolean
+        helpKey?: keyof typeof language.help
+        className?: string
+        settingId?: string
+        control?: Snippet
     }
 
     let {
@@ -24,9 +24,9 @@
         className = '',
         settingId,
         control,
-    }: Props = $props();
+    }: Props = $props()
 
-    const helpIcon = $derived(compact && !!helpKey);
+    const helpIcon = $derived(compact && !!helpKey)
 </script>
 
 <div

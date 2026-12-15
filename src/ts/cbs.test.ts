@@ -3,10 +3,7 @@ import { defaultCBSRegisterArg, getCBSDefinitions, registerCBS, type RegisterCal
 
 describe('metadata CBS', () => {
     it('reads chat macros from the room selected by the calling runtime', () => {
-        const character = { chats: [
-            { message: [{ data: 'First room' }] },
-            { message: [{ data: 'Selected room' }] },
-        ] }
+        const character = { chats: [{ message: [{ data: 'First room' }] }, { message: [{ data: 'Selected room' }] }] }
         let lastMessage: RegisterCallback | undefined
         registerCBS({
             ...defaultCBSRegisterArg,
@@ -24,12 +21,12 @@ describe('metadata CBS', () => {
 
     it('keeps exact callable names and aliases unique', () => {
         const owners = new Map<string, string>()
-        const duplicates:string[] = []
+        const duplicates: string[] = []
 
-        for(const definition of getCBSDefinitions()){
-            for(const name of [definition.name, ...definition.alias]){
+        for (const definition of getCBSDefinitions()) {
+            for (const name of [definition.name, ...definition.alias]) {
                 const owner = owners.get(name)
-                if(owner) duplicates.push(`${name}: ${owner}, ${definition.name}`)
+                if (owner) duplicates.push(`${name}: ${owner}, ${definition.name}`)
                 else owners.set(name, definition.name)
             }
         }
@@ -58,5 +55,4 @@ describe('metadata CBS', () => {
         expect(metadata).toBeDefined()
         expect(metadata!('', {} as any, ['modelname'], null)).toBe('Bound Preset')
     })
-
 })

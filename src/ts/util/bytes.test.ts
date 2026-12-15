@@ -15,7 +15,12 @@ it('decodes malformed base64 exactly like Buffer', () => {
     const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
     const samples = ['YQ$', 'YQ==Yg==', '-__-AQ', '+//+\nAQ']
     for (let i = 0; i < 300; i++) {
-        samples.push(Array.from({ length: Math.floor(random() * 24) }, () => alphabet[Math.floor(random() * alphabet.length)]).join(''))
+        samples.push(
+            Array.from(
+                { length: Math.floor(random() * 24) },
+                () => alphabet[Math.floor(random() * alphabet.length)],
+            ).join(''),
+        )
     }
     for (const text of samples) {
         expect(base64ToBytes(text), JSON.stringify(text)).toEqual(new Uint8Array(Buffer.from(text, 'base64')))

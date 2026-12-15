@@ -1,60 +1,60 @@
 <script lang="ts">
     import { formatBytes } from 'src/ts/util/bytes'
-    import { language } from "src/lang";
+    import { language } from 'src/lang'
     import {
         buildPluginMemoryDecision,
         pluginMemoryState,
         selectedPluginStorageBytes,
         settlePluginMemoryPrompt,
         type PluginMemoryPromptData,
-    } from "src/ts/plugins/pluginMemorySafety.svelte";
-    import Dialog from "../UI/components/Dialog.svelte";
-    import Button from "../UI/components/Button.svelte";
-    import Switch from "../UI/components/Switch.svelte";
-    import Alert from "../UI/components/Alert.svelte";
-    import { TriangleAlertIcon } from "@lucide/svelte";
+    } from 'src/ts/plugins/pluginMemorySafety.svelte'
+    import Dialog from '../UI/components/Dialog.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import Switch from '../UI/components/Switch.svelte'
+    import Alert from '../UI/components/Alert.svelte'
+    import { TriangleAlertIcon } from '@lucide/svelte'
 
-    const data = $derived(pluginMemoryState.prompt);
-    let initializedPrompt = $state<PluginMemoryPromptData['resolve'] | null>(null);
-    let pluginSelections = $state<Array<{
-        name: string;
-        displayName: string;
-        bytes: number;
-        enabled: boolean;
-    }>>([]);
-    let unclassifiedEnabled = $state(true);
+    const data = $derived(pluginMemoryState.prompt)
+    let initializedPrompt = $state<PluginMemoryPromptData['resolve'] | null>(null)
+    let pluginSelections = $state<
+        Array<{
+            name: string
+            displayName: string
+            bytes: number
+            enabled: boolean
+        }>
+    >([])
+    let unclassifiedEnabled = $state(true)
 
     $effect.pre(() => {
-        if (!data || initializedPrompt === data.resolve) return;
-        initializedPrompt = data.resolve;
+        if (!data || initializedPrompt === data.resolve) return
+        initializedPrompt = data.resolve
         pluginSelections = data.stats.plugins.map(plugin => ({
             ...plugin,
             enabled: true,
-        }));
-        unclassifiedEnabled = true;
-    });
+        }))
+        unclassifiedEnabled = true
+    })
 
-    const enabledPluginNames = $derived(
-        pluginSelections.filter(plugin => plugin.enabled).map(plugin => plugin.name),
-    );
-    const includedBytes = $derived(data
-        ? selectedPluginStorageBytes(data.stats, enabledPluginNames, unclassifiedEnabled)
-        : 0);
-    const bytesToDisable = $derived(Math.max(0, includedBytes - (data?.thresholdBytes ?? 0)));
+    const enabledPluginNames = $derived(pluginSelections.filter(plugin => plugin.enabled).map(plugin => plugin.name))
+    const includedBytes = $derived(
+        data ? selectedPluginStorageBytes(data.stats, enabledPluginNames, unclassifiedEnabled) : 0,
+    )
+    const bytesToDisable = $derived(Math.max(0, includedBytes - (data?.thresholdBytes ?? 0)))
 
     function enableAll() {
-        for (const plugin of pluginSelections) plugin.enabled = true;
-        unclassifiedEnabled = true;
+        for (const plugin of pluginSelections) plugin.enabled = true
+        unclassifiedEnabled = true
     }
 
     function disableAll() {
-        for (const plugin of pluginSelections) plugin.enabled = false;
-        unclassifiedEnabled = false;
+        for (const plugin of pluginSelections) plugin.enabled = false
+        unclassifiedEnabled = false
     }
 
     function proceed() {
-        if (!data) return;
-        settlePluginMemoryPrompt(buildPluginMemoryDecision(data.stats, enabledPluginNames, unclassifiedEnabled));
+        if (!data) return
+        settlePluginMemoryPrompt(buildPluginMemoryDecision(data.stats, enabledPluginNames, unclassifiedEnabled))
     }
 </script>
 
@@ -79,16 +79,26 @@
 
             <div class="grid grid-cols-3 gap-2 text-xs sm:text-sm">
                 <div class="min-w-0 rounded-md border border-darkborderc bg-lightbg p-2">
-                    <div class="text-[11px] leading-tight text-subtext sm:text-sm">{language.pluginMemoryStoredData}</div>
+                    <div class="text-[11px] leading-tight text-subtext sm:text-sm">
+                        {language.pluginMemoryStoredData}
+                    </div>
                     <div class="whitespace-nowrap font-medium tabular-nums">{formatBytes(data.stats.totalBytes)}</div>
                 </div>
                 <div class="min-w-0 rounded-md border border-darkborderc bg-lightbg p-2">
-                    <div class="text-[11px] leading-tight text-subtext sm:text-sm">{language.pluginStorageWarningThreshold}</div>
+                    <div class="text-[11px] leading-tight text-subtext sm:text-sm">
+                        {language.pluginStorageWarningThreshold}
+                    </div>
                     <div class="whitespace-nowrap font-medium tabular-nums">{formatBytes(data.thresholdBytes)}</div>
                 </div>
                 <div class="min-w-0 rounded-md border border-darkborderc bg-lightbg p-2">
-                    <div class="text-[11px] leading-tight text-subtext sm:text-sm">{language.pluginMemoryStillToDisable}</div>
-                    <div class:text-danger={bytesToDisable > 0} class:text-success={bytesToDisable === 0} class="whitespace-nowrap font-medium tabular-nums">
+                    <div class="text-[11px] leading-tight text-subtext sm:text-sm">
+                        {language.pluginMemoryStillToDisable}
+                    </div>
+                    <div
+                        class:text-danger={bytesToDisable > 0}
+                        class:text-success={bytesToDisable === 0}
+                        class="whitespace-nowrap font-medium tabular-nums"
+                    >
                         {formatBytes(bytesToDisable)}
                     </div>
                 </div>
@@ -114,10 +124,7 @@
                             {/if}
                         </div>
                         <span class="shrink-0 text-sm tabular-nums text-subtext">{formatBytes(plugin.bytes)}</span>
-                        <Switch
-                            bind:checked={plugin.enabled}
-                            ariaLabel={plugin.displayName}
-                        />
+                        <Switch bind:checked={plugin.enabled} ariaLabel={plugin.displayName} />
                     </div>
                 {/each}
                 {#if data.stats.unclassifiedBytes > 0}
@@ -126,11 +133,10 @@
                             <div class="text-maintext">{language.pluginMemoryUnclassified}</div>
                             <div class="text-xs text-subtext">{language.pluginMemoryUnclassifiedDescription}</div>
                         </div>
-                        <span class="shrink-0 text-sm tabular-nums text-subtext">{formatBytes(data.stats.unclassifiedBytes)}</span>
-                        <Switch
-                            bind:checked={unclassifiedEnabled}
-                            ariaLabel={language.pluginMemoryUnclassified}
-                        />
+                        <span class="shrink-0 text-sm tabular-nums text-subtext">
+                            {formatBytes(data.stats.unclassifiedBytes)}
+                        </span>
+                        <Switch bind:checked={unclassifiedEnabled} ariaLabel={language.pluginMemoryUnclassified} />
                     </div>
                 {/if}
             </div>

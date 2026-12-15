@@ -6,9 +6,7 @@ const serverOwnedCharacterFields = new Set(persistenceShape.serverOwnedCharacter
 const serverOwnedRootFields = persistenceShape.serverOwnedRootFields as Record<string, string[]>
 
 function getServerOwnedRootFields(key: string) {
-    return Object.prototype.hasOwnProperty.call(serverOwnedRootFields, key)
-        ? serverOwnedRootFields[key]
-        : undefined
+    return Object.prototype.hasOwnProperty.call(serverOwnedRootFields, key) ? serverOwnedRootFields[key] : undefined
 }
 
 export function isClientWritableCharacterField(key: string): boolean {
@@ -22,11 +20,7 @@ export function characterToPersistentShape<T extends Record<string, any>>(charac
 }
 
 /** Read only browser-owned root values inside a reactive dependency tracker. */
-export function visitClientWritableRootValues(
-    key: string,
-    value: any,
-    visit: (value: any) => void,
-) {
+export function visitClientWritableRootValues(key: string, value: any, visit: (value: any) => void) {
     const serverOwned = getServerOwnedRootFields(key)
     if (!serverOwned || !value || typeof value !== 'object') {
         visit(value)

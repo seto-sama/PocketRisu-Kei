@@ -88,17 +88,15 @@ function deniedLuaEffectResult(name: LuaEffectApiName): unknown {
     }
 }
 
-export function registerLuaEffectApis(
-    declare: LuaApiDeclarer,
-    getAdapter: () => LuaEffectAdapter,
-): void {
+export function registerLuaEffectApis(declare: LuaApiDeclarer, getAdapter: () => LuaEffectAdapter): void {
     for (const [name, permission] of Object.entries(LUA_EFFECT_API_POLICIES) as [LuaEffectApiName, string][]) {
         declare(name, (...args: unknown[]) => {
             const adapter = getAdapter()
             const accessKey = String(args[0] ?? '')
-            const allowed = permission === 'public'
-                || (permission === 'safe' && adapter.canUseSafeApi(accessKey))
-                || (permission === 'lowLevel' && adapter.canUseLowLevelApi(accessKey))
+            const allowed =
+                permission === 'public' ||
+                (permission === 'safe' && adapter.canUseSafeApi(accessKey)) ||
+                (permission === 'lowLevel' && adapter.canUseLowLevelApi(accessKey))
             return allowed ? adapter.invoke(name, args) : deniedLuaEffectResult(name)
         })
     }
@@ -117,7 +115,7 @@ function luaMessageView(message: LuaCoreMessage) {
     }
 }
 
-type LuaFullChatEntry = { role?: unknown, data?: unknown, time?: unknown, chatId?: unknown }
+type LuaFullChatEntry = { role?: unknown; data?: unknown; time?: unknown; chatId?: unknown }
 
 // Older scripts rebuild the tables without chatId, so an id-less list keeps matching by position.
 function rebuildLuaFullChat(previous: LuaCoreMessage[], entries: unknown[]): LuaCoreMessage[] {
@@ -148,10 +146,7 @@ function rebuildLuaFullChat(previous: LuaCoreMessage[], entries: unknown[]): Lua
 }
 
 // Cached Lua engines must use each invocation's adapter to avoid stale state.
-export function registerLuaCoreApis(
-    declare: LuaApiDeclarer,
-    getAdapter: () => LuaCoreAdapter,
-): void {
+export function registerLuaCoreApis(declare: LuaApiDeclarer, getAdapter: () => LuaCoreAdapter): void {
     declare('getChatVar', (_accessKey, key) => getAdapter().getVar(String(key)))
     declare('setChatVar', (accessKey, key, value) => {
         const adapter = getAdapter()
@@ -204,10 +199,14 @@ export function registerLuaCoreApis(
     declare('insertChat', (accessKey, index, role, value) => {
         const adapter = getAdapter()
         if (adapter.canMutate(String(accessKey))) {
-            adapter.getChat().message.splice(Number(index), 0, ensureMessageId({
-                role: normalizeRole(role),
-                data: String(value ?? ''),
-            }))
+            adapter.getChat().message.splice(
+                Number(index),
+                0,
+                ensureMessageId({
+                    role: normalizeRole(role),
+                    data: String(value ?? ''),
+                }),
+            )
         }
     })
     declare('getChatLength', () => getAdapter().getChat().message.length)
@@ -232,7 +231,7 @@ export function registerLuaCoreApis(
     })
     declare('getDescription', accessKey => {
         const adapter = getAdapter()
-        return adapter.canMutate(String(accessKey)) ? adapter.getCharacter().desc ?? '' : undefined
+        return adapter.canMutate(String(accessKey)) ? (adapter.getCharacter().desc ?? '') : undefined
     })
     declare('setDescription', (accessKey, value) => {
         const adapter = getAdapter()
@@ -251,19 +250,23 @@ export function registerLuaCoreApis(
     })
     declare('getCharacterLastMessage', () => {
         const adapter = getAdapter()
-        return adapter.getChat().message.findLast(message => message.role === 'char')?.data
-            ?? adapter.getCharacter().firstMessage
-            ?? ''
+        return (
+            adapter.getChat().message.findLast(message => message.role === 'char')?.data ??
+            adapter.getCharacter().firstMessage ??
+            ''
+        )
     })
-    declare('getUserLastMessage', () => (
-        getAdapter().getChat().message.findLast(message => message.role === 'user')?.data ?? ''
-    ))
+    declare(
+        'getUserLastMessage',
+        () =>
+            getAdapter()
+                .getChat()
+                .message.findLast(message => message.role === 'user')?.data ?? '',
+    )
     declare('getAuthorsNote', () => getAdapter().getChat().note ?? '')
     declare('getBackgroundEmbedding', accessKey => {
         const adapter = getAdapter()
-        return adapter.canMutate(String(accessKey))
-            ? adapter.getCharacter().backgroundHTML ?? ''
-            : undefined
+        return adapter.canMutate(String(accessKey)) ? (adapter.getCharacter().backgroundHTML ?? '') : undefined
     })
     declare('setBackgroundEmbedding', (accessKey, value) => {
         const adapter = getAdapter()
@@ -303,11 +306,11 @@ export async function invokeLuaMode(
     accessKey: string,
     data: unknown,
     meta: unknown,
-): Promise<{ result: unknown, data: unknown }> {
+): Promise<{ result: unknown; data: unknown }> {
     if (LUA_EDIT_MODES.has(mode)) {
         // Skip JSON serialization without a listener; chat payloads can be huge.
         const hasListener = global.get('hasEditListener')
-        if (hasListener && !await hasListener(mode)) {
+        if (hasListener && !(await hasListener(mode))) {
             return { result: undefined, data }
         }
         const listener = global.get('callListenMain')
@@ -320,16 +323,15 @@ export async function invokeLuaMode(
         return { result: nextData, data: nextData }
     }
 
-    const callbackName = mode === 'input' ? 'onInput'
-        : mode === 'output' ? 'onOutput'
-            : mode === 'start' ? 'onStart'
-                : mode
+    const callbackName =
+        mode === 'input' ? 'onInput' : mode === 'output' ? 'onOutput' : mode === 'start' ? 'onStart' : mode
     const callback = global.get(callbackName)
     if (!callback) return { result: undefined, data }
-    const result = mode === 'onFormSubmit'
-        ? await callback(accessKey, data, JSON.stringify(meta))
-        : mode === 'onButtonClick'
-        ? await callback(accessKey, data)
-        : await callback(accessKey)
+    const result =
+        mode === 'onFormSubmit'
+            ? await callback(accessKey, data, JSON.stringify(meta))
+            : mode === 'onButtonClick'
+              ? await callback(accessKey, data)
+              : await callback(accessKey)
     return { result, data }
 }

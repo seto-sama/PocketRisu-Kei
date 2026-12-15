@@ -1,8 +1,4 @@
-import type {
-    BaseProviderDefinition,
-    ModelProfile,
-    RegistryCache,
-} from '../types'
+import type { BaseProviderDefinition, ModelProfile, RegistryCache } from '../types'
 
 export interface ProviderFilterOption {
     id: string
@@ -38,9 +34,7 @@ export function resolveProviderFilterVisibleIds(
         const hidden = new Set(legacyHiddenProviderIds ?? [])
         return new Set(currentProviderIds.filter(providerId => !hidden.has(providerId)))
     }
-    return new Set(
-        currentProviderIds.filter(providerId => DEFAULT_VISIBLE_PROVIDER_IDS.has(providerId)),
-    )
+    return new Set(currentProviderIds.filter(providerId => DEFAULT_VISIBLE_PROVIDER_IDS.has(providerId)))
 }
 
 /** Compatibility helper for consumers that filter by a hidden-ID set. */
@@ -64,18 +58,12 @@ export function getProfileProviderGroup(
     profile: ModelProfile,
     baseProvider: BaseProviderDefinition | undefined,
 ): { id: string; label: string } {
-    const id = baseProvider?.providerGroupId
-        ?? baseProvider?.id
-        ?? profile.providerBaseId
-    const label = baseProvider?.providerGroupDisplayName
-        ?? baseProvider?.displayName
-        ?? id
+    const id = baseProvider?.providerGroupId ?? baseProvider?.id ?? profile.providerBaseId
+    const label = baseProvider?.providerGroupDisplayName ?? baseProvider?.displayName ?? id
     return { id, label }
 }
 
-export function isAlwaysVisibleSpecialProfile(
-    baseProvider: BaseProviderDefinition | undefined,
-): boolean {
+export function isAlwaysVisibleSpecialProfile(baseProvider: BaseProviderDefinition | undefined): boolean {
     return baseProvider?.adapterKind === 'echo' || baseProvider?.adapterKind === 'custom'
 }
 
@@ -88,10 +76,7 @@ export function isProfileProviderVisible(
     return !hiddenProviderIds.has(getProfileProviderGroup(profile, baseProvider).id)
 }
 
-export function listFilterableProviderGroups(
-    registry: RegistryCache,
-    registryId: string,
-): ProviderFilterOption[] {
+export function listFilterableProviderGroups(registry: RegistryCache, registryId: string): ProviderFilterOption[] {
     const entry = registry.registries[registryId]
     if (!entry) return []
 
@@ -113,7 +98,5 @@ export function listFilterableProviderGroups(
         }
     }
 
-    return [...groups.values()].sort((a, b) =>
-        a.label.localeCompare(b.label) || a.id.localeCompare(b.id),
-    )
+    return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
 }

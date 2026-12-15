@@ -45,9 +45,11 @@ describe('ServerBackupList progressive loading', () => {
         }
         let emitEntry!: (backup: ServerBackupEntry) => void
         let resolveListing!: () => void
-        vi.mocked(forageStorage.listServerBackups).mockImplementation((onEntry) => {
+        vi.mocked(forageStorage.listServerBackups).mockImplementation(onEntry => {
             emitEntry = onEntry!
-            return new Promise(resolve => { resolveListing = resolve })
+            return new Promise(resolve => {
+                resolveListing = resolve
+            })
         })
 
         const target = document.createElement('div')

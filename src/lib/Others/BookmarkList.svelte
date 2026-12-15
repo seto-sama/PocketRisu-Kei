@@ -2,9 +2,7 @@
     import { BookmarkIcon, LoaderCircleIcon } from '@lucide/svelte'
     import { onMount } from 'svelte'
     import { alertConfirm, alertError } from 'src/ts/alert.svelte'
-    import {
-        collectGlobalBookmarks,
-    } from 'src/ts/bookmarks/bookmarkData'
+    import { collectGlobalBookmarks } from 'src/ts/bookmarks/bookmarkData'
     import {
         assignBookmarkTags,
         bookmarkKey,
@@ -29,21 +27,16 @@
     const tags = $derived(DBState.db.bookmarkTags ?? [])
     const bookmarks = $derived(collectGlobalBookmarks(DBState.db, bookmarkState.catalog))
 
-    async function runBookmarkMutation(
-        bookmark: GlobalBookmarkEntry,
-        operation: () => Promise<void>,
-    ) {
+    async function runBookmarkMutation(bookmark: GlobalBookmarkEntry, operation: () => Promise<void>) {
         const key = bookmarkKey(bookmark)
         if (busyKey) return
         busyKey = key
         try {
             await operation()
-        }
-        catch (error) {
+        } catch (error) {
             console.error('[bookmarks] Bookmark update failed', error)
             alertError(language.bookmarkOperationFailed)
-        }
-        finally {
+        } finally {
             busyKey = ''
         }
     }
@@ -52,7 +45,8 @@
         const bookmark = bookmarks[index]
         if (!bookmark) return
         void runBookmarkMutation(bookmark, () =>
-            assignBookmarkTags(bookmark, togglePresetTag(bookmark.tagIds, tagId) ?? []))
+            assignBookmarkTags(bookmark, togglePresetTag(bookmark.tagIds, tagId) ?? []),
+        )
     }
 
     async function commitName(index: number, value: string) {
@@ -66,7 +60,7 @@
     async function deleteBookmarkAt(index: number) {
         const bookmark = bookmarks[index]
         if (!bookmark) return
-        if (!await alertConfirm(language.deleteConfirm(bookmark.name))) return
+        if (!(await alertConfirm(language.deleteConfirm(bookmark.name)))) return
         void runBookmarkMutation(bookmark, () => deleteBookmark(bookmark))
     }
 
@@ -77,12 +71,10 @@
         try {
             if (await navigateToBookmark(bookmark)) close()
             else alertError(language.bookmarkTargetMissing)
-        }
-        catch (error) {
+        } catch (error) {
             console.error('[bookmarks] Bookmark navigation failed', error)
             alertError(language.bookmarkOperationFailed)
-        }
-        finally {
+        } finally {
             busyKey = ''
         }
     }
@@ -101,9 +93,7 @@
     itemFolderIds={bookmarks.map(bookmark => bookmark.tagIds)}
     organizationKind="tag"
     itemNames={bookmarks.map(bookmark => bookmark.name)}
-    itemSearchTexts={bookmarks.map(bookmark =>
-        `${bookmark.name} ${bookmark.characterName} ${bookmark.chatName}`
-    )}
+    itemSearchTexts={bookmarks.map(bookmark => `${bookmark.name} ${bookmark.characterName} ${bookmark.chatName}`)}
     itemDragDataKey="bookmarkIndex"
     bind:selectedFolder
     bind:searchQuery
@@ -114,10 +104,14 @@
     folderEmptyMessage={language.noBookmarks}
     allowFolderAssignmentDrag
     bind:open={overlayState.bookmarkListOpen}
-    onFoldersChange={(next) => { DBState.db.bookmarkTags = next }}
+    onFoldersChange={next => {
+        DBState.db.bookmarkTags = next
+    }}
     onAssignItem={assignToTag}
     onDeleteFolder={forgetBookmarkTag}
-    onSelectItem={(index) => { void goToBookmark(index) }}
+    onSelectItem={index => {
+        void goToBookmark(index)
+    }}
     onDeleteItem={deleteBookmarkAt}
     itemDeleteLabel={language.bookmarkDeleteAction}
     itemRenameable
@@ -131,8 +125,12 @@
                 value={bookmark.name}
                 size="default"
                 disabled={!!busyKey}
-                onActivate={() => { void goToBookmark(index) }}
-                onCommit={(value) => { void commitName(index, value) }}
+                onActivate={() => {
+                    void goToBookmark(index)
+                }}
+                onCommit={value => {
+                    void commitName(index, value)
+                }}
             >
                 {#snippet display()}
                     <span>{bookmark.name}</span>
@@ -157,5 +155,4 @@
             </div>
         {/if}
     {/snippet}
-
 </PresetPickerLayout>

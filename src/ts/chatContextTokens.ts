@@ -1,20 +1,20 @@
 import type { Chat, Message } from './storage/database.svelte'
 
 interface ChatTokenCounter {
-    tokenizeChat(message: {
-        role: 'system' | 'user' | 'assistant';
-        content: string;
-    }): Promise<number>
+    tokenizeChat(message: { role: 'system' | 'user' | 'assistant'; content: string }): Promise<number>
 }
 
 export interface TokenizableChatMessage {
-    role: 'system' | 'user' | 'assistant';
-    content: string;
+    role: 'system' | 'user' | 'assistant'
+    content: string
 }
 
-export function selectActiveChatMessages(chat: Chat, limit = Number.POSITIVE_INFINITY): {
-    messages: Message[];
-    startsAfterCutoff: boolean;
+export function selectActiveChatMessages(
+    chat: Chat,
+    limit = Number.POSITIVE_INFINITY,
+): {
+    messages: Message[]
+    startsAfterCutoff: boolean
 } {
     const messages: Message[] = []
     let startsAfterCutoff = false
@@ -43,10 +43,12 @@ export async function getRecentChatToken(
     renderMessage: (message: Message) => string | Promise<string> = message => message.data,
 ): Promise<number> {
     const recentMessages = selectActiveChatMessages(chat, count).messages
-    const messages = await Promise.all(recentMessages.map(async message => ({
-        role: message.role === 'user' ? 'user' as const : 'assistant' as const,
-        content: await renderMessage(message),
-    })))
+    const messages = await Promise.all(
+        recentMessages.map(async message => ({
+            role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
+            content: await renderMessage(message),
+        })),
+    )
     return getRecentContextToken(messages, messages.length, tokenizer)
 }
 

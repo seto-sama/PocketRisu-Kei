@@ -20,7 +20,7 @@ export async function sendChatBatch(
         try {
             if (clear) chat.message = []
             chat.message.push(ensureMessageId({ role: 'user', data: text }))
-            if (!await sendChat(-1, { generationTarget })) return
+            if (!(await sendChat(-1, { generationTarget }))) return
         } finally {
             chatProcessState.busy = false
         }

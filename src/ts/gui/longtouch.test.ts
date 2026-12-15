@@ -73,7 +73,9 @@ describe('touch help', () => {
 
     it('gives long-press to the context action instead of help, once even when contextmenu also fires', async () => {
         const onContextAction = vi.fn()
-        const { button, onClick } = await renderButton('Own action', { [createAttachmentKey()]: contextAction(onContextAction) })
+        const { button, onClick } = await renderButton('Own action', {
+            [createAttachmentKey()]: contextAction(onContextAction),
+        })
         press(button)
         await vi.advanceTimersByTimeAsync(1000)
         button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))

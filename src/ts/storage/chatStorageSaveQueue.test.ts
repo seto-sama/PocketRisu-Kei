@@ -19,13 +19,19 @@ const storage = vi.hoisted(() => {
         return etag
     }
     return {
-        get chat() { return savedChat },
+        get chat() {
+            return savedChat
+        },
         commit: (changes: any[]) => persist(applyDelta(savedChat, changes)),
         pauseNextSave() {
             let start!: () => void
             let release!: () => void
-            const started = new Promise<void>(resolve => { start = resolve })
-            const pending = new Promise<void>(resolve => { release = resolve })
+            const started = new Promise<void>(resolve => {
+                start = resolve
+            })
+            const pending = new Promise<void>(resolve => {
+                release = resolve
+            })
             beforeSave = () => {
                 beforeSave = undefined
                 start()
@@ -40,11 +46,7 @@ const storage = vi.hoisted(() => {
             savedChat = undefined
         },
         realStorage: {
-            patchChatContent: async (
-                _characterId: string,
-                _chatId: string,
-                request: { changes: any[] },
-            ) => {
+            patchChatContent: async (_characterId: string, _chatId: string, request: { changes: any[] }) => {
                 const next = applyDelta(savedChat, request.changes)
                 await beforeSave?.()
                 return { etag: persist(next) }

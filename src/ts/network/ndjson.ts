@@ -41,11 +41,13 @@ export async function readProgressiveJson<T>(
         if (message.type === 'update') onUpdate(message.data)
         else if (message.type === 'done') return
         else if (message.type === 'error') {
-            throw new Error(localizedApiErrorMessage({
-                code: message.code,
-                message: message.message,
-                fallback: failureMessage,
-            }))
+            throw new Error(
+                localizedApiErrorMessage({
+                    code: message.code,
+                    message: message.message,
+                    fallback: failureMessage,
+                }),
+            )
         }
     }
     throw new Error(failureMessage)

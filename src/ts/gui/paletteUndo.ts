@@ -29,7 +29,7 @@ export function commitPaletteEdit() {
         before,
         after: readPalette(),
         read: readPalette,
-        write: (restored) => {
+        write: restored => {
             Object.assign(DBState.db, restored)
             updateColorScheme()
             updateTextThemeAndCSS()

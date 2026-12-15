@@ -10,8 +10,15 @@ export function getChatPage(character?: ChatCharacter): number {
     const chats = character?.chats ?? []
     const selection = selections.get(character?.chaId)
     if (selection?.id && chats[selection.index]?.id === selection.id) return selection.index
-    const id = selection?.id ?? (character?.chaId
-        ? readViewPreference(selectionKey(character.chaId), chats.map(chat => chat.id ?? ''), '') : '')
+    const id =
+        selection?.id ??
+        (character?.chaId
+            ? readViewPreference(
+                  selectionKey(character.chaId),
+                  chats.map(chat => chat.id ?? ''),
+                  '',
+              )
+            : '')
     const index = id ? chats.findIndex(chat => chat.id === id) : -1
     return index >= 0 ? index : Math.max(0, Math.min(selection?.index ?? 0, chats.length - 1))
 }
@@ -30,13 +37,19 @@ export function setChatPage(character: ChatCharacter, index: number) {
 export function initializeChatSelection(character: ChatCharacter, preferLegacy = false) {
     const legacy = character as ChatCharacter & { chatPage?: number }
     const page = legacy.chatPage
-    const cached = character.chaId && readViewPreference(selectionKey(character.chaId),
-        (character.chats ?? []).map(chat => chat.id ?? ''), '')
-    if (Number.isInteger(page) && (preferLegacy || (!selections.has(character.chaId) && !cached))) setChatPage(character, page)
+    const cached =
+        character.chaId &&
+        readViewPreference(
+            selectionKey(character.chaId),
+            (character.chats ?? []).map(chat => chat.id ?? ''),
+            '',
+        )
+    if (Number.isInteger(page) && (preferLegacy || (!selections.has(character.chaId) && !cached)))
+        setChatPage(character, page)
     else setChatPage(character, getChatPage(character))
     delete legacy.chatPage
 }
 
 export function withChatSelection<T extends ChatCharacter>(character: T): T & { chatPage: number } {
-    return character ? { ...character, chatPage: getChatPage(character) } : character as T & { chatPage: number }
+    return character ? { ...character, chatPage: getChatPage(character) } : (character as T & { chatPage: number })
 }

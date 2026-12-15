@@ -32,24 +32,26 @@ function createDeferredTranslation() {
     let signal: AbortSignal | undefined
     let publish: ((text: string) => void) | undefined
     let taskCompleted = false
-    const completion = new Promise<string>((done) => {
+    const completion = new Promise<string>(done => {
         resolve = done
     })
-    mocks.translateHTML.mockImplementationOnce(async (
-        _value: string,
-        _reverse: boolean,
-        _character: unknown,
-        _chatId: number,
-        _regenerate: boolean,
-        taskSignal: AbortSignal,
-        onSnapshot?: (text: string) => void,
-    ) => {
-        publish = onSnapshot
-        signal = taskSignal
-        const result = await completion
-        taskCompleted = true
-        return result
-    })
+    mocks.translateHTML.mockImplementationOnce(
+        async (
+            _value: string,
+            _reverse: boolean,
+            _character: unknown,
+            _chatId: number,
+            _regenerate: boolean,
+            taskSignal: AbortSignal,
+            onSnapshot?: (text: string) => void,
+        ) => {
+            publish = onSnapshot
+            signal = taskSignal
+            const result = await completion
+            taskCompleted = true
+            return result
+        },
+    )
     return {
         resolve,
         publish: (text: string) => publish!(text),
@@ -60,7 +62,7 @@ function createDeferredTranslation() {
 
 function renderTranslation(
     controller: ReturnType<typeof createChatBodyRenderController>,
-    options: { retranslate?: boolean, onPreview?: (html: string) => void } = {},
+    options: { retranslate?: boolean; onPreview?: (html: string) => void } = {},
 ) {
     return controller.renderTranslation({
         onPreview: options.onPreview,
@@ -151,7 +153,7 @@ describe('chat body translation task lifetime', () => {
         let cancel: (() => void) | null = null
         const controller = createChatBodyRenderController(
             () => {},
-            nextCancel => cancel = nextCancel,
+            nextCancel => (cancel = nextCancel),
         )
         const result = renderTranslation(controller)
         await expect.poll(() => cancel).not.toBeNull()
@@ -178,34 +180,37 @@ describe('chat body translation task lifetime', () => {
         await expect(result).rejects.toMatchObject({ name: 'AbortError' })
     })
 
-    it.each([true, false])('shows widgets as their markers finish and aligns source at completion (before HTML %s)', async beforeHtml => {
-        mocks.db.translateBeforeHTMLFormatting = beforeHtml
-        const widget = '<div translate="no">Widget</div>'
-        const deferred = createDeferredTranslation()
-        const controller = createChatBodyRenderController(() => {})
-        const onPreview = vi.fn()
-        const result = controller.renderTranslation({
-            data: '<p>Hello</p>' + widget,
-            charArg: null,
-            chatId: 0,
-            retranslate: false,
-            translationCacheKey: null,
-            parseMarkdown: async value => value,
-            translationTaskKey: 'room:preview',
-            showSource: true,
-            onPreview,
-        })
-        await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
-        deferred.publish('<p>안녕</p><x-notrans n="0"></x-not')
-        await vi.waitFor(() => expect(onPreview).toHaveBeenCalledWith('<p>안녕</p>'))
-        deferred.publish('<p>안녕</p><x-notrans n="0"></x-notrans>')
-        await vi.waitFor(() => expect(onPreview).toHaveBeenLastCalledWith('<p>안녕</p>' + widget))
-        deferred.resolve('<p>안녕하세요</p>')
-        const html = await result
-        expect(html).toContain('Widget')
-        expect(html?.includes('Hello')).toBe(beforeHtml)
-        controller.dispose()
-    })
+    it.each([true, false])(
+        'shows widgets as their markers finish and aligns source at completion (before HTML %s)',
+        async beforeHtml => {
+            mocks.db.translateBeforeHTMLFormatting = beforeHtml
+            const widget = '<div translate="no">Widget</div>'
+            const deferred = createDeferredTranslation()
+            const controller = createChatBodyRenderController(() => {})
+            const onPreview = vi.fn()
+            const result = controller.renderTranslation({
+                data: '<p>Hello</p>' + widget,
+                charArg: null,
+                chatId: 0,
+                retranslate: false,
+                translationCacheKey: null,
+                parseMarkdown: async value => value,
+                translationTaskKey: 'room:preview',
+                showSource: true,
+                onPreview,
+            })
+            await vi.waitFor(() => expect(deferred.getSignal()).toBeDefined())
+            deferred.publish('<p>안녕</p><x-notrans n="0"></x-not')
+            await vi.waitFor(() => expect(onPreview).toHaveBeenCalledWith('<p>안녕</p>'))
+            deferred.publish('<p>안녕</p><x-notrans n="0"></x-notrans>')
+            await vi.waitFor(() => expect(onPreview).toHaveBeenLastCalledWith('<p>안녕</p>' + widget))
+            deferred.resolve('<p>안녕하세요</p>')
+            const html = await result
+            expect(html).toContain('Widget')
+            expect(html?.includes('Hello')).toBe(beforeHtml)
+            controller.dispose()
+        },
+    )
 
     it('puts the current widget into a cached translation keyed by the masked source', async () => {
         const widget = '<div translate="no"><button risu-btn="widget-refresh">new</button></div>'

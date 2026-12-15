@@ -1,41 +1,42 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types';
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils';
-    import { untrack } from 'svelte';
-    import NumberInput from '../../UI/components/NumberInput.svelte';
-    import Switch from '../../UI/components/Switch.svelte';
-    import Help from 'src/lib/Others/Help.svelte';
-    import SettingItemRow from './SettingItemRow.svelte';
+    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
+    import { untrack } from 'svelte'
+    import NumberInput from '../../UI/components/NumberInput.svelte'
+    import Switch from '../../UI/components/Switch.svelte'
+    import Help from 'src/lib/Others/Help.svelte'
+    import SettingItemRow from './SettingItemRow.svelte'
 
     interface Props {
-        item: SettingItem;
-        ctx: SettingContext;
+        item: SettingItem
+        ctx: SettingContext
     }
 
-    let { item, ctx }: Props = $props();
+    let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx));
-    let disabled = $derived(typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled);
-    let numberEnabled = $derived(typeof localValue === 'number' && localValue !== -1000);
+    let localValue: any = $derived(getSettingValue(item, ctx))
+    let disabled = $derived(
+        typeof item.options?.disabled === 'function' ? item.options.disabled(ctx) : !!item.options?.disabled,
+    )
+    let numberEnabled = $derived(typeof localValue === 'number' && localValue !== -1000)
 
     function commitValue(val: number | undefined) {
-        const nextValue = val === undefined && item.options?.disableable ? -1000 : val;
-        if (nextValue === undefined) return;
-        localValue = nextValue;
+        const nextValue = val === undefined && item.options?.disableable ? -1000 : val
+        if (nextValue === undefined) return
+        localValue = nextValue
         untrack(() => {
             if (nextValue !== getSettingValue(item, ctx)) {
-                setSettingValue(item, nextValue, ctx);
+                setSettingValue(item, nextValue, ctx)
             }
-        });
-        void item.options?.onCommit?.(nextValue, ctx);
+        })
+        void item.options?.onCommit?.(nextValue, ctx)
     }
 
     function setNumberEnabled(on: boolean) {
-        const defaultValue = item.options?.defaultValue;
-        const enabledValue = typeof defaultValue === 'number' && Number.isFinite(defaultValue)
-            ? defaultValue
-            : (item.options?.min ?? 0);
-        commitValue(on ? enabledValue : undefined);
+        const defaultValue = item.options?.defaultValue
+        const enabledValue =
+            typeof defaultValue === 'number' && Number.isFinite(defaultValue) ? defaultValue : (item.options?.min ?? 0)
+        commitValue(on ? enabledValue : undefined)
     }
 </script>
 
@@ -59,7 +60,9 @@
                         debounceMs={item.options?.debounceMs}
                         onCommit={commitValue}
                     />
-                    {#if item.options?.suffix}<span class="text-subtext text-xs shrink-0">{typeof item.options.suffix === 'function' ? item.options.suffix() : item.options.suffix}</span>{/if}
+                    {#if item.options?.suffix}<span class="text-subtext text-xs shrink-0">
+                            {typeof item.options.suffix === 'function' ? item.options.suffix() : item.options.suffix}
+                        </span>{/if}
                 </div>
             {:else}
                 <Switch checked={false} onCheckedChange={setNumberEnabled} />
@@ -69,7 +72,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any}/>{/if}
+        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
     </span>
     <NumberInput
         className="mt-2"

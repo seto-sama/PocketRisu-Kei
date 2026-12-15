@@ -1,7 +1,10 @@
 import type { AdapterCredential } from '../adapter/types.ts'
 import type { ModelPreset } from '../types.ts'
 
-export function resolveModelPresetCredential(preset: ModelPreset, apiKeyPool?: Record<string, { key?: string }>): AdapterCredential | undefined {
+export function resolveModelPresetCredential(
+    preset: ModelPreset,
+    apiKeyPool?: Record<string, { key?: string }>,
+): AdapterCredential | undefined {
     if (preset.apiKeyRef) {
         const entry = apiKeyPool?.[preset.apiKeyRef]
         if (entry?.key) return { apiKey: entry.key }

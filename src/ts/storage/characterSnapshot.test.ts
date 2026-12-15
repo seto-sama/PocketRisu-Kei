@@ -65,7 +65,11 @@ describe('character snapshots', () => {
     })
 
     it('can snapshot a card without traversing chat bodies', () => {
-        const chat = { get message() { throw new Error('unexpected message read') } }
+        const chat = {
+            get message() {
+                throw new Error('unexpected message read')
+            },
+        }
         DBState.db = { characters: [{ name: 'card', chats: [chat] }] } as any
         expect(getCharacterByIndex(0, { snapshot: true, omitChats: true })).toMatchObject({ name: 'card', chats: [] })
     })

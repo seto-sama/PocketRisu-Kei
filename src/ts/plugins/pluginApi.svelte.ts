@@ -35,7 +35,7 @@ export const allowedDbKeys = [
     'guiHTML',
     'colorSchemeName',
     'selectedPersona',
-    'characterOrder'
+    'characterOrder',
 ]
 
 function mergePluginCharacters(baseline: any[] | null, incoming: any[], current: any[]) {
@@ -45,10 +45,13 @@ function mergePluginCharacters(baseline: any[] | null, incoming: any[], current:
         const live = byId.get(character.chaId)
         if (!live) return character
         const chats = new Map((live.chats ?? []).map((chat: any) => [chat.id, chat]))
-        return { ...character, chats: (character.chats ?? []).map((chat: any) => {
-            const hydrated: any = chats.get(chat.id)
-            return hydrated && !hydrated._placeholder ? mergeHydratedChatWithMetadata(hydrated, chat) : chat
-        }) }
+        return {
+            ...character,
+            chats: (character.chats ?? []).map((chat: any) => {
+                const hydrated: any = chats.get(chat.id)
+                return hydrated && !hydrated._placeholder ? mergeHydratedChatWithMetadata(hydrated, chat) : chat
+            }),
+        }
     })
 }
 
@@ -58,9 +61,12 @@ function markPluginChatChanges(currentCharacters: Map<string, any>, nextCharacte
         const chats = new Map((previous?.chats ?? []).map((chat: any) => [chat.id, chat]))
         for (const chat of character.chats ?? []) {
             if (chat._placeholder || !Array.isArray(chat.message)) continue
-            if (createDelta(chats.get(chat.id), cloneChatValue(chat), {
-                ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields],
-            }).length) markChatWorkingCopyDirty(character.chaId, chat.id, getChatServerEtag(character.chaId, chat.id))
+            if (
+                createDelta(chats.get(chat.id), cloneChatValue(chat), {
+                    ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields],
+                }).length
+            )
+                markChatWorkingCopyDirty(character.chaId, chat.id, getChatServerEtag(character.chaId, chat.id))
         }
     }
 }
@@ -72,8 +78,10 @@ function applyDatabaseWrite(newDb: Record<string, any>, baseline: any[] | null) 
     const currentCharacters = new Map((db.characters ?? []).map(character => [character.chaId, character]))
     for (const key of Object.keys(newDb)) {
         if (allowedDbKeys.includes(key)) {
-            (db as any)[key] = key === 'characters'
-                ? mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters ?? [])) : newDb[key]
+            ;(db as any)[key] =
+                key === 'characters'
+                    ? mergePluginCharacters(baseline, newDb.characters, cloneChatValue(db.characters ?? []))
+                    : newDb[key]
         } else {
             db.pluginCustomStorage[key] = newDb[key]
         }
@@ -125,78 +133,74 @@ export const createPluginApis = (pluginName: string) => {
         addRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
             if (pluginRuntime['edit' + name]) {
                 pluginRuntime['edit' + name].add(func)
-            }
-            else {
-                throw (`script handler named ${name} not found`)
+            } else {
+                throw `script handler named ${name} not found`
             }
         },
         removeRisuScriptHandler: (name: ScriptMode, func: EditFunction) => {
             if (pluginRuntime['edit' + name]) {
                 pluginRuntime['edit' + name].delete(func)
-            }
-            else {
-                throw (`script handler named ${name} not found`)
+            } else {
+                throw `script handler named ${name} not found`
             }
         },
         addRisuReplacer: (name: string, func: ReplacerFunction) => {
             if (pluginRuntime['replacer' + name]) {
                 pluginRuntime['replacer' + name].add(func)
-            }
-            else {
-                throw (`replacer handler named ${name} not found`)
+            } else {
+                throw `replacer handler named ${name} not found`
             }
         },
         removeRisuReplacer: (name: string, func: ReplacerFunction) => {
             if (pluginRuntime['replacer' + name]) {
                 pluginRuntime['replacer' + name].delete(func)
-            }
-            else {
-                throw (`replacer handler named ${name} not found`)
+            } else {
+                throw `replacer handler named ${name} not found`
             }
         },
         addRisuChatListener: (mode: string, func: ChatOutputListener) => {
-            if(mode !== 'output') throw (`chat listener mode ${mode} not found`)
+            if (mode !== 'output') throw `chat listener mode ${mode} not found`
             pluginRuntime.chatOutput.add(func)
         },
         removeRisuChatListener: (mode: string, func: ChatOutputListener) => {
-            if(mode !== 'output') throw (`chat listener mode ${mode} not found`)
+            if (mode !== 'output') throw `chat listener mode ${mode} not found`
             pluginRuntime.chatOutput.delete(func)
         },
         setArg: (arg: string, value: string | number) => {
-            const db = getDatabase();
-            const [name, realArg] = arg.split("::");
+            const db = getDatabase()
+            const [name, realArg] = arg.split('::')
             for (const plugin of db.plugins) {
                 if (plugin.name === name) {
-                    plugin.realArg[realArg] = value;
+                    plugin.realArg[realArg] = value
                 }
             }
         },
         safeLocalStorage: new SafeLocalStorage(pluginName),
         pluginStorage: {
             getItem: (key: string) => {
-                return $state.snapshot(getDatabase().pluginCustomStorage?.[key]) ?? null;
+                return $state.snapshot(getDatabase().pluginCustomStorage?.[key]) ?? null
             },
             setItem: (key: string, value: string) => {
-                const db = getDatabase();
+                const db = getDatabase()
                 db.pluginCustomStorage ??= {}
-                db.pluginCustomStorage[key] = value;
+                db.pluginCustomStorage[key] = value
             },
             removeItem: (key: string) => {
-                delete getDatabase().pluginCustomStorage?.[key];
+                delete getDatabase().pluginCustomStorage?.[key]
             },
             clear: () => {
-                const db = getDatabase();
-                db.pluginCustomStorage = {};
+                const db = getDatabase()
+                db.pluginCustomStorage = {}
             },
             key: (index: number) => {
-                return Object.keys(getDatabase().pluginCustomStorage ?? {})[index] ?? null;
+                return Object.keys(getDatabase().pluginCustomStorage ?? {})[index] ?? null
             },
             keys: () => {
-                return Object.keys(getDatabase().pluginCustomStorage ?? {});
+                return Object.keys(getDatabase().pluginCustomStorage ?? {})
             },
             length: () => {
-                return Object.keys(getDatabase().pluginCustomStorage ?? {}).length;
-            }
+                return Object.keys(getDatabase().pluginCustomStorage ?? {}).length
+            },
         },
         setDatabaseLite: (newDb: any) => {
             DBState.db = applyDatabaseWrite(newDb, characterSnapshot)
@@ -218,18 +222,19 @@ export const createPluginApis = (pluginName: string) => {
             setDatabase(applyDatabaseWrite(newDb, characterSnapshot))
         },
         loadPlugins: loadPlugins,
-        readImage: (path:string) => {
-            if(path.startsWith('assets/')){
-                path = path.slice(7);
+        readImage: (path: string) => {
+            if (path.startsWith('assets/')) {
+                path = path.slice(7)
             }
-            if(path.includes('/') || path.includes('\\')){
-                throw new Error("readImage path cannot contain '/' or '\\' for security reasons, except assets/ prefix.");
+            if (path.includes('/') || path.includes('\\')) {
+                throw new Error(
+                    "readImage path cannot contain '/' or '\\' for security reasons, except assets/ prefix.",
+                )
             }
-            return readImage('assets/' + path);
+            return readImage('assets/' + path)
         },
-        saveAsset: (data:Uint8Array) => {
-            return saveAsset(data);
+        saveAsset: (data: Uint8Array) => {
+            return saveAsset(data)
         },
-
     }
 }

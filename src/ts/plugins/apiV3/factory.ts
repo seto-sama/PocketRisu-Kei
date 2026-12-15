@@ -1,7 +1,7 @@
 import { isDebugEnabled } from 'src/ts/debug'
-import { createEntityId } from 'src/ts/id';
-import { captureClipboardTarget, textInputOf } from 'src/ts/gui/editableField';
-import { hotkeyMatches } from 'src/ts/defaulthotkeys';
+import { createEntityId } from 'src/ts/id'
+import { captureClipboardTarget, textInputOf } from 'src/ts/gui/editableField'
+import { hotkeyMatches } from 'src/ts/defaulthotkeys'
 
 type MsgType =
     | 'CALL_ROOT'
@@ -10,147 +10,159 @@ type MsgType =
     | 'CALLBACK_RETURN'
     | 'RESPONSE'
     | 'RELEASE_INSTANCE'
-    | 'ABORT_SIGNAL';
+    | 'ABORT_SIGNAL'
 
 interface RpcMessage {
-    type: MsgType;
-    reqId?: string;
-    id?: string;
-    method?: string;
-    args?: any[];
-    result?: any;
-    error?: string;
-    abortId?: string;
+    type: MsgType
+    reqId?: string
+    id?: string
+    method?: string
+    args?: any[]
+    result?: any
+    error?: string
+    abortId?: string
 }
 
 interface RemoteRef {
-    __type: 'REMOTE_REF';
-    id: string;
+    __type: 'REMOTE_REF'
+    id: string
 }
 
 interface CallbackRef {
-    __type: 'CALLBACK_REF';
-    id: string;
+    __type: 'CALLBACK_REF'
+    id: string
 }
 
 interface AbortSignalRef {
-    __type: 'ABORT_SIGNAL_REF';
-    abortId: string;
-    aborted: boolean;
-    metadata?: Record<string, string>;
+    __type: 'ABORT_SIGNAL_REF'
+    abortId: string
+    aborted: boolean
+    metadata?: Record<string, string>
 }
 
-const rpcAbortSignalMetadata = new WeakMap<AbortSignal, Record<string, string>>();
+const rpcAbortSignalMetadata = new WeakMap<AbortSignal, Record<string, string>>()
 
 export function setRpcAbortSignalMetadata(signal: AbortSignal, key: string, value: string): void {
     rpcAbortSignalMetadata.set(signal, {
         ...(rpcAbortSignalMetadata.get(signal) ?? {}),
         [key]: value,
-    });
+    })
 }
 
 export function getRpcAbortSignalMetadata(signal: AbortSignal | undefined, key: string): string | undefined {
-    return signal ? rpcAbortSignalMetadata.get(signal)?.[key] : undefined;
+    return signal ? rpcAbortSignalMetadata.get(signal)?.[key] : undefined
 }
 
-function collectTransferables(obj: any, transferables: Transferable[] = [], seen = new WeakSet<object>(transferables)): Transferable[] {
-    if (!obj || typeof obj !== 'object' || seen.has(obj)) return transferables;
-    seen.add(obj);
-    if (obj instanceof ArrayBuffer
-        || obj instanceof MessagePort
-        || (typeof ImageBitmap !== 'undefined' && obj instanceof ImageBitmap)
-        || (typeof WritableStream !== 'undefined' && obj instanceof WritableStream)
-        || (typeof TransformStream !== 'undefined' && obj instanceof TransformStream)
-        || (typeof OffscreenCanvas !== 'undefined' && obj instanceof OffscreenCanvas)) {
-        transferables.push(obj);
+function collectTransferables(
+    obj: any,
+    transferables: Transferable[] = [],
+    seen = new WeakSet<object>(transferables),
+): Transferable[] {
+    if (!obj || typeof obj !== 'object' || seen.has(obj)) return transferables
+    seen.add(obj)
+    if (
+        obj instanceof ArrayBuffer ||
+        obj instanceof MessagePort ||
+        (typeof ImageBitmap !== 'undefined' && obj instanceof ImageBitmap) ||
+        (typeof WritableStream !== 'undefined' && obj instanceof WritableStream) ||
+        (typeof TransformStream !== 'undefined' && obj instanceof TransformStream) ||
+        (typeof OffscreenCanvas !== 'undefined' && obj instanceof OffscreenCanvas)
+    ) {
+        transferables.push(obj)
     } else if (ArrayBuffer.isView(obj) && obj.buffer instanceof ArrayBuffer) {
-        collectTransferables(obj.buffer, transferables, seen);
+        collectTransferables(obj.buffer, transferables, seen)
     } else if (obj instanceof Map) {
         for (const [key, value] of obj) {
-            collectTransferables(key, transferables, seen);
-            collectTransferables(value, transferables, seen);
+            collectTransferables(key, transferables, seen)
+            collectTransferables(value, transferables, seen)
         }
     } else if (Array.isArray(obj) || obj instanceof Set) {
-        for (const value of obj) collectTransferables(value, transferables, seen);
+        for (const value of obj) collectTransferables(value, transferables, seen)
     } else if (obj.constructor === Object) {
-        for (const value of Object.values(obj)) collectTransferables(value, transferables, seen);
+        for (const value of Object.values(obj)) collectTransferables(value, transferables, seen)
     }
-    return transferables;
+    return transferables
 }
 
 function replaceStreamsWithPorts(obj: any, release: () => void, cleanups: (() => void)[], active?: Set<() => void>) {
-    let remaining = 0;
-    const ports: MessagePort[] = [];
-    if (!obj || typeof obj !== 'object') return { result: obj, ports };
+    let remaining = 0
+    const ports: MessagePort[] = []
+    if (!obj || typeof obj !== 'object') return { result: obj, ports }
 
     const replace = (val: any): any => {
-        if (!(val instanceof ReadableStream)) return val;
+        if (!(val instanceof ReadableStream)) return val
 
-        const reader = val.getReader();
-        const ch = new MessageChannel();
-        ports.push(ch.port2);
+        const reader = val.getReader()
+        const ch = new MessageChannel()
+        ports.push(ch.port2)
 
-        remaining++;
-        let credits = 0;
-        let reading = false;
-        let finished = false;
+        remaining++
+        let credits = 0
+        let reading = false
+        let finished = false
 
         const finish = () => {
-            if (finished) return;
-            finished = true;
-            ch.port1.onmessage = null;
-            ch.port1.close();
-            active?.delete(cleanup);
-            if (--remaining === 0) release();
-        };
+            if (finished) return
+            finished = true
+            ch.port1.onmessage = null
+            ch.port1.close()
+            active?.delete(cleanup)
+            if (--remaining === 0) release()
+        }
 
         const cleanup = () => {
-            if (finished) return;
-            reader.cancel().catch(() => {});
-            finish();
-        };
-        active?.add(cleanup);
-        cleanups.push(cleanup);
+            if (finished) return
+            reader.cancel().catch(() => {})
+            finish()
+        }
+        active?.add(cleanup)
+        cleanups.push(cleanup)
 
         const pump = async () => {
-            if (reading || finished) return;
-            reading = true;
+            if (reading || finished) return
+            reading = true
             try {
                 while (credits > 0 && !finished) {
-                    credits--;
-                    const { done, value } = await reader.read();
-                    if (finished) return;
-                    if (done) { ch.port1.postMessage({ done: true }); finish(); return; }
-                    ch.port1.postMessage({ done: false, value });
+                    credits--
+                    const { done, value } = await reader.read()
+                    if (finished) return
+                    if (done) {
+                        ch.port1.postMessage({ done: true })
+                        finish()
+                        return
+                    }
+                    ch.port1.postMessage({ done: false, value })
                 }
             } catch (e: any) {
-                try { ch.port1.postMessage({ done: true, error: e.message }); } catch {}
-                finish();
+                try {
+                    ch.port1.postMessage({ done: true, error: e.message })
+                } catch {}
+                finish()
             } finally {
-                reading = false;
+                reading = false
             }
-        };
+        }
 
         ch.port1.onmessage = (e: MessageEvent) => {
             if (e.data?.cancel) {
-                cleanup();
+                cleanup()
             } else if (e.data?.pull) {
-                credits++;
-                pump();
+                credits++
+                pump()
             }
-        };
+        }
 
-        return { __type: 'STREAM_PORT', portIndex: ports.length - 1 };
-    };
-
-    if (obj instanceof ReadableStream) return { result: replace(obj), ports };
-    if (obj.constructor === Object) {
-        const out: any = {};
-        for (const k of Object.keys(obj)) out[k] = replace(obj[k]);
-        return { result: ports.length ? out : obj, ports };
+        return { __type: 'STREAM_PORT', portIndex: ports.length - 1 }
     }
 
-    return { result: obj, ports };
+    if (obj instanceof ReadableStream) return { result: replace(obj), ports }
+    if (obj.constructor === Object) {
+        const out: any = {}
+        for (const k of Object.keys(obj)) out[k] = replace(obj[k])
+        return { result: ports.length ? out : obj, ports }
+    }
+
+    return { result: obj, ports }
 }
 
 const GUEST_BRIDGE_SCRIPT = `
@@ -474,79 +486,78 @@ await (async function() {
 
     Object.freeze(window.postMessage);
 })();
-`;
+`
 
 // Callbacks may be fire-and-forget, so mark rejection handled before returning it.
 function quietSandboxTerminated(): Promise<never> {
-    const failed = Promise.reject(new Error('Sandbox terminated'));
-    failed.catch(() => {});
-    return failed;
+    const failed = Promise.reject(new Error('Sandbox terminated'))
+    failed.catch(() => {})
+    return failed
 }
 
 export class SandboxHost {
-    private iframe: HTMLIFrameElement;
-    private apiFactory: any;
-    private nonce = createEntityId();
-    private csp: string;
+    private iframe: HTMLIFrameElement
+    private apiFactory: any
+    private nonce = createEntityId()
+    private csp: string
 
-    private instanceRegistry = new Map<string, any>();
-    private abortControllers = new Map<string, AbortController>();
-    private messageHandlerRef: ((event: MessageEvent) => void) | null = null;
-    private callbackWrapperCache = new Map<string, Function>();
+    private instanceRegistry = new Map<string, any>()
+    private abortControllers = new Map<string, AbortController>()
+    private messageHandlerRef: ((event: MessageEvent) => void) | null = null
+    private callbackWrapperCache = new Map<string, Function>()
 
-    private pendingCallbacks = new Map<string, { resolve: Function, reject: Function, call?: Promise<unknown> }>();
-    private terminated = false;
+    private pendingCallbacks = new Map<string, { resolve: Function; reject: Function; call?: Promise<unknown> }>()
+    private terminated = false
 
     // Close bridged streams on termination so peers do not wait for an iframe that is gone.
-    private activeStreamCleanups = new Set<() => void>();
+    private activeStreamCleanups = new Set<() => void>()
 
     constructor(apiFactory: any) {
-        this.apiFactory = apiFactory;
-        const appOrigin = new URL(window.location.href).origin;
-        const resourceOrigin = appOrigin === 'null' ? '' : `${appOrigin}/assets/ `;
-        this.csp = `connect-src 'none'; script-src 'nonce-${this.nonce}' 'wasm-unsafe-eval'; frame-src 'none'; object-src 'none'; style-src ${resourceOrigin}https://fonts.googleapis.com 'unsafe-inline'; default-src 'none'; img-src ${resourceOrigin}data: blob:; font-src * data: blob:; media-src ${resourceOrigin}data: blob:; form-action 'none'; base-uri 'none';`;
+        this.apiFactory = apiFactory
+        const appOrigin = new URL(window.location.href).origin
+        const resourceOrigin = appOrigin === 'null' ? '' : `${appOrigin}/assets/ `
+        this.csp = `connect-src 'none'; script-src 'nonce-${this.nonce}' 'wasm-unsafe-eval'; frame-src 'none'; object-src 'none'; style-src ${resourceOrigin}https://fonts.googleapis.com 'unsafe-inline'; default-src 'none'; img-src ${resourceOrigin}data: blob:; font-src * data: blob:; media-src ${resourceOrigin}data: blob:; form-action 'none'; base-uri 'none';`
     }
 
     public executeInIframe(code: string): Promise<any> {
         return new Promise((resolve, reject) => {
-            const reqId = 'exec_' + Math.random().toString(36).substring(2);
+            const reqId = 'exec_' + Math.random().toString(36).substring(2)
 
             const handler = (event: MessageEvent) => {
-                if (event.source !== this.iframe.contentWindow) return;
-                const data = event.data;
+                if (event.source !== this.iframe.contentWindow) return
+                const data = event.data
 
                 if (data.type === 'EXEC_RESULT' && data.reqId === reqId) {
-                    window.removeEventListener('message', handler);
+                    window.removeEventListener('message', handler)
                     if (data.error) {
-                        reject(new Error(data.error));
+                        reject(new Error(data.error))
                     } else {
-                        resolve(data.result);
+                        resolve(data.result)
                     }
                 }
-            };
+            }
 
-            window.addEventListener('message', handler);
+            window.addEventListener('message', handler)
 
-            this.iframe.contentWindow?.postMessage({
-                type: 'EXECUTE_CODE',
-                reqId,
-                code
-            }, '*');
-        });
+            this.iframe.contentWindow?.postMessage(
+                {
+                    type: 'EXECUTE_CODE',
+                    reqId,
+                    code,
+                },
+                '*',
+            )
+        })
     }
 
     private serialize(val: any): any {
-        if (
-            val &&
-            (typeof val === 'object' || typeof val === 'function') &&
-            val.__classType === 'REMOTE_REQUIRED'
-        ) {
-            const id = 'ref_' + Math.random().toString(36).substring(2);
-            this.instanceRegistry.set(id, val);
-            return { __type: 'REMOTE_REF', id } as RemoteRef;
+        if (val && (typeof val === 'object' || typeof val === 'function') && val.__classType === 'REMOTE_REQUIRED') {
+            const id = 'ref_' + Math.random().toString(36).substring(2)
+            this.instanceRegistry.set(id, val)
+            return { __type: 'REMOTE_REF', id } as RemoteRef
         }
 
-        if(val instanceof Response) {
+        if (val instanceof Response) {
             return {
                 __type: 'CALLBACK_STREAMS',
                 __specialType: 'Response',
@@ -554,289 +565,307 @@ export class SandboxHost {
                 init: {
                     status: val.status,
                     statusText: val.statusText,
-                    headers: Array.from(val.headers.entries())
-                }
-            };
+                    headers: Array.from(val.headers.entries()),
+                },
+            }
         }
 
-        if(
-            val instanceof WritableStream
-            || val instanceof TransformStream
-        ) {
+        if (val instanceof WritableStream || val instanceof TransformStream) {
             return {
                 __type: 'CALLBACK_STREAMS',
                 __specialType: 'none',
-                value: val
-            };
+                value: val,
+            }
         }
-        return val;
+        return val
     }
 
     private deserializeArgs(args: any[], usedAbortIds?: string[]) {
         return args.map(arg => {
             if (arg && arg.__type === 'CALLBACK_REF') {
-                const cbRef = arg as CallbackRef;
+                const cbRef = arg as CallbackRef
 
-                const cached = this.callbackWrapperCache.get(cbRef.id);
-                if (cached) return cached;
+                const cached = this.callbackWrapperCache.get(cbRef.id)
+                if (cached) return cached
 
                 const wrapper = (...innerArgs: any[]) => {
-                    if (this.terminated) return quietSandboxTerminated();
-                    const reqId = 'cb_req_' + Math.random().toString(36).substring(2);
+                    if (this.terminated) return quietSandboxTerminated()
+                    const reqId = 'cb_req_' + Math.random().toString(36).substring(2)
                     const call = new Promise((resolve, reject) => {
-                        this.pendingCallbacks.set(reqId, { resolve, reject });
+                        this.pendingCallbacks.set(reqId, { resolve, reject })
 
                         // Explicit signal references let aborts cross the iframe boundary.
                         const sanitizedArgs = innerArgs.map(arg => {
                             if (arg instanceof AbortSignal) {
-                                const abortId = 'abort_' + Math.random().toString(36).substring(2);
+                                const abortId = 'abort_' + Math.random().toString(36).substring(2)
                                 const ref: AbortSignalRef = {
                                     __type: 'ABORT_SIGNAL_REF',
                                     abortId,
                                     aborted: arg.aborted,
                                     metadata: rpcAbortSignalMetadata.get(arg),
-                                };
-                                if (!arg.aborted) {
-                                    arg.addEventListener('abort', () => {
-                                        try {
-                                            this.iframe.contentWindow?.postMessage({
-                                                type: 'ABORT_SIGNAL',
-                                                abortId
-                                            } as RpcMessage, '*');
-                                        } catch {}
-                                    }, { once: true });
                                 }
-                                return ref;
+                                if (!arg.aborted) {
+                                    arg.addEventListener(
+                                        'abort',
+                                        () => {
+                                            try {
+                                                this.iframe.contentWindow?.postMessage(
+                                                    {
+                                                        type: 'ABORT_SIGNAL',
+                                                        abortId,
+                                                    } as RpcMessage,
+                                                    '*',
+                                                )
+                                            } catch {}
+                                        },
+                                        { once: true },
+                                    )
+                                }
+                                return ref
                             }
-                            return this.serialize(arg);
-                        });
+                            return this.serialize(arg)
+                        })
 
                         const message = {
                             type: 'INVOKE_CALLBACK',
                             id: cbRef.id,
                             reqId,
-                            args: sanitizedArgs
-                        };
-                        const transferables = collectTransferables(message);
-                        this.iframe.contentWindow?.postMessage(message, '*', transferables);
-                    });
-                    const pending = this.pendingCallbacks.get(reqId);
-                    if (pending) pending.call = call;
-                    return call;
-                };
-                this.callbackWrapperCache.set(cbRef.id, wrapper);
-                return wrapper;
+                            args: sanitizedArgs,
+                        }
+                        const transferables = collectTransferables(message)
+                        this.iframe.contentWindow?.postMessage(message, '*', transferables)
+                    })
+                    const pending = this.pendingCallbacks.get(reqId)
+                    if (pending) pending.call = call
+                    return call
+                }
+                this.callbackWrapperCache.set(cbRef.id, wrapper)
+                return wrapper
             }
             if (arg && arg.__type === 'REMOTE_REF') {
-                const remoteRef = arg as RemoteRef;
-                const instance = this.instanceRegistry.get(remoteRef.id);
+                const remoteRef = arg as RemoteRef
+                const instance = this.instanceRegistry.get(remoteRef.id)
                 if (instance) {
-                    return instance;
+                    return instance
                 }
             }
             if (arg && typeof arg === 'object' && arg.constructor === Object) {
-                let out: any = null;
+                let out: any = null
                 for (const [key, val] of Object.entries<any>(arg)) {
                     if (val && val.__type === 'ABORT_SIGNAL_REF') {
-                        if (!out) out = { ...arg };
-                        const abortRef = val as AbortSignalRef, controller = new AbortController();
+                        if (!out) out = { ...arg }
+                        const abortRef = val as AbortSignalRef,
+                            controller = new AbortController()
 
-                        if (abortRef.aborted) controller.abort();
-                        else this.abortControllers.set(abortRef.abortId, controller);
+                        if (abortRef.aborted) controller.abort()
+                        else this.abortControllers.set(abortRef.abortId, controller)
 
-                        usedAbortIds?.push(abortRef.abortId);
-                        out[key] = controller.signal;
+                        usedAbortIds?.push(abortRef.abortId)
+                        out[key] = controller.signal
                         if (abortRef.metadata) {
-                            rpcAbortSignalMetadata.set(controller.signal, abortRef.metadata);
+                            rpcAbortSignalMetadata.set(controller.signal, abortRef.metadata)
                         }
                     }
                 }
-                if (out) return out;
+                if (out) return out
             }
-            return arg;
-        });
+            return arg
+        })
     }
 
     private reconstructStreamsFromPorts(obj: any, ports: readonly MessagePort[]): any {
-        if (!obj || typeof obj !== 'object' || ports.length === 0) return obj;
+        if (!obj || typeof obj !== 'object' || ports.length === 0) return obj
 
         const reconstruct = (val: any): any => {
-            if (val?.__type !== 'STREAM_PORT' || typeof val.portIndex !== 'number') return val;
+            if (val?.__type !== 'STREAM_PORT' || typeof val.portIndex !== 'number') return val
 
-            const port = ports[val.portIndex];
-            if (!port) throw new Error(`Stream port at index ${val.portIndex} not received`);
+            const port = ports[val.portIndex]
+            if (!port) throw new Error(`Stream port at index ${val.portIndex} not received`)
 
-            const cleanups = this.activeStreamCleanups;
-            let cleanup: (() => void) | null = null;
+            const cleanups = this.activeStreamCleanups
+            let cleanup: (() => void) | null = null
             const unregister = () => {
                 if (cleanup) {
-                    cleanups.delete(cleanup);
-                    cleanup = null;
+                    cleanups.delete(cleanup)
+                    cleanup = null
                 }
-            };
+            }
 
             return new ReadableStream({
                 start(controller) {
                     port.onmessage = (e: MessageEvent) => {
                         if (e.data.done) {
-                            if (e.data.error) controller.error(new Error(e.data.error));
-                            else controller.close();
-                            port.onmessage = null;
-                            port.close();
-                            unregister();
+                            if (e.data.error) controller.error(new Error(e.data.error))
+                            else controller.close()
+                            port.onmessage = null
+                            port.close()
+                            unregister()
                         } else {
-                            controller.enqueue(e.data.value);
+                            controller.enqueue(e.data.value)
                         }
-                    };
+                    }
                     cleanup = () => {
-                        controller.error(new Error('Sandbox terminated'));
-                        port.onmessage = null;
-                        port.close();
-                    };
-                    cleanups.add(cleanup);
+                        controller.error(new Error('Sandbox terminated'))
+                        port.onmessage = null
+                        port.close()
+                    }
+                    cleanups.add(cleanup)
                 },
                 pull() {
-                    port.postMessage({ pull: true });
+                    port.postMessage({ pull: true })
                 },
                 cancel() {
-                    port.postMessage({ cancel: true });
-                    port.onmessage = null;
-                    port.close();
-                    unregister();
-                }
-            });
-        };
+                    port.postMessage({ cancel: true })
+                    port.onmessage = null
+                    port.close()
+                    unregister()
+                },
+            })
+        }
 
-        if (obj.__type === 'STREAM_PORT') return reconstruct(obj);
-        const out: any = {};
-        for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k]);
-        return out;
+        if (obj.__type === 'STREAM_PORT') return reconstruct(obj)
+        const out: any = {}
+        for (const k of Object.keys(obj)) out[k] = reconstruct(obj[k])
+        return out
     }
 
     private closeActiveStreams() {
         for (const cleanup of [...this.activeStreamCleanups]) {
-            try { cleanup(); } catch {}
+            try {
+                cleanup()
+            } catch {}
         }
-        this.activeStreamCleanups.clear();
+        this.activeStreamCleanups.clear()
     }
 
-    public run(container: HTMLElement|HTMLIFrameElement, userCode: string) {
-        if(container instanceof HTMLIFrameElement) {
-            this.iframe = container;
+    public run(container: HTMLElement | HTMLIFrameElement, userCode: string) {
+        if (container instanceof HTMLIFrameElement) {
+            this.iframe = container
         } else {
-            this.iframe = document.createElement('iframe');
-            container.appendChild(this.iframe);
+            this.iframe = document.createElement('iframe')
+            container.appendChild(this.iframe)
         }
 
-        this.iframe.style.width = "100%";
-        this.iframe.style.height = "100%";
-        this.iframe.style.border = "none";
+        this.iframe.style.width = '100%'
+        this.iframe.style.height = '100%'
+        this.iframe.style.border = 'none'
 
-        this.iframe.style.backgroundColor = "transparent";
-        this.iframe.setAttribute('allowTransparency', 'true');
+        this.iframe.style.backgroundColor = 'transparent'
+        this.iframe.setAttribute('allowTransparency', 'true')
 
-        this.iframe.sandbox.add('allow-scripts');
+        this.iframe.sandbox.add('allow-scripts')
         this.iframe.sandbox.add('allow-modals')
         this.iframe.sandbox.add('allow-downloads')
         this.iframe.setAttribute('allow', 'screen-wake-lock')
 
-        this.iframe.setAttribute('csp', this.csp);
+        this.iframe.setAttribute('csp', this.csp)
 
         const messageHandler = async (event: MessageEvent) => {
-            if (event.source !== this.iframe.contentWindow) return;
-            const data = event.data as RpcMessage;
+            if (event.source !== this.iframe.contentWindow) return
+            const data = event.data as RpcMessage
 
             if (data.type === 'CALLBACK_RETURN') {
-                const req = this.pendingCallbacks.get(data.reqId!);
+                const req = this.pendingCallbacks.get(data.reqId!)
                 if (req) {
-                    if (data.error) req.reject(new Error(data.error));
+                    if (data.error) req.reject(new Error(data.error))
                     else {
                         try {
-                            req.resolve(this.reconstructStreamsFromPorts(data.result, event.ports));
+                            req.resolve(this.reconstructStreamsFromPorts(data.result, event.ports))
                         } catch (e) {
-                            req.reject(e);
+                            req.reject(e)
                         }
                     }
-                    this.pendingCallbacks.delete(data.reqId!);
+                    this.pendingCallbacks.delete(data.reqId!)
                 }
-                return;
+                return
             }
 
             if (data.type === 'ABORT_SIGNAL') {
-                const controller = this.abortControllers.get(data.abortId!);
+                const controller = this.abortControllers.get(data.abortId!)
                 if (controller) {
-                    controller.abort();
-                    this.abortControllers.delete(data.abortId!);
+                    controller.abort()
+                    this.abortControllers.delete(data.abortId!)
                 }
-                return;
+                return
             }
 
             if (data.type === 'RELEASE_INSTANCE') {
-                this.instanceRegistry.delete(data.id!);
-                return;
+                this.instanceRegistry.delete(data.id!)
+                return
             }
 
             if (data.type === 'CALL_ROOT' || data.type === 'CALL_INSTANCE') {
-                const response: RpcMessage = { type: 'RESPONSE', reqId: data.reqId };
-                const usedAbortIds: string[] = [];
-                let transferables: Transferable[] = [];
-                const streamCleanups: (() => void)[] = [];
+                const response: RpcMessage = { type: 'RESPONSE', reqId: data.reqId }
+                const usedAbortIds: string[] = []
+                let transferables: Transferable[] = []
+                const streamCleanups: (() => void)[] = []
                 const release = () => {
-                    for (const id of usedAbortIds) this.abortControllers.delete(id);
-                };
+                    for (const id of usedAbortIds) this.abortControllers.delete(id)
+                }
 
                 try {
-                    const args = this.deserializeArgs(data.args || [], usedAbortIds);
-                    let result: any;
+                    const args = this.deserializeArgs(data.args || [], usedAbortIds)
+                    let result: any
 
                     if (data.type === 'CALL_ROOT') {
-                        const fn = this.apiFactory[data.method!];
-                        if (!Object.hasOwn(this.apiFactory, data.method!) || typeof fn !== 'function') throw new Error(`API method ${data.method} not found`);
-                        result = await fn(...args);
+                        const fn = this.apiFactory[data.method!]
+                        if (!Object.hasOwn(this.apiFactory, data.method!) || typeof fn !== 'function')
+                            throw new Error(`API method ${data.method} not found`)
+                        result = await fn(...args)
                     } else {
-                        const instance = this.instanceRegistry.get(data.id!);
-                        if (!instance) throw new Error("Instance not found or released");
-                        if (typeof instance[data.method!] !== 'function') throw new Error(`Method ${data.method} missing on instance`);
-                        result = await instance[data.method!](...args);
+                        const instance = this.instanceRegistry.get(data.id!)
+                        if (!instance) throw new Error('Instance not found or released')
+                        if (typeof instance[data.method!] !== 'function')
+                            throw new Error(`Method ${data.method} missing on instance`)
+                        result = await instance[data.method!](...args)
                     }
 
-                    response.result = this.serialize(result);
-                    const { result: streamResult, ports: streamPorts } = replaceStreamsWithPorts(response.result, release, streamCleanups, this.activeStreamCleanups);
-                    response.result = streamResult;
-                    transferables = collectTransferables(response, streamPorts);
-
+                    response.result = this.serialize(result)
+                    const { result: streamResult, ports: streamPorts } = replaceStreamsWithPorts(
+                        response.result,
+                        release,
+                        streamCleanups,
+                        this.activeStreamCleanups,
+                    )
+                    response.result = streamResult
+                    transferables = collectTransferables(response, streamPorts)
                 } catch (err: any) {
-                    for (const cleanup of streamCleanups) cleanup();
-                    delete response.result;
-                    response.error = err?.message || String(err || "Host execution error");
+                    for (const cleanup of streamCleanups) cleanup()
+                    delete response.result
+                    response.error = err?.message || String(err || 'Host execution error')
                 } finally {
-                    if (!streamCleanups.length) release();
+                    if (!streamCleanups.length) release()
                 }
 
                 if (isDebugEnabled()) {
-                    console.debug("Original request:", data);
-                    console.debug('Original response:', response, transferables);
+                    console.debug('Original request:', data)
+                    console.debug('Original response:', response, transferables)
                 }
                 try {
-                    this.iframe.contentWindow?.postMessage(response, '*', transferables);
+                    this.iframe.contentWindow?.postMessage(response, '*', transferables)
                 } catch (error) {
-                    for (const cleanup of streamCleanups) cleanup();
+                    for (const cleanup of streamCleanups) cleanup()
                     try {
-                        this.iframe.contentWindow?.postMessage({
-                            type: 'RESPONSE',
-                            reqId: data.reqId,
-                            error: 'Failed to post message to iframe: ' + ((error as any)?.message || String(error || "Unknown error"))
-                        }, '*');
+                        this.iframe.contentWindow?.postMessage(
+                            {
+                                type: 'RESPONSE',
+                                reqId: data.reqId,
+                                error:
+                                    'Failed to post message to iframe: ' +
+                                    ((error as any)?.message || String(error || 'Unknown error')),
+                            },
+                            '*',
+                        )
                     } catch {}
-                    console.error('Failed to post message to iframe:', error);
+                    console.error('Failed to post message to iframe:', error)
                 }
             }
-        };
+        }
 
-        this.messageHandlerRef = messageHandler;
-        window.addEventListener('message', this.messageHandlerRef);
+        this.messageHandlerRef = messageHandler
+        window.addEventListener('message', this.messageHandlerRef)
 
-        const methods = Object.keys(this.apiFactory).filter(key => typeof this.apiFactory[key] === 'function');
+        const methods = Object.keys(this.apiFactory).filter(key => typeof this.apiFactory[key] === 'function')
         const html = `
       <!DOCTYPE html>
       <html>
@@ -863,33 +892,33 @@ export class SandboxHost {
         </script>
       </body>
       </html>
-    `;
+    `
 
-        this.iframe.srcdoc = html;
+        this.iframe.srcdoc = html
 
         return () => {
-            this.terminate();
-        };
+            this.terminate()
+        }
     }
 
     public terminate() {
-        this.terminated = true;
+        this.terminated = true
         if (this.messageHandlerRef) {
-            window.removeEventListener('message', this.messageHandlerRef);
-            this.messageHandlerRef = null;
+            window.removeEventListener('message', this.messageHandlerRef)
+            this.messageHandlerRef = null
         }
         if (this.iframe) {
-            this.iframe.remove();
+            this.iframe.remove()
         }
-        this.closeActiveStreams();
-        this.instanceRegistry.clear();
+        this.closeActiveStreams()
+        this.instanceRegistry.clear()
         // Unawaited listener callbacks still need their termination rejection handled.
         for (const pending of this.pendingCallbacks.values()) {
-            pending.call?.catch(() => {});
-            pending.reject(new Error('Sandbox terminated'));
+            pending.call?.catch(() => {})
+            pending.reject(new Error('Sandbox terminated'))
         }
-        this.pendingCallbacks.clear();
-        this.abortControllers.clear();
-        this.callbackWrapperCache.clear();
+        this.pendingCallbacks.clear()
+        this.abortControllers.clear()
+        this.callbackWrapperCache.clear()
     }
 }

@@ -23,13 +23,9 @@ export interface ProfileUpdateOptions {
     now?: () => number
 }
 
-export type ModelPresetAbilityDefaults = Partial<Pick<
-    ModelPreset,
-    'foldSystemPrompt'
-    | 'keepFirstSystemPrompt'
-    | 'alternateRole'
-    | 'startWithUserInput'
->>
+export type ModelPresetAbilityDefaults = Partial<
+    Pick<ModelPreset, 'foldSystemPrompt' | 'keepFirstSystemPrompt' | 'alternateRole' | 'startWithUserInput'>
+>
 
 export interface ProfileSnapshotUpdateOptions extends ProfileUpdateOptions {
     sourceProfile?: ModelPresetSourceProfile
@@ -68,15 +64,15 @@ interface ResolvedProfileTarget {
 }
 
 // Presets must render and dispatch without consulting the source registry.
-export function isUsableModelProfileSnapshot(
-    snapshot: ResolvedModelProfileSnapshot | null | undefined,
-): boolean {
-    return !!snapshot
-        && !!snapshot.auth
-        && !!snapshot.endpoint
-        && Array.isArray(snapshot.schema)
-        && Array.isArray(snapshot.uiSchema?.groups)
-        && Array.isArray(snapshot.uiSchema?.fields)
+export function isUsableModelProfileSnapshot(snapshot: ResolvedModelProfileSnapshot | null | undefined): boolean {
+    return (
+        !!snapshot &&
+        !!snapshot.auth &&
+        !!snapshot.endpoint &&
+        Array.isArray(snapshot.schema) &&
+        Array.isArray(snapshot.uiSchema?.groups) &&
+        Array.isArray(snapshot.uiSchema?.fields)
+    )
 }
 
 // Transient plugin profiles remain snapshot-only.
@@ -111,15 +107,11 @@ export function replaceModelPresetProfile(
     const resolved = resolveProfileTarget(target)
     if (!resolved || !isUsableModelProfileSnapshot(resolved.snapshot)) return undefined
 
-    const { values, droppedKeys } = migrateUserValues(
-        preset.userValues,
-        resolved.snapshot.schema,
-        {
-            currentSchema: Array.isArray(preset.profileSnapshot?.schema)
-                ? preset.profileSnapshot.schema.filter(Boolean)
-                : [],
-        },
-    )
+    const { values, droppedKeys } = migrateUserValues(preset.userValues, resolved.snapshot.schema, {
+        currentSchema: Array.isArray(preset.profileSnapshot?.schema)
+            ? preset.profileSnapshot.schema.filter(Boolean)
+            : [],
+    })
     const updatedAt = (options.now ?? Date.now)()
     const orphanValues = preserveDroppedUserValues(preset, droppedKeys)
 
@@ -141,16 +133,10 @@ export function diffProfileSnapshot(
     current: ResolvedModelProfileSnapshot | null | undefined,
     latest: ResolvedModelProfileSnapshot,
 ): SnapshotDiff {
-    const currentSchema = Array.isArray(current?.schema)
-        ? current.schema.filter(Boolean)
-        : []
+    const currentSchema = Array.isArray(current?.schema) ? current.schema.filter(Boolean) : []
     const currentUiSchema: RegistryUiSchema = {
-        groups: Array.isArray(current?.uiSchema?.groups)
-            ? current.uiSchema.groups.filter(Boolean)
-            : [],
-        fields: Array.isArray(current?.uiSchema?.fields)
-            ? current.uiSchema.fields.filter(Boolean)
-            : [],
+        groups: Array.isArray(current?.uiSchema?.groups) ? current.uiSchema.groups.filter(Boolean) : [],
+        fields: Array.isArray(current?.uiSchema?.fields) ? current.uiSchema.fields.filter(Boolean) : [],
     }
     return {
         profileId: latest.profileId,
@@ -181,16 +167,12 @@ export function applyProfileSnapshotUpdate(
     const currentSchema = Array.isArray(preset.profileSnapshot?.schema)
         ? preset.profileSnapshot.schema.filter(Boolean)
         : []
-    const currentSchemaByKey = new Map(currentSchema.map((f) => [f.key, f]))
-    const latestSchemaByKey = new Map(latestSnapshot.schema.map((f) => [f.key, f]))
-    const { values: nextUserValues, droppedKeys } = migrateUserValues(
-        preset.userValues,
-        latestSnapshot.schema,
-        {
-            currentSchema,
-            seedDefaults: false,
-        },
-    )
+    const currentSchemaByKey = new Map(currentSchema.map(f => [f.key, f]))
+    const latestSchemaByKey = new Map(latestSnapshot.schema.map(f => [f.key, f]))
+    const { values: nextUserValues, droppedKeys } = migrateUserValues(preset.userValues, latestSnapshot.schema, {
+        currentSchema,
+        seedDefaults: false,
+    })
     const droppedKeySet = new Set(droppedKeys)
     const movedToOrphan: OrphanedUserValue[] = []
 
@@ -247,19 +229,20 @@ export function refreshModelPresetProfile(
     return replaceModelPresetProfile(preset, target, options)
 }
 
-function resolveProfileTarget(
-    target: ModelPresetProfileTarget,
-): ResolvedProfileTarget | undefined {
+function resolveProfileTarget(target: ModelPresetProfileTarget): ResolvedProfileTarget | undefined {
     const entry = target.registry.registries[target.registryId]
     const profile = entry?.profiles?.[target.profileId]
     if (!entry || !profile) return undefined
 
     return {
         profile,
-        snapshot: resolveSnapshot({
-            schemaVersion: target.registry.schemaVersion,
-            registries: { [target.registryId]: entry },
-        }, target.profileId),
+        snapshot: resolveSnapshot(
+            {
+                schemaVersion: target.registry.schemaVersion,
+                registries: { [target.registryId]: entry },
+            },
+            target.profileId,
+        ),
     }
 }
 
@@ -290,12 +273,9 @@ function preserveDroppedUserValues(
     return Object.keys(orphanValues).length > 0 ? orphanValues : undefined
 }
 
-function diffSchemaFields(
-    current: RegistryFieldSchema[],
-    latest: RegistryFieldSchema[],
-): SnapshotSchemaFieldChange[] {
-    const currentByKey = new Map(current.map((f) => [f.key, f]))
-    const latestByKey = new Map(latest.map((f) => [f.key, f]))
+function diffSchemaFields(current: RegistryFieldSchema[], latest: RegistryFieldSchema[]): SnapshotSchemaFieldChange[] {
+    const currentByKey = new Map(current.map(f => [f.key, f]))
+    const latestByKey = new Map(latest.map(f => [f.key, f]))
     const changes: SnapshotSchemaFieldChange[] = []
 
     for (const field of latest) {
@@ -317,10 +297,7 @@ function diffSchemaFields(
     return changes
 }
 
-function compareSchemaField(
-    a: RegistryFieldSchema,
-    b: RegistryFieldSchema,
-): SnapshotSchemaFieldChange | null {
+function compareSchemaField(a: RegistryFieldSchema, b: RegistryFieldSchema): SnapshotSchemaFieldChange | null {
     const modified: string[] = []
     const typeChanged = a.type !== b.type
     if (typeChanged) modified.push('type')
@@ -345,12 +322,9 @@ function compareSchemaField(
     }
 }
 
-function diffUiFields(
-    current: RegistryUiSchema,
-    latest: RegistryUiSchema,
-): SnapshotUiFieldChange[] {
-    const currentByKey = new Map(current.fields.map((f) => [f.key, f]))
-    const latestByKey = new Map(latest.fields.map((f) => [f.key, f]))
+function diffUiFields(current: RegistryUiSchema, latest: RegistryUiSchema): SnapshotUiFieldChange[] {
+    const currentByKey = new Map(current.fields.map(f => [f.key, f]))
+    const latestByKey = new Map(latest.fields.map(f => [f.key, f]))
     const changes: SnapshotUiFieldChange[] = []
 
     for (const field of latest.fields) {
@@ -372,10 +346,7 @@ function diffUiFields(
     return changes
 }
 
-function compareUiField(
-    a: RegistryUiField,
-    b: RegistryUiField,
-): SnapshotUiFieldChange | null {
+function compareUiField(a: RegistryUiField, b: RegistryUiField): SnapshotUiFieldChange | null {
     const modified: string[] = []
     if (a.widget !== b.widget) modified.push('widget')
     if (a.visibility !== b.visibility) modified.push('visibility')
@@ -388,12 +359,9 @@ function compareUiField(
     return { key: a.key, changeKind: 'modified', modifiedAttributes: modified }
 }
 
-function diffUiGroups(
-    current: RegistryUiSchema,
-    latest: RegistryUiSchema,
-): SnapshotUiGroupChange[] {
-    const currentById = new Map(current.groups.map((g) => [g.id, g]))
-    const latestById = new Map(latest.groups.map((g) => [g.id, g]))
+function diffUiGroups(current: RegistryUiSchema, latest: RegistryUiSchema): SnapshotUiGroupChange[] {
+    const currentById = new Map(current.groups.map(g => [g.id, g]))
+    const latestById = new Map(latest.groups.map(g => [g.id, g]))
     const changes: SnapshotUiGroupChange[] = []
 
     for (const group of latest.groups) {
@@ -416,18 +384,12 @@ function diffUiGroups(
     return changes
 }
 
-function endpointEqual(
-    a: RegistryEndpoint | null | undefined,
-    b: RegistryEndpoint | null | undefined,
-): boolean {
+function endpointEqual(a: RegistryEndpoint | null | undefined, b: RegistryEndpoint | null | undefined): boolean {
     if (!a || !b) return a === b
     return a.kind === b.kind && a.url === b.url && a.path === b.path
 }
 
-function authEqual(
-    a: RegistryAuth | null | undefined,
-    b: RegistryAuth | null | undefined,
-): boolean {
+function authEqual(a: RegistryAuth | null | undefined, b: RegistryAuth | null | undefined): boolean {
     if (!a || !b) return a === b
     if (a.kind !== b.kind) return false
     return arrayEqual(a.fields, b.fields)
@@ -458,10 +420,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
         if (aKeys.length !== bKeys.length) return false
         for (const key of aKeys) {
             if (!Object.prototype.hasOwnProperty.call(b, key)) return false
-            if (!deepEqual(
-                (a as Record<string, unknown>)[key],
-                (b as Record<string, unknown>)[key],
-            )) return false
+            if (!deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
         }
         return true
     }

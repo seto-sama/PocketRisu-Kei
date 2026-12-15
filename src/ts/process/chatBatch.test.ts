@@ -15,7 +15,13 @@ vi.mock('../storage/database.svelte', () => ({
 vi.mock('../debug', () => ({ isDebugEnabled: () => false }))
 vi.mock('../storage/chatSelection.svelte', () => ({ getChatPage: () => 0 }))
 vi.mock('../storage/messageContent', () => ({}))
-vi.mock('../stores.svelte', () => ({ selIdState: { get selId() { return state.selected } } }))
+vi.mock('../stores.svelte', () => ({
+    selIdState: {
+        get selId() {
+            return state.selected
+        },
+    },
+}))
 vi.mock('../alert.svelte', () => ({ alertNormal: state.alertNormal }))
 vi.mock('../parser/cbsParser', () => ({ risuChatParser: (text: string) => text }))
 vi.mock('./tts', () => ({}))
@@ -27,7 +33,10 @@ import { sendChatBatch } from './chatBatch'
 import { chatProcessState } from './index.svelte'
 import { processMultiCommand } from './command'
 
-async function generateReply(_index: number, { generationTarget }: { generationTarget: { characterId: string, roomId: string } }) {
+async function generateReply(
+    _index: number,
+    { generationTarget }: { generationTarget: { characterId: string; roomId: string } },
+) {
     chatProcessState.busy = true
     const character = state.db.characters.find(item => item.chaId === generationTarget.characterId)
     const index = character.chats.findIndex(item => item.id === generationTarget.roomId)
@@ -39,10 +48,12 @@ async function generateReply(_index: number, { generationTarget }: { generationT
 }
 
 beforeEach(() => {
-    state.db = { characters: ['origin', 'other'].map(id => ({
-        chaId: id,
-        chats: [{ id: `${id}-room`, message: [] }],
-    })) }
+    state.db = {
+        characters: ['origin', 'other'].map(id => ({
+            chaId: id,
+            chats: [{ id: `${id}-room`, message: [] }],
+        })),
+    }
     state.selected = 0
     state.sendChat.mockReset().mockImplementation(generateReply)
     state.alertNormal.mockClear()
@@ -65,7 +76,10 @@ it('shares sequential sending between clear-mode commands and autopilot across n
 
     await sendChatBatch(['third', 'fourth'])
     expect(state.db.characters[1].chats[0].message.map(message => message.data)).toEqual([
-        'third', 'reply:third', 'fourth', 'reply:fourth',
+        'third',
+        'reply:third',
+        'fourth',
+        'reply:fourth',
     ])
     expect(chatProcessState.busy).toBe(false)
 })
@@ -81,6 +95,10 @@ it('stops a failed batch and releases generation state for the next batch', asyn
     expect(chatProcessState.busy).toBe(false)
 
     await sendChatBatch(['retry'])
-    expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual(['first', 'retry', 'reply:retry'])
+    expect(state.db.characters[0].chats[0].message.map(message => message.data)).toEqual([
+        'first',
+        'retry',
+        'reply:retry',
+    ])
     expect(chatProcessState.busy).toBe(false)
 })

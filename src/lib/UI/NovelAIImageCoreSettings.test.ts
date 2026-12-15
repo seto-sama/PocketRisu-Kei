@@ -10,7 +10,15 @@ afterEach(async () => {
     document.body.replaceChildren()
 })
 
-const highConfig = { width: 1216, height: 832, steps: 23, sampler: 'k_euler', cfg_rescale: 0.7, scale: 6, noise_schedule: 'karras' }
+const highConfig = {
+    width: 1216,
+    height: 832,
+    steps: 23,
+    sampler: 'k_euler',
+    cfg_rescale: 0.7,
+    scale: 6,
+    noise_schedule: 'karras',
+}
 
 async function mountSettings(model: string) {
     const settings = {
@@ -24,8 +32,10 @@ async function mountSettings(model: string) {
 }
 
 const saved = () => JSON.parse(document.querySelector('[data-testid="settings"]')!.textContent!)
-const effortSelect = () => [...document.querySelectorAll('select')]
-    .find(select => [...select.options].some(option => option.value === 'medium'))
+const effortSelect = () =>
+    [...document.querySelectorAll('select')].find(select =>
+        [...select.options].some(option => option.value === 'medium'),
+    )
 const shown = () => ({
     sampler: [...document.querySelectorAll('select')].map(select => select.value).find(value => value.startsWith('k_')),
     numbers: [...document.querySelectorAll<HTMLInputElement>('input[type="number"]')].map(input => Number(input.value)),

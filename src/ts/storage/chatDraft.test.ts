@@ -13,7 +13,7 @@ const { mockStore, mockState } = vi.hoisted(() => ({
 vi.mock('./autoStorage', () => ({
     forageStorage: {
         async keys(prefix = '') {
-            return [...mockStore.keys()].filter((k) => k.startsWith(prefix))
+            return [...mockStore.keys()].filter(k => k.startsWith(prefix))
         },
         async setItem(key: string, value: Uint8Array) {
             mockState.onSetItem?.()
@@ -43,8 +43,12 @@ describe('chatDraft write ordering', () => {
     test('a delayed save cannot resurrect a draft a later remove deleted', async () => {
         let releaseSave!: () => void
         let markSaveStarted!: () => void
-        mockState.setItemGate = new Promise((resolve) => { releaseSave = resolve })
-        const saveStarted = new Promise<void>((resolve) => { markSaveStarted = resolve })
+        mockState.setItemGate = new Promise(resolve => {
+            releaseSave = resolve
+        })
+        const saveStarted = new Promise<void>(resolve => {
+            markSaveStarted = resolve
+        })
         mockState.onSetItem = markSaveStarted
 
         void flushChatDraft('ser', 'c1', { m: 'hello' })
@@ -93,5 +97,4 @@ describe('chatDraft round trip', () => {
         const loaded = await loadChatDraft('load', 'c1')
         expect(loaded).toEqual({ m: 'remember me' })
     })
-
 })

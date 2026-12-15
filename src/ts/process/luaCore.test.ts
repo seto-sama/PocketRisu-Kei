@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { assertChatIdentity } from '../../../shared/chatShape.mjs'
-import { invokeLuaMode, luaMayListenForEditMode, registerLuaCoreApis, type LuaCoreAdapter, type LuaCoreChat } from './luaCore'
+import {
+    invokeLuaMode,
+    luaMayListenForEditMode,
+    registerLuaCoreApis,
+    type LuaCoreAdapter,
+    type LuaCoreChat,
+} from './luaCore'
 
 function apiHarness() {
     const functions: Record<string, (...args: any[]) => any> = {}
@@ -14,13 +20,35 @@ function apiHarness() {
         getChat: () => chat,
         getCharacter: () => character,
         getVar: key => variables[key] ?? 'null',
-        setVar: (key, value) => { variables[key] = value },
+        setVar: (key, value) => {
+            variables[key] = value
+        },
         getGlobalVar: () => 'global',
-        stop: () => { stopped = true },
+        stop: () => {
+            stopped = true
+        },
         render: value => `rendered:${value}`,
     }
-    registerLuaCoreApis((name, handler) => { functions[name] = handler }, () => adapter)
-    return { functions, variables, character, get chat() { return chat }, set chat(value) { chat = value }, get stopped() { return stopped } }
+    registerLuaCoreApis(
+        (name, handler) => {
+            functions[name] = handler
+        },
+        () => adapter,
+    )
+    return {
+        functions,
+        variables,
+        character,
+        get chat() {
+            return chat
+        },
+        set chat(value) {
+            chat = value
+        },
+        get stopped() {
+            return stopped
+        },
+    }
 }
 
 describe('Lua core', () => {
@@ -54,20 +82,25 @@ describe('Lua core', () => {
 
     it('preserves existing message metadata and assigns identities to additions in setFullChat', () => {
         const harness = apiHarness()
-        harness.chat.message = [{
-            role: 'char',
-            data: 'before',
-            time: 10,
-            chatId: 'message-1',
-            swipes: ['before', 'alternate'],
-            swipeId: 1,
-            generationInfo: { model: 'model-a' },
-        }]
+        harness.chat.message = [
+            {
+                role: 'char',
+                data: 'before',
+                time: 10,
+                chatId: 'message-1',
+                swipes: ['before', 'alternate'],
+                swipeId: 1,
+                generationInfo: { model: 'model-a' },
+            },
+        ]
 
-        harness.functions.setFullChatMain('allowed', JSON.stringify([
-            { role: 'char', data: 'after', time: 20 },
-            { role: 'user', data: 'added' },
-        ]))
+        harness.functions.setFullChatMain(
+            'allowed',
+            JSON.stringify([
+                { role: 'char', data: 'after', time: 20 },
+                { role: 'user', data: 'added' },
+            ]),
+        )
 
         expect(harness.chat.message[0]).toEqual({
             role: 'char',
@@ -86,12 +119,22 @@ describe('Lua core', () => {
         const stored = () => [
             { role: 'user' as const, data: 'question', chatId: 'user-1', time: 1, name: 'alice' },
             {
-                role: 'char' as const, data: 'selected', chatId: 'char-1', time: 2,
-                swipes: ['previous', 'selected'], swipeId: 1,
+                role: 'char' as const,
+                data: 'selected',
+                chatId: 'char-1',
+                time: 2,
+                swipes: ['previous', 'selected'],
+                swipeId: 1,
                 swipeMetadata: [{ chatId: 'response-1' }, { chatId: 'response-2' }],
                 generationInfo: { model: 'model-a' },
             },
-            { role: 'char' as const, data: 'follow-up', chatId: 'char-2', time: 3, generationInfo: { model: 'model-b' } },
+            {
+                role: 'char' as const,
+                data: 'follow-up',
+                chatId: 'char-2',
+                time: 3,
+                generationInfo: { model: 'model-b' },
+            },
         ]
         const roundTrip = (edit: (chat: any[]) => any[]) => {
             const harness = apiHarness()
@@ -150,8 +193,13 @@ describe('Lua core', () => {
                 return chat
             })
             expect(messages[1]).toMatchObject({
-                role: 'user', data: 'rewritten', chatId: 'char-1', time: 2,
-                swipes: ['previous', 'rewritten'], swipeId: 1, generationInfo: { model: 'model-a' },
+                role: 'user',
+                data: 'rewritten',
+                chatId: 'char-1',
+                time: 2,
+                swipes: ['previous', 'rewritten'],
+                swipeId: 1,
+                generationInfo: { model: 'model-a' },
             })
         })
     })
@@ -172,8 +220,11 @@ describe('Lua core', () => {
     it.each(['edited', ''])('updates only the selected swipe through setChat with %j', content => {
         const harness = apiHarness()
         harness.chat.message[0] = {
-            role: 'char', data: 'selected', chatId: 'message-1',
-            swipes: ['other', 'selected'], swipeId: 1,
+            role: 'char',
+            data: 'selected',
+            chatId: 'message-1',
+            swipes: ['other', 'selected'],
+            swipeId: 1,
             swipeMetadata: [{ chatId: 'response-1' }, { chatId: 'response-2' }],
         }
 
@@ -182,7 +233,9 @@ describe('Lua core', () => {
         harness.functions.setChat('allowed', 0, content)
 
         expect(harness.chat.message[0]).toMatchObject({
-            data: content, swipes: ['other', content], swipeId: 1,
+            data: content,
+            swipes: ['other', content],
+            swipeId: 1,
             swipeMetadata: [{ chatId: 'response-1' }, { chatId: 'response-2' }],
         })
     })
@@ -192,17 +245,24 @@ describe('Lua core', () => {
         const first = apiHarness()
         const second = apiHarness()
         let active = first
-        registerLuaCoreApis((name, handler) => { functions[name] = handler }, () => ({
-            canSetVariable: () => true,
-            canMutate: () => true,
-            getChat: () => active.chat,
-            getCharacter: () => active.character,
-            getVar: key => active.variables[key] ?? 'null',
-            setVar: (key, value) => { active.variables[key] = value },
-            getGlobalVar: () => 'null',
-            stop: () => undefined,
-            render: String,
-        }))
+        registerLuaCoreApis(
+            (name, handler) => {
+                functions[name] = handler
+            },
+            () => ({
+                canSetVariable: () => true,
+                canMutate: () => true,
+                getChat: () => active.chat,
+                getCharacter: () => active.character,
+                getVar: key => active.variables[key] ?? 'null',
+                setVar: (key, value) => {
+                    active.variables[key] = value
+                },
+                getGlobalVar: () => 'null',
+                stop: () => undefined,
+                render: String,
+            }),
+        )
 
         functions.setChatVar('allowed', 'value', 'first')
         active = second
@@ -214,11 +274,15 @@ describe('Lua core', () => {
     it('invokes output and edit callbacks and preserves their results', async () => {
         const calls: unknown[][] = []
         const global = {
-            get: (name: string) => name === 'onOutput'
-                ? (...args: unknown[]) => { calls.push(args); return false }
-                : name === 'callListenMain'
-                    ? (_mode: string, _id: string, value: string) => JSON.stringify(`${JSON.parse(value)}-edited`)
-                    : undefined,
+            get: (name: string) =>
+                name === 'onOutput'
+                    ? (...args: unknown[]) => {
+                          calls.push(args)
+                          return false
+                      }
+                    : name === 'callListenMain'
+                      ? (_mode: string, _id: string, value: string) => JSON.stringify(`${JSON.parse(value)}-edited`)
+                      : undefined,
         }
 
         const output = await invokeLuaMode(global, 'output', 'key', '', {})
@@ -231,11 +295,15 @@ describe('Lua core', () => {
     it('does not serialize edit data when the loaded script has no listener for that mode', async () => {
         let editCalls = 0
         const global = {
-            get: (name: string) => name === 'hasEditListener'
-                ? (mode: string) => mode === 'editInput'
-                : name === 'callListenMain'
-                    ? () => { editCalls++; return JSON.stringify('unexpected') }
-                    : undefined,
+            get: (name: string) =>
+                name === 'hasEditListener'
+                    ? (mode: string) => mode === 'editInput'
+                    : name === 'callListenMain'
+                      ? () => {
+                            editCalls++
+                            return JSON.stringify('unexpected')
+                        }
+                      : undefined,
         }
 
         const data = { nested: ['large', 'message'] }

@@ -7,11 +7,15 @@ import { makeServiceAccountJson } from './googleServiceAccount/__testFixtures'
 
 const credential = { apiKey: 'sk' }
 const endpointField: RegistryFieldSchema = {
-    key: 'endpointUrl', type: 'string', label: 'Endpoint URL',
+    key: 'endpointUrl',
+    type: 'string',
+    label: 'Endpoint URL',
     mapsTo: { target: 'custom', path: 'endpointUrl' },
 }
 const tierField: RegistryFieldSchema = {
-    key: 'service_tier', type: 'string', label: 'Service Tier',
+    key: 'service_tier',
+    type: 'string',
+    label: 'Service Tier',
     mapsTo: { target: 'header', path: 'X-Vertex-AI-LLM-Shared-Request-Type' },
 }
 
@@ -34,10 +38,13 @@ function expectInvalidRequest(request: () => unknown, message?: string) {
 
 describe('buildPreparedRequest', () => {
     test('merges defaults, templates and mapped values with bearer auth', () => {
-        const result = prepare({
-            defaults: { stream: false, temperature: 0.5 },
-            bodyTemplate: { max_tokens: 1024 },
-        }, { modelId: 'demo-faster', temperature: 0.9 })
+        const result = prepare(
+            {
+                defaults: { stream: false, temperature: 0.5 },
+                bodyTemplate: { max_tokens: 1024 },
+            },
+            { modelId: 'demo-faster', temperature: 0.9 },
+        )
         expect(result.method).toBe('POST')
         expect(result.url).toBe('https://demo.test/v1/chat/completions')
         expect(result.body).toEqual({
@@ -57,39 +64,57 @@ describe('buildPreparedRequest', () => {
         { input: { reasoning: '' }, body: {} },
         { input: { reasoning: null }, body: { reasoning_effort: null } },
     ])('uses schema defaults only for absent values ($input)', ({ input, body }) => {
-        const result = prepare({
-            schema: [{
-                key: 'reasoning', type: 'string', label: 'Reasoning', default: 'low',
-                mapsTo: { target: 'body', path: 'reasoning_effort' },
-            }],
-        }, input)
+        const result = prepare(
+            {
+                schema: [
+                    {
+                        key: 'reasoning',
+                        type: 'string',
+                        label: 'Reasoning',
+                        default: 'low',
+                        mapsTo: { target: 'body', path: 'reasoning_effort' },
+                    },
+                ],
+            },
+            input,
+        )
         expect(result.body).toStrictEqual(body)
     })
 
     test('keeps auth, custom and unmapped fields out of the body', () => {
-        const result = prepare({
-            schema: [
-                { key: 'apiKey', type: 'string', label: 'API Key', mapsTo: { target: 'auth', path: 'apiKey' } },
-                { key: 'helpOnly', type: 'string', label: 'Help' },
-                { key: 'extra', type: 'string', label: 'Extra', mapsTo: { target: 'custom', path: 'extra' } },
-            ],
-        }, { apiKey: 'ignored', helpOnly: 'visible', extra: 'ignored' })
+        const result = prepare(
+            {
+                schema: [
+                    { key: 'apiKey', type: 'string', label: 'API Key', mapsTo: { target: 'auth', path: 'apiKey' } },
+                    { key: 'helpOnly', type: 'string', label: 'Help' },
+                    { key: 'extra', type: 'string', label: 'Extra', mapsTo: { target: 'custom', path: 'extra' } },
+                ],
+            },
+            { apiKey: 'ignored', helpOnly: 'visible', extra: 'ignored' },
+        )
         expect(result.body).toEqual({})
     })
 
     test('routes header and query mapsTo targets', () => {
-        const result = prepare({
-            schema: [
-                {
-                    key: 'projectId', type: 'string', label: 'Project',
-                    mapsTo: { target: 'header', path: 'X-Project-Id' },
-                },
-                {
-                    key: 'apiVersion', type: 'string', label: 'API Version',
-                    mapsTo: { target: 'query', path: 'api-version' },
-                },
-            ],
-        }, { projectId: 'proj-123', apiVersion: '2025-05-01' })
+        const result = prepare(
+            {
+                schema: [
+                    {
+                        key: 'projectId',
+                        type: 'string',
+                        label: 'Project',
+                        mapsTo: { target: 'header', path: 'X-Project-Id' },
+                    },
+                    {
+                        key: 'apiVersion',
+                        type: 'string',
+                        label: 'API Version',
+                        mapsTo: { target: 'query', path: 'api-version' },
+                    },
+                ],
+            },
+            { projectId: 'proj-123', apiVersion: '2025-05-01' },
+        )
         expect(result.headers['X-Project-Id']).toBe('proj-123')
         expect(result.url).toBe('https://demo.test/v1/chat/completions?api-version=2025-05-01')
     })
@@ -99,22 +124,40 @@ describe('buildPreparedRequest', () => {
         ['', 'flex'],
     ])('overrides the template header only for a nonempty tier (%j)', (tier, expected) => {
         const header = 'X-Vertex-AI-LLM-Shared-Request-Type'
-        const result = prepare({
-            schema: [tierField],
-            headerTemplate: { [header]: 'flex' },
-        }, { service_tier: tier })
+        const result = prepare(
+            {
+                schema: [tierField],
+                headerTemplate: { [header]: 'flex' },
+            },
+            { service_tier: tier },
+        )
         expect(result.headers[header]).toBe(expected)
     })
 
     test('rejects a retired Budget effort from a snapshot that still offers it', () => {
-        expectInvalidRequest(() => prepare({
-            schema: [{
-                key: 'effort', semantic: 'reasoningEffort', type: 'string', label: 'Reasoning Effort',
-                enum: [{ value: 'high', label: 'High' }, { value: 'budget', label: 'Budget' }],
-                mapsTo: { target: 'body', path: 'output_config.effort' },
-            }],
-            uiSchema: { groups: [], fields: [{ key: 'effort', widget: 'select', visibility: 'basic' }] },
-        }, { effort: 'budget' }), 'Additional Parameters')
+        expectInvalidRequest(
+            () =>
+                prepare(
+                    {
+                        schema: [
+                            {
+                                key: 'effort',
+                                semantic: 'reasoningEffort',
+                                type: 'string',
+                                label: 'Reasoning Effort',
+                                enum: [
+                                    { value: 'high', label: 'High' },
+                                    { value: 'budget', label: 'Budget' },
+                                ],
+                                mapsTo: { target: 'body', path: 'output_config.effort' },
+                            },
+                        ],
+                        uiSchema: { groups: [], fields: [{ key: 'effort', widget: 'select', visibility: 'basic' }] },
+                    },
+                    { effort: 'budget' },
+                ),
+            'Additional Parameters',
+        )
     })
 
     test('customBody and customHeaders override prior merges', () => {
@@ -146,7 +189,9 @@ describe('buildPreparedRequest', () => {
     })
 
     const budgetField: RegistryFieldSchema = {
-        key: 'thinkingBudget', type: 'integer', label: 'Thinking Budget',
+        key: 'thinkingBudget',
+        type: 'integer',
+        label: 'Thinking Budget',
         mapsTo: { target: 'body', path: 'thinking.budget_tokens' },
     }
 
@@ -175,8 +220,7 @@ describe('buildPreparedRequest', () => {
         expect(customBody).toEqual({ extras: { nested: { value: 1 } } })
         expect(result.body.thinking).not.toBe(defaults.thinking)
         expect(result.body.tools).not.toBe(bodyTemplate.tools)
-        expect((result.body.extras as Record<string, unknown>).nested)
-            .not.toBe(customBody.extras.nested)
+        expect((result.body.extras as Record<string, unknown>).nested).not.toBe(customBody.extras.nested)
     })
 
     test('uses the backfilled model field default when the user omitted it', () => {
@@ -185,10 +229,13 @@ describe('buildPreparedRequest', () => {
 
     test.each(['', 'https://demo.test/v1'])('uses the mapped override for static URL %j', url => {
         const endpointUrl = 'https://my-proxy.example/v1/chat/completions'
-        const result = prepare({
-            endpoint: { kind: 'static', url },
-            schema: [...makeSnapshot().schema, endpointField],
-        }, { endpointUrl, modelId: 'demo-fast' })
+        const result = prepare(
+            {
+                endpoint: { kind: 'static', url },
+                schema: [...makeSnapshot().schema, endpointField],
+            },
+            { endpointUrl, modelId: 'demo-fast' },
+        )
         expect(result.url).toBe(endpointUrl)
         expect(result.body).toEqual({ model: 'demo-fast' })
     })
@@ -208,22 +255,24 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
 
     type VertexKind = 'vertex-openai' | 'vertex-gemini'
 
-    function vertexPreset(
-        kind: VertexKind,
-        userValues: Record<string, unknown> = {},
-        location = 'global',
-    ) {
+    function vertexPreset(kind: VertexKind, userValues: Record<string, unknown> = {}, location = 'global') {
         return makePreset({
             profileSnapshot: makeSnapshot({
                 auth: { kind: 'google-service-account', fields: ['serviceAccountJson'] },
                 endpoint: { kind },
                 schema: [
                     {
-                        key: 'serviceAccountJson', type: 'string', label: 'Service Account JSON', secret: true,
+                        key: 'serviceAccountJson',
+                        type: 'string',
+                        label: 'Service Account JSON',
+                        secret: true,
                         mapsTo: { target: 'auth', path: 'apiKey' },
                     },
                     {
-                        key: 'location', type: 'string', label: 'Location', default: location,
+                        key: 'location',
+                        type: 'string',
+                        label: 'Location',
+                        default: location,
                         mapsTo: { target: 'custom', path: 'location' },
                     },
                     endpointField,
@@ -243,7 +292,8 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
         })
     })
 
-    const globalGemini = 'https://aiplatform.googleapis.com/v1/projects/sa-project/locations/global/publishers/google/models'
+    const globalGemini =
+        'https://aiplatform.googleapis.com/v1/projects/sa-project/locations/global/publishers/google/models'
     const customUrl = 'https://custom.example/v1/projects/over/locations/global/publishers/google/models'
     test.each<{
         kind: VertexKind
@@ -252,11 +302,14 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
         url: string
     }>([
         {
-            kind: 'vertex-openai', values: {}, location: 'us-central1',
+            kind: 'vertex-openai',
+            values: {},
+            location: 'us-central1',
             url: 'https://us-central1-aiplatform.googleapis.com/v1/projects/sa-project/locations/us-central1/endpoints/openapi/chat/completions',
         },
         {
-            kind: 'vertex-openai', values: { endpointUrl: '' },
+            kind: 'vertex-openai',
+            values: { endpointUrl: '' },
             url: 'https://aiplatform.googleapis.com/v1/projects/sa-project/locations/global/endpoints/openapi/chat/completions',
         },
         { kind: 'vertex-openai', values: { location: 'us-east5', endpointUrl: customUrl }, url: customUrl },
@@ -264,7 +317,8 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
         { kind: 'vertex-gemini', values: { location: '' }, url: globalGemini },
         { kind: 'vertex-gemini', values: { serviceAccountJson: '{broken' }, url: globalGemini },
         {
-            kind: 'vertex-gemini', values: { location: 'us-east5' },
+            kind: 'vertex-gemini',
+            values: { location: 'us-east5' },
             url: 'https://us-east5-aiplatform.googleapis.com/v1/projects/sa-project/locations/us-east5/publishers/google/models',
         },
     ])('resolves $kind using selected credentials and $values', ({ kind, values, url, location }) => {
@@ -280,11 +334,13 @@ describe('buildPreparedRequest — Vertex project/location resolution', () => {
         ['without project_id', makeServiceAccountJson({ project_id: undefined })],
     ])('rejects %s selected JSON even when userValues has a valid credential', (_case, selectedJson) => {
         const preset = vertexPreset('vertex-gemini', { serviceAccountJson })
-        expectInvalidRequest(() => buildPreparedRequest({
-            preset,
-            credential: vertexCredential,
-            serviceAccountJson: selectedJson,
-        }))
+        expectInvalidRequest(() =>
+            buildPreparedRequest({
+                preset,
+                credential: vertexCredential,
+                serviceAccountJson: selectedJson,
+            }),
+        )
     })
 })
 
@@ -297,11 +353,18 @@ describe('buildPreparedRequest — Cloudflare AI endpoint resolution', () => {
                 headerTemplate: withGateway ? { 'cf-aig-gateway-id': 'default' } : {},
                 schema: [
                     {
-                        key: 'cloudflareApiToken', type: 'string', label: 'API Token', secret: true,
+                        key: 'cloudflareApiToken',
+                        type: 'string',
+                        label: 'API Token',
+                        secret: true,
                         mapsTo: { target: 'auth', path: 'apiKey' },
                     },
                     {
-                        key: 'cloudflareAccountId', type: 'string', label: 'Account ID', required: true, secret: true,
+                        key: 'cloudflareAccountId',
+                        type: 'string',
+                        label: 'Account ID',
+                        required: true,
+                        secret: true,
                         mapsTo: { target: 'custom', path: 'cloudflareAccountId' },
                     },
                 ],

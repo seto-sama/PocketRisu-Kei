@@ -51,9 +51,7 @@ export function formatRequestBody(body: string): string {
     }
 }
 
-export function getResponseBodyDetails(
-    log: Pick<FetchLog, 'response' | 'url' | 'body'>,
-): ResponseBodyDetails | null {
+export function getResponseBodyDetails(log: Pick<FetchLog, 'response' | 'url' | 'body'>): ResponseBodyDetails | null {
     const detailBlocks = new Map<string, ParsedSseBlock[]>()
     const remainderBlocks: ParsedSseBlock[] = []
     for (const block of log.response.split(/\r\n\r\n|\n\n|\r\r/)) {
@@ -62,11 +60,12 @@ export function getResponseBodyDetails(
         const parsed = parseReadableSseBlock(trimmed)
         const dataType = typeof parsed.data?.type === 'string' ? parsed.data.type : undefined
 
-        const eventType = parsed.event && DETAIL_RESPONSE_EVENTS.has(parsed.event)
-            ? parsed.event
-            : dataType && DETAIL_RESPONSE_EVENTS.has(dataType)
-                ? dataType
-                : null
+        const eventType =
+            parsed.event && DETAIL_RESPONSE_EVENTS.has(parsed.event)
+                ? parsed.event
+                : dataType && DETAIL_RESPONSE_EVENTS.has(dataType)
+                  ? dataType
+                  : null
         if (eventType) {
             const blocks = detailBlocks.get(eventType) ?? []
             blocks.push(parsed)
@@ -106,22 +105,16 @@ function parseReadableSseBlock(raw: string): ParsedSseBlock {
 
 function formatReadableSseBlocks(blocks: ParsedSseBlock[], showEventName: boolean): string {
     // Delta fragments are most useful as the reconstructed text they produced.
-    if (
-        !showEventName
-        && blocks.length > 0
-        && blocks.every(block => typeof block.data?.delta === 'string')
-    ) {
+    if (!showEventName && blocks.length > 0 && blocks.every(block => typeof block.data?.delta === 'string')) {
         return blocks.map(block => block.data.delta).join('')
     }
 
-    return blocks.map(block => {
-        const content = block.data === undefined
-            ? block.raw
-            : formatReadableEventData(block.data)
-        return showEventName && block.event
-            ? `event: ${block.event}\n\n${content}`
-            : content
-    }).join('\n\n---\n\n')
+    return blocks
+        .map(block => {
+            const content = block.data === undefined ? block.raw : formatReadableEventData(block.data)
+            return showEventName && block.event ? `event: ${block.event}\n\n${content}` : content
+        })
+        .join('\n\n---\n\n')
 }
 
 function formatReadableEventData(data: any): string {
@@ -164,19 +157,23 @@ function formatReadableString(value: string, depth: number): string {
 function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' | 'body'>): any | null {
     const chunks = parseSseJsonChunks(response)
     if (chunks.length === 0) return null
-    const isChatCompletionStream = chunks.every(chunk => chunk?.object === 'chat.completion.chunk')
-        || (isChatCompletionLog(log) && chunks.every(chunk => Array.isArray(chunk?.choices)))
+    const isChatCompletionStream =
+        chunks.every(chunk => chunk?.object === 'chat.completion.chunk') ||
+        (isChatCompletionLog(log) && chunks.every(chunk => Array.isArray(chunk?.choices)))
     if (!isChatCompletionStream) return null
 
     const first = chunks[0]
-    const choices = new Map<number, {
-        index: number
-        role?: string
-        content: string
-        reasoningContent: string
-        toolCalls: any[]
-        finishReason: string | null
-    }>()
+    const choices = new Map<
+        number,
+        {
+            index: number
+            role?: string
+            content: string
+            reasoningContent: string
+            toolCalls: any[]
+            finishReason: string | null
+        }
+    >()
     let usage: any
 
     for (const chunk of chunks) {
@@ -207,19 +204,21 @@ function buildChatCompletionFromSse(response: string, log: Pick<FetchLog, 'url' 
         object: 'chat.completion',
         created: first.created,
         model: first.model,
-        choices: Array.from(choices.values()).sort((a, b) => a.index - b.index).map(choice => {
-            const message: any = {
-                role: choice.role ?? 'assistant',
-                content: choice.content,
-            }
-            if (choice.reasoningContent) message.reasoning_content = choice.reasoningContent
-            if (choice.toolCalls.length > 0) message.tool_calls = choice.toolCalls
-            return {
-                index: choice.index,
-                message,
-                finish_reason: choice.finishReason,
-            }
-        }),
+        choices: Array.from(choices.values())
+            .sort((a, b) => a.index - b.index)
+            .map(choice => {
+                const message: any = {
+                    role: choice.role ?? 'assistant',
+                    content: choice.content,
+                }
+                if (choice.reasoningContent) message.reasoning_content = choice.reasoningContent
+                if (choice.toolCalls.length > 0) message.tool_calls = choice.toolCalls
+                return {
+                    index: choice.index,
+                    message,
+                    finish_reason: choice.finishReason,
+                }
+            }),
         ...(usage ? { usage } : {}),
     }
 }

@@ -28,9 +28,9 @@ export function findRequestStatusChatTarget(
                 continue
             }
 
-            const messageIndex = chat.message.findIndex(message =>
-                message?.chatId === requestChatId
-                || message?.generationInfo?.generationId === requestChatId)
+            const messageIndex = chat.message.findIndex(
+                message => message?.chatId === requestChatId || message?.generationInfo?.generationId === requestChatId,
+            )
             if (messageIndex >= 0) {
                 return { characterId, chatIndex, messageIndex }
             }
@@ -46,9 +46,12 @@ export function findRequestStatusChatTarget(
                 roomFallback = {
                     characterId,
                     chatIndex,
-                    messageIndex: latestCharacterMessage >= 0
-                        ? latestCharacterMessage
-                        : chat.message.length > 0 ? chat.message.length - 1 : null,
+                    messageIndex:
+                        latestCharacterMessage >= 0
+                            ? latestCharacterMessage
+                            : chat.message.length > 0
+                              ? chat.message.length - 1
+                              : null,
                 }
             }
         }

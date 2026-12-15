@@ -12,7 +12,7 @@ const IMAGE_NOTICE_DETAIL_MAX = 160
 
 // Notices can land where markdown still reads emphasis and quotes, so punctuation becomes entities.
 function escapeNoticeText(text: string): string {
-    return text.replace(/[^\p{L}\p{N} ]/gu, (char) => `&#${char.codePointAt(0)};`)
+    return text.replace(/[^\p{L}\p{N} ]/gu, char => `&#${char.codePointAt(0)};`)
 }
 
 export function imageNoticeHtml(kind: ImageNoticeKind, detail = '', style = ''): string {
@@ -22,20 +22,22 @@ export function imageNoticeHtml(kind: ImageNoticeKind, detail = '', style = ''):
         const link = `<button type="button" class="x-risu-risu-image-notice-link" ${HIDE_ALL_IMAGES_LINK_ATTRIBUTE}>${escapeNoticeText(language.hideAllImages)}</button>`
         message = escapeNoticeText(before) + link + escapeNoticeText(after)
     } else {
-        message = escapeNoticeText(kind === 'missingInlay' ? language.inlayGallery.inlayMissing : language.imageNotFound)
+        message = escapeNoticeText(
+            kind === 'missingInlay' ? language.inlayGallery.inlayMissing : language.imageNotFound,
+        )
     }
     if (detail.length > IMAGE_NOTICE_DETAIL_MAX) {
         detail = detail.slice(0, IMAGE_NOTICE_DETAIL_MAX) + '\u2026'
     }
-    const detailHtml = detail
-        ? `<span class="x-risu-risu-image-notice-detail">${escapeNoticeText(detail)}</span>`
-        : ''
+    const detailHtml = detail ? `<span class="x-risu-risu-image-notice-detail">${escapeNoticeText(detail)}</span>` : ''
     const styleAttribute = style ? ` style="${escapeHtml(style)}"` : ''
-    return `<span class="x-risu-risu-image-notice" ${IMAGE_NOTICE_ATTRIBUTE}="${kind}"${styleAttribute}>`
-        + '<span class="x-risu-risu-image-notice-body">'
-        + `<svg class="x-risu-risu-image-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${hiddenImageIcon}</svg>`
-        + `<span class="x-risu-risu-image-notice-caption"><span class="x-risu-risu-image-notice-text">${message}</span>${detailHtml}</span>`
-        + '</span></span>'
+    return (
+        `<span class="x-risu-risu-image-notice" ${IMAGE_NOTICE_ATTRIBUTE}="${kind}"${styleAttribute}>` +
+        '<span class="x-risu-risu-image-notice-body">' +
+        `<svg class="x-risu-risu-image-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${hiddenImageIcon}</svg>` +
+        `<span class="x-risu-risu-image-notice-caption"><span class="x-risu-risu-image-notice-text">${message}</span>${detailHtml}</span>` +
+        '</span></span>'
+    )
 }
 
 export function createImageNotice(kind: ImageNoticeKind, detail = ''): HTMLElement {

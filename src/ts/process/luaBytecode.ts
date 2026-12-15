@@ -33,8 +33,7 @@ function compile(engine: LuaEngine, load: (thread: LuaThread) => void): Uint8Arr
         lua.lua_pushvalue(address, 1)
         thread.assertOk(lua.lua_pcallk(address, 1, 1, 0, 0, null))
         return stackBytes(thread, -1, bytes => bytes.slice())
-    }
-    finally {
+    } finally {
         global.remove(threadIndex)
     }
 }
@@ -47,8 +46,7 @@ function stackBytes<T>(thread: LuaThread, index: number, read: (bytes: Uint8Arra
         const pointer = heap._lua_tolstring(thread.address, index, lengthPointer)
         // Read before allocating again: memory growth replaces HEAPU8.
         return read(heap.HEAPU8.subarray(pointer, pointer + heap.getValue(lengthPointer, 'i32')))
-    }
-    finally {
+    } finally {
         heap._free(lengthPointer)
     }
 }
@@ -60,8 +58,7 @@ function loadBytecode(thread: LuaThread, bytecode: Uint8Array): void {
         // Read HEAPU8 after _malloc: memory growth replaces it.
         heap.HEAPU8.set(bytecode, pointer)
         thread.assertOk(thread.lua.luaL_loadbufferx(thread.address, pointer, bytecode.length, '=bytecode', 'b'))
-    }
-    finally {
+    } finally {
         heap._free(pointer)
     }
 }
@@ -111,16 +108,25 @@ function loadKey(thread: LuaThread): string {
     return `l${name.length}:${name}${stackBytes(thread, 1, bytes => byteText.decode(bytes))}`
 }
 
-const cachedLoad = decorateFunction((thread: LuaThread) => {
-    const bytecode = lookup(loadKey(thread))
-    if (!bytecode) return new LuaRawResult(0)
-    loadBytecode(thread, bytecode)
-    return new LuaRawResult(1)
-}, { receiveThread: true, receiveArgsQuantity: true })
+const cachedLoad = decorateFunction(
+    (thread: LuaThread) => {
+        const bytecode = lookup(loadKey(thread))
+        if (!bytecode) return new LuaRawResult(0)
+        loadBytecode(thread, bytecode)
+        return new LuaRawResult(1)
+    },
+    { receiveThread: true, receiveArgsQuantity: true },
+)
 
-const storeLoad = decorateFunction((thread: LuaThread) => {
-    remember(loadKey(thread), stackBytes(thread, 3, bytes => bytes.slice()))
-}, { receiveThread: true, receiveArgsQuantity: true })
+const storeLoad = decorateFunction(
+    (thread: LuaThread) => {
+        remember(
+            loadKey(thread),
+            stackBytes(thread, 3, bytes => bytes.slice()),
+        )
+    },
+    { receiveThread: true, receiveArgsQuantity: true },
+)
 
 // Only plain text chunks are cached; an env argument or any other form uses the original load.
 const CACHED_LOAD = `
@@ -177,9 +183,11 @@ export async function mountLuaModule(factory: LuaFactory, path: string, source: 
     const engine = await factory.createEngine()
     try {
         // `require` loads `./<path>`; the same chunk name keeps its error locations.
-        await factory.mountFile(path, compile(engine, thread => thread.loadFile(`./${path}`)))
-    }
-    finally {
+        await factory.mountFile(
+            path,
+            compile(engine, thread => thread.loadFile(`./${path}`)),
+        )
+    } finally {
         engine.global.close()
     }
 }

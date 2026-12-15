@@ -16,9 +16,7 @@ const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token'
 
 // Imported credentials can exfiltrate signed JWTs or trigger SSRF through token_uri.
 // Restrict it to Google's documented endpoint; extensions require a code-level allowlist.
-const ALLOWED_TOKEN_URIS = new Set<string>([
-    'https://oauth2.googleapis.com/token',
-])
+const ALLOWED_TOKEN_URIS = new Set<string>(['https://oauth2.googleapis.com/token'])
 
 export function parseServiceAccountJson(source: string): ParsedServiceAccount {
     if (typeof source !== 'string' || source.trim().length === 0) {
@@ -44,8 +42,7 @@ export function parseServiceAccountJson(source: string): ParsedServiceAccount {
         throw invalid('Service account private_key is not a PEM-formatted PKCS#8 key')
     }
     const tokenUriRaw = obj.token_uri
-    const tokenUri =
-        typeof tokenUriRaw === 'string' && tokenUriRaw.length > 0 ? tokenUriRaw : DEFAULT_TOKEN_URI
+    const tokenUri = typeof tokenUriRaw === 'string' && tokenUriRaw.length > 0 ? tokenUriRaw : DEFAULT_TOKEN_URI
     if (!ALLOWED_TOKEN_URIS.has(tokenUri)) {
         throw invalid(
             `Service account token_uri '${tokenUri}' is not in the allowed set. ` +
@@ -54,10 +51,7 @@ export function parseServiceAccountJson(source: string): ParsedServiceAccount {
         )
     }
     const privateKeyIdRaw = obj.private_key_id
-    const privateKeyId =
-        typeof privateKeyIdRaw === 'string' && privateKeyIdRaw.length > 0
-            ? privateKeyIdRaw
-            : undefined
+    const privateKeyId = typeof privateKeyIdRaw === 'string' && privateKeyIdRaw.length > 0 ? privateKeyIdRaw : undefined
     return {
         type: 'service_account',
         clientEmail,

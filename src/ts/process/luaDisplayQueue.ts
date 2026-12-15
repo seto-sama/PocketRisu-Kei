@@ -22,15 +22,17 @@ function yieldToBrowser(): Promise<void> {
 
 export function queueDisplayLua<T>(task: () => Promise<T>): Promise<T> {
     if (pending++ === 0) sliceStart = performance.now()
-    const run = queue.then(async () => {
-        if (performance.now() - sliceStart >= SLICE_MS) {
-            await yieldToBrowser()
-            sliceStart = performance.now()
-        }
-        return task()
-    }).finally(() => {
-        pending--
-    })
+    const run = queue
+        .then(async () => {
+            if (performance.now() - sliceStart >= SLICE_MS) {
+                await yieldToBrowser()
+                sliceStart = performance.now()
+            }
+            return task()
+        })
+        .finally(() => {
+            pending--
+        })
     queue = run.catch(() => {})
     return run
 }

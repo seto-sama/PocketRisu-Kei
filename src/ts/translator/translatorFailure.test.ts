@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
     completeRevenantTranslation: vi.fn(),
     readPersistentJsonBatch: vi.fn(async () => new Map()),
     writePersistentJson: vi.fn(),
-    importTranslations: vi.fn(), clearTranslations: vi.fn(),
+    importTranslations: vi.fn(),
+    clearTranslations: vi.fn(),
     keyPage: vi.fn(),
     removeCacheKeys: vi.fn(),
     scanContentReferences: vi.fn(),
@@ -56,14 +57,21 @@ vi.mock('../process/modules', () => ({ getModuleRegexScripts: () => [] }))
 vi.mock('../process/scripts', () => ({ processScriptFull: vi.fn() }))
 vi.mock('../util', () => ({ getNodetextToSentence: vi.fn() }))
 vi.mock('../notificationSound', () => ({ playNotificationSound: vi.fn() }))
-vi.mock('../storage/autoStorage', () => ({ forageStorage: {
-    Init: vi.fn(),
+vi.mock('../storage/autoStorage', () => ({
+    forageStorage: {
+        Init: vi.fn(),
 
-    keyPage: mocks.keyPage,
-    realStorage: { importTranslations: mocks.importTranslations, clearTranslations: mocks.clearTranslations, removeCacheKeys: mocks.removeCacheKeys, scanContentReferences: mocks.scanContentReferences },
-} }))
+        keyPage: mocks.keyPage,
+        realStorage: {
+            importTranslations: mocks.importTranslations,
+            clearTranslations: mocks.clearTranslations,
+            removeCacheKeys: mocks.removeCacheKeys,
+            scanContentReferences: mocks.scanContentReferences,
+        },
+    },
+}))
 vi.mock('../storage/persistentKv', async importOriginal => ({
-    ...await importOriginal<typeof import('../storage/persistentKv')>(),
+    ...(await importOriginal<typeof import('../storage/persistentKv')>()),
     listPersistentKeyPage: vi.fn(async () => ({ keys: ['remaining-key'], total: 1 })),
     makeHashedStorageKey: vi.fn(async (_prefix: string, key: string) => key),
     readPersistentJson: vi.fn(async () => null),
@@ -73,8 +81,14 @@ vi.mock('../storage/persistentKv', async importOriginal => ({
 }))
 
 import {
-    clearLLMCache, prepareUnusedLLMCacheCleanup, copyLLMCache, getLLMCache, importLLMCacheFromJSON, listLLMCacheEntries,
-    setLLMCache, subscribeLLMTranslationCache,
+    clearLLMCache,
+    prepareUnusedLLMCacheCleanup,
+    copyLLMCache,
+    getLLMCache,
+    importLLMCacheFromJSON,
+    listLLMCacheEntries,
+    setLLMCache,
+    subscribeLLMTranslationCache,
 } from './translationCache'
 import { runPromptTranslator, runTranslator, translate, translateHTML, translateVox } from './translator'
 import { canUndo, clearUndoHistory, undoLastAction } from '../undo'
@@ -95,7 +109,11 @@ describe('translation lifecycle', () => {
         let stream!: ReadableStreamDefaultController<Record<string, string>>
         mocks.requestChatData.mockResolvedValue({
             type: 'streaming',
-            result: new ReadableStream({ start(controller) { stream = controller } }),
+            result: new ReadableStream({
+                start(controller) {
+                    stream = controller
+                },
+            }),
         })
         mocks.completeRevenantTranslation.mockImplementation(async (_, __, text) => text)
         const preview = vi.fn()
@@ -136,10 +154,12 @@ describe('translation lifecycle', () => {
         mocks.db.translator = ''
         await expect(translate('hello', false)).resolves.toBe('hello')
         await expect(translateHTML('<p>hello</p>', false, '', -1)).resolves.toBe('<p>hello</p>')
-        await expect(runPromptTranslator('hello', {
-            preset: { id: 'dialog', name: 'Dialog', prompt: 'Translate {{slot::content}}' },
-            modelPresetId: 'model',
-        })).resolves.toBe('hello')
+        await expect(
+            runPromptTranslator('hello', {
+                preset: { id: 'dialog', name: 'Dialog', prompt: 'Translate {{slot::content}}' },
+                modelPresetId: 'model',
+            }),
+        ).resolves.toBe('hello')
         expect(mocks.requestChatData).not.toHaveBeenCalled()
     })
 
@@ -153,7 +173,7 @@ describe('translation lifecycle', () => {
 
     it('delegates failure cleanup to the shared retain-success policy', async () => {
         let requestArg: Record<string, any> | undefined
-        mocks.requestChatData.mockImplementationOnce(async (arg) => {
+        mocks.requestChatData.mockImplementationOnce(async arg => {
             requestArg = arg
             return {
                 type: 'fail',
@@ -165,27 +185,27 @@ describe('translation lifecycle', () => {
         await expect(runTranslator('hello', false, 'ko', 'en')).resolves.toBe('hello')
 
         expect(requestArg?.revenantAuxiliaryResultPolicy).toBe('retain-success')
-        expect(mocks.notifyError).toHaveBeenCalledWith(
-            'Requests ending with a model turn are not supported.',
-        )
+        expect(mocks.notifyError).toHaveBeenCalledWith('Requests ending with a model turn are not supported.')
     })
 
     it('does not read or write the translation cache for an ephemeral prompt translation', async () => {
         let requestArg: Record<string, any> | undefined
-        mocks.requestChatData.mockImplementationOnce(async (arg) => {
+        mocks.requestChatData.mockImplementationOnce(async arg => {
             requestArg = arg
             return { type: 'success', result: 'translated' }
         })
 
-        await expect(runPromptTranslator('hello', {
-            preset: {
-                id: 'dialog-preset',
-                name: 'Dialog preset',
-                prompt: 'Translate {{slot::content}}',
-            },
-            modelPresetId: 'model-preset',
-            cache: false,
-        })).resolves.toBe('translated')
+        await expect(
+            runPromptTranslator('hello', {
+                preset: {
+                    id: 'dialog-preset',
+                    name: 'Dialog preset',
+                    prompt: 'Translate {{slot::content}}',
+                },
+                modelPresetId: 'model-preset',
+                cache: false,
+            }),
+        ).resolves.toBe('translated')
 
         expect(mocks.recoverRevenantTranslationJobs).not.toHaveBeenCalled()
         expect(mocks.completeRevenantTranslation).not.toHaveBeenCalled()
@@ -196,8 +216,8 @@ describe('translation lifecycle', () => {
     })
 
     it('keeps line breaks between lines of one translated chunk', async () => {
-        let requestArg: { formated: { role: string, content: string }[] } | undefined
-        mocks.requestChatData.mockImplementationOnce(async (arg) => {
+        let requestArg: { formated: { role: string; content: string }[] } | undefined
+        mocks.requestChatData.mockImplementationOnce(async arg => {
             requestArg = arg
             return { type: 'success', result: 'translated' }
         })
@@ -219,18 +239,18 @@ describe('translation lifecycle', () => {
     })
 
     it('treats a legacy empty persistent cache entry as a cache miss', async () => {
-        mocks.readPersistentJsonBatch.mockResolvedValue(new Map([
-            ['legacy-empty', { key: 'legacy-empty', value: '' }],
-        ]))
+        mocks.readPersistentJsonBatch.mockResolvedValue(new Map([['legacy-empty', { key: 'legacy-empty', value: '' }]]))
 
         await expect(getLLMCache('legacy-empty')).resolves.toBeNull()
     })
 
     it('never links a translation to a blank source', async () => {
-        mocks.readPersistentJsonBatch.mockResolvedValue(new Map([
-            ['', { key: '', value: 'stray translation' }],
-            ['source', { key: 'source', value: 'translated' }],
-        ]))
+        mocks.readPersistentJsonBatch.mockResolvedValue(
+            new Map([
+                ['', { key: '', value: 'stray translation' }],
+                ['source', { key: 'source', value: 'translated' }],
+            ]),
+        )
 
         await expect(getLLMCache('')).resolves.toBeNull()
         await expect(copyLLMCache('source', ' ')).resolves.toBe(false)
@@ -244,9 +264,7 @@ describe('translation lifecycle', () => {
         const unsubscribe = subscribeLLMTranslationCache(changed)
         try {
             expect(await importLLMCacheFromJSON(new Blob(['{}']))).toEqual({ count: 1, failed: 1 })
-            mocks.readPersistentJsonBatch.mockResolvedValueOnce(new Map([
-                ['bulk', { key: 'bulk', value: 'updated' }],
-            ]))
+            mocks.readPersistentJsonBatch.mockResolvedValueOnce(new Map([['bulk', { key: 'bulk', value: 'updated' }]]))
             expect(await getLLMCache('bulk')).toBe('updated')
             await clearLLMCache()
             expect(await getLLMCache('bulk')).toBeNull()
@@ -265,9 +283,11 @@ describe('translation lifecycle', () => {
     })
 
     it('protects used keys, stops on a failed delete batch and refreshes the cache once', async () => {
-        const keys = Array.from({ length: cacheDeleteBatchSize * 2 + 2 }, (_, i) =>
-            llmTranslateCachePrefix + String(i).padStart(64, '0') + '.json')
-        mocks.keyPage.mockResolvedValueOnce({ keys, sizes: keys.map((_, i) => i ? 2 : 999) })
+        const keys = Array.from(
+            { length: cacheDeleteBatchSize * 2 + 2 },
+            (_, i) => llmTranslateCachePrefix + String(i).padStart(64, '0') + '.json',
+        )
+        mocks.keyPage.mockResolvedValueOnce({ keys, sizes: keys.map((_, i) => (i ? 2 : 999)) })
         mocks.scanContentReferences.mockResolvedValueOnce({ keys: [keys[0]] })
         mocks.removeCacheKeys.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('interrupted'))
         const progress = vi.fn()
@@ -281,9 +301,9 @@ describe('translation lifecycle', () => {
             expect(mocks.removeCacheKeys).toHaveBeenCalledTimes(2)
             expect(mocks.removeCacheKeys.mock.calls[0][0]).toEqual(keys.slice(1, cacheDeleteBatchSize + 1))
             expect(progress).toHaveBeenCalledExactlyOnceWith(cacheDeleteBatchSize)
-            mocks.readPersistentJsonBatch.mockResolvedValue(new Map([
-                ['remaining-key', { key: 'remaining-key', value: 'stored' }],
-            ]))
+            mocks.readPersistentJsonBatch.mockResolvedValue(
+                new Map([['remaining-key', { key: 'remaining-key', value: 'stored' }]]),
+            )
             await listLLMCacheEntries({ limit: 1, offset: 0, search: '' })
             expect(changed).toHaveBeenCalledExactlyOnceWith(null, null)
         } finally {

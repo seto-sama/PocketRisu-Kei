@@ -12,14 +12,20 @@ vi.mock('src/lang', () => ({
 }))
 vi.mock('src/ts/storage/database.svelte', () => ({
     getDatabase: () => state.db,
-    setDatabase: (db: Record<string, any>) => { state.db = db },
+    setDatabase: (db: Record<string, any>) => {
+        state.db = db
+    },
     setDatabaseLite: vi.fn(),
     getCurrentCharacter: vi.fn(),
 }))
 vi.mock('src/ts/stores.svelte', () => ({
     DBState: {
-        get db() { return state.db },
-        set db(db: Record<string, any>) { state.db = db },
+        get db() {
+            return state.db
+        },
+        set db(db: Record<string, any>) {
+            state.db = db
+        },
     },
 }))
 vi.mock('src/ts/storage/chatSelection.svelte', () => ({
@@ -71,9 +77,17 @@ describe('plugin API database writes', () => {
     })
 
     it('merges a stale database write with hydrated chats and edits made since its read', async () => {
-        state.db = { plugins: [], pluginCustomStorage: {}, characters: [{
-            chaId: 'character', name: 'Original', chats: [{ id: 'chat', name: 'Chat', message: [{ chatId: 'message', data: 'original' }] }],
-        }] }
+        state.db = {
+            plugins: [],
+            pluginCustomStorage: {},
+            characters: [
+                {
+                    chaId: 'character',
+                    name: 'Original',
+                    chats: [{ id: 'chat', name: 'Chat', message: [{ chatId: 'message', data: 'original' }] }],
+                },
+            ],
+        }
         const api = createApi()
         const snapshot = api.getDatabaseSnapshot(['characters'])
         snapshot.characters[0].desc = 'plugin description'
@@ -84,7 +98,8 @@ describe('plugin API database writes', () => {
         await api.setDatabase(snapshot)
         expect(state.db.characters[0]).toMatchObject({ name: 'unsaved name', desc: 'plugin description' })
         expect(state.db.characters[0].chats[0].message).toEqual([
-            { chatId: 'message', data: 'unsaved body edit' }, { chatId: 'later', data: 'new response' },
+            { chatId: 'message', data: 'unsaved body edit' },
+            { chatId: 'later', data: 'new response' },
         ])
     })
 
@@ -104,11 +119,13 @@ describe('plugin API database writes', () => {
         const installed = [{ name: 'installed', version: '3.0', script: 'stored source', enabled: true }]
         state.db = { plugins: installed, pluginCustomStorage: {} }
 
-        await createApi().setDatabase({ plugins: [
-            { name: 'approved addition', version: '3.0', script: 'approved source', enabled: true },
-            { name: 'denied addition', version: '3.0', script: 'denied source', enabled: true },
-            { name: 'unsupported addition', version: '2.1', script: 'old source', enabled: true },
-        ] })
+        await createApi().setDatabase({
+            plugins: [
+                { name: 'approved addition', version: '3.0', script: 'approved source', enabled: true },
+                { name: 'denied addition', version: '3.0', script: 'denied source', enabled: true },
+                { name: 'unsupported addition', version: '2.1', script: 'old source', enabled: true },
+            ],
+        })
 
         expect(state.db.plugins).toEqual([
             installed[0],
@@ -133,8 +150,12 @@ describe('plugin API database writes', () => {
 
     it('preserves the stored entry when the script is unchanged and only plugin settings differ', async () => {
         const installed = {
-            name: 'plugin', version: '3.0', script: 'same source', enabled: true,
-            realArg: { token: 'stored value' }, displayName: 'Stored name',
+            name: 'plugin',
+            version: '3.0',
+            script: 'same source',
+            enabled: true,
+            realArg: { token: 'stored value' },
+            displayName: 'Stored name',
         }
         state.db = { plugins: [installed], pluginCustomStorage: {} }
         const changedSettings = {

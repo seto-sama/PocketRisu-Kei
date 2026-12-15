@@ -8,7 +8,9 @@ export function startModuleSync() {
         $effect(() => {
             const db = DBState.db
             if (!db.characters) return
-            try { deepTouch(db.modules) } catch (e) {
+            try {
+                deepTouch(db.modules)
+            } catch (e) {
                 console.warn('[ModuleUpdate] deepTouch(modules) failed:', e)
                 return
             }

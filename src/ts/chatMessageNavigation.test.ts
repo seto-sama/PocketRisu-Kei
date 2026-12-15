@@ -8,16 +8,21 @@ const mocks = vi.hoisted(() => ({
     requestMessageScroll: vi.fn(),
     clearMessageScrollRequest: vi.fn(),
     db: {
-        characters: [{
-            chaId: 'character-1',
-            chats: [{
-                id: 'room-1',
-                message: [{ chatId: 'message-1', role: 'char', data: 'hello' }],
-            }, {
-                id: 'room-2',
-                message: [{ chatId: 'message-2', role: 'char', data: 'second' }],
-            }],
-        }],
+        characters: [
+            {
+                chaId: 'character-1',
+                chats: [
+                    {
+                        id: 'room-1',
+                        message: [{ chatId: 'message-1', role: 'char', data: 'hello' }],
+                    },
+                    {
+                        id: 'room-2',
+                        message: [{ chatId: 'message-2', role: 'char', data: 'second' }],
+                    },
+                ],
+            },
+        ],
     },
 }))
 
@@ -43,12 +48,14 @@ describe('shared chat message navigation', () => {
         mocks.changeChar.mockImplementation(() => {
             expect(getChatPage(mocks.db.characters[0])).toBe(1)
         })
-        expect(navigateToChatMessage({
-            characterId: 'character-1',
-            chatIndex: 1,
-            messageIndex: 0,
-            exact: false,
-        })).toBe(true)
+        expect(
+            navigateToChatMessage({
+                characterId: 'character-1',
+                chatIndex: 1,
+                messageIndex: 0,
+                exact: false,
+            }),
+        ).toBe(true)
 
         expect(getChatPage(mocks.db.characters[0])).toBe(1)
         expect(mocks.requestMessageScroll).toHaveBeenCalledWith({

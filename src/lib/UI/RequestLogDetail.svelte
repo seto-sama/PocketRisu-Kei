@@ -15,10 +15,9 @@
         try {
             const parsed = JSON.parse(log.header)
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return []
-            return Object.entries(parsed).map(([key, value]) => [
-                key,
-                typeof value === 'string' ? value : JSON.stringify(value),
-            ] as const)
+            return Object.entries(parsed).map(
+                ([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)] as const,
+            )
         } catch {
             return []
         }
@@ -37,7 +36,9 @@
 <div class="flex flex-col gap-4 text-xs text-subtext {className}">
     <section>
         <h3 class="mb-2 mt-0 text-sm font-semibold text-maintext">{language.requestDiagnostics.url}</h3>
-        <div class="break-all rounded-md border border-darkborderc/60 bg-lightbg/50 p-2 font-mono text-maintext">{log.url}</div>
+        <div class="break-all rounded-md border border-darkborderc/60 bg-lightbg/50 p-2 font-mono text-maintext">
+            {log.url}
+        </div>
     </section>
 
     {#if log.payloadAvailable === false}
@@ -50,7 +51,9 @@
             {#if headers.length === 0}
                 {@render logBlock(log.header)}
             {:else}
-                <dl class="m-0 flex flex-col gap-1 rounded-md border border-darkborderc/60 bg-lightbg/50 p-2 font-mono text-maintext">
+                <dl
+                    class="m-0 flex flex-col gap-1 rounded-md border border-darkborderc/60 bg-lightbg/50 p-2 font-mono text-maintext"
+                >
                     {#each headers as [key, value]}
                         <div class="grid grid-cols-[minmax(7rem,auto)_1fr] gap-2">
                             <dt class="break-all text-subtext/70">{key}</dt>
@@ -75,7 +78,9 @@
                             <summary class="cursor-pointer select-none p-2 font-mono">{group.summary}</summary>
                             <pre class="request-log-block">{group.readable}</pre>
                             <details class="request-log-raw">
-                                <summary class="cursor-pointer select-none p-2 font-mono text-subtext">{language.requestDiagnostics.raw}</summary>
+                                <summary class="cursor-pointer select-none p-2 font-mono text-subtext">
+                                    {language.requestDiagnostics.raw}
+                                </summary>
                                 <pre class="request-log-block">{group.raw}</pre>
                             </details>
                         </details>
@@ -84,7 +89,9 @@
                 {#if responseDetails.remainder}
                     {@render logBlock(responseDetails.remainder, 'mt-2')}
                     <details class="request-log-wrapper mt-2 bg-lightbg/50 text-subtext">
-                        <summary class="cursor-pointer select-none p-2 font-mono">{language.requestDiagnostics.rawRemaining}</summary>
+                        <summary class="cursor-pointer select-none p-2 font-mono">
+                            {language.requestDiagnostics.rawRemaining}
+                        </summary>
                         <pre class="request-log-block">{responseDetails.rawRemainder}</pre>
                     </details>
                 {/if}

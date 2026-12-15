@@ -33,9 +33,7 @@ function directSortableItems(container: HTMLElement) {
 }
 
 function validPointer(clientX: number | undefined, clientY: number | undefined): PointerPosition | null {
-    return Number.isFinite(clientX) && Number.isFinite(clientY)
-        ? { clientX: clientX!, clientY: clientY! }
-        : null
+    return Number.isFinite(clientX) && Number.isFinite(clientY) ? { clientX: clientX!, clientY: clientY! } : null
 }
 
 function eventPointer(event: Event | undefined): PointerPosition | null {
@@ -66,8 +64,9 @@ export function findSidebarDropTarget(
         const target = child.querySelector<HTMLElement>('.avatar') ?? child
         const rect = target.getBoundingClientRect()
         const withinHorizontalBounds = pointer.clientX >= rect.left && pointer.clientX <= rect.right
-        const withinVerticalBounds = pointer.clientY >= rect.top + rect.height * DROP_EDGE_RATIO
-            && pointer.clientY <= rect.bottom - rect.height * DROP_EDGE_RATIO
+        const withinVerticalBounds =
+            pointer.clientY >= rect.top + rect.height * DROP_EDGE_RATIO &&
+            pointer.clientY <= rect.bottom - rect.height * DROP_EDGE_RATIO
         if (withinHorizontalBounds && withinVerticalBounds) {
             return { kind: targetKind === 'character' ? 'merge' : 'folder', id: targetId }
         }
@@ -77,7 +76,7 @@ export function findSidebarDropTarget(
 }
 
 function uniqueCharacterIds(ids: string[], seen: Set<string>) {
-    return ids.filter((id) => {
+    return ids.filter(id => {
         if (!id || seen.has(id)) return false
         seen.add(id)
         return true
@@ -94,11 +93,13 @@ function preserveHiddenSlots<T>(current: readonly T[], visible: readonly T[], is
     return result.concat(visible.slice(index))
 }
 
-export function readSidebarOrderFromDom(root: HTMLElement, currentOrder: SidebarOrder, hiddenIds: ReadonlySet<string> = new Set()): SidebarOrder {
+export function readSidebarOrderFromDom(
+    root: HTMLElement,
+    currentOrder: SidebarOrder,
+    hiddenIds: ReadonlySet<string> = new Set(),
+): SidebarOrder {
     const existingFolders = new Map(
-        currentOrder
-            .filter((item): item is folder => typeof item !== 'string')
-            .map((item) => [item.id, item]),
+        currentOrder.filter((item): item is folder => typeof item !== 'string').map(item => [item.id, item]),
     )
     const nextOrder: SidebarOrder = []
     const seenCharacterIds = new Set<string>()
@@ -115,18 +116,22 @@ export function readSidebarOrderFromDom(root: HTMLElement, currentOrder: Sidebar
             continue
         }
 
-        const folderContainer = Array.from(element.querySelectorAll<HTMLElement>(LIST_SELECTOR))
-            .find((list) => list.dataset.sortableContainerKey === key)
+        const folderContainer = Array.from(element.querySelectorAll<HTMLElement>(LIST_SELECTOR)).find(
+            list => list.dataset.sortableContainerKey === key,
+        )
         const folderIds = folderContainer
-            ? directSortableItems(folderContainer).map((child) => child.dataset.sidebarOrderKey ?? '')
+            ? directSortableItems(folderContainer).map(child => child.dataset.sidebarOrderKey ?? '')
             : existingFolder.data
         nextOrder.push({
             ...existingFolder,
-            data: uniqueCharacterIds(preserveHiddenSlots(
-                existingFolder.data,
-                folderIds.filter(id => !hiddenIds.has(id)),
-                id => hiddenIds.has(id),
-            ), seenCharacterIds),
+            data: uniqueCharacterIds(
+                preserveHiddenSlots(
+                    existingFolder.data,
+                    folderIds.filter(id => !hiddenIds.has(id)),
+                    id => hiddenIds.has(id),
+                ),
+                seenCharacterIds,
+            ),
         })
     }
 
@@ -134,7 +139,7 @@ export function readSidebarOrderFromDom(root: HTMLElement, currentOrder: Sidebar
 }
 
 function cloneSidebarOrder(order: SidebarOrder): SidebarOrder {
-    return order.map((item) => typeof item === 'string' ? item : { ...item, data: [...item.data] })
+    return order.map(item => (typeof item === 'string' ? item : { ...item, data: [...item.data] }))
 }
 
 function removeCharacter(order: SidebarOrder, sourceId: string) {
@@ -163,8 +168,9 @@ export function applySidebarDrop(
 
     if (target.kind === 'merge') {
         const targetIsRootCharacter = currentOrder.includes(target.id)
-        const sourceExists = currentOrder.includes(sourceId)
-            || currentOrder.some((item) => typeof item !== 'string' && item.data.includes(sourceId))
+        const sourceExists =
+            currentOrder.includes(sourceId) ||
+            currentOrder.some(item => typeof item !== 'string' && item.data.includes(sourceId))
         if (!targetIsRootCharacter || !sourceExists) return null
 
         const nextOrder = cloneSidebarOrder(currentOrder)
@@ -178,12 +184,11 @@ export function applySidebarDrop(
         return nextOrder
     }
 
-    const targetExists = currentOrder.some((item) => typeof item !== 'string' && item.id === target.id)
+    const targetExists = currentOrder.some(item => typeof item !== 'string' && item.id === target.id)
     if (!targetExists) return null
     const nextOrder = cloneSidebarOrder(currentOrder)
     if (!removeCharacter(nextOrder, sourceId)) return null
-    const targetFolder = nextOrder.find((item): item is folder =>
-        typeof item !== 'string' && item.id === target.id)
+    const targetFolder = nextOrder.find((item): item is folder => typeof item !== 'string' && item.id === target.id)
     if (!targetFolder) return null
     targetFolder.data.push(sourceId)
     return nextOrder
@@ -214,18 +219,19 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
     }
 
     function updateTarget(pointer: PointerPosition | null) {
-        setTarget(sourceCanDrop && pointer
-            ? findSidebarDropTarget(root(), sourceId, pointer.clientX, pointer.clientY)
-            : null)
+        setTarget(
+            sourceCanDrop && pointer ? findSidebarDropTarget(root(), sourceId, pointer.clientX, pointer.clientY) : null,
+        )
     }
 
     function dragElements(item?: HTMLElement) {
-        return [...new Set([
-            item,
-            draggedElement,
-            Sortable.dragged ?? undefined,
-            Sortable.ghost ?? undefined,
-        ].filter((element): element is HTMLElement => Boolean(element)))]
+        return [
+            ...new Set(
+                [item, draggedElement, Sortable.dragged ?? undefined, Sortable.ghost ?? undefined].filter(
+                    (element): element is HTMLElement => Boolean(element),
+                ),
+            ),
+        ]
     }
 
     function writeDragSize(size: number, item?: HTMLElement) {
@@ -255,9 +261,8 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
             const progress = Math.min(1, (now - startedAt) / DRAG_SIZE_DURATION)
             const eased = 1 - Math.pow(1 - progress, 3)
             const interpolated = startSize + (size - startSize) * eased
-            const nextSize = progress === 1
-                ? size
-                : snapCssLengthToPhysicalPixel(interpolated, globalThis.devicePixelRatio)
+            const nextSize =
+                progress === 1 ? size : snapCssLengthToPhysicalPixel(interpolated, globalThis.devicePixelRatio)
             writeDragSize(nextSize, item)
             if (progress < 1 && targetSize === size) dragSizeFrame = requestAnimationFrame(animate)
             else dragSizeFrame = 0
@@ -291,10 +296,12 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
 
     function captureReorderRects(from: HTMLElement, to: HTMLElement) {
         const elements = [...new Set([...directSortableItems(from), ...directSortableItems(to)])]
-        const visualRects = new Map(elements.map((element) => {
-            const rect = element.getBoundingClientRect()
-            return [element, { left: rect.left, top: rect.top }] as const
-        }))
+        const visualRects = new Map(
+            elements.map(element => {
+                const rect = element.getBoundingClientRect()
+                return [element, { left: rect.left, top: rect.top }] as const
+            }),
+        )
         clearReorderAnimation()
         reorderRects = visualRects
     }
@@ -307,9 +314,7 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
             const current = element.getBoundingClientRect()
             const x = snapCssLengthToPhysicalPixel(previous.left - current.left, devicePixelRatio)
             const y = snapCssLengthToPhysicalPixel(previous.top - current.top, devicePixelRatio)
-            return Math.abs(x) < POSITION_EPSILON && Math.abs(y) < POSITION_EPSILON
-                ? []
-                : [{ element, x, y }]
+            return Math.abs(x) < POSITION_EPSILON && Math.abs(y) < POSITION_EPSILON ? [] : [{ element, x, y }]
         })
         reorderRects.clear()
         if (!movements.length) return

@@ -1,42 +1,40 @@
 <script lang="ts" module>
     export type DocumentationListItem = {
-        name:string
-        description:string
-        aliases?:string[]
+        name: string
+        description: string
+        aliases?: string[]
     }
 </script>
 
 <script lang="ts">
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Input from './components/Input.svelte'
     import { parseMarkdownSafe } from 'src/ts/parser/htmlSanitize'
 
     interface Props {
-        items:DocumentationListItem[]
-        searchPlaceholder:string
-        aliasesLabel:string
-        emptyMessage:string
+        items: DocumentationListItem[]
+        searchPlaceholder: string
+        aliasesLabel: string
+        emptyMessage: string
     }
 
-    let { items, searchPlaceholder, aliasesLabel, emptyMessage }:Props = $props()
+    let { items, searchPlaceholder, aliasesLabel, emptyMessage }: Props = $props()
     let searchTerm = $state('')
 
     const filteredItems = $derived.by(() => {
         const query = searchTerm.trim().toLocaleLowerCase()
-        if(!query) return items
-        return items.filter(item => item.name.toLocaleLowerCase().includes(query)
-            || item.description.toLocaleLowerCase().includes(query)
-            || item.aliases?.some(alias => alias.toLocaleLowerCase().includes(query)))
+        if (!query) return items
+        return items.filter(
+            item =>
+                item.name.toLocaleLowerCase().includes(query) ||
+                item.description.toLocaleLowerCase().includes(query) ||
+                item.aliases?.some(alias => alias.toLocaleLowerCase().includes(query)),
+        )
     })
 </script>
 
 <div class="flex h-full min-h-0 flex-col gap-3">
-    <Input
-        placeholder={searchPlaceholder}
-        className="w-full shrink-0"
-        fullwidth
-        bind:value={searchTerm}
-    />
+    <Input placeholder={searchPlaceholder} className="w-full shrink-0" fullwidth bind:value={searchTerm} />
 
     <div class="min-h-0 flex-1 overflow-y-auto pr-1">
         {#if filteredItems.length === 0}

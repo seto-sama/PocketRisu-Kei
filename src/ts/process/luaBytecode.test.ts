@@ -6,8 +6,11 @@ const factory = new LuaFactory()
 
 async function withEngine<T>(run: (engine: Awaited<ReturnType<LuaFactory['createEngine']>>) => Promise<T>): Promise<T> {
     const engine = await factory.createEngine({ injectObjects: true, enableProxy: false })
-    try { return await run(engine) }
-    finally { engine.global.close() }
+    try {
+        return await run(engine)
+    } finally {
+        engine.global.close()
+    }
 }
 
 describe('Lua bytecode', () => {
@@ -23,7 +26,12 @@ describe('Lua bytecode', () => {
 
     it('reports errors at the same locations as source', async () => {
         const source = '\nlocal value = 1\nerror("synthetic failure")'
-        const expected = await withEngine(engine => engine.doString(source).then(() => '', error => error.message))
+        const expected = await withEngine(engine =>
+            engine.doString(source).then(
+                () => '',
+                error => error.message,
+            ),
+        )
         expect(expected).toContain(':3: synthetic failure')
         for (let run = 0; run < 2; run++) {
             await expect(withEngine(engine => runLuaSource(engine, source))).rejects.toThrow(expected)
@@ -33,7 +41,9 @@ describe('Lua bytecode', () => {
     it('mounts required modules with their file error locations', async () => {
         await mountLuaModule(factory, 'synthetic.lua', 'return { fail = function() error("module failure") end }')
         await withEngine(async engine => {
-            await expect(engine.doString('require("synthetic").fail()')).rejects.toThrow('./synthetic.lua:1: module failure')
+            await expect(engine.doString('require("synthetic").fail()')).rejects.toThrow(
+                './synthetic.lua:1: module failure',
+            )
         })
     })
 
@@ -54,10 +64,13 @@ describe('Lua bytecode', () => {
     it('keeps load() failures and environments', async () => {
         await withEngine(async engine => {
             await prepareLuaEngine(engine, new Map())
-            await runLuaSource(engine, `
+            await runLuaSource(
+                engine,
+                `
                 failed, message = load('return )', '=broken')
                 scoped = load('return value', 'scoped', 't', { value = 'from env' })()
-            `)
+            `,
+            )
             expect(engine.global.get('failed')).toBeNull()
             expect(engine.global.get('message')).toContain("broken:1: unexpected symbol near ')'")
             expect(engine.global.get('scoped')).toBe('from env')

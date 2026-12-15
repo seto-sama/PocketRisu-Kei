@@ -13,11 +13,17 @@ export function createTestProfileSnapshot(
         modelId,
         schema: [
             {
-                key: 'apiKey', type: 'string', label: 'API Key', secret: true,
+                key: 'apiKey',
+                type: 'string',
+                label: 'API Key',
+                secret: true,
                 mapsTo: { target: 'auth', path: 'apiKey' },
             },
             {
-                key: 'modelId', type: 'string', label: 'Model ID', default: modelId,
+                key: 'modelId',
+                type: 'string',
+                label: 'Model ID',
+                default: modelId,
                 mapsTo: { target: 'body', path: 'model' },
             },
         ],

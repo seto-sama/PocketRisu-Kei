@@ -58,7 +58,10 @@ function createHarness(
 
 describe('mobile back navigation guard', () => {
     it('reuses one guard entry across repeated Back presses without another touch', () => {
-        const harness = createHarness({ route: 'chat' }, vi.fn(() => true))
+        const harness = createHarness(
+            { route: 'chat' },
+            vi.fn(() => true),
+        )
 
         harness.guard.setEnabled(true)
         expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)
@@ -148,28 +151,36 @@ describe('mobile back navigation guard', () => {
         expect(harness.browserHistory.pushState).toHaveBeenCalledOnce()
     })
 
-    it.each([false, true])('serializes a confirmation result (%s) with an in-flight Back restoration', async (approved) => {
-        let resolveConfirmation!: (value: boolean) => void
-        const confirm = vi.fn(() => new Promise<boolean>(resolve => { resolveConfirmation = resolve }))
-        const requestEscape = vi.fn(() => false)
-        const harness = createHarness(null, requestEscape, undefined, confirm)
-        harness.guard.setEnabled(true)
-        const guardState = harness.browserHistory.state
-        harness.navigateBackTo(null)
-        harness.navigateBackTo(guardState)
+    it.each([false, true])(
+        'serializes a confirmation result (%s) with an in-flight Back restoration',
+        async approved => {
+            let resolveConfirmation!: (value: boolean) => void
+            const confirm = vi.fn(
+                () =>
+                    new Promise<boolean>(resolve => {
+                        resolveConfirmation = resolve
+                    }),
+            )
+            const requestEscape = vi.fn(() => false)
+            const harness = createHarness(null, requestEscape, undefined, confirm)
+            harness.guard.setEnabled(true)
+            const guardState = harness.browserHistory.state
+            harness.navigateBackTo(null)
+            harness.navigateBackTo(guardState)
 
-        // The confirmation itself is an Escape-consuming modal.
-        requestEscape.mockReturnValue(true)
-        harness.navigateBackTo(null)
-        resolveConfirmation(approved)
-        await Promise.resolve()
-        expect(harness.browserHistory.go).not.toHaveBeenCalled()
-        harness.navigateBackTo(guardState)
+            // The confirmation itself is an Escape-consuming modal.
+            requestEscape.mockReturnValue(true)
+            harness.navigateBackTo(null)
+            resolveConfirmation(approved)
+            await Promise.resolve()
+            expect(harness.browserHistory.go).not.toHaveBeenCalled()
+            harness.navigateBackTo(guardState)
 
-        expect(confirm).toHaveBeenCalledOnce()
-        expect(harness.browserHistory.go).toHaveBeenCalledTimes(approved ? 1 : 0)
-        expect(harness.browserHistory.pushState).toHaveBeenCalledOnce()
-    })
+            expect(confirm).toHaveBeenCalledOnce()
+            expect(harness.browserHistory.go).toHaveBeenCalledTimes(approved ? 1 : 0)
+            expect(harness.browserHistory.pushState).toHaveBeenCalledOnce()
+        },
+    )
 
     it('removes its guard entry when mobile handling is deactivated', () => {
         const harness = createHarness()
@@ -196,7 +207,10 @@ describe('mobile back navigation guard', () => {
 
     it('replaces a persisted guard marker after reload', () => {
         const restoredState = { route: 'chat', __pocketRisuMobileBackGuard: 'previous-document' }
-        const harness = createHarness(restoredState, vi.fn(() => true))
+        const harness = createHarness(
+            restoredState,
+            vi.fn(() => true),
+        )
         harness.guard.setEnabled(true)
 
         expect(harness.browserHistory.pushState).toHaveBeenCalledTimes(1)

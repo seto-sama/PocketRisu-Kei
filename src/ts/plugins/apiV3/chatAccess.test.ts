@@ -24,18 +24,27 @@ beforeEach(() => {
     discardAllChatWorkingCopies()
     selectCharacter(0)
     serverChat = {
-        id: 'unopened', name: 'Unopened', note: '', localLore: [],
+        id: 'unopened',
+        name: 'Unopened',
+        note: '',
+        localLore: [],
         message: [{ chatId: 'message', role: 'user', data: 'Server body' }],
     }
     DBState.db = {
-        characters: [{ chaId: 'character', chats: [
-            { ...serverChat, id: 'open', name: 'Open' },
-            { id: serverChat.id, name: serverChat.name, message: [], _placeholder: true },
-        ] }],
+        characters: [
+            {
+                chaId: 'character',
+                chats: [
+                    { ...serverChat, id: 'open', name: 'Open' },
+                    { id: serverChat.id, name: serverChat.name, message: [], _placeholder: true },
+                ],
+            },
+        ],
     } as unknown as Database
     setChatPage(DBState.db.characters[0], 0)
     storage.fetchChatState.mockImplementation(async () => ({
-        chat: structuredClone(serverChat), etag: 'base',
+        chat: structuredClone(serverChat),
+        etag: 'base',
     }))
     storage.patchChatContent.mockImplementation(async (_characterId, _chatId, request) => {
         serverChat = applyDelta(serverChat, request.changes) as Chat
@@ -80,7 +89,9 @@ describe('V3 plugin chat access', () => {
         delete full.id
         full.message[0].data = 'Plugin edit'
         let release!: () => void
-        const gate = new Promise<void>(resolve => { release = resolve })
+        const gate = new Promise<void>(resolve => {
+            release = resolve
+        })
         storage.patchChatContent.mockImplementationOnce(async (characterId, chatId, request) => {
             expect(characterId).toBe('character')
             expect(chatId).toBe('unopened')
@@ -89,7 +100,9 @@ describe('V3 plugin chat access', () => {
             return { etag: 'saved' }
         })
         let complete = false
-        const save = setChatToIndex(0, 1, full).then(() => { complete = true })
+        const save = setChatToIndex(0, 1, full).then(() => {
+            complete = true
+        })
         const character = DBState.db.characters[0]
         character.chats.reverse()
         DBState.db.characters.unshift({ chaId: 'other', chats: [] } as any)

@@ -1,13 +1,13 @@
-import type { SettingContext, SettingItem } from './types';
-import { normalizeAnimationDurationMultiplier, updateAnimationDurationMultiplier } from '../gui/animation';
-import { updateGuisize } from '../gui/guisize';
-import { updateTextThemeAndCSS } from '../gui/colorscheme';
-import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline';
-import { PRODUCT_BASE_NAME } from '../branding';
-import { localFontFamilies } from 'virtual:pocketrisu-local-font-families';
-import { supportsCustomChatBackdrop } from '../storage/database.svelte';
-import { syncPublicStatsVisibility } from '../publicStats.svelte';
-import { invalidateDisplay } from '../stores.svelte';
+import type { SettingContext, SettingItem } from './types'
+import { normalizeAnimationDurationMultiplier, updateAnimationDurationMultiplier } from '../gui/animation'
+import { updateGuisize } from '../gui/guisize'
+import { updateTextThemeAndCSS } from '../gui/colorscheme'
+import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline'
+import { PRODUCT_BASE_NAME } from '../branding'
+import { localFontFamilies } from 'virtual:pocketrisu-local-font-families'
+import { supportsCustomChatBackdrop } from '../storage/database.svelte'
+import { syncPublicStatsVisibility } from '../publicStats.svelte'
+import { invalidateDisplay } from '../stores.svelte'
 
 export const displayThemeGeneralSettingsItems: SettingItem[] = [
     {
@@ -34,7 +34,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
         labelKey: 'chatHTML',
         helpKey: 'chatHTML',
         bindKey: 'guiHTML',
-        condition: (ctx) => ctx.db.theme === 'customHTML',
+        condition: ctx => ctx.db.theme === 'customHTML',
         keywords: ['custom', 'html', 'chat'],
     },
     {
@@ -43,7 +43,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
         labelKey: 'standardChatWidth',
         helpKey: 'standardChatWidth',
         bindKey: 'standardChatWidth',
-        condition: (ctx) => ctx.db.theme === '',
+        condition: ctx => ctx.db.theme === '',
         options: {
             selectOptions: [
                 { value: 'standard', labelKey: 'chatWidthStandard' },
@@ -59,11 +59,11 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
         labelKey: 'waifuWidth',
         helpKey: 'waifuWidth',
         bindKey: 'waifuWidth',
-        condition: (ctx) => ctx.db.theme === 'waifu',
+        condition: ctx => ctx.db.theme === 'waifu',
         options: {
             min: 50,
             max: 200,
-            customText: (value) => `${value}%`,
+            customText: value => `${value}%`,
         },
         keywords: ['waifu', 'width'],
     },
@@ -71,7 +71,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
         id: 'display.customBackground',
         type: 'custom',
         componentId: 'CustomBackgroundToggle',
-        condition: (ctx) => supportsCustomChatBackdrop(ctx.db.theme),
+        condition: ctx => supportsCustomChatBackdrop(ctx.db.theme),
         keywords: ['custom', 'background'],
     },
     {
@@ -85,7 +85,7 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
             helpKey: 'textScreenColor',
             alwaysEnabled: true,
         },
-        condition: (ctx) => supportsCustomChatBackdrop(ctx.db.theme),
+        condition: ctx => supportsCustomChatBackdrop(ctx.db.theme),
         keywords: ['text', 'background', 'color'],
     },
     {
@@ -128,14 +128,14 @@ export const displayThemeGeneralSettingsItems: SettingItem[] = [
         labelKey: 'customFont',
         helpKey: 'customFont',
         bindKey: 'customFont',
-        condition: (ctx) => ctx.db.font === 'custom',
+        condition: ctx => ctx.db.font === 'custom',
         onChange: () => updateTextThemeAndCSS(),
         options: {
             suggestions: localFontFamilies.map(({ family }) => family),
         },
         keywords: ['font', 'custom'],
     },
-];
+]
 
 export const displayThemePaletteSettingsItems: SettingItem[] = [
     {
@@ -150,7 +150,7 @@ export const displayThemePaletteSettingsItems: SettingItem[] = [
         componentId: 'CustomColorSchemeEditor',
         keywords: ['custom', 'color', 'scheme'],
     },
-];
+]
 
 export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
     {
@@ -167,7 +167,7 @@ export const displayThemeTextPaletteSettingsItems: SettingItem[] = [
         componentId: 'CustomTextThemeEditor',
         keywords: ['custom', 'text', 'color', 'theme'],
     },
-];
+]
 
 export const displaySizeSettingsItems: SettingItem[] = [
     {
@@ -207,7 +207,7 @@ export const displaySizeSettingsItems: SettingItem[] = [
         options: {
             min: -5,
             max: 5,
-            customText: (value) => '×' + (1 + value * 0.1).toFixed(1),
+            customText: value => '×' + (1 + value * 0.1).toFixed(1),
         },
         keywords: ['textarea', 'input', 'size'],
     },
@@ -216,8 +216,10 @@ export const displaySizeSettingsItems: SettingItem[] = [
         type: 'select',
         labelKey: 'textAreaTextSize',
         helpKey: 'textAreaTextSize',
-        getValue: (db) => String(db.textAreaTextSize),
-        setValue: (db, v) => { db.textAreaTextSize = Number(v); },
+        getValue: db => String(db.textAreaTextSize),
+        setValue: (db, v) => {
+            db.textAreaTextSize = Number(v)
+        },
         options: {
             selectOptions: [
                 { value: '0', label: '×1.0' },
@@ -233,8 +235,10 @@ export const displaySizeSettingsItems: SettingItem[] = [
         type: 'select',
         labelKey: 'sideBarSize',
         helpKey: 'sideBarSize',
-        getValue: (db) => String(db.sideBarSize),
-        setValue: (db, v) => { db.sideBarSize = Number(v); },
+        getValue: db => String(db.sideBarSize),
+        setValue: (db, v) => {
+            db.sideBarSize = Number(v)
+        },
         onChange: () => updateGuisize(),
         options: {
             selectOptions: [
@@ -257,8 +261,7 @@ export const displaySizeSettingsItems: SettingItem[] = [
             min: -1,
             max: 40,
             step: 1,
-            customText: (value) =>
-                value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`,
+            customText: value => (value === -1 ? 'Unlimited' : value === 0 ? 'Hidden' : `${value} rem`),
         },
         keywords: ['asset', 'width'],
     },
@@ -268,7 +271,9 @@ export const displaySizeSettingsItems: SettingItem[] = [
         labelKey: 'animationDurationMultiplier',
         helpKey: 'animationDurationMultiplier',
         bindKey: 'animationDurationMultiplier',
-        setValue: (db, value) => { db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value); },
+        setValue: (db, value) => {
+            db.animationDurationMultiplier = normalizeAnimationDurationMultiplier(value)
+        },
         onChange: () => updateAnimationDurationMultiplier(),
         options: { min: 0, max: 2, step: 0.05, fixed: 2, defaultValue: 1 },
         keywords: ['animation', 'speed'],
@@ -282,13 +287,41 @@ export const displaySizeSettingsItems: SettingItem[] = [
         options: { min: 16, max: 48, step: 1 },
         keywords: ['settings', 'close', 'button', 'size'],
     },
-];
+]
 
 export const displayOtherHomeItems: SettingItem[] = [
-    { id: 'display.showSavingIcon', type: 'check', labelKey: 'showSavingIcon', helpKey: 'showSavingIcon', bindKey: 'showSavingIcon', keywords: ['saving', 'icon'] },
-    { id: 'display.showRequestStatus', type: 'check', labelKey: 'showRequestStatus', helpKey: 'showRequestStatus', bindKey: 'showRequestStatus', keywords: ['request', 'status', 'toast', 'token', 'thinking'] },
-    { id: 'display.hideRecentChats', type: 'check', labelKey: 'hideRecentChats', helpKey: 'hideRecentChats', bindKey: 'hideRecentChats', keywords: ['recent', 'chats', 'conversation', 'list', 'hide'] },
-    { id: 'display.hideRealm', type: 'check', labelKey: 'hideRealm', helpKey: 'hideRealm', bindKey: 'hideRealm', keywords: ['realm', 'hide'] },
+    {
+        id: 'display.showSavingIcon',
+        type: 'check',
+        labelKey: 'showSavingIcon',
+        helpKey: 'showSavingIcon',
+        bindKey: 'showSavingIcon',
+        keywords: ['saving', 'icon'],
+    },
+    {
+        id: 'display.showRequestStatus',
+        type: 'check',
+        labelKey: 'showRequestStatus',
+        helpKey: 'showRequestStatus',
+        bindKey: 'showRequestStatus',
+        keywords: ['request', 'status', 'toast', 'token', 'thinking'],
+    },
+    {
+        id: 'display.hideRecentChats',
+        type: 'check',
+        labelKey: 'hideRecentChats',
+        helpKey: 'hideRecentChats',
+        bindKey: 'hideRecentChats',
+        keywords: ['recent', 'chats', 'conversation', 'list', 'hide'],
+    },
+    {
+        id: 'display.hideRealm',
+        type: 'check',
+        labelKey: 'hideRealm',
+        helpKey: 'hideRealm',
+        bindKey: 'hideRealm',
+        keywords: ['realm', 'hide'],
+    },
     {
         id: 'display.hidePublicStats',
         type: 'check',
@@ -296,12 +329,14 @@ export const displayOtherHomeItems: SettingItem[] = [
         helpKey: 'hidePublicStats',
         bindKey: 'hidePublicStats',
         options: { reverse: true },
-        onChange: (hidden) => { void syncPublicStatsVisibility(!!hidden); },
+        onChange: hidden => {
+            void syncPublicStatsVisibility(!!hidden)
+        },
         keywords: ['statistics', 'stats', 'privacy', 'network', 'send', 'openrouter'],
     },
-];
+]
 
-const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages;
+const showChatImageSettings = (ctx: SettingContext) => !ctx.db.hideAllImages
 
 export const displayOtherChatItems: SettingItem[] = [
     {
@@ -317,24 +352,48 @@ export const displayOtherChatItems: SettingItem[] = [
         },
         keywords: ['text', 'outline', 'shadow', 'color'],
     },
-    { id: 'display.hideAllImages', type: 'check', labelKey: 'hideAllImages', helpKey: 'hideAllImagesDesc', bindKey: 'hideAllImages', onChange: invalidateDisplay, keywords: ['images', 'hide'] },
-    { id: 'display.useAdditionalAssetsPreview', type: 'check', labelKey: 'useAdditionalAssetsPreview', helpKey: 'useAdditionalAssetsPreview', bindKey: 'useAdditionalAssetsPreview', condition: showChatImageSettings, keywords: ['additional', 'assets', 'preview'] },
-    { id: 'display.preloadChatImages', type: 'check', labelKey: 'preloadChatImages', helpKey: 'preloadChatImagesDesc', bindKey: 'preloadChatImages', condition: showChatImageSettings, keywords: ['images', 'preload', 'assets', 'inlays'] },
+    {
+        id: 'display.hideAllImages',
+        type: 'check',
+        labelKey: 'hideAllImages',
+        helpKey: 'hideAllImagesDesc',
+        bindKey: 'hideAllImages',
+        onChange: invalidateDisplay,
+        keywords: ['images', 'hide'],
+    },
+    {
+        id: 'display.useAdditionalAssetsPreview',
+        type: 'check',
+        labelKey: 'useAdditionalAssetsPreview',
+        helpKey: 'useAdditionalAssetsPreview',
+        bindKey: 'useAdditionalAssetsPreview',
+        condition: showChatImageSettings,
+        keywords: ['additional', 'assets', 'preview'],
+    },
+    {
+        id: 'display.preloadChatImages',
+        type: 'check',
+        labelKey: 'preloadChatImages',
+        helpKey: 'preloadChatImagesDesc',
+        bindKey: 'preloadChatImages',
+        condition: showChatImageSettings,
+        keywords: ['images', 'preload', 'assets', 'inlays'],
+    },
     {
         id: 'display.assetMaxDifference',
         type: 'slider',
         labelKey: 'assetMaxDifference',
         helpKey: 'assetMaxDifference',
-        getValue: (db) => db.assetMaxDifference <= 0 ? -1000 : Math.min(db.assetMaxDifference, 8),
+        getValue: db => (db.assetMaxDifference <= 0 ? -1000 : Math.min(db.assetMaxDifference, 8)),
         setValue: (db, value: number) => {
-            db.assetMaxDifference = value === -1000 ? 0 : Math.min(Math.max(value, 1), 8);
+            db.assetMaxDifference = value === -1000 ? 0 : Math.min(Math.max(value, 1), 8)
         },
         onChange: invalidateDisplay,
         options: { min: 1, max: 8, step: 1, disableable: true, defaultValue: 4 },
         condition: showChatImageSettings,
         keywords: ['asset', 'difference', 'matching'],
     },
-];
+]
 
 export const displayOtherQuoteItems: SettingItem[] = [
     {
@@ -347,19 +406,43 @@ export const displayOtherQuoteItems: SettingItem[] = [
         options: { reverse: true },
         keywords: ['quotes', 'formatting', 'enable'],
     },
-    { id: 'display.blockquoteStyling', type: 'check', labelKey: 'blockquoteStyling', helpKey: 'blockquoteStyling', bindKey: 'blockquoteStyling', onChange: invalidateDisplay, keywords: ['blockquote', 'quote'] },
-    { id: 'display.cornerBracketStyling', type: 'check', labelKey: 'cornerBracketStyling', helpKey: 'cornerBracketStyling', bindKey: 'cornerBracketStyling', onChange: invalidateDisplay, keywords: ['corner', 'bracket', 'quote'] },
-    { id: 'display.customQuotes', type: 'check', labelKey: 'customQuotes', helpKey: 'customQuotes', bindKey: 'customQuotes', onChange: invalidateDisplay, keywords: ['custom', 'quotes'] },
+    {
+        id: 'display.blockquoteStyling',
+        type: 'check',
+        labelKey: 'blockquoteStyling',
+        helpKey: 'blockquoteStyling',
+        bindKey: 'blockquoteStyling',
+        onChange: invalidateDisplay,
+        keywords: ['blockquote', 'quote'],
+    },
+    {
+        id: 'display.cornerBracketStyling',
+        type: 'check',
+        labelKey: 'cornerBracketStyling',
+        helpKey: 'cornerBracketStyling',
+        bindKey: 'cornerBracketStyling',
+        onChange: invalidateDisplay,
+        keywords: ['corner', 'bracket', 'quote'],
+    },
+    {
+        id: 'display.customQuotes',
+        type: 'check',
+        labelKey: 'customQuotes',
+        helpKey: 'customQuotes',
+        bindKey: 'customQuotes',
+        onChange: invalidateDisplay,
+        keywords: ['custom', 'quotes'],
+    },
     {
         id: 'display.leadingDoubleQuote',
         type: 'text',
         labelKey: 'leadingDoubleQuote',
         helpKey: 'customQuotesDoubleLeading',
-        condition: (ctx) => ctx.db.customQuotes,
-        getValue: (db) => db.customQuotesData?.[0] ?? '',
+        condition: ctx => ctx.db.customQuotes,
+        getValue: db => db.customQuotesData?.[0] ?? '',
         setValue: (db, value: string) => {
-            db.customQuotesData ??= ['"', '"', "'", "'"];
-            db.customQuotesData[0] = value;
+            db.customQuotesData ??= ['"', '"', "'", "'"]
+            db.customQuotesData[0] = value
         },
         onChange: invalidateDisplay,
         classes: 'mt-4',
@@ -370,11 +453,11 @@ export const displayOtherQuoteItems: SettingItem[] = [
         type: 'text',
         labelKey: 'trailingDoubleQuote',
         helpKey: 'customQuotesDoubleTrailing',
-        condition: (ctx) => ctx.db.customQuotes,
-        getValue: (db) => db.customQuotesData?.[1] ?? '',
+        condition: ctx => ctx.db.customQuotes,
+        getValue: db => db.customQuotesData?.[1] ?? '',
         setValue: (db, value: string) => {
-            db.customQuotesData ??= ['"', '"', "'", "'"];
-            db.customQuotesData[1] = value;
+            db.customQuotesData ??= ['"', '"', "'", "'"]
+            db.customQuotesData[1] = value
         },
         onChange: invalidateDisplay,
         keywords: ['quote', 'double', 'trailing'],
@@ -384,11 +467,11 @@ export const displayOtherQuoteItems: SettingItem[] = [
         type: 'text',
         labelKey: 'leadingSingleQuote',
         helpKey: 'customQuotesSingleLeading',
-        condition: (ctx) => ctx.db.customQuotes,
-        getValue: (db) => db.customQuotesData?.[2] ?? '',
+        condition: ctx => ctx.db.customQuotes,
+        getValue: db => db.customQuotesData?.[2] ?? '',
         setValue: (db, value: string) => {
-            db.customQuotesData ??= ['"', '"', "'", "'"];
-            db.customQuotesData[2] = value;
+            db.customQuotesData ??= ['"', '"', "'", "'"]
+            db.customQuotesData[2] = value
         },
         onChange: invalidateDisplay,
         keywords: ['quote', 'single', 'leading'],
@@ -398,13 +481,13 @@ export const displayOtherQuoteItems: SettingItem[] = [
         type: 'text',
         labelKey: 'trailingSingleQuote',
         helpKey: 'customQuotesSingleTrailing',
-        condition: (ctx) => ctx.db.customQuotes,
-        getValue: (db) => db.customQuotesData?.[3] ?? '',
+        condition: ctx => ctx.db.customQuotes,
+        getValue: db => db.customQuotesData?.[3] ?? '',
         setValue: (db, value: string) => {
-            db.customQuotesData ??= ['"', '"', "'", "'"];
-            db.customQuotesData[3] = value;
+            db.customQuotesData ??= ['"', '"', "'", "'"]
+            db.customQuotesData[3] = value
         },
         onChange: invalidateDisplay,
         keywords: ['quote', 'single', 'trailing'],
     },
-];
+]

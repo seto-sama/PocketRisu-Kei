@@ -4,19 +4,15 @@ import { getAssetUrl } from '../../storage/assetTransport'
 import { normalizeInlayMeta, type InlayInfo } from '../../storage/inlayInfo'
 import { getInlayInfosBatch } from './inlayInfo'
 export { getInlayInfosBatch } from './inlayInfo'
-import { scanDatabaseContent } from "../../storage/scanDatabaseContent";
-import { createEntityId } from 'src/ts/id';
-import { getImageType } from "src/ts/media";
-import { getDatabase } from "../../storage/database.svelte";
-import { getGenerationModelMetadata } from "../models/modelString";
-import { asBuffer } from "../../util";
-import { NodeStorage } from "../../storage/nodeStorage";
-import { createVideoThumbnail } from './videoThumbnail';
-import {
-    type InlayAssetMeta,
-    buildInlayMeta,
-    getInlayMeta,
-} from "./inlayMeta";
+import { scanDatabaseContent } from '../../storage/scanDatabaseContent'
+import { createEntityId } from 'src/ts/id'
+import { getImageType } from 'src/ts/media'
+import { getDatabase } from '../../storage/database.svelte'
+import { getGenerationModelMetadata } from '../models/modelString'
+import { asBuffer } from '../../util'
+import { NodeStorage } from '../../storage/nodeStorage'
+import { createVideoThumbnail } from './videoThumbnail'
+import { type InlayAssetMeta, buildInlayMeta, getInlayMeta } from './inlayMeta'
 
 export type InlayAsset = {
     ext: string
@@ -50,23 +46,17 @@ export type CharacterChatIndexItem = {
     name: string
 }
 
-export const INLAY_IMAGE_EXTENSIONS = [
-    'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'
-] as const
+export const INLAY_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'] as const
 
-export const INLAY_AUDIO_EXTENSIONS = [
-    'wav', 'mp3', 'ogg', 'flac'
-] as const
+export const INLAY_AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'flac'] as const
 
-export const INLAY_VIDEO_EXTENSIONS = [
-    'webm', 'mp4', 'mkv'
-] as const
+export const INLAY_VIDEO_EXTENSIONS = ['webm', 'mp4', 'mkv'] as const
 
 export const INLAY_IMAGE_SIZE_PIXELS = {
     '1k': 1024 * 1024,
     '2k': 2048 * 2048,
     '4k': 4096 * 4096,
-    'original': Number.POSITIVE_INFINITY,
+    original: Number.POSITIVE_INFINITY,
 } as const
 
 export function getInlayAssetUrl(id: string): string {
@@ -95,11 +85,7 @@ export function getInlayDownloadFileName(name: string, ext: string): string {
     return withExtension.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_')
 }
 
-export function fitInlayImageSize(
-    width: number,
-    height: number,
-    maxPixels: number,
-): { width: number; height: number } {
+export function fitInlayImageSize(width: number, height: number, maxPixels: number): { width: number; height: number } {
     const currentPixels = width * height
     if (currentPixels <= maxPixels) return { width, height }
     const scaleFactor = Math.sqrt(maxPixels / currentPixels)
@@ -209,7 +195,10 @@ class NodeInlayStorage {
     }
 
     private deserializeAsset(buf: Uint8Array): InlayAsset {
-        const { metadata: { mime, ...metadata }, bytes } = decodeInlayAsset(buf)
+        const {
+            metadata: { mime, ...metadata },
+            bytes,
+        } = decodeInlayAsset(buf)
         return { ...metadata, data: new Blob([asBuffer(bytes)], { type: mime }) }
     }
 
@@ -265,22 +254,20 @@ function getInlayStorage(): NodeInlayStorage {
     return _nodeInlayStorage
 }
 
-export { getInlayMeta } from "./inlayMeta";
+export { getInlayMeta } from './inlayMeta'
 
 function blobToBase64(blob: Blob): Promise<string> {
-    const reader = new FileReader();
-    reader.readAsDataURL(blob);
+    const reader = new FileReader()
+    reader.readAsDataURL(blob)
     return new Promise<string>((resolve, reject) => {
-        reader.onloadend = () => { resolve(reader.result as string); };
-        reader.onerror = reject;
-    });
+        reader.onloadend = () => {
+            resolve(reader.result as string)
+        }
+        reader.onerror = reject
+    })
 }
 
-function buildExplorerItem(
-    id: string,
-    info: InlayExplorerInfo | null,
-    meta: InlayAssetMeta | null
-): InlayExplorerItem {
+function buildExplorerItem(id: string, info: InlayExplorerInfo | null, meta: InlayAssetMeta | null): InlayExplorerItem {
     return {
         ext: info?.ext ?? '',
         hasMeta: meta !== null,
@@ -305,14 +292,17 @@ function getSafeCharacterName(name: unknown, fallbackId: string, index: number):
     return `Character ${index + 1}`
 }
 
-export async function postInlayAsset(img: { name: string, data: Uint8Array }) {
+export async function postInlayAsset(img: { name: string; data: Uint8Array }) {
     const ext = img.name.split('.').at(-1)
-    if (INLAY_IMAGE_EXTENSIONS.includes(ext as typeof INLAY_IMAGE_EXTENSIONS[number])) {
+    if (INLAY_IMAGE_EXTENSIONS.includes(ext as (typeof INLAY_IMAGE_EXTENSIONS)[number])) {
         return await writeInlayImage(new Blob([asBuffer(img.data)], { type: `image/${ext}` }), { name: img.name })
     }
 
-    const type = INLAY_AUDIO_EXTENSIONS.includes(ext as typeof INLAY_AUDIO_EXTENSIONS[number]) ? 'audio'
-        : INLAY_VIDEO_EXTENSIONS.includes(ext as typeof INLAY_VIDEO_EXTENSIONS[number]) ? 'video' : null
+    const type = INLAY_AUDIO_EXTENSIONS.includes(ext as (typeof INLAY_AUDIO_EXTENSIONS)[number])
+        ? 'audio'
+        : INLAY_VIDEO_EXTENSIONS.includes(ext as (typeof INLAY_VIDEO_EXTENSIONS)[number])
+          ? 'video'
+          : null
     if (!type) return null
 
     const data = new Blob([asBuffer(img.data)], { type: `${type}/${ext}` })
@@ -322,13 +312,15 @@ export async function postInlayAsset(img: { name: string, data: Uint8Array }) {
     const thumbnail = await thumbnailPromise
     if (thumbnail) {
         // A preview failure must not undo the original upload.
-        await getInlayStorage().saveVideoThumbnail(id, thumbnail).catch(() => {})
+        await getInlayStorage()
+            .saveVideoThumbnail(id, thumbnail)
+            .catch(() => {})
     }
     return id
 }
 
 /** Accepts image bytes or a data URI; rejects when the browser cannot decode, draw or encode it. */
-export async function writeInlayImage(source: Blob | string, arg: { name?: string, id?: string } = {}) {
+export async function writeInlayImage(source: Blob | string, arg: { name?: string; id?: string } = {}) {
     const db = getDatabase()
     const compressionEnabled = db.inlayImageCompression
     const size = compressionEnabled ? (db.inlayImageSize ?? '1k') : 'original'
@@ -337,31 +329,37 @@ export async function writeInlayImage(source: Blob | string, arg: { name?: strin
     try {
         const image = new Image()
         image.src = url
-        await image.decode().catch(() => { throw new Error('Failed to decode inlay image') })
+        await image.decode().catch(() => {
+            throw new Error('Failed to decode inlay image')
+        })
         const fitted = fitInlayImageSize(image.naturalWidth, image.naturalHeight, INLAY_IMAGE_SIZE_PIXELS[size])
         canvas.width = fitted.width
         canvas.height = fitted.height
         const ctx = canvas.getContext('2d')
         if (!ctx) throw new Error('Canvas 2D context is unavailable')
         ctx.drawImage(image, 0, 0, fitted.width, fitted.height)
-    }
-    finally {
+    } finally {
         if (typeof source !== 'string') URL.revokeObjectURL(url)
     }
     const ext = compressionEnabled ? (db.inlayImageFormat ?? 'webp') : 'png'
     const pngBlob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png', 1))
     if (!pngBlob) throw new Error('Failed to encode inlay image')
-    const imageBlob = compressionEnabled && ext === 'webp'
-        ? await getInlayStorage().encodeWebp(
-            new Uint8Array(await pngBlob.arrayBuffer()),
-            {
-                lossy: db.inlayImageLossy ?? true,
-                quality: db.inlayImageQuality ?? 0.85,
-            },
-        )
-        : pngBlob
+    const imageBlob =
+        compressionEnabled && ext === 'webp'
+            ? await getInlayStorage().encodeWebp(new Uint8Array(await pngBlob.arrayBuffer()), {
+                  lossy: db.inlayImageLossy ?? true,
+                  quality: db.inlayImageQuality ?? 0.85,
+              })
+            : pngBlob
     const imgid = arg.id ?? createEntityId()
-    await setInlayAsset(imgid, { name: arg.name ?? imgid, data: imageBlob, ext, height: canvas.height, width: canvas.width, type: 'image' })
+    await setInlayAsset(imgid, {
+        name: arg.name ?? imgid,
+        data: imageBlob,
+        ext,
+        height: canvas.height,
+        width: canvas.width,
+        type: 'image',
+    })
     return `${imgid}`
 }
 
@@ -427,7 +425,7 @@ export async function listInlayExplorerItems(forceRefresh = false): Promise<Inla
     }
 
     const itemMap = await getInlayExplorerItemsBatch(ids)
-    const items = ids.map((id) => itemMap[id])
+    const items = ids.map(id => itemMap[id])
 
     _explorerItemsCache = items
     _explorerItemsCacheTime = Date.now()
@@ -437,10 +435,9 @@ export async function listInlayExplorerItems(forceRefresh = false): Promise<Inla
 export async function getInlayExplorerItemsBatch(ids: string[]): Promise<Record<string, InlayExplorerItem>> {
     if (!Array.isArray(ids) || ids.length === 0) return {}
     const infos = await getInlayInfosBatch(ids)
-    return Object.fromEntries(ids.map(id => [
-        id,
-        buildExplorerItem(id, infos[id] ?? null, normalizeInlayMeta(infos[id]?.meta) ?? null),
-    ]))
+    return Object.fromEntries(
+        ids.map(id => [id, buildExplorerItem(id, infos[id] ?? null, normalizeInlayMeta(infos[id]?.meta) ?? null)]),
+    )
 }
 
 export async function setInlayAsset(id: string, img: InlayAsset) {

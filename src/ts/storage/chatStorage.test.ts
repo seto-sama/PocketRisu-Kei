@@ -21,7 +21,9 @@ type ChatStub = any
 
 function deferChatFetch() {
     let resolve!: (state: { chat: Chat }) => void
-    const promise = new Promise<{ chat: Chat }>(done => { resolve = done })
+    const promise = new Promise<{ chat: Chat }>(done => {
+        resolve = done
+    })
     storageMocks.fetchChatState.mockReturnValueOnce(promise)
     return (chat: Chat) => resolve({ chat })
 }
@@ -59,11 +61,16 @@ describe('chat metadata and placeholders', () => {
 
     test('restores a hydrated body without reverting merged metadata or deleted fields', () => {
         const local = blankChat({
-            name: 'Old name', folderId: 'old-folder', modules: ['old-module'],
+            name: 'Old name',
+            folderId: 'old-folder',
+            modules: ['old-module'],
             message: [{ chatId: 'm1', role: 'user', data: 'Local body' }],
         })
         const merged = mergeHydratedChatWithMetadata(local, {
-            id: local.id, name: 'Server rename', folderId: null, _stub: true,
+            id: local.id,
+            name: 'Server rename',
+            folderId: null,
+            _stub: true,
         })
         expect(merged.message).toEqual(local.message)
         expect(merged.name).toBe('Server rename')
@@ -89,8 +96,7 @@ describe('chat metadata and placeholders', () => {
 })
 
 describe('chat body hydration failures', () => {
-    const failureFor = (chatId = 'c1') =>
-        chatHydrationFailures.get(chatHydrationKey('character-1', chatId))
+    const failureFor = (chatId = 'c1') => chatHydrationFailures.get(chatHydrationKey('character-1', chatId))
 
     test('records a missing body on 404 without replacing the placeholder', async () => {
         const placeholder = stubToPlaceholder({ id: 'c1', name: 't', _stub: true })
@@ -178,10 +184,13 @@ describe('chat body hydration failures', () => {
     })
 
     test('applies the body to the live array when the chats array is replaced mid-fetch', async () => {
-        const owner = { chaId: 'character-1', chats: [
-            stubToPlaceholder({ id: 'c1', name: 't', _stub: true }),
-            stubToPlaceholder({ id: 'c2', name: 'deleted', _stub: true }),
-        ] }
+        const owner = {
+            chaId: 'character-1',
+            chats: [
+                stubToPlaceholder({ id: 'c1', name: 't', _stub: true }),
+                stubToPlaceholder({ id: 'c2', name: 'deleted', _stub: true }),
+            ],
+        }
         const resolveFetch = deferChatFetch()
         const hydrated = blankChat({ id: 'c1', message: [{ role: 'user', data: 'hello' }] })
 
@@ -195,19 +204,18 @@ describe('chat body hydration failures', () => {
 })
 
 describe('chat → stub → placeholder → stub round-trip', () => {
-    test.each([
-        {},
-        { folderId: null },
-        { folderId: 'F1' },
-        { modules: null },
-        { lastDate: null },
-        { lastDate: 0 },
-    ])('preserves absent, cleared, and populated metadata: %j', metadata => {
-        const stub = chatToStub(blankChat(metadata))
-        expect(chatToStub(stubToPlaceholder(stub))).toStrictEqual({
-            id: 'c1', name: 'test', _stub: true, ...metadata,
-        })
-    })
+    test.each([{}, { folderId: null }, { folderId: 'F1' }, { modules: null }, { lastDate: null }, { lastDate: 0 }])(
+        'preserves absent, cleared, and populated metadata: %j',
+        metadata => {
+            const stub = chatToStub(blankChat(metadata))
+            expect(chatToStub(stubToPlaceholder(stub))).toStrictEqual({
+                id: 'c1',
+                name: 'test',
+                _stub: true,
+                ...metadata,
+            })
+        },
+    )
 })
 
 // A v1.4.x stub flag may coexist with a real body; preserve the body.

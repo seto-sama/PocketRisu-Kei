@@ -29,22 +29,22 @@ describe('Lua JSON decoding', () => {
     })
 
     it('decodes escaped Unicode and all JSON escape sequences', () => {
-        expect(decode('"\\u0041\\ud55c\\uae00\\ud83d\\ude00\\/\\\\\\\"\\b\\f\\n\\r\\t"'))
-            .toBe('A한글😀/\\"\b\f\n\r\t')
+        expect(decode('"\\u0041\\ud55c\\uae00\\ud83d\\ude00\\/\\\\\\\"\\b\\f\\n\\r\\t"')).toBe('A한글😀/\\"\b\f\n\r\t')
     })
 
     it('preserves escaped control bytes inside Lua strings', () => {
         const bytes = Array.from({ length: 32 }, (_, index) => index)
         engine.global.set('input', JSON.stringify(String.fromCharCode(...bytes)))
-        expect(engine.doStringSync('local value = json.decode(input); return { value:byte(1, #value) }'))
-            .toEqual(bytes)
-        expect(() => engine.doStringSync('return json.decode(\'"text\' .. string.char(0) .. \'"\')'))
-            .toThrow('control character in string')
+        expect(engine.doStringSync('local value = json.decode(input); return { value:byte(1, #value) }')).toEqual(bytes)
+        expect(() => engine.doStringSync("return json.decode('\"text' .. string.char(0) .. '\"')")).toThrow(
+            'control character in string',
+        )
     })
 
     it('keeps nested tables, numbers, booleans and null semantics', () => {
-        expect(decode(' {"items":[{"text":"sample\\ntext","enabled":false,"missing":null}],"count":-1.25e2} \n'))
-            .toEqual({ items: [{ text: 'sample\ntext', enabled: false }], count: -125 })
+        expect(
+            decode(' {"items":[{"text":"sample\\ntext","enabled":false,"missing":null}],"count":-1.25e2} \n'),
+        ).toEqual({ items: [{ text: 'sample\ntext', enabled: false }], count: -125 })
     })
 
     it('accepts JSON whitespace between tokens and rejects other leading control bytes', () => {

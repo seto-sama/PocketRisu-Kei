@@ -19,7 +19,8 @@ describe('formatRequestBody', () => {
 describe('formatResponseBody', () => {
     it('formats plain JSON responses and displays nested text without JSON escapes', () => {
         const formatted = formatResponseBody({
-            response: '{"candidates":[{"content":{"role":"model","parts":[{"text":"First\\n\\nA \\"quoted\\" line"}]}}]}',
+            response:
+                '{"candidates":[{"content":{"role":"model","parts":[{"text":"First\\n\\nA \\"quoted\\" line"}]}}]}',
             url: 'https://example.test/generate',
             body: '{}',
         })
@@ -55,17 +56,19 @@ describe('getResponseBodyDetails', () => {
         })
 
         expect(details).not.toBeNull()
-        expect(new Set(details!.groups.map(group => group.event))).toEqual(new Set([
-            'response.created',
-            'response.in_progress',
-            'response.output_item.added',
-            'response.content_part.added',
-            'response.output_text.delta',
-            'response.output_text.done',
-            'response.content_part.done',
-            'response.output_item.done',
-            'response.completed',
-        ]))
+        expect(new Set(details!.groups.map(group => group.event))).toEqual(
+            new Set([
+                'response.created',
+                'response.in_progress',
+                'response.output_item.added',
+                'response.content_part.added',
+                'response.output_text.delta',
+                'response.output_text.done',
+                'response.content_part.done',
+                'response.output_item.done',
+                'response.completed',
+            ]),
+        )
 
         const outputItemGroup = details!.groups.find(group => group.event === 'response.output_item.added')
         const deltaGroup = details!.groups.find(group => group.event === 'response.output_text.delta')

@@ -1,7 +1,11 @@
 const OBJECT_URL_REVOKE_DELAY_MS = 10_000
 
 export function sanitizeFileName(name: string, fallback: string, suffix = '', prefix = ''): string {
-    let stem = name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').trim().replace(/[. ]+$/, '') || fallback
+    let stem =
+        name
+            .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+            .trim()
+            .replace(/[. ]+$/, '') || fallback
     if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem)) stem = '_' + stem
     const encoder = new TextEncoder()
     const budget = 255 - encoder.encode(prefix + suffix).length

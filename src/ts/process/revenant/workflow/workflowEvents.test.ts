@@ -20,7 +20,9 @@ describe('revenant workflow update events', () => {
             status: 'active',
         })
         let resolved = false
-        void matching.promise.then(() => { resolved = true })
+        void matching.promise.then(() => {
+            resolved = true
+        })
         await Promise.resolve()
         expect(resolved).toBe(false)
 

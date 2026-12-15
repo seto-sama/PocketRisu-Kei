@@ -9,38 +9,39 @@ type BrowserNavigator = Navigator & {
     userAgentData?: UserAgentDataLike
 }
 
-export type RisuEnvironmentLabel = "node" | "node(dev)"
+export type RisuEnvironmentLabel = 'node' | 'node(dev)'
 
 const browserNavigator = navigator as BrowserNavigator
 
 // Fixed per page load: toggling the guard reloads every connected client.
-export const isPrivacyGuardActive: boolean = !!(globalThis as typeof globalThis & { __PRIVACY_GUARD__?: boolean }).__PRIVACY_GUARD__
-export const isMobile: boolean = /Android|iPhone|iPad|iPod|webOS/i.test(browserNavigator.userAgent);
-export const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(browserNavigator.userAgent);
+export const isPrivacyGuardActive: boolean = !!(globalThis as typeof globalThis & { __PRIVACY_GUARD__?: boolean })
+    .__PRIVACY_GUARD__
+export const isMobile: boolean = /Android|iPhone|iPad|iPod|webOS/i.test(browserNavigator.userAgent)
+export const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(browserNavigator.userAgent)
 
 function normalizeOSVersion(version?: string | null): string | null {
     if (!version) {
         return null
     }
 
-    const normalized = version.trim().replace(/_/g, ".")
-    return normalized && normalized !== "0.0.0" ? normalized : null
+    const normalized = version.trim().replace(/_/g, '.')
+    return normalized && normalized !== '0.0.0' ? normalized : null
 }
 
 function formatOSName(osName: string): string {
     switch (osName.toLowerCase()) {
-        case "macos":
-            return "macOS"
-        case "ios":
-            return "iOS"
-        case "windows":
-            return "Windows"
-        case "android":
-            return "Android"
-        case "linux":
-            return "Linux"
-        case "chromeos":
-            return "ChromeOS"
+        case 'macos':
+            return 'macOS'
+        case 'ios':
+            return 'iOS'
+        case 'windows':
+            return 'Windows'
+        case 'android':
+            return 'Android'
+        case 'linux':
+            return 'Linux'
+        case 'chromeos':
+            return 'ChromeOS'
         default:
             return osName
     }
@@ -51,14 +52,14 @@ function joinOSLabel(osName: string, version: string | null): string {
 }
 
 export function isIOS(): boolean {
-  if (typeof navigator === 'undefined') return false;
+    if (typeof navigator === 'undefined') return false
 
-  const ua = browserNavigator.userAgent || '';
-  const isAppleMobile = /iPad|iPhone|iPod/.test(ua);
+    const ua = browserNavigator.userAgent || ''
+    const isAppleMobile = /iPad|iPhone|iPod/.test(ua)
 
-  const isIpadOS = browserNavigator.platform === 'MacIntel' && browserNavigator.maxTouchPoints > 1;
+    const isIpadOS = browserNavigator.platform === 'MacIntel' && browserNavigator.maxTouchPoints > 1
 
-  return isAppleMobile || isIpadOS;
+    return isAppleMobile || isIpadOS
 }
 
 function getBrowserOSName(): string {
@@ -67,30 +68,30 @@ function getBrowserOSName(): string {
         return formatOSName(uaPlatform)
     }
 
-    const ua = browserNavigator.userAgent || ""
-    const platform = browserNavigator.platform || ""
+    const ua = browserNavigator.userAgent || ''
+    const platform = browserNavigator.platform || ''
 
-    if (/Windows/i.test(ua)) return "Windows"
-    if (/Android/i.test(ua)) return "Android"
-    if (isIOS()) return "iOS"
-    if (/CrOS/i.test(ua)) return "ChromeOS"
-    if (/Mac/i.test(platform) || /Mac OS X/i.test(ua)) return "macOS"
-    if (/Linux/i.test(platform) || /Linux/i.test(ua)) return "Linux"
+    if (/Windows/i.test(ua)) return 'Windows'
+    if (/Android/i.test(ua)) return 'Android'
+    if (isIOS()) return 'iOS'
+    if (/CrOS/i.test(ua)) return 'ChromeOS'
+    if (/Mac/i.test(platform) || /Mac OS X/i.test(ua)) return 'macOS'
+    if (/Linux/i.test(platform) || /Linux/i.test(ua)) return 'Linux'
 
-    return platform || "Unknown"
+    return platform || 'Unknown'
 }
 
 function getUserAgentOSVersion(osName: string): string | null {
-    const ua = browserNavigator.userAgent || ""
+    const ua = browserNavigator.userAgent || ''
 
     switch (osName) {
-        case "Android":
+        case 'Android':
             return normalizeOSVersion(ua.match(/Android ([\d.]+)/i)?.[1])
-        case "iOS":
+        case 'iOS':
             return normalizeOSVersion(ua.match(/(?:CPU (?:iPhone )?OS|iPhone OS|CPU OS) ([\d_]+)/i)?.[1])
-        case "ChromeOS":
+        case 'ChromeOS':
             return normalizeOSVersion(ua.match(/CrOS [^ ]+ ([\d.]+)/i)?.[1])
-        case "Windows": {
+        case 'Windows': {
             const windowsVersion = normalizeOSVersion(ua.match(/Windows NT ([\d.]+)/i)?.[1])
             return windowsVersion ? `NT ${windowsVersion}` : null
         }
@@ -101,16 +102,16 @@ function getUserAgentOSVersion(osName: string): string | null {
 
 async function getBrowserHighEntropyOSVersion(): Promise<string | null> {
     try {
-        const values = await browserNavigator.userAgentData?.getHighEntropyValues?.(["platformVersion"])
+        const values = await browserNavigator.userAgentData?.getHighEntropyValues?.(['platformVersion'])
         return normalizeOSVersion(values?.platformVersion)
     } catch (error) {
-        console.warn("Failed to read browser platformVersion:", error)
+        console.warn('Failed to read browser platformVersion:', error)
         return null
     }
 }
 
 export function getRisuEnvironmentLabel(): RisuEnvironmentLabel {
-    return import.meta.env.DEV ? "node(dev)" : "node"
+    return import.meta.env.DEV ? 'node(dev)' : 'node'
 }
 
 export function getFallbackOSLabel(): string {

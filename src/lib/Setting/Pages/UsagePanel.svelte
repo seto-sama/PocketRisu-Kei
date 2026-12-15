@@ -1,6 +1,6 @@
 <script lang="ts">
     import { untrack } from 'svelte'
-    import EmptyState from "src/lib/UI/components/EmptyState.svelte";
+    import EmptyState from 'src/lib/UI/components/EmptyState.svelte'
     import Button from '../../UI/components/Button.svelte'
     import Input from '../../UI/components/Input.svelte'
     import DateTimeInput from '../../UI/components/DateTimeInput.svelte'
@@ -92,7 +92,7 @@
     let period = $state<UsagePeriod>('week')
     let filtersOpen = $state(false)
     function showCumulativeActivity() {
-        let mdTable = "| Type | Value |\n| --- | --- |\n"
+        let mdTable = '| Type | Value |\n| --- | --- |\n'
         const statistics = DBState.db.statics
         for (const key in statistics) {
             mdTable += `| ${key} | ${statistics[key]} |\n`
@@ -130,9 +130,7 @@
 
     function setPeriod(next: Exclude<UsagePeriod, 'custom'>) {
         const end = Date.now() + 60_000
-        const start = next === 'day'
-            ? end - 86_400_000
-            : localDaysAgo(end, next === 'week' ? 6 : 29)
+        const start = next === 'day' ? end - 86_400_000 : localDaysAgo(end, next === 'week' ? 6 : 29)
         period = next
         rangeStart = toDateTimeInput(start)
         rangeEnd = toDateTimeInput(end)
@@ -174,12 +172,8 @@
         const duration = Math.max(0, range.end - range.start)
         const hourly = duration <= 2 * 86_400_000
         const unitMs = hourly ? 3_600_000 : 86_400_000
-        const bucketStart = hourly
-            ? Math.floor(range.start / unitMs) * unitMs
-            : startOfLocalDay(range.start)
-        const dayCount = hourly
-            ? 1
-            : Math.max(1, localDayOrdinal(range.end) - localDayOrdinal(bucketStart) + 1)
+        const bucketStart = hourly ? Math.floor(range.start / unitMs) * unitMs : startOfLocalDay(range.start)
+        const dayCount = hourly ? 1 : Math.max(1, localDayOrdinal(range.end) - localDayOrdinal(bucketStart) + 1)
         const daysPerBucket = hourly ? 1 : Math.max(1, Math.ceil(dayCount / MAX_CHART_BUCKETS))
         const count = hourly
             ? Math.max(1, Math.ceil((range.end - bucketStart) / unitMs))
@@ -195,9 +189,7 @@
                 bucketEnd.setDate(bucketEnd.getDate() + daysPerBucket - 1)
                 if (bucketEnd.getTime() > range.end) bucketEnd.setTime(range.end)
             }
-            const showLabel = hourly
-                ? index % 3 === 0
-                : count <= 7 || index === 0 || (index + 1) % 5 === 0
+            const showLabel = hourly ? index % 3 === 0 : count <= 7 || index === 0 || (index + 1) % 5 === 0
             buckets.push({
                 key: String(date.getTime()),
                 label: showLabel
@@ -208,8 +200,8 @@
                 title: hourly
                     ? date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric' })
                     : daysPerBucket === 1
-                        ? date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })
-                        : `${date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })} – ${bucketEnd.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}`,
+                      ? date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })
+                      : `${date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })} – ${bucketEnd.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}`,
                 promptTokens: 0,
                 completionTokens: 0,
                 cachedTokens: 0,
@@ -232,18 +224,17 @@
         return buckets
     })
 
-    const chartTokenMax = $derived(Math.max(0, ...chartBuckets.map(bucket =>
-        bucket.promptTokens + bucket.completionTokens
-    )))
-    const chartMax = $derived(Math.max(
-        chartTokenMax,
-        ...chartBuckets.map(bucket => bucket.estimatedCostUsd * 100_000),
-    ))
-    const chartCostPoints = $derived(chartBuckets.map((bucket, index) => {
-        const x = chartBuckets.length > 0 ? (index + 0.5) / chartBuckets.length * 100 : 0
-        const y = chartMax > 0 ? 100 - bucket.estimatedCostUsd * 100_000 / chartMax * 100 : 100
-        return { x, y }
-    }))
+    const chartTokenMax = $derived(
+        Math.max(0, ...chartBuckets.map(bucket => bucket.promptTokens + bucket.completionTokens)),
+    )
+    const chartMax = $derived(Math.max(chartTokenMax, ...chartBuckets.map(bucket => bucket.estimatedCostUsd * 100_000)))
+    const chartCostPoints = $derived(
+        chartBuckets.map((bucket, index) => {
+            const x = chartBuckets.length > 0 ? ((index + 0.5) / chartBuckets.length) * 100 : 0
+            const y = chartMax > 0 ? 100 - ((bucket.estimatedCostUsd * 100_000) / chartMax) * 100 : 100
+            return { x, y }
+        }),
+    )
     const chartCostPolyline = $derived(chartCostPoints.map(point => `${point.x},${point.y}`).join(' '))
     const chartScrollable = $derived(chartBuckets.length > 30)
 
@@ -261,11 +252,7 @@
         return `$${roundedUp.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}`
     }
 
-    async function fetchUsagePage(
-        targetRange: { start: number; end: number },
-        search: string,
-        beforeId?: string,
-    ) {
+    async function fetchUsagePage(targetRange: { start: number; end: number }, search: string, beforeId?: string) {
         const auth = await forageStorage.createAuth()
         const params = new URLSearchParams({
             limit: String(LIST_LIMIT),
@@ -365,7 +352,7 @@
     }
 
     async function clearUsage() {
-        if (!await alertConfirm(language.usageClearConfirm)) return
+        if (!(await alertConfirm(language.usageClearConfirm))) return
         try {
             const auth = await forageStorage.createAuth()
             const response = await fetch('/api/logs/usage', {
@@ -386,7 +373,7 @@
     }
 
     async function deleteEntry(entry: UsageEntry) {
-        if (!await alertConfirm(language.usageDeleteConfirm)) return
+        if (!(await alertConfirm(language.usageDeleteConfirm))) return
         try {
             const auth = await forageStorage.createAuth()
             const response = await fetch(`/api/logs/usage/${encodeURIComponent(entry.jobId)}`, {
@@ -422,10 +409,14 @@
             <div class="grid grid-cols-1 items-end gap-2 pb-1 md:grid-cols-4">
                 <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
                     <span>{language.usageDateFilter}</span>
-                    <Select bind:value={period} size="sm" onchange={(e) => {
-                        const next = e.currentTarget.value as UsagePeriod
-                        if (next !== 'custom') setPeriod(next)
-                    }}>
+                    <Select
+                        bind:value={period}
+                        size="sm"
+                        onchange={e => {
+                            const next = e.currentTarget.value as UsagePeriod
+                            if (next !== 'custom') setPeriod(next)
+                        }}
+                    >
                         <SelectOption value="day">{language.usagePeriodDay}</SelectOption>
                         <SelectOption value="week">{language.usagePeriodWeek}</SelectOption>
                         <SelectOption value="month">{language.usagePeriodMonth}</SelectOption>
@@ -435,11 +426,11 @@
                 <div class="grid min-w-0 grid-cols-1 gap-2 md:col-span-3 md:grid-cols-2">
                     <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
                         <span>{language.usageStartDate}</span>
-                        <DateTimeInput bind:value={rangeStart} onchange={() => period = 'custom'} />
+                        <DateTimeInput bind:value={rangeStart} onchange={() => (period = 'custom')} />
                     </div>
                     <div class="flex flex-col gap-1 text-xs text-subtext min-w-0">
                         <span>{language.usageEndDate}</span>
-                        <DateTimeInput bind:value={rangeEnd} onchange={() => period = 'custom'} />
+                        <DateTimeInput bind:value={rangeEnd} onchange={() => (period = 'custom')} />
                     </div>
                 </div>
             </div>
@@ -471,7 +462,9 @@
         </div>
         <div class="rounded-md border border-darkborderc bg-darkbg/30 p-3">
             <div class="text-xs text-subtext">{language.usageCachedTokens}</div>
-            <div class="text-xl text-maintext font-semibold tabular-nums">{number(totals.cachedTokens + totals.cacheReadTokens)}</div>
+            <div class="text-xl text-maintext font-semibold tabular-nums">
+                {number(totals.cachedTokens + totals.cacheReadTokens)}
+            </div>
         </div>
     </div>
 
@@ -484,11 +477,26 @@
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div class="text-sm font-medium text-maintext">{language.usageChartTitle}</div>
                 <div class="flex flex-wrap items-center gap-3 text-xs text-subtext">
-                    <span><span class="inline-block size-2 rounded-sm bg-palette-7 mr-1"></span>{language.usageInputTokens}</span>
-                    <span><span class="inline-block size-2 rounded-sm bg-palette-6 mr-1"></span>{language.usageCachedTokens}</span>
-                    <span><span class="inline-block size-2 rounded-sm bg-palette-3 mr-1"></span>{language.usageOutputTokens}</span>
-                    <span><span class="inline-block size-2 rounded-sm bg-palette-2 mr-1"></span>{language.usageReasoningTokens}</span>
-                    <span><span class="inline-block size-2 rounded-full bg-palette-1 mr-1"></span>{language.usageEstimatedCost}</span>
+                    <span>
+                        <span class="inline-block size-2 rounded-sm bg-palette-7 mr-1"
+                        ></span>{language.usageInputTokens}
+                    </span>
+                    <span>
+                        <span class="inline-block size-2 rounded-sm bg-palette-6 mr-1"
+                        ></span>{language.usageCachedTokens}
+                    </span>
+                    <span>
+                        <span class="inline-block size-2 rounded-sm bg-palette-3 mr-1"
+                        ></span>{language.usageOutputTokens}
+                    </span>
+                    <span>
+                        <span class="inline-block size-2 rounded-sm bg-palette-2 mr-1"
+                        ></span>{language.usageReasoningTokens}
+                    </span>
+                    <span>
+                        <span class="inline-block size-2 rounded-full bg-palette-1 mr-1"
+                        ></span>{language.usageEstimatedCost}
+                    </span>
                 </div>
             </div>
             <HorizontalWheelScroller
@@ -526,10 +534,18 @@
                         {/each}
                         <div class="absolute inset-0 flex items-end">
                             {#each chartBuckets as bucket (bucket.key)}
-                                {const effectiveCachedTokens = $derived(Math.min(bucket.cachedTokens, bucket.promptTokens))}
-                                {const uncachedPromptTokens = $derived(Math.max(0, bucket.promptTokens - effectiveCachedTokens))}
-                                {const effectiveReasoningTokens = $derived(Math.min(bucket.reasoningTokens, bucket.completionTokens))}
-                                {const visibleCompletionTokens = $derived(Math.max(0, bucket.completionTokens - effectiveReasoningTokens))}
+                                {const effectiveCachedTokens = $derived(
+                                    Math.min(bucket.cachedTokens, bucket.promptTokens),
+                                )}
+                                {const uncachedPromptTokens = $derived(
+                                    Math.max(0, bucket.promptTokens - effectiveCachedTokens),
+                                )}
+                                {const effectiveReasoningTokens = $derived(
+                                    Math.min(bucket.reasoningTokens, bucket.completionTokens),
+                                )}
+                                {const visibleCompletionTokens = $derived(
+                                    Math.max(0, bucket.completionTokens - effectiveReasoningTokens),
+                                )}
                                 {const bucketTotal = $derived(bucket.promptTokens + bucket.completionTokens)}
                                 <div class="h-full flex-1 min-w-0 flex items-end justify-center">
                                     <Tooltip delayDuration={200} className="tabular-nums">
@@ -541,31 +557,45 @@
                                                 <div
                                                     class="w-full max-w-4 flex flex-col rounded-t-sm overflow-hidden"
                                                     style:height={chartMax > 0 && bucketTotal > 0
-                                                        ? `${Math.max(3, bucketTotal / chartMax * 100)}%`
+                                                        ? `${Math.max(3, (bucketTotal / chartMax) * 100)}%`
                                                         : '0%'}
                                                 >
                                                     <div
                                                         class="w-full bg-palette-3"
-                                                        style:height={bucketTotal > 0 ? `${visibleCompletionTokens / bucketTotal * 100}%` : '0%'}
+                                                        style:height={bucketTotal > 0
+                                                            ? `${(visibleCompletionTokens / bucketTotal) * 100}%`
+                                                            : '0%'}
                                                     ></div>
                                                     <div
                                                         class="w-full bg-palette-2"
-                                                        style:height={bucketTotal > 0 ? `${effectiveReasoningTokens / bucketTotal * 100}%` : '0%'}
+                                                        style:height={bucketTotal > 0
+                                                            ? `${(effectiveReasoningTokens / bucketTotal) * 100}%`
+                                                            : '0%'}
                                                     ></div>
                                                     <div
                                                         class="w-full bg-palette-7"
-                                                        style:height={bucketTotal > 0 ? `${uncachedPromptTokens / bucketTotal * 100}%` : '0%'}
+                                                        style:height={bucketTotal > 0
+                                                            ? `${(uncachedPromptTokens / bucketTotal) * 100}%`
+                                                            : '0%'}
                                                     ></div>
                                                     <div
                                                         class="w-full bg-palette-6"
-                                                        style:height={bucketTotal > 0 ? `${effectiveCachedTokens / bucketTotal * 100}%` : '0%'}
+                                                        style:height={bucketTotal > 0
+                                                            ? `${(effectiveCachedTokens / bucketTotal) * 100}%`
+                                                            : '0%'}
                                                     ></div>
                                                 </div>
                                             </div>
                                         {/snippet}
                                         <div class="font-medium">{bucket.title}</div>
-                                        <div>{language.usageInputTokens}: {number(bucket.promptTokens)} <span class="text-subtext">({number(effectiveCachedTokens)})</span></div>
-                                        <div>{language.usageOutputTokens}: {number(bucket.completionTokens)} <span class="text-subtext">({number(effectiveReasoningTokens)})</span></div>
+                                        <div>
+                                            {language.usageInputTokens}: {number(bucket.promptTokens)}
+                                            <span class="text-subtext">({number(effectiveCachedTokens)})</span>
+                                        </div>
+                                        <div>
+                                            {language.usageOutputTokens}: {number(bucket.completionTokens)}
+                                            <span class="text-subtext">({number(effectiveReasoningTokens)})</span>
+                                        </div>
                                         <div>{language.usageEstimatedCost}: {formatCost(bucket.estimatedCostUsd)}</div>
                                     </Tooltip>
                                 </div>
@@ -574,7 +604,11 @@
                     </div>
                     <div class="h-4 flex">
                         {#each chartBuckets as bucket (bucket.key)}
-                            <div class="flex-1 min-w-0 text-[10px] leading-4 text-center whitespace-nowrap text-subtext tabular-nums">{bucket.label}</div>
+                            <div
+                                class="flex-1 min-w-0 text-[10px] leading-4 text-center whitespace-nowrap text-subtext tabular-nums"
+                            >
+                                {bucket.label}
+                            </div>
                         {/each}
                     </div>
                 </div>
@@ -607,11 +641,17 @@
                         <SettingLayout variant="item" className="gap-2">
                             <div class="flex flex-1 min-w-0 flex-col gap-1">
                                 <div class="flex min-w-0 items-center gap-2">
-                                    <span class="text-xs text-subtext tabular-nums shrink-0">{formatTime(entry.timestamp)}</span>
+                                    <span class="text-xs text-subtext tabular-nums shrink-0">
+                                        {formatTime(entry.timestamp)}
+                                    </span>
                                     <span class="flex min-w-0 flex-1 items-center gap-2">
-                                        <span class="min-w-0 truncate text-sm font-medium text-maintext">{entry.model ?? entry.provider ?? language.usageUnknownModel}</span>
+                                        <span class="min-w-0 truncate text-sm font-medium text-maintext">
+                                            {entry.model ?? entry.provider ?? language.usageUnknownModel}
+                                        </span>
                                         {#if entry.provider && entry.model}
-                                            <span class="hidden shrink-0 text-xs text-subtext sm:inline">{entry.provider}</span>
+                                            <span class="hidden shrink-0 text-xs text-subtext sm:inline">
+                                                {entry.provider}
+                                            </span>
                                         {/if}
                                     </span>
                                 </div>
@@ -619,7 +659,11 @@
                                     <span>
                                         {language.usageInputTokens}:
                                         <span class="text-maintext">{number(entry.promptTokens)}</span>
-                                        (<span class="text-subtext/70">{number((entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0))}{#if entry.cacheCreationTokens}|{number(entry.cacheCreationTokens)}{/if}</span>)
+                                        (<span class="text-subtext/70">
+                                            {number(
+                                                (entry.cachedTokens ?? 0) + (entry.cacheReadTokens ?? 0),
+                                            )}{#if entry.cacheCreationTokens}|{number(entry.cacheCreationTokens)}{/if}
+                                        </span>)
                                     </span>
                                     <span>
                                         {language.usageOutputTokens}:
@@ -630,16 +674,17 @@
                             </div>
                             {#if entry.estimatedCostUsd !== undefined && entry.estimatedCostUsd !== null}
                                 <span class="shrink-0 whitespace-nowrap text-xs text-subtext tabular-nums">
-                                    {language.usageEstimatedCost}: <span class="text-maintext">{formatCost(entry.estimatedCostUsd)}</span>
+                                    {language.usageEstimatedCost}:
+                                    <span class="text-maintext">{formatCost(entry.estimatedCostUsd)}</span>
                                 </span>
                             {/if}
                             {#snippet control()}<button
-                                class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
-                                onclick={() => deleteEntry(entry)}
-                                aria-label={language.delete}
-                            >
-                                <Trash2Icon size={18} />
-                            </button>{/snippet}
+                                    class="shrink-0 p-1 text-subtext risu-interactive-danger transition-colors cursor-pointer"
+                                    onclick={() => deleteEntry(entry)}
+                                    aria-label={language.delete}
+                                >
+                                    <Trash2Icon size={18} />
+                                </button>{/snippet}
                         </SettingLayout>
                     {/each}
                 </SettingLayout>

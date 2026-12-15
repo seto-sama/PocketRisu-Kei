@@ -1,11 +1,5 @@
-import {
-    BEDROCK_CUSTOM_PATH_REGION,
-    BEDROCK_REGION_KEY,
-} from '../adapter/bedrockEndpoint.ts'
-import {
-    CLOUDFLARE_ACCOUNT_ID_KEY,
-    CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID,
-} from '../adapter/cloudflareEndpoint.ts'
+import { BEDROCK_CUSTOM_PATH_REGION, BEDROCK_REGION_KEY } from '../adapter/bedrockEndpoint.ts'
+import { CLOUDFLARE_ACCOUNT_ID_KEY, CLOUDFLARE_CUSTOM_PATH_ACCOUNT_ID } from '../adapter/cloudflareEndpoint.ts'
 import { OPENAI_API_MODE_KEY, supportsOpenAiPromptCacheControls } from '../adapter/openaiApiMode.ts'
 import type {
     AdapterKind,
@@ -16,13 +10,7 @@ import type {
     RegistryUiSchema,
 } from '../types.ts'
 
-export type ProfileProtocol =
-    | 'openai-chat'
-    | 'openai-responses'
-    | 'anthropic'
-    | 'gemini'
-    | 'vertex-gemini'
-    | 'bedrock'
+export type ProfileProtocol = 'openai-chat' | 'openai-responses' | 'anthropic' | 'gemini' | 'vertex-gemini' | 'bedrock'
 
 interface ProtocolConnectionFacts {
     authKind: AuthKind
@@ -104,7 +92,7 @@ const PROTOCOL_DEFINITIONS: Record<ProfileProtocol, ProtocolDefinition> = {
         temperaturePath: 'generationConfig.temperature',
         reasoningPath: 'generationConfig.thinkingConfig.thinkingLevel',
         reasoningKey: 'thinkingLevel',
-        normalizeModelId: (modelId) => modelId.replace(/^google\//, ''),
+        normalizeModelId: modelId => modelId.replace(/^google\//, ''),
     },
     bedrock: {
         adapterKind: 'amazon-bedrock',
@@ -124,18 +112,10 @@ export function buildProtocolProfile(
     const protocolDefinition = PROTOCOL_DEFINITIONS[protocol]
     const hasGptApiMode = supportsGptApiMode(protocol, facts)
     // GPT profiles share editable fields across both wire modes.
-    const settingsProtocol = hasGptApiMode
-        ? 'openai-chat'
-        : protocol
+    const settingsProtocol = hasGptApiMode ? 'openai-chat' : protocol
     const settingsDefinition = PROTOCOL_DEFINITIONS[settingsProtocol]
     const request = buildConnectionFields(protocol, connection)
-    const profile = buildProfileFields(
-        hasGptApiMode,
-        protocol,
-        settingsProtocol,
-        settingsDefinition,
-        facts,
-    )
+    const profile = buildProfileFields(hasGptApiMode, protocol, settingsProtocol, settingsDefinition, facts)
 
     return {
         adapterKind: protocolDefinition.adapterKind,
@@ -169,18 +149,19 @@ function buildConnectionFields(
         fields.push({
             key: connection.credentialKey,
             type: 'string',
-            label: connection.credentialLabel
-                ?? (connection.authKind === 'google-service-account'
-                    ? 'Service Account JSON'
-                    : 'API Key'),
-            description: connection.authKind === 'aws-bedrock'
-                ? 'Enter a Bedrock API key, or AWS credentials JSON with accessKeyId, secretAccessKey, and optional sessionToken.'
-                : undefined,
-            descriptionI18n: connection.authKind === 'aws-bedrock'
-                ? {
-                    ko: 'Bedrock API 키를 입력하거나 accessKeyId, secretAccessKey 및 선택적 sessionToken이 포함된 AWS 자격 증명 JSON을 입력하세요.',
-                }
-                : undefined,
+            label:
+                connection.credentialLabel ??
+                (connection.authKind === 'google-service-account' ? 'Service Account JSON' : 'API Key'),
+            description:
+                connection.authKind === 'aws-bedrock'
+                    ? 'Enter a Bedrock API key, or AWS credentials JSON with accessKeyId, secretAccessKey, and optional sessionToken.'
+                    : undefined,
+            descriptionI18n:
+                connection.authKind === 'aws-bedrock'
+                    ? {
+                          ko: 'Bedrock API 키를 입력하거나 accessKeyId, secretAccessKey 및 선택적 sessionToken이 포함된 AWS 자격 증명 JSON을 입력하세요.',
+                      }
+                    : undefined,
             required: true,
             secret: true,
             mapsTo: { target: 'auth', path: 'apiKey' },
@@ -300,7 +281,7 @@ function buildProfileFields(
             label: 'Service Tier',
             labelKey: 'modelPresetServiceTier',
             helpKey: 'modelPresetServiceTierHelp',
-            enum: serviceTier.options.map((value) => ({ value, label: titleCase(value) })),
+            enum: serviceTier.options.map(value => ({ value, label: titleCase(value) })),
             mapsTo: serviceTier.mapsTo,
         })
         uiFields.push({
@@ -361,11 +342,7 @@ function buildProfileFields(
         })
     }
 
-    if (
-        definition.supportsReasoningControl !== false
-        && facts.reasoning
-        && facts.reasoningEfforts.length > 0
-    ) {
+    if (definition.supportsReasoningControl !== false && facts.reasoning && facts.reasoningEfforts.length > 0) {
         fields.push({
             key: definition.reasoningKey,
             semantic: 'reasoningEffort',
@@ -373,7 +350,7 @@ function buildProfileFields(
             label: 'Reasoning Effort',
             labelKey: 'reasoningEffort',
             helpKey: 'reasoningEffort',
-            enum: facts.reasoningEfforts.map((value) => ({ value, label: titleCase(value) })),
+            enum: facts.reasoningEfforts.map(value => ({ value, label: titleCase(value) })),
             mapsTo: { target: 'body', path: definition.reasoningPath },
         })
         uiFields.push({
@@ -417,7 +394,8 @@ function buildProfileFields(
             label: 'Prompt Cache Mode',
             labelKey: 'modelPresetPromptCacheMode',
             helpKey: 'modelPresetPromptCacheModeHelp',
-            description: 'GPT-5.6 and later only. Implicit uses an automatic breakpoint; explicit uses only prompt cache cards/breakpoints.',
+            description:
+                'GPT-5.6 and later only. Implicit uses an automatic breakpoint; explicit uses only prompt cache cards/breakpoints.',
             default: 'implicit',
             enum: [
                 { value: 'implicit', label: 'Implicit' },
@@ -468,13 +446,14 @@ function serviceTierConfig(
     }
     if (!facts.outputModalities.includes('text')) return undefined
     if (
-        (facts.providerId === 'openai' || facts.providerId === 'openrouter')
-        && (protocol === 'openai-chat' || protocol === 'openai-responses')
+        (facts.providerId === 'openai' || facts.providerId === 'openrouter') &&
+        (protocol === 'openai-chat' || protocol === 'openai-responses')
     ) {
         return {
-            options: facts.providerId === 'openai'
-                ? ['auto', 'default', 'flex', 'priority']
-                : ['default', 'flex', 'priority'],
+            options:
+                facts.providerId === 'openai'
+                    ? ['auto', 'default', 'flex', 'priority']
+                    : ['default', 'flex', 'priority'],
             mapsTo: { target: 'body', path: 'service_tier' },
         }
     }
@@ -487,10 +466,7 @@ function serviceTierConfig(
     return undefined
 }
 
-function supportsGptApiMode(
-    protocol: ProfileProtocol,
-    facts: ProtocolModelFacts,
-): boolean {
+function supportsGptApiMode(protocol: ProfileProtocol, facts: ProtocolModelFacts): boolean {
     if (protocol !== 'openai-chat' && protocol !== 'openai-responses') return false
     const family = facts.family?.toLowerCase()
     if (family === 'gpt-image') return false
@@ -498,16 +474,9 @@ function supportsGptApiMode(
 }
 
 type ProfileFlagName =
-    | 'hasAudioInput'
-    | 'hasAudioOutput'
-    | 'hasVideoInput'
-    | 'deepSeekThinkingInput'
-    | 'deepSeekThinkingOutput'
+    'hasAudioInput' | 'hasAudioOutput' | 'hasVideoInput' | 'deepSeekThinkingInput' | 'deepSeekThinkingOutput'
 
-function profileFlagNames(
-    settingsProtocol: ProfileProtocol,
-    facts: ProtocolModelFacts,
-): ProfileFlagName[] {
+function profileFlagNames(settingsProtocol: ProfileProtocol, facts: ProtocolModelFacts): ProfileFlagName[] {
     const flags: ProfileFlagName[] = []
     const isGemini = settingsProtocol === 'gemini' || settingsProtocol === 'vertex-gemini'
 
@@ -518,18 +487,15 @@ function profileFlagNames(
         flags.push('deepSeekThinkingInput')
     }
     if (
-        settingsProtocol === 'openai-chat'
-        && (facts.providerId === 'deepseek' || facts.family?.toLowerCase() === 'deepseek')
+        settingsProtocol === 'openai-chat' &&
+        (facts.providerId === 'deepseek' || facts.family?.toLowerCase() === 'deepseek')
     ) {
         flags.push('deepSeekThinkingOutput')
     }
     return flags
 }
 
-function buildProfileGroups(
-    settingsProtocol: ProfileProtocol,
-    facts: ProtocolModelFacts,
-): RegistryUiSchema['groups'] {
+function buildProfileGroups(settingsProtocol: ProfileProtocol, facts: ProtocolModelFacts): RegistryUiSchema['groups'] {
     const groups: RegistryUiSchema['groups'] = [
         { id: 'connection', label: 'Connection', labelKey: 'modelPresetConnectionGroup', order: 1 },
         { id: 'generation', label: 'Parameters', labelKey: 'modelPresetParametersGroup', order: 2 },
@@ -547,19 +513,27 @@ function buildProfileGroups(
 
 function profileFlagHelpKey(flag: ProfileFlagName): string {
     switch (flag) {
-        case 'hasAudioInput': return 'customFlagHasAudioInputHelp'
-        case 'hasAudioOutput': return 'customFlagHasAudioOutputHelp'
-        case 'hasVideoInput': return 'customFlagHasVideoInputHelp'
-        case 'deepSeekThinkingInput': return 'customFlagDeepSeekThinkingInputHelp'
-        case 'deepSeekThinkingOutput': return 'customFlagDeepSeekThinkingOutputHelp'
+        case 'hasAudioInput':
+            return 'customFlagHasAudioInputHelp'
+        case 'hasAudioOutput':
+            return 'customFlagHasAudioOutputHelp'
+        case 'hasVideoInput':
+            return 'customFlagHasVideoInputHelp'
+        case 'deepSeekThinkingInput':
+            return 'customFlagDeepSeekThinkingInputHelp'
+        case 'deepSeekThinkingOutput':
+            return 'customFlagDeepSeekThinkingOutputHelp'
     }
 }
 
 function profileFlagDescription(flag: ProfileFlagName): string {
     switch (flag) {
-        case 'hasAudioInput': return 'Allow audio attachments in model input.'
-        case 'hasAudioOutput': return 'Allow generated audio in model responses.'
-        case 'hasVideoInput': return 'Allow video attachments in model input.'
+        case 'hasAudioInput':
+            return 'Allow audio attachments in model input.'
+        case 'hasAudioOutput':
+            return 'Allow generated audio in model responses.'
+        case 'hasVideoInput':
+            return 'Allow video attachments in model input.'
         case 'deepSeekThinkingInput':
             return 'Send saved reasoning from the final assistant prefill as reasoning_content.'
         case 'deepSeekThinkingOutput':
@@ -568,15 +542,12 @@ function profileFlagDescription(flag: ProfileFlagName): string {
 }
 
 function openAiChatOutputPath(facts: ProtocolModelFacts): string {
-    if (
-        facts.providerId === 'openai'
-        && (facts.reasoning || /^(gpt-5|o[1-9])(?:$|[-.])/.test(facts.modelId))
-    ) {
+    if (facts.providerId === 'openai' && (facts.reasoning || /^(gpt-5|o[1-9])(?:$|[-.])/.test(facts.modelId))) {
         return 'max_completion_tokens'
     }
     return 'max_tokens'
 }
 
 function titleCase(value: string): string {
-    return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
+    return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, char => char.toUpperCase())
 }

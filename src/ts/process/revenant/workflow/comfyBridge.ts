@@ -1,10 +1,7 @@
 import { BINARY_MESSAGE_CONTENT_TYPE, encodeBinaryMessage, MAX_IMAGE_RESULT_BYTES } from '../transport/protocol'
 import { getCurrentImageGenerationPreset } from '../../../imageGeneration/presets'
 import { getDatabase } from '../../../storage/database.svelte'
-import {
-    createRevenantGenerationAuth,
-    getRevenantGenerationSyncClientId,
-} from '../transport/client'
+import { createRevenantGenerationAuth, getRevenantGenerationSyncClientId } from '../transport/client'
 import { getComfyBridgeId } from './comfyBridgeId'
 import { createEntityId } from '../../../id'
 import { createComfyUrl } from '../../../network/comfyUrl'
@@ -16,18 +13,20 @@ const MAX_STORED_HANDLES = 32
 export interface ComfyBridgeJobStatus {
     provider?: string
     status?: 'queued' | 'waiting_client' | 'generating' | 'completed' | 'failed' | 'interrupted'
-    bridgeRequest?: { prompt: string, negativePrompt: string, seed: number }
+    bridgeRequest?: { prompt: string; negativePrompt: string; seed: number }
     bridgeId?: string
-    providerHandle?: { promptId: string, clientId: string }
+    providerHandle?: { promptId: string; clientId: string }
 }
 
-type StoredHandle = { promptId: string, clientId: string }
+type StoredHandle = { promptId: string; clientId: string }
 const running = new Map<string, Promise<void>>()
 function readHandles(): Record<string, StoredHandle> {
     try {
         const value = JSON.parse(globalThis.localStorage?.getItem(HANDLE_KEY) ?? '{}')
         return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-    } catch { return {} }
+    } catch {
+        return {}
+    }
 }
 
 function writeHandle(jobId: string, handle?: StoredHandle): void {
@@ -42,16 +41,17 @@ function writeHandle(jobId: string, handle?: StoredHandle): void {
     } catch {}
 }
 
-async function directFetch(url: URL, init: {
-    method: 'GET' | 'POST'
-    body?: string
-    headers?: Record<string, string>
-    requestTimeoutMs?: number
-}): Promise<Response> {
+async function directFetch(
+    url: URL,
+    init: {
+        method: 'GET' | 'POST'
+        body?: string
+        headers?: Record<string, string>
+        requestTimeoutMs?: number
+    },
+): Promise<Response> {
     const controller = new AbortController()
-    const timer = init.requestTimeoutMs
-        ? setTimeout(() => controller.abort(), init.requestTimeoutMs)
-        : undefined
+    const timer = init.requestTimeoutMs ? setTimeout(() => controller.abort(), init.requestTimeoutMs) : undefined
     try {
         return await fetch(url, {
             method: init.method,
@@ -75,7 +75,8 @@ function buildWorkflow(raw: string, request: NonNullable<ComfyBridgeJobStatus['b
         for (const key of Object.keys(node.inputs)) {
             let input = node.inputs[key]
             if (typeof input === 'string') {
-                input = input.replaceAll('{{risu_prompt}}', request.prompt)
+                input = input
+                    .replaceAll('{{risu_prompt}}', request.prompt)
                     .replaceAll('{{risu_neg}}', request.negativePrompt)
             }
             if (key === 'seed' && typeof input === 'number') input = request.seed
@@ -91,21 +92,18 @@ async function nodeMutation(
     body: Record<string, unknown>,
     bytes?: Uint8Array,
 ) {
-    const response = await fetch(
-        `/api/generation/images/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`,
-        {
-            method: 'POST',
-            headers: {
-                'content-type': bytes ? BINARY_MESSAGE_CONTENT_TYPE : 'application/json',
-                'risu-auth': await createRevenantGenerationAuth(),
-                'x-sync-client-id': getRevenantGenerationSyncClientId(),
-            },
-            body: bytes
-                ? encodeBinaryMessage({ bridgeId: getComfyBridgeId(), ...body }, bytes)
-                : JSON.stringify({ bridgeId: getComfyBridgeId(), ...body }),
+    const response = await fetch(`/api/generation/images/kometes/${encodeURIComponent(jobId)}/comfy/${operation}`, {
+        method: 'POST',
+        headers: {
+            'content-type': bytes ? BINARY_MESSAGE_CONTENT_TYPE : 'application/json',
+            'risu-auth': await createRevenantGenerationAuth(),
+            'x-sync-client-id': getRevenantGenerationSyncClientId(),
         },
-    )
-    const result = await response.json().catch(() => ({})) as { error?: string }
+        body: bytes
+            ? encodeBinaryMessage({ bridgeId: getComfyBridgeId(), ...body }, bytes)
+            : JSON.stringify({ bridgeId: getComfyBridgeId(), ...body }),
+    })
+    const result = (await response.json().catch(() => ({}))) as { error?: string }
     if (!response.ok) throw new Error(result.error || `ComfyUI bridge update failed: ${response.status}`)
 }
 
@@ -133,7 +131,9 @@ function openProgressSocket(baseUrl: string, handle: StoredHandle, jobId: string
         }
         socket.onerror = () => socket.close()
         return socket
-    } catch { return undefined }
+    } catch {
+        return undefined
+    }
 }
 
 async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<void> {
@@ -153,7 +153,7 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
             body: JSON.stringify({ prompt: workflow, client_id: clientId }),
             requestTimeoutMs: timeoutMs,
         })
-        const body = await response.json().catch(() => ({})) as { prompt_id?: string, error?: unknown }
+        const body = (await response.json().catch(() => ({}))) as { prompt_id?: string; error?: unknown }
         if (!response.ok || !body.prompt_id) {
             throw new Error(typeof body.error === 'string' ? body.error : `ComfyUI prompt failed: ${response.status}`)
         }
@@ -174,36 +174,47 @@ async function execute(jobId: string, initial: ComfyBridgeJobStatus): Promise<vo
                 requestTimeoutMs: Math.min(timeoutMs, 30_000),
             })
             if (!response.ok) throw new Error(`ComfyUI history failed: ${response.status}`)
-            const history = await response.json() as Record<string, unknown>
+            const history = (await response.json()) as Record<string, unknown>
             item = history[handle.promptId]
             if (!item) await sleep(1000)
         }
-        const failure = [...(item?.status?.messages || [])].reverse().find((entry: unknown) =>
-            Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]))
+        const failure = [...(item?.status?.messages || [])]
+            .reverse()
+            .find(
+                (entry: unknown) =>
+                    Array.isArray(entry) && ['execution_error', 'execution_interrupted'].includes(entry[0]),
+            )
         if (failure || ['error', 'failed'].includes(item?.status?.status_str)) {
             throw new Error(JSON.stringify((failure as any)?.[1] || item?.status || 'ComfyUI generation failed'))
         }
         const output = Object.values(item.outputs || {})
-            .flatMap((value: any) => Array.isArray(value?.images) ? value.images : [])
+            .flatMap((value: any) => (Array.isArray(value?.images) ? value.images : []))
             .find((image: any) => image && typeof image.filename === 'string') as any
         if (!output) throw new Error('ComfyUI completed without an image output')
-        const response = await directFetch(createComfyUrl(baseUrl, '/view', {
-            filename: output.filename,
-            subfolder: output.subfolder || '',
-            type: output.type || 'output',
-        }), { method: 'GET', requestTimeoutMs: Math.min(timeoutMs, 30_000) })
+        const response = await directFetch(
+            createComfyUrl(baseUrl, '/view', {
+                filename: output.filename,
+                subfolder: output.subfolder || '',
+                type: output.type || 'output',
+            }),
+            { method: 'GET', requestTimeoutMs: Math.min(timeoutMs, 30_000) },
+        )
         if (!response.ok) throw new Error(`ComfyUI image download failed: ${response.status}`)
         const bytes = new Uint8Array(await response.arrayBuffer())
         if (!bytes.length || bytes.length > MAX_IMAGE_RESULT_BYTES) {
             throw new Error('ComfyUI image result is too large')
         }
         const contentType = response.headers.get('content-type') || ''
-        const resultFormat = contentType.includes('webp') ? 'webp'
-            : contentType.includes('jpeg') ? 'jpeg' : 'png'
-        await nodeMutation(jobId, 'complete', {
-            promptId: handle.promptId,
-            resultFormat,
-        }, bytes)
+        const resultFormat = contentType.includes('webp') ? 'webp' : contentType.includes('jpeg') ? 'jpeg' : 'png'
+        await nodeMutation(
+            jobId,
+            'complete',
+            {
+                promptId: handle.promptId,
+                resultFormat,
+            },
+            bytes,
+        )
         writeHandle(jobId)
     } finally {
         socket?.close()

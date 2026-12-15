@@ -51,14 +51,16 @@ export async function globalFetch(url: string, input: GlobalFetchArgs = {}): Pro
             })
             const text = await response.text()
             let data: any = text
-            try { data = JSON.parse(text) } catch {}
+            try {
+                data = JSON.parse(text)
+            } catch {}
             return { ok: response.ok, data, headers: Object.fromEntries(response.headers), status: response.status }
         }
 
         if (arg.interceptor) {
             for (const interceptor of bodyIntercepterStore) {
                 try {
-                    arg.body = await interceptor.callback(arg.body, arg.interceptor) || arg.body
+                    arg.body = (await interceptor.callback(arg.body, arg.interceptor)) || arg.body
                 } catch (error) {
                     console.error(error)
                 }
@@ -68,8 +70,10 @@ export async function globalFetch(url: string, input: GlobalFetchArgs = {}): Pro
         const timeout = createRequestTimeoutSignal(arg.abortSignal, arg.requestTimeoutMs)
         try {
             const localNetwork = arg.networkRoute === 'local_network' && isLocalNetworkUrl(url)
-            const direct = !localNetwork && !arg.plainFetchDeforce
-                && (arg.plainFetchForce || ['localhost', '127.0.0.1', '0.0.0.0'].includes(new URL(url).hostname))
+            const direct =
+                !localNetwork &&
+                !arg.plainFetchDeforce &&
+                (arg.plainFetchForce || ['localhost', '127.0.0.1', '0.0.0.0'].includes(new URL(url).hostname))
             const method = arg.method ?? 'POST'
             const form = arg.body instanceof URLSearchParams
             const headers = new Headers(arg.headers)

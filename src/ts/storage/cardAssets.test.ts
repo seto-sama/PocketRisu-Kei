@@ -6,7 +6,9 @@ import { cardBatchBytes, charXMetadata } from './charx'
 import { sha256Hex } from '../hash'
 
 const storage = vi.hoisted(() => ({
-    cardAssetInfo: vi.fn(), saveCardAssets: vi.fn(), getItems: vi.fn(),
+    cardAssetInfo: vi.fn(),
+    saveCardAssets: vi.fn(),
+    getItems: vi.fn(),
 }))
 vi.mock('./autoStorage', () => ({ forageStorage: { Init: vi.fn(), realStorage: storage, getItems: storage.getItems } }))
 vi.mock('../globalApi.svelte', () => ({ AppendableBuffer: class {}, readImage: vi.fn() }))
@@ -37,13 +39,24 @@ it('limits aggregate read size and reuses a repeated key within a batch', async 
     const a = 'assets/a.png'
     const b = 'assets/bb.png'
     const values = []
-    for await (const data of readCardAssets([a, a, b], new Map([[a, 'a'], [b, 'b']]))) values.push(data[0])
+    for await (const data of readCardAssets(
+        [a, a, b],
+        new Map([
+            [a, 'a'],
+            [b, 'b'],
+        ]),
+    ))
+        values.push(data[0])
     expect(values).toEqual([a.length, a.length, b.length])
     expect(storage.getItems.mock.calls).toEqual([[[a]], [[b]]])
 })
 
 it('reports missing asset names together before yielding the first asset', async () => {
-    const names = new Map([['assets/a.png', 'first'], ['assets/b.png', 'smile'], ['assets/c.png', 'wave']])
+    const names = new Map([
+        ['assets/a.png', 'first'],
+        ['assets/b.png', 'smile'],
+        ['assets/c.png', 'wave'],
+    ])
     storage.cardAssetInfo.mockResolvedValueOnce({ sizes: [1, null, null], needsCompression: false })
     await expect(readCardAssets([...names.keys()], names).next()).rejects.toThrow('smile, wave')
 })

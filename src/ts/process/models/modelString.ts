@@ -28,34 +28,35 @@ export function getGenerationModelPreset(mode: GenerationModelMode = 'model'): M
 }
 
 function getModelPresetRuntime(preset: ModelPreset | undefined): CompiledModelPreset | undefined {
-    if(!preset) return undefined
+    if (!preset) return undefined
     try {
         return compileModelPreset(preset)
-    }
-    catch {
+    } catch {
         return undefined
     }
 }
 
 export function getModelPresetTokenizer(preset: ModelPreset | undefined): RegistryTokenizer {
     const configured = preset?.tokenizerOverride ?? preset?.profileSnapshot.recommendedTokenizer
-    if(configured) return configured
-    switch(preset?.profileSnapshot.adapterKind){
-        case 'google-gemini': return 'gemma'
+    if (configured) return configured
+    switch (preset?.profileSnapshot.adapterKind) {
+        case 'google-gemini':
+            return 'gemma'
         case 'anthropic-messages':
-        case 'amazon-bedrock': return 'claude'
-        default: return 'tik'
+        case 'amazon-bedrock':
+            return 'claude'
+        default:
+            return 'tik'
     }
 }
 
 function stringifyModelId(value: unknown): string {
-    if(typeof value === 'string') return value
-    if(typeof value === 'number' || typeof value === 'boolean') return String(value)
-    if(value === undefined || value === null) return ''
+    if (typeof value === 'string') return value
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+    if (value === undefined || value === null) return ''
     try {
         return JSON.stringify(value)
-    }
-    catch {
+    } catch {
         return String(value)
     }
 }

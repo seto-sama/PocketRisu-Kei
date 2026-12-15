@@ -35,15 +35,22 @@ export function getEnabledModules(db: Database, char: character | undefined, cha
     const persona = boundPersona ?? db.personas?.[db.selectedPersona]
     const ids = new Set([
         ...(db.enabledModules ?? []),
-        ...((persona?.id && db.personaEnabledModules?.[persona.id]) ? db.personaEnabledModules[persona.id] : []),
+        ...(persona?.id && db.personaEnabledModules?.[persona.id] ? db.personaEnabledModules[persona.id] : []),
         ...(char?.modules ?? []),
         ...(chat?.modules ?? []),
         ...(boundPersona?.embeddedModule ? [boundPersona.embeddedModule.id] : []),
-        ...(db.moduleIntergration?.split(',').map(value => value.trim()).filter(Boolean) ?? []),
+        ...(db.moduleIntergration
+            ?.split(',')
+            .map(value => value.trim())
+            .filter(Boolean) ?? []),
     ])
     const seen = new Set<string>()
     return (db.modules ?? []).filter(module => {
-        if (!module || seen.has(module.id) || (!ids.has(module.id) && !(module.namespace && ids.has(module.namespace)))) {
+        if (
+            !module ||
+            seen.has(module.id) ||
+            (!ids.has(module.id) && !(module.namespace && ids.has(module.namespace)))
+        ) {
             return false
         }
         seen.add(module.id)

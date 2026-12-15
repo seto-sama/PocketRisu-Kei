@@ -1,11 +1,14 @@
 <script lang="ts">
-    import { LoaderCircleIcon } from '@lucide/svelte';
-    import { language } from 'src/lang';
+    import { LoaderCircleIcon } from '@lucide/svelte'
+    import { language } from 'src/lang'
 
-    let { aspectRatio = '1 / 1', className = '' }: {
-        aspectRatio?: string;
-        className?: string;
-    } = $props();
+    let {
+        aspectRatio = '1 / 1',
+        className = '',
+    }: {
+        aspectRatio?: string
+        className?: string
+    } = $props()
 </script>
 
 <span

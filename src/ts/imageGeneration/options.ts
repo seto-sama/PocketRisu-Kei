@@ -22,9 +22,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 // Structured Lua coordinates use (0, 0) for automatic placement, independently of the text grid.
 function normalizeNAICoordinate(value: unknown): number {
-    return typeof value === 'number' && Number.isFinite(value)
-        ? Math.min(0.9, Math.max(0, value))
-        : 0
+    return typeof value === 'number' && Number.isFinite(value) ? Math.min(0.9, Math.max(0, value)) : 0
 }
 
 export function parseImageGenerationOptions(value: unknown): ImageGenerationOptions {
@@ -44,15 +42,20 @@ export function parseImageGenerationOptions(value: unknown): ImageGenerationOpti
     if (typeof value.use_coords === 'boolean') result.use_coords = value.use_coords
     if (value.characters !== undefined) {
         // Wasmoon converts an empty Lua table to {}, and sparse/mixed tables to non-empty objects.
-        const list = isRecord(value.characters) && Object.keys(value.characters).length === 0
-            ? [] : value.characters
-        if (!Array.isArray(list) || Object.keys(list).length !== list.length
-            || !Object.keys(list).every((key, index) => key === String(index))) {
+        const list = isRecord(value.characters) && Object.keys(value.characters).length === 0 ? [] : value.characters
+        if (
+            !Array.isArray(list) ||
+            Object.keys(list).length !== list.length ||
+            !Object.keys(list).every((key, index) => key === String(index))
+        ) {
             throw new Error('Image characters must be a list with no gaps or named keys')
         }
         result.characters = list.map(character => {
-            if (!isRecord(character) || typeof character.prompt !== 'string'
-                || (character.negative !== undefined && typeof character.negative !== 'string')) {
+            if (
+                !isRecord(character) ||
+                typeof character.prompt !== 'string' ||
+                (character.negative !== undefined && typeof character.negative !== 'string')
+            ) {
                 throw new Error('Image characters must contain string prompts and optional string negatives')
             }
             return {

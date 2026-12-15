@@ -5,42 +5,42 @@ import { risuUnescape } from './cbsCore'
 //#region module mocks
 
 vi.mock(
-  import('../storage/database.svelte'),
-  () =>
-    ({
-      pocketKeiVer: '1234.5.67',
-      getCurrentCharacter: () => ({}),
-      getDatabase: () => ({}),
-    }) as typeof import('../storage/database.svelte'),
+    import('../storage/database.svelte'),
+    () =>
+        ({
+            pocketKeiVer: '1234.5.67',
+            getCurrentCharacter: () => ({}),
+            getDatabase: () => ({}),
+        }) as typeof import('../storage/database.svelte'),
 )
 
 vi.mock(import('../globalApi.svelte'), () => ({
-  aiWatermarkingLawApplies: () => false,
-  getFileSrc: () => Promise.resolve(''),
+    aiWatermarkingLawApplies: () => false,
+    getFileSrc: () => Promise.resolve(''),
 }))
 
 vi.mock(import('../stores.svelte'), () => {
-  return {
-    DBState: {
-      db: {
-        characters: [
-          {
-            chats: [
-              {
-                scriptstate: {},
-              },
-            ],
-            defaultVariables: '',
-          },
-        ],
-        globalChatVariables: {},
-        templateDefaultVariables: '',
-      },
-    },
-    selIdState: {
-      selId: 0,
-    },
-  } as typeof import('../stores.svelte')
+    return {
+        DBState: {
+            db: {
+                characters: [
+                    {
+                        chats: [
+                            {
+                                scriptstate: {},
+                            },
+                        ],
+                        defaultVariables: '',
+                    },
+                ],
+                globalChatVariables: {},
+                templateDefaultVariables: '',
+            },
+        },
+        selIdState: {
+            selId: 0,
+        },
+    } as typeof import('../stores.svelte')
 })
 
 //#endregion
@@ -48,55 +48,55 @@ vi.mock(import('../stores.svelte'), () => {
 const parse = (s: string): string => risuUnescape(risuChatParser(s))
 
 test('bo, bc', () => {
-  expect(parse('{{bo}}')).toBe('{{')
-  expect(parse('{{bc}}')).toBe('}}')
+    expect(parse('{{bo}}')).toBe('{{')
+    expect(parse('{{bc}}')).toBe('}}')
 })
 
 test('br', () => {
-  expect(parse('{{br}}')).toBe('\n')
+    expect(parse('{{br}}')).toBe('\n')
 })
 
 test('cbr', () => {
-  expect(parse('{{cbr}}')).toBe('\\n')
+    expect(parse('{{cbr}}')).toBe('\\n')
 })
 
 test('decbo, decbc', () => {
-  expect(parse('{{decbo}}')).toBe('{')
-  expect(parse('{{decbc}}')).toBe('}')
+    expect(parse('{{decbo}}')).toBe('{')
+    expect(parse('{{decbc}}')).toBe('}')
 })
 
 test(';', () => {
-  expect(parse('{{;}}')).toBe(';')
+    expect(parse('{{;}}')).toBe(';')
 })
 
 test('()', () => {
-  expect(parse('{{(}}')).toBe('(')
-  expect(parse('{{)}}')).toBe(')')
+    expect(parse('{{(}}')).toBe('(')
+    expect(parse('{{)}}')).toBe(')')
 })
 
 test('<>', () => {
-  expect(parse('{{<}}')).toBe('&lt;')
-  expect(parse('{{>}}')).toBe('&gt;')
+    expect(parse('{{<}}')).toBe('&lt;')
+    expect(parse('{{>}}')).toBe('&gt;')
 })
 
 test('#pure', () => {
-  expect(risuChatParser('{{#pure}} {{br}} {{/}}')).toBe('{{br}}')
+    expect(risuChatParser('{{#pure}} {{br}} {{/}}')).toBe('{{br}}')
 })
 
 test('#puredisplay', () => {
-  expect(risuChatParser('{{#puredisplay}}{{br}}{{/}}')).toBe('\\{\\{br\\}\\}')
+    expect(risuChatParser('{{#puredisplay}}{{br}}{{/}}')).toBe('\\{\\{br\\}\\}')
 })
 
 describe('#escape', () => {
-  test('preserves nested CBS without evaluating it and trims whitespace', () => {
-    expect(parse('{{#escape}}\n{{br}}\n{{/}}')).toBe('{{br}}')
-  })
+    test('preserves nested CBS without evaluating it and trims whitespace', () => {
+        expect(parse('{{#escape}}\n{{br}}\n{{/}}')).toBe('{{br}}')
+    })
 
-  test('::keep preserves all whitespaces', () => {
-    expect(parse('{{#escape::keep}}\n{{br}}\n{{/}}')).toBe('\n{{br}}\n')
-  })
+    test('::keep preserves all whitespaces', () => {
+        expect(parse('{{#escape::keep}}\n{{br}}\n{{/}}')).toBe('\n{{br}}\n')
+    })
 })
 
 test('angle-bracket name tags are parsed even without other CBS', () => {
-  expect(risuChatParser('hi <char>, a{b}#}', { consistantChar: true })).toBe('hi botname, a{b}#}')
+    expect(risuChatParser('hi <char>, a{b}#}', { consistantChar: true })).toBe('hi botname, a{b}#}')
 })

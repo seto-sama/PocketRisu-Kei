@@ -7,7 +7,9 @@ beforeEach(() => {
 })
 
 const character = (ids = ['a', 'b', 'c']) => ({
-    chaId: 'character', name: 'Name', chats: ids.map(id => ({ id })),
+    chaId: 'character',
+    name: 'Name',
+    chats: ids.map(id => ({ id })),
 })
 
 describe('device chat selection', () => {
@@ -45,7 +47,8 @@ describe('device chat selection', () => {
     })
 
     it('applies the selected chat from a plugin snapshot without storing chatPage', async () => {
-        const { getChatPage, initializeChatSelection, setChatPage, withChatSelection } = await import('./chatSelection.svelte')
+        const { getChatPage, initializeChatSelection, setChatPage, withChatSelection } =
+            await import('./chatSelection.svelte')
         const original = character()
         setChatPage(original, 1)
         const snapshot = withChatSelection(original)

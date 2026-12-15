@@ -36,7 +36,9 @@ afterEach(async () => {
 describe('SystemDashboard stats loading', () => {
     it('shows its shell while waiting, then renders asset and inlay rows together from the full stats response', async () => {
         let resolveBody!: (stats: unknown) => void
-        const body = new Promise<unknown>(resolve => { resolveBody = resolve })
+        const body = new Promise<unknown>(resolve => {
+            resolveBody = resolve
+        })
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => body })
         vi.stubGlobal('fetch', fetchMock)
 
@@ -53,7 +55,14 @@ describe('SystemDashboard stats loading', () => {
             files: { db: 4_000_000, wal: 0, shm: 0 },
             disk: { free: 12_000_000_000, total: 16_000_000_000 },
             backupDisk: { free: 12_000_000_000, total: 16_000_000_000, sameAsSaveDir: true },
-            sqlite: { pageSize: 4096, pageCount: 1000, freelistCount: 0, reclaimable: 0, journalMode: 'wal', autoVacuum: 0 },
+            sqlite: {
+                pageSize: 4096,
+                pageCount: 1000,
+                freelistCount: 0,
+                reclaimable: 0,
+                journalMode: 'wal',
+                autoVacuum: 0,
+            },
             chunks: { orphanBytes: 0 },
             prefixes: { 'cache/hypa-vector/': { totalSize: 0, count: 0 } },
             kvRows: 1,

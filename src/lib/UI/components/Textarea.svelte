@@ -1,3 +1,229 @@
+<script lang="ts">
+    import { onDestroy, untrack, type Snippet } from 'svelte'
+    import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
+    import { DBState, showPopupEditor, selIdState } from 'src/ts/stores.svelte'
+    import { Maximize2Icon, CopyIcon, CheckIcon, EraserIcon } from '@lucide/svelte'
+    import { alertConfirm } from 'src/ts/alert.svelte'
+    import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
+    import { language } from 'src/lang'
+    import IconButton from './IconButton.svelte'
+    import IconButtonGroup from './IconButtonGroup.svelte'
+    import ImageTagSuggestions from './ImageTagSuggestions.svelte'
+    import { listImageTagBundles } from 'src/ts/imageGeneration/tagBundles'
+    import { longpress } from 'src/ts/gui/longtouch'
+    import { onPopupEditorRequest } from 'src/ts/gui/editableField'
+    import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence'
+    import { INPUT_COMMIT_DEBOUNCE_MS, resolveInputCommitMode, type InputCommitMode } from 'src/ts/inputCommit'
+    interface BaseProps {
+        size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'default'
+        autocomplete?: 'on' | 'off'
+        placeholder?: string
+        value: string
+        id?: string
+        padding?: boolean
+        margin?: 'none' | 'top' | 'bottom' | 'both'
+        onInput?: any
+        fullwidth?: boolean
+        height?: '20' | '24' | '28' | '32' | '36' | 'full' | 'default'
+        className?: string
+        optimaizedInput?: boolean
+        commitMode?: InputCommitMode
+        debounceMs?: number
+        oncommit?: (value: string) => void
+        ondraft?: (value: string) => void
+        onchange?: () => void
+        actionBar?: boolean
+        readonly?: boolean
+        tabindex?: number
+        textareaRef?: HTMLTextAreaElement
+        onfocus?: (event: FocusEvent & { currentTarget: HTMLTextAreaElement }) => void
+        autoResize?: boolean
+        onLongPress?: (event: MouseEvent) => void
+        contentClassName?: string
+        style?: string
+        popupTitle?: string
+        imageTags?: boolean
+    }
+
+    type Props = BaseProps &
+        (
+            | { actionBarVariant?: 'default'; customActionBar?: never }
+            | { actionBarVariant: 'custom'; customActionBar: Snippet<[() => Promise<void>, boolean]> }
+        )
+
+    let {
+        size = 'default',
+        autocomplete = 'off',
+        placeholder = '',
+        value = $bindable(),
+        id = undefined,
+        padding = true,
+        margin = 'none',
+        onInput = () => {},
+        fullwidth = false,
+        height = 'default',
+        className = '',
+        optimaizedInput = true,
+        commitMode = undefined,
+        debounceMs = INPUT_COMMIT_DEBOUNCE_MS,
+        oncommit = () => {},
+        ondraft = () => {},
+        onchange = () => {},
+        actionBar = undefined,
+        actionBarVariant = 'default',
+        customActionBar = undefined,
+        readonly = false,
+        tabindex = undefined,
+        textareaRef = $bindable(),
+        onfocus = undefined,
+        autoResize = false,
+        onLongPress = undefined,
+        contentClassName = '',
+        style = '',
+        popupTitle = '',
+        imageTags = false,
+    }: Props = $props()
+    const showActionBar = $derived(actionBar ?? DBState.db.showInputActionBar ?? true)
+    const resolvedCommitMode = $derived(resolveInputCommitMode(commitMode, optimaizedInput))
+    let copied = $state(false)
+    let copiedTimer: ReturnType<typeof setTimeout> | null = null
+    let draftValue = $state(untrack(() => value ?? ''))
+    let dirty = $state(false)
+    let composing = $state(false)
+    let autoHeight = $state('auto')
+    let containerRef: HTMLDivElement
+
+    function commitDraft(nextValue = draftValue) {
+        commitWriter.cancel()
+        draftValue = nextValue
+        dirty = false
+        if (nextValue === value) return
+        value = nextValue
+        onInput()
+        oncommit(nextValue)
+    }
+
+    const commitWriter = createDebouncedDraftWriter<string>(
+        nextValue => {
+            if (!composing) commitDraft(nextValue)
+        },
+        untrack(() => debounceMs),
+    )
+
+    function scheduleCommit() {
+        if (composing) return
+        if (resolvedCommitMode === 'input') commitDraft()
+        else if (resolvedCommitMode === 'debounce') commitWriter.schedule(draftValue)
+    }
+
+    function revertDraft() {
+        commitWriter.cancel()
+        draftValue = value ?? ''
+        dirty = false
+        ondraft(draftValue)
+    }
+
+    function handleBlur() {
+        if (resolvedCommitMode !== 'input') commitDraft()
+    }
+
+    const labelText = (element: Element | null) => {
+        const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+        return text.length <= 120 ? text : ''
+    }
+
+    const inferPopupTitle = () => {
+        if (popupTitle.trim()) return popupTitle.trim()
+
+        const disclosureLabel = containerRef
+            ?.closest('[data-disclosure-field]')
+            ?.querySelector(':scope > [data-disclosure-label]')
+        const disclosureTitle = labelText(disclosureLabel)
+        if (disclosureTitle) return disclosureTitle
+
+        if (textareaRef?.labels?.length) {
+            const associatedTitle = labelText(textareaRef.labels[0])
+            if (associatedTitle) return associatedTitle
+        }
+
+        let current: Element | null = containerRef
+        for (let depth = 0; current && depth < 3; depth += 1) {
+            const previous = current.previousElementSibling
+            if (previous) {
+                const directLabel = previous.matches('label, span, h1, h2, h3, h4')
+                    ? previous
+                    : previous.querySelector(
+                          ':scope > label, :scope > span, :scope > h1, :scope > h2, :scope > h3, :scope > h4',
+                      )
+                const inferredTitle = labelText(directLabel)
+                if (inferredTitle) return inferredTitle
+            }
+            current = current.parentElement
+        }
+
+        return ''
+    }
+
+    autoSizeTextarea({
+        element: () => textareaRef,
+        text: () => draftValue,
+        enabled: () => autoResize,
+        onResize: height => {
+            autoHeight = `${height}px`
+        },
+    })
+
+    $effect(() => {
+        const externalValue = value ?? ''
+        if (!dirty && externalValue !== draftValue) {
+            draftValue = externalValue
+            ondraft(draftValue)
+        }
+    })
+
+    const openPopupEditor = () => {
+        showPopupEditor({
+            value: draftValue,
+            title: inferPopupTitle(),
+            imageTags,
+            onCommit: nextValue => {
+                draftValue = nextValue
+                dirty = draftValue !== value
+                ondraft(draftValue)
+                commitDraft(nextValue)
+                return true
+            },
+        })
+    }
+
+    const copyValue = async () => {
+        const text = draftValue ?? ''
+        try {
+            await copyText(text)
+            copied = true
+            if (copiedTimer) clearTimeout(copiedTimer)
+            copiedTimer = setTimeout(() => {
+                copied = false
+            }, 1500)
+        } catch {}
+    }
+
+    const resetValue = async () => {
+        if (await alertConfirm(language.clearInputConfirm)) {
+            draftValue = ''
+            dirty = draftValue !== value
+            ondraft(draftValue)
+            commitDraft()
+        }
+    }
+
+    onDestroy(() => {
+        if (copiedTimer) clearTimeout(copiedTimer)
+        if (dirty) commitDraft()
+        else commitWriter.cancel()
+    })
+</script>
+
 {#snippet defaultActionBarContent()}
     <IconButton title={language.copy} aria-label={language.copy} onclick={copyValue}>
         {#if copied}
@@ -10,7 +236,11 @@
         <IconButton tone="destructive" title={language.reset} aria-label={language.reset} onclick={resetValue}>
             <EraserIcon />
         </IconButton>
-        <IconButton title={language.chatInputPopupEditor} aria-label={language.chatInputPopupEditor} onclick={openPopupEditor}>
+        <IconButton
+            title={language.chatInputPopupEditor}
+            aria-label={language.chatInputPopupEditor}
+            onclick={openPopupEditor}
+        >
             <Maximize2Icon />
         </IconButton>
     {/if}
@@ -18,9 +248,9 @@
 
 <div
     bind:this={containerRef}
-    class={"risu-field-border risu-local-stack risu-local-stack-focus relative flex flex-col n-scroll rounded-md shadow-xs text-maintext focus-within:outline-hidden"
-        + (margin === 'top' ? ' mt-4' : margin === 'bottom' ? ' mb-4' : margin === 'both' ? ' mt-2 mb-2' : '')
-        + ((className) ? (' ' + className) : '')}
+    class={'risu-field-border risu-local-stack risu-local-stack-focus relative flex flex-col n-scroll rounded-md shadow-xs text-maintext focus-within:outline-hidden' +
+        (margin === 'top' ? ' mt-4' : margin === 'bottom' ? ' mb-4' : margin === 'both' ? ' mt-2 mb-2' : '') +
+        (className ? ' ' + className : '')}
     class:text-sm={size === 'sm' || (size === 'default' && DBState.db.textAreaTextSize === 1)}
     class:text-md={size === 'md' || (size === 'default' && DBState.db.textAreaTextSize === 2)}
     class:text-lg={size === 'lg' || (size === 'default' && DBState.db.textAreaTextSize === 3)}
@@ -50,40 +280,42 @@
     class:min-h-64={height === 'default' && DBState.db.textAreaSize === 3}
     class:min-h-72={height === 'default' && DBState.db.textAreaSize === 4}
     class:min-h-80={height === 'default' && DBState.db.textAreaSize === 5}
-    style={autoResize ? `${style};height:auto;min-height:0` : (style || undefined)}
+    style={autoResize ? `${style};height:auto;min-height:0` : style || undefined}
 >
     <div class="relative min-h-0 w-full" class:flex-1={!autoResize} style:height={autoResize ? autoHeight : undefined}>
         <textarea
-            class="risu-layer-local-content w-full h-full bg-transparent resize-none absolute top-0 left-0 {autoResize ? 'overflow-y-hidden' : 'overflow-y-auto'} {contentClassName}"
+            class="risu-layer-local-content w-full h-full bg-transparent resize-none absolute top-0 left-0 {autoResize
+                ? 'overflow-y-hidden'
+                : 'overflow-y-auto'} {contentClassName}"
             class:risu-textarea-padding-x={padding}
             class:py-2={padding}
             {autocomplete}
             {placeholder}
-            id={id}
+            {id}
             {readonly}
             {tabindex}
             bind:this={textareaRef}
             value={draftValue}
             {onfocus}
             onblur={handleBlur}
-            oninput={(e) => {
+            oninput={e => {
                 draftValue = e.currentTarget.value
                 dirty = draftValue !== value
                 ondraft(draftValue)
                 scheduleCommit()
             }}
             onchange={() => {
-                if(resolvedCommitMode !== 'input') commitDraft()
+                if (resolvedCommitMode !== 'input') commitDraft()
                 onchange()
             }}
-            onkeydown={(e) => {
-                if(!composing && e.key === 'Escape' && dirty){
+            onkeydown={e => {
+                if (!composing && e.key === 'Escape' && dirty) {
                     e.preventDefault()
                     revertDraft()
                 }
             }}
-            oncompositionstart={() => composing = true}
-            oncompositionend={(e) => {
+            oncompositionstart={() => (composing = true)}
+            oncompositionend={e => {
                 composing = false
                 draftValue = e.currentTarget.value
                 dirty = draftValue !== value
@@ -91,8 +323,7 @@
                 scheduleCommit()
             }}
             {@attach onLongPress && longpress(onLongPress)}
-            {@attach onPopupEditorRequest(openPopupEditor)}
-></textarea>
+            {@attach onPopupEditorRequest(openPopupEditor)}></textarea>
     </div>
     {#if showActionBar}
         <IconButtonGroup size="sm" className="risu-layer-local-control absolute bottom-0 right-0 px-1.5 py-1">
@@ -106,7 +337,10 @@
 </div>
 
 {#if imageTags && !readonly && textareaRef}
-    <ImageTagSuggestions target={textareaRef} getBundles={() => listImageTagBundles(DBState.db, DBState.db.characters?.[selIdState.selId])} />
+    <ImageTagSuggestions
+        target={textareaRef}
+        getBundles={() => listImageTagBundles(DBState.db, DBState.db.characters?.[selIdState.selId])}
+    />
 {/if}
 
 <style>
@@ -114,220 +348,3 @@
         padding-inline: 0.625rem;
     }
 </style>
-<script lang="ts">
-    import { onDestroy, untrack, type Snippet } from 'svelte';
-    import { autoSizeTextarea } from 'src/ts/gui/autoSizeTextarea.svelte'
-    import { DBState, showPopupEditor, selIdState } from 'src/ts/stores.svelte';
-    import { Maximize2Icon, CopyIcon, CheckIcon, EraserIcon } from '@lucide/svelte'
-    import { alertConfirm } from 'src/ts/alert.svelte'
-    import { copyText } from 'src/ts/clipboard/keiClipboard.svelte'
-    import { language } from 'src/lang'
-    import IconButton from './IconButton.svelte'
-    import IconButtonGroup from './IconButtonGroup.svelte'
-    import ImageTagSuggestions from './ImageTagSuggestions.svelte'
-    import { listImageTagBundles } from 'src/ts/imageGeneration/tagBundles'
-    import { longpress } from 'src/ts/gui/longtouch'
-    import { onPopupEditorRequest } from 'src/ts/gui/editableField'
-    import { createDebouncedDraftWriter } from 'src/ts/storage/draftPersistence'
-    import { INPUT_COMMIT_DEBOUNCE_MS, resolveInputCommitMode, type InputCommitMode } from 'src/ts/inputCommit'
-    interface BaseProps {
-        size?: 'xs'|'sm'|'md'|'lg'|'xl'|'default';
-        autocomplete?: 'on'|'off';
-        placeholder?: string;
-        value: string;
-        id?: string;
-        padding?: boolean;
-        margin?: "none"|"top"|"bottom"|"both";
-        onInput?: any;
-        fullwidth?: boolean;
-        height?: '20'|'24'|'28'|'32'|'36'|'full'|'default';
-        className?: string;
-        optimaizedInput?: boolean;
-        commitMode?: InputCommitMode;
-        debounceMs?: number;
-        oncommit?: (value: string) => void;
-        ondraft?: (value: string) => void;
-        onchange?: () => void;
-        actionBar?: boolean;
-        readonly?: boolean;
-        tabindex?: number;
-        textareaRef?: HTMLTextAreaElement;
-        onfocus?: (event: FocusEvent & { currentTarget: HTMLTextAreaElement }) => void;
-        autoResize?: boolean;
-        onLongPress?: (event: MouseEvent) => void;
-        contentClassName?: string;
-        style?: string;
-        popupTitle?: string;
-        imageTags?: boolean;
-    }
-
-    type Props = BaseProps & (
-        | { actionBarVariant?: 'default'; customActionBar?: never }
-        | { actionBarVariant: 'custom'; customActionBar: Snippet<[() => Promise<void>, boolean]> }
-    )
-
-    let {
-        size = 'default',
-        autocomplete = 'off',
-        placeholder = '',
-        value = $bindable(),
-        id = undefined,
-        padding = true,
-        margin = "none",
-        onInput = () => {},
-        fullwidth = false,
-        height = 'default',
-        className = '',
-        optimaizedInput = true,
-        commitMode = undefined,
-        debounceMs = INPUT_COMMIT_DEBOUNCE_MS,
-        oncommit = () => {},
-        ondraft = () => {},
-        onchange = () => {},
-        actionBar = undefined,
-        actionBarVariant = 'default',
-        customActionBar = undefined,
-        readonly = false,
-        tabindex = undefined,
-        textareaRef = $bindable(),
-        onfocus = undefined,
-        autoResize = false,
-        onLongPress = undefined,
-        contentClassName = '',
-        style = '',
-        popupTitle = '',
-        imageTags = false,
-    }: Props = $props();
-    const showActionBar = $derived(actionBar ?? DBState.db.showInputActionBar ?? true)
-    const resolvedCommitMode = $derived(resolveInputCommitMode(commitMode, optimaizedInput))
-    let copied = $state(false)
-    let copiedTimer: ReturnType<typeof setTimeout> | null = null
-    let draftValue = $state(untrack(() => value ?? ''))
-    let dirty = $state(false)
-    let composing = $state(false)
-    let autoHeight = $state('auto')
-    let containerRef: HTMLDivElement
-
-    function commitDraft(nextValue = draftValue) {
-        commitWriter.cancel()
-        draftValue = nextValue
-        dirty = false
-        if(nextValue === value) return
-        value = nextValue
-        onInput()
-        oncommit(nextValue)
-    }
-
-    const commitWriter = createDebouncedDraftWriter<string>((nextValue) => {
-        if(!composing) commitDraft(nextValue)
-    }, untrack(() => debounceMs))
-
-    function scheduleCommit() {
-        if(composing) return
-        if(resolvedCommitMode === 'input') commitDraft()
-        else if(resolvedCommitMode === 'debounce') commitWriter.schedule(draftValue)
-    }
-
-    function revertDraft() {
-        commitWriter.cancel()
-        draftValue = value ?? ''
-        dirty = false
-        ondraft(draftValue)
-    }
-
-    function handleBlur() {
-        if(resolvedCommitMode !== 'input') commitDraft()
-    }
-
-    const labelText = (element: Element | null) => {
-        const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-        return text.length <= 120 ? text : ''
-    }
-
-    const inferPopupTitle = () => {
-        if(popupTitle.trim()) return popupTitle.trim()
-
-        const disclosureLabel = containerRef
-            ?.closest('[data-disclosure-field]')
-            ?.querySelector(':scope > [data-disclosure-label]')
-        const disclosureTitle = labelText(disclosureLabel)
-        if(disclosureTitle) return disclosureTitle
-
-        if(textareaRef?.labels?.length){
-            const associatedTitle = labelText(textareaRef.labels[0])
-            if(associatedTitle) return associatedTitle
-        }
-
-        let current: Element | null = containerRef
-        for(let depth = 0; current && depth < 3; depth += 1){
-            const previous = current.previousElementSibling
-            if(previous){
-                const directLabel = previous.matches('label, span, h1, h2, h3, h4')
-                    ? previous
-                    : previous.querySelector(':scope > label, :scope > span, :scope > h1, :scope > h2, :scope > h3, :scope > h4')
-                const inferredTitle = labelText(directLabel)
-                if(inferredTitle) return inferredTitle
-            }
-            current = current.parentElement
-        }
-
-        return ''
-    }
-
-    autoSizeTextarea({
-        element: () => textareaRef,
-        text: () => draftValue,
-        enabled: () => autoResize,
-        onResize: height => { autoHeight = `${height}px` },
-    })
-
-
-    $effect(() => {
-        const externalValue = value ?? ''
-        if(!dirty && externalValue !== draftValue){
-            draftValue = externalValue
-            ondraft(draftValue)
-        }
-    })
-
-    const openPopupEditor = () => {
-        showPopupEditor({
-            value: draftValue,
-            title: inferPopupTitle(),
-            imageTags,
-            onCommit: (nextValue) => {
-                draftValue = nextValue
-                dirty = draftValue !== value
-                ondraft(draftValue)
-                commitDraft(nextValue)
-                return true
-            }
-        })
-    }
-
-    const copyValue = async () => {
-        const text = draftValue ?? ''
-        try {
-            await copyText(text)
-            copied = true
-            if(copiedTimer) clearTimeout(copiedTimer)
-            copiedTimer = setTimeout(() => { copied = false }, 1500)
-        } catch {}
-    }
-
-    const resetValue = async () => {
-        if(await alertConfirm(language.clearInputConfirm)){
-            draftValue = ''
-            dirty = draftValue !== value
-            ondraft(draftValue)
-            commitDraft()
-        }
-    }
-
-    onDestroy(() => {
-        if (copiedTimer) clearTimeout(copiedTimer)
-        if (dirty) commitDraft()
-        else commitWriter.cancel()
-    });
-
-</script>

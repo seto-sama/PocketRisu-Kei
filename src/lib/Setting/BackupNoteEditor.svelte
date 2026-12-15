@@ -56,13 +56,7 @@
     }
 </script>
 
-<Dialog
-    bind:open
-    size="sm"
-    dismissible={!saving}
-    closable={!saving}
-    onOpenAutoFocus={focusNoteInput}
->
+<Dialog bind:open size="sm" dismissible={!saving} closable={!saving} onOpenAutoFocus={focusNoteInput}>
     {#snippet title()}{dialogTitle}{/snippet}
     {#snippet description()}{dialogDescription}{/snippet}
 
@@ -72,7 +66,7 @@
         maxlength={200}
         placeholder={language.backupNotePlaceholder}
         disabled={saving}
-        onkeydown={(event) => {
+        onkeydown={event => {
             if (event.key === 'Enter' && !event.isComposing) {
                 event.preventDefault()
                 save()
@@ -82,7 +76,7 @@
     {#if error}<p class="mt-2 text-sm text-danger">{language.backupNoteSaveFailed}: {error}</p>{/if}
 
     {#snippet footer()}
-        <Button variant="outline" disabled={saving} onclick={() => open = false}>{language.cancel}</Button>
+        <Button variant="outline" disabled={saving} onclick={() => (open = false)}>{language.cancel}</Button>
         <Button disabled={saving} onclick={save}>{language.confirm}</Button>
     {/snippet}
 </Dialog>

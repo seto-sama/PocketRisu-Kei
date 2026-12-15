@@ -1,9 +1,13 @@
 import type { OpenAIChat } from './index.svelte'
 
-export type PromptSource = { name: string, kind: string }
+export type PromptSource = { name: string; kind: string }
 
 // editRequest can return fresh objects; preserve identity matches before matching content or position.
-export function relinkPromptSources(before: OpenAIChat[], after: OpenAIChat[], sources: WeakMap<OpenAIChat, PromptSource[]>) {
+export function relinkPromptSources(
+    before: OpenAIChat[],
+    after: OpenAIChat[],
+    sources: WeakMap<OpenAIChat, PromptSource[]>,
+) {
     const retained = new Set(after)
     const unmatched = new Map<string, Set<number>>()
     const used = new Set<number>()

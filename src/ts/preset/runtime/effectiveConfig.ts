@@ -1,16 +1,11 @@
-import type {
-    ModelPreset,
-    RegistryFieldSchema,
-    RegistryFieldSemantic,
-    RegistryMappingTarget,
-} from '../types.ts'
+import type { ModelPreset, RegistryFieldSchema, RegistryFieldSemantic, RegistryMappingTarget } from '../types.ts'
 
 // Preserve explicit falsy values so compilation and request building agree.
 export function getEffectivePresetValue(
     preset: Pick<ModelPreset, 'profileSnapshot' | 'userValues'>,
     key: string,
 ): unknown {
-    const field = preset.profileSnapshot.schema.find((candidate) => candidate.key === key)
+    const field = preset.profileSnapshot.schema.find(candidate => candidate.key === key)
     if (Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, key)) {
         const value = preset.userValues?.[key]
         if (value !== undefined && isOfferedChoice(preset, field, value)) return value
@@ -26,10 +21,9 @@ function isOfferedChoice(
     value: unknown,
 ): boolean {
     if (!field?.enum || value === '') return true
-    const widget = preset.profileSnapshot.uiSchema.fields
-        .find((candidate) => candidate.key === field.key)?.widget
+    const widget = preset.profileSnapshot.uiSchema.fields.find(candidate => candidate.key === field.key)?.widget
     if (widget !== 'select' && widget !== 'segmented') return true
-    return field.enum.some((option) => String(option.value) === String(value))
+    return field.enum.some(option => String(option.value) === String(value))
 }
 
 export function getEffectiveMappedValue(
@@ -38,9 +32,7 @@ export function getEffectiveMappedValue(
     path: string,
 ): unknown {
     const field = preset.profileSnapshot.schema.find(
-        (candidate) =>
-            candidate.mapsTo?.target === target
-            && candidate.mapsTo.path === path,
+        candidate => candidate.mapsTo?.target === target && candidate.mapsTo.path === path,
     )
     return field ? getEffectivePresetValue(preset, field.key) : undefined
 }
@@ -52,12 +44,10 @@ function findPresetFieldBySemantic(
     legacyKeys: readonly string[] = [],
 ): RegistryFieldSchema | undefined {
     const schema = preset.profileSnapshot.schema ?? []
-    return schema.find((field) => field.semantic === semantic)
-        ?? schema.find(
-            (field) =>
-                field.semantic === undefined
-                && legacyKeys.includes(field.key),
-        )
+    return (
+        schema.find(field => field.semantic === semantic) ??
+        schema.find(field => field.semantic === undefined && legacyKeys.includes(field.key))
+    )
 }
 
 const OUTPUT_TOKEN_FIELD_KEYS = [
@@ -68,22 +58,14 @@ const OUTPUT_TOKEN_FIELD_KEYS = [
     'max_completion_tokens',
 ] as const
 
-export function isOutputTokenField(
-    fieldOrKey: RegistryFieldSchema | string,
-    mappedPath?: string,
-): boolean {
+export function isOutputTokenField(fieldOrKey: RegistryFieldSchema | string, mappedPath?: string): boolean {
     if (typeof fieldOrKey !== 'string' && fieldOrKey.semantic !== undefined) {
         return fieldOrKey.semantic === 'maxOutputTokens'
     }
     const key = typeof fieldOrKey === 'string' ? fieldOrKey : fieldOrKey.key
-    const path = typeof fieldOrKey === 'string'
-        ? mappedPath
-        : fieldOrKey.mapsTo?.path
+    const path = typeof fieldOrKey === 'string' ? mappedPath : fieldOrKey.mapsTo?.path
     return OUTPUT_TOKEN_FIELD_KEYS.some(
-        (candidate) =>
-            key === candidate
-            || path === candidate
-            || path?.endsWith(`.${candidate}`) === true,
+        candidate => key === candidate || path === candidate || path?.endsWith(`.${candidate}`) === true,
     )
 }
 
@@ -93,35 +75,29 @@ export function getPresetMaxOutputTokens(
     defaultValue?: number,
 ): number | undefined {
     const schema = preset.profileSnapshot.schema ?? []
-    const semanticFields = schema.filter(
-        (field) => field.semantic === 'maxOutputTokens',
-    )
+    const semanticFields = schema.filter(field => field.semantic === 'maxOutputTokens')
     const semanticallyClaimedLegacyPaths = new Set(
-        schema.flatMap((field) =>
+        schema.flatMap(field =>
             field.semantic !== undefined && field.semantic !== 'maxOutputTokens'
-                ? [field.key, field.mapsTo?.path].filter(
-                    (path): path is string => typeof path === 'string',
-                )
+                ? [field.key, field.mapsTo?.path].filter((path): path is string => typeof path === 'string')
                 : [],
         ),
     )
     const outputPaths = new Set<string>(
         semanticFields.length > 0
             ? []
-            : OUTPUT_TOKEN_FIELD_KEYS.filter(
-                (path) => !semanticallyClaimedLegacyPaths.has(path),
-            ),
+            : OUTPUT_TOKEN_FIELD_KEYS.filter(path => !semanticallyClaimedLegacyPaths.has(path)),
     )
-    const outputFields = semanticFields.length > 0
-        ? semanticFields
-        : schema.filter((field) => isOutputTokenField(field))
+    const outputFields = semanticFields.length > 0 ? semanticFields : schema.filter(field => isOutputTokenField(field))
 
     for (const field of outputFields) {
         if (field.mapsTo?.path) outputPaths.add(field.mapsTo.path)
 
         const raw = Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, field.key)
             ? preset.userValues?.[field.key]
-            : (isPositiveNumber(defaultValue) ? defaultValue : field.default)
+            : isPositiveNumber(defaultValue)
+              ? defaultValue
+              : field.default
         if (isPositiveNumber(raw)) return raw
     }
 
@@ -135,14 +111,8 @@ export function getPresetMaxOutputTokens(
     return undefined
 }
 
-export function getPresetModelIdValue(
-    preset: Pick<ModelPreset, 'profileSnapshot' | 'userValues'>,
-): unknown {
-    const modelField = findPresetFieldBySemantic(
-        preset,
-        'modelId',
-        ['modelId'],
-    )
+export function getPresetModelIdValue(preset: Pick<ModelPreset, 'profileSnapshot' | 'userValues'>): unknown {
+    const modelField = findPresetFieldBySemantic(preset, 'modelId', ['modelId'])
     if (modelField) {
         if (Object.prototype.hasOwnProperty.call(preset.userValues ?? {}, modelField.key)) {
             const userValue = preset.userValues?.[modelField.key]
@@ -153,10 +123,7 @@ export function getPresetModelIdValue(
     return preset.profileSnapshot.modelId
 }
 
-function getNestedValue(
-    source: Record<string, unknown>,
-    path: string,
-): unknown {
+function getNestedValue(source: Record<string, unknown>, path: string): unknown {
     if (!path.includes('.')) return source[path]
     let current: unknown = source
     for (const part of path.split('.')) {

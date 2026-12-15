@@ -6,11 +6,10 @@ type PresetExportData = Parameters<typeof downloadFile>[1]
 
 export function showExportAssetProgress(completed: number, total: number): void {
     if (total === 0) return
-    alertProgress(
-        language.exportAssetsPreparing,
-        completed / total * 100,
-        { title: language.export, detail: `${completed.toLocaleString()} / ${total.toLocaleString()}` },
-    )
+    alertProgress(language.exportAssetsPreparing, (completed / total) * 100, {
+        title: language.export,
+        detail: `${completed.toLocaleString()} / ${total.toLocaleString()}`,
+    })
 }
 
 export async function exportPresetFile(

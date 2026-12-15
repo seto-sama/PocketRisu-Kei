@@ -3,7 +3,7 @@ import type { PromptItem } from './prompt'
 import { tokenizePreset } from './prompt'
 
 vi.mock('../tokenizer', () => ({
-    tokenizeAccurate: async (text: string, consistantChar?: boolean) => consistantChar ? text.length : NaN,
+    tokenizeAccurate: async (text: string, consistantChar?: boolean) => (consistantChar ? text.length : NaN),
     tokenize: async (text: string) => text.length * 10,
 }))
 
@@ -16,7 +16,10 @@ it('counts only the fixed text each prompt block contributes', async () => {
         { type: 'authornote', innerFormat: 'dddd', defaultText: 'not counted' },
         { type: 'chat', rangeStart: 0, rangeEnd: 'end' },
         { type: 'cache', name: 'cache', depth: 1, role: 'all' },
-        { type: 'chatML', text: '<|im_start|>system\neeeee<|im_end|>\n<|im_start|>user\nff<Thoughts>skip</Thoughts><|im_end|>' },
+        {
+            type: 'chatML',
+            text: '<|im_start|>system\neeeee<|im_end|>\n<|im_start|>user\nff<Thoughts>skip</Thoughts><|im_end|>',
+        },
         { type: 'chatML', text: 'not chatml, so nothing is sent' },
     ]
 

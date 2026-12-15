@@ -36,23 +36,35 @@ describe('chatViewportObserver', () => {
             rootMargin: '600px 0px',
         })
 
-        observerCallback?.([{
-            target: themeTarget,
-            isIntersecting: false,
-        } as unknown as IntersectionObserverEntry, {
-            target: inlayTarget,
-            isIntersecting: false,
-        } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
+        observerCallback?.(
+            [
+                {
+                    target: themeTarget,
+                    isIntersecting: false,
+                } as unknown as IntersectionObserverEntry,
+                {
+                    target: inlayTarget,
+                    isIntersecting: false,
+                } as unknown as IntersectionObserverEntry,
+            ],
+            {} as IntersectionObserver,
+        )
         expect(themeCallback).toHaveBeenCalledWith(themeTarget, false)
         expect(inlayCallback).not.toHaveBeenCalled()
 
-        observerCallback?.([{
-            target: themeTarget,
-            isIntersecting: true,
-        } as unknown as IntersectionObserverEntry, {
-            target: inlayTarget,
-            isIntersecting: true,
-        } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
+        observerCallback?.(
+            [
+                {
+                    target: themeTarget,
+                    isIntersecting: true,
+                } as unknown as IntersectionObserverEntry,
+                {
+                    target: inlayTarget,
+                    isIntersecting: true,
+                } as unknown as IntersectionObserverEntry,
+            ],
+            {} as IntersectionObserver,
+        )
         expect(themeCallback).toHaveBeenLastCalledWith(themeTarget, true)
         expect(inlayCallback).toHaveBeenCalledTimes(1)
         expect(unobserve).toHaveBeenCalledWith(inlayTarget)
@@ -65,12 +77,13 @@ describe('chatViewportObserver', () => {
     it('releases the shared observer after its last one-shot subscription fires', () => {
         let observerCallback: IntersectionObserverCallback | undefined
         const disconnect = vi.fn()
-        vi.stubGlobal('IntersectionObserver', vi.fn(function (
-            callback: IntersectionObserverCallback,
-        ) {
-            observerCallback = callback
-            return { observe: vi.fn(), unobserve: vi.fn(), disconnect }
-        }))
+        vi.stubGlobal(
+            'IntersectionObserver',
+            vi.fn(function (callback: IntersectionObserverCallback) {
+                observerCallback = callback
+                return { observe: vi.fn(), unobserve: vi.fn(), disconnect }
+            }),
+        )
 
         const root = document.createElement('div')
         root.dataset.chatScrollRoot = ''
@@ -79,10 +92,15 @@ describe('chatViewportObserver', () => {
         const callback = vi.fn()
         observeWithinChatViewport([target], callback)
 
-        observerCallback?.([{
-            target,
-            isIntersecting: true,
-        } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
+        observerCallback?.(
+            [
+                {
+                    target,
+                    isIntersecting: true,
+                } as unknown as IntersectionObserverEntry,
+            ],
+            {} as IntersectionObserver,
+        )
 
         expect(callback).toHaveBeenCalledOnce()
         expect(disconnect).toHaveBeenCalledOnce()

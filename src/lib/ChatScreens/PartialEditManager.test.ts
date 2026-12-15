@@ -41,10 +41,14 @@ function createChatScreen(messages: Message[]) {
     return screenRoot
 }
 
-function renderManager(screenRoot: HTMLElement, messages: Message[], options: {
-    blockEditEnabled?: boolean
-    dragEditEnabled?: boolean
-} = {}) {
+function renderManager(
+    screenRoot: HTMLElement,
+    messages: Message[],
+    options: {
+        blockEditEnabled?: boolean
+        dragEditEnabled?: boolean
+    } = {},
+) {
     const target = document.createElement('div')
     document.body.appendChild(target)
     const mounted = mount(PartialEditManager, {
@@ -82,12 +86,16 @@ beforeEach(() => {
     DBState.db = {
         zoomsize: 100,
         lineHeight: 1.25,
-        characters: [{
-            chats: [{
-                id: 'chat-1',
-                message: [],
-            }],
-        }],
+        characters: [
+            {
+                chats: [
+                    {
+                        id: 'chat-1',
+                        message: [],
+                    },
+                ],
+            },
+        ],
     } as typeof DBState.db
     vi.mocked(invalidateChatMessageRender).mockClear()
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -147,9 +155,7 @@ describe('PartialEditManager', () => {
     })
 
     it('does not treat the chat body root as an editable content block', async () => {
-        const messages: Message[] = [
-            { role: 'char', data: 'message body', chatId: 'message-0' },
-        ]
+        const messages: Message[] = [{ role: 'char', data: 'message body', chatId: 'message-0' }]
         DBState.db.characters[0].chats[0].message = messages
         const screenRoot = createChatScreen(messages)
         const bodyRoot = screenRoot.querySelector<HTMLElement>('.chattext')!
@@ -181,8 +187,9 @@ describe('PartialEditManager', () => {
         await expect.poll(() => document.body.querySelector('[role="dialog"]')).not.toBeNull()
 
         const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
-        const matchButtons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
-            .filter(button => button.textContent?.includes('repeat phrase'))
+        const matchButtons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).filter(button =>
+            button.textContent?.includes('repeat phrase'),
+        )
         expect(matchButtons).toHaveLength(2)
         expect(document.body.querySelector('textarea')).toBeNull()
 
@@ -210,7 +217,9 @@ describe('PartialEditManager', () => {
         const paragraphs = screenRoot.querySelectorAll('p')
         const requests = messages.map(() => {
             let resolve!: (context: { key: string; data: string }) => void
-            const promise = new Promise<{ key: string; data: string }>(finish => { resolve = finish })
+            const promise = new Promise<{ key: string; data: string }>(finish => {
+                resolve = finish
+            })
             return { promise, resolve }
         })
         const saves = messages.map(() => vi.fn())
@@ -218,7 +227,7 @@ describe('PartialEditManager', () => {
             root.dataset.partialEditTranslated = 'true'
             paragraphs[index].textContent = `translated ${index}`
             root.addEventListener('risu-partial-edit-translation-context', event => {
-                (event as CustomEvent).detail.respond(requests[index].promise)
+                ;(event as CustomEvent).detail.respond(requests[index].promise)
             })
             root.addEventListener('risu-partial-edit-translation-save', saves[index])
         })
@@ -261,24 +270,29 @@ describe('PartialEditManager', () => {
     })
 
     it('edits the source and translation of a bilingual pair together', async () => {
-        const messages: Message[] = [{
-            role: 'char',
-            data: 'Prière pour aimer la douleur\n\nElle m’a été, elle m’est encore fidèle.',
-            chatId: 'message-0',
-        }]
+        const messages: Message[] = [
+            {
+                role: 'char',
+                data: 'Prière pour aimer la douleur\n\nElle m’a été, elle m’est encore fidèle.',
+                chatId: 'message-0',
+            },
+        ]
         DBState.db.characters[0].chats[0].message = messages
         const screenRoot = createChatScreen(messages)
         const root = screenRoot.querySelector<HTMLElement>('.risu-chat')!
         root.dataset.partialEditTranslated = 'true'
         root.dataset.partialEditBilingual = 'true'
         const paragraph = root.querySelector('p')!
-        paragraph.innerHTML = '<span class="x-risu-bilingual-source x-risu-bilingual-line">Elle m’a été, elle m’est encore fidèle.</span>'
-            + '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.'
+        paragraph.innerHTML =
+            '<span class="x-risu-bilingual-source x-risu-bilingual-line">Elle m’a été, elle m’est encore fidèle.</span>' +
+            '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.'
         root.addEventListener('risu-partial-edit-translation-context', event => {
-            (event as CustomEvent).detail.respond(Promise.resolve({
-                key: 'cache-key',
-                data: '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.',
-            }))
+            ;(event as CustomEvent).detail.respond(
+                Promise.resolve({
+                    key: 'cache-key',
+                    data: '고통은 내게 충실했고 그것은 지금도 변함이 없습니다.',
+                }),
+            )
         })
         const saveOriginal = vi.fn((event: Event) => event.preventDefault())
         root.addEventListener('risu-partial-edit-original-save', saveOriginal)
@@ -318,11 +332,12 @@ describe('PartialEditManager', () => {
         const root = screenRoot.querySelector<HTMLElement>('.risu-chat')!
         const paragraph = root.querySelector('p')!
         root.dataset.partialEditTranslated = 'true'
-        const context = vi.fn()
+        const context = vi
+            .fn()
             .mockRejectedValueOnce(new Error('Cache read failed'))
             .mockResolvedValue({ key: 'cache-key', data: 'message' })
         root.addEventListener('risu-partial-edit-translation-context', event => {
-            (event as CustomEvent).detail.respond(context())
+            ;(event as CustomEvent).detail.respond(context())
         })
         vi.spyOn(document, 'elementFromPoint').mockReturnValue(paragraph)
         renderManager(screenRoot, messages, { dragEditEnabled: false })
@@ -330,9 +345,12 @@ describe('PartialEditManager', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
         await tick()
         document.querySelector<HTMLButtonElement>('.partial-edit-btn-edit')!.click()
-        await expect.poll(() => document.querySelector('[role="dialog"]')?.textContent).toContain(language.partialEdit.matchFailedTitle)
-        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
-            .find(button => button.textContent?.trim() === language.confirm)!
+        await expect
+            .poll(() => document.querySelector('[role="dialog"]')?.textContent)
+            .toContain(language.partialEdit.matchFailedTitle)
+        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+            button => button.textContent?.trim() === language.confirm,
+        )!
         confirm.click()
         await tick()
         document.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, clientY: 110 }))
@@ -358,8 +376,9 @@ describe('PartialEditManager', () => {
         await tick()
 
         expect(messages[0].data).toBe('keep this\n\ndelete this')
-        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
-            .find(button => button.textContent?.trim() === language.yes)!
+        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+            button => button.textContent?.trim() === language.yes,
+        )!
         confirm.click()
         await tick()
 
@@ -368,9 +387,7 @@ describe('PartialEditManager', () => {
     })
 
     it('does not offer partial editing for the first greeting', async () => {
-        const messages: Message[] = [
-            { role: 'char', data: 'editable message', chatId: 'message-0' },
-        ]
+        const messages: Message[] = [{ role: 'char', data: 'editable message', chatId: 'message-0' }]
         DBState.db.characters[0].chats[0].message = messages
         const screenRoot = createChatScreen(messages)
 

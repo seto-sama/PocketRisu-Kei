@@ -1,14 +1,6 @@
 import type { ModelPreset } from '../types.ts'
-import {
-    ModelPresetAdapterError,
-    normalizeFetchError,
-    normalizeProviderStreamError,
-} from './error.ts'
-import {
-    openPreparedChatStream,
-    parseResponseJson,
-    sendPreparedChatRequest,
-} from './httpTransport.ts'
+import { ModelPresetAdapterError, normalizeFetchError, normalizeProviderStreamError } from './error.ts'
+import { openPreparedChatStream, parseResponseJson, sendPreparedChatRequest } from './httpTransport.ts'
 import { readDecodedChatStream } from './decodedEvents.ts'
 import { prepareAdapterRequest } from './resolveCredential.ts'
 import { parseSseStream } from './sse.ts'
@@ -31,10 +23,7 @@ import {
     normalizeOpenAiResponsesBodyForMode,
     supportsOpenAiPromptCacheControls,
 } from './openaiApiMode.ts'
-import {
-    applyBedrockAuthentication,
-    resolveBedrockRegion,
-} from './amazonBedrock.ts'
+import { applyBedrockAuthentication, resolveBedrockRegion } from './amazonBedrock.ts'
 
 type WireInputItem = Record<string, unknown>
 type OpenAiImageDetail = 'auto' | 'low' | 'high'
@@ -73,9 +62,9 @@ export async function* decodeResponsesStream(
     try {
         for await (const event of parseSseStream(stream)) {
             if (!event.data || event.data === '[DONE]') continue
-            const delta = parseResponsesStreamEvent(parseResponseJson(
-                event.data, 'Failed to parse OpenAI Responses stream event',
-            ))
+            const delta = parseResponsesStreamEvent(
+                parseResponseJson(event.data, 'Failed to parse OpenAI Responses stream event'),
+            )
             if (delta) yield delta
         }
     } catch (err) {
@@ -104,16 +93,17 @@ async function prepareResponsesBody(
         credential,
         tokenCache: options.tokenCache,
         abortSignal: options.abortSignal,
-        generatedBodyDefaults: supportsPromptCacheBreakpoints && options.promptCacheKey
-            ? { prompt_cache_key: options.promptCacheKey }
-            : undefined,
+        generatedBodyDefaults:
+            supportsPromptCacheBreakpoints && options.promptCacheKey
+                ? { prompt_cache_key: options.promptCacheKey }
+                : undefined,
     })
     applyOpenAiApiModeEndpoint(preset, prepared)
     normalizeOpenAiResponsesBodyForMode(preset, prepared.body)
     const imageDetail = resolveImageDetail(preset)
     prepared.body.model = modelId
-    prepared.body.input = options.messages.flatMap(
-        (message) => toInputItems(message, supportsPromptCacheBreakpoints, imageDetail),
+    prepared.body.input = options.messages.flatMap(message =>
+        toInputItems(message, supportsPromptCacheBreakpoints, imageDetail),
     )
     prepared.body.stream = stream
     if (!supportsPromptCacheBreakpoints) delete prepared.body.prompt_cache_options
@@ -169,23 +159,26 @@ function toInputItems(
         return message.providerEcho.filter(isPlainObject)
     }
     if (message.role === 'tool') {
-        return [{
-            type: 'function_call_output',
-            call_id: message.toolCallId ?? '',
-            output: message.content,
-        }]
+        return [
+            {
+                type: 'function_call_output',
+                call_id: message.toolCallId ?? '',
+                output: message.content,
+            },
+        ]
     }
 
     const items: WireInputItem[] = []
     if (message.content || !message.toolCalls?.length) {
-        const content = message.role === 'user'
-            ? toUserContent(
-                message.content,
-                message.images ?? [],
-                message.cachePoint && supportsPromptCacheBreakpoints,
-                imageDetail,
-            )
-            : [{ type: message.role === 'assistant' ? 'output_text' : 'input_text', text: message.content }]
+        const content =
+            message.role === 'user'
+                ? toUserContent(
+                      message.content,
+                      message.images ?? [],
+                      message.cachePoint && supportsPromptCacheBreakpoints,
+                      imageDetail,
+                  )
+                : [{ type: message.role === 'assistant' ? 'output_text' : 'input_text', text: message.content }]
         if (message.role === 'system' && message.cachePoint && supportsPromptCacheBreakpoints) {
             content[content.length - 1].prompt_cache_breakpoint = { mode: 'explicit' }
         }
@@ -238,7 +231,8 @@ function toDataUrl(image: AdapterImagePart): string {
 function parseResponsesResponse(raw: unknown): AdapterChatResponse {
     if (!isPlainObject(raw)) throw new ModelPresetAdapterError('parse', 'OpenAI Responses response is not an object')
     const output = raw.output
-    if (!Array.isArray(output)) throw new ModelPresetAdapterError('parse', 'OpenAI Responses response has no output array')
+    if (!Array.isArray(output))
+        throw new ModelPresetAdapterError('parse', 'OpenAI Responses response has no output array')
 
     let text = ''
     const toolCalls: AdapterToolCall[] = []
@@ -247,7 +241,8 @@ function parseResponsesResponse(raw: unknown): AdapterChatResponse {
         if (!isPlainObject(item)) continue
         if (item.type === 'message' && Array.isArray(item.content)) {
             for (const part of item.content) {
-                if (isPlainObject(part) && part.type === 'output_text' && typeof part.text === 'string') text += part.text
+                if (isPlainObject(part) && part.type === 'output_text' && typeof part.text === 'string')
+                    text += part.text
             }
         } else if (item.type === 'function_call' && typeof item.name === 'string') {
             toolCalls.push({
@@ -258,7 +253,7 @@ function parseResponsesResponse(raw: unknown): AdapterChatResponse {
         } else if (item.type === 'reasoning' && Array.isArray(item.summary)) {
             const summary = item.summary
                 .filter(isPlainObject)
-                .map((part) => typeof part.text === 'string' ? part.text : '')
+                .map(part => (typeof part.text === 'string' ? part.text : ''))
                 .join('')
             if (summary) reasoning.push({ text: summary })
         }
@@ -282,19 +277,21 @@ export function parseResponsesStreamEvent(raw: unknown): AdapterChatStreamDelta 
         return { textDelta: '', reasoningDelta: raw.delta }
     }
     if (raw.type === 'response.completed' && isPlainObject(raw.response)) {
-        const hasToolCalls = Array.isArray(raw.response.output)
-            && raw.response.output.some(item => isPlainObject(item) && item.type === 'function_call')
+        const hasToolCalls =
+            Array.isArray(raw.response.output) &&
+            raw.response.output.some(item => isPlainObject(item) && item.type === 'function_call')
         return {
             textDelta: '',
-            finishReason: hasToolCalls ? 'tool_calls'
-                : typeof raw.response.status === 'string' ? raw.response.status : 'completed',
+            finishReason: hasToolCalls
+                ? 'tool_calls'
+                : typeof raw.response.status === 'string'
+                  ? raw.response.status
+                  : 'completed',
             usage: parseUsage(raw.response.usage),
         }
     }
     if (raw.type === 'error' || raw.type === 'response.failed') {
-        const error = raw.type === 'response.failed' && isPlainObject(raw.response)
-            ? raw.response.error
-            : raw.error
+        const error = raw.type === 'response.failed' && isPlainObject(raw.response) ? raw.response.error : raw.error
         throw normalizeProviderStreamError(error, 'OpenAI Responses stream failed')
     }
     return null

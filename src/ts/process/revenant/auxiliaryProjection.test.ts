@@ -15,8 +15,14 @@ vi.mock('./transport/stream', () => ({ subscribeRecoverableGeneration: vi.fn() }
 vi.mock('./jobStatus', () => ({ observeRevenantJobRequestText: vi.fn() }))
 
 const job: RecoverableAuxiliaryJob = {
-    jobId: 'translation-1', chatId: 'aux-1', jobType: 'translate', status: 'generating',
-    characterId: 'character-1', roomId: 'room-1', createdAt: 1, updatedAt: 2,
+    jobId: 'translation-1',
+    chatId: 'aux-1',
+    jobType: 'translate',
+    status: 'generating',
+    characterId: 'character-1',
+    roomId: 'room-1',
+    createdAt: 1,
+    updatedAt: 2,
     operationContext: prepareRevenantTranslationRequest('source', false).operationContext,
 }
 
@@ -38,9 +44,12 @@ describe('recoverable auxiliary projection', () => {
         subscribe.mockReturnValue(stop)
         const cache = { get: async () => null, store: vi.fn() }
         let finish!: (response: Response) => void
-        const pending = new Promise<Response>(resolve => { finish = resolve })
+        const pending = new Promise<Response>(resolve => {
+            finish = resolve
+        })
         vi.stubGlobal('fetch', async (url: string) =>
-            url.endsWith('/' + job.jobId) ? pending : Response.json({ jobs: [job] }))
+            url.endsWith('/' + job.jobId) ? pending : Response.json({ jobs: [job] }),
+        )
 
         const background = recoverRevenantTranslationJobs(cache)
         await vi.waitFor(() => expect(subscribe).toHaveBeenCalledOnce())

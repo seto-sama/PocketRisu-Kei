@@ -1,6 +1,6 @@
 // Named constants for Settings.svelte's numeric menu indices; update this map when adding a page there.
 
-import { settingsMenu, uiState } from "./stores.svelte";
+import { settingsMenu, uiState } from './stores.svelte'
 
 export const SettingsRoute = {
     None: -1 as const,
@@ -21,25 +21,25 @@ export const SettingsRoute = {
     AdminAndStats: 24 as const,
     Hotkeys: 25 as const,
     DevPanel: 99 as const,
-} as const;
+} as const
 
-export type SettingsRouteValue = (typeof SettingsRoute)[keyof typeof SettingsRoute];
+export type SettingsRouteValue = (typeof SettingsRoute)[keyof typeof SettingsRoute]
 
 export const AddonSettingsTab = {
     Plugin: 0 as const,
     Module: 1 as const,
     MCP: 2 as const,
-} as const;
+} as const
 
-export type AddonSettingsTabValue = (typeof AddonSettingsTab)[keyof typeof AddonSettingsTab];
+export type AddonSettingsTabValue = (typeof AddonSettingsTab)[keyof typeof AddonSettingsTab]
 
 export const StorageManagementTab = {
     Dashboard: 0 as const,
     Backups: 1 as const,
     PluginStorage: 2 as const,
-} as const;
+} as const
 
-export type StorageManagementTabValue = (typeof StorageManagementTab)[keyof typeof StorageManagementTab];
+export type StorageManagementTabValue = (typeof StorageManagementTab)[keyof typeof StorageManagementTab]
 
 // Mirrors the tab order in AccessibilitySettings.svelte.
 export const AccessibilityTab = {
@@ -47,17 +47,17 @@ export const AccessibilityTab = {
     Scroll: 1 as const,
     Sidebar: 2 as const,
     Others: 3 as const,
-} as const;
+} as const
 
-export type AccessibilityTabValue = (typeof AccessibilityTab)[keyof typeof AccessibilityTab];
+export type AccessibilityTabValue = (typeof AccessibilityTab)[keyof typeof AccessibilityTab]
 
 export const ModelPresetTab = {
     Presets: 0 as const,
     Keys: 1 as const,
     Options: 2 as const,
-} as const;
+} as const
 
-export type ModelPresetTabValue = (typeof ModelPresetTab)[keyof typeof ModelPresetTab];
+export type ModelPresetTabValue = (typeof ModelPresetTab)[keyof typeof ModelPresetTab]
 
 export function openSettings(
     route: SettingsRouteValue,
@@ -65,23 +65,23 @@ export function openSettings(
     accessibilityTab?: AccessibilityTabValue,
     modelPresetTab?: ModelPresetTabValue,
 ) {
-    settingsMenu.index = route;
+    settingsMenu.index = route
     if (storageTab !== undefined) {
-        settingsMenu.system = storageTab;
+        settingsMenu.system = storageTab
     }
     if (accessibilityTab !== undefined) {
-        settingsMenu.accessibility = accessibilityTab;
+        settingsMenu.accessibility = accessibilityTab
     }
     if (modelPresetTab !== undefined) {
-        settingsMenu.modelPresetTab = modelPresetTab;
+        settingsMenu.modelPresetTab = modelPresetTab
     }
     if (route === SettingsRoute.AdminAndStats) {
-        settingsMenu.adminStats = 0;
+        settingsMenu.adminStats = 0
     }
-    uiState.settingsOpen = true;
+    uiState.settingsOpen = true
 }
 
 export function openAddonSettings(tab: AddonSettingsTabValue = AddonSettingsTab.Plugin) {
-    settingsMenu.addon = tab;
-    openSettings(SettingsRoute.Addons);
+    settingsMenu.addon = tab
+    openSettings(SettingsRoute.Addons)
 }

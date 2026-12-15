@@ -1,36 +1,35 @@
 <script lang="ts">
-    
-    import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte';
-    import { ParseMarkdown } from '../../ts/parser/parser';
-    import { ChevronRightIcon, XIcon, CopyIcon, CheckIcon } from '@lucide/svelte';
-    import { isCharacterHasAssets } from 'src/ts/characterCards';
-    import Input from '../UI/components/Input.svelte';
-    import Button from '../UI/components/Button.svelte';
-    import { RadioGroup } from 'bits-ui';
-    import Dialog from '../UI/components/Dialog.svelte';
-    import ConfirmationDialogs from './ConfirmationDialogs.svelte';
-    import ProgressDialog from '../UI/components/ProgressDialog.svelte';
-    import Select from "../UI/components/Select.svelte";
-    import SelectOption from "../UI/components/SelectOption.svelte";
-    import { language } from 'src/lang';
-    import Switch from "../UI/components/Switch.svelte";
-    import { getActiveBotPreset, pocketKeiVer } from "src/ts/storage/database.svelte";
-    import TogglePresetList from "../UI/TogglePresetList.svelte";
-    import { alertClear, alertState, notifyError, setAlert } from "src/ts/alert.svelte";
-    import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { translateStackTrace } from "../../ts/sourcemap";
-    import { getDetailedOSLabel, getFallbackOSLabel, getRisuEnvironmentLabel } from "src/ts/platform";
-    import { PRODUCT_NAME } from "src/ts/branding";
-    import RequestDiagnosticsModal from "./RequestDiagnosticsModal.svelte";
+    import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte'
+    import { ParseMarkdown } from '../../ts/parser/parser'
+    import { ChevronRightIcon, XIcon, CopyIcon, CheckIcon } from '@lucide/svelte'
+    import { isCharacterHasAssets } from 'src/ts/characterCards'
+    import Input from '../UI/components/Input.svelte'
+    import Button from '../UI/components/Button.svelte'
+    import { RadioGroup } from 'bits-ui'
+    import Dialog from '../UI/components/Dialog.svelte'
+    import ConfirmationDialogs from './ConfirmationDialogs.svelte'
+    import ProgressDialog from '../UI/components/ProgressDialog.svelte'
+    import Select from '../UI/components/Select.svelte'
+    import SelectOption from '../UI/components/SelectOption.svelte'
+    import { language } from 'src/lang'
+    import Switch from '../UI/components/Switch.svelte'
+    import { getActiveBotPreset, pocketKeiVer } from 'src/ts/storage/database.svelte'
+    import TogglePresetList from '../UI/TogglePresetList.svelte'
+    import { alertClear, alertState, notifyError, setAlert } from 'src/ts/alert.svelte'
+    import { writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte'
+    import { translateStackTrace } from '../../ts/sourcemap'
+    import { getDetailedOSLabel, getFallbackOSLabel, getRisuEnvironmentLabel } from 'src/ts/platform'
+    import { PRODUCT_NAME } from 'src/ts/branding'
+    import RequestDiagnosticsModal from './RequestDiagnosticsModal.svelte'
 
-    let showDetails = $state(false);
-    let translatedStackTrace = $state('');
-    let stackTraceTranslationFailed = $state(false);
-    let isTranslating = $state(false);
-    let osLabel = $state(getFallbackOSLabel());
-    const displayedStackTrace = $derived(translatedStackTrace || alertState.current.stackTrace || '');
-    const risuEnvironment = getRisuEnvironmentLabel();
-    const userAgent = typeof navigator === "undefined" ? "Unknown" : navigator.userAgent || "Unknown";
+    let showDetails = $state(false)
+    let translatedStackTrace = $state('')
+    let stackTraceTranslationFailed = $state(false)
+    let isTranslating = $state(false)
+    let osLabel = $state(getFallbackOSLabel())
+    const displayedStackTrace = $derived(translatedStackTrace || alertState.current.stackTrace || '')
+    const risuEnvironment = getRisuEnvironmentLabel()
+    const userAgent = typeof navigator === 'undefined' ? 'Unknown' : navigator.userAgent || 'Unknown'
     const stackTraceCodeBlock = $derived.by(() => {
         const lines = [
             `${PRODUCT_NAME} v${pocketKeiVer}`,
@@ -50,7 +49,7 @@
         }
 
         return lines.join('\n')
-    });
+    })
 
     let input = $state('')
     let cardExportType = $state('realm')
@@ -86,63 +85,69 @@
         }, 1500)
     }
     $effect.pre(() => {
-        showDetails = false;
-        translatedStackTrace = '';
-        stackTraceTranslationFailed = false;
-        isTranslating = false;
-        if(alertState.current.type !== 'input'){
+        showDetails = false
+        translatedStackTrace = ''
+        stackTraceTranslationFailed = false
+        isTranslating = false
+        if (alertState.current.type !== 'input') {
             input = ''
         } else {
             input = alertState.current.defaultValue ?? ''
         }
-        if(alertState.current.type !== 'cardexport'){
+        if (alertState.current.type !== 'cardexport') {
             cardExportType = ''
             cardExportType2 = ''
         }
-    });
+    })
 
     $effect(() => {
-        if (alertState.current.type === 'error' && alertState.current.stackTrace && !translatedStackTrace && !stackTraceTranslationFailed && !isTranslating) {
-            void loadTranslatedTrace();
+        if (
+            alertState.current.type === 'error' &&
+            alertState.current.stackTrace &&
+            !translatedStackTrace &&
+            !stackTraceTranslationFailed &&
+            !isTranslating
+        ) {
+            void loadTranslatedTrace()
         }
-    });
+    })
 
     $effect(() => {
-        void loadDetailedOSLabel();
-    });
+        void loadDetailedOSLabel()
+    })
 
     async function loadDetailedOSLabel() {
         try {
-            osLabel = await getDetailedOSLabel();
+            osLabel = await getDetailedOSLabel()
         } catch (error) {
-            console.warn("Failed to load detailed OS information:", error);
+            console.warn('Failed to load detailed OS information:', error)
         }
     }
 
     async function loadTranslatedTrace() {
-        if (isTranslating || translatedStackTrace || stackTraceTranslationFailed || !alertState.current.stackTrace) return;
-        isTranslating = true;
+        if (isTranslating || translatedStackTrace || stackTraceTranslationFailed || !alertState.current.stackTrace)
+            return
+        isTranslating = true
         try {
-            const result = await translateStackTrace(alertState.current.stackTrace);
+            const result = await translateStackTrace(alertState.current.stackTrace)
             if (result.didTranslate) {
-                translatedStackTrace = result.stackTrace;
+                translatedStackTrace = result.stackTrace
             } else {
-                stackTraceTranslationFailed = true;
+                stackTraceTranslationFailed = true
             }
         } catch (e) {
-            console.error("Failed to translate stack trace:", e);
-            stackTraceTranslationFailed = true;
+            console.error('Failed to translate stack trace:', e)
+            stackTraceTranslationFailed = true
         } finally {
-            isTranslating = false;
+            isTranslating = false
         }
     }
-
 </script>
 
 <RequestDiagnosticsModal
     open={alertState.current.type === 'requestdata'}
     info={alertState.generationInfo}
-    onOpenChange={(open) => {
+    onOpenChange={open => {
         if (!open && alertState.current.type === 'requestdata') {
             alertClear()
         }
@@ -153,7 +158,13 @@
     {const selected = $derived((cardExportType || 'native') === value)}
     <RadioGroup.Item {value}>
         {#snippet child({ props })}
-            <Button {...props} variant={selected ? 'primary' : 'outline'} className="h-auto min-h-14 flex-1 px-2 py-4 {selected ? '' : 'text-subtext'}">{label}</Button>
+            <Button
+                {...props}
+                variant={selected ? 'primary' : 'outline'}
+                className="h-auto min-h-14 flex-1 px-2 py-4 {selected ? '' : 'text-subtext'}"
+            >
+                {label}
+            </Button>
         {/snippet}
     </RadioGroup.Item>
 {/snippet}
@@ -172,7 +183,9 @@
         {#if alertState.current.submsg === 'preset'}
             {const activePromptPreset = $derived(getActiveBotPreset())}
             {#if cardExportType2 === 'preset' && (activePromptPreset?.image || (activePromptPreset?.regex?.length ?? 0) > 0)}
-                <span class="text-danger text-sm">Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.</span>
+                <span class="text-danger text-sm">
+                    Use RisuRealm to share the preset. Preset with image or regexes cannot be exported for now.
+                </span>
             {/if}
         {:else if alertState.current.submsg !== 'module' && cardExportType2 !== 'charx' && cardExportType2 !== 'charxJpeg' && isCharacterHasAssets(DBState.db.characters[selIdState.selId])}
             <span class="text-danger text-sm">{language.notCharxWarn}</span>
@@ -185,7 +198,7 @@
     <!-- '' is the native format; radio items need a non-empty value. -->
     <RadioGroup.Root
         value={cardExportType || 'native'}
-        onValueChange={(type) => {
+        onValueChange={type => {
             cardExportType = type === 'native' ? '' : type
             if (cardExportType === '' && alertState.current.submsg === '') cardExportType2 = 'charxJpeg'
         }}
@@ -219,21 +232,26 @@
             <Switch className="shrink-0" bind:checked={DBState.db.imageCompression} />
         </div>
     {/if}
-    <Button className="mt-4" onclick={() => {
-        setAlert({
-            type: 'none',
-            msg: JSON.stringify({
-                type: cardExportType,
-                type2: cardExportType2
+    <Button
+        className="mt-4"
+        onclick={() => {
+            setAlert({
+                type: 'none',
+                msg: JSON.stringify({
+                    type: cardExportType,
+                    type2: cardExportType2,
+                }),
             })
-        })
-    }}>{language.export}</Button>
+        }}
+    >
+        {language.export}
+    </Button>
 </Dialog>
 
 <Dialog
     open={alertState.current.type === 'addchar'}
     size="lg"
-    onOpenChange={(v) => {
+    onOpenChange={v => {
         if (!v && alertState.current.type === 'addchar') {
             setAlert({ type: 'none', msg: 'cancel' })
         }
@@ -264,14 +282,10 @@
             <ChevronRightIcon size={18} />
         </button>
 
-        <button
-            class="add-character-option"
-            onclick={() => setAlert({ type: 'none', msg: 'createfromScratch' })}
-        >
+        <button class="add-character-option" onclick={() => setAlert({ type: 'none', msg: 'createfromScratch' })}>
             <span>{language.createfromScratch}</span>
             <ChevronRightIcon size={18} />
         </button>
-
     </div>
 </Dialog>
 
@@ -279,7 +293,7 @@
     open={alertState.current.type === 'error'}
     onConfirm={alertClear}
     size="lg"
-    onOpenChange={(v) => {
+    onOpenChange={v => {
         if (!v && alertState.current.type === 'error') {
             alertClear()
         }
@@ -297,7 +311,7 @@
 
         {#if alertState.current.stackTrace}
             <div class="mt-2">
-                <Button variant="outline" size="sm" onclick={() => showDetails = !showDetails}>
+                <Button variant="outline" size="sm" onclick={() => (showDetails = !showDetails)}>
                     {showDetails ? language.hideErrorDetails : language.showErrorDetails}
                     {#if showDetails}
                         <XIcon class="inline ml-2" />
@@ -334,7 +348,7 @@
 <Dialog
     open={alertState.current.type === 'normal'}
     onConfirm={alertClear}
-    onOpenChange={(v) => {
+    onOpenChange={v => {
         if (!v && alertState.current.type === 'normal') {
             alertClear()
         }
@@ -357,7 +371,7 @@
     open={alertState.current.type === 'markdown'}
     size="lg"
     footer={alertState.current.hideConfirm ? undefined : markdownFooter}
-    onOpenChange={(v) => {
+    onOpenChange={v => {
         if (!v && alertState.current.type === 'markdown') {
             alertClear()
         }
@@ -370,14 +384,13 @@
             {/await}
         </div>
     </div>
-
 </Dialog>
 
 <Dialog
     open={alertState.current.type === 'select'}
     closable={false}
     dismissible={alertState.current.closeOnOutsideClick ?? true}
-    onOpenChange={(v) => {
+    onOpenChange={v => {
         if (!v && alertState.current.type === 'select') {
             setAlert({ type: 'none', msg: '-1' })
         }
@@ -412,7 +425,7 @@
     open={alertState.current.type === 'input'}
     closable={false}
     dismissible={false}
-    onCloseAutoFocus={(event) => {
+    onCloseAutoFocus={event => {
         if (suppressInputFocusRestore) event.preventDefault()
         suppressInputFocusRestore = false
     }}
@@ -428,7 +441,7 @@
             autocomplete="off"
             list="alert-input-list"
             fullwidth
-            onkeydown={(e) => {
+            onkeydown={e => {
                 if (e.key !== 'Enter') return
                 e.stopPropagation()
                 if (e.isComposing) {
@@ -446,10 +459,7 @@
         {#if alertState.current.datalist}
             <datalist id="alert-input-list">
                 {#each alertState.current.datalist as item}
-                    <option
-                        value={item[0]}
-                        label={item[1] ? item[1] : item[0]}
-                    >{item[1] ? item[1] : item[0]}</option>
+                    <option value={item[0]} label={item[1] ? item[1] : item[0]}>{item[1] ? item[1] : item[0]}</option>
                 {/each}
             </datalist>
         {/if}
@@ -549,5 +559,4 @@
         background-color: var(--risu-theme-lightbg);
         color: var(--risu-theme-maintext);
     }
-
 </style>

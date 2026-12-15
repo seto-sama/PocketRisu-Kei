@@ -1,8 +1,5 @@
 import type { ModelPreset } from '../types.ts'
-import {
-    ModelPresetAdapterError,
-    normalizeFetchError,
-} from './error.ts'
+import { ModelPresetAdapterError, normalizeFetchError } from './error.ts'
 import {
     deriveAdapterHttpError,
     openPreparedChatStream,
@@ -37,7 +34,11 @@ const ANTHROPIC_BATCH_TIMEOUT_MS = 24 * 60 * 60 * 1_000 + 10 * 60 * 1_000
 
 type AnthropicContentBlock =
     | { type: 'text'; text: string; cache_control?: AnthropicCacheControl }
-    | { type: 'image'; source: { type: 'base64'; media_type: string; data: string }; cache_control?: AnthropicCacheControl }
+    | {
+          type: 'image'
+          source: { type: 'base64'; media_type: string; data: string }
+          cache_control?: AnthropicCacheControl
+      }
     | { type: 'thinking'; thinking: string; signature?: string }
     | { type: 'redacted_thinking'; data: string }
     | { type: 'tool_use'; id: string; name: string; input: unknown; cache_control?: AnthropicCacheControl }
@@ -87,10 +88,7 @@ export async function* streamAnthropicChatRequest(
     yield* readDecodedChatStream(stream)
 }
 
-export function decodeAnthropicResponse(
-    body: string,
-    decoder: AdapterResponseDecoder,
-): AdapterChatResponse {
+export function decodeAnthropicResponse(body: string, decoder: AdapterResponseDecoder): AdapterChatResponse {
     if (decoder.batchCustomId === undefined) {
         return parseAnthropicMessage(parseResponseJson(body, 'Failed to parse Anthropic JSON response'))
     }
@@ -119,11 +117,9 @@ export async function* decodeAnthropicStream(
             try {
                 raw = JSON.parse(event.data)
             } catch (err) {
-                throw new ModelPresetAdapterError(
-                    'parse',
-                    'Failed to parse Anthropic stream chunk JSON',
-                    { cause: err },
-                )
+                throw new ModelPresetAdapterError('parse', 'Failed to parse Anthropic stream chunk JSON', {
+                    cause: err,
+                })
             }
             const delta = parseAnthropicStreamDelta(event.event, raw)
             if (delta) yield delta
@@ -157,14 +153,15 @@ async function prepareAnthropicBody(
     // Custom bodies cannot override adapter-owned prompt, model, or stream fields.
     const modelId = resolveWireModelId(preset, { vendorName: 'Anthropic' })
     const { system, systemCachePoint, chat } = collectSystemAndChat(options.messages)
-    const hasDirectCachePoint = systemCachePoint || chat.some((message) => message.cachePoint)
+    const hasDirectCachePoint = systemCachePoint || chat.some(message => message.cachePoint)
     const directCacheControl = resolveDirectCacheControl(preset, hasDirectCachePoint)
     const wireMessages = toAnthropicWireMessages(chat, directCacheControl)
     prepared.body.messages = wireMessages
     if (system.length > 0) {
-        prepared.body.system = directCacheControl && systemCachePoint
-            ? [{ type: 'text', text: system, cache_control: directCacheControl }]
-            : system
+        prepared.body.system =
+            directCacheControl && systemCachePoint
+                ? [{ type: 'text', text: system, cache_control: directCacheControl }]
+                : system
     } else {
         delete prepared.body.system
     }
@@ -183,9 +180,7 @@ async function prepareAnthropicBody(
         applyAnthropicThinking(prepared.body, modelId)
     }
     if (options.structuredOutput) {
-        const outputConfig = isPlainObject(prepared.body.output_config)
-            ? { ...prepared.body.output_config }
-            : {}
+        const outputConfig = isPlainObject(prepared.body.output_config) ? { ...prepared.body.output_config } : {}
         outputConfig.format = {
             type: 'json_schema',
             schema: options.structuredOutput.schema,
@@ -208,9 +203,7 @@ function applyAnthropicThinking(body: Record<string, unknown>, modelId: string):
     // An explicit thinking object, e.g. a token budget set through Additional
     // Parameters, is the user's final say.
     if (body.thinking !== undefined) return
-    const effort = isPlainObject(body.output_config)
-        ? body.output_config.effort
-        : undefined
+    const effort = isPlainObject(body.output_config) ? body.output_config.effort : undefined
     if (typeof effort === 'string' && supportsAdaptiveThinking(modelId)) {
         body.thinking = { type: 'adaptive' }
     }
@@ -223,9 +216,7 @@ function supportsAdaptiveThinking(modelId: string): boolean {
     const claude4 = normalized.match(/claude-(?:opus|sonnet)-4[.-](\d+)(?:[.-]|$)/u)
     if (claude4 && Number(claude4[1]) >= 6) return true
 
-    const later = normalized.match(
-        /claude-(?:opus|sonnet|fable|mythos)-(\d+)(?:[.-]|$)/u,
-    )
+    const later = normalized.match(/claude-(?:opus|sonnet|fable|mythos)-(\d+)(?:[.-]|$)/u)
     return later !== null && Number(later[1]) >= 5
 }
 
@@ -233,27 +224,23 @@ function toAnthropicTool(tool: AdapterToolDef): AnthropicWireTool {
     return { name: tool.name, description: tool.description, input_schema: tool.parameters }
 }
 
-function resolveDirectCacheControl(
-    preset: ModelPreset,
-    hasCachePoint: boolean,
-): AnthropicCacheControl | undefined {
+function resolveDirectCacheControl(preset: ModelPreset, hasCachePoint: boolean): AnthropicCacheControl | undefined {
     if (preset.profileSnapshot.providerBaseId !== ANTHROPIC_PROVIDER_ID || !hasCachePoint) {
         return undefined
     }
-    return preset.claude1HourCaching
-        ? { type: 'ephemeral', ttl: '1h' }
-        : { type: 'ephemeral' }
+    return preset.claude1HourCaching ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' }
 }
 
 function isAnthropicBatchingEnabled(preset: ModelPreset): boolean {
-    return preset.profileSnapshot.providerBaseId === ANTHROPIC_PROVIDER_ID
-        && preset.claudeBatching === true
+    return preset.profileSnapshot.providerBaseId === ANTHROPIC_PROVIDER_ID && preset.claudeBatching === true
 }
 
 function appendAnthropicBeta(headers: Record<string, string>, beta: string): void {
-    const key = Object.keys(headers).find((header) => header.toLowerCase() === 'anthropic-beta')
-        ?? 'anthropic-beta'
-    const values = (headers[key] ?? '').split(',').map((value) => value.trim()).filter(Boolean)
+    const key = Object.keys(headers).find(header => header.toLowerCase() === 'anthropic-beta') ?? 'anthropic-beta'
+    const values = (headers[key] ?? '')
+        .split(',')
+        .map(value => value.trim())
+        .filter(Boolean)
     if (!values.includes(beta)) values.push(beta)
     headers[key] = values.join(',')
 }
@@ -310,7 +297,7 @@ function toAnthropicWireMessages(
         if (message.role === 'assistant') {
             // Reuse captured blocks verbatim to preserve thinking signatures.
             const content = Array.isArray(message.providerEcho)
-                ? (message.providerEcho as AnthropicContentBlock[]).map((block) => ({ ...block }))
+                ? (message.providerEcho as AnthropicContentBlock[]).map(block => ({ ...block }))
                 : toAssistantBlocks(message)
             if (cacheControl && message.cachePoint) addCacheBoundary(content, cacheControl)
             out.push({ role: 'assistant', content })
@@ -324,10 +311,7 @@ function toAnthropicWireMessages(
     return out
 }
 
-function addCacheBoundary(
-    content: AnthropicContentBlock[],
-    cacheControl: AnthropicCacheControl,
-): void {
+function addCacheBoundary(content: AnthropicContentBlock[], cacheControl: AnthropicCacheControl): void {
     for (let i = content.length - 1; i >= 0; i--) {
         const block = content[i]
         if (block.type === 'thinking' || block.type === 'redacted_thinking') continue
@@ -397,8 +381,7 @@ async function sendAnthropicBatch(
         })
         if (!createResponse.ok) throw await deriveAdapterHttpError(createResponse)
 
-        const deferredUsageJobId = createResponse.headers.get('x-risu-generation-job-id')
-            ?? undefined
+        const deferredUsageJobId = createResponse.headers.get('x-risu-generation-job-id') ?? undefined
         const created = await readJsonObject(createResponse, 'Anthropic batch creation response')
         if (typeof created.id !== 'string' || created.id.length === 0) {
             throw new ModelPresetAdapterError('parse', 'Anthropic batch response has no id')
@@ -406,9 +389,7 @@ async function sendAnthropicBatch(
         batchId = created.id
         const batchUrl = `${collectionUrl}/${encodeURIComponent(batchId)}`
         const startedAt = Date.now()
-        let status = typeof created.processing_status === 'string'
-            ? created.processing_status
-            : undefined
+        let status = typeof created.processing_status === 'string' ? created.processing_status : undefined
 
         while (status !== 'ended') {
             if (Date.now() - startedAt > ANTHROPIC_BATCH_TIMEOUT_MS) {
@@ -425,9 +406,7 @@ async function sendAnthropicBatch(
             })
             if (!statusResponse.ok) throw await deriveAdapterHttpError(statusResponse)
             const statusBody = await readJsonObject(statusResponse, 'Anthropic batch status response')
-            status = typeof statusBody.processing_status === 'string'
-                ? statusBody.processing_status
-                : undefined
+            status = typeof statusBody.processing_status === 'string' ? statusBody.processing_status : undefined
         }
 
         const resultsInit: LLMRequestInit = {
@@ -439,7 +418,7 @@ async function sendAnthropicBatch(
         const resultsResponse = await fetchImpl(`${batchUrl}/results`, resultsInit)
         if (!resultsResponse.ok) throw await deriveAdapterHttpError(resultsResponse)
         return {
-            ...await readDecodedChatResponse(resultsResponse),
+            ...(await readDecodedChatResponse(resultsResponse)),
             deferredUsageJobId,
         }
     } catch (err) {
@@ -528,8 +507,7 @@ function deriveStreamError(data: string): ModelPresetAdapterError {
     try {
         const parsed = JSON.parse(data) as { error?: { message?: unknown; type?: unknown } }
         if (typeof parsed?.error?.message === 'string') message = parsed.error.message
-    } catch {
-    }
+    } catch {}
     return new ModelPresetAdapterError('server', message)
 }
 
@@ -563,9 +541,7 @@ export function parseAnthropicMessage(raw: unknown): AdapterChatResponse {
             }
         }
     }
-    const finishReason = typeof raw['stop_reason'] === 'string'
-        ? (raw['stop_reason'] as string)
-        : undefined
+    const finishReason = typeof raw['stop_reason'] === 'string' ? (raw['stop_reason'] as string) : undefined
     return {
         text,
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
@@ -592,9 +568,10 @@ export function parseAnthropicStreamDelta(eventName: string | undefined, raw: un
     }
     if (eventName === 'message_delta') {
         const delta = raw['delta']
-        const finishReason = isPlainObject(delta) && typeof delta['stop_reason'] === 'string'
-            ? (delta['stop_reason'] as string)
-            : undefined
+        const finishReason =
+            isPlainObject(delta) && typeof delta['stop_reason'] === 'string'
+                ? (delta['stop_reason'] as string)
+                : undefined
         const usage = parseAnthropicUsage(raw['usage'])
         if (finishReason === undefined && usage === undefined) return null
         return { textDelta: '', finishReason, usage }
@@ -607,10 +584,7 @@ function parseAnthropicUsage(raw: unknown): AdapterUsage | undefined {
     const usage: AdapterUsage = {}
     if (typeof raw['input_tokens'] === 'number') usage.promptTokens = raw['input_tokens'] as number
     if (typeof raw['output_tokens'] === 'number') usage.completionTokens = raw['output_tokens'] as number
-    if (
-        usage.promptTokens === undefined
-        && usage.completionTokens === undefined
-    ) {
+    if (usage.promptTokens === undefined && usage.completionTokens === undefined) {
         return undefined
     }
     if (usage.promptTokens !== undefined && usage.completionTokens !== undefined) {

@@ -33,15 +33,23 @@ export function normalizeInlayMeta(value: unknown): InlayAssetMeta | undefined {
     const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : 0
     const generation = raw.imageGeneration
     const preset = generation?.preset
-    const imageGeneration = typeof generation?.prompt === 'string' && typeof generation.negativePrompt === 'string'
-        ? {
-            prompt: generation.prompt,
-            negativePrompt: generation.negativePrompt,
-            seed: typeof generation.seed === 'number' && Number.isFinite(generation.seed) ? generation.seed : undefined,
-            preset: typeof preset?.sceneName === 'string' && Array.isArray(preset.tagBundleNames)
-                && preset.tagBundleNames.every(name => typeof name === 'string')
-                ? { tagBundleNames: preset.tagBundleNames, sceneName: preset.sceneName } : undefined,
-        } : undefined
+    const imageGeneration =
+        typeof generation?.prompt === 'string' && typeof generation.negativePrompt === 'string'
+            ? {
+                  prompt: generation.prompt,
+                  negativePrompt: generation.negativePrompt,
+                  seed:
+                      typeof generation.seed === 'number' && Number.isFinite(generation.seed)
+                          ? generation.seed
+                          : undefined,
+                  preset:
+                      typeof preset?.sceneName === 'string' &&
+                      Array.isArray(preset.tagBundleNames) &&
+                      preset.tagBundleNames.every(name => typeof name === 'string')
+                          ? { tagBundleNames: preset.tagBundleNames, sceneName: preset.sceneName }
+                          : undefined,
+              }
+            : undefined
     return {
         createdAt,
         updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : createdAt,

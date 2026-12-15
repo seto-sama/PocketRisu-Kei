@@ -4,7 +4,17 @@ import type { loreBook } from 'src/ts/storage/database.svelte'
 import { reorderLoreBooks } from './lorebookDrag'
 
 function book(key: string, mode: loreBook['mode'] = 'normal', folder?: string): loreBook {
-    return { key, mode, folder, comment: key, content: '', insertorder: 100, alwaysActive: false, secondkey: '', selective: false }
+    return {
+        key,
+        mode,
+        folder,
+        comment: key,
+        content: '',
+        insertorder: 100,
+        alwaysActive: false,
+        secondkey: '',
+        selective: false,
+    }
 }
 
 function drop(current: loreBook[], moved: loreBook, visible: loreBook[], folder = '') {
@@ -32,8 +42,10 @@ function drop(current: loreBook[], moved: loreBook, visible: loreBook[], folder 
 
 describe('reorderLoreBooks', () => {
     it('moves a folder down one row with its children, preserving object identity', () => {
-        const a = book('A', 'folder'), child = book('child', 'normal', 'A')
-        const b = book('B', 'folder'), c = book('C', 'folder')
+        const a = book('A', 'folder'),
+            child = book('child', 'normal', 'A')
+        const b = book('B', 'folder'),
+            c = book('C', 'folder')
         const current = [a, child, b, c]
         const result = drop(current, a, [b, a, c])!
         expect(result).toEqual([b, a, child, c])
@@ -43,21 +55,27 @@ describe('reorderLoreBooks', () => {
     })
 
     it('moves a folder upward and to the end after the preceding folder children', () => {
-        const a = book('A', 'folder'), ac = book('ac', 'normal', 'A')
-        const b = book('B', 'folder'), bc = book('bc', 'normal', 'B')
+        const a = book('A', 'folder'),
+            ac = book('ac', 'normal', 'A')
+        const b = book('B', 'folder'),
+            bc = book('bc', 'normal', 'B')
         expect(drop([a, ac, b, bc], b, [b, a])).toEqual([b, bc, a, ac])
         expect(drop([a, ac, b, bc], a, [b, a])).toEqual([b, bc, a, ac])
     })
 
     it('reorders entries within a folder in both directions', () => {
         const f = book('F', 'folder')
-        const a = book('A', 'normal', 'F'), b = book('B', 'normal', 'F'), c = book('C', 'normal', 'F')
+        const a = book('A', 'normal', 'F'),
+            b = book('B', 'normal', 'F'),
+            c = book('C', 'normal', 'F')
         expect(drop([f, a, b, c], a, [b, a, c], 'F')).toEqual([f, b, a, c])
         expect(drop([f, a, b, c], c, [c, a, b], 'F')).toEqual([f, c, a, b])
     })
 
     it('moves an entry into an empty folder and back to the root', () => {
-        const f = book('F', 'folder'), entry = book('entry'), tail = book('tail')
+        const f = book('F', 'folder'),
+            entry = book('entry'),
+            tail = book('tail')
         const result = drop([entry, f, tail], entry, [entry], 'F')!
         expect(result).toEqual([f, entry, tail])
         expect(entry.folder).toBe('F')
@@ -66,8 +84,10 @@ describe('reorderLoreBooks', () => {
     })
 
     it('moves an entry between populated folders', () => {
-        const a = book('A', 'folder'), x = book('x', 'normal', 'A')
-        const b = book('B', 'folder'), y = book('y', 'normal', 'B')
+        const a = book('A', 'folder'),
+            x = book('x', 'normal', 'A')
+        const b = book('B', 'folder'),
+            y = book('y', 'normal', 'B')
         expect(drop([a, x, b, y], x, [y, x], 'B')).toEqual([a, b, y, x])
         expect(x.folder).toBe('B')
     })

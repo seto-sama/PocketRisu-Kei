@@ -7,7 +7,7 @@ export function createPopupEditorCommitController(
     commit: (value: string) => PopupEditorCommitResult | Promise<PopupEditorCommitResult>,
     debounceMs: () => number,
 ) {
-    const debouncedWriter = createDebouncedDraftWriter<string>(async (value) => {
+    const debouncedWriter = createDebouncedDraftWriter<string>(async value => {
         await commit(value)
     }, debounceMs)
 

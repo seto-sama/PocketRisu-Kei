@@ -51,11 +51,21 @@ describe('exportUserPersona', () => {
         mocks.database.userIcon = 'edited-avatar'
         mocks.database.personas = [
             { id: 'persona-1', name: 'Old Persona', personaPrompt: 'Old prompt', note: 'Old note', icon: 'old-avatar' },
-            { id: 'persona-2', name: 'Other Persona', personaPrompt: 'Other prompt', note: 'Other note', icon: 'other-avatar' },
+            {
+                id: 'persona-2',
+                name: 'Other Persona',
+                personaPrompt: 'Other prompt',
+                note: 'Other note',
+                icon: 'other-avatar',
+            },
         ]
 
         let resolveAvatar!: (image: Uint8Array) => void
-        mocks.readAvatarImageOrDefault.mockReturnValue(new Promise<Uint8Array>(resolve => { resolveAvatar = resolve }))
+        mocks.readAvatarImageOrDefault.mockReturnValue(
+            new Promise<Uint8Array>(resolve => {
+                resolveAvatar = resolve
+            }),
+        )
 
         const exporting = exportUserPersona(0)
 
@@ -84,9 +94,15 @@ describe('exportUserPersona', () => {
 it('selects newly created personas and the last remaining persona on deletion, with recoverable saved edits', async () => {
     clearUndoHistory()
     Object.assign(mocks.database, {
-        personas: [{ id: 'first', name: 'First' }, { id: 'last', name: 'Last' }],
+        personas: [
+            { id: 'first', name: 'First' },
+            { id: 'last', name: 'Last' },
+        ],
         selectedPersona: 0,
-        username: 'Edited first', personaPrompt: 'Edited prompt', userNote: 'Note', userIcon: 'avatar',
+        username: 'Edited first',
+        personaPrompt: 'Edited prompt',
+        userNote: 'Note',
+        userIcon: 'avatar',
     })
     createUserPersona()
     expect(mocks.database.selectedPersona).toBe(2)
@@ -97,6 +113,10 @@ it('selects newly created personas and the last remaining persona on deletion, w
     expect(mocks.database.personas[mocks.database.selectedPersona].id).toBe(created.id)
     expect(mocks.database.username).toBe(created.name)
     expect(await undoLastAction()).toBe(true)
-    expect(mocks.database.personas[0]).toMatchObject({ id: 'first', name: 'Edited first', personaPrompt: 'Edited prompt' })
+    expect(mocks.database.personas[0]).toMatchObject({
+        id: 'first',
+        name: 'Edited first',
+        personaPrompt: 'Edited prompt',
+    })
     expect(mocks.database.personas[mocks.database.selectedPersona].id).toBe(created.id)
 })

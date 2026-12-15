@@ -25,7 +25,10 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
 
     function summarize(item: unknown, path: string, depth: number): unknown {
         if (item === null || typeof item !== 'object') {
-            jsonEditable &&= item === null || typeof item === 'string' || typeof item === 'boolean' ||
+            jsonEditable &&=
+                item === null ||
+                typeof item === 'string' ||
+                typeof item === 'boolean' ||
                 (typeof item === 'number' && Number.isFinite(item) && !Object.is(item, -0))
             if (item === undefined) return '[undefined]'
             if (typeof item === 'bigint') return `${item}n`
@@ -54,7 +57,8 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
             for (const key of keys) {
                 if (array && key === 'length') continue
                 const descriptor = Object.getOwnPropertyDescriptor(item, key)!
-                jsonEditable &&= typeof key === 'string' && descriptor.enumerable === true && Object.hasOwn(descriptor, 'value')
+                jsonEditable &&=
+                    typeof key === 'string' && descriptor.enumerable === true && Object.hasOwn(descriptor, 'value')
             }
         }
 
@@ -65,7 +69,10 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
             if (item.type) mimeTypes.add(item.type)
             return `${name} (${item.size} B${item.type ? `, ${item.type}` : ''})`
         }
-        if (item instanceof ArrayBuffer || (typeof SharedArrayBuffer !== 'undefined' && item instanceof SharedArrayBuffer)) {
+        if (
+            item instanceof ArrayBuffer ||
+            (typeof SharedArrayBuffer !== 'undefined' && item instanceof SharedArrayBuffer)
+        ) {
             hasBinary = true
             addBinaryRange(item, 0, item.byteLength)
             return `${name} (${item.byteLength} B)`
@@ -81,10 +88,12 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
             return `${name} (${String((item as { valueOf(): unknown }).valueOf())})`
         }
         if (item instanceof Map) {
-            return { Map: [...item].map(([key, entry], index) => [
-                summarize(key, `${path}.Map[${index}][0]`, depth + 1),
-                summarize(entry, `${path}.Map[${index}][1]`, depth + 1),
-            ]) }
+            return {
+                Map: [...item].map(([key, entry], index) => [
+                    summarize(key, `${path}.Map[${index}][0]`, depth + 1),
+                    summarize(entry, `${path}.Map[${index}][1]`, depth + 1),
+                ]),
+            }
         }
         if (item instanceof Set) {
             return { Set: [...item].map((entry, index) => summarize(entry, `${path}.Set[${index}]`, depth + 1)) }
@@ -130,8 +139,14 @@ export function describePluginStorageValue(value: unknown): PluginStorageDisplay
     return {
         str,
         size: hasBinary ? binaryBytes : str.length * 2,
-        type: value !== null && typeof value === 'object' ? typeName(value)
-                : value === null ? 'null' : value === undefined ? 'empty' : typeof value,
+        type:
+            value !== null && typeof value === 'object'
+                ? typeName(value)
+                : value === null
+                  ? 'null'
+                  : value === undefined
+                    ? 'empty'
+                    : typeof value,
         jsonEditable,
         binarySize: hasBinary,
         ...(mimeTypes.size ? { mimeType: [...mimeTypes].join(', ') } : {}),

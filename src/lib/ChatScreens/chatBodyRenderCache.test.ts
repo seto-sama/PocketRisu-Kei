@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-    getChatBodyRenderCache,
-    setChatBodyRenderCache,
-} from './chatBodyRenderCache'
+import { getChatBodyRenderCache, setChatBodyRenderCache } from './chatBodyRenderCache'
 
 describe('chatBodyRenderCache', () => {
     it('validates render identity and replaces older entries for the same message', () => {
@@ -15,12 +12,10 @@ describe('chatBodyRenderCache', () => {
         }
         setChatBodyRenderCache('room:message', entry)
 
-        expect(getChatBodyRenderCache('room:message', 'source', 3)?.html)
-            .toBe('<p>translated</p>')
+        expect(getChatBodyRenderCache('room:message', 'source', 3)?.html).toBe('<p>translated</p>')
         expect(getChatBodyRenderCache('room:message', 'edited', 3)).toBeNull()
         expect(getChatBodyRenderCache('room:message', 'source', 4)).toBeNull()
-        expect(getChatBodyRenderCache('room:message', 'source', 3, true)?.html)
-            .toBe('<p>translated</p>')
+        expect(getChatBodyRenderCache('room:message', 'source', 3, true)?.html).toBe('<p>translated</p>')
         expect(getChatBodyRenderCache('room:message', 'source', 3, false)).toBeNull()
 
         setChatBodyRenderCache('room:message', { ...entry, html: 'new', translationCacheRevision: 4 })

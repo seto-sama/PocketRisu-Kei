@@ -9,12 +9,7 @@
     import Tooltip from '../../UI/components/Tooltip.svelte'
     import SettingLayout from 'src/lib/Setting/Wrappers/SettingLayout.svelte'
     import { Collapsible } from 'bits-ui'
-    import {
-        CopyIcon,
-        Trash2Icon,
-        ChevronDownIcon,
-        ScrollTextIcon,
-    } from '@lucide/svelte'
+    import { CopyIcon, Trash2Icon, ChevronDownIcon, ScrollTextIcon } from '@lucide/svelte'
     import { alertConfirm, alertConfirmMulti, notifyError, notifySuccess, type AlertAction } from 'src/ts/alert.svelte'
     import {
         clearFetchLogs,
@@ -55,17 +50,28 @@
     let providerFilter = $state('')
     let modelFilter = $state('')
     const activeFilterCount = $derived(Number(!!resultFilter) + Number(!!providerFilter) + Number(!!modelFilter))
-    const clearFilters = () => { resultFilter = ''; providerFilter = ''; modelFilter = '' }
+    const clearFilters = () => {
+        resultFilter = ''
+        providerFilter = ''
+        modelFilter = ''
+    }
     const requestLogs = $derived(serverRequestLogs)
     const uniqueSorted = (values: (string | undefined)[]) =>
         [...new Set(values.filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b))
     const availableProviders = $derived(uniqueSorted(requestLogs.map(log => log.provider)))
-    const availableModels = $derived(uniqueSorted(requestLogs
-        .filter(log => !providerFilter || log.provider === providerFilter)
-        .map(log => log.model)))
-    const displayedRequestLogs = $derived(requestLogs.filter(log => (!resultFilter || log.success === (resultFilter === 'success'))
-        && (!providerFilter || log.provider === providerFilter)
-        && (!modelFilter || log.model === modelFilter)))
+    const availableModels = $derived(
+        uniqueSorted(
+            requestLogs.filter(log => !providerFilter || log.provider === providerFilter).map(log => log.model),
+        ),
+    )
+    const displayedRequestLogs = $derived(
+        requestLogs.filter(
+            log =>
+                (!resultFilter || log.success === (resultFilter === 'success')) &&
+                (!providerFilter || log.provider === providerFilter) &&
+                (!modelFilter || log.model === modelFilter),
+        ),
+    )
 
     function formatRequestLogTime(log: { timestamp?: number; date: string }): string {
         if (!log.timestamp) return log.date
@@ -86,7 +92,7 @@
         if (durationMs < 10_000) return `${(durationMs / 1_000).toFixed(2)} s`
         if (durationMs < 60_000) return `${(durationMs / 1_000).toFixed(1)} s`
         const minutes = Math.floor(durationMs / 60_000)
-        const seconds = Math.floor(durationMs % 60_000 / 1_000)
+        const seconds = Math.floor((durationMs % 60_000) / 1_000)
         return `${minutes}m ${seconds}s`
     }
 
@@ -116,7 +122,8 @@
     }
 
     async function loadMoreServerRequestLogs() {
-        if (requestLogsLoading || requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0) return
+        if (requestLogsLoading || requestLogsLoadingMore || !requestLogsHasMore || serverRequestLogs.length === 0)
+            return
         const generation = requestLoadGeneration
         requestLogsLoadingMore = true
         requestLogsError = null
@@ -177,10 +184,9 @@
         const selection = await alertConfirmMulti(language.deleteAll, actions)
         if (selection < 0) return
         const scope = selection === 0 ? 'payload' : 'all'
-        const confirmation = scope === 'payload'
-            ? language.requestLogsClearPayloadConfirm
-            : language.requestLogsClearConfirm
-        if (!await alertConfirm(confirmation)) return
+        const confirmation =
+            scope === 'payload' ? language.requestLogsClearPayloadConfirm : language.requestLogsClearConfirm
+        if (!(await alertConfirm(confirmation))) return
         try {
             await clearServerFetchLogs(scope)
             clearFetchLogs(scope)
@@ -252,8 +258,14 @@
 </script>
 
 <div class="flex flex-col gap-3 mb-4">
-    <SettingLayout variant="filter" title={language.systemLogsFilters} bind:open={filtersOpen}
-        activeCount={activeFilterCount} clearLabel={language.systemLogsFilterClear} onClear={clearFilters}>
+    <SettingLayout
+        variant="filter"
+        title={language.systemLogsFilters}
+        bind:open={filtersOpen}
+        activeCount={activeFilterCount}
+        clearLabel={language.systemLogsFilterClear}
+        onClear={clearFilters}
+    >
         <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
             <div class="flex flex-col gap-1 text-xs text-subtext">
                 <span>{language.requestLogsFilterResult}</span>
@@ -265,9 +277,11 @@
             </div>
             <div class="flex flex-col gap-1 text-xs text-subtext">
                 <span>{language.provider}</span>
-                <Select bind:value={providerFilter} size="sm" onchange={() => modelFilter = ''}>
+                <Select bind:value={providerFilter} size="sm" onchange={() => (modelFilter = '')}>
                     <SelectOption value="">{language.inlayGallery.inlayFilterAll}</SelectOption>
-                    {#each availableProviders as provider (provider)}<SelectOption value={provider}>{provider}</SelectOption>{/each}
+                    {#each availableProviders as provider (provider)}<SelectOption value={provider}>
+                            {provider}
+                        </SelectOption>{/each}
                 </Select>
             </div>
             <div class="flex flex-col gap-1 text-xs text-subtext">
@@ -283,19 +297,26 @@
     <SettingLayout variant="search">
         <Input bind:value={requestSearch} commitMode="debounce" placeholder={language.requestLogsSearchPlaceholder} />
         {#snippet control()}
-        <Button variant="destructive" size="default" onclick={handleClearRequestLogs}>
-            <Trash2Icon />
-            <span class="hidden sm:inline">{language.deleteAll}</span>
-        </Button>
+            <Button variant="destructive" size="default" onclick={handleClearRequestLogs}>
+                <Trash2Icon />
+                <span class="hidden sm:inline">{language.deleteAll}</span>
+            </Button>
         {/snippet}
     </SettingLayout>
 </div>
 
-<SettingLayout variant="status" shownCount={displayedRequestLogs.length} totalCount={requestLogsTotal}
-    loading={requestLogsLoading} error={requestLogsError ? `${language.systemLogsFailedLoad}: ${requestLogsError}` : null} />
+<SettingLayout
+    variant="status"
+    shownCount={displayedRequestLogs.length}
+    totalCount={requestLogsTotal}
+    loading={requestLogsLoading}
+    error={requestLogsError ? `${language.systemLogsFailedLoad}: ${requestLogsError}` : null}
+/>
 
 {#if !requestLogsLoading && !requestLogsError && displayedRequestLogs.length === 0}
-    <div class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30">
+    <div
+        class="flex flex-col items-center justify-center text-center py-16 border border-darkborderc rounded-md bg-darkbg/30"
+    >
         <ScrollTextIcon size={48} class="text-subtext mb-3 opacity-50" />
         {#if requestQuery || activeFilterCount > 0}
             <EmptyState />
@@ -305,32 +326,50 @@
     </div>
 {:else if displayedRequestLogs.length > 0}
     <SettingLayout variant="list">
-            {#each displayedRequestLogs as log (log.id)}
-                <Collapsible.Root
-                    open={requestExpanded[log.id] === true}
-                    onOpenChange={(v) => handleRequestLogOpen(log.id, v)}
-                >
-                    <Collapsible.Trigger class="w-full text-left group">
-                        <SettingLayout variant="item" className="risu-interactive-surface group-focus-visible:bg-selected/30">
-                        <div class="grid w-full min-w-0 grid-cols-[2.75rem_5rem_minmax(0,1fr)_1rem] items-center gap-2 sm:grid-cols-[2.75rem_5rem_minmax(0,1fr)_4rem_7rem_1rem]">
-                            <span class="inline-flex justify-self-start items-center rounded-md border px-1.5 py-0.5 text-xs font-medium font-mono {log.success ? 'bg-success/20 text-success border-success/40' : 'bg-danger/20 text-danger border-danger/40'}">
+        {#each displayedRequestLogs as log (log.id)}
+            <Collapsible.Root
+                open={requestExpanded[log.id] === true}
+                onOpenChange={v => handleRequestLogOpen(log.id, v)}
+            >
+                <Collapsible.Trigger class="w-full text-left group">
+                    <SettingLayout
+                        variant="item"
+                        className="risu-interactive-surface group-focus-visible:bg-selected/30"
+                    >
+                        <div
+                            class="grid w-full min-w-0 grid-cols-[2.75rem_5rem_minmax(0,1fr)_1rem] items-center gap-2 sm:grid-cols-[2.75rem_5rem_minmax(0,1fr)_4rem_7rem_1rem]"
+                        >
+                            <span
+                                class="inline-flex justify-self-start items-center rounded-md border px-1.5 py-0.5 text-xs font-medium font-mono {log.success
+                                    ? 'bg-success/20 text-success border-success/40'
+                                    : 'bg-danger/20 text-danger border-danger/40'}"
+                            >
                                 {log.status ?? (log.success ? 'OK' : 'ERR')}
                             </span>
-                            <Tooltip className="max-w-none max-h-none overflow-visible break-normal px-2 py-1 leading-normal">
+                            <Tooltip
+                                className="max-w-none max-h-none overflow-visible break-normal px-2 py-1 leading-normal"
+                            >
                                 {#snippet trigger(props)}
-                                    <span {...props} class="min-w-0 truncate whitespace-nowrap text-xs text-subtext tabular-nums cursor-help">
+                                    <span
+                                        {...props}
+                                        class="min-w-0 truncate whitespace-nowrap text-xs text-subtext tabular-nums cursor-help"
+                                    >
                                         {log.date}
                                     </span>
                                 {/snippet}
                                 {formatRequestLogTime(log)}
                             </Tooltip>
                             <span class="flex min-w-0 items-center gap-2">
-                                <span class="min-w-0 truncate text-sm text-maintext font-medium">{requestModel(log)}</span>
+                                <span class="min-w-0 truncate text-sm text-maintext font-medium">
+                                    {requestModel(log)}
+                                </span>
                                 {#if log.model && log.provider}
                                     <span class="shrink-0 hidden sm:inline text-xs text-subtext">{log.provider}</span>
                                 {/if}
                             </span>
-                            <span class="hidden whitespace-nowrap text-right text-xs text-subtext tabular-nums sm:block">
+                            <span
+                                class="hidden whitespace-nowrap text-right text-xs text-subtext tabular-nums sm:block"
+                            >
                                 {formatDuration(log.responseDurationMs)}
                             </span>
                             <span
@@ -340,20 +379,23 @@
                                 <span>{number(log.promptTokens)}</span>
                                 <span>{number(log.completionTokens)}</span>
                             </span>
-                            <ChevronDownIcon size={16} class="justify-self-end text-subtext transition-transform group-data-[state=open]:rotate-180" />
+                            <ChevronDownIcon
+                                size={16}
+                                class="justify-self-end text-subtext transition-transform group-data-[state=open]:rotate-180"
+                            />
                         </div>
-                        </SettingLayout>
-                    </Collapsible.Trigger>
+                    </SettingLayout>
+                </Collapsible.Trigger>
 
-                    <Collapsible.Content class="bg-darkbg/60">
-                        {const detail = $derived(requestLogDetails[log.id])}
-                        {#if requestDetailLoading[log.id]}
-                            <div class="p-4 text-sm text-subtext">{language.systemLogsLoading}</div>
-                        {:else if requestDetailErrors[log.id]}
-                            <div class="p-4 text-sm text-danger">
-                                {language.systemLogsFailedLoad}: {requestDetailErrors[log.id]}
-                            </div>
-                        {:else if detail}
+                <Collapsible.Content class="bg-darkbg/60">
+                    {const detail = $derived(requestLogDetails[log.id])}
+                    {#if requestDetailLoading[log.id]}
+                        <div class="p-4 text-sm text-subtext">{language.systemLogsLoading}</div>
+                    {:else if requestDetailErrors[log.id]}
+                        <div class="p-4 text-sm text-danger">
+                            {language.systemLogsFailedLoad}: {requestDetailErrors[log.id]}
+                        </div>
+                    {:else if detail}
                         <div class="p-3 text-xs text-subtext space-y-4">
                             <RequestLogDetail log={detail} />
                             <div class="pt-1 flex gap-2">
@@ -369,10 +411,10 @@
                                 </Button>
                             </div>
                         </div>
-                        {/if}
-                    </Collapsible.Content>
-                </Collapsible.Root>
-            {/each}
+                    {/if}
+                </Collapsible.Content>
+            </Collapsible.Root>
+        {/each}
     </SettingLayout>
 {/if}
 

@@ -2,9 +2,7 @@ type ProviderResponse = { success: boolean; content: string | ReadableStream<str
 
 /** A missing signal is compatible only when there is one active invocation. */
 export function resolveProviderRequestContext<T>(contexts: Map<string, T>, token?: string): T | undefined {
-    return token !== undefined
-        ? contexts.get(token)
-        : contexts.size === 1 ? contexts.values().next().value : undefined
+    return token !== undefined ? contexts.get(token) : contexts.size === 1 ? contexts.values().next().value : undefined
 }
 
 /** Keep fetch attribution alive for the entire provider response, including streaming. */

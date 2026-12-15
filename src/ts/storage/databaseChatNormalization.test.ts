@@ -85,47 +85,74 @@ describe('chat toggle pins', () => {
     it('pins defaults for existing toggles and restores them while preserving later toggles', () => {
         const chat: Chat = { message: [], note: '', name: '', localLore: [] }
         DBState.db = {
-            customPromptTemplateToggle: 'value=Value=text\nflag=Flag\nchoice=Choice=select=First,Second\ntext=Text=text\nheading=Heading=caption',
+            customPromptTemplateToggle:
+                'value=Value=text\nflag=Flag\nchoice=Choice=select=First,Second\ntext=Text=text\nheading=Heading=caption',
             globalChatVariables: { toggle_value: 'pinned', toggle_orphan: 'orphan', other: 'untouched' },
             characters: [{ customModuleToggle: 'character=Character', chats: [chat] }],
         } as unknown as Database
 
         saveTogglesToChat()
         expect(chat.savedToggleValues).toEqual({
-            toggle_value: 'pinned', toggle_flag: '0', toggle_choice: '0', toggle_text: '', toggle_character: '0', toggle_orphan: 'orphan',
+            toggle_value: 'pinned',
+            toggle_flag: '0',
+            toggle_choice: '0',
+            toggle_text: '',
+            toggle_character: '0',
+            toggle_orphan: 'orphan',
         })
         expect(DBState.db.globalChatVariables).toEqual({ ...chat.savedToggleValues, other: 'untouched' })
 
         DBState.db.modules = [{ id: 'new-module', customModuleToggle: 'later=Later=text' }] as any
         DBState.db.enabledModules = ['new-module']
         Object.assign(DBState.db.globalChatVariables, {
-            toggle_value: 'changed', toggle_flag: '1', toggle_choice: '1', toggle_text: 'changed', toggle_character: '1', toggle_later: 'keep', toggle_orphan: 'changed',
+            toggle_value: 'changed',
+            toggle_flag: '1',
+            toggle_choice: '1',
+            toggle_text: 'changed',
+            toggle_character: '1',
+            toggle_later: 'keep',
+            toggle_orphan: 'changed',
         })
         loadTogglesFromChat(chat)
 
         expect(DBState.db.globalChatVariables).toEqual({
-            ...chat.savedToggleValues, toggle_later: 'keep', other: 'untouched',
+            ...chat.savedToggleValues,
+            toggle_later: 'keep',
+            other: 'untouched',
         })
     })
 
     it('resets missing preset values to control defaults and preserves explicit values', () => {
         DBState.db = {
-            customPromptTemplateToggle: 'value=Value=text\nflag=Flag\nchoice=Choice=select=First,Second\narea=Area=textarea',
-            globalChatVariables: { toggle_value: 'old', toggle_flag: '1', toggle_choice: '1', toggle_area: 'old', other: 'keep' },
+            customPromptTemplateToggle:
+                'value=Value=text\nflag=Flag\nchoice=Choice=select=First,Second\narea=Area=textarea',
+            globalChatVariables: {
+                toggle_value: 'old',
+                toggle_flag: '1',
+                toggle_choice: '1',
+                toggle_area: 'old',
+                other: 'keep',
+            },
             characters: [],
         } as unknown as Database
         applyToggleValues({ toggle_value: '', toggle_orphan: 'null' })
         expect(DBState.db.globalChatVariables).toEqual({
-            toggle_value: '', toggle_flag: '0', toggle_choice: '0', toggle_area: '', toggle_orphan: 'null', other: 'keep',
+            toggle_value: '',
+            toggle_flag: '0',
+            toggle_choice: '0',
+            toggle_area: '',
+            toggle_orphan: 'null',
+            other: 'keep',
         })
     })
 })
 
 describe('database chat normalization', () => {
     it('keeps the current chat across database replacement and reordering', () => {
-        const database = (ids: string[]) => ({
-            characters: [{ chaId: 'selection-test', chats: ids.map(id => ({ id, _stub: true })) }],
-        }) as any
+        const database = (ids: string[]) =>
+            ({
+                characters: [{ chaId: 'selection-test', chats: ids.map(id => ({ id, _stub: true })) }],
+            }) as any
         setDatabaseLite(database(['a', 'c', 'b']))
         setChatPage(DBState.db.characters[0], 1)
         setDatabaseLite(database(['b', 'a', 'c']))
@@ -138,7 +165,7 @@ describe('database chat normalization', () => {
         const full: {
             id: string
             name: string
-            message: Array<{ role: string, data: string, chatId?: string }>
+            message: Array<{ role: string; data: string; chatId?: string }>
         } = {
             id: 'full-chat',
             name: 'Full',
@@ -168,19 +195,24 @@ describe('database settings normalization', () => {
 
         normalizePersonaSelection(database)
 
-        expect(database.personas).toEqual([{
-            id: expect.any(String),
-            name: 'User',
-            personaPrompt: '',
-            icon: 'icon.png',
-            note: 'note',
-            largePortrait: false,
-        }])
+        expect(database.personas).toEqual([
+            {
+                id: expect.any(String),
+                name: 'User',
+                personaPrompt: '',
+                icon: 'icon.png',
+                note: 'note',
+                largePortrait: false,
+            },
+        ])
         expect(database.selectedPersona).toBe(0)
     })
 
     it('clamps a stale persona index without replacing valid personas', () => {
-        const personas = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]
+        const personas = [
+            { id: 'a', name: 'A' },
+            { id: 'b', name: 'B' },
+        ]
         const database = { personas, selectedPersona: 2 } as any
 
         normalizePersonaSelection(database)

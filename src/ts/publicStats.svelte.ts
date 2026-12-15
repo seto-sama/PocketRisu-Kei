@@ -14,8 +14,7 @@ async function fetchPublicStats(revision: number): Promise<void> {
         if (!res.ok) return
         const data: PublicStats = await res.json()
         if (revision === visibilityRevision) publicStats.current = data
-    } catch {
-    }
+    } catch {}
 }
 
 export async function syncPublicStatsVisibility(hidden: boolean): Promise<void> {

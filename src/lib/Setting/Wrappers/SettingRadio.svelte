@@ -1,42 +1,40 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types';
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils';
-    import { untrack } from 'svelte';
-    import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte';
-    import Help from 'src/lib/Others/Help.svelte';
-    import { language } from 'src/lang';
+    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
+    import { untrack } from 'svelte'
+    import ChoiceGroup from '../../UI/components/ChoiceGroup.svelte'
+    import Help from 'src/lib/Others/Help.svelte'
+    import { language } from 'src/lang'
 
     interface Props {
-        item: SettingItem;
-        ctx: SettingContext;
+        item: SettingItem
+        ctx: SettingContext
     }
 
-    let { item, ctx }: Props = $props();
+    let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx));
+    let localValue: any = $derived(getSettingValue(item, ctx))
 
     function commitValue(val: any) {
-        localValue = val;
+        localValue = val
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
-                setSettingValue(item, val, ctx);
+                setSettingValue(item, val, ctx)
             }
-        });
+        })
     }
 
     let processedOptions = $derived(
         (item.options?.selectOptions ?? [])
-            .filter((opt) => !opt.condition || opt.condition(ctx))
-            .map((opt) => ({
+            .filter(opt => !opt.condition || opt.condition(ctx))
+            .map(opt => ({
                 value: String(opt.value),
                 label: opt.labelKey ? (language as any)[opt.labelKey] : (opt.label ?? ''),
                 description: opt.descriptionKey ? (language as any)[opt.descriptionKey] : undefined,
-            }))
-    );
+            })),
+    )
 
-    const helpText = $derived(
-        item.helpKey ? (language.help as any)[item.helpKey] : undefined
-    );
+    const helpText = $derived(item.helpKey ? (language.help as any)[item.helpKey] : undefined)
 </script>
 
 {#if ctx.layout === 'row'}
@@ -51,7 +49,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? 'mt-4'}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any}/>{/if}
+        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
     </span>
     <ChoiceGroup className="mt-2" bind:value={() => localValue, commitValue} options={processedOptions} />
 {/if}

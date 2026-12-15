@@ -37,9 +37,10 @@ export function characterPositionCenter(
     grid: 'fine' | 'coarse' = 'fine',
 ): { x: number; y: number } {
     if (!position) return { x: 0.5, y: 0.5 }
-    const center = (index: number) => grid === 'coarse'
-        ? (COARSE_GRID_INDEX[index] + 0.5) / 5
-        : Math.round((index + 0.5) / CHARACTER_POSITION_ROWS * 1000) / 1000
+    const center = (index: number) =>
+        grid === 'coarse'
+            ? (COARSE_GRID_INDEX[index] + 0.5) / 5
+            : Math.round(((index + 0.5) / CHARACTER_POSITION_ROWS) * 1000) / 1000
     return {
         x: center(CHARACTER_POSITION_COLUMNS.indexOf(position[0])),
         y: center(Number(position[1]) - 1),
@@ -48,7 +49,7 @@ export function characterPositionCenter(
 
 export function setCharacterPosition(text: string, index: number, position: string | undefined): string {
     let current = 0
-    return text.replace(characterSection, (section, _position, prompt: string) => current++ === index
-        ? `>>${position ? `${position}|` : ''}${prompt}<<`
-        : section)
+    return text.replace(characterSection, (section, _position, prompt: string) =>
+        current++ === index ? `>>${position ? `${position}|` : ''}${prompt}<<` : section,
+    )
 }

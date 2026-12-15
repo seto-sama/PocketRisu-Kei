@@ -1,4 +1,10 @@
-import { databaseToEntities, diffEntities, entitiesToDatabase, entityKey, entityToFields } from '../../../shared/entities.mjs'
+import {
+    databaseToEntities,
+    diffEntities,
+    entitiesToDatabase,
+    entityKey,
+    entityToFields,
+} from '../../../shared/entities.mjs'
 import { language } from 'src/lang'
 import { applyDelta, createDelta } from '../../../shared/guardedDelta.mjs'
 import { mergeWithConflictChoices, type ConflictChoice, type MergeConflict } from './patchRebase'
@@ -21,9 +27,9 @@ export type SaveConflictDialogState = ConflictComparisonRequest & {
     complete: (choices: ConflictSelection[] | null) => void
 }
 
-export const saveConflictState = new class {
+export const saveConflictState = new (class {
     current = $state.raw<SaveConflictDialogState | null>(null)
-}()
+})()
 let dialogQueue = Promise.resolve()
 
 export class SaveConflictCancelledError extends Error {
@@ -58,7 +64,9 @@ export async function chooseConflictComparison(
 
     const previous = dialogQueue
     let release!: () => void
-    dialogQueue = new Promise<void>(resolve => { release = resolve })
+    dialogQueue = new Promise<void>(resolve => {
+        release = resolve
+    })
     await previous
     try {
         if (signal?.aborted) throw new SaveConflictCancelledError()
@@ -83,7 +91,12 @@ export async function chooseConflictComparison(
     }
 }
 
-export async function chooseSaveConflict<T>(base: T | undefined, changes: DeltaPatch['changes'], server: T, title = ''): Promise<T> {
+export async function chooseSaveConflict<T>(
+    base: T | undefined,
+    changes: DeltaPatch['changes'],
+    server: T,
+    title = '',
+): Promise<T> {
     const plan = prepareSaveConflict(base, changes, server)
     if (plan.items.length === 0) return plan.merged
     const choices = await chooseConflictComparison({
@@ -107,15 +120,21 @@ export async function chooseEntitySaveConflict<T>(base: T, local: T, server: T):
         const after = entityToFields(target, edited.get(key)?.value)
         const current = entityToFields(target, latest.get(key)?.value)
         const resolved = await chooseSaveConflict(before, createDelta(before, after), current)
-        const value = target.kind === 'settings' ? resolved
-            : target.kind === 'character' ? resolved.characters[0]
-            : target.kind === 'character-index' ? resolved.characters
-            : resolved[target.kind === 'collection' ? target.field : 'pluginCustomStorage']
+        const value =
+            target.kind === 'settings'
+                ? resolved
+                : target.kind === 'character'
+                  ? resolved.characters[0]
+                  : target.kind === 'character-index'
+                    ? resolved.characters
+                    : resolved[target.kind === 'collection' ? target.field : 'pluginCustomStorage']
         latest.set(key, { target, value })
     }
     const index = latest.get('character-index')
     if (index) {
-        const characters = [...latest.values()].filter(entry => entry.target.kind === 'character' && entry.value !== undefined)
+        const characters = [...latest.values()].filter(
+            entry => entry.target.kind === 'character' && entry.value !== undefined,
+        )
         const ids = new Set(characters.map(entry => entry.target.id))
         index.value = (index.value ?? []).filter(({ chaId }: any) => ids.has(chaId))
         for (const { target } of characters) {

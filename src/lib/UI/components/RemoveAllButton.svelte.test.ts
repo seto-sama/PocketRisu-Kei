@@ -4,7 +4,13 @@ import { mount, tick, unmount, type ComponentProps } from 'svelte'
 import type { Database, loreBook } from 'src/ts/storage/database.svelte'
 
 const mocks = vi.hoisted(() => ({ db: {} as Database, confirm: vi.fn() }))
-vi.mock('src/ts/stores.svelte', () => ({ DBState: { get db() { return mocks.db } } }))
+vi.mock('src/ts/stores.svelte', () => ({
+    DBState: {
+        get db() {
+            return mocks.db
+        },
+    },
+}))
 vi.mock('src/ts/globalApi.svelte', () => ({ requestImmediateSave: vi.fn(async () => {}) }))
 vi.mock('src/ts/alert.svelte', () => ({ alertConfirm: mocks.confirm, notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('src/ts/storage/chatStorage', () => ({ ensureChatHydrated: vi.fn() }))
@@ -38,14 +44,23 @@ async function render(props: ComponentProps<typeof RemoveAllButton>) {
 
 it('confirms before clearing a stored list and restores only its owner with undo', async () => {
     mocks.db.characters = [
-        { chaId: 'a', customscript: [
-            { comment: 'Synthetic regex', in: 'a', out: 'b', type: 'editinput' },
-            { comment: 'Synthetic regex', in: 'a', out: 'b', type: 'editoutput' },
-        ], chats: [] },
+        {
+            chaId: 'a',
+            customscript: [
+                { comment: 'Synthetic regex', in: 'a', out: 'b', type: 'editinput' },
+                { comment: 'Synthetic regex', in: 'a', out: 'b', type: 'editoutput' },
+            ],
+            chats: [],
+        },
         { chaId: 'b', customscript: [{ comment: 'Other regex', in: 'x', out: 'y', type: 'editoutput' }], chats: [] },
     ] as Database['characters']
     const owner = mocks.db.characters[0]
-    const button = await render({ get value() { return owner.customscript }, target: 'Test scripts' })
+    const button = await render({
+        get value() {
+            return owner.customscript
+        },
+        target: 'Test scripts',
+    })
 
     mocks.confirm.mockResolvedValueOnce(false)
     button.click()
@@ -69,19 +84,28 @@ it('confirms before clearing a stored list and restores only its owner with undo
 })
 
 it('clears lorebook folders and their linked chat entries together and restores both', async () => {
-    mocks.db.characters = [{
-        chaId: 'a',
-        globalLore: [
-            { mode: 'folder', key: 'folder' },
-            { mode: 'normal', id: 'linked', folder: 'folder' },
-            { mode: 'normal' },
-        ],
-        chats: [{ id: 'chat', localLore: [{ mode: 'child', id: 'linked' }, { mode: 'normal', id: 'local' }, { mode: 'normal' }] }],
-    }] as Database['characters']
+    mocks.db.characters = [
+        {
+            chaId: 'a',
+            globalLore: [
+                { mode: 'folder', key: 'folder' },
+                { mode: 'normal', id: 'linked', folder: 'folder' },
+                { mode: 'normal' },
+            ],
+            chats: [
+                {
+                    id: 'chat',
+                    localLore: [{ mode: 'child', id: 'linked' }, { mode: 'normal', id: 'local' }, { mode: 'normal' }],
+                },
+            ],
+        },
+    ] as Database['characters']
     const owner = mocks.db.characters[0]
     const chat = owner.chats[0]
     const button = await render({
-        get value() { return owner.globalLore },
+        get value() {
+            return owner.globalLore
+        },
         target: 'Test entries',
         undoLists: [owner.globalLore, chat.localLore],
         onRemove: () => {

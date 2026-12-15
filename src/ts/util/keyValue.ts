@@ -1,14 +1,14 @@
-export function parseKeyValue(template:string){
+export function parseKeyValue(template: string) {
     try {
-        if(!template){
+        if (!template) {
             return []
         }
 
-        const keyValue:[string, string][] = []
+        const keyValue: [string, string][] = []
 
-        for(const line of template.split('\n')){
+        for (const line of template.split('\n')) {
             const [key, value] = line.split('=')
-            if(key && value){
+            if (key && value) {
                 keyValue.push([key, value])
             }
         }

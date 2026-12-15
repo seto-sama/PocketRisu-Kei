@@ -1,28 +1,28 @@
 <script lang="ts">
-    import type { SettingItem, SettingContext } from 'src/ts/setting/types';
-    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils';
-    import { untrack } from 'svelte';
-    import Textarea from '../../UI/components/Textarea.svelte';
-    import TokenCount from '../../UI/components/TokenCount.svelte';
-    import Help from 'src/lib/Others/Help.svelte';
-    import { language } from 'src/lang';
+    import type { SettingItem, SettingContext } from 'src/ts/setting/types'
+    import { getLabel, getSettingValue, setSettingValue } from 'src/ts/setting/utils'
+    import { untrack } from 'svelte'
+    import Textarea from '../../UI/components/Textarea.svelte'
+    import TokenCount from '../../UI/components/TokenCount.svelte'
+    import Help from 'src/lib/Others/Help.svelte'
+    import { language } from 'src/lang'
 
     interface Props {
-        item: SettingItem;
-        ctx: SettingContext;
+        item: SettingItem
+        ctx: SettingContext
     }
 
-    let { item, ctx }: Props = $props();
+    let { item, ctx }: Props = $props()
 
-    let localValue: any = $derived(getSettingValue(item, ctx));
-    let draftValue = $derived(localValue ?? '');
+    let localValue: any = $derived(getSettingValue(item, ctx))
+    let draftValue = $derived(localValue ?? '')
 
     function commitValue(val: string) {
         untrack(() => {
             if (val !== getSettingValue(item, ctx)) {
-                setSettingValue(item, val, ctx);
+                setSettingValue(item, val, ctx)
             }
-        });
+        })
     }
 </script>
 
@@ -40,7 +40,7 @@
             commitMode={item.options?.commitMode ?? 'debounce'}
             debounceMs={item.options?.debounceMs}
             oncommit={commitValue}
-            ondraft={(value) => draftValue = value}
+            ondraft={value => (draftValue = value)}
         />
         {#if item.options?.showTokenCount}
             <TokenCount value={draftValue} className="mt-1" />
@@ -49,7 +49,7 @@
 {:else}
     <span class="text-maintext {item.classes ?? ''}" data-setting-id={item.id}>
         {getLabel(item)}
-        {#if item.helpKey}<Help key={item.helpKey as any}/>{/if}
+        {#if item.helpKey}<Help key={item.helpKey as any} />{/if}
     </span>
     <Textarea
         className="mt-2 mb-4"
@@ -59,7 +59,7 @@
         commitMode={item.options?.commitMode ?? 'debounce'}
         debounceMs={item.options?.debounceMs}
         oncommit={commitValue}
-        ondraft={(value) => draftValue = value}
+        ondraft={value => (draftValue = value)}
     />
     {#if item.options?.showTokenCount}
         <TokenCount value={draftValue} className="mb-4" />

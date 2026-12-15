@@ -30,9 +30,7 @@ const state = {
     persistent: null as unknown,
 }
 
-function dependencies(
-    overrides: RemoteRegistryDependencies = {},
-): RemoteRegistryDependencies {
+function dependencies(overrides: RemoteRegistryDependencies = {}): RemoteRegistryDependencies {
     return {
         db: testDb,
         now: () => NOW,
@@ -41,7 +39,9 @@ function dependencies(
             return new Response(state.body, { status: state.status })
         },
         readCache: async () => state.persistent as any,
-        writeCache: async (_key, value) => { state.persistent = value },
+        writeCache: async (_key, value) => {
+            state.persistent = value
+        },
         ...overrides,
     }
 }
@@ -92,8 +92,11 @@ describe('syncRemoteRegistry', () => {
         expect(result).toMatchObject({ ok: true, changed: true, downloaded: true })
         expect(state.fetchCount).toBe(1)
         expect((state.persistent as any).catalog.demo.models.chat).toBeTruthy()
-        expect((await getModelsDevCatalog(deps))?.demo.models.chat.cost)
-            .toEqual({ input: 1, output: 4, cache_read: 0.1 })
+        expect((await getModelsDevCatalog(deps))?.demo.models.chat.cost).toEqual({
+            input: 1,
+            output: 4,
+            cache_read: 0.1,
+        })
         expect(testDb.modelProfileRegistryCache).toBeUndefined()
 
         const entry = getOfficialRegistry().registries[getOfficialRegistryId()]
@@ -114,8 +117,7 @@ describe('syncRemoteRegistry', () => {
 
         expect(result).toMatchObject({ ok: true, changed: false, downloaded: false })
         expect(state.fetchCount).toBe(0)
-        expect(getOfficialRegistry().registries[getOfficialRegistryId()]
-            ?.profiles?.['demo:chat']).toBeTruthy()
+        expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles?.['demo:chat']).toBeTruthy()
     })
 
     it('keeps Developer profiles visible when models.dev fails', async () => {
@@ -137,8 +139,7 @@ describe('syncRemoteRegistry', () => {
 
         await syncRemoteRegistry(true, deps)
 
-        expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles)
-            .toHaveProperty('demo:next')
+        expect(getOfficialRegistry().registries[getOfficialRegistryId()]?.profiles).toHaveProperty('demo:next')
     })
 
     it('migrates the legacy hidden filter and leaves later providers off', async () => {

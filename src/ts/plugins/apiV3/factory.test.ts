@@ -26,18 +26,25 @@ describe('SandboxHost lifecycle', () => {
 
         host.run(iframe, '')
         let resolveResponse!: (message: any) => void
-        const responsePromise = new Promise<any>(resolve => { resolveResponse = resolve })
+        const responsePromise = new Promise<any>(resolve => {
+            resolveResponse = resolve
+        })
         const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation((message: any) => {
             resolveResponse(message)
         })
-        const sendRequest = (reqId: string) => window.dispatchEvent(new MessageEvent('message', {
-            source: iframe.contentWindow,
-            data: { type: 'CALL_ROOT', reqId, method: 'ping', args: [] },
-        }))
+        const sendRequest = (reqId: string) =>
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    source: iframe.contentWindow,
+                    data: { type: 'CALL_ROOT', reqId, method: 'ping', args: [] },
+                }),
+            )
 
         sendRequest('before-termination')
         await expect(responsePromise).resolves.toMatchObject({
-            type: 'RESPONSE', reqId: 'before-termination', result: 'pong',
+            type: 'RESPONSE',
+            reqId: 'before-termination',
+            result: 'pong',
         })
         expect(ping).toHaveBeenCalledOnce()
 
@@ -80,14 +87,18 @@ describe('SandboxHost lifecycle', () => {
         host.run(iframe, '')
 
         const responsePromise = new Promise<any>(resolve => {
-            vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation((message: any, _origin?: string | WindowPostMessageOptions, transfer?: Transferable[]) => {
-                resolve(structuredClone(message, { transfer }))
-            })
+            vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(
+                (message: any, _origin?: string | WindowPostMessageOptions, transfer?: Transferable[]) => {
+                    resolve(structuredClone(message, { transfer }))
+                },
+            )
         })
-        window.dispatchEvent(new MessageEvent('message', {
-            source: iframe.contentWindow,
-            data: { type: 'CALL_ROOT', reqId: 'read-binary', method: 'read', args: [] },
-        }))
+        window.dispatchEvent(
+            new MessageEvent('message', {
+                source: iframe.contentWindow,
+                data: { type: 'CALL_ROOT', reqId: 'read-binary', method: 'read', args: [] },
+            }),
+        )
 
         const response = await responsePromise
         expect(response.error).toBeUndefined()
@@ -119,24 +130,43 @@ function startGuestBridge(iframe: HTMLIFrameElement) {
         const ports = transfer.filter(item => 'postMessage' in item)
         return structuredClone({ data, ports }, { transfer })
     }
-    vi.spyOn(parentGlobal, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
+    vi.spyOn(parentGlobal, 'postMessage').mockImplementation(((
+        data: unknown,
+        _origin: string,
+        transfer: Transferable[] = [],
+    ) => {
         messages.push(data)
         window.dispatchEvent(new MessageEvent('message', { source: guestWindow, ...cloneMessage(data, transfer) }))
     }) as any)
-    vi.spyOn(guestGlobal, 'postMessage').mockImplementation(((data: unknown, _origin: string, transfer: Transferable[] = []) => {
-        guestGlobal.dispatchEvent(new MessageEvent('message', { source: parentGlobal, ...cloneMessage(data, transfer) }))
+    vi.spyOn(guestGlobal, 'postMessage').mockImplementation(((
+        data: unknown,
+        _origin: string,
+        transfer: Transferable[] = [],
+    ) => {
+        guestGlobal.dispatchEvent(
+            new MessageEvent('message', { source: parentGlobal, ...cloneMessage(data, transfer) }),
+        )
     }) as any)
-    const script = new DOMParser().parseFromString(iframe.srcdoc, 'text/html').querySelector('script[nonce]')!.textContent!
+    const script = new DOMParser()
+        .parseFromString(iframe.srcdoc, 'text/html')
+        .querySelector('script[nonce]')!.textContent!
     guestWindow.eval(script)
     return { events: guestGlobal, messages, document: guestDocument }
 }
 
 async function runPluginGuest(script = '') {
-    await loadV3Plugins([{
-        name: 'synthetic-plugin', version: '3.0', enabled: true,
-        arguments: {}, realArg: {}, customLink: [], argMeta: {},
-        script: `${script}\nwindow.parent.postMessage({ type: 'test-ready' }, '*')`,
-    }])
+    await loadV3Plugins([
+        {
+            name: 'synthetic-plugin',
+            version: '3.0',
+            enabled: true,
+            arguments: {},
+            realArg: {},
+            customLink: [],
+            argMeta: {},
+            script: `${script}\nwindow.parent.postMessage({ type: 'test-ready' }, '*')`,
+        },
+    ])
     const iframe = document.querySelector('iframe')!
     const bridge = startGuestBridge(iframe)
     await expect.poll(() => bridge.messages.map(message => message.type)).toContain('test-ready')
@@ -189,12 +219,17 @@ describe('SandboxHost guest bridge', () => {
     it('exposes only supported methods and allows awaiting the API', async () => {
         const report = vi.fn()
         const host = new SandboxHost({
-            _getPropertiesForInitialization: () => ({ list: [] }), _getAliases: () => ({}), report,
+            _getPropertiesForInitialization: () => ({ list: [] }),
+            _getAliases: () => ({}),
+            report,
         })
-        runGuestBridge(host, `
+        runGuestBridge(
+            host,
+            `
             const api = await window.risuai
             await api.report(typeof api.missing, typeof api.then, typeof api.toString)
-        `)
+        `,
+        )
         await expect.poll(() => report.mock.calls).toEqual([['undefined', 'undefined', 'undefined']])
         host.terminate()
     })
@@ -203,15 +238,22 @@ describe('SandboxHost guest bridge', () => {
         let provider!: (signal: AbortSignal) => Promise<any>
         const aborted = vi.fn()
         const host = new SandboxHost({
-            _getPropertiesForInitialization: () => ({ list: [] }), _getAliases: () => ({}),
-            listen: (fn: typeof provider) => { provider = fn }, aborted,
+            _getPropertiesForInitialization: () => ({ list: [] }),
+            _getAliases: () => ({}),
+            listen: (fn: typeof provider) => {
+                provider = fn
+            },
+            aborted,
         })
-        runGuestBridge(host, `
+        runGuestBridge(
+            host,
+            `
             await window.risuai.listen(signal => {
                 signal.onabort = () => window.risuai.aborted()
                 return { first: new ReadableStream({ start(c) { c.close() } }), second: new ReadableStream() }
             })
-        `)
+        `,
+        )
         await expect.poll(() => provider).toBeTypeOf('function')
         const controller = new AbortController()
         const streams = await provider(controller.signal)
@@ -225,13 +267,16 @@ describe('SandboxHost guest bridge', () => {
     it('forwards guest abort after headers and releases signals after EOF', async () => {
         const signals: AbortSignal[] = []
         const host = new SandboxHost({
-            _getPropertiesForInitialization: () => ({ list: [] }), _getAliases: () => ({}),
+            _getPropertiesForInitialization: () => ({ list: [] }),
+            _getAliases: () => ({}),
             nativeFetch: ({ signal }: RequestInit) => {
                 signals.push(signal!)
                 return new Response(signals.length === 1 ? 'done' : new ReadableStream())
             },
         })
-        runGuestBridge(host, `
+        runGuestBridge(
+            host,
+            `
             const first = new AbortController()
             await (await window.risuai.nativeFetch({ signal: first.signal })).text()
             first.abort()
@@ -239,7 +284,8 @@ describe('SandboxHost guest bridge', () => {
             const response = await window.risuai.nativeFetch({ signal: second.signal })
             second.abort()
             await response.body.cancel()
-        `)
+        `,
+        )
         await expect.poll(() => signals.map(s => s.aborted)).toEqual([false, true])
         host.terminate()
     })
@@ -249,7 +295,9 @@ describe('SandboxHost guest bridge', () => {
         const host = new SandboxHost({
             _getPropertiesForInitialization: () => ({ list: [] }),
             _getAliases: () => ({}),
-            listen: (registered: typeof callback) => { callback = registered },
+            listen: (registered: typeof callback) => {
+                callback = registered
+            },
         })
         runGuestBridge(host, `await window.risuai.listen(() => new Promise(() => {}))`)
         await expect.poll(() => callback).toBeTypeOf('function')
@@ -267,7 +315,9 @@ describe('SandboxHost guest bridge', () => {
 
     it('does not raise unhandled rejections for calls nobody awaits', async () => {
         const unhandled: unknown[] = []
-        const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+        const onUnhandled = (reason: unknown) => {
+            unhandled.push(reason)
+        }
         process.on('unhandledRejection', onUnhandled)
         try {
             const { host, callback } = await hostWithHungCallback()
@@ -316,7 +366,9 @@ describe('SandboxHost guest bridge', () => {
             const records = messages.find(message => message.type === 'test-records')?.summary
             expect(records?.flatMap((record: { added: string[] }) => record.added)).toEqual(['SPAN'])
             expect(records?.flatMap((record: { removed: string[] }) => record.removed)).toEqual(['P'])
-            expect(records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'childList', target: 'DIV' })]))
+            expect(records).toEqual(
+                expect.arrayContaining([expect.objectContaining({ type: 'childList', target: 'DIV' })]),
+            )
         })
         await resetAllPluginPermissions()
     })
