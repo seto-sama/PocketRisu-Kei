@@ -29,7 +29,7 @@ describe('Lua JSON decoding', () => {
     })
 
     it('decodes escaped Unicode and all JSON escape sequences', () => {
-        expect(decode('"\\u0041\\ud55c\\uae00\\ud83d\\ude00\\/\\\\\\\"\\b\\f\\n\\r\\t"')).toBe('A한글😀/\\"\b\f\n\r\t')
+        expect(decode('"\\u0041\\ud55c\\uae00\\ud83d\\ude00\\/\\\\\\"\\b\\f\\n\\r\\t"')).toBe('A한글😀/\\"\b\f\n\r\t')
     })
 
     it('preserves escaped control bytes inside Lua strings', () => {

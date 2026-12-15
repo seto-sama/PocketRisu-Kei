@@ -2293,7 +2293,7 @@ export function registerCBS(arg: CBSRegisterArg) {
             if (args[0].startsWith('[') && args[0].endsWith(']')) {
                 arr = parseArray(args[0])
             } else {
-                arr = args[0].replace(/\\,/g, '§X').split(/\:|\,/g)
+                arr = args[0].replace(/\\,/g, '§X').split(/:|,/g)
             }
         } else {
             arr = args

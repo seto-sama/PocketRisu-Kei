@@ -480,14 +480,9 @@ export async function sendChat(
         }
     }
     let promptInfo: MessagePresetInfo = {}
-    let initialPresetNameForPromptInfo = null
-    let initialPromptTogglesForPromptInfo: {
-        key: string
-        value: string
-    }[] = []
     if (DBState.db.promptInfoInsideChat) {
-        initialPresetNameForPromptInfo = getActiveBotPreset()?.name ?? ''
-        initialPromptTogglesForPromptInfo = parseToggleSyntax(
+        const initialPresetNameForPromptInfo = getActiveBotPreset()?.name ?? ''
+        const initialPromptTogglesForPromptInfo: { key: string; value: string }[] = parseToggleSyntax(
             getToggleTemplate(DBState.db, nowChatroom, outgoingChat),
         ).flatMap(toggle => {
             const raw = DBState.db.globalChatVariables[`toggle_${toggle.key}`]

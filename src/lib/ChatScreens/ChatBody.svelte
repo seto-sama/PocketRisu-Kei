@@ -278,8 +278,6 @@
             // Spread cache-hit commits across frames to keep long rooms responsive in Firefox.
             await waitForChatBodyRenderCacheCommit(persistentRender.html.length)
             if (!isCurrentRenderRequest()) return lastParsed || persistentRender.html
-            translationCacheKey = persistentRender.translationCacheKey
-            renderTranslated = persistentRender.translated
             lastParsed = persistentRender.html
             lastParsedTranslated = persistentRender.translated
             completedRender = {

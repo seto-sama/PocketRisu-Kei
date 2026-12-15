@@ -252,7 +252,7 @@ export function parseMarkdownSafe(
     })
 }
 
-const styleRegex = /\<style\>(.+?)\<\/style\>/gms
+const styleRegex = /<style>(.+?)<\/style>/gms
 export function encodeStyle(txt: string) {
     return txt.replaceAll(styleRegex, (f, c1) => {
         return '<risu-style>' + bytesToHex(utf8ToBytes(c1)) + '</risu-style>'

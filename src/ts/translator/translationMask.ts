@@ -101,7 +101,7 @@ export function stripTranslationPlaceholders(source: string) {
 
 export function stripIncompleteTranslationPlaceholder(source: string) {
     // A snapshot may end anywhere inside the opening or closing tag.
-    const text = source.replace(/<x-notrans\b[^>]*[^\/>]>\s*(?:<[^>]*)?$/i, '')
+    const text = source.replace(/<x-notrans\b[^>]*[^/>]>\s*(?:<[^>]*)?$/i, '')
     const start = text.lastIndexOf('<')
     if (start < 0) return text
     const tail = text.slice(start).toLowerCase()

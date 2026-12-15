@@ -137,7 +137,7 @@ export async function exportUserPersona(personaIndex: number) {
         persona: Buffer.from(JSON.stringify(card)).toString('base64'),
     })) as Uint8Array
 
-    await exportPresetFile(`${name.replace(/[<>:"/\\|?*\.\,]/g, '')}_export.png`, img)
+    await exportPresetFile(`${name.replace(/[<>:"/\\|?*.,]/g, '')}_export.png`, img)
 }
 
 export async function importUserPersona() {

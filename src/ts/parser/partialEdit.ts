@@ -35,7 +35,7 @@ export interface FindRangeOptions {
 }
 
 function htmlToPlain(htmlOrFragment: string | HTMLElement): string {
-    let html = ''
+    let html: string
     if (typeof htmlOrFragment === 'string') {
         html = htmlOrFragment
     } else if (htmlOrFragment?.outerHTML) {

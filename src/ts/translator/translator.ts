@@ -494,15 +494,9 @@ async function translateLLM(text: string, arg: TranslationOptions): Promise<stri
     text = revenantRequest.requestText
     const revenantJob = { id: null as string | null }
 
-    let translatorNote = ''
-    if (arg.translatorNote) {
-        translatorNote = arg.translatorNote
-    } else if (currentChar?.type === 'character') {
-        translatorNote = currentChar.translatorNote ?? ''
-    } else {
-        translatorNote = ''
-    }
-    let formated: OpenAIChat[] = []
+    const translatorNote =
+        arg.translatorNote || (currentChar?.type === 'character' ? (currentChar.translatorNote ?? '') : '')
+    let formated: OpenAIChat[]
     const preset = arg.preset ?? getCurrentTranslatorPreset()
     let prompt = preset.prompt || defaultTranslatorPrompt
     prompt = applyTranslatorContextSlots(prompt, {
@@ -597,8 +591,9 @@ function applyEdittransRegex(
     if (charArg === '') return text
 
     const db = getDatabase()
-    let scripts: customscript[] = []
-    scripts = (db.presetRegex ?? []).concat(getModuleRegexScripts() ?? []).concat(alwaysExistChar?.customscript ?? [])
+    const scripts: customscript[] = (db.presetRegex ?? [])
+        .concat(getModuleRegexScripts() ?? [])
+        .concat(alwaysExistChar?.customscript ?? [])
 
     for (const script of scripts) {
         if (script.type === 'edittrans') {

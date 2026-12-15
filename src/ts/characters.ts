@@ -215,7 +215,7 @@ export async function exportChat(page: number) {
             }
 
             if (anonymous) {
-                const excapedName = char.name.replace(/[-\/\\^$*+\?\.()|[\]{}]/g, '\\$&')
+                const excapedName = char.name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
 
                 v = v.replace(new RegExp(`${excapedName}`, 'gi'), '×××')
             }
@@ -236,7 +236,7 @@ export async function exportChat(page: number) {
                 bookmarkTags: bookmarkExport.tags,
             })
 
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, '') + '.json', blob)
+            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.json', blob)
         } else if (mode === '2') {
             const theme = getCurrentExportTheme()
 
@@ -351,7 +351,7 @@ export async function exportChat(page: number) {
                 </html>
             `
 
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, '') + '.html', doc)
+            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.html', doc)
         } else if (mode === '3') {
             const theme = getCurrentExportTheme()
             const cellStyle = `padding: 0.75rem; border: 1px solid ${theme.border}; vertical-align: top; text-align: left;`
@@ -411,7 +411,7 @@ export async function exportChat(page: number) {
 
             stringl = `--${char.name}\n${char.firstMessage}\n\n` + stringl
 
-            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*\.\,]/g, '') + '.txt', stringl)
+            await downloadFile(`${char.name}_${date}_chat`.replace(/[<>:"/\\|?*.,]/g, '') + '.txt', stringl)
         }
         notifySuccess(language.browserDownloadStarted)
     } catch (error) {

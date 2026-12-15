@@ -14,8 +14,8 @@ export function updateLorebooks(book: loreBook[]) {
         }
         v.content = v.content
             .replace(/@@@?end/g, '@@depth 0')
-            .replace(/\<(char|bot)\>/g, '{{char}}')
-            .replace(/\<(user)\>/g, '{{user}}')
+            .replace(/<(char|bot)>/g, '{{char}}')
+            .replace(/<(user)>/g, '{{user}}')
         v.bookVersion = 2
         return v
     })

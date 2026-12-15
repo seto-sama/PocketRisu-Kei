@@ -64,7 +64,7 @@ export function getImageTagRange(text: string, cursor: number) {
         from += weight.length
         if (text.slice(from, to).endsWith('::')) to -= 2
     }
-    const opening = text.slice(from, to).match(/^[{\[(]+\s*/)?.[0] ?? ''
+    const opening = text.slice(from, to).match(/^[{[(]+\s*/)?.[0] ?? ''
     from += opening.length
     const wrappers = opening.trim().length
     for (let index = 0; index < wrappers && /[}\])]$/.test(text.slice(from, to)); index += 1) to -= 1

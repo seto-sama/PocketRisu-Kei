@@ -462,7 +462,8 @@ function blockEndMatcher(p1: string, type: { type: blockMatch; type2?: string; m
                         case 'v':
                             return '\v'
                         case 'a':
-                            return '\a'
+                            // Upstream CBS maps \a to a literal "a", not BEL.
+                            return 'a'
                         case 'x':
                             return '\x00'
                         default:
@@ -550,7 +551,7 @@ export function parseCbs(da: string, arg: CbsParserArg, env: CbsParserEnv): stri
         },
     }
 
-    da = da.replace(/\<(user|char|bot)\>/gi, '{{$1}}')
+    da = da.replace(/<(user|char|bot)>/gi, '{{$1}}')
 
     const isPureMode = () => {
         return pureModeNest.size > 0

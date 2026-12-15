@@ -150,7 +150,7 @@ export class HypaProcesser {
             const results = await provider.embedDocumentGroups(groups)
             return results.map(group => group[0])
         }
-        let gf = null
+        let gf: Awaited<ReturnType<typeof globalFetch>>
         if (this.model === 'custom') {
             if (!this.customEmbeddingUrl) {
                 throw new Error('Custom model requires a Custom Server URL')
@@ -204,11 +204,12 @@ export class HypaProcesser {
             throw new Error(`Unsupported model: ${this.model}`)
         }
 
-        if (!gf.ok || !gf.data?.data) {
+        const body = gf.data as { data?: { embedding?: VectorArray }[] } | undefined
+        if (!gf.ok || !body?.data) {
             throw new Error(truncateErrorBody(gf.data))
         }
 
-        return gf.data.data.map((item: { embedding: VectorArray }) => {
+        return body.data.map(item => {
             if (!item.embedding) {
                 throw new Error('No embeddings found in the response.')
             }

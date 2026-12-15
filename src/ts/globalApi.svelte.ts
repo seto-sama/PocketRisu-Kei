@@ -140,12 +140,7 @@ export async function readImage(data: string) {
 }
 
 export async function saveAsset(data: Uint8Array, customId: string = '', fileName: string = '') {
-    let id = ''
-    if (customId !== '') {
-        id = customId
-    } else {
-        id = await sha256Hex(data)
-    }
+    const id = customId !== '' ? customId : await sha256Hex(data)
     let fileExtension: string = 'png'
     if (fileName) {
         fileExtension = fileName.split('.').pop()
@@ -1203,7 +1198,7 @@ $effect.root(() => {
 })
 
 export function foldChatToMessage(targetMessageIdOrIndex: string | number) {
-    let targetMessageId = ''
+    let targetMessageId: string
     if (typeof targetMessageIdOrIndex === 'number') {
         const char = getCurrentCharacter()
         const chat = char.chats[getChatPage(char)]

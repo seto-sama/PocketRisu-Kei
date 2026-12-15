@@ -388,10 +388,12 @@ export function createTriggerV2Core(adapter: TriggerV2CoreAdapter) {
                     .slice(Number.isNaN(depth) ? 0 : -Math.max(0, depth))
                     .map(message => message.data || '')
                     .join(' ')
-                let found = false
-                if (effect.condition === 'strict') found = source.split(' ').includes(value)
-                else if (effect.condition === 'regex') found = new RegExp(value).test(source)
-                else found = source.toLocaleLowerCase().includes(value.toLocaleLowerCase())
+                const found =
+                    effect.condition === 'strict'
+                        ? source.split(' ').includes(value)
+                        : effect.condition === 'regex'
+                          ? new RegExp(value).test(source)
+                          : source.toLocaleLowerCase().includes(value.toLocaleLowerCase())
                 setOutput(effect, found ? '1' : '0')
                 break
             }
