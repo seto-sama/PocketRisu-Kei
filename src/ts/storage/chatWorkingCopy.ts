@@ -3,14 +3,9 @@ import { applyDelta, createDelta, valuesEqual as chatValuesEqual } from '../../.
 import { reconcilePendingChanges } from './patchRebase'
 import { assertChatIdentity, chatMetadataFields, runtimeOnlyChatFields } from '../../../shared/chatShape.mjs'
 import type { ChatSyncCursor } from './chatReadDelta'
+import { cloneStoredValue as cloneChatValue } from './cloneStoredValue'
 
-export function cloneChatValue<T>(value: T): T {
-    try {
-        return structuredClone(value)
-    } catch {
-        return JSON.parse(JSON.stringify(value)) as T
-    }
-}
+export { cloneChatValue }
 
 export type ChatWorkingCopyTarget = {
     characterId: string

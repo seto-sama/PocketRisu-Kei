@@ -562,7 +562,7 @@
   },
   "src/ts/storage/botPresetId.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 21
+      "count": 5
     }
   },
   "src/ts/storage/charx.ts": {
@@ -570,14 +570,9 @@
       "count": 1
     }
   },
-  "src/ts/storage/database.svelte.ts": {
+  "src/ts/storage/databaseNormalization.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/ts/storage/databaseChatNormalization.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 3
     }
   },
   "src/ts/storage/inlayImageSettingsMigration.test.ts": {

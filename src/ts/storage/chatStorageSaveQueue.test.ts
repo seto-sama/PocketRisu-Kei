@@ -1,5 +1,5 @@
 import { makeTestChat } from './__testChat'
-import type { Chat } from './database.svelte'
+import type { Chat } from './chatTypes'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDelta } from '../../../shared/guardedDelta.mjs'
 import { flushDirtyChatToServer, saveChatToServer, withChatCommitQueue } from './chatStorage'

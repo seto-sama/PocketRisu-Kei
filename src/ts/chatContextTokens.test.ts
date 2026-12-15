@@ -1,4 +1,4 @@
-import type { Message } from './storage/database.svelte'
+import type { Message } from './storage/chatTypes'
 import { makeTestChat } from './storage/__testChat'
 import { describe, expect, it, vi } from 'vitest'
 import { getRecentChatToken, getRecentContextToken, selectActiveChatMessages } from './chatContextTokens'

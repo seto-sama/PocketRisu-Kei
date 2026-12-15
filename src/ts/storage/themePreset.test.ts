@@ -14,19 +14,27 @@ vi.mock('../alert.svelte', () => ({ notifySuccess: () => {}, alertError: () => {
 vi.mock('../../lang', () => ({ language: {}, changeLanguage: () => {} }))
 
 function initializeDatabase(settings: Record<string, unknown> = {}) {
-    setDatabase({ botPresets: [], formatingOrder: ['main'], ...settings } as unknown as Database)
+    setDatabase(settings as unknown as Database)
     return getDatabase()
 }
 
 describe('theme presets', () => {
+    it('assigns a distinct default theme ID to each database', () => {
+        const first = initializeDatabase().themePresets[0]
+        const second = initializeDatabase().themePresets[0]
+
+        expect(first.id).toBeTruthy()
+        expect(first.id).not.toBe(second.id)
+    })
+
     it('resets fields missing from an older preset to template defaults', () => {
         const db = initializeDatabase({
             animationDurationMultiplier: 1.5,
             zoomsize: 80,
             textBorder: true,
             customQuotes: true,
+            themePresets: [{ id: 'old', name: 'Old' }],
         })
-        db.themePresets = [{ id: 'old', name: 'Old' } as Database['themePresets'][number]]
 
         changeToThemePreset(0, false)
 
@@ -39,12 +47,17 @@ describe('theme presets', () => {
         expect(db.themePresets[0]).toEqual({ id: 'old', name: 'Old' })
     })
 
-    it('saves and restores the animation multiplier, including zero', () => {
-        const db = initializeDatabase({ animationDurationMultiplier: 0 })
+    it('saves zero values and retains PocketRisu fields on the original preset', () => {
+        const db = initializeDatabase({
+            animationDurationMultiplier: 0,
+            themePresets: [{ id: 'theme', name: 'Imported', roundIcons: true }],
+        })
         saveCurrentThemePreset(db)
         db.animationDurationMultiplier = 2
         changeToThemePreset(db.themePresetsId, false)
 
         expect(db.animationDurationMultiplier).toBe(0)
+        expect(db.themePresets[0]).toMatchObject({ roundIcons: true })
+        expect(db).not.toHaveProperty('roundIcons')
     })
 })

@@ -1,7 +1,12 @@
 import { createEntityId, ensureUniqueEntityIds } from '../id'
-import { appendPresetItem, duplicatePresetItem, movePresetItem, removePresetItem } from '../preset/collection'
+import {
+    appendPresetItem,
+    clonePresetWithNewId,
+    duplicatePresetItem,
+    movePresetItem,
+    removePresetItem,
+} from '../preset/collection'
 import { normalizePresetTagFields, type PresetTag } from '../preset/tags'
-import { cloneChatValue } from '../storage/chatWorkingCopy'
 import { limitNAIReferenceList, type NAIReferenceMode, type NAIReferencePreset } from './novelaiReference'
 
 export interface ImageReferencePresetDatabase {
@@ -55,8 +60,7 @@ export function duplicateNAIReferencePreset(db: ImageReferencePresetCollection, 
         db.imageReferencePresets,
         index,
         source => ({
-            ...cloneChatValue(source),
-            id: createEntityId(),
+            ...clonePresetWithNewId(source),
             name: `${source.name} ${copyLabel}`,
         }),
         index + 1,

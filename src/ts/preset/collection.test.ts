@@ -11,8 +11,8 @@ import {
 const item = (id: string) => ({ id, name: id })
 
 describe('preset collection', () => {
-    it('gives copies a new ID and independent settings', () => {
-        const source = { id: 'source', name: 'Source', settings: { value: 1 } }
+    it('gives copies of reactive presets a new ID and independent settings', () => {
+        const source = new Proxy({ id: 'source', name: 'Source', settings: { value: 1 } }, {})
 
         const copy = clonePresetWithNewId(source)
 

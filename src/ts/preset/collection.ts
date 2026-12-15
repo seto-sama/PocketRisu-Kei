@@ -1,4 +1,5 @@
 import { createEntityId } from '../id'
+import { cloneStoredValue } from '../storage/cloneStoredValue'
 
 export interface PresetCollectionResult<T> {
     items: T[]
@@ -24,7 +25,13 @@ function presetId<T>(item: T): string | undefined {
 }
 
 export function clonePresetWithNewId<T extends object>(source: T): T & { id: string } {
-    return { ...structuredClone(source), id: createEntityId() }
+    return { ...cloneStoredValue(source), id: createEntityId() }
+}
+
+export function presetSettingKeys<T extends object>(template: T) {
+    return (Object.keys(template) as (keyof T)[]).filter(
+        (key): key is Exclude<keyof T, 'id' | 'name' | 'tagIds'> => key !== 'id' && key !== 'name' && key !== 'tagIds',
+    )
 }
 
 export function appendPresetItem<T>(items: T[], item: T): PresetCollectionInsertResult<T> {

@@ -11,7 +11,7 @@ import {
     chatPreviews,
     loadChatPreview,
 } from './chatStorage'
-import type { Chat } from './database.svelte'
+import type { Chat } from './chatTypes'
 import { isChatStub, type ChatStub } from './chatStub'
 
 const storageMocks = vi.hoisted(() => ({ fetchChatState: vi.fn(), fetchChatTail: vi.fn() }))

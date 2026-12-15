@@ -1,640 +1,58 @@
-import { normalizeTrashRetentionDays } from '../trashRetention'
 import { getEnabledModules } from '../process/moduleSelection'
-import { remoteHypaModels, DEFAULT_HYPA_MODEL } from '../process/memory/embeddingModels'
-import { checkNullish } from '../util/nullish'
 import { parseToggleSyntax } from '../util/toggleSyntax'
-import { changeLanguage, language } from '../../lang'
-import {
-    DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES,
-    DEFAULT_CHAT_LOAD_INITIAL_PAGES,
-    normalizeChatLoadPages,
-} from '../chatLoadPages'
 import { getChatPage, initializeChatSelection } from './chatSelection.svelte'
-import type { RisuPlugin } from '../plugins/plugins.svelte'
-import type { triggerscript as triggerscriptMain } from '../process/triggers'
-import { defaultJailbreak, defaultMainPrompt } from './defaultPrompts'
-import { defaultColorScheme, normalizeColorScheme } from '../../../server/utils/colorScheme.js'
-import type { ColorScheme } from '../gui/colorscheme'
-import type { PromptItem, PromptSettings } from '../process/prompt'
-import type { HypaV3Settings, HypaV3Preset, SerializableHypaV3Data } from '../process/memory/hypav3'
-import { createHypaV3Preset } from '../process/memory/hypav3Preset'
-import { normalizeTranslatorPresetState, type TranslatorPreset } from '../translator/presets'
-import { isSupportedTranslatorType, type TranslatorType } from '../translator/types'
-import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from 'src/ts/id'
-import { applyModelPresetDefaults } from '../preset/dbDefaults'
-import type { ApiKeyPoolEntry, ModelBindingSet, ModelPreset, RegistryCache } from '../preset/types'
 import { emptyModelBinding } from '../preset/types'
-import { defaultHotkeys, defaultMobileGestures, type Hotkey, type MobileGestures } from '../defaulthotkeys'
 import { isChatStub } from './chatStub'
-import { normalizeTextTheme } from '../gui/textTheme'
-import { DEFAULT_TEXT_BORDER_COLOR, DEFAULT_TEXT_SCREEN_COLOR } from '../gui/textOutline'
-import { normalizeSidebarMenuHidden, normalizeSidebarMenuOrder } from '../sidebarMenuOrder'
-import { normalizeSettingsMenuOrder } from '../settingsMenuOrder'
-import type { RealmMuteEntry } from '../realmMute'
-import { normalizeImageGenerationPresetState, type ImageGenerationPreset } from '../imageGeneration/presets'
-import type { NAIReferencePreset } from '../imageGeneration/novelaiReference'
-import { normalizeImageReferencePresetState } from '../imageGeneration/referencePresets'
-import { normalizeTTSPresetState, type TTSPreset } from '../tts/presets'
-import { normalizeGenerationCount } from '../process/automaticReroll'
-import { OUTPUT_REPETITION_DISABLED } from '../process/request/repetitionDetector'
-import { normalizePresetTagState, type PresetTag, type PresetTagFields } from '../preset/tags'
 import { clonePresetWithNewId, duplicatePresetItem } from '../preset/collection'
-import { cloneChatValue } from './chatWorkingCopy'
 import { normalizePromptPresetSelection } from '../../../shared/promptPresetSelection.mjs'
 import { migrateDatabaseTriggers } from '../process/triggerDeprecatedV2Migration'
 import { logRemovedTriggerCode } from '../triggerCodeLog'
+import { DBState, selIdState } from '../stores.svelte'
+import { changeLanguage } from '../../lang'
+import { createEntityId, ensureDatabaseIds, ensureUniqueEntityIds } from '../id'
+import { normalizePresetTagState } from '../preset/tags'
+import type { Database, botPreset } from './databaseTypes'
+import type { Chat, character, folder } from './chatTypes'
+import { applyDatabaseDefaults } from './databaseDefaults'
+import { findPromptPresetIndex, savePromptPreset, setPreset } from './promptPresets'
+import { applyThemePreset, saveThemePreset } from './themePresets'
 
+export type * from './databaseTypes'
+export type * from './chatTypes'
+export { isChatStub }
 export { pocketKeiVer } from '../version'
-
-const supportedThemes = new Set(['', 'standardRisu', 'waifu', 'mobilechat', 'customHTML'])
-
-// Unknown or removed themes may still be present in legacy DBs and theme presets.
-export function normalizeTheme(theme: string | undefined | null): string {
-    return typeof theme === 'string' && supportedThemes.has(theme) ? theme : ''
-}
-
-export function supportsCustomChatBackdrop(theme: string | undefined | null): boolean {
-    return theme === 'waifu' || theme === 'mobilechat'
-}
-
-export type StickyChatToolbarVariant = 'footer' | 'floating' | null
-
-export function getStickyChatToolbarVariant(theme: string | undefined | null): StickyChatToolbarVariant {
-    if (theme === '') return 'footer'
-    if (theme === 'standardRisu' || theme === 'waifu') return 'floating'
-    return null
-}
-
-function normalizePromptRole(role: unknown): 'user' | 'bot' | 'system' | null {
-    if (role === 'user' || role === 'bot' || role === 'system') {
-        return role
-    }
-    if (role === 'assistant' || role === 'char') {
-        return 'bot'
-    }
-    return null
-}
-
-function normalizeCacheRole(role: unknown): 'user' | 'assistant' | 'system' | 'all' {
-    if (role === 'user' || role === 'assistant' || role === 'system' || role === 'all') {
-        return role
-    }
-    if (role === 'bot' || role === 'char') {
-        return 'assistant'
-    }
-    return 'all'
-}
-
-export function normalizeSystemRoleReplacement(role: unknown): 'user' | 'assistant' {
-    return role === 'assistant' ? 'assistant' : 'user'
-}
-
-export function normalizePersonaSelection(data: Database): void {
-    if (!Array.isArray(data.personas) || data.personas.length === 0) {
-        data.personas = [
-            {
-                id: createEntityId(),
-                name: data.username,
-                personaPrompt: '',
-                icon: data.userIcon,
-                note: data.userNote,
-                largePortrait: false,
-            },
-        ]
-    }
-    if (
-        !Number.isInteger(data.selectedPersona) ||
-        data.selectedPersona < 0 ||
-        data.selectedPersona >= data.personas.length
-    ) {
-        data.selectedPersona = 0
-    }
-}
-
-const DEFAULT_PROMPT_FORMAT_ORDER: readonly FormatingOrderItem[] = [
-    'main',
-    'description',
-    'personaPrompt',
-    'chats',
-    'lastChat',
-    'jailbreak',
-    'lorebook',
-    'globalNote',
-    'authorNote',
-]
-
-interface LegacyPromptTemplateSource {
-    mainPrompt?: string
-    jailbreak?: string
-    globalNote?: string
-    formatingOrder?: FormatingOrderItem[]
-}
-
-function legacyTextToPromptItems(
-    text: string,
-    type: 'plain' | 'jailbreak',
-    type2: 'main' | 'globalNote' | 'normal',
-): PromptItem[] {
-    const roleText = text.startsWith('@@') ? text : `@@system\n${text}`
-    const parts = roleText.split(/@@@?(user|assistant|system)\n/)
-    const items: PromptItem[] = []
-
-    for (let index = 1; index < parts.length; index += 2) {
-        const parsedRole = parts[index]
-        items.push({
-            type,
-            type2,
-            text: parts[index + 1]?.trim() ?? '',
-            role: parsedRole === 'assistant' ? 'bot' : (parsedRole as 'user' | 'system'),
-        })
-    }
-
-    return items
-}
-
-function createPromptTemplateFromLegacy(source: LegacyPromptTemplateSource = {}): PromptItem[] {
-    const mainPrompt = typeof source.mainPrompt === 'string' ? source.mainPrompt : defaultMainPrompt
-    const jailbreak = typeof source.jailbreak === 'string' ? source.jailbreak : defaultJailbreak
-    const globalNote = typeof source.globalNote === 'string' ? source.globalNote : ''
-    const formatOrder = Array.isArray(source.formatingOrder) ? source.formatingOrder : DEFAULT_PROMPT_FORMAT_ORDER
-    const template: PromptItem[] = []
-
-    for (const item of formatOrder) {
-        switch (item) {
-            case 'main': {
-                template.push(...legacyTextToPromptItems(mainPrompt, 'plain', 'main'))
-                break
-            }
-            case 'description': {
-                template.push({ type: 'description' })
-                break
-            }
-            case 'personaPrompt': {
-                template.push({ type: 'persona' })
-                break
-            }
-            case 'chats': {
-                template.push({ type: 'chat', rangeStart: 0, rangeEnd: -1 })
-                break
-            }
-            case 'lastChat': {
-                template.push({ type: 'chat', rangeStart: -1, rangeEnd: 'end' })
-                break
-            }
-            case 'jailbreak': {
-                template.push(...legacyTextToPromptItems(jailbreak, 'jailbreak', 'normal'))
-                break
-            }
-            case 'lorebook': {
-                template.push({ type: 'lorebook' })
-                break
-            }
-            case 'globalNote': {
-                template.push(...legacyTextToPromptItems(globalNote, 'plain', 'globalNote'))
-                break
-            }
-            case 'authorNote': {
-                template.push({ type: 'authornote' })
-                break
-            }
-            case 'postEverything': {
-                template.push({ type: 'postEverything' })
-                break
-            }
-        }
-    }
-
-    return template
-}
-
-export function normalizePromptTemplate(
-    template: PromptItem[] | null | undefined,
-    legacySource: LegacyPromptTemplateSource = {},
-): PromptItem[] {
-    // Missing templates use legacy fields; an explicit [] still means "No Format".
-    if (!Array.isArray(template)) {
-        return createPromptTemplateFromLegacy(legacySource)
-    }
-    const normalized = structuredClone(template) as any[]
-    for (const item of normalized) {
-        if (!item || typeof item !== 'object') {
-            continue
-        }
-        switch (item.type) {
-            case 'cot': {
-                // Kei has no CoT toggle, so upstream CoT blocks become plain prompts.
-                item.type = 'plain'
-                item.type2 ??= 'normal'
-                item.name ||= 'CoT'
-                item.role = normalizePromptRole(item.role) ?? 'system'
-                break
-            }
-            case 'plain':
-            case 'jailbreak': {
-                item.role = normalizePromptRole(item.role) ?? 'system'
-                break
-            }
-            case 'persona':
-            case 'description':
-            case 'authornote':
-            case 'memory':
-            case 'lorebook': {
-                if (item.role !== undefined && item.role !== null) {
-                    item.role = normalizePromptRole(item.role) ?? 'system'
-                }
-                break
-            }
-            case 'cache': {
-                item.role = normalizeCacheRole(item.role)
-                break
-            }
-        }
-    }
-    return normalized as PromptItem[]
-}
+export { normalizePersonaSelection } from './databaseDefaults'
+export {
+    normalizePromptTemplate,
+    normalizeSystemRoleReplacement,
+    presetTemplate,
+    createBotPresetTemplate,
+    applyHypaPresetIntegration,
+    setPreset,
+} from './promptPresets'
+export {
+    themePresetTemplate,
+    normalizeTheme,
+    supportsCustomChatBackdrop,
+    getStickyChatToolbarVariant,
+    type StickyChatToolbarVariant,
+} from './themePresets'
 
 export function setDatabase(data: Database) {
-    ensureDatabaseIds(data)
-    data.trashRetentionDays = normalizeTrashRetentionDays(data.trashRetentionDays)
-    normalizePresetTagState(data)
-    data.promptTemplate = normalizePromptTemplate(data.promptTemplate, data)
-    fillPromptPresetDefaults(data)
-    if (checkNullish(data.characters)) {
-        data.characters = []
-    }
-    if (checkNullish(data.jailbreakToggle)) {
-        data.jailbreakToggle = false
-    }
-    if (checkNullish(data.loreBookDepth)) {
-        data.loreBookDepth = 5
-    }
-    if (checkNullish(data.loreBookToken)) {
-        data.loreBookToken = 800
-    }
-    data.disableGlobalLorebookRecursiveScanning ??= false
-    if (checkNullish(data.username)) {
-        data.username = 'User'
-    }
-    if (checkNullish(data.userIcon)) {
-        data.userIcon = ''
-    }
-    if (checkNullish(data.userNote)) {
-        data.userNote = ''
-    }
-    if (checkNullish(data.language)) {
-        data.language = 'en'
-    }
-    if (checkNullish(data.swipe)) {
-        data.swipe = true
-    }
-    if (checkNullish(data.translator)) {
-        data.translator = ''
-    }
-    if (checkNullish(data.plugins)) {
-        data.plugins = []
-    }
-    if (checkNullish(data.zoomsize)) {
-        data.zoomsize = 100
-    }
-    if (checkNullish(data.customBackground)) {
-        data.customBackground = ''
-    }
-    data.textScreenColor ??= DEFAULT_TEXT_SCREEN_COLOR
-    data.globalCustomCSS ??= ''
-    if (checkNullish(data.autoTranslate)) {
-        data.autoTranslate = false
-    }
-    if (checkNullish(data.autoTranslateLastOutputOnly)) {
-        data.autoTranslateLastOutputOnly = false
-    }
-    const legacyNotificationData = data as Database & {
-        playMessage?: boolean
-        playMessageOnTranslateEnd?: boolean
-    }
-    const legacyPlayMessage = legacyNotificationData.playMessage
-    if (checkNullish(data.messageSound)) {
-        data.messageSound = ''
-    }
-    if (legacyPlayMessage !== undefined) {
-        data.messageSound = legacyPlayMessage ? data.messageSound || 'default' : 'silent'
-    } else if (!data.messageSound) {
-        data.messageSound = 'silent'
-    }
-    delete legacyNotificationData.playMessage
-    if (checkNullish(data.messageSoundVolume)) {
-        data.messageSoundVolume = 100
-    }
-    if (checkNullish(data.translateSound)) {
-        data.translateSound = ''
-    }
-    if (checkNullish(data.translateSoundVolume)) {
-        data.translateSoundVolume = 100
-    }
-    const legacyPlayMessageOnTranslateEnd = legacyNotificationData.playMessageOnTranslateEnd
-    if (legacyPlayMessageOnTranslateEnd !== undefined) {
-        data.translateSound = legacyPlayMessageOnTranslateEnd ? data.translateSound || 'default' : 'silent'
-    } else if (!data.translateSound) {
-        data.translateSound = 'silent'
-    }
-    delete legacyNotificationData.playMessageOnTranslateEnd
-    if (checkNullish(data.customSounds)) {
-        data.customSounds = []
-    }
-    if (checkNullish(data.iconsize)) {
-        data.iconsize = 100
-    }
-    data.theme = normalizeTheme(data.theme)
-    if (
-        data.standardChatWidth !== 'standard' &&
-        data.standardChatWidth !== 'wide' &&
-        data.standardChatWidth !== 'full'
-    ) {
-        data.standardChatWidth = 'standard'
-    }
-    if (checkNullish(data.waifuWidth)) {
-        data.waifuWidth = 100
-    }
-    if (checkNullish(data.botPresets)) {
-        const defaultPreset = createBotPresetTemplate()
-        defaultPreset.name = 'Default'
-        data.botPresets = [defaultPreset]
-    }
-    if (Array.isArray(data.botPresets)) {
-        for (const preset of data.botPresets) {
-            preset.promptTemplate = normalizePromptTemplate(preset.promptTemplate, preset)
-        }
-    }
-    if (checkNullish(data.themePresets)) {
-        const defaultTheme = structuredClone(themePresetTemplate)
-        defaultTheme.name = 'Default'
-        data.themePresets = [defaultTheme]
-    }
-    if (checkNullish(data.themePresetsId)) {
-        data.themePresetsId = 0
-    }
-    if (data.sdProvider !== 'novelai' && data.sdProvider !== 'comfyui') {
-        data.sdProvider = ''
-    }
-    if (checkNullish(data.NAIApiKey)) {
-        data.NAIApiKey = ''
-    }
-    if (checkNullish(data.NAIImgModel)) {
-        data.NAIImgModel = 'nai-diffusion-4-5-full'
-    }
-    data.textTheme = normalizeTextTheme(data.textTheme)
-    if (checkNullish(data.requestRetrys)) {
-        data.requestRetrys = 2
-    }
-    if (checkNullish(data.outputRepetitionLimit)) {
-        data.outputRepetitionLimit = OUTPUT_REPETITION_DISABLED
-    }
-    if (checkNullish(data.privacyGuardIdleLockMinutes)) {
-        data.privacyGuardIdleLockMinutes = 10
-    }
-    if (checkNullish(data.useSayNothing)) {
-        data.useSayNothing = true
-    }
-    if (checkNullish(data.showFirstMessagePages)) {
-        data.showFirstMessagePages = false
-    }
-    if (checkNullish(data.voyageApiKey)) {
-        data.voyageApiKey = ''
-    }
-    if (checkNullish(data.supaMemoryKey)) {
-        data.supaMemoryKey = ''
-    }
-    if (checkNullish(data.confirmReroll)) {
-        data.confirmReroll = true
-    }
-    if (checkNullish(data.confirmMessageDelete)) {
-        data.confirmMessageDelete = true
-    }
-    if (checkNullish(data.showPreviousChatSwipeButtons)) {
-        data.showPreviousChatSwipeButtons = false
-    }
-    if (checkNullish(data.NAIImgConfig)) {
-        data.NAIImgConfig = {
-            width: 1024,
-            height: 1024,
-            sampler: 'k_euler_ancestral',
-            noise_schedule: 'karras',
-            steps: 28,
-            scale: 5,
-            cfg_rescale: 0,
-            legacy_uc: false,
-            variety_plus: false,
-        }
-    }
-    if (checkNullish(data.NAIImgConfig.legacy_uc)) {
-        data.NAIImgConfig.legacy_uc = false
-    }
-    if (checkNullish(data.customTextTheme)) {
-        data.customTextTheme = {
-            FontColorStandard: '#f8f8f2',
-            FontColorBold: '#f8f8f2',
-            FontColorItalic: '#8C8D93',
-            FontColorItalicBold: '#8C8D93',
-            FontColorQuote1: '#8BE9FD',
-            FontColorQuote2: '#FFB86C',
-        }
-    }
-    if (checkNullish(data.novelai)) {
-        data.novelai = {
-            token: '',
-            model: 'clio-v1',
-        }
-    }
-    data.sendWithEnter ??= true
-    data.sendKeyPC ??= 'enter'
-    data.sendKeyMobile ??= 'ctrl-enter'
-    data.imageCompression ??= true
-    const legacyInlayImageLossless = (data as Database & { inlayImageLossless?: boolean }).inlayImageLossless
-    data.inlayImageCompression ??= !(legacyInlayImageLossless ?? false)
-    data.inlayImageSize ??= '1k'
-    data.inlayImageFormat ??= 'webp'
-    data.inlayImageLossy ??= true
-    data.inlayImageQuality ??= 0.85
-    if (!['1k', '2k', '4k', 'original'].includes(data.inlayImageSize)) data.inlayImageSize = '1k'
-    if (!['webp', 'png'].includes(data.inlayImageFormat)) data.inlayImageFormat = 'webp'
-    data.inlayImageQuality = Math.min(1, Math.max(0.01, Number(data.inlayImageQuality) || 0.85))
-    delete (data as Database & { inlayImageLossless?: boolean }).inlayImageLossless
-    data.enableBlockPartialEdit ??= false
-    data.enableDragPartialEdit ??= false
-    data.showRequestStatus ??= true
-    if (!data.formatingOrder.includes('personaPrompt')) {
-        data.formatingOrder.splice(data.formatingOrder.indexOf('main'), 0, 'personaPrompt')
-    }
-    data.personaPrompt ??= ''
-    normalizePersonaSelection(data)
-    data.personaTags ??= []
-    data.classicMaxWidth ??= false
-    data.assetWidth ??= -1
-    data.animationDurationMultiplier ??= 1
-    data.colorScheme = normalizeColorScheme(data.colorScheme) ?? structuredClone(defaultColorScheme)
-    data.colorSchemeName ??= 'default'
-    if (!(remoteHypaModels as readonly string[]).includes(data.hypaModel)) {
-        data.hypaModel = data.voyageApiKey ? 'voyageContext3' : DEFAULT_HYPA_MODEL
-    }
-    data.translatorType ??= 'bergamot'
-    if (!isSupportedTranslatorType(data.translatorType)) {
-        data.translatorType = 'bergamot'
-    }
-    data.htmlTranslation ??= false
-    data.translateBeforeHTMLFormatting ??= true
-    if (typeof data.top_p !== 'number') {
-        data.top_p = 1
-    }
-    data.genTime = normalizeGenerationCount(data.genTime)
-    data.modules ??= []
-    data.moduleTags ??= []
-    data.enabledModules ??= []
-    data.personaEnabledModules ??= {}
-    data.additionalParams ??= []
-    data.textAreaSize ??= 0
-    data.sideBarSize ??= 0
-    data.textAreaTextSize ??= 0
-    data.combineTranslation ??= false
-    data.globalChatVariables ??= {}
-    data.customTextTheme.FontColorQuote1 ??= '#8BE9FD'
-    data.customTextTheme.FontColorQuote2 ??= '#FFB86C'
-    data.font ??= 'default'
-    data.customFont ??= ''
-    data.lineHeight ??= 1.25
-    data.comfyUiUrl ??= 'http://localhost:8188'
-    data.comfyConfig = {
-        workflow: data.comfyConfig?.workflow ?? '',
-        timeout: data.comfyConfig?.timeout ?? 30,
-    }
-    data.unformatQuotes ??= false
-    data.ttsEnabled ??= false
-    data.ttsAutoSpeech ??= false
-    data.ttsReadOnlyQuoted ??= false
-    data.ttsVolume ??= 100
-    normalizeTTSPresetState(data, {
-        defaultName: language.ttsPresetDefault,
-        fallbackName: index => `${language.ttsPresetNew} ${index + 1}`,
-    })
-    delete (data as Database & { huggingfaceKey?: unknown }).huggingfaceKey
-    data.imageApiKeyRefs ??= {}
-    normalizeImageGenerationPresetState(data, {
-        defaultName: language.imageGenerationPresetDefault,
-        fallbackName: index => `${language.imageGenerationPresetNew} ${index + 1}`,
-    })
-    normalizeImageReferencePresetState(data, index => `${language.imageReferencePresetNew} ${index + 1}`)
-    data.imageStylePresetId ??= ''
-    data.imageStylePresetTags ??= []
-    data.imageStylePresetTagBindings ??= {}
-    data.imageStylePresetOrder ??= []
-    data.translatorInputLanguage ??= 'auto'
-    data.customCSS ??= ''
-    data.statics ??= {
-        messages: 0,
-        imports: 0,
-    }
-    data.customQuotes ??= false
-    data.customQuotesData ??= ['“', '”', '‘', '’']
-    data.systemRoleReplacement = normalizeSystemRoleReplacement(data.systemRoleReplacement)
-    data.seperateParametersEnabled ??= false
-    data.seperateParameters ??= {
-        memory: {},
-        emotion: {},
-        translate: {},
-        otherAx: {},
-        overrides: {},
-    }
-    data.seperateParameters.overrides ??= {}
-    data.assetMaxDifference ??= 4
-    data.showSavingIcon ??= false
-    data.hidePublicStats ??= false
-    data.banCharacterset ??= []
-    data.hypaV3Presets ??= [
-        createHypaV3Preset('Default', {
-            summarizationPrompt: (data as Database & { supaMemoryPrompt?: string }).supaMemoryPrompt || '',
-            ...data.hypaV3Settings,
-        }),
-    ]
-    if (data.hypaV3Presets.length > 0) {
-        data.hypaV3Presets = data.hypaV3Presets.map((preset, i) => ({
-            ...createHypaV3Preset(preset.name || `Preset ${i + 1}`, preset.settings || {}),
-            id: typeof preset.id === 'string' && preset.id ? preset.id : createEntityId(),
-            tagIds: preset.tagIds,
-        }))
-    }
-    data.hypaV3PresetTags ??= []
-    data.hypaV3PresetId ??= 0
-    normalizeTranslatorPresetState(data)
-    data.translationDialogPromptPresetId ??= data.translatorPresets[data.translatorPresetId]?.id ?? ''
-    data.returnCSSError ??= true
-    data.useExperimentalGoogleTranslator ??= false
-    data.hypaCustomSettings = {
-        url: data.hypaCustomSettings?.url ?? '',
-        key: data.hypaCustomSettings?.key ?? '',
-        model: data.hypaCustomSettings?.model ?? '',
-    }
-    data.seperateModelsForAxModels ??= false
-    data.seperateModels ??= { memory: '', emotion: '', translate: '', otherAx: '' }
-    if (!Array.isArray(data.hotkeys)) {
-        data.hotkeys = structuredClone(defaultHotkeys)
-    } else {
-        const existingActions = new Set(data.hotkeys.map(hotkey => hotkey.action))
-        const missingHotkeys = defaultHotkeys.filter(hotkey => !existingActions.has(hotkey.action))
-        if (missingHotkeys.length > 0) {
-            data.hotkeys.push(...structuredClone(missingHotkeys))
-        }
-    }
-    data.mobileGestures = { ...defaultMobileGestures, ...data.mobileGestures }
-    data.authRefreshes ??= []
-    data.rememberToolUsage ??= true
-    data.simplifiedToolUse ??= false
-    data.settingsCloseButtonSize ??= 24
-    data.showModelInSidebar ??= true
-    data.showPresetInSidebar ??= true
-    data.showPersonaInSidebar ??= true
-    data.moduleModelBindings ??= {}
-    data.showModuleSidebar ??= true
-    data.disableMobileBackNavigation ??= false
-    data.disableToggleBinding ??= false
-    data.hideAllImages ??= false
-    data.preloadChatImages ??= true
-    data.autoScrollToNewMessage ??= true
-    data.alwaysScrollToNewMessage ??= false
-    data.newMessageButtonStyle ??= 'bottom-center'
-    data.stickyChatToolbar ??= false
-    data.echoMessage ??= 'Echo Message'
-    data.echoDelay ??= 0
-    data.createFolderOnBranch ??= true
-    data.hamburgerButtonBottom ??= false
-    data.sidebarMenuOrder = normalizeSidebarMenuOrder(data.sidebarMenuOrder)
-    data.sidebarMenuHidden = normalizeSidebarMenuHidden(data.sidebarMenuHidden)
-    data.settingsMenuOrder = normalizeSettingsMenuOrder(data.settingsMenuOrder)
-    data.blockedRealmCreators ??= []
-    data.blockedRealmCharacters ??= []
-    data.serverDriveShortcuts ??= []
-    data.sidebarMenuPluginOwners ??= {}
-    data.hideLeftBarCollapseButton ??= false
-    data.scrollButtonType ??= 'four'
-    data.hideRecentChats ??= false
-    data.autoCleanAssets ??= false
-    const legacyKeepSessionAlive = data.keepSessionAlive as unknown
-    data.keepSessionAlive =
-        legacyKeepSessionAlive === true || legacyKeepSessionAlive === 'sound' || legacyKeepSessionAlive === 'pip'
-    data.pluginCustomStorage ??= {}
-    data.keiClipboard ??= true
-    data.showInputActionBar ??= true
-    data.chatLoadInitialPages = normalizeChatLoadPages(data.chatLoadInitialPages, DEFAULT_CHAT_LOAD_INITIAL_PAGES)
-    data.chatLoadAdditionalPages = normalizeChatLoadPages(
-        data.chatLoadAdditionalPages,
-        DEFAULT_CHAT_LOAD_ADDITIONAL_PAGES,
-    )
-    data.fixedChatTextarea ??= true
-    applyModelPresetDefaults(data)
-    data.translationDialogModelPresetId ??= data.defaultModelBinding?.aux?.translate ?? ''
-    data.translationDialogClearAfterConfirm ??= false
-    changeLanguage(data.language)
-    installDatabase(data)
+    installDatabase(data, true)
 }
 
-function installDatabase(data: Database) {
+export function setDatabaseLite(data: Database) {
+    installDatabase(data, false)
+}
+
+function installDatabase(data: Database, full: boolean) {
+    ensureDatabaseIds(data)
+    normalizePresetTagState(data)
+    if (full) {
+        applyDatabaseDefaults(data)
+        changeLanguage(data.language)
+    }
     logRemovedTriggerCode(migrateDatabaseTriggers(data))
     normalizePromptPresetSelection(data)
     for (const character of data.characters ?? []) {
@@ -646,45 +64,64 @@ function installDatabase(data: Database) {
     DBState.db = data
 }
 
-export function setDatabaseLite(data: Database) {
-    ensureDatabaseIds(data)
-    normalizePresetTagState(data)
-    installDatabase(data)
+export function normalizeChat(chat: Partial<Chat>): Chat {
+    if (!Array.isArray(chat.message)) chat.message = []
+    ensureUniqueEntityIds(chat.message, createEntityId, 'chatId')
+    if (typeof chat.note !== 'string') chat.note = ''
+    if (typeof chat.name !== 'string') chat.name = ''
+    if (!Array.isArray(chat.localLore)) chat.localLore = []
+    return chat as Chat
 }
 
-interface getDatabaseOptions {
+export function purgeUnsupportedGroupChats(db: Database): number {
+    const before = db.characters.length
+    db.characters = db.characters.filter((char: { type?: string }) => char?.type !== 'group')
+    if (db.characterOrder?.length) {
+        const validIds = new Set(db.characters.map(char => char.chaId))
+        const nextOrder: (string | folder)[] = []
+        for (const entry of db.characterOrder) {
+            if (typeof entry === 'string') {
+                if (validIds.has(entry)) {
+                    nextOrder.push(entry)
+                }
+                continue
+            }
+            const data = entry.data.filter(id => validIds.has(id))
+            if (data.length > 0) {
+                nextOrder.push({ ...entry, data })
+            }
+        }
+        db.characterOrder = nextOrder
+    }
+    return before - db.characters.length
+}
+
+interface GetDatabaseOptions {
     snapshot?: boolean
 }
 
-export function getDatabase(options: getDatabaseOptions = {}): Database {
-    if (options.snapshot) {
-        return $state.snapshot(DBState.db) as Database
-    }
-    return DBState.db as Database
+export function getDatabase(options: GetDatabaseOptions = {}): Database {
+    return options.snapshot ? ($state.snapshot(DBState.db) as Database) : DBState.db
 }
 
-export function getCurrentCharacter(options: getDatabaseOptions = {}): character {
+export function getCurrentCharacter(options: GetDatabaseOptions = {}): character {
     return getCharacterByIndex(selIdState.selId, options)
 }
 
 export function getCharacterByIndex(
     index: number,
-    options: getDatabaseOptions & { omitChats?: boolean } = {},
+    options: GetDatabaseOptions & { omitChats?: boolean } = {},
 ): character {
     const db = getDatabase()
-    if (!db.characters) {
-        db.characters = []
-    }
-    const char = db.characters?.[index]
+    db.characters ??= []
+    const char = db.characters[index]
     if (!options.snapshot || !char) return char
     return $state.snapshot(options.omitChats ? { ...char, chats: [] } : char) as character
 }
 
 export function setCharacterByIndex(index: number, char: character) {
     initializeChatSelection(char, true)
-    if (!DBState.db.characters) {
-        DBState.db.characters = []
-    }
+    DBState.db.characters ??= []
     DBState.db.characters[index] = char
 }
 
@@ -694,24 +131,11 @@ export function getCurrentChat() {
 }
 
 export function newChatModelDefaults(): Pick<Chat, 'modelBinding'> {
-    const db = getDatabase()
-    const def = db.defaultModelBinding
-    return {
-        modelBinding: def ? structuredClone($state.snapshot(def)) : emptyModelBinding(),
-    }
+    const binding = getDatabase().defaultModelBinding
+    return { modelBinding: binding ? $state.snapshot(binding) : emptyModelBinding() }
 }
 
-export interface TogglePreset {
-    name: string
-    values: Record<string, string>
-    promptPresetName?: string
-}
-
-export function getToggleTemplate(
-    db: Database = getDatabase(),
-    char: character = getCurrentCharacter(),
-    chat: Chat = getCurrentChat(),
-): string {
+export function getToggleTemplate(db = getDatabase(), char = getCurrentCharacter(), chat = getCurrentChat()): string {
     const moduleToggleTemplate = getEnabledModules(db, char, chat)
         .map(module => module.customModuleToggle ?? '')
         .filter(Boolean)
@@ -720,27 +144,22 @@ export function getToggleTemplate(
 }
 
 function getToggleDefaults(
-    db: Database = getDatabase(),
-    char: character = getCurrentCharacter(),
-    chat: Chat = getCurrentChat(),
+    db = getDatabase(),
+    char = getCurrentCharacter(),
+    chat = getCurrentChat(),
 ): Record<string, string> {
-    return Object.fromEntries(
-        parseToggleSyntax(getToggleTemplate(db, char, chat))
-            .filter(
-                toggle =>
-                    toggle.type === undefined ||
-                    toggle.type === 'select' ||
-                    toggle.type === 'text' ||
-                    toggle.type === 'textarea',
-            )
-            .map(toggle => [`toggle_${toggle.key}`, toggle.type === 'text' || toggle.type === 'textarea' ? '' : '0']),
-    )
+    const defaults: Record<string, string> = {}
+    for (const { type, key } of parseToggleSyntax(getToggleTemplate(db, char, chat))) {
+        if (type === undefined || type === 'select') defaults[`toggle_${key}`] = '0'
+        if (type === 'text' || type === 'textarea') defaults[`toggle_${key}`] = ''
+    }
+    return defaults
 }
 
 export function initializeToggleValues(
-    db: Database = getDatabase(),
-    char: character = getCurrentCharacter(),
-    chat: Chat = getCurrentChat(),
+    db = getDatabase(),
+    char = getCurrentCharacter(),
+    chat = getCurrentChat(),
 ): void {
     for (const [key, value] of Object.entries(getToggleDefaults(db, char, chat))) {
         db.globalChatVariables[key] ??= value
@@ -757,13 +176,13 @@ function snapshotToggleValues(db: Database): Record<string, string> {
     return values
 }
 
-export function snapshotCurrentToggleValues(db: Database = getDatabase()): Record<string, string> {
-    return Object.fromEntries(
-        Object.entries(getToggleDefaults(db)).map(([key, value]) => [key, db.globalChatVariables[key] ?? value]),
-    )
+export function snapshotCurrentToggleValues(db = getDatabase()): Record<string, string> {
+    const values = getToggleDefaults(db)
+    for (const key of Object.keys(values)) values[key] = db.globalChatVariables[key] ?? values[key]
+    return values
 }
 
-export function applyToggleValues(values: Record<string, string>, db: Database = getDatabase()): void {
+export function applyToggleValues(values: Record<string, string>, db = getDatabase()): void {
     Object.assign(db.globalChatVariables, getToggleDefaults(db), values)
 }
 
@@ -784,962 +203,24 @@ export function loadTogglesFromChat(chat: Chat): void {
     initializeToggleValues(db, getCurrentCharacter(), chat)
 }
 
-export interface RisuPersona extends PresetTagFields {
-    personaPrompt: string
-    name: string
-    icon: string
-    largePortrait?: boolean
-    id: string
-    note?: string
-    embeddedModule?: RisuModule
-}
-
-export type TTSApiKeyProvider = 'elevenlabs' | 'fishspeech'
-
-export interface Database {
-    characters: character[]
-    mainPrompt: string
-    jailbreak: string
-    globalNote: string
-    temperature: number
-    maxContext: number
-    maxResponse: number
-    frequencyPenalty: number
-    PresensePenalty: number
-    formatingOrder: FormatingOrderItem[]
-    jailbreakToggle: boolean
-    loreBookDepth: number
-    loreBookToken: number
-    disableGlobalLorebookRecursiveScanning: boolean
-    username: string
-    userIcon: string
-    userNote: string
-    language: string
-    translator: string
-    plugins: RisuPlugin[]
-    currentPluginProvider: string
-    zoomsize: number
-    hiddenCharacterIds?: string[]
-    trashRetentionDays: number
-    customBackground: string
-    globalCustomCSS: string
-    autoTranslate: boolean
-    messageSound: string
-    messageSoundVolume: number
-    translateSound: string
-    translateSoundVolume: number
-    /** Upload IDs stay stable for list identity; paths reference deduplicated, content-hashed assets. */
-    customSounds: { id: string; name: string; path: string }[]
-    iconsize: number
-    theme: string
-    standardChatWidth: 'standard' | 'wide' | 'full'
-    formatversion: number
-    waifuWidth: number
-    botPresets: botPreset[]
-    promptPresetTags?: PresetTag[]
-    bookmarkTags?: PresetTag[]
-    activePromptPresetId: string
-    themePresets: themePreset[]
-    themePresetTags?: PresetTag[]
-    themePresetsId: number
-    togglePresets?: TogglePreset[]
-    sdProvider: string
-    NAIApiKey: string
-    NAIImgModel: string
-    NAIImgConfig: NAIImgConfig
-    ttsEnabled?: boolean
-    ttsAutoSpeech?: boolean
-    ttsReadOnlyQuoted?: boolean
-    ttsVolume?: number
-    ttsPresets: TTSPreset[]
-    ttsPresetId: number
-    imageApiKeyRefs?: Partial<Record<'novelai', string>>
-    imageGenerationPresets: ImageGenerationPreset[]
-    imageGenerationPresetTags?: PresetTag[]
-    imageGenerationPresetId: number
-    imageReferencePresets: NAIReferencePreset[]
-    imageReferencePresetTags?: PresetTag[]
-    imageReferencePresetIds: string[]
-    imageStylePresetId: string
-    imageStylePresetTags: PresetTag[]
-    imageStylePresetTagBindings: Record<string, string[]>
-    imageStylePresetOrder: string[]
-    bias: [string, number][]
-    swipe: boolean
-    confirmReroll: boolean
-    confirmMessageDelete: boolean
-    textTheme: string
-    customTextTheme: {
-        FontColorStandard: string
-        FontColorBold: string
-        FontColorItalic: string
-        FontColorItalicBold: string
-        FontColorQuote1: string
-        FontColorQuote2: string
-    }
-    requestRetrys: number
-    outputRepetitionLimit: number
-    useSayNothing: boolean
-    useStreaming: boolean
-    voyageApiKey: string
-    supaMemoryKey: string
-    textScreenColor?: string
-    textBorder?: boolean
-    textBorderColor?: string
-    characterOrder: (string | folder)[]
-    novelai: {
-        token: string
-        model: string
-    }
-    sendWithEnter: boolean
-    sendKeyPC: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
-    sendKeyMobile: 'enter' | 'ctrl-enter' | 'shift-enter' | 'button'
-    fixedChatTextarea: boolean
-    clickToEdit: boolean
-    enableBlockPartialEdit: boolean
-    enableDragPartialEdit: boolean
-    imageCompression: boolean
-    inlayImageCompression: boolean
-    inlayImageSize: '1k' | '2k' | '4k' | 'original'
-    inlayImageFormat: 'webp' | 'png'
-    inlayImageLossy: boolean
-    inlayImageQuality: number
-    classicMaxWidth: boolean
-    useAdditionalAssetsPreview: boolean
-    memoryAlgorithmType: string
-    personaPrompt: string
-    selectedPersona: number
-    personas: RisuPersona[]
-    personaTags?: PresetTag[]
-    assetWidth: number
-    animationDurationMultiplier: number
-    botSettingAtStart: false
-    blockedRealmCreators: RealmMuteEntry[]
-    blockedRealmCharacters: RealmMuteEntry[]
-    hideRealm: boolean
-    hidePublicStats: boolean
-    colorScheme: ColorScheme
-    colorSchemeName: string
-    promptTemplate: PromptItem[]
-    hypaModel: HypaModel
-    showMenuChatList?: boolean
-    translatorType: TranslatorType
-    translatorInputLanguage?: string
-    htmlTranslation?: boolean
-    translatorPrompt: string
-    translatorPresets: TranslatorPreset[]
-    translatorPresetTags?: PresetTag[]
-    translatorPresetId: number
-    translationDialogPromptPresetId: string
-    translationDialogModelPresetId: string
-    translationDialogClearAfterConfirm: boolean
-    top_p: number
-    genTime: number
-    promptSettings: PromptSettings
-    top_k: number
-    repetition_penalty: number
-    min_p: number
-    top_a: number
-    modules: RisuModule[]
-    moduleTags?: PresetTag[]
-    enabledModules: string[]
-    personaEnabledModules: Record<string, string[]>
-    sideMenuRerollButton?: boolean
-    requestInfoInsideChat?: boolean
-    stickyChatToolbar?: boolean
-    additionalParams: [string, string][]
-    textAreaSize: number
-    sideBarSize: number
-    textAreaTextSize: number
-    combineTranslation: boolean
-    customPromptTemplateToggle: string
-    globalChatVariables: { [key: string]: string }
-    templateDefaultVariables: string
-    goCharacterOnImport: boolean
-    font: string
-    customFont: string
-    lineHeight: number
-    comfyConfig: ComfyConfig
-    comfyUiUrl: string
-    useLegacyGUI: boolean
-    claudeCachingExperimental: boolean
-    unformatQuotes: boolean
-    moduleIntergration: string
-    hypaPresetIntegration?: string
-    customCSS: string
-    jsonSchemaEnabled: boolean
-    jsonSchema: string
-    strictJsonSchema: boolean
-    extractJson: string
-    statics: {
-        messages: number
-        imports: number
-    }
-    customQuotes: boolean
-    customQuotesData?: [string, string, string, string]
-    guiHTML: string
-    systemContentReplacement: string
-    systemRoleReplacement: 'user' | 'assistant'
-    seperateParametersEnabled: boolean
-    seperateParameters: {
-        memory: SeparateParameters
-        emotion: SeparateParameters
-        translate: SeparateParameters
-        otherAx: SeparateParameters
-        overrides: Record<string, SeparateParameters>
-    }
-    translateBeforeHTMLFormatting: boolean
-    autoTranslateLastOutputOnly: boolean
-    autoTranslateCachedOnly: boolean
-    notification: boolean
-    customFlags: LLMFlags[]
-    enableCustomFlags: boolean
-    assetMaxDifference: number
-    showModelInSidebar: boolean
-    showPresetInSidebar: boolean
-    showPersonaInSidebar: boolean
-    showModuleSidebar: boolean
-    disableMobileBackNavigation: boolean
-    disableToggleBinding: boolean
-    pluginV2: RisuPlugin[]
-    showSavingIcon: boolean
-    presetRegex: customscript[]
-    banCharacterset: string[]
-    hypaV3: boolean
-    hypaV3Settings: HypaV3Settings // Seeds hypaV3Presets when migrating older databases.
-    hypaV3Presets: HypaV3Preset[]
-    hypaV3PresetId: number
-    hypaV3PresetTags?: PresetTag[]
-    reasoningEffort: number
-    bulkEnabling: boolean
-    showTranslationLoading: boolean
-    showTranslationWithSource?: boolean
-    showPreviousChatSwipeButtons: boolean
-    returnCSSError: boolean
-    useExperimentalGoogleTranslator: boolean
-    thinkingTokens: number
-    hypaCustomSettings: {
-        url: string
-        key: string
-        model: string
-    }
-    localActivationInGlobalLorebook: boolean
-    automaticCachePoint: boolean
-    showRequestStatus: boolean
-    seperateModelsForAxModels: boolean
-    seperateModels: {
-        memory: string
-        emotion: string
-        translate: string
-        otherAx: string
-    }
-    hotkeys: Hotkey[]
-    mobileGestures: MobileGestures
-    modelPresets: ModelPreset[]
-    modelPresetTags?: PresetTag[]
-    // Existing chats without a binding resolve against the global default at runtime.
-    defaultModelBinding?: ModelBindingSet
-    // Keep local preset IDs outside exported modules; retain dangling IDs so they can reconnect.
-    moduleModelBindings?: Record<string, string>
-    apiKeyPool?: Record<string, ApiKeyPoolEntry>
-    modelProfileRegistryCache?: RegistryCache
-    // Keep the models.dev catalog in persistent KV; only its reactivity timestamp belongs here.
-    modelProfileRegistryLastFetched?: number
-    // Hidden profiles are still downloaded.
-    modelProfileVisibilityLevel?: 'all' | 'hideDeprecated'
-    // The allowlist keeps providers introduced by later catalogs off by default.
-    modelProfileVisibleProviderIds?: string[]
-    // Legacy inverse representation, removed after catalog hydration.
-    modelProfileHiddenProviderIds?: string[]
-    // Distinguish first-run defaults from an intentional empty list ("hide all").
-    modelProfileProviderFilterInitialized?: boolean
-    modelPresetDefaultMaxContext?: number
-    modelPresetDefaultMaxResponse?: number
-    modelPresetPromptPresetFirst?: boolean
-    modelPresetPromptParamsFirst?: boolean
-    authRefreshes: {
-        url: string
-        tokenUrl: string
-        refreshToken: string
-        clientId: string
-        clientSecret: string
-    }[]
-    promptInfoInsideChat: boolean
-    claudeBatching: boolean
-    claude1HourCaching: boolean
-    rememberToolUsage: boolean
-    simplifiedToolUse: boolean
-    /** -1000 disables the idle lock. */
-    privacyGuardIdleLockMinutes: number
-    showFirstMessagePages: boolean
-    verbosity: number
-    pluginCustomStorage: { [key: string]: unknown }
-    // Ownership stays separate so existing plugin storage values keep their shape.
-    pluginStorageMeta?: { [key: string]: { plugin: string; updatedAt: number } }
-    showInputActionBar?: boolean
-    chatLoadInitialPages?: number
-    chatLoadAdditionalPages?: number
-    settingsCloseButtonSize: number
-    promptDiffPrefs: PromptDiffPrefs
-    hideAllImages?: boolean
-    preloadChatImages?: boolean
-    autoScrollToNewMessage?: boolean
-    alwaysScrollToNewMessage?: boolean
-    newMessageButtonStyle?: string
-    echoMessage?: string
-    echoDelay?: number
-    createFolderOnBranch?: boolean
-    hamburgerButtonBottom?: boolean
-    sidebarMenuOrder?: string[]
-    sidebarMenuHidden?: string[]
-    settingsMenuOrder?: string[]
-    serverDriveShortcuts?: string[]
-    useServerDriveForFileImport?: boolean
-    sidebarMenuPluginOwners?: Record<string, string>
-    hideLeftBarCollapseButton?: boolean
-    blockquoteStyling?: boolean
-    cornerBracketStyling?: boolean
-    scrollButtonType?: 'four' | 'two' | 'off'
-    hideRecentChats?: boolean
-    autoCleanAssets?: boolean
-    seperateParametersByModel?: boolean
-    keepSessionAlive: boolean
-    keiClipboard?: boolean
-    /** The user's keiClipboard value while the privacy guard forces it on; restored after. */
-    keiClipboardBeforePrivacyGuard?: boolean
-}
-
-export interface SeparateParameters {
-    temperature?: number
-    top_k?: number
-    repetition_penalty?: number
-    min_p?: number
-    top_a?: number
-    top_p?: number
-    frequency_penalty?: number
-    presence_penalty?: number
-    reasoning_effort?: number
-    thinking_tokens?: number
-    thinking_type?: 'off' | 'budget' | 'adaptive'
-    adaptive_thinking_effort?: 'low' | 'medium' | 'high' | 'max'
-    verbosity?: number
-}
-
-export interface customscript {
-    comment: string
-    in: string
-    out: string
-    type: string
-    flag?: string
-    ableFlag?: boolean
-}
-
-export type triggerscript = triggerscriptMain
-
-export interface loreBook {
-    key: string
-    secondkey: string
-    insertorder: number
-    comment: string
-    content: string
-    mode: 'multiple' | 'constant' | 'normal' | 'child' | 'folder'
-    alwaysActive: boolean
-    selective: boolean
-    role?: 'system' | 'user' | 'assistant'
-    extentions?: {
-        risu_case_sensitive: boolean
-        risu_imageTagBundleId?: string
-    }
-    activationPercent?: number
-    loreCache?: {
-        key: string
-        data: string[]
-    }
-    useRegex?: boolean
-    bookVersion?: number
-    id?: string
-    folder?: string
-}
-
-export interface character {
-    type?: 'character'
-    name: string
-    image?: string
-    firstMessage: string
-    desc: string
-    notes: string
-    chats: Chat[]
-    chatFolders: ChatFolder[]
-    bias: [string, number][]
-    /** Legacy emotion images; migrated into additionalAssets when the character is opened. */
-    emotionImages?: [string, string][]
-    globalLore: loreBook[]
-    chaId: string
-    customscript: customscript[]
-    triggerscript: triggerscript[]
-    utilityBot: boolean
-    exampleMessage: string
-    removedQuotes?: boolean
-    creatorNotes: string
-    systemPrompt: string
-    postHistoryInstructions: string
-    alternateGreetings: string[]
-    tags: string[]
-    creator: string
-    personality: string
-    scenario: string
-    firstMsgIndex: number
-    loreSettings?: loreSettings
-    loreExt?: Record<string, unknown> & { risu_fullWordMatching?: boolean; risu_imageTagBundleLorebookId?: string }
-    additionalData?: {
-        tag?: string[]
-        creator?: string
-        character_version?: string
-    }
-    ttsPresetId?: string
-    supaMemory?: boolean
-    additionalAssets?: [string, string, string][]
-    replaceGlobalNote: string
-    backgroundHTML?: string
-    backgroundCSS?: string
-    license?: string
-    additionalText: string
-    scriptstate?: { [key: string]: string | number | boolean }
-    depth_prompt?: { depth: number; prompt: string }
-    extentions?: Record<string, unknown>
-    largePortrait?: boolean
-    trashTime?: number
-    /** Folder the character left when trashed; restoring recreates it if it was dropped while empty. */
-    trashFolder?: Omit<folder, 'data'>
-    nickname?: string
-    source?: string[]
-    group_only_greetings?: string[]
-    creation_date?: number
-    modification_date?: number
-    ccAssets?: Array<{
-        type: string
-        uri: string
-        name: string
-        ext: string
-    }>
-    defaultVariables?: string
-    onboarding?: CharacterOnboarding
-    lowLevelAccess?: boolean
-    hideChatIcon?: boolean
-    lastInteraction?: number
-    translatorNote?: string
-    escapeOutput?: boolean
-    prebuiltAssetCommand?: boolean
-    prebuiltAssetStyle?: string
-    prebuiltAssetExclude?: string[]
-    modules?: string[]
-    moduleNamespace?: string
-    coldstorage?: string
-    coldStoragedChats?: string[]
-    customModuleToggle?: string
-}
-
-export interface loreSettings {
-    tokenBudget: number
-    scanDepth: number
-    recursiveScanning: boolean
-    fullWordMatching?: boolean
-}
-
-export function purgeUnsupportedGroupChats(db: Database): number {
-    const before = db.characters.length
-    db.characters = db.characters.filter((char): char is character => (char as { type?: string })?.type !== 'group')
-    if (db.characterOrder?.length) {
-        const validIds = new Set(db.characters.map(char => char.chaId))
-        const nextOrder: (string | folder)[] = []
-        for (const entry of db.characterOrder) {
-            if (typeof entry === 'string') {
-                if (validIds.has(entry)) {
-                    nextOrder.push(entry)
-                }
-                continue
-            }
-            const data = entry.data.filter(id => validIds.has(id))
-            if (data.length > 0) {
-                nextOrder.push({ ...entry, data })
-            }
-        }
-        db.characterOrder = nextOrder
-    }
-    return before - db.characters.length
-}
-export interface botPreset extends PresetTagFields {
-    id?: string
-    name?: string
-    mainPrompt: string
-    jailbreak: string
-    globalNote: string
-    temperature: number
-    maxContext: number
-    maxResponse: number
-    frequencyPenalty: number
-    PresensePenalty: number
-    formatingOrder: FormatingOrderItem[]
-    currentPluginProvider?: string
-    bias: [string, number][]
-    promptTemplate?: PromptItem[]
-    top_p?: number
-    promptSettings?: PromptSettings
-    repetition_penalty?: number
-    min_p?: number
-    top_a?: number
-    customPromptTemplateToggle?: string
-    templateDefaultVariables?: string
-    moduleIntergration?: string
-    hypaPresetIntegration?: string
-    top_k?: number
-    jsonSchemaEnabled?: boolean
-    jsonSchema?: string
-    strictJsonSchema?: boolean
-    extractJson?: string
-    seperateParametersEnabled?: boolean
-    seperateParameters?: {
-        memory: SeparateParameters
-        emotion: SeparateParameters
-        translate: SeparateParameters
-        otherAx: SeparateParameters
-        overrides: Record<string, SeparateParameters>
-    }
-    systemContentReplacement?: string
-    systemRoleReplacement?: 'user' | 'assistant'
-    enableCustomFlags?: boolean
-    customFlags?: LLMFlags[]
-    image?: string
-    regex?: customscript[]
-    reasonEffort?: number
-    thinkingTokens?: number
-    seperateModelsForAxModels?: boolean
-    seperateModels?: {
-        memory: string
-        emotion: string
-        translate: string
-        otherAx: string
-    }
-    verbosity?: number
-}
-
-export interface PromptPresetFolder {
-    id: string
-    name: string
-}
-
-/** @deprecated Use PresetTag. */
-export type { PresetTag }
-
-export interface themePreset extends PresetTagFields {
-    id: string
-    name: string
-    theme: string
-    standardChatWidth?: 'standard' | 'wide' | 'full'
-    guiHTML: string
-    customCSS: string
-    waifuWidth: number
-    colorSchemeName: string
-    colorScheme: ColorScheme
-    textTheme: string
-    customTextTheme: {
-        FontColorStandard: string
-        FontColorBold: string
-        FontColorItalic: string
-        FontColorItalicBold: string
-        FontColorQuote1: string
-        FontColorQuote2: string
-    }
-    font: string
-    customFont: string
-    zoomsize: number
-    lineHeight: number
-    iconsize: number
-    textAreaSize: number
-    textAreaTextSize: number
-    sideBarSize: number
-    assetWidth: number
-    animationDurationMultiplier: number
-    settingsCloseButtonSize: number
-    showFirstMessagePages: boolean
-    hideRealm: boolean
-    hideAllImages?: boolean
-    preloadChatImages?: boolean
-    customBackground: string
-    textScreenColor?: string
-    textBorder?: boolean
-    textBorderColor?: string
-    showSavingIcon: boolean
-    useAdditionalAssetsPreview: boolean
-    useLegacyGUI: boolean
-    unformatQuotes: boolean
-    blockquoteStyling?: boolean
-    cornerBracketStyling?: boolean
-    customQuotes: boolean
-    customQuotesData?: [string, string, string, string]
-}
-
-export type FolderDisplayMode = 'icon' | 'image' | 'name'
-
-export interface folder {
-    displayMode?: FolderDisplayMode
-    icon?: string
-    name: string
-    data: string[]
-    color: string
-    id: string
-    localOnly?: boolean
-    imgFile?: string
-    img?: string
-}
-
-export interface NAIImgConfig {
-    width: number
-    height: number
-    sampler: string
-    noise_schedule: string
-    steps: number
-    scale: number
-    cfg_rescale: number
-    legacy_uc: boolean
-    variety_plus: boolean
-}
-
-interface ComfyConfig {
-    workflow: string
-    timeout: number
-}
-
-export type FormatingOrderItem =
-    | 'main'
-    | 'jailbreak'
-    | 'chats'
-    | 'lorebook'
-    | 'globalNote'
-    | 'authorNote'
-    | 'lastChat'
-    | 'description'
-    | 'postEverything'
-    | 'personaPrompt'
-
-export function normalizeChat(chat: Partial<Chat>): Chat {
-    const c = chat as Chat
-    if (!Array.isArray(c.message)) c.message = []
-    ensureUniqueEntityIds(c.message, createEntityId, 'chatId')
-    if (typeof c.note !== 'string') c.note = ''
-    if (typeof c.name !== 'string') c.name = ''
-    if (!Array.isArray(c.localLore)) c.localLore = []
-    return c
-}
-
-export interface Chat {
-    message: Message[]
-    note: string
-    name: string
-    localLore: loreBook[]
-    isStreaming?: boolean
-    scriptstate?: { [key: string]: string | number | boolean }
-    modules?: string[]
-    imageReferencePresetIds?: string[]
-    id?: string
-    bindedPersona?: string
-    bindedBotPreset?: string
-    fmIndex?: number
-    /** Separate from message.disabled because the greeting lives on the character, not in message[]. */
-    firstMessageDisabled?: boolean
-    hypaV3Data?: SerializableHypaV3Data
-    folderId?: string
-    lastDate?: number
-    bookmarks?: string[]
-    bookmarkNames?: { [chatId: string]: string }
-    /** Original-compatible bookmark fields are present only during import/export. */
-    bookmarkTagIds?: { [chatId: string]: string[] }
-    supaMemory?: boolean
-    savedToggleValues?: Record<string, string>
-    modelBinding?: ModelBindingSet
-    usePromptPresetParams?: boolean
-    onboardingDone?: boolean
-    /** Runtime-only: true while awaiting hydration from server. Never persisted. */
-    _placeholder?: boolean
-}
-
-export interface OnboardingOption {
-    label: string
-    value: string
-}
-
-export interface OnboardingQuestion {
-    id: string
-    title: string
-    description?: string
-    type: 'single' | 'multiple' | 'text'
-    varName: string
-    required?: boolean
-    options: OnboardingOption[]
-    placeholder?: string
-}
-
-export interface CharacterOnboarding {
-    enabled: boolean
-    mode: 'form' | 'html'
-    title?: string
-    description?: string
-    questions: OnboardingQuestion[]
-    html?: string
-    floatingButton?: boolean
-}
-
-export type { ChatStub } from './chatStub'
-export { isChatStub }
-
-export type ChatOrStub = Chat | import('./chatStub').ChatStub
-
-export interface ChatFolder {
-    id: string
-    name?: string
-    color?: string
-    folded: boolean
-    localOnly?: boolean
-    icon?: string
-}
-
-export interface Message {
-    role: 'user' | 'char'
-    data: string
-    kind?: 'imageGeneration'
-    saying?: string
-    chatId?: string
-    time?: number
-    generationInfo?: MessageGenerationInfo
-    promptInfo?: MessagePresetInfo
-    name?: string
-    disabled?: false | true | 'allBefore'
-    isComment?: boolean
-    isRecovering?: boolean
-    recoveryDisplayData?: string
-    swipes?: string[]
-    swipeId?: number
-    // Parallel metadata keeps swipes as strings for card/save compatibility.
-    swipeMetadata?: MessageSwipeMetadata[]
-}
-
-export interface MessageSwipeMetadata {
-    chatId?: string
-    time?: number
-    generationInfo?: MessageGenerationInfo
-    promptInfo?: MessagePresetInfo
-}
-
-export interface MessageGenerationInfo {
-    model?: string
-    generationId?: string
-    inputTokens?: number
-    // Save compatibility keeps this name for the configured token limit, not actual usage.
-    outputTokens?: number
-    maxContext?: number
-    stageTiming?: {
-        stage1?: number
-        stage2?: number
-        stage3?: number
-        stage4?: number
-    }
-}
-
-export interface MessagePresetInfo {
-    promptName?: string
-    promptToggles?: { key: string; value: string }[]
-    promptText?: OpenAIChat[]
-}
-
-export interface PromptDiffPrefs {
-    diffStyle: 'line' | 'intraline'
-    formatStyle: 'raw' | 'card'
-    viewStyle: 'unified' | 'split'
-    isGrouped: boolean
-    showOnlyChanges: boolean
-    contextRadius: number
-}
-
-export const presetTemplate = {
-    id: '',
-    name: 'New Preset',
-    mainPrompt: defaultMainPrompt,
-    jailbreak: defaultJailbreak,
-    globalNote: '',
-    temperature: 80,
-    maxContext: 4000,
-    maxResponse: 500,
-    frequencyPenalty: 70,
-    PresensePenalty: 70,
-    formatingOrder: [...DEFAULT_PROMPT_FORMAT_ORDER],
-    promptTemplate: createPromptTemplateFromLegacy(),
-    currentPluginProvider: '',
-    bias: [],
-    top_p: 1,
-    promptSettings: {
-        assistantPrefill: '',
-        sendChatAsSystem: false,
-    },
-    repetition_penalty: 1,
-    min_p: 0,
-    top_a: 0,
-    customPromptTemplateToggle: '',
-    templateDefaultVariables: '',
-    moduleIntergration: '',
-    hypaPresetIntegration: '',
-    top_k: 0,
-    jsonSchemaEnabled: false,
-    jsonSchema: '',
-    strictJsonSchema: true,
-    extractJson: '',
-    systemContentReplacement: 'system: {{slot}}',
-    systemRoleReplacement: 'user',
-    customFlags: [],
-    enableCustomFlags: false,
-    regex: [],
-    reasonEffort: 0,
-    thinkingTokens: null,
-    verbosity: 1,
-} satisfies botPreset
-
-const promptPresetFieldPairs = [
-    ...(
-        [
-            'mainPrompt',
-            'jailbreak',
-            'globalNote',
-            'temperature',
-            'maxContext',
-            'maxResponse',
-            'frequencyPenalty',
-            'PresensePenalty',
-            'formatingOrder',
-            'currentPluginProvider',
-            'bias',
-            'top_p',
-            'promptSettings',
-            'repetition_penalty',
-            'min_p',
-            'top_a',
-            'customPromptTemplateToggle',
-            'templateDefaultVariables',
-            'moduleIntergration',
-            'hypaPresetIntegration',
-            'top_k',
-            'jsonSchemaEnabled',
-            'jsonSchema',
-            'strictJsonSchema',
-            'extractJson',
-            'systemContentReplacement',
-            'systemRoleReplacement',
-            'customFlags',
-            'enableCustomFlags',
-            'thinkingTokens',
-            'verbosity',
-        ] as const
-    ).map(key => [key, key] as const),
-    ['regex', 'presetRegex'],
-    ['reasonEffort', 'reasoningEffort'],
-] as const satisfies readonly (readonly [keyof botPreset, keyof Database])[]
-
-type FieldRecord = Record<string, unknown>
-
-function fillPromptPresetDefaults(data: Database) {
-    const target = data as unknown as FieldRecord
-    const defaults = presetTemplate as unknown as FieldRecord
-    for (const [presetKey, dbKey] of promptPresetFieldPairs) {
-        target[dbKey] ??= cloneChatValue(defaults[presetKey])
-    }
-}
-
-export const themePresetTemplate: themePreset = {
-    id: createEntityId(),
-    name: 'New Theme',
-    theme: '',
-    standardChatWidth: 'standard',
-    guiHTML: '',
-    customCSS: '',
-    waifuWidth: 100,
-    colorSchemeName: 'default',
-    colorScheme: structuredClone(defaultColorScheme),
-    textTheme: 'standard',
-    customTextTheme: {
-        FontColorStandard: '#f8f8f2',
-        FontColorBold: '#f8f8f2',
-        FontColorItalic: '#8C8D93',
-        FontColorItalicBold: '#8C8D93',
-        FontColorQuote1: '#8BE9FD',
-        FontColorQuote2: '#FFB86C',
-    },
-    font: 'default',
-    customFont: '',
-    zoomsize: 120,
-    lineHeight: 1.3,
-    iconsize: 70,
-    textAreaSize: 0,
-    textAreaTextSize: 0,
-    sideBarSize: 0,
-    assetWidth: -1,
-    animationDurationMultiplier: 1,
-    settingsCloseButtonSize: 24,
-    showFirstMessagePages: false,
-    hideRealm: false,
-    hideAllImages: false,
-    preloadChatImages: true,
-    customBackground: '',
-    textScreenColor: DEFAULT_TEXT_SCREEN_COLOR,
-    textBorder: false,
-    textBorderColor: DEFAULT_TEXT_BORDER_COLOR,
-    showSavingIcon: false,
-    useAdditionalAssetsPreview: false,
-    useLegacyGUI: false,
-    unformatQuotes: false,
-    blockquoteStyling: false,
-    cornerBracketStyling: false,
-    customQuotes: false,
-    customQuotesData: ['"', '"', '\u2018', '\u2019'],
-}
-
-export function createBotPresetTemplate(): botPreset {
-    return clonePresetWithNewId(presetTemplate)
-}
-
 export function getActiveBotPreset(): botPreset | null {
     return getBotPresetById(getDatabase().activePromptPresetId)
 }
 
 export function getBotPresetById(id: string): botPreset | null {
     const db = getDatabase()
-    if (!id || !Array.isArray(db.botPresets)) return null
-    return db.botPresets.find(p => p?.id === id) ?? null
+    const index = findPromptPresetIndex(db, id)
+    return index < 0 ? null : db.botPresets[index]
 }
 
 export function saveCurrentPreset() {
-    const db = getDatabase()
-    const currentPreset = getActiveBotPreset()
-    if (!currentPreset) return
-    const target = { ...currentPreset } as unknown as FieldRecord
-    const source = db as unknown as FieldRecord
-    // Preserve preset-specific fields and unknown legacy keys when saving.
-    for (const [presetKey, dbKey] of promptPresetFieldPairs) {
-        target[presetKey] = cloneChatValue(source[dbKey])
-    }
-    const savedPreset: botPreset = {
-        ...(target as unknown as botPreset),
-        promptTemplate: normalizePromptTemplate(db.promptTemplate, db),
-        // Auxiliary parameters stay global; these copies exist only for older exports and clients.
-        seperateParametersEnabled: db.seperateParametersEnabled ?? false,
-        seperateParameters: cloneChatValue(db.seperateParameters),
-        seperateModelsForAxModels: false,
-        seperateModels: null,
-    }
-    db.botPresets = db.botPresets.map(preset => (preset.id === currentPreset.id ? savedPreset : preset))
+    savePromptPreset(getDatabase())
 }
 
-export function copyPreset(id: number) {
-    saveCurrentPreset()
+export function copyPreset(index: number) {
     const db = getDatabase()
-    const result = duplicatePresetItem(db.botPresets, id, source => {
+    savePromptPreset(db)
+    const result = duplicatePresetItem(db.botPresets, index, source => {
         const copy = clonePresetWithNewId(source)
         copy.name += ' Copy'
         return copy
@@ -1749,86 +230,22 @@ export function copyPreset(id: number) {
 }
 
 export function changeToPreset(id: string) {
-    if (!getBotPresetById(id)) return
-    saveCurrentPreset()
     const db = getDatabase()
-    const newPres = getBotPresetById(id)!
+    const index = findPromptPresetIndex(db, id)
+    if (index < 0) return
+    savePromptPreset(db)
     db.activePromptPresetId = id
-    setPreset(db, newPres)
+    setPreset(db, db.botPresets[index])
     const chat = getCurrentChat()
-    if (chat) {
-        loadTogglesFromChat(chat)
-    }
+    if (chat) loadTogglesFromChat(chat)
 }
-
-export function applyHypaPresetIntegration(db: Database) {
-    const name = db.hypaPresetIntegration
-    if (!name) return
-    const index = db.hypaV3Presets.findIndex(preset => preset.name === name)
-    if (index >= 0) db.hypaV3PresetId = index
-}
-
-export function setPreset(db: Database, newPres: botPreset) {
-    const target = db as unknown as FieldRecord
-    const source = newPres as unknown as FieldRecord
-    const defaults = presetTemplate as unknown as FieldRecord
-    // Fields missing from older presets reset to defaults instead of leaking from the previous preset.
-    for (const [presetKey, dbKey] of promptPresetFieldPairs) {
-        target[dbKey] = cloneChatValue(source[presetKey] ?? defaults[presetKey])
-    }
-    db.promptTemplate = normalizePromptTemplate(newPres.promptTemplate, newPres)
-    applyHypaPresetIntegration(db)
-    return db
-}
-
-const themePresetFields = (Object.keys(themePresetTemplate) as (keyof themePreset)[]).filter(
-    key => key !== 'id' && key !== 'name',
-)
 
 export function saveCurrentThemePreset(db: Database = getDatabase()) {
-    const pres = Array.isArray(db.themePresets) ? db.themePresets : []
-    const current = pres[db.themePresetsId]
-    const source = db as unknown as FieldRecord
-    const saved = {
-        id: current?.id ?? createEntityId(),
-        name: current?.name ?? 'Default',
-        tagIds: cloneChatValue(current?.tagIds),
-    } as themePreset
-    for (const key of themePresetFields) {
-        ;(saved as unknown as FieldRecord)[key] = cloneChatValue(source[key])
-    }
-    saved.theme = normalizeTheme(db.theme)
-    saved.textTheme = normalizeTextTheme(db.textTheme)
-    if (db.themePresetsId >= pres.length) {
-        pres.push(saved)
-    } else {
-        pres[db.themePresetsId] = saved
-    }
-    db.themePresets = pres
+    saveThemePreset(db)
 }
 
-export function changeToThemePreset(id = 0, savecurrent = true) {
-    if (savecurrent) {
-        saveCurrentThemePreset()
-    }
+export function changeToThemePreset(id = 0, saveCurrent = true) {
     const db = getDatabase()
-    const p = db.themePresets[id]
-    if (!p) return
-    db.themePresetsId = id
-    const target = db as unknown as FieldRecord
-    const source = p as unknown as FieldRecord
-    const defaults = themePresetTemplate as unknown as FieldRecord
-    // Fields missing from older presets reset to defaults instead of leaking from the previous preset.
-    for (const key of themePresetFields) {
-        target[key] = cloneChatValue(source[key] ?? defaults[key])
-    }
-    db.theme = normalizeTheme(db.theme)
-    db.textTheme = normalizeTextTheme(db.textTheme)
-    db.colorScheme = normalizeColorScheme(db.colorScheme) ?? structuredClone(defaultColorScheme)
+    if (saveCurrent) saveThemePreset(db)
+    applyThemePreset(db, id)
 }
-
-import type { RisuModule } from '../process/modules'
-import { DBState, selIdState } from '../stores.svelte'
-import type { LLMFlags } from '../model/types'
-import type { HypaModel } from '../process/memory/hypamemory'
-import type { OpenAIChat } from '../process/index.svelte'

@@ -5,6 +5,7 @@ import {
     normalizeSystemRoleReplacement,
     setDatabase,
     setDatabaseLite,
+    saveCurrentPreset,
     getCurrentChat,
     loadTogglesFromChat,
     saveTogglesToChat,
@@ -17,7 +18,7 @@ import { DBState } from '../stores.svelte'
 import { setChatPage } from './chatSelection.svelte'
 
 vi.mock('../stores.svelte', () => ({
-    DBState: { db: {} as any },
+    DBState: { db: {} },
     selIdState: { selId: 0 },
 }))
 vi.mock('../globalApi.svelte', () => ({
@@ -184,6 +185,98 @@ describe('database chat normalization', () => {
 })
 
 describe('database settings normalization', () => {
+    function loadDatabase(settings: Record<string, unknown> = {}) {
+        setDatabase(settings as unknown as Database)
+        return DBState.db
+    }
+
+    it('initializes the collections required for the first save', () => {
+        const db = loadDatabase()
+        expect(db).toMatchObject({
+            characters: [],
+            botPresets: [{ id: expect.any(String) }],
+            modules: [],
+            personas: [{ id: expect.any(String) }],
+            pluginCustomStorage: {},
+        })
+    })
+
+    it('migrates legacy switches without overwriting a custom sound or zero volume', () => {
+        const db = loadDatabase({
+            playMessage: true,
+            messageSound: 'custom',
+            messageSoundVolume: 0,
+            playMessageOnTranslateEnd: false,
+            translateSound: 'custom',
+            keepSessionAlive: 'pip',
+        })
+
+        expect(db).toMatchObject({
+            messageSound: 'custom',
+            messageSoundVolume: 0,
+            translateSound: 'silent',
+            keepSessionAlive: true,
+        })
+        expect(db).not.toHaveProperty('playMessage')
+        expect(db).not.toHaveProperty('playMessageOnTranslateEnd')
+    })
+
+    it('seeds the memory prompt once and keeps subsequent edits on reload', () => {
+        const db = loadDatabase({ supaMemoryPrompt: 'seed' })
+        const preset = db.hypaV3Presets[0]
+        expect(preset.settings.summarizationPrompt).toBe('seed')
+
+        const id = preset.id
+        preset.settings.summarizationPrompt = 'edited'
+        setDatabase(db)
+
+        expect(db).toMatchObject({
+            supaMemoryPrompt: 'seed',
+            hypaV3Presets: [{ id, settings: { summarizationPrompt: 'edited' } }],
+        })
+    })
+
+    it('retains legacy database and preset fields when saving edits', async () => {
+        const legacy = {
+            additionalPrompt: 'legacy prompt',
+            descriptionPrefix: 'legacy prefix',
+            presetChain: 'legacy-preset',
+            customModels: [{ id: 'xcustom:::legacy', opaque: true }],
+            modelPresetLocalRegistryOnly: true,
+            modelRegistrySeen: { legacy: 1 },
+            useCustomModelRegistry: true,
+            modelProfileRegistryBaseUrl: 'https://legacy.example',
+            aiModel: 'legacy-main',
+            subModel: 'legacy-sub',
+            promptPreprocess: true,
+            instructChatTemplate: 'synthetic-template',
+            JinjaTemplate: 'synthetic-jinja',
+            useInstructPrompt: true,
+        }
+        const db = loadDatabase({
+            ...structuredClone(legacy),
+            comfyConfig: { posNodeID: '4', negNodeID: '5', timeout: 0 },
+            botPresets: [{ id: 'preset', promptPreprocess: false, JinjaTemplate: 'preset-template' }],
+            hypaV3Presets: [{ id: 'memory', settings: { summarizationModel: 'legacy', queryChatCount: 'invalid' } }],
+            imageGenerationPresets: [{ id: 'image', settings: { comfyConfig: { posNodeID: '9' } } }],
+        })
+        const baseline = new EntityBaseline()
+        await baseline.init(db)
+
+        db.reasoningEffort = 2
+        db.comfyConfig.workflow = 'edited'
+        saveCurrentPreset()
+        await baseline.set(db)
+
+        expect(baseline.getBaselineSnapshot()).toMatchObject({
+            ...legacy,
+            comfyConfig: { posNodeID: '4', negNodeID: '5', timeout: 0, workflow: 'edited' },
+            botPresets: [{ reasonEffort: 2, promptPreprocess: false, JinjaTemplate: 'preset-template' }],
+            hypaV3Presets: [{ settings: { summarizationModel: 'legacy', queryChatCount: expect.any(Number) } }],
+            imageGenerationPresets: [{ settings: { comfyConfig: { posNodeID: '9', timeout: 0 } } }],
+        })
+    })
+
     it('rebuilds an empty persona list and resets its selection', () => {
         const database = {
             username: 'User',
@@ -191,7 +284,7 @@ describe('database settings normalization', () => {
             userNote: 'note',
             personas: [],
             selectedPersona: 4,
-        } as any
+        } as Database
 
         normalizePersonaSelection(database)
 
@@ -213,7 +306,7 @@ describe('database settings normalization', () => {
             { id: 'a', name: 'A' },
             { id: 'b', name: 'B' },
         ]
-        const database = { personas, selectedPersona: 2 } as any
+        const database = { personas, selectedPersona: 2 } as Database
 
         normalizePersonaSelection(database)
 
@@ -225,20 +318,4 @@ describe('database settings normalization', () => {
         expect(normalizeSystemRoleReplacement('')).toBe('user')
         expect(normalizeSystemRoleReplacement('assistant')).toBe('assistant')
     })
-})
-
-it('preserves legacy settings through database load and save', async () => {
-    const legacy = {
-        modelRegistrySeen: ['synthetic-model'],
-        instructChatTemplate: 'synthetic-template',
-        JinjaTemplate: 'synthetic-jinja',
-        useInstructPrompt: true,
-    }
-    setDatabase({ ...legacy, characters: [], botPresets: [{ id: 'preset', name: 'Preset', ...legacy }] } as any)
-    const baseline = new EntityBaseline()
-    await baseline.init(DBState.db)
-    await baseline.set(DBState.db)
-    const saved = baseline.getBaselineSnapshot()
-    expect(saved).toMatchObject(legacy)
-    expect(saved.botPresets[0]).toMatchObject(legacy)
 })

@@ -1,25 +1,17 @@
 import { Buffer } from 'buffer'
 import { createEntityId } from 'src/ts/id'
 import { forageStorage } from '../globalApi.svelte'
-import { normalizeTextTheme } from '../gui/textTheme'
-import {
-    type botPreset,
-    normalizePromptTemplate,
-    normalizeTheme,
-    presetTemplate,
-    themePresetTemplate,
-    type themePreset,
-} from '../storage/database.svelte'
+import type { botPreset, themePreset } from '../storage/databaseTypes'
+import { normalizePromptTemplate, presetTemplate } from '../storage/promptPresets'
+import { normalizeThemeSettings, themePresetFields, themePresetTemplate } from '../storage/themePresets'
 import { importedTagFields, normalizePresetTagFields } from './tags'
 import { pickFields } from '../util/pickFields'
-import { defaultColorScheme, normalizeColorScheme } from '../gui/colorscheme'
 
 export type PresetImportFile = {
     name: string
     data: Uint8Array
 }
 
-const themeFields = Object.keys(themePresetTemplate).filter(key => key !== 'id' && key !== 'name')
 const importedThemeFields = [...Object.keys(themePresetTemplate), ...importedTagFields]
 
 const optionalPromptPresetFields = {
@@ -50,7 +42,7 @@ function isThemePreset(value: unknown): value is Partial<themePreset> {
         !!value &&
         typeof value === 'object' &&
         !Array.isArray(value) &&
-        themeFields.some(key => Object.hasOwn(value, key))
+        themePresetFields.some(key => Object.hasOwn(value, key))
     )
 }
 
@@ -66,11 +58,9 @@ export async function readThemePresetFile(file: PresetImportFile): Promise<theme
     ) {
         pre.standardChatWidth = legacyWidth
     }
-    pre.colorScheme = normalizeColorScheme(pre.colorScheme) ?? structuredClone(defaultColorScheme)
+    normalizeThemeSettings(pre)
     pre.name = pre.name ?? 'Imported Theme'
     pre.id = createEntityId()
-    pre.theme = normalizeTheme(pre.theme)
-    pre.textTheme = normalizeTextTheme(pre.textTheme)
     return normalizePresetTagFields(pre)
 }
 

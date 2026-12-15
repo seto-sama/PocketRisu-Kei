@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { character } from '../../../storage/database.svelte'
+import type { character } from '../../../storage/chatTypes'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveConflictState } from '../../../storage/saveConflict.svelte'
 import type { RevenantWorkflow } from '../types'
