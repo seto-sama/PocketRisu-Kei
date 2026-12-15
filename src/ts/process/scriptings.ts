@@ -57,9 +57,9 @@ import {
     type LuaAxLlmMode,
 } from './luaLlmCore';
 let luaFactory:LuaFactory
-let ScriptingSafeIds = new Set<string>()
-let ScriptingEditDisplayIds = new Set<string>()
-let ScriptingLowLevelIds = new Set<string>()
+const ScriptingSafeIds = new Set<string>()
+const ScriptingEditDisplayIds = new Set<string>()
+const ScriptingLowLevelIds = new Set<string>()
 let lastRequestResetTime = 0
 let lastRequestsCount = 0
 
@@ -131,7 +131,7 @@ export async function runScripted(code:string, arg:{
     const mode = arg.mode ?? 'manual'
 
     let stopSending = false
-    let lowLevelAccess = arg.lowLevelAccess ?? false
+    const lowLevelAccess = arg.lowLevelAccess ?? false
     let execution: LuaExecution | undefined
     let nextCallIndex = 0
     const completedJobIds = new Set(arg.revenantReplayJobIds)
@@ -252,7 +252,7 @@ export async function runScripted(code:string, arg:{
                 }
             })
 
-            addEffect('reloadDisplay', (id:string) => {
+            addEffect('reloadDisplay', (_id:string) => {
                 invalidateDisplay()
             })
 
@@ -321,7 +321,7 @@ export async function runScripted(code:string, arg:{
                         data: text
                     })
 
-                } catch (error) {
+                } catch {
                     return JSON.stringify({
                         status: 400,
                         data: 'internal error'
@@ -546,11 +546,11 @@ export async function runScripted(code:string, arg:{
                 return luaLlmResult(true, result.result)
             })
             
-            addEffect('getPersonaName', (id:string) => {
+            addEffect('getPersonaName', (_id:string) => {
                 return getUserName()
             })
 
-            addEffect('getPersonaDescription', (id:string) => {
+            addEffect('getPersonaDescription', (_id:string) => {
                 return risuChatParser(getPersonaPrompt(), { chara: char.type === 'character' ? char : undefined })
             })
 
@@ -673,7 +673,7 @@ export async function runScripted(code:string, arg:{
             await prepareLuaEngine(luaEngine, apis)
             await runLuaSource(luaEngine, wrapRevenantLua(code))
         }
-        let accessKey = createEntityId()
+        const accessKey = createEntityId()
         if(mode === 'editDisplay'){
             ScriptingEditDisplayIds.add(accessKey)
         }
@@ -808,7 +808,7 @@ async function makeLuaFactory(){
                     code = await res.text()
                     break
                 }
-            } catch (error) {}
+            } catch {}
         }
         await mountLuaModule(_luaFactory, name, code)
     }
@@ -864,7 +864,7 @@ export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:char
 
         const triggers = char.triggerscript.concat(getModuleTriggers())
     
-        for(let trigger of triggers){
+        for(const trigger of triggers){
             if(trigger?.effect?.[0]?.type === 'triggerlua'){
                 const code = trigger.effect[0].code
                 if (!luaMayListenForEditMode(code, mode)) continue
@@ -882,7 +882,7 @@ export async function runLuaEditTrigger<T extends string|OpenAIChat[]>(char:char
         
     
         return data   
-    } catch (error) {
+    } catch {
         return content
     }
 }

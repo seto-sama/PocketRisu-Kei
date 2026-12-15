@@ -36,7 +36,7 @@ export function applyRegexScripts(data: string, scripts: customscript[], mode: S
 
         if(script.type === mode){
 
-            let outScript2 = script.out.replaceAll("$n", "\n")
+            const outScript2 = script.out.replaceAll("$n", "\n")
             let outScript = outScript2.replace(dreg, "$&")
             let flag = 'g'
             if(script.ableFlag){
@@ -84,7 +84,7 @@ export function applyRegexScripts(data: string, scripts: customscript[], mode: S
                         for(const matched of matchAll){
                             if(matched){
                                 const inData = matched[0]
-                                let out = outScript.replace('@@move_top ', '').replace('@@move_bottom ', '')
+                                const out = outScript.replace('@@move_top ', '').replace('@@move_bottom ', '')
                                     .replace(/(?<!\$)\$[0-9]+/g, (v)=>{
                                         const index = parseInt(v.substring(1))
                                         if(index < matched.length){
@@ -158,7 +158,7 @@ export function applyRegexScripts(data: string, scripts: customscript[], mode: S
         }
     }
 
-    let parsedScripts:pScript[] = []
+    const parsedScripts:pScript[] = []
     let orderChanged = false
     for (const script of scripts){
         if(script.ableFlag && script.flag?.includes('<')){

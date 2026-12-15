@@ -468,7 +468,7 @@ export async function hypaMemoryV3(
             errorMessage = String(error);
         }
 
-        throw new Error(`${logPrefix} ${errorMessage}`);
+        throw new Error(`${logPrefix} ${errorMessage}`, { cause: error });
     }
 }
 

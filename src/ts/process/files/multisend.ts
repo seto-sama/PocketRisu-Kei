@@ -220,12 +220,10 @@ export async function postChatFile(query:string|{
             case 'webp':
             case 'gif':
             case 'avif':
-
             case 'wav':
             case 'mp3':
             case 'ogg':
             case 'flac':
-
             case 'mp4':
             case 'webm':
             case 'mpeg':

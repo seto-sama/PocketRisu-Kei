@@ -14,7 +14,7 @@ export function parseKeyValue(template:string){
         }
 
         return keyValue
-    } catch (error) {
+    } catch {
         return []
     }
 }

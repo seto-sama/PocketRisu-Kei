@@ -203,7 +203,7 @@ export function createSidebarDragController({ root, onTargetChange }: SidebarDra
     let targetSize: number | null = null
     let dragSizeFrame = 0
     let reorderRects = new Map<HTMLElement, ElementPosition>()
-    let reorderElements = new Map<HTMLElement, RelativeStyle>()
+    const reorderElements = new Map<HTMLElement, RelativeStyle>()
     let reorderFrame = 0
     let trackingPointerEvent = false
 

@@ -10,7 +10,7 @@ import { alertError, notifyError } from "./alert.svelte";
 import { sha256Hex } from "src/ts/hash";
 import { EntityBaseline, type SaveChanges } from "./storage/entityBaseline";
 import { databaseToEntities, diffEntities, entitiesToDatabase, mergeEntityEntries } from '../../shared/entities.mjs';
-import type { EntityPatch } from './storage/nodeStorage';
+import type { EntityPatch, PatchItemResult } from './storage/nodeStorage';
 import { discardPendingChatSaves, fetchChatFromServer, getChatServerEtag, isHydrating, saveChatToServer, ensureChatHydrated, loadChatPreview, convertStubsToPlaceholders, setChatServerEtag, mergeHydratedChatWithMetadata } from "./storage/chatStorage";
 import { getInitialChatLoadPages } from "./chatLoadPages";
 import {
@@ -30,7 +30,6 @@ import { finalizeImportedBookmarks, prepareBookmarkCompatibleChats } from './boo
 import { reconcilePendingChanges } from "./storage/patchRebase";
 import { chooseEntitySaveConflict } from './storage/saveConflict.svelte';
 import { DeltaSave } from './storage/deltaSave';
-import type { PatchItemResult } from './storage/nodeStorage';
 import {
     isClientWritableCharacterField,
     visitClientWritableRootValues,
@@ -123,7 +122,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
     if (fileName) {
         fileExtension = fileName.split('.').pop()
     }
-    let form = `assets/${id}.${fileExtension}`
+    const form = `assets/${id}.${fileExtension}`
     const replacer = await forageStorage.setItem(form, data)
     if (replacer) {
         return replacer
@@ -131,7 +130,7 @@ export async function saveAsset(data: Uint8Array, customId: string = '', fileNam
     return form
 }
 
-export let saving = $state({
+export const saving = $state({
     state: false
 })
 
@@ -1108,7 +1107,7 @@ export class BlankWriter {
     async init() {
     }
 
-    async write(key: string, data: Uint8Array | string) {
+    async write(_key: string, _data: Uint8Array | string) {
     }
 
     async end() {
@@ -1138,7 +1137,7 @@ export const chatFoldedState = $state<{
 })
 
 // Exported, so $derived can't be used here.
-export let chatFoldedStateMessageIndex = $state({
+export const chatFoldedStateMessageIndex = $state({
     index: -1
 })
 
@@ -1253,7 +1252,7 @@ export function createChatCopyName(
     type: 'Copy'|'Branch',
     chats = getCurrentCharacter().chats,
 ): string {
-    let name = originalName.replaceAll(/\(((Copy|Branch)( \d+)?)\)$/g, '').trim()
+    const name = originalName.replaceAll(/\(((Copy|Branch)( \d+)?)\)$/g, '').trim()
     let copyIndex = 1
     let newName = `${name} (${type})`
     while (chats.find((v) => v.name === newName)) {

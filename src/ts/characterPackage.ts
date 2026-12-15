@@ -14,11 +14,10 @@ import { sanitizeFileName } from './download'
 import { createBlankChar } from './blankCharacter'
 import { CharXWriter } from './process/processzip'
 import { zip } from './process/zip'
-import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch } from './process/files/inlays'
+import { getInlayAssetBlob, setInlayAsset, getInlayInfosBatch, reencodeImage } from './process/files/inlays'
 import { isInlayMediaType } from '../../shared/inlayTypes.mjs'
 import { setInlayMeta, type InlayAssetMeta } from './process/files/inlayMeta'
 import { PngChunk } from './pngChunk'
-import { reencodeImage } from './process/files/inlays'
 import {
     remapBookmarkTags,
 } from './bookmarks/bookmarkData'

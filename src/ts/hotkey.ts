@@ -310,31 +310,19 @@ export async function quickMenu(){
     const db = getDatabase()
     const showHypaV3 = db.hypaV3 && db.hypaV3Presets?.length > 1
 
-    const options = [
-        language.modelPresetMenu,
-        `${language.promptPresetMenu} ${language.presets}`,
-        language.persona,
-        language.themePresets,
-        ...(showHypaV3 ? [language.longTermMemory + ' ' + language.presets] : []),
-        language.cancel
+    const items = [
+        { label: language.modelPresetMenu, select: () => { overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen } },
+        { label: `${language.promptPresetMenu} ${language.presets}`, select: () => { overlayState.presetListOpen = !overlayState.presetListOpen } },
+        { label: language.persona, select: () => {
+            overlayState.personaListOpen = !overlayState.personaListOpen
+            overlayState.personaSelectCallback = null
+        } },
+        { label: language.themePresets, select: () => { overlayState.themePresetListOpen = !overlayState.themePresetListOpen } },
     ]
+    if (showHypaV3) {
+        items.push({ label: language.longTermMemory + ' ' + language.presets, select: () => { overlayState.hypaV3PresetListOpen = true } })
+    }
 
-    const sel = parseInt(await alertSelect(options))
-    let idx = 0
-    if(sel === idx++){
-        overlayState.modelPresetListOpen = !overlayState.modelPresetListOpen
-    }
-    else if(sel === idx++){
-        overlayState.presetListOpen = !overlayState.presetListOpen
-    }
-    else if(sel === idx++){
-        overlayState.personaListOpen = !overlayState.personaListOpen
-        overlayState.personaSelectCallback = null
-    }
-    else if(sel === idx++){
-        overlayState.themePresetListOpen = !overlayState.themePresetListOpen
-    }
-    else if(showHypaV3 && sel === idx++){
-        overlayState.hypaV3PresetListOpen = true
-    }
+    const selected = await alertSelect([...items.map(item => item.label), language.cancel])
+    items[parseInt(selected)]?.select()
 }

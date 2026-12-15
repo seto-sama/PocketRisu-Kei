@@ -101,7 +101,7 @@ export async function initializeMCPs(additionalMCPs?:string[]) {
                     }
                 }                   
                 catch (error) {
-                    throw new Error(`Failed to parse MCP JSON: ${error}`);
+                    throw new Error(`Failed to parse MCP JSON: ${error}`, { cause: error });
                 }
             }
 

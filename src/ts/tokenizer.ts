@@ -180,7 +180,7 @@ export async function getCharToken(char?:character|null){
 
     persistant += await basicTokenize(char.desc)
     for(const lore of char.globalLore){
-        let cont = lore.content.split('\n').filter((line) => {
+        const cont = lore.content.split('\n').filter((line) => {
             if(line.startsWith('@@')){
                 return false
             }

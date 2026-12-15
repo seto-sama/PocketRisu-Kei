@@ -160,7 +160,7 @@
             <Input bind:value={value.comment} oninput={(e) => {
                 value.comment = e.currentTarget.value
                 onSharedChange()
-            }} onchange={(e) => {
+            }} onchange={(_e) => {
                 invalidateDisplay()
             }} />
         </div>
@@ -177,7 +177,7 @@
     <div data-disclosure-field>
         <div data-disclosure-label>{language.regexOutput}</div>
         <div data-disclosure-control>
-            <Textarea autocomplete="off" bind:value={value.out} onInput={(e) => {
+            <Textarea autocomplete="off" bind:value={value.out} onInput={(_e) => {
                 onSharedChange()
                 invalidateDisplay()
             }} />

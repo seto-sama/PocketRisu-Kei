@@ -167,14 +167,14 @@ export async function importPlugin(code:string|null = null, argu:{
         const showError = (msg: string) => alertError(msg)
 
         let displayName: string = undefined
-        let arg: { [key: string]: 'int' | 'string' | string[] } = {}
-        let realArg: { [key: string]: number | string } = {}
-        let argMeta: { [key: string]: {[key:string]:string} } = {}
-        let customLink: ProviderPluginCustomLink[] = []
+        const arg: { [key: string]: 'int' | 'string' | string[] } = {}
+        const realArg: { [key: string]: number | string } = {}
+        const argMeta: { [key: string]: {[key:string]:string} } = {}
+        const customLink: ProviderPluginCustomLink[] = []
         let updateURL: string = ''
         let versionOfPlugin: string = '' //This is the version of the plugin itself, not the API version
         let apiVersion: string | undefined
-        let ipcList: string[] = []
+        const ipcList: string[] = []
         for (const line of splitedJs) {
             if (line.startsWith('//@name')) {
                 const provied = line.slice(7)
@@ -234,7 +234,7 @@ export async function importPlugin(code:string|null = null, argu:{
                 if(provied.length > 3){
                     const meta: {[key:string]:string} = {}
                     //Compatibility layer for unofficial meta
-                    let metaStr = provied.slice(3).join(' ').replace(
+                    const metaStr = provied.slice(3).join(' ').replace(
                         /{{(.+?)(::?(.+?))?}}/g,
                         (a,g1:string,g2,g3:string) => {
                             if (isDebugEnabled()) {
@@ -262,7 +262,7 @@ export async function importPlugin(code:string|null = null, argu:{
                         showError('plugin update URL must start with https, did you put it correctly?')
                         return false
                     }
-                } catch (error) {
+                } catch {
                     showError('plugin update URL is not a valid URL, did you put it correctly?')
                     return false
                 }
@@ -322,7 +322,7 @@ export async function importPlugin(code:string|null = null, argu:{
             }
         }
 
-        let pluginData: RisuPlugin = {
+        const pluginData: RisuPlugin = {
             name: name,
             script: jsFile,
             realArg: realArg,

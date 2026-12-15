@@ -388,7 +388,7 @@ class SafeDocument extends SafeElement {
                 throw new Error("Invalid protocol");
             }
             anchor.setAttribute('href', url.toString());
-        } catch (error) {
+        } catch {
             console.warn(`Invalid URL provided for anchor element: ${href}. Setting href to '#' instead.`);
             anchor.setAttribute('href', '#');
         }
@@ -1554,7 +1554,7 @@ const makeRisuaiAPIV3 = (iframe:HTMLIFrameElement,plugin:RisuPlugin) => {
                 });
             }
         },
-        saveSecretHeader: async (key: string, value: string|string[]) => {
+        saveSecretHeader: async (_key: string, _value: string|string[]) => {
             console.warn(`[RisuAI Plugin: ${plugin.name}] saveServerSecret is not implemented yet. This API is intended for securely storing sensitive information like API keys with write-only access for plugins. Please avoid using this API until it is implemented.`);
         }
     }

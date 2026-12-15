@@ -50,8 +50,8 @@
         if (!ele || stb || search.trim()) return
         stb = Sortable.create(ele, {
             onEnd: async () => {
-                let idx:number[] = []
-                ele.querySelectorAll('[data-risu-idx]').forEach((e, i) => {
+                const idx:number[] = []
+                ele.querySelectorAll('[data-risu-idx]').forEach((e, _i) => {
                     idx.push(parseInt(e.getAttribute('data-risu-idx')))
                 })
                 value = reorderRegexScriptGroups(scriptGroups, idx)

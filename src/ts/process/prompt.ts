@@ -117,7 +117,7 @@ export function detectPromptJSONType(text:string){
         else if(notNull(parsed.temp) && notNull(parsed.rep_pen) && notNull(parsed.min_length)){
             return "PARAMETERS"
         }
-    } catch (e) {}
+    } catch {}
     return 'NOTSUPPORTED'
 }
 
@@ -127,7 +127,7 @@ const typePriority = [
 ]
 
 export function stChatConvert(pre:any){
-    let promptTemplate = []
+    const promptTemplate = []
 
     function findPrompt(identifier:number){
         return pre.prompts.find((p:any) => p.identifier === identifier)
@@ -235,7 +235,7 @@ export type PromptConversionFile = {
 }
 
 export function convertPromptFiles(files:PromptConversionFile[], presetTemplate:botPreset):botPreset{
-    let preset = structuredClone(presetTemplate)
+    const preset = structuredClone(presetTemplate)
     preset.name = ''
 
     let type = ''
@@ -266,7 +266,7 @@ export function convertPromptFiles(files:PromptConversionFile[], presetTemplate:
             if(getname === ''){
                 getname = setname
             }
-            let multiplier = arg.multiplier ?? 1
+            const multiplier = arg.multiplier ?? 1
             if(samplers.includes(getname)){
                 //@ts-expect-error dynamic key access on preset with value from parsed JSON
                 preset[setname] = data[getname] * multiplier

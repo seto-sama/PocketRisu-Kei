@@ -100,7 +100,7 @@ class FirefoxBacking extends TranslatorBacking {
         return registry;
     }
 
-    async fetch(url, checksum, extra) {
+    async fetch(url, checksum, _extra) {
         const cacheBuffer = await this.cache.load(url, checksum);
         if (cacheBuffer) { return cacheBuffer; }
         const res = await fetch(url, {

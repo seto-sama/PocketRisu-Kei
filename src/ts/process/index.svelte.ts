@@ -33,9 +33,9 @@ import {
     setRevenantGenerationLocallyObserved,
     updateRevenantGenerationMetadata,
 } from "./revenant/transport";
-import {
-    configureRevenantGenerationChatRecovery,
-} from "./revenant/recovery";
+import { configureRevenantGenerationChatRecovery, applyCancelledGenerationProjection,
+    ensureGenerationMessageTarget,
+    setGenerationMessageContent, } from "./revenant/recovery";
 import {
     beginRevenantWorkflow,
     prepareRevenantHypaExecution,
@@ -87,11 +87,6 @@ import {
 import { compileModelPreset, type CompiledModelPreset } from "../preset/runtime/compilePreset";
 import { compare } from 'fast-json-patch';
 import { createOpenAiPromptCacheKey } from '../preset/cache/openaiPromptCacheKey';
-import {
-    applyCancelledGenerationProjection,
-    ensureGenerationMessageTarget,
-    setGenerationMessageContent,
-} from './revenant/recovery';
 import { pluginRuntime } from '../plugins/pluginRuntime';
 import type { PromptItem } from './prompt';
 import { prepareHistoryCards } from './promptHistory';
@@ -537,7 +532,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
 
     chatProcessState.stage = 1
     stageTimings.stage1Start = Date.now()
-    let unformated = {
+    const unformated = {
         'main':([] as OpenAIChat[]),
         'jailbreak':([] as OpenAIChat[]),
         'chats':([] as OpenAIChat[]),
@@ -603,8 +598,8 @@ export async function sendChat(chatProcessIndex = -1,arg:{
     }
 
     let baseDescriptionPrompt:OpenAIChat|null = null
-    let beforeDescriptionPrompts:OpenAIChat[] = []
-    let afterDescriptionPrompts:OpenAIChat[] = []
+    const beforeDescriptionPrompts:OpenAIChat[] = []
+    const afterDescriptionPrompts:OpenAIChat[] = []
 
     {
         const description = risuChatParser(currentChar.desc, {chara: currentChar})
@@ -937,7 +932,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         if(!msg.chatId){
             msg.chatId = createEntityId()
         }
-        let inlays:string[] = []
+        const inlays:string[] = []
         if(msg.role === 'char'){
             formatedChat = formatedChat.replace(/{{(inlay|inlayed|inlayeddata)::(.+?)}}/g, (
                 match: string,
@@ -959,7 +954,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             }
         }
 
-        let multimodal:MultiModal[] = []
+        const multimodal:MultiModal[] = []
         if(inlays.length > 0){
             for(const inlay of inlays){
                 const inlayName = inlay.replace('{{inlayed::', '').replace('{{inlay::', '').replace('}}', '').replace('{{inlayeddata::', '')
@@ -986,10 +981,10 @@ export async function sendChat(chatProcessIndex = -1,arg:{
             }
         }
 
-        let attr:string[] = []
-        let role:'user'|'assistant'|'system' = msg.role === 'user' ? 'user' : 'assistant'
+        const attr:string[] = []
+        const role:'user'|'assistant'|'system' = msg.role === 'user' ? 'user' : 'assistant'
 
-        let thoughts:string[] = []
+        const thoughts:string[] = []
         formatedChat = formatedChat.replace(/<Thoughts>(.+)<\/Thoughts>/gms, (match, p1) => {
             thoughts.push(p1)
             return ''
@@ -1126,7 +1121,7 @@ export async function sendChat(chatProcessIndex = -1,arg:{
         return [risuChatParser(v[0].replaceAll("\\n","\n").replaceAll("\\r","\r").replaceAll("\\\\","\\"), {chara: currentChar}),v[1]]
     })
 
-    let memories:OpenAIChat[] = []
+    const memories:OpenAIChat[] = []
 
 
 

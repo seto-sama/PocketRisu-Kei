@@ -378,7 +378,7 @@ export async function recoverRevenantGenerationsForChat(
     recoveringGenerationChats.add(recoveryKey)
     let recovered = 0
     try {
-        let activeWorkflow = await getActiveRevenantWorkflow(character.chaId, chat.id)
+        const activeWorkflow = await getActiveRevenantWorkflow(character.chaId, chat.id)
         if (activeWorkflow) observeRevenantServerImageActions(activeWorkflow)
         if (activeWorkflow) observeRevenantWorkflowRequests(activeWorkflow.workflowId)
         const hasWaitingClientStep = activeWorkflow?.steps.some(step =>

@@ -90,7 +90,7 @@ function matcher (p1:string,matcherArg:matcherArg,vars:{[key:string]:string}|nul
         if(callback){
             return callback(p1, matcherArg, args,vars)
         }
-    } catch (error) {}
+    } catch {}
 
     return null
 }
@@ -159,7 +159,7 @@ export function parseArray(p1:string): unknown[]{
             return arr
         }
         return p1.split('§')
-    } catch (error) {
+    } catch {
         return p1.split('§')
     }
 }
@@ -167,7 +167,7 @@ export function parseArray(p1:string): unknown[]{
 export function parseDict(p1 :string): {[key:string]: unknown}{
     try {
         return JSON.parse(p1)
-    } catch (error) {
+    } catch {
         return {}
     }
 }
@@ -485,15 +485,15 @@ export function parseCbs(da:string, arg:CbsParserArg, env:CbsParserEnv):string{
     let pointer = 0;
     const nested:string[] = [""]
     const stackType = new Uint8Array(512)
-    let pureModeNest:Map<number,boolean> = new Map()
-    let blockNestType:Map<number,{
+    const pureModeNest:Map<number,boolean> = new Map()
+    const blockNestType:Map<number,{
         type:blockMatch,
         type2?:string
         funcArg?:string[]
         mode?:string
     }> = new Map()
     let tempVar:{[key:string]:string} = {}
-    let functions:Map<string,{
+    const functions:Map<string,{
         data:string,
         arg:string[]
     }> = arg.functions ?? (new Map())

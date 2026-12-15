@@ -183,7 +183,7 @@
       );
 
       rerolled = summarizeResult;
-    } catch (error) {
+    } catch {
       if (summarySignal.aborted) return;
       rerolled = "Reroll failed";
     } finally {

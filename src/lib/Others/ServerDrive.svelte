@@ -1,5 +1,5 @@
 <script lang="ts" module>
-    import type { DriveEntry } from 'src/ts/storage/nodeStorage'
+    import type { DriveEntry, DriveConflict, DriveMergePlan, DriveMergeResolution, DriveRenameResult, NodeStorage } from 'src/ts/storage/nodeStorage'
 
     type ClipboardOperation = 'move' | 'copy'
     let clipboard = $state.raw<{ entries: DriveEntry[], operation: ClipboardOperation } | null>(null)
@@ -20,7 +20,6 @@
     import { DRIVE_PRIVATE_DIRECTORY as privatePath, isDrivePrivatePath } from '../../../shared/drivePrivate.mjs'
     import { compareDriveEntries } from '../../../shared/driveEntryOrder.mjs'
     import { isPrivacyGuardActive } from 'src/ts/platform'
-    import type { DriveConflict, DriveMergePlan, DriveMergeResolution, DriveRenameResult, NodeStorage } from 'src/ts/storage/nodeStorage'
     import { chooseConflictComparison, SaveConflictCancelledError } from 'src/ts/storage/saveConflict.svelte'
     import type { ServerDriveFileRequest } from 'src/ts/serverDriveFilePicker.svelte'
     import { getFileType } from '../../../shared/fileTypes.mjs'

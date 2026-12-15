@@ -45,8 +45,8 @@
   let characterIndex = $state<CharacterChatIndexItem[]>([])
   let loading = $state(true)
   let galleryScrollContainer: HTMLDivElement | null = $state(null)
-  let selection = $state<Set<string>>(new SvelteSet())
-  let failedVideoThumbnails = $state<Set<string>>(new SvelteSet())
+  const selection = $state<Set<string>>(new SvelteSet())
+  const failedVideoThumbnails = $state<Set<string>>(new SvelteSet())
 
   let sortKey = $state<SortKey>('updated-desc')
   let characterFilter = $state('')

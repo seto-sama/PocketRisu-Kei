@@ -42,7 +42,7 @@ export async function selectSingleFile(ext:string[]): Promise<{name:string, data
 
 export async function selectMultipleFile(ext:string[]){
     const v = await selectFileByDom(ext, 'multiple')
-    let arr:{name:string, data:Uint8Array}[] = []
+    const arr:{name:string, data:Uint8Array}[] = []
     for(const file of v){
         arr.push({name: file.name,data:await readFileAsUint8Array(file)})
     }
@@ -114,7 +114,7 @@ export function selectFileByDom(allowedExtensions:string[], multiple:'multiple'|
                 fileInput.accept = allowedExtensions.map(ext => `.${ext}`).join(',');
             }
         }
-        fileInput.addEventListener('change', (event) => {
+        fileInput.addEventListener('change', (_event) => {
             if (fileInput.files.length === 0) {
                 finish([]);
                 return;
@@ -165,7 +165,7 @@ export function findCharacterbyId(id:string) {
             return char
         }
     }
-    let unknown =createBlankChar()
+    const unknown =createBlankChar()
     unknown.name = 'Unknown Character'
     return unknown
 }
@@ -173,7 +173,7 @@ export function findCharacterbyId(id:string) {
 export function getCharacterIndexObject() {
     const db = getDatabase()
     let i=0;
-    let result:{[key:string]:number} = {}
+    const result:{[key:string]:number} = {}
     for(const char of db.characters){
         result[char.chaId] = i
         i += 1
@@ -212,7 +212,7 @@ export function encodeMultilangString(data:{[code:string]:string}){
 }
 
 export function parseMultilangString(data:string){
-    let result:{[code:string]:string} = {}
+    const result:{[code:string]:string} = {}
     const regex = /# `(.+?)`\n([\s\S]+?)(?=\n# `|$)/g
     let m:RegExpExecArray
     while ((m = regex.exec(data)) !== null) {
@@ -235,7 +235,7 @@ export const toLangName = (code:string) => {
                 return new Intl.DisplayNames([code, 'en'], {type: 'language'}).of(code)
             }
         }   
-    } catch (error) {
+    } catch {
         return code
     }
 }

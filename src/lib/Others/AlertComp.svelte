@@ -2,7 +2,7 @@
     
     import { DBState, selIdState, overlayState } from 'src/ts/stores.svelte';
     import { ParseMarkdown } from '../../ts/parser/parser';
-    import { ChevronRightIcon } from '@lucide/svelte';
+    import { ChevronRightIcon, XIcon, CopyIcon, CheckIcon } from '@lucide/svelte';
     import { isCharacterHasAssets } from 'src/ts/characterCards';
     import Input from '../UI/components/Input.svelte';
     import Button from '../UI/components/Button.svelte';
@@ -10,7 +10,6 @@
     import Dialog from '../UI/components/Dialog.svelte';
     import ConfirmationDialogs from './ConfirmationDialogs.svelte';
     import ProgressDialog from '../UI/components/ProgressDialog.svelte';
-    import { XIcon, CopyIcon, CheckIcon } from "@lucide/svelte";
     import Select from "../UI/components/Select.svelte";
     import SelectOption from "../UI/components/SelectOption.svelte";
     import { language } from 'src/lang';

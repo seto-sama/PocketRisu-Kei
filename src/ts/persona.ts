@@ -18,7 +18,7 @@ export async function selectUserImg() {
         return
     }
     const img = selected.data
-    let db = getDatabase()
+    const db = getDatabase()
     const imgp = await saveAsset(img)
     db.userIcon = imgp
     db.personas[db.selectedPersona] = {
@@ -32,7 +32,7 @@ export async function selectUserImg() {
 }
 
 export function saveUserPersona() {
-    let db = getDatabase()
+    const db = getDatabase()
     db.personas[db.selectedPersona].name = db.username
     db.personas[db.selectedPersona].icon = db.userIcon
     db.personas[db.selectedPersona].personaPrompt = db.personaPrompt
@@ -43,7 +43,7 @@ export function changeUserPersona(id: number, save: 'save' | 'noSave' = 'save') 
     if (save === 'save') {
         saveUserPersona()
     }
-    let db = getDatabase()
+    const db = getDatabase()
     const pr = db.personas[id]
     db.personaPrompt = pr.personaPrompt
     db.username = pr.name
@@ -165,7 +165,7 @@ export async function importUserPersona() {
             return
         }
         if (data?.name && data.personaPrompt) {
-            let db = getDatabase()
+            const db = getDatabase()
             db.personas = appendPresetItem(db.personas, {
                 name: data.name,
                 icon: await saveAsset(await reencodeImage(v.data)),

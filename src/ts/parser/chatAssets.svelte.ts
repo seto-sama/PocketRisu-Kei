@@ -33,7 +33,7 @@ function getAssetSrc(assetArr: string[][], assetPaths: AssetPaths) {
 const fileSrcCache = new Map<string, string>()
 
 async function getFileSrcCached(path:string){
-    let cached = fileSrcCache.get(path)
+    const cached = fileSrcCache.get(path)
     if(cached){
         return cached
     }

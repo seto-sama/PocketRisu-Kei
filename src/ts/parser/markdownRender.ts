@@ -266,7 +266,7 @@ export function applyMarkdownToNode(node: Node) {
     if (node.nodeType === Node.TEXT_NODE) {
         const text = node.textContent;
         if (text) {
-            let markdown = renderMarkdown(md, text);
+            const markdown = renderMarkdown(md, text);
             if (markdown !== text) {
                 const span = node.ownerDocument.createElement('span');
                 span.innerHTML = markdown;

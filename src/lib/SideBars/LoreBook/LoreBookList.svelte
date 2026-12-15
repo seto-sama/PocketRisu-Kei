@@ -31,7 +31,7 @@
     }: Props = $props();
     let ele: HTMLDivElement = $state()
     let sorted = $state(0)
-    let idgroup = 'a' + createEntityId()
+    const idgroup = 'a' + createEntityId()
     
     $effect(() => {
         if (!ele) return;
@@ -186,7 +186,7 @@
                                 onClose(false, book)
                             }
                             
-                            let lore  = DBState.db.characters[selIdState.selId].globalLore
+                            const lore  = DBState.db.characters[selIdState.selId].globalLore
                             removeFromLoreBooks(lore, book)
                             DBState.db.characters[selIdState.selId].globalLore = lore
                         }} 
@@ -218,7 +218,7 @@
                                 onClose(false, book)
                             }
                             
-                            let lore  = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore
+                            const lore  = DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore
                             removeFromLoreBooks(lore, book)
                             DBState.db.characters[selIdState.selId].chats[getChatPage(DBState.db.characters[selIdState.selId])].localLore = lore
                         }} 

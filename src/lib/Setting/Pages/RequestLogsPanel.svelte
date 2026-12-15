@@ -157,9 +157,10 @@
                 [id]: err instanceof Error ? err.message : String(err),
             }
         } finally {
-            if (revision !== requestDetailRevision) return
-            const { [id]: _, ...remainingLoading } = requestDetailLoading
-            requestDetailLoading = remainingLoading
+            if (revision === requestDetailRevision) {
+                const { [id]: _, ...remainingLoading } = requestDetailLoading
+                requestDetailLoading = remainingLoading
+            }
         }
     }
 

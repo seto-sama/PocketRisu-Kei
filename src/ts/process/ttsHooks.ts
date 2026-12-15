@@ -62,7 +62,7 @@ export async function runHookPipeline<Ctx extends object, Res extends { skip?: b
     timeoutMs?: number,
 ): Promise<{ ctx: Ctx; skip: boolean }> {
     const TIMEOUT = Symbol('TIMEOUT');
-    let current: Ctx = { ...ctx };
+    const current: Ctx = { ...ctx };
 
     for (const hook of hooks) {
         let result: Res | void | typeof TIMEOUT;

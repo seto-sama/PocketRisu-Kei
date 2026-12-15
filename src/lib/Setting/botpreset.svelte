@@ -185,8 +185,8 @@
         {/snippet}
         <PresetPickerActions
             onCreate={() => {
-                let botPresets = DBState.db.botPresets
-                let newPreset = structuredClone(prebuiltPresets.OAI2)
+                const botPresets = DBState.db.botPresets
+                const newPreset = structuredClone(prebuiltPresets.OAI2)
                 newPreset.id = createEntityId()
                 newPreset.name = language.promptPresetNewName
                 newPreset.tagIds = undefined

@@ -13,7 +13,7 @@
         let hasPermission = { state: 'denied' };
         try {
             hasPermission = await navigator.permissions.query({ name: 'notifications' });
-        } catch (error) {
+        } catch {
         }
         if (hasPermission.state === 'denied') {
             const permission = await Notification.requestPermission();

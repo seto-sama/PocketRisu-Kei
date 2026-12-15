@@ -131,7 +131,7 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
         translatorNote: exarg?.translatorNote
     }
     const texts = text.split('\n')
-    let chunks:[string,boolean][] = [['', true]]
+    const chunks:[string,boolean][] = [['', true]]
 
     for(let i = 0; i < texts.length; i++){
         if( texts[i].startsWith('{{img')
@@ -149,7 +149,7 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
         }
     }
 
-    let fullResult:string[] = []
+    const fullResult:string[] = []
 
     for(const chunk of chunks){
         if(chunk[1]){
@@ -183,7 +183,7 @@ export async function runTranslator(text:string, reverse:boolean, from:string,ta
 }
 
 async function translateMain(text:string, arg:{from:string, to:string, host:string, translatorNote?:string}, signal?:AbortSignal){
-    let db = getDatabase()
+    const db = getDatabase()
     if(db.translatorType === 'llm'){
         return translateLLM(text, {to: arg.to, from: arg.from, translatorNote: arg.translatorNote, signal})
     }
@@ -218,7 +218,7 @@ async function translateMain(text:string, arg:{from:string, to:string, host:stri
                 if(result){
                     return result
                 }
-            } catch (error) {
+            } catch {
                 
             }
         }
@@ -336,14 +336,14 @@ export async function translateHTML(html: string, reverse:boolean, charArg:simpl
     async function translateNodeText(node:Node, reprocessDisplayScript:boolean = false) {
         if(node.textContent.trim().length !== 0){
             const translateChunks = (node.textContent || '').split(/\n\n+/g);
-            let translatedChunksPromises: Promise<string>[] = [];
+            const translatedChunksPromises: Promise<string>[] = [];
             for (const chunk of translateChunks) {
                 const translatedPromise = translate(chunk, reverse, signal);
                 translatedChunksPromises.push(translatedPromise);
             }
 
             const translatedChunks = await Promise.all(translatedChunksPromises);
-            let translated = translatedChunks.join("\n\n");
+            const translated = translatedChunks.join("\n\n");
             if (!reprocessDisplayScript) {
                 node.textContent = translated;
                 return;
@@ -596,7 +596,7 @@ function applyEdittransRegex(
       for (const script of scripts) {
           if (script.type === 'edittrans') {
               const reg = new RegExp(script.in, script.ableFlag ? script.flag : 'g')
-              let outScript = script.out.replaceAll("$n", "\n")
+              const outScript = script.out.replaceAll("$n", "\n")
               text = text.replace(reg, outScript)
           }
       }

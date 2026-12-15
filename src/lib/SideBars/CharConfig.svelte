@@ -292,7 +292,7 @@
                 <IconButtonGroup>
                     <IconButton onclick={() => {
                         if(DBState.db.characters[selIdState.selId].type === 'character'){
-                            let script = DBState.db.characters[selIdState.selId].customscript
+                            const script = DBState.db.characters[selIdState.selId].customscript
                             script.push({
                             comment: "",
                             in: "",

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-    import { SvelteSet } from 'svelte/reactivity'
+    import { SvelteSet, createSubscriber } from 'svelte/reactivity'
 
     // Session-only like the translation toggle, keyed by message identity so it survives remounts.
     const flippedTranslationSourceMessages = new SvelteSet<string>()
@@ -91,7 +91,6 @@
     import IconButtonGroup from "../UI/components/IconButtonGroup.svelte";
     import { PRODUCT_NAME } from "src/ts/branding";
     import { copyText, keiClipboardEnabled, writeSystemClipboard } from 'src/ts/clipboard/keiClipboard.svelte';
-    import { createSubscriber } from "svelte/reactivity";
     import { hasSharedTranslationTask, subscribeSharedTranslationTaskChanges, subscribeTranslationResume } from "./chatBodyRenderController.svelte";
     import type { ChatScrollController } from "./chatScroll";
     import ChatAdaptiveAction from "./ChatAdaptiveAction.svelte";
@@ -892,7 +891,7 @@
         try {
             const expandedHtml = risuChatParser(html ?? '', {cbsConditions: getCbsCondition()})
             return getParsedGuiHtml(expandedHtml)
-        } catch (error) {
+        } catch {
             const placeholder = document.createElement('div')
             return placeholder
         }

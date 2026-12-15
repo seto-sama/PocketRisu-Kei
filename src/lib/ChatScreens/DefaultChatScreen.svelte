@@ -59,7 +59,7 @@ import { isMobile } from 'src/ts/platform'
     import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll';
     import { postChatFile } from 'src/ts/process/files/multisend';
     import { getInlayAsset, getInlayAssetUrl, getInlayExplorerItemsBatch, getInlayMeta, type InlayExplorerItem } from 'src/ts/process/files/inlays';
-    import { getFirstInlayId } from 'src/ts/util/inlayTokens';
+    import { getFirstInlayId, canonicalizeInlayTokens, INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens';
     import { loadChatDraft, scheduleSaveChatDraft, flushChatDraft, removeChatDraft } from 'src/ts/storage/chatDraft';
     import {
         getLocalRevenantWorkflow,
@@ -87,7 +87,6 @@ import { isMobile } from 'src/ts/platform'
     import { getActiveOnboarding } from 'src/ts/onboarding';
     import { getCurrentImageGenerationPreset } from 'src/ts/imageGeneration/presets';
     import { navigateToRequestStatusChat } from 'src/ts/status/requestStatusNavigation';
-    import { canonicalizeInlayTokens, INLAY_VIEWER_ID_ATTRIBUTE } from 'src/ts/util/inlayTokens';
     import { HIDE_ALL_IMAGES_LINK_ATTRIBUTE, replaceBrokenChatImage } from 'src/ts/parser/imageNotice';
     import { isChatImagePreloadingEnabled } from 'src/ts/parser/chatImagePreload';
     import { preloadInlayAssets } from 'src/ts/parser/inlayRender';
@@ -957,7 +956,7 @@ import { isMobile } from 'src/ts/platform'
             else{
                 const char = DBState.db.characters[selectedChar]
                 if(char.type === 'character'){
-                    let triggerResult = await runTrigger(char,'input', {chat: activeChat})
+                    const triggerResult = await runTrigger(char,'input', {chat: activeChat})
                     if(triggerResult){
                         cha = triggerResult.chat.message
                     }

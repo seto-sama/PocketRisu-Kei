@@ -2,7 +2,7 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { fetchWithRequestTimeout } from '../../shared/requestTimeout.mjs'
 import { isTrashExpired } from './trashRetention';
 import { createEntityId } from 'src/ts/id';
-import { setDatabase, getDatabase, changeToThemePreset, type Database } from "./storage/database.svelte";
+import { setDatabase, getDatabase, changeToThemePreset, type Database, purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { chatDraftKey, sweepOrphanDrafts } from "./storage/chatDraft";
 import { checkRisuUpdate } from "./update.svelte";
 import { syncPublicStatsVisibility } from "./publicStats.svelte";
@@ -30,7 +30,6 @@ import {
 } from "./globalApi.svelte";
 import { convertStubsToPlaceholders, saveChatToServer } from "./storage/chatStorage";
 import { markChatWorkingCopyDirty } from "./storage/chatWorkingCopy";
-import { purgeUnsupportedGroupChats } from "./storage/database.svelte";
 import { startSyncReceiver } from "./syncReceiver.svelte";
 import { purgeOrphanAssets } from './storage/orphanAssets';
 import { isPrivacyGuardActive } from './platform';
@@ -111,7 +110,7 @@ export async function loadData() {
             LoadingStatusState.text = "Loading Plugins..."
             try {
                 await loadPlugins()
-            } catch (error) { }
+            } catch { }
             LoadingStatusState.text = "Checking For Format Update..."
             const createdChatCharacterIds = await checkNewFormat()
 
@@ -286,7 +285,7 @@ function updateErrorHandling() {
 
 // New chat bodies must wait until saveDb installs dirty tracking.
 async function checkNewFormat(): Promise<string[]> {
-    let db = getDatabase();
+    const db = getDatabase();
 
     db.characters = db.characters.filter(Boolean);
     const chatless = db.characters.filter(character => !character.chats?.length);

@@ -63,7 +63,7 @@ export function extractJSON(data:string, format:string){
             else{
                 return `${current ?? ''}`
             }   
-        } catch (error) {
+        } catch {
             return ''
         }
     }
@@ -73,6 +73,6 @@ export function extractJSON(data:string, format:string){
         if(data.startsWith('{')){
             return extract(JSON.parse(jsonOutputTrimmer(data)), format)
         }   
-    } catch (error) {}
+    } catch {}
     return data
 }

@@ -127,7 +127,7 @@ export async function sayTTS(character:character,text:string) {
             return
         }
     
-        let db = getDatabase()
+        const db = getDatabase()
         const preset = getBoundTTSPreset(db, character.ttsPresetId)
         if (!preset) return
         const settings = preset.settings

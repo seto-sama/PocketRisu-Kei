@@ -9,8 +9,7 @@
     import AdvancedSettings from "./Pages/AdvancedSettings.svelte";
     import StorageManagementSettings from "./Pages/StorageManagementSettings.svelte";
     import AdminStatsSettings from "./Pages/AdminStatsSettings.svelte";
-    import { additionalSettingsMenu, settingsMenu, uiState } from "src/ts/stores.svelte";
-    import { DBState } from "src/ts/stores.svelte";
+    import { additionalSettingsMenu, settingsMenu, uiState, DBState } from "src/ts/stores.svelte";
     import LanguageSettings from "./Pages/LanguageSettings.svelte";
     import AccessibilitySettings from "./Pages/AccessibilitySettings.svelte";
     import HotkeySettings from "./Pages/HotkeySettings.svelte";

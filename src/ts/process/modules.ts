@@ -168,7 +168,7 @@ export async function readModule(
                     }
                     module.assets[task.index][1] = await saveAsset(decoded)
                     completed += 1
-                } catch (error) {
+                } catch {
                     failed.push(task)
                 } finally {
                     alertWait(`Loading... (Adding Assets ${completed} / ${totalAssets})`)

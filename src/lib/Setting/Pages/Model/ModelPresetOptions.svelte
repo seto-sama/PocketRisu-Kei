@@ -26,7 +26,7 @@
         return binding;
     }
 
-    let defaultBinding = ensureDefaultBinding();
+    const defaultBinding = ensureDefaultBinding();
     const separateAuxItems = [{
         id: 'modelPreset.defaultBinding.separateAux',
         type: 'check' as const,

@@ -52,7 +52,7 @@ export const defaultCBSRegisterArg: CBSRegisterArg = {
         audioInput: false,
         videoInput: false,
     }),
-    callInternalFunction: (args: string[]) => {return ''},
+    callInternalFunction: (_args: string[]) => {return ''},
     isNodeServer: false,
     isMobile: false,
     pocketKeiVer: '0.0.0',
@@ -176,13 +176,13 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'char',
         hint: "Returns the selected character's nickname or name, or botname in consistent-character mode.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.consistantChar){
                 return 'botname'
             }
             const db = getDatabase()
-            let selectedChar = getSelectedCharID()
-            let currentChar = db.characters[selectedChar]
+            const selectedChar = getSelectedCharID()
+            const currentChar = db.characters[selectedChar]
             if(currentChar){
                 return currentChar.nickname || currentChar.name
             }
@@ -204,7 +204,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'user',
         hint: "Returns the current user's name, or username in consistent-character mode.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.consistantChar){
                 return 'username'
             }
@@ -218,7 +218,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'trigger_id',
         hint: "Returns the manual trigger's element ID, or null if none is available.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const currentTriggerId = getTriggerId()
             return currentTriggerId ?? 'null'
         },
@@ -229,7 +229,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'previouscharchat',
         hint: "Returns the previous character message, falling back to the selected greeting.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const chat = selchar.chats[getChatPage(selchar)]
@@ -249,7 +249,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'previoususerchat',
         hint: "Searches backward for a user message; falls back to the selected greeting when none is found.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const chatID = matcherArg.chatID
             if(chatID !== -1){
                 const db = getDatabase()
@@ -281,7 +281,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'description',
         hint: "Returns the selected character's parsed description.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             const argChara = matcherArg.chara
             const achara = (argChara && typeof(argChara) !== 'string') ? argChara : (db.characters[getSelectedCharID()])
@@ -310,7 +310,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'persona',
         hint: "Returns the parsed user persona prompt.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             return risuChatParser(getPersonaPrompt(), matcherArg)
         },
         alias: ['userpersona'],
@@ -320,7 +320,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'mainprompt',
         hint: "Returns the parsed main prompt.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             return risuChatParser(db.mainPrompt, matcherArg)
         },
@@ -331,7 +331,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'lorebook',
         hint: "Returns character, chat, and module lorebook entries as a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             const argChara = matcherArg.chara
             const achara = (argChara && typeof(argChara) !== 'string') ? argChara : (db.characters[getSelectedCharID()])
@@ -351,7 +351,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'userhistory',
         hint: "Returns user messages as a JSON array of serialized message objects.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const chat = selchar.chats[getChatPage(selchar)]
@@ -370,7 +370,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'charhistory',
         hint: "Returns character messages as a JSON array of serialized message objects.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const chat = selchar.chats[getChatPage(selchar)]
@@ -389,7 +389,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'jb',
         hint: "Returns the parsed jailbreak prompt.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             return risuChatParser(db.jailbreak, matcherArg)
         },
@@ -400,7 +400,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'globalnote',
         hint: "Returns the parsed global note.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             return risuChatParser(db.globalNote, matcherArg)
         },
@@ -411,7 +411,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'authornote',
         hint: "Returns the parsed chat note or the prompt template's default author note.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters?.[getSelectedCharID()]
             const chat = selchar?.chats?.[getChatPage(selchar)]
@@ -433,7 +433,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'chatindex',
         hint: "Returns the current chat message index as a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             return matcherArg.chatID.toString()
         },
         alias: ['chat_index'],
@@ -443,7 +443,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'firstmsgindex',
         hint: "Returns the selected first-message index as a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const chat = selchar.chats[getChatPage(selchar)]
@@ -456,7 +456,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'blank',
         hint: "Returns an empty string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return ''
         },
         alias: ['none'],
@@ -466,7 +466,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'messagetime',
         hint: "Returns the current message's local time, or a placeholder when unavailable.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.tokenizeAccurate){
                 return `00:00:00`
             }
@@ -491,7 +491,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'messagedate',
         hint: "Returns the current message's local date, or a placeholder when unavailable.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.tokenizeAccurate){
                 return `00:00:00`
             }
@@ -515,7 +515,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'messageunixtimearray',
         hint: "Returns message timestamps in milliseconds as a JSON array; missing times are zero.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const chat = selchar.chats[getChatPage(selchar)]
@@ -530,7 +530,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'unixtime',
         hint: "Returns the current Unix timestamp in seconds.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const now = new Date()
             return (now.getTime() / 1000).toFixed(0)
         },
@@ -541,7 +541,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'isotime',
         hint: "Returns the current UTC time as hours, minutes, and seconds.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const now = new Date()
             return `${now.getUTCHours()}:${now.getUTCMinutes()}:${now.getUTCSeconds()}`
         },
@@ -552,7 +552,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'isodate',
         hint: "Returns the current UTC date as year-month-day.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const now = new Date()
             return `${now.getUTCFullYear()}-${now.getUTCMonth() + 1}-${now.getUTCDate()}`
         },
@@ -563,7 +563,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'messageidleduration',
         hint: "Returns the interval between the latest two user messages as HH:MM:SS.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.tokenizeAccurate){
                 return `00:00:00`
             }
@@ -606,10 +606,10 @@ export function registerCBS(arg:CBSRegisterArg) {
                 return "[Cannot get time, previous message was sent in older version]"
             }
 
-            let duration = message.time - previous_message.time
+            const duration = message.time - previous_message.time
             let seconds = Math.floor(duration / 1000)
             let minutes = Math.floor(seconds / 60)
-            let hours = Math.floor(minutes / 60)
+            const hours = Math.floor(minutes / 60)
             seconds = seconds % 60
             minutes = minutes % 60
             return hours.toString() + ':' + minutes.toString().padStart(2,'0') + ':' + seconds.toString().padStart(2,'0')
@@ -621,7 +621,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'idleduration',
         hint: "Returns the time since the last chat message as HH:MM:SS.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.tokenizeAccurate){
                 return `00:00:00`
             }
@@ -641,11 +641,11 @@ export function registerCBS(arg:CBSRegisterArg) {
 
             const now = new Date()
 
-            let duration = now.getTime() - lastMessage.time
+            const duration = now.getTime() - lastMessage.time
 
             let seconds = Math.floor(duration / 1000)
             let minutes = Math.floor(seconds / 60)
-            let hours = Math.floor(minutes / 60)
+            const hours = Math.floor(minutes / 60)
 
             seconds = seconds % 60
             minutes = minutes % 60
@@ -659,7 +659,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'br',
         hint: "Returns a newline character.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\n'
         },
         alias: ['newline'],
@@ -669,7 +669,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'model',
         hint: "Returns the selected model's internal ID.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return getGenerationModelMetadata('model').internalId
         },
         alias: [],
@@ -679,7 +679,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'axmodel',
         hint: "Returns the selected auxiliary model's internal ID.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return getGenerationModelMetadata('submodel').internalId
         },
         alias: [],
@@ -689,7 +689,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'role',
         hint: "Returns the current role from conditions, message context, or the supplied role.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.cbsConditions.chatRole){
                 return matcherArg.cbsConditions.chatRole
             }
@@ -710,7 +710,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'isfirstmsg',
         hint: "Returns 1 when the first-message condition is set, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             if(matcherArg.cbsConditions.firstmsg){
                 return '1'
             }
@@ -723,7 +723,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'jbtoggled',
         hint: "Returns 1 if the jailbreak prompt is enabled, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             return db.jailbreakToggle ? '1' : '0'
         },
@@ -734,7 +734,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'maxcontext',
         hint: "Returns the maximum context setting as a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             return db.maxContext.toString()
         },
@@ -745,7 +745,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'lastmessage',
         hint: "Returns the content of the last chat message.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             if(!selchar){
@@ -761,7 +761,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'lastmessageid',
         hint: "Returns the last chat message's zero-based index as a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             if(!selchar){
@@ -819,7 +819,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'getvar',
         hint: "Returns a chat variable, preferring a supplied override.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return matcherArg.variableOverrides?.chat?.[args[0]] ?? getChatVar(args[0])
         },
         alias: [],
@@ -830,7 +830,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'calc',
         hint: "Evaluates an expression and returns its result as a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return calcString(args[0]).toString()
         },
         alias: [],
@@ -840,7 +840,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'addvar',
         hint: "Adds to a chat variable when variable execution is enabled.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(matcherArg.rmVar){
                 return ''
             }
@@ -857,7 +857,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'setvar',
         hint: "Sets a chat variable when variable execution is enabled.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(matcherArg.rmVar){
                 return ''
             }
@@ -874,7 +874,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'setdefaultvar',
         hint: "Sets a chat variable only when its current value is empty or null.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(matcherArg.rmVar){
                 return ''
             }
@@ -894,7 +894,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'getglobalvar',
         hint: "Returns a global chat variable, preferring a supplied override.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return matcherArg.variableOverrides?.global?.[args[0]] ?? getGlobalChatVar(args[0])
         },
         alias: [],
@@ -905,7 +905,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'button',
         hint: "Returns button HTML that invokes the supplied trigger when clicked.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return `<button class="button-default" risu-trigger="${args[1]}">${args[0]}</button>`
         },
         alias: [],
@@ -915,7 +915,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'risu',
         hint: "Returns Risuai logo image HTML, using 45 pixels when no size is given.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const size = args[0] || '45'
             return `<img src="/logo_512.png" style="height:${size}px;width:${size}px" />`
         },
@@ -926,7 +926,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'equal',
         hint: "Returns 1 when the argument strings are identical, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (args[0] === args[1]) ? '1' : '0'
         },
         alias: [],
@@ -936,7 +936,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'notequal',
         hint: "Returns 1 when the argument strings differ, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (args[0] !== args[1]) ? '1' : '0'
         },
         alias: ['not_equal'],
@@ -946,7 +946,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'greater',
         hint: "Returns 1 if the first numeric argument is greater, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (Number(args[0]) > Number(args[1])) ? '1' : '0'
         },
         alias: [],
@@ -956,7 +956,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'less',
         hint: "Returns 1 if the first numeric argument is less, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (Number(args[0]) < Number(args[1])) ? '1' : '0'
         },
         alias: [],
@@ -966,7 +966,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'greaterequal',
         hint: "Returns 1 if the first numeric argument is at least the second, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (Number(args[0]) >= Number(args[1])) ? '1' : '0'
         },
         alias: ['greater_equal'],
@@ -976,7 +976,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'lessequal',
         hint: "Returns 1 if the first numeric argument is at most the second, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (Number(args[0]) <= Number(args[1])) ? '1' : '0'
         },
         alias: ['less_equal'],
@@ -986,7 +986,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'and',
         hint: "Returns 1 only when both arguments are 1; otherwise returns 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0] === '1' && args[1] === '1' ? '1' : '0'
         },
         alias: [],
@@ -996,7 +996,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'or',
         hint: "Returns 1 when either argument is 1; otherwise returns 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0] === '1' || args[1] === '1' ? '1' : '0'
         },
         alias: [],
@@ -1006,7 +1006,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'not',
         hint: "Returns 0 when the input is 1; otherwise returns 1.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0] === '1' ? '0' : '1'
         },
         alias: [],
@@ -1016,7 +1016,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'file',
         hint: "Displays the filename in display mode; otherwise decodes Base64 content as UTF-8.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(matcherArg.displaying){
                 return `<br><div class="risu-file">${args[0]}</div><br>`
             }
@@ -1029,7 +1029,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'startswith',
         hint: "Returns 1 if the first string starts with the second; otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].startsWith(args[1]) ? '1' : '0'
         },
         alias: [],
@@ -1039,7 +1039,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'endswith',
         hint: "Returns 1 if the first string ends with the second; otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].endsWith(args[1]) ? '1' : '0'
         },
         alias: [],
@@ -1049,7 +1049,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'contains',
         hint: "Returns 1 if the first string contains the second; otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].includes(args[1]) ? '1' : '0'
         },
         alias: [],
@@ -1059,7 +1059,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'replace',
         hint: "Replaces every occurrence of a substring with another string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].replaceAll(args[1], args[2])
         },
         alias: [],
@@ -1069,7 +1069,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'split',
         hint: "Splits a string by a delimiter and returns the parts as a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return makeArray(args[0].split(args[1]))
         },
         alias: [],
@@ -1079,7 +1079,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'join',
         hint: "Joins a JSON array's elements with the specified separator.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (parseArray(args[0])).join(args[1])
         },
         alias: [],
@@ -1089,7 +1089,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'spread',
         hint: "Joins a JSON array's elements with ::.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (parseArray(args[0])).join('::')
         },
         alias: [],
@@ -1099,7 +1099,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'trim',
         hint: "Removes leading and trailing whitespace from a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].trim()
         },
         alias: [],
@@ -1109,7 +1109,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'length',
         hint: "Returns the string's length.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].length.toString()
         },
         alias: [],
@@ -1119,7 +1119,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arraylength',
         hint: "Returns the number of elements in a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return parseArray(args[0]).length.toString()
         },
         alias: [],
@@ -1129,7 +1129,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'lower',
         hint: "Converts a string to lowercase.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].toLocaleLowerCase()
         },
         alias: [],
@@ -1139,7 +1139,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'upper',
         hint: "Converts a string to uppercase.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].toLocaleUpperCase()
         },
         alias: [],
@@ -1149,7 +1149,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'capitalize',
         hint: "Capitalizes the first character and leaves the rest unchanged.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].charAt(0).toUpperCase() + args[0].slice(1)
         },
         alias: [],
@@ -1159,7 +1159,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'round',
         hint: "Rounds a number to the nearest integer.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Math.round(Number(args[0])).toString()
         },
         alias: [],
@@ -1169,7 +1169,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'floor',
         hint: "Rounds a number down to the nearest integer.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Math.floor(Number(args[0])).toString()
         },
         alias: [],
@@ -1179,7 +1179,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'ceil',
         hint: "Rounds a number up to the nearest integer.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Math.ceil(Number(args[0])).toString()
         },
         alias: [],
@@ -1189,7 +1189,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'abs',
         hint: "Returns a number's absolute value.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Math.abs(Number(args[0])).toString()
         },
         alias: [],
@@ -1199,7 +1199,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'remaind',
         hint: "Returns the remainder after dividing the first number by the second.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return (Number(args[0]) % Number(args[1])).toString()
         },
         alias: [],
@@ -1209,7 +1209,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'previouschatlog',
         hint: "Returns the chat message at the specified index, or Out of range.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const chat = selchar?.chats?.[getChatPage(selchar)]
@@ -1222,7 +1222,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'tonumber',
         hint: "Keeps numeric characters and decimal points from a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return ([...args[0]].filter((v) => {
                 return !isNaN(Number(v)) || v === '.'
             })).join('')
@@ -1234,7 +1234,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'pow',
         hint: "Raises the first number to the power of the second.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Math.pow(Number(args[0]), Number(args[1])).toString()
         },
         alias: [],
@@ -1244,7 +1244,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arrayelement',
         hint: "Returns the array element at the specified index, or null.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const element = parseArray(args[0]).at(Number(args[1])) ?? 'null'
             return typeof element === 'object' ? JSON.stringify(element) : String(element)
         },
@@ -1255,7 +1255,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'dictelement',
         hint: "Returns the object value for a key, or null.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const element = parseDict(args[0])[args[1]] ?? 'null'
             return typeof element === 'object' ? JSON.stringify(element) : String(element)
         },
@@ -1266,7 +1266,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'objectassert',
         hint: "Sets a property when its current value is falsy and returns the object as JSON.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const dict = parseDict(args[0])
             if(!dict[args[1]]){
                 dict[args[1]] = args[2]
@@ -1280,7 +1280,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'element',
         hint: "Traverses JSON by keys or indices, returning null if traversal fails.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             try {
                 const agmts = args.slice(1)
                 let current = args[0]
@@ -1295,7 +1295,7 @@ export function registerCBS(arg:CBSRegisterArg) {
                     }
                 }
                 return current
-            } catch (error) {
+            } catch {
                 return 'null'
             }
         },
@@ -1306,7 +1306,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arrayshift',
         hint: "Removes the first element from a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const arr = parseArray(args[0])
             arr.shift()
             return makeArray(arr)
@@ -1318,7 +1318,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arraypop',
         hint: "Removes the last element from a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const arr = parseArray(args[0])
             arr.pop()
             return makeArray(arr)
@@ -1330,7 +1330,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arraypush',
         hint: "Appends an element to a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const arr = parseArray(args[0])
             arr.push(args[1])
             return makeArray(arr)
@@ -1342,7 +1342,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arraysplice',
         hint: "Removes array elements at an index and inserts a replacement.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const arr = parseArray(args[0])
             arr.splice(Number(args[1]), Number(args[2]), args[3])
             return makeArray(arr)
@@ -1354,7 +1354,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'arrayassert',
         hint: "Sets an array element only when its index is beyond the current end.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const arr = parseArray(args[0])
             const index = Number(args[1])
             if(index >= arr.length){
@@ -1369,7 +1369,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'makearray',
         hint: "Creates a JSON array from the provided arguments.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return makeArray(args)
         },
         alias: ['array', 'a'],
@@ -1379,8 +1379,8 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'makedict',
         hint: "Creates a JSON object from key=value arguments.",
-        callback: (str, matcherArg, args, vars) => {
-            let out = {}
+        callback: (str, matcherArg, args, _vars) => {
+            const out = {}
             for(let i=0;i<args.length;i++){
                 const current = args[i]
                 const firstEqual = current.indexOf('=')
@@ -1400,7 +1400,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'assetlist',
         hint: "Returns the current character's additional asset names as a JSON array.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             if(!selchar){
@@ -1417,7 +1417,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'prefillsupported',
         hint: "Returns 1 if the current model supports prefill; otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return getGenerationModelMetadata('model').supportsPrefill ? '1' : '0'
         },
         alias: ['prefill_supported', 'prefill'],
@@ -1427,7 +1427,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'screenwidth',
         hint: "Returns the viewport width in pixels.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return window.innerWidth.toString()
         },
         alias: ['screen_width'],
@@ -1437,7 +1437,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'screenheight',
         hint: "Returns the viewport height in pixels.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return window.innerHeight.toString()
         },
         alias: ['screen_height'],
@@ -1447,7 +1447,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'cbr',
         hint: "Returns an escaped newline, or repeats the matched text when given an argument.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
 
             if(args.length > 0){
                 return str.repeat(Number(args[0]) < 1 ? 1 : Number(args[0]))
@@ -1461,7 +1461,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'decbo',
         hint: "Displays a literal opening curly brace.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9b8'
         },
         alias: ['displayescapedcurlybracketopen'],
@@ -1471,7 +1471,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'decbc',
         hint: "Displays a literal closing curly brace.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9b9'
         },
         alias: ['displayescapedcurlybracketclose'],
@@ -1481,7 +1481,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'bo',
         hint: "Displays literal opening double curly braces.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9b8\uE9b8'
         },
         alias: ['ddecbo', 'doubledisplayescapedcurlybracketopen'],
@@ -1491,7 +1491,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'bc',
         hint: "Displays literal closing double curly braces.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9b9\uE9b9'
         },
         alias: ['ddecbc', 'doubledisplayescapedcurlybracketclose'],
@@ -1501,7 +1501,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'displayescapedbracketopen',
         hint: "Displays a literal opening parenthesis.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9BA'
         },
         alias: ['debo', '('],
@@ -1511,7 +1511,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'displayescapedbracketclose',
         hint: "Displays a literal closing parenthesis.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9BB'
         },
         alias: ['debc', ')'],
@@ -1521,7 +1521,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'displayescapedanglebracketopen',
         hint: "Displays a literal opening angle bracket.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9BC'
         },
         alias: ['deabo', '<'],
@@ -1531,7 +1531,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'displayescapedanglebracketclose',
         hint: "Displays a literal closing angle bracket.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9BD'
         },
         alias: ['deabc', '>'],
@@ -1541,7 +1541,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'displayescapedcolon',
         hint: "Displays a literal colon.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9BE'
         },
         alias: ['dec', ':'],
@@ -1551,7 +1551,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'displayescapedsemicolon',
         hint: "Displays a literal semicolon.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return '\uE9BF'
         },
         alias: [';'],
@@ -1561,7 +1561,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'chardisplayasset',
         hint: "Returns asset names allowed by the current character's display settings.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
 
@@ -1589,7 +1589,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'history',
         hint: "Returns chat history as JSON, optionally prefixing each message with its role.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
 
             if(args.length === 0){
                 const db = getDatabase()
@@ -1623,12 +1623,12 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'range',
         hint: "Returns a JSON array of numbers from the start up to, but not including, the end.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const arr = parseArray(args[0])
             const start = arr.length > 1 ? Number(arr[0]) : 0
             const end = arr.length > 1 ? Number(arr[1]) : Number(arr[0])
             const step = arr.length > 2 ? Number(arr[2]) : 1
-            let out:string[] = []
+            const out:string[] = []
 
             for(let i=start;i<end;i+=step){
                 out.push(i.toString())
@@ -1643,7 +1643,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'date',
         hint: "Returns the current date or formats a timestamp with the supplied pattern.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
 
             if(args.length === 0){
                 const now = new Date()
@@ -1666,7 +1666,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'time',
         hint: "Returns the current time or formats a timestamp with the supplied pattern.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
 
             if(args.length === 0){
                 const now = new Date()
@@ -1689,7 +1689,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'moduleenabled',
         hint: "Returns 1 if a module namespace is loaded; otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const modules = getModules()
             for(const module of modules){
                 if(module.namespace === args[0]){
@@ -1705,7 +1705,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'moduleassetlist',
         hint: "Returns a module's asset names as a JSON array, or an empty string if absent.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const module = getModules()?.find((f) => {
                 return f.namespace === args[0]
             })
@@ -1723,7 +1723,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'filter',
         hint: "Filters a JSON array to remove empty items, duplicates, or both.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const array = parseArray(args[0])
             const filterTypes = [
                 'all',
@@ -1752,7 +1752,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'all',
         hint: "Returns 1 if every supplied value is 1; accepts an array or separate values.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const array = args.length > 1 ? args : parseArray(args[0])
             const all = array.every((f) => {
                 return f === '1'
@@ -1766,7 +1766,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'any',
         hint: "Returns 1 if any supplied value is 1; accepts an array or separate values.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const array = args.length > 1 ? args : parseArray(args[0])
             const any = array.some((f) => {
                 return f === '1'
@@ -1780,7 +1780,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'min',
         hint: "Returns the smallest supplied number; non-numeric values count as zero.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const val = args.length > 1 ? args : parseArray(args[0])
             return Math.min(...val.map((f) => {
                 const num = Number(f)
@@ -1797,7 +1797,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'max',
         hint: "Returns the largest supplied number; non-numeric values count as zero.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const val = args.length > 1 ? args : parseArray(args[0])
             return Math.max(...val.map((f) => {
                 const num = Number(f)
@@ -1814,7 +1814,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'sum',
         hint: "Returns the sum of supplied numbers; non-numeric values count as zero.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const val = args.length > 1 ? args : parseArray(args[0])
             return val.map((f) => {
                 const num = Number(f)
@@ -1831,7 +1831,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'average',
         hint: "Returns the mean of supplied numbers; non-numeric values count as zero.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const val = args.length > 1 ? args : parseArray(args[0])
             const sum = val.map((f) => {
                 const num = Number(f)
@@ -1849,7 +1849,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'fixnum',
         hint: "Formats a number with the specified number of decimal places.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Number(args[0]).toFixed(Number(args[1]))
         },
         alias: ['fixnumber'],
@@ -1859,7 +1859,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'unicodeencode',
         hint: "Returns the UTF-16 code unit at the selected string index.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].charCodeAt(args[1] ? Number(args[1]) : 0).toString()
         },
         alias: ['unicode_encode'],
@@ -1869,7 +1869,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'unicodedecode',
         hint: "Converts a decimal character code to a character.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return String.fromCharCode(Number(args[0]))
         },
         alias: ['unicode_decode'],
@@ -1879,7 +1879,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'u',
         hint: "Converts a hexadecimal character code to a character.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return String.fromCharCode(parseInt(args[0], 16))
         },
         alias: ['unicodedecodefromhex'],
@@ -1889,7 +1889,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'ue',
         hint: "Converts a hexadecimal character code to a character.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return String.fromCharCode(parseInt(args[0], 16))
         },
         alias: ['unicodeencodefromhex'],
@@ -1899,7 +1899,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'hash',
         hint: "Returns a deterministic seven-digit number derived from a string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return ((pickHashRand(0, args[0]) * 10000000) + 1).toFixed(0).padStart(7, '0')
         },
         alias: [],
@@ -1909,7 +1909,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'randint',
         hint: "Returns a random integer between the supplied bounds, inclusive.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const min = Number(args[0])
             const max = Number(args[1])
             if(isNaN(min) || isNaN(max)){
@@ -1924,7 +1924,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'dice',
         hint: "Rolls the specified number of dice and returns their total.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const notation = args[0].split('d')
             const num = Number(notation[0])
             const sides = Number(notation[1])
@@ -1944,7 +1944,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'fromhex',
         hint: "Converts a hexadecimal string to a decimal number.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Number.parseInt(args[0], 16).toString()
         },
         alias: [],
@@ -1954,7 +1954,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'tohex',
         hint: "Converts a decimal number to a hexadecimal string.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return Number.parseInt(args[0]).toString(16)
         },
         alias: [],
@@ -1964,7 +1964,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'metadata',
         hint: "Returns system or model metadata for a supported key.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const db = getDatabase()
             switch(args[0].toLocaleLowerCase()){
                 case 'mobile':{
@@ -2033,7 +2033,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'iserror',
         hint: "Returns 1 if a string starts with error:, otherwise 0.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return args[0].toLocaleLowerCase().startsWith('error:') ? '1' : '0'
         },
         alias: [],
@@ -2043,7 +2043,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'xor',
         hint: "Encodes a string with XOR obfuscation and Base64.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const buf = new TextEncoder().encode(args[0])
             for(let i = 0; i < buf.length; i++){
                 buf[i] ^= 0xFF
@@ -2057,7 +2057,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'xordecrypt',
         hint: "Decodes and reverses the XOR/Base64 encoding.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const buf = Buffer.from(args[0], 'base64')
             for(let i = 0; i < buf.length; i++){
                 buf[i] ^= 0xFF
@@ -2071,7 +2071,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'crypt',
         hint: "Shifts Unicode characters with a Caesar cipher.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             let shift = args[1] ? Number(args[1]) : 32768
             if(isNaN(shift)){
                 shift = 32768
@@ -2120,7 +2120,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'random',
         hint: "Picks a random value from arguments or a delimited list.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return randomPickImpl(str, matcherArg, args, Math.random())
         },
         alias: [],
@@ -2130,7 +2130,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'pick',
         hint: "Picks a chat-stable value from arguments or a delimited list.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const db = getDatabase()
             const selchar = db.characters[getSelectedCharID()]
             const selChat = selchar.chats[getChatPage(selchar)]
@@ -2145,7 +2145,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'roll',
         hint: "Rolls dice and returns their sum.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(args.length === 0){
                 return '1'
             }
@@ -2175,7 +2175,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'rollp',
         hint: "Returns a chat-stable dice roll sum.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(args.length === 0){
                 return '1'
             }
@@ -2211,7 +2211,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'hiddenkey',
         hint: "Provides a lore activation key without adding it to the model request.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (_str, _matcherArg, _args, _vars) => {
             return ''
         },
         alias: [],
@@ -2221,7 +2221,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'reverse',
         hint: "Reverses a string by Unicode code point.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return [...(args[0] ?? '')].reverse().join('')
         },
         alias: [],
@@ -2231,7 +2231,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'comment',
         hint: "Adds a visible chat comment during display parsing.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             if(!matcherArg.displaying){
                 return ''
             }
@@ -2244,7 +2244,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'tex',
         hint: "Wraps LaTeX in math delimiters for rendering.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return `$$${args[0]}$$`
         },
         alias: ['latex', 'katex'],
@@ -2254,7 +2254,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'ruby',
         hint: "Renders ruby annotation text for East Asian typography.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return `<ruby>${args[0]}<rp> (</rp><rt>${args[1]}</rt><rp>) </rp></ruby>`
         },
         alias: ['furigana'],
@@ -2264,7 +2264,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'codeblock',
         hint: "Renders code in a code block, optionally with syntax highlighting.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             const code = args[args.length - 1]
             if(args.length > 1){
                 return codePlaceholder(args[0], code)
@@ -2279,7 +2279,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'bkspc',
         hint: "Removes the last word from the current output.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             let root = matcherArg?.getNested?.()?.[0]
             if(!root){
                 return ''
@@ -2312,7 +2312,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'erase',
         hint: "Removes the last sentence from the current output.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, _args, _vars) => {
             let root = matcherArg?.getNested?.()?.[0]
             if(!root){
                 return ''
@@ -2349,7 +2349,7 @@ export function registerCBS(arg:CBSRegisterArg) {
     registerFunction({
         name: 'declare',
         hint: "Registers a declaration that affects parser behavior.",
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             matcherArg.var[`__declared_${args[0]}__`] = '1'
             return ''
         },
@@ -2375,7 +2375,7 @@ export function registerCBS(arg:CBSRegisterArg) {
 
     registerFunction({
         name: '__',
-        callback: (str, matcherArg, args, vars) => {
+        callback: (str, matcherArg, args, _vars) => {
             return callInternalFunction(args)
         },
         alias: [],

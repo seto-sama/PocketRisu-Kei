@@ -36,7 +36,7 @@ export function formatPresetMessages(formated: OpenAIChat[], behavior: {
     }
     
     if(behavior.alternateRole){
-        let newFormated:OpenAIChat[] = []
+        const newFormated:OpenAIChat[] = []
         for(let i=0;i<formated.length;i++){
             const m = formated[i]
             if(newFormated.length === 0){

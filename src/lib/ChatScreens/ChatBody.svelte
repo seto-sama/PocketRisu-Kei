@@ -182,7 +182,7 @@
             }
             return cbsConditions
         }
-        catch(e){
+        catch{
             return {
                 firstmsg: firstMessage ?? false,
                 chatRole: null,
@@ -312,7 +312,7 @@
         let currentParsedTranslated = false
         let renderResultReady = false
         let translatedStateUpdate:boolean|null = null
-        let mode = 'notrim' as const
+        const mode = 'notrim' as const
         let parsedOriginal: string | null = null
         try {
             if((!isEqual(lastCharArg, charArg))

@@ -166,7 +166,7 @@
             if (sortableInstance === sortable) sortableInstance = null;
             try {
                 sortable.destroy();
-            } catch (_) {}
+            } catch {}
         };
     });
 

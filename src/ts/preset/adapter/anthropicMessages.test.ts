@@ -227,8 +227,7 @@ describe('sendAnthropicChatRequest (non-stream)', () => {
     })
 
     test('submits and parses an Anthropic Message Batch when enabled', async () => {
-        let captured: ReturnType<typeof captureFetch>
-        captured = captureFetch(() => {
+        const captured = captureFetch(() => {
             if (captured.calls.length === 1) {
                 return new Response(JSON.stringify({ id: 'batch-1', processing_status: 'ended' }), {
                     status: 200,

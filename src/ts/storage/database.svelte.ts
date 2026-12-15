@@ -12,7 +12,7 @@ import { defaultJailbreak, defaultMainPrompt } from './defaultPrompts';
 import { defaultColorScheme, normalizeColorScheme } from '../../../server/utils/colorScheme.js';
 import type { ColorScheme } from '../gui/colorscheme';
 import type { PromptItem, PromptSettings } from '../process/prompt';
-import type { HypaV3Settings, HypaV3Preset } from '../process/memory/hypav3'
+import type { HypaV3Settings, HypaV3Preset, SerializableHypaV3Data } from '../process/memory/hypav3'
 import { createHypaV3Preset } from '../process/memory/hypav3Preset'
 import { normalizeTranslatorPresetState, type TranslatorPreset } from '../translator/presets'
 import { isSupportedTranslatorType, type TranslatorType } from '../translator/types'
@@ -351,7 +351,7 @@ export function setDatabase(data:Database){
         data.waifuWidth = 100
     }
     if(checkNullish(data.botPresets)){
-        let defaultPreset = createBotPresetTemplate()
+        const defaultPreset = createBotPresetTemplate()
         defaultPreset.name = "Default"
         data.botPresets = [defaultPreset]
     }
@@ -361,7 +361,7 @@ export function setDatabase(data:Database){
         }
     }
     if(checkNullish(data.themePresets)){
-        let defaultTheme = structuredClone(themePresetTemplate)
+        const defaultTheme = structuredClone(themePresetTemplate)
         defaultTheme.name = "Default"
         data.themePresets = [defaultTheme]
     }
@@ -1685,7 +1685,7 @@ export function saveCurrentPreset(){
 
 export function copyPreset(id:number){
     saveCurrentPreset()
-    let db = getDatabase()
+    const db = getDatabase()
     const result = duplicatePresetItem(db.botPresets, id, source => {
         const copy = clonePresetWithNewId(source)
         copy.name += " Copy"
@@ -1777,5 +1777,4 @@ import type { RisuModule } from '../process/modules';
 import { DBState, selIdState } from '../stores.svelte';
 import type { LLMFlags } from '../model/types';
 import type { HypaModel } from '../process/memory/hypamemory';
-import type { SerializableHypaV3Data } from '../process/memory/hypav3';
 import type { OpenAIChat } from '../process/index.svelte';

@@ -3,9 +3,8 @@ import { isDebugEnabled } from 'src/ts/debug'
 import { getChatPage } from 'src/ts/storage/chatSelection.svelte'
 import { Buffer } from 'buffer'
 import { getChatVarOf, setChatVarOf } from '../parser/chatVar.svelte';
-import { selIdState } from '../stores.svelte'
+import { selIdState, DBState } from '../stores.svelte'
 import type { Chat, character, Message, loreBook } from "../storage/database.svelte";
-import { DBState } from '../stores.svelte';
 import { pickHashRand, selectSingleImportFile } from "../util";
 import { alertError, notifySuccess } from "../alert.svelte";
 import { language } from "../../lang";
@@ -207,7 +206,7 @@ export async function loadLoreBookV3Prompt(options: {
     }
 
     let matching = true
-    let actives:{
+    const actives:{
         depth:number,
         pos:string,
         prompt:string
@@ -245,12 +244,12 @@ export async function loadLoreBookV3Prompt(options: {
             } = null
             let depth = 0
             let scanDepth = loreDepth
-            let order = fullLore[i].insertorder
+            const order = fullLore[i].insertorder
             let priority = fullLore[i].insertorder
             let forceState:string = 'none'
             let role:'system'|'user'|'assistant' = 'system'
             let hasRoleOverride = false
-            let searchQueries:{
+            const searchQueries:{
                 keys:string[],
                 negative:boolean,
                 all?:boolean
@@ -700,7 +699,7 @@ export interface CCLorebook{
 }
 
 export function convertExternalLorebook(entries:{[key:string]:CCLorebook}){
-    let lore:loreBook[] = []
+    const lore:loreBook[] = []
     for(const key in entries){
         const currentLore = entries[key]
         lore.push({

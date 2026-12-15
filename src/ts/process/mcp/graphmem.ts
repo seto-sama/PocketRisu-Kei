@@ -100,7 +100,7 @@ export class GraphMemClient extends MCPClientLike {
 
         try {
             graph = JSON.parse(getChatVar("graphmem_graph")) as GraphIndex[];
-        } catch (error) {}
+        } catch {}
 
         graph.push({ name, summary, connections });
 
@@ -122,7 +122,7 @@ export class GraphMemClient extends MCPClientLike {
 
         try {
             graph = JSON.parse(getChatVar("graphmem_graph")) as GraphIndex[];
-        } catch (error) {}
+        } catch {}
 
         if(!Array.isArray(query) || query.length === 0){
             return [{ type: 'text', text: `Query must be a non-empty array of strings.` }];
@@ -135,7 +135,7 @@ export class GraphMemClient extends MCPClientLike {
         const processer = new HypaProcesser();
         await processer.embedDocuments(graph.map(g => g.name));
 
-        let results: {
+        const results: {
             queryTerm: string;
             entries: GraphIndex[];
         }[] = [];

@@ -53,7 +53,7 @@ export function recordPatchUndo<T>(options: {
         try {
             restored = applyDelta(await read(), changes)
         } catch (error) {
-            if (error instanceof DeltaConflictError) throw new Error(language.undoConflict)
+            if (error instanceof DeltaConflictError) throw new Error(language.undoConflict, { cause: error })
             throw error
         }
         await write(restored)

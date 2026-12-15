@@ -12,7 +12,9 @@
   import { DBState, selIdState, overlayState } from "src/ts/stores.svelte";
   import { language } from "src/lang";
   import { translateHTML } from "src/ts/translator/translator";
-  import { alertConfirmTwice } from "./HypaV3Modal/utils";
+  import { alertConfirmTwice, shouldShowSummary,
+    isGuidLike,
+    getCategoriesWithUnclassified, } from "./HypaV3Modal/utils";
   import ModalHeader from "./HypaV3Modal/modal-header.svelte";
   import ModalSummaryItem from "./HypaV3Modal/modal-summary-item.svelte";
   import NextSummarizationTarget from "./HypaV3Modal/next-summarization-target.svelte";
@@ -33,11 +35,6 @@
     FilterState,
   } from "./HypaV3Modal/types";
   
-  import {
-    shouldShowSummary,
-    isGuidLike,
-    getCategoriesWithUnclassified,
-  } from "./HypaV3Modal/utils";
   import type { OpenAIChat } from "src/ts/process/index.svelte";
   import Input from "../UI/components/Input.svelte";
   import Button from "../UI/components/Button.svelte";
@@ -52,7 +49,7 @@
     getCategoriesWithUnclassified(hypaV3Data.categories)
   );
 
-  let summaryItemStateMap = new WeakMap<SerializableSummary, SummaryItemState>();
+  const summaryItemStateMap = new WeakMap<SerializableSummary, SummaryItemState>();
   let expandedMessageState = $state<ExpandedMessageState>(null);
   let searchState = $state<SearchState>(null);
   let filterSelected = $state(false);
@@ -66,12 +63,12 @@
     editingCategory: null,
   });
 
-  let resummarySelectionState = $state<ResummarySelectionState>({
+  const resummarySelectionState = $state<ResummarySelectionState>({
     isEnabled: false,
     selectedSummaries: new Set(),
   });
 
-  let filterState = $state<FilterState>({
+  const filterState = $state<FilterState>({
     showImportantOnly: false,
     selectedCategoryFilter: "all",
   });

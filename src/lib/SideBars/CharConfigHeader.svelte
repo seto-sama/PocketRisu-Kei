@@ -9,8 +9,7 @@
         WrenchIcon,
     } from "@lucide/svelte";
     import { language } from "src/lang";
-    import { uiState, selIdState } from "src/ts/stores.svelte";
-    import { DBState } from "src/ts/stores.svelte";
+    import { uiState, selIdState, DBState } from "src/ts/stores.svelte";
     import IconTabs from "../UI/components/IconTabs.svelte";
 
     interface Props {

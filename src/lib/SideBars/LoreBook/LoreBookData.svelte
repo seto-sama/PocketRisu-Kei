@@ -42,8 +42,8 @@
     let {
         value = $bindable(),
         onRemove = () => {},
-        onClose = (isDetail = true) => {},
-        onOpen = (isDetail = true) => {},
+        onClose = (_isDetail = true) => {},
+        onOpen = (_isDetail = true) => {},
         idx,
         externalLoreBooks = $bindable(),
         idgroup,

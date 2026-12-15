@@ -1,9 +1,8 @@
 <script lang="ts">
     import { getChatPage } from 'src/ts/storage/chatSelection.svelte';
 
-    import { DynamicGUI, LoadingStatusState, popUpEditorStore, uiState, overlayState, selIdState } from './ts/stores.svelte';
+    import { DynamicGUI, LoadingStatusState, popUpEditorStore, uiState, overlayState, selIdState, DBState } from './ts/stores.svelte';
     import Sidebar from './lib/SideBars/Sidebar.svelte';
-    import { DBState } from './ts/stores.svelte';
     import ChatScreen from './lib/ChatScreens/ChatScreen.svelte';
     import AlertComp from './lib/Others/AlertComp.svelte';
     import RealmPopUp from './lib/UI/Realm/RealmPopUp.svelte';

@@ -124,7 +124,7 @@ function replaceStreamsWithPorts(obj: any, release: () => void, cleanups: (() =>
                     ch.port1.postMessage({ done: false, value });
                 }
             } catch (e: any) {
-                try { ch.port1.postMessage({ done: true, error: e.message }); } catch(_) {}
+                try { ch.port1.postMessage({ done: true, error: e.message }); } catch {}
                 finish();
             } finally {
                 reading = false;
@@ -603,7 +603,7 @@ export class SandboxHost {
                                                 type: 'ABORT_SIGNAL',
                                                 abortId
                                             } as RpcMessage, '*');
-                                        } catch (_) {}
+                                        } catch {}
                                     }, { once: true });
                                 }
                                 return ref;
@@ -715,7 +715,7 @@ export class SandboxHost {
 
     private closeActiveStreams() {
         for (const cleanup of [...this.activeStreamCleanups]) {
-            try { cleanup(); } catch(_) {}
+            try { cleanup(); } catch {}
         }
         this.activeStreamCleanups.clear();
     }
@@ -827,7 +827,7 @@ export class SandboxHost {
                             reqId: data.reqId,
                             error: 'Failed to post message to iframe: ' + ((error as any)?.message || String(error || "Unknown error"))
                         }, '*');
-                    } catch(_) {}
+                    } catch {}
                     console.error('Failed to post message to iframe:', error);
                 }
             }

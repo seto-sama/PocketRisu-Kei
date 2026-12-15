@@ -26,7 +26,7 @@
     import { pluginDisabledForMemorySession } from "src/ts/plugins/pluginMemorySafety.svelte";
     import { isEventFromInteractiveChild } from "src/lib/utils";
 
-    let showParams = $state<string[]>([])
+    const showParams = $state<string[]>([])
     let pluginSearch = $state('')
     let {
         embedded = false,

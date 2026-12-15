@@ -312,7 +312,7 @@
             copied = true
             if(copiedTimer) clearTimeout(copiedTimer)
             copiedTimer = setTimeout(() => { copied = false }, 1500)
-        } catch (error) {}
+        } catch {}
     }
 
     const resetValue = async () => {

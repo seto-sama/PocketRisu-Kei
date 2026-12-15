@@ -43,8 +43,8 @@
     const observedAssetPaths = new WeakMap<Element, string>();
     let assetObserver: IntersectionObserver | null = null;
     let destroyed = false;
-    let assetFilePaths = $state<Record<string, string>>({});
-    let assetImageDimensions = $state<Record<string, { width: number, height: number }>>({});
+    const assetFilePaths = $state<Record<string, string>>({});
+    const assetImageDimensions = $state<Record<string, { width: number, height: number }>>({});
     let previewIndex = $state(-1);
     let deletingAsset = false;
     const incrementalList = createIncrementalList({ pageSize: 40, rootMargin: '400px 0px' });

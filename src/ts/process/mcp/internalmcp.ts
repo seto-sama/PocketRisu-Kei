@@ -38,7 +38,7 @@ export class MCPClientLike {
         return [];
     }
 
-    async callTool(toolName: string, args: any): Promise<RPCToolCallContent[]> {
+    async callTool(toolName: string, _args: any): Promise<RPCToolCallContent[]> {
         return [{
             type: 'text',
             text: `Tool ${toolName} not implemented`

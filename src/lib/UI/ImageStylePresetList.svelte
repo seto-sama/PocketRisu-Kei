@@ -260,7 +260,7 @@
         const lorebooks = module?.lorebook
         if (!module || !lorebooks?.[sourcePreset.lorebookIndex]) return
         const targetPreset = presets[targetIndex]
-        let targetLorebookIndex = targetPreset?.moduleId === module.id
+        const targetLorebookIndex = targetPreset?.moduleId === module.id
             ? targetPreset.lorebookIndex
             : lorebooks.length
         const result = movePresetItem(lorebooks, -1, sourcePreset.lorebookIndex, targetLorebookIndex)

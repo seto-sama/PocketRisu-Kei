@@ -35,7 +35,7 @@ export class FileSystemClient extends MCPClientLike {
                 console.debug(`FileSystemClient: Selected directory: ${this.directoryHandle.name}`);
             }
         } catch (error) {
-            throw new Error("Directory selection cancelled or failed. Please try again.");
+            throw new Error("Directory selection cancelled or failed. Please try again.", { cause: error });
         }
     }
 
@@ -574,7 +574,7 @@ export class FileSystemClient extends MCPClientLike {
                         const searchText = caseSensitive ? text : text.toLowerCase();
                         const searchContent = caseSensitive ? content : content.toLowerCase();
                         matches = searchText.includes(searchContent);
-                    } catch (error) {
+                    } catch {
                         // Unreadable files don't abort the search.
                     }
                 }
@@ -663,7 +663,7 @@ export class FileSystemClient extends MCPClientLike {
                 type: 'text',
                 text: info.join('\n')
             }];
-        } catch (error) {
+        } catch {
             try {
                 const dirHandle = await this.getDirectoryHandle(path);
                 let fileCount = 0;
@@ -684,7 +684,7 @@ export class FileSystemClient extends MCPClientLike {
                     type: 'text',
                     text: info.join('\n')
                 }];
-            } catch (dirError) {
+            } catch {
                 return [{
                     type: 'text',
                     text: `Path not found: ${path}`
@@ -728,7 +728,7 @@ export class FileSystemClient extends MCPClientLike {
                         hashMap.set(hash, []);
                     }
                     hashMap.get(hash)!.push(file.path);
-                } catch (error) {
+                } catch {
                     // Unreadable files don't abort the duplicate scan.
                 }
             }

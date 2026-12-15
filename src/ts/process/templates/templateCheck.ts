@@ -10,8 +10,8 @@ export function templateCheck(db:Database){
     const temp = db.promptTemplate
     let mainPrompts = 0
     let notePrompts = 0
-    let endRanges:number[] = []
-    let startRanges:number[] = []
+    const endRanges:number[] = []
+    const startRanges:number[] = []
     let hasDescription = false
     let hasLorebook = false
     let reachEnd = false
@@ -47,9 +47,9 @@ export function templateCheck(db:Database){
         }
     }
 
-    let warnings:TemplateWarning[] = []
+    const warnings:TemplateWarning[] = []
 
-    let unresolvedRanges = startRanges.filter(x => !endRanges.includes(x)).concat(endRanges.filter(x => !startRanges.includes(x)))
+    const unresolvedRanges = startRanges.filter(x => !endRanges.includes(x)).concat(endRanges.filter(x => !startRanges.includes(x)))
 
     if(mainPrompts === 0){
         warnings.push({ kind: 'missing', item: 'main' })

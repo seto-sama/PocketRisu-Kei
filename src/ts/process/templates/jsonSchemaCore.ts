@@ -13,7 +13,7 @@ export function convertInterfaceToSchemaCore(int:string, render: (text: string) 
     }
 
     const lines = int.split('\n')
-    let schema = {
+    const schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "additionalProperties": false,
@@ -32,12 +32,12 @@ export function convertInterfaceToSchemaCore(int:string, render: (text: string) 
             continue
         }
 
-        let placeHolders:string[] = []
+        const placeHolders:string[] = []
 
         content = content
             .replace(/\\"/gu, '\uE9b4a')
             .replace(/\\'/gu, '\uE9b4b')
-            .replace(/"(.+?)"/gu, function(match, p1){
+            .replace(/"(.+?)"/gu, function(match, _p1){
                 placeHolders.push(match)
                 return `\uE9b4d${placeHolders.length - 1}`
             })
@@ -54,13 +54,13 @@ export function convertInterfaceToSchemaCore(int:string, render: (text: string) 
             content = content.slice(0, -1)
         }
 
-        let spData = content.replace(/ /g, '').split(':')
+        const spData = content.replace(/ /g, '').split(':')
 
         if(spData.length !== 2){
             throw "SyntaxError Found"
         }
 
-        let [property,typeData] = spData
+        const [property,typeData] = spData
 
         switch(typeData){
             case 'string':

@@ -1090,7 +1090,7 @@ export async function runTrigger(char:character,mode:triggerMode, arg:{
         return null
     }
 
-    let tempVars:Record<string, string> = arg.tempVars ?? {}
+    const tempVars:Record<string, string> = arg.tempVars ?? {}
     
     let localVarScopes: Record<number, Record<string, string>>[] = [{}]
     let currentIndent = 0

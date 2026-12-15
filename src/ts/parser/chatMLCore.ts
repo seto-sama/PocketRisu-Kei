@@ -39,7 +39,7 @@ export function parseChatMLCore(data: string, render: (text: string) => string):
       v = v.trim()
       v = v.replaceAll(ender, '')
 
-      let thoughts: string[] = []
+      const thoughts: string[] = []
       v = v.replace(/<Thoughts>(.+)<\/Thoughts>/gms, (_, p1) => {
         thoughts.push(p1)
         return ''

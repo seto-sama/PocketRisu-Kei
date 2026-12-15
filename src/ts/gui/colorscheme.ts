@@ -313,7 +313,7 @@ const EARLY_COLOR_SCHEME_CACHE_KEY = 'risu-early-color-scheme'
 function cacheColorSchemeForNextLoad(colorScheme: ColorScheme) {
     try {
         localStorage.setItem(EARLY_COLOR_SCHEME_CACHE_KEY, JSON.stringify(colorScheme))
-    } catch (_) {
+    } catch {
         // Storage failure only skips the early-load palette in index.html.
     }
 }
@@ -322,18 +322,18 @@ export const colorSchemeList = Object.keys(colorSchemes) as (keyof typeof colorS
 
 export function changeColorScheme(colorScheme: string){
     try {
-        let db = getDatabase()
+        const db = getDatabase()
         if(colorScheme !== 'custom'){
             db.colorScheme = structuredClone(colorSchemes[colorScheme].colors)
         }
         db.colorSchemeName = colorScheme
         updateColorScheme()   
-    } catch (error) {}
+    } catch {}
 }
 
 export function updateColorScheme(){
     try {
-        let db = getDatabase()
+        const db = getDatabase()
 
         let colorScheme = db.colorScheme
 
@@ -377,20 +377,20 @@ export function updateColorScheme(){
         themeColor.content = colorScheme.lightbg
         cacheColorSchemeForNextLoad(colorScheme)
         document.documentElement.dataset.colorScheme = colorScheme.type
-    } catch (error) {}
+    } catch {}
 }
 
 export function changeColorSchemeType(type: 'light'|'dark'){
     try {
-        let db = getDatabase()
+        const db = getDatabase()
         db.colorScheme.type = type
         updateColorScheme()
         updateTextThemeAndCSS()
-    } catch (error) {}
+    } catch {}
 }
 
 export function updateTextThemeAndCSS(){
-    let db = getDatabase()
+    const db = getDatabase()
     const root = document.querySelector(':root') as HTMLElement;
     if(!root){
         return

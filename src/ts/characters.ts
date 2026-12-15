@@ -78,7 +78,7 @@ export async function selectCharImg(charIndex:number) {
         return
     }
     const img = selected.data
-    let db = getDatabase()
+    const db = getDatabase()
 
     const type = getImageType(img)
 
@@ -123,14 +123,14 @@ export async function selectCharImg(charIndex:number) {
 }
 
 export function dumpCharImage(charIndex:number) {
-    let db = getDatabase()
+    const db = getDatabase()
     const char = db.characters[charIndex] as character
     archiveCurrentCharacterIcon(char)
     db.characters[charIndex] = char
 }
 
 export function changeCharImage(charIndex:number,changeIndex:number) {
-    let db = getDatabase()
+    const db = getDatabase()
     const char = db.characters[charIndex] as character
     const image = char.ccAssets[changeIndex].uri
     char.ccAssets.splice(changeIndex, 1)
@@ -447,7 +447,7 @@ export async function exportAllChats() {
 }
 
 export function characterFormatUpdate(indexOrCharacter:number|character){
-    let cha = ensureCharacterDefaults(typeof(indexOrCharacter) === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter)
+    const cha = ensureCharacterDefaults(typeof(indexOrCharacter) === 'number' ? getCharacterByIndex(indexOrCharacter) : indexOrCharacter)
     initializeChatSelection(cha)
     if(!cha.chats[getChatPage(cha)]){
         setChatPage(cha, 0)
@@ -537,7 +537,7 @@ export async function removeChar(index:number,name:string, type:'normal'|'perman
             return
         }
 
-        let chars = db.characters
+        const chars = db.characters
         if(type === 'normal'){
             moveToTrash(db.characterOrder, chars[currentIndex])
         }

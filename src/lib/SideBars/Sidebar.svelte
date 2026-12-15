@@ -146,7 +146,7 @@
   let displayedSidebarMenuOrder = $derived(
     getSidebarMenuDisplayOrder(visibleSidebarMenuOrder, !!DBState.db.hamburgerButtonBottom)
   )
-  let openFolders:string[] = $state([])
+  const openFolders:string[] = $state([])
   let characterListElement: HTMLDivElement | undefined = $state()
   let sidebarSortElement: HTMLDivElement | undefined = $state()
   let mergeTargetId: string | null = $state(null)
@@ -189,7 +189,7 @@
   // Preserve item identities when content is unchanged, avoiding fresh objects on unrelated DB writes.
   let previousCharImages: sortType[] = []
   const charImages: sortType[] = $derived.by(() => {
-    let newCharImages: sortType[] = [];
+    const newCharImages: sortType[] = [];
     const idObject = getCharacterIndexObject()
     const hiddenIds = new Set(DBState.db.hiddenCharacterIds ?? [])
     for (const id of DBState.db.characterOrder) {
@@ -208,7 +208,7 @@
       }
       else{
         const folder = id
-        let folderCharImages: sortTypeNormal[] = []
+        const folderCharImages: sortTypeNormal[] = []
         for(const id of folder.data){
           if (hiddenIds.has(id)) continue
           const index = idObject[id] ?? -1

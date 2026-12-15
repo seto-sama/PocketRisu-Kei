@@ -151,7 +151,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             return null
         }
         if(imported){
-            let db = getDatabase()
+            const db = getDatabase()
             return db.characters.length - 1 as any
         }
         else{
@@ -159,7 +159,7 @@ export async function importCharacterProcess<T extends boolean = false>(f:{
             return
         }
     }
-    let db = getDatabase()
+    const db = getDatabase()
     db.statics.imports += 1
 
     if(fileName.endsWith('.charx') || fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')){
@@ -492,13 +492,13 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
         return null
     }
     let im = img ? await saveAsset(img) : undefined
-    let db = getDatabase()
+    const db = getDatabase()
 
-    let emotions:[string, string][] = []
+    const emotions:[string, string][] = []
     let customScripts:customscript[] = []
     let utilityBot = false
-    let extAssets:[string,string,string][] = []
-    let ccAssets:{
+    const extAssets:[string,string,string][] = []
+    const ccAssets:{
         type: string
         uri: string
         name: string
@@ -647,7 +647,7 @@ async function importCharacterCardSpec<T extends boolean = false>(card:Character
 
     const { triggers, removed } = removeTriggerCode(data?.extensions?.risuai?.triggerscript ?? [], `character "${data.name}"`)
     logRemovedTriggerCode(removed)
-    let char:character = {
+    const char:character = {
         name: data.name ?? '',
         firstMessage: data.first_mes ?? '',
         desc: data.description ?? '',
@@ -842,9 +842,9 @@ function convertCharbook(arg:{
 
 function createBaseV2(char:character) {
     
-    let charBook:charBookEntry[] = []
+    const charBook:charBookEntry[] = []
     for(const lore of char.globalLore){
-        let ext:{
+        const ext:{
             risu_case_sensitive?: boolean;
             risu_activationPercent?: number
             risu_loreCache?: {
@@ -853,7 +853,7 @@ function createBaseV2(char:character) {
             }
         } = structuredClone(lore.extentions ?? {})
 
-        let caseSensitive = ext.risu_case_sensitive ?? false
+        const caseSensitive = ext.risu_case_sensitive ?? false
         ext.risu_activationPercent = lore.activationPercent
         ext.risu_loreCache = lore.loreCache
 
@@ -1071,8 +1071,8 @@ type RisuLorebookEntry = LorebookEntry & {
 
 export function createBaseV3(char:character){
     
-    let charBook:RisuLorebookEntry[] = []
-    let assets:Array<{
+    const charBook:RisuLorebookEntry[] = []
+    const assets:Array<{
         type: string
         uri: string
         name: string
@@ -1098,7 +1098,7 @@ export function createBaseV3(char:character){
     })
 
     for(const lore of char.globalLore){
-        let ext:{
+        const ext:{
             risu_case_sensitive?: boolean;
             risu_activationPercent?: number
             risu_loreCache?: {
@@ -1107,7 +1107,7 @@ export function createBaseV3(char:character){
             }
         } = structuredClone(lore.extentions ?? {})
 
-        let caseSensitive = ext.risu_case_sensitive ?? false
+        const caseSensitive = ext.risu_case_sensitive ?? false
         ext.risu_activationPercent = lore.activationPercent
         ext.risu_loreCache = lore.loreCache
 
@@ -1255,7 +1255,7 @@ export async function getRisuHub(arg:{
         }
         hubAdditionalHTML = jso.additionalHTML || hubAdditionalHTML
         return jso.cards
-    } catch (error) {
+    } catch {
         return[]
     }
 }
