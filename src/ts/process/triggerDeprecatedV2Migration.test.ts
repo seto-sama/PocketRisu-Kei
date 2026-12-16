@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { triggerscript } from './triggers'
+import type { triggerscript } from './triggerTypes'
 import type { TriggerV2Effect } from './triggerV2Core'
 import { migrateDeprecatedTriggerV2 } from './triggerDeprecatedV2Migration'
 import { runRevenantTriggerProgram } from './revenant/trigger/runtime'

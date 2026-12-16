@@ -1,4 +1,4 @@
-import type { triggerEffect, triggerEffectV2, triggerscript } from './triggers.ts'
+import type { triggerEffect, triggerEffectV2, triggerscript } from './triggerTypes.ts'
 import { migrateTriggerV1ToV2 } from './triggerV1Migration.ts'
 import type { Database } from '../storage/database.svelte'
 import { removeDatabaseTriggerCode } from '../../../shared/triggerCode.mjs'

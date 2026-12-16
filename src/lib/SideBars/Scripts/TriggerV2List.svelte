@@ -8,13 +8,8 @@
     import SelectOption from '../../UI/components/SelectOption.svelte'
     import Select from '../../UI/components/Select.svelte'
     import Input from '../../UI/components/Input.svelte'
-    import {
-        type triggerEffectV2,
-        type triggerEffect,
-        type triggerscript,
-        displayAllowList,
-        requestAllowList,
-    } from 'src/ts/process/triggers'
+    import { displayAllowList, requestAllowList } from 'src/ts/process/triggers'
+    import type { triggerEffectV2, triggerEffect, triggerscript } from 'src/ts/process/triggerTypes'
     import { onDestroy } from 'svelte'
     import IconButton from '../../UI/components/IconButton.svelte'
     import IconButtonGroup from '../../UI/components/IconButtonGroup.svelte'

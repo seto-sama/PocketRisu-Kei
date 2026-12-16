@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { triggerEffect, triggerEffectV2 } from 'src/ts/process/triggers'
+import type { triggerEffect, triggerEffectV2 } from 'src/ts/process/triggerTypes'
 import {
     appendTriggerV2Effect,
     ensureTriggerV2ElseBlocks,

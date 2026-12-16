@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { mount, tick, unmount } from 'svelte'
 import TriggerV2List from './TriggerV2List.svelte'
-import type { triggerscript } from 'src/ts/process/triggers'
+import type { triggerscript } from 'src/ts/process/triggerTypes'
 import { language } from 'src/lang'
 import { DBState } from 'src/ts/stores.svelte'
 import TriggerListHarness from './TriggerListHarness.test.svelte'

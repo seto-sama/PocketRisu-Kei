@@ -1,4 +1,4 @@
-import type { triggerEffect, triggerEffectV2 } from 'src/ts/process/triggers'
+import type { triggerEffect, triggerEffectV2 } from 'src/ts/process/triggerTypes'
 
 const blockStartTypes = new Set(['v2IfAdvanced', 'v2Loop', 'v2LoopNTimes'])
 

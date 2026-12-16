@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { triggerscript } from 'src/ts/storage/database.svelte'
-    import type { triggerCode } from 'src/ts/process/triggers'
+    import type { triggerCode } from 'src/ts/process/triggerTypes'
     import { language } from 'src/lang'
     import { alertConfirm } from 'src/ts/alert.svelte'
     import Textarea from '../../UI/components/Textarea.svelte'

@@ -1,4 +1,10 @@
-import type { triggerCondition, triggerEffect, triggerEffectV1, triggerEffectV2, triggerscript } from './triggers.ts'
+import type {
+    triggerCondition,
+    triggerEffect,
+    triggerEffectV1,
+    triggerEffectV2,
+    triggerscript,
+} from './triggerTypes.ts'
 
 const legacyEffectTypes = new Set<triggerEffectV1['type']>([
     'setvar',

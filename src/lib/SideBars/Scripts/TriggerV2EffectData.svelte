@@ -1,7 +1,7 @@
 <script lang="ts">
     import { TrashIcon } from '@lucide/svelte'
     import { language } from 'src/lang'
-    import type { triggerEffectV2 } from 'src/ts/process/triggers'
+    import type { triggerEffectV2 } from 'src/ts/process/triggerTypes'
     import Checkbox from '../../UI/components/Checkbox.svelte'
     import IconButton from '../../UI/components/IconButton.svelte'
     import SelectOption from '../../UI/components/SelectOption.svelte'

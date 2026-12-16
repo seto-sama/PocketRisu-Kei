@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { triggerscript } from './triggers'
+import type { triggerscript } from './triggerTypes'
 import { migrateTriggerV1ToV2 } from './triggerV1Migration'
 
 describe('Trigger V1 conversion', () => {

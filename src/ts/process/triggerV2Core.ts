@@ -14,7 +14,7 @@ export type TriggerV2CoreAdapter = {
     render: (value: unknown) => string
     getVar: (key: string) => string
     setVar: (key: string, value: string) => void
-    declareLocal: (key: string, value: unknown, indent: number) => void
+    declareLocal: (key: string, value: string, indent: number) => void
     clearLocals: (indent: number) => void
     chat?: {
         id?: string

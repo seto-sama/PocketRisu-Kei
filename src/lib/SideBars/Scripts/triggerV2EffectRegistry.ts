@@ -1,4 +1,4 @@
-import type { triggerEffectV2 } from 'src/ts/process/triggers'
+import type { triggerEffectV2 } from 'src/ts/process/triggerTypes'
 
 export const effectCategories = {
     Special: [

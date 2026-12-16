@@ -1,4 +1,4 @@
-import type { triggerscript as triggerscriptMain } from '../process/triggers'
+import type { triggerscript as triggerscriptMain } from '../process/triggerTypes'
 import type { SerializableHypaV3Data } from '../process/memory/hypav3'
 import type { OpenAIChat } from '../process/index.svelte'
 import type { ModelBindingSet } from '../preset/types'
