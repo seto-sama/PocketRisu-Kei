@@ -41,7 +41,6 @@ vi.mock('./storage/database.svelte', () => ({ isChatStub: () => false }))
 vi.mock('./storage/nodeStorage', () => ({ getSyncClientId: () => 'client' }))
 vi.mock('./sync/databaseSync', () => ({
     reconcileServerDatabase: state.reconcileServerDatabase,
-    syncChatKey: (characterId: string, chatId: string) => `${characterId}\u0000${chatId}`,
 }))
 vi.mock('./bookmarks/bookmarkService.svelte', () => ({ refreshBookmarkCatalog: vi.fn() }))
 vi.mock('./clipboard/keiClipboard.svelte', () => ({ refreshKeiClipboard: vi.fn() }))

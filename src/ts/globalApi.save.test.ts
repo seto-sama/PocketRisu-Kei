@@ -329,7 +329,7 @@ describe('saveDb immediate saves', () => {
         await requestImmediateSave({ forceFullWrite: true, requireSuccess: true })
         const baseline = new EntityBaseline()
         await baseline.init(mocks.dbState.db)
-        const remote = baseline.getBaselineSnapshot()
+        const remote = baseline.getBaselineView()
         const character = { ...remote.characters[0], name: 'remote character name' }
         remote.characters[0] = character
         remote.acknowledgedSetting = 'stale response setting'

@@ -35,7 +35,7 @@ describe('entity save baselines', () => {
         next.statics.imports = 2
         next.statics.messages = 999
         const server = new Map(
-            databaseToEntities(baseline.getBaselineSnapshot()).map(entry => [entityKey(entry.target), entry]),
+            databaseToEntities(baseline.getBaselineView()).map(entry => [entityKey(entry.target), entry]),
         )
         const { operations } = await baseline.set(next)
         for (const { target, changes } of operations) {
@@ -58,16 +58,19 @@ describe('entity save baselines', () => {
         const input = { customSetting: { nested: 'original' } }
         const baseline = new EntityBaseline()
         await baseline.init(input)
-        await baseline.init(input)
+        const original = baseline.getBaselineView()
         input.customSetting.nested = 'mutated by caller'
+        expect(baseline.getBaselineView().customSetting).toEqual({ nested: 'original' })
 
-        expect(baseline.getBaselineSnapshot().customSetting).toEqual({ nested: 'original' })
+        await baseline.set(input)
+        expect(original.customSetting).toEqual({ nested: 'original' })
+        expect(baseline.getBaselineView().customSetting).toEqual(input.customSetting)
     })
 
     it('does not advance scoped state when entity diffing rejects an unsafe path', async () => {
         const baseline = new EntityBaseline()
         await baseline.init({ customSetting: { constructor: 'before' } })
-        const before = baseline.getBaselineSnapshot()
+        const before = baseline.getBaselineView()
 
         await expect(
             baseline.set(
@@ -84,7 +87,7 @@ describe('entity save baselines', () => {
             ),
         ).rejects.toThrow(/unsafe path key/)
 
-        expect(baseline.getBaselineSnapshot()).toEqual(before)
+        expect(baseline.getBaselineView()).toEqual(before)
     })
 
     it('does not save hydrated chat bodies or transient fields as character metadata', async () => {
@@ -110,7 +113,7 @@ describe('entity save baselines', () => {
         expect((await baseline.set(hydrated)).operations).toEqual([])
         hydrated.characters[0].chats[0].name = 'Renamed'
         await baseline.set(hydrated)
-        expect(baseline.getBaselineSnapshot().characters[0].chats[0]).toEqual({ id: 't', name: 'Renamed', _stub: true })
+        expect(baseline.getBaselineView().characters[0].chats[0]).toEqual({ id: 't', name: 'Renamed', _stub: true })
     })
 
     it('scopes character saves without reading unrelated character metadata', async () => {
@@ -141,7 +144,7 @@ describe('entity save baselines', () => {
         })
 
         expect(operations.map(({ target }) => target)).toEqual([{ kind: 'character', id: 'selected' }])
-        expect(baseline.getBaselineSnapshot().characters.map(({ name }) => name)).toEqual(['After', 'Safe'])
+        expect(baseline.getBaselineView().characters.map(({ name }) => name)).toEqual(['After', 'Safe'])
     })
 
     it('updates character insertions, removals, and ordering within a scoped save', async () => {
@@ -169,7 +172,7 @@ describe('entity save baselines', () => {
             pluginCustomStorage: false,
         })
 
-        expect(baseline.getBaselineSnapshot().characters.map(({ chaId }) => chaId)).toEqual(['added', 'first'])
+        expect(baseline.getBaselineView().characters.map(({ chaId }) => chaId)).toEqual(['added', 'first'])
         expect(operations.map(({ target }) => target)).toEqual(
             expect.arrayContaining([
                 { kind: 'character-index' },
@@ -224,7 +227,7 @@ describe('entity save baselines', () => {
             pluginCustomStorage: false,
         })
 
-        const snapshot = baseline.getBaselineSnapshot()
+        const snapshot = baseline.getBaselineView()
         for (const field of rootCollectionFields) expect(snapshot[field]).toEqual(next[field])
         expect(snapshot).toMatchObject({
             botPresets: before.botPresets,

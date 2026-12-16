@@ -268,7 +268,7 @@ describe('database settings normalization', () => {
         saveCurrentPreset()
         await baseline.set(db)
 
-        expect(baseline.getBaselineSnapshot()).toMatchObject({
+        expect(baseline.getBaselineView()).toMatchObject({
             ...legacy,
             comfyConfig: { posNodeID: '4', negNodeID: '5', timeout: 0, workflow: 'edited' },
             botPresets: [{ reasonEffort: 2, promptPreprocess: false, JinjaTemplate: 'preset-template' }],

@@ -82,7 +82,11 @@
         hypaV3Data.summaries.forEach((_, index) => collapsedSummaries.add(index))
     }
 
+    // Browsing a chat must not create empty memory data or mark it as edited.
+    let initialized = false
     $effect.pre(() => {
+        if (!initialized && !overlayState.hypaV3ModalOpen) return
+        initialized = true
         void hypaV3Data?.summaries?.length
         void filterSelected
         void filterState.showImportantOnly
@@ -548,7 +552,7 @@
     closable={false}
     ariaLabel={language.hypaV3Modal.titleLabel}
     onOpenAutoFocus={focusModalWindow}
-    contentClass="max-w-3xl gap-0 p-3 sm:p-6 {hypaV3Data.summaries.length === 0 && !manualSummaryMode && !resummaryMode
+    contentClass="max-w-3xl gap-0 p-3 sm:p-6 {hypaV3Data?.summaries.length === 0 && !manualSummaryMode && !resummaryMode
         ? 'h-fit'
         : 'h-full'}"
     bodyClass="flex min-h-0 flex-1 flex-col"
