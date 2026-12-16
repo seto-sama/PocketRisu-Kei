@@ -13,10 +13,8 @@ describe('server-owned cancellation materialization', () => {
             const db = require(process.argv[1]);
             db.createGenerationWorkflow({
                 workflowId: 'workflow-1', characterId: 'character-1', roomId: 'room-1',
-                context: {
-                    schemaVersion: 1, kind: 'chat-generation',
-                    inputCommit: { chat: { id: 'room-1', message: [] } },
-                },
+                context: { schemaVersion: 1, kind: 'chat-generation' },
+                inputChat: { id: 'room-1', message: [] },
                 plan: [{ key: 'model.main', kind: 'model.main', recoveryPolicy: 'replay_output', status: 'pending', order: 0 }],
             });
             db.createGenerationJob({

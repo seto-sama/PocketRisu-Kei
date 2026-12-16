@@ -103,7 +103,7 @@ function installChatsRoutes(app, {
 
             if (hiddenChatFilter()?.(chaId, chatId)) return sendChatNotFound(res);
 
-            const commit = await canonicalChatService.commitUserDelta({
+            const commit = await canonicalChatService.commitDelta({
                 characterId: chaId,
                 chatId,
                 changes,

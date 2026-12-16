@@ -60,14 +60,12 @@
     import { isRevenantGenerationLocallyObserved } from 'src/ts/process/revenant/transport'
     import { listRecoverableAuxiliaryGenerations } from 'src/ts/process/revenant/auxiliary'
     import {
-        applyCancelledRerollSession,
         prepareChatReroll,
-        shouldRetainRerollProjectionForCanonical,
+        restoreFailedReroll,
         type PreparedChatReroll,
     } from 'src/ts/process/revenant/chatGeneration'
     import { runTrigger } from 'src/ts/process/triggers'
     import { hasLuaTrigger, preloadLuaRuntime } from 'src/ts/process/scriptings'
-    import { createEntityId } from 'src/ts/id'
     import { processMultiCommand } from 'src/ts/process/command'
     import { runAutomaticRerolls, type AutomaticRerollResult } from 'src/ts/process/automaticReroll'
     import { getInlayMeta } from 'src/ts/process/files/inlays'
@@ -864,43 +862,27 @@
             characterId: rerollCharacter.chaId,
             roomId: rerollChat.id,
         }
-        const prepared = prepareChatReroll(rerollCharacter.chaId, rerollChat)
+        const prepared = prepareChatReroll(rerollChat)
         if (!prepared) return failedGenerationAttempt()
-        const messageChatId = createEntityId()
         const foregroundContext = beginForegroundGeneration(generationTarget)
         let attempt: AutomaticRerollResult
         try {
             rerollChat.isStreaming = true
-            rerollChat.message = prepared.generationMessages
             beginGenerationMessageProjection(rerollChat, {
-                messageChatId,
+                messageChatId: prepared.messageChatId,
                 characterId: rerollCharacter.chaId,
                 rerollSnapshot: prepared.rerollSnapshot,
             })
-            attempt = await sendChatMain(foregroundContext, {
-                rerollSnapshot: prepared.rerollSnapshot,
-                durableInputCommit: prepared.durableInputCommit,
-                messageChatId,
-                automatic,
-            })
+            attempt = await sendChatMain(foregroundContext, { ...prepared, automatic })
         } finally {
             releaseForegroundGeneration(foregroundContext)
         }
 
         if (attempt.generated) return attempt
-        // Cancel keeps the partial swipe. A pending server commit still needs its placeholder.
-        if (foregroundContext.abortRequested && applyCancelledRerollSession(rerollChat, prepared.session))
-            return attempt
-        if (shouldRetainRerollProjectionForCanonical(foregroundContext)) return attempt
-
-        const failedCharacter = DBState.db.characters.find(
-            character => character?.chaId === generationTarget.characterId,
-        )
-        const failedChat = failedCharacter?.chats?.find(chat => chat?.id === generationTarget.roomId)
-        if (failedChat) {
-            failedChat.message = prepared.originalMessages
-            failedChat.isStreaming = false
-        }
+        const failedChat = DBState.db.characters
+            .find(character => character?.chaId === generationTarget.characterId)
+            ?.chats.find(chat => chat?.id === generationTarget.roomId)
+        if (failedChat) restoreFailedReroll(failedChat, prepared, foregroundContext)
         return attempt
     }
 
@@ -937,10 +919,7 @@
 
     async function sendChatMain(
         foregroundContext: ForegroundGenerationContext,
-        reroll?: Pick<PreparedChatReroll, 'rerollSnapshot' | 'durableInputCommit'> & {
-            messageChatId: string
-            automatic: boolean
-        },
+        reroll?: PreparedChatReroll & { automatic: boolean },
     ): Promise<AutomaticRerollResult> {
         const { abortController, detachController, origin } = foregroundContext
         let generated = false
@@ -958,9 +937,7 @@
                     toolExecuted ||= result.toolExecuted
                 },
                 suppressTts: reroll?.automatic ?? false,
-                rerollSnapshot: reroll?.rerollSnapshot,
-                durableInputCommit: reroll?.durableInputCommit,
-                messageChatId: reroll?.messageChatId,
+                reroll,
                 generationTarget: origin,
             })
         } catch (error) {

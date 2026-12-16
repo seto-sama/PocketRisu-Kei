@@ -1,3 +1,4 @@
+import { cloneStoredValue } from '../../../storage/cloneStoredValue.ts'
 import type { Chat, Message } from '../../../storage/database.svelte'
 import type { RevenantRerollSnapshot } from '../types'
 import { buildRerollSwipeMetadata } from './chatGenerationTarget'
@@ -59,7 +60,7 @@ export function applyCancelledGenerationProjection(chat: Chat, projection: Cance
             swipes: [...previousSwipes, content],
             swipeId: previousSwipes.length,
             swipeMetadata: target?.swipeMetadata
-                ? structuredClone(target.swipeMetadata)
+                ? cloneStoredValue(target.swipeMetadata)
                 : buildRerollSwipeMetadata(snapshot.targetMessage, {
                       chatId: projection.messageChatId,
                       time: target?.time,

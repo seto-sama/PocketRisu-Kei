@@ -4,9 +4,7 @@ import {
     getLocalRevenantWorkflow,
     beginImageGenerationWorkflow,
     beginRevenantWorkflow,
-    completeChatGenerationPreModelPlan,
     createChatGenerationWorkflowPlan,
-    createRevenantWorkflowResumeMetadata,
     finishRevenantWorkflow,
     getActiveRevenantWorkflow,
     getRevenantWorkflow,
@@ -51,51 +49,15 @@ afterEach(() => {
 })
 
 describe('revenant workflow resume checkpoint', () => {
-    it('marks local preparation complete before model dispatch', () => {
-        const plan = completeChatGenerationPreModelPlan(
-            createChatGenerationWorkflowPlan({
-                resumeContext: {
-                    version: 1,
-                    chatProcessIndex: -1,
-                    messageChatId: 'message-1',
-                },
-                hypaEnabled: false,
-                pluginProvider: false,
-            }),
-        )
-
-        expect(plan.find(step => step.key === 'input.commit')?.status).toBeUndefined()
-        expect(plan.find(step => step.key === 'trigger.start')?.status).toBe('completed')
-        expect(plan.find(step => step.key === 'memory.hypav3')?.status).toBe('skipped')
-        expect(plan.find(step => step.key === 'prompt.build')?.status).toBe('completed')
-        expect(plan.find(step => step.key === 'model.main')?.status).toBeUndefined()
-    })
-
-    it('keeps server-planned Hypa pending while marking local prompt assembly complete', () => {
-        const plan = completeChatGenerationPreModelPlan(
-            createChatGenerationWorkflowPlan({
-                resumeContext: { version: 1, chatProcessIndex: -1, messageChatId: 'message' },
-                hypaEnabled: true,
-                pluginProvider: false,
-            }),
-            true,
-        )
+    it('retains recovery information while server memory work is pending', () => {
+        const resume = { chatProcessIndex: -1, messageChatId: 'message-1' }
+        const plan = createChatGenerationWorkflowPlan({ ...resume, hypaStatus: 'pending' })
         expect(plan.find(step => step.key === 'memory.hypav3')?.status).toBe('pending')
-        expect(plan.find(step => step.key === 'prompt.build')?.status).toBe('completed')
-    })
-
-    it('round-trips the stable main message identity', () => {
-        const metadata = createRevenantWorkflowResumeMetadata({
+        const prompt = plan.find(step => step.key === 'prompt.build')
+        expect(prompt?.status).toBe('completed')
+        expect(getRevenantWorkflowResumeContext(workflowWithMetadata(prompt?.metadata))).toEqual({
             version: 1,
-            chatProcessIndex: -1,
-            messageChatId: 'message-1',
-        })
-
-        expect(getRevenantWorkflowResumeContext(workflowWithMetadata(metadata))).toEqual({
-            version: 1,
-            chatProcessIndex: -1,
-            messageChatId: 'message-1',
-            rerollSnapshot: undefined,
+            ...resume,
         })
     })
 
@@ -109,6 +71,27 @@ describe('revenant workflow resume checkpoint', () => {
             ),
         ).toBeUndefined()
     })
+})
+
+it('compresses large requests and surfaces a stale base without resubmitting', async () => {
+    const metadata = { prompt: 'synthetic'.repeat(2000) }
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+        const request = new Response(init.body, { headers: init.headers })
+        expect(request.headers.get('content-encoding')).toBe('gzip')
+        const decoded = request.body!.pipeThrough(new DecompressionStream('gzip'))
+        expect((await new Response(decoded).json()).plan[0].metadata).toEqual(metadata)
+        return Response.json({ code: 'CHAT_CONTENT_CHANGED' }, { status: 409 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+        beginRevenantWorkflow({
+            characterId: 'character-1',
+            roomId: 'room',
+            context: requestContext,
+            plan: [{ key: 'prompt.build', kind: 'prompt.build', recoveryPolicy: 'resume', metadata }],
+        }),
+    ).rejects.toMatchObject({ code: 'CHAT_CONTENT_CHANGED' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 describe('manual image workflow', () => {

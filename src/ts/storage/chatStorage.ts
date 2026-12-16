@@ -10,6 +10,7 @@ import {
     chatMetadataFields,
     runtimeOnlyChatFields,
 } from '../../../shared/chatShape.mjs'
+import { createDelta } from '../../../shared/guardedDelta.mjs'
 import { ConflictError } from './storageRequest'
 import { mergeWithConflictChoices } from './patchRebase'
 import { chooseSaveConflict } from './saveConflict.svelte'
@@ -19,6 +20,7 @@ import {
     createChatCommitSnapshot as createWorkingCopyCommitSnapshot,
     isChatWorkingCopyDirty,
     getChatServerState,
+    getChatCommitBase,
     adoptChatServerState,
     recordChatServerState,
     shouldPersistTrackedChat,
@@ -240,12 +242,30 @@ export async function flushDirtyChatToServer(chaId: string, chat: Chat): Promise
     return true
 }
 
-export function createChatCommitSnapshot(chaId: string, chat: Chat): ChatCommitSnapshot {
+function createChatCommitSnapshot(chaId: string, chat: Chat): ChatCommitSnapshot {
     return createWorkingCopyCommitSnapshot(chaId, chat, getChatServerEtag(chaId, chat.id))
 }
 
+export async function prepareGenerationCommit(characterId: string, chat: Chat) {
+    const cached = getChatCommitBase(characterId, chat.id)
+    if (!cached.baseChat || !cached.expectedEtag) {
+        // Without a known revision, only a matching history plus local appends is safe.
+        const state = await forageStorage.realStorage.fetchChatState(characterId, chat.id)
+        if (!state?.etag) return null
+        const base = state.baseline ?? state.chat
+        const prefix = { ...chat, message: chat.message.slice(0, base.message.length) }
+        if (createDelta(base, prefix, { ignoredRootKeys: [...chatMetadataFields, ...runtimeOnlyChatFields] }).length) {
+            return null
+        }
+        recordChatServerState(characterId, base, state.etag, state.sync)
+        rebaseChatWorkingCopy(characterId, chat.id, state.etag)
+    }
+    const snapshot = createChatCommitSnapshot(characterId, chat)
+    if (!snapshot.baseChat || !snapshot.expectedEtag) return null
+    return { ...snapshot, expectedEtag: snapshot.expectedEtag }
+}
+
 async function saveChatCommitToServer(snapshot: ChatCommitSnapshot): Promise<void> {
-    if (!snapshot.changes) throw new Error('Chat commit has no delta baseline')
     if (snapshot.changes.length === 0) {
         acknowledgeChatCommit(snapshot, snapshot.expectedEtag)
         return

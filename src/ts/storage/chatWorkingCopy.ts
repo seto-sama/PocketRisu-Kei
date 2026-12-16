@@ -39,15 +39,13 @@ function chatWorkingCopyKey(characterId: string, chatId: string) {
 /** Keep original preimages so a later fetch cannot hide a concurrent edit. */
 export function markChatWorkingCopyDirty(characterId: string, chatId: string, currentServerEtag?: string) {
     if (!characterId || !chatId) return
-    const key = chatWorkingCopyKey(characterId, chatId)
-    const existing = dirtyChats.get(key)
-    const server = serverChats.get(key)
-    dirtyChats.set(key, {
+    const { baseChat, expectedEtag } = getChatCommitBase(characterId, chatId, currentServerEtag)
+    dirtyChats.set(chatWorkingCopyKey(characterId, chatId), {
         characterId,
         chatId,
-        baseEtag: existing ? existing.baseEtag : (server?.etag ?? currentServerEtag),
+        baseChat,
+        baseEtag: expectedEtag,
         revision: nextRevision++,
-        baseChat: existing ? existing.baseChat : server?.chat,
     })
 }
 
@@ -67,6 +65,14 @@ export function listDirtyChatWorkingCopies(): ChatWorkingCopyTarget[] {
     }))
 }
 
+export function getChatCommitBase(characterId: string, chatId: string, currentServerEtag?: string) {
+    const key = chatWorkingCopyKey(characterId, chatId)
+    const dirty = dirtyChats.get(key)
+    if (dirty) return { baseChat: dirty.baseChat, expectedEtag: dirty.baseEtag, revision: dirty.revision }
+    const server = serverChats.get(key)
+    return { baseChat: server?.chat, expectedEtag: server?.etag ?? currentServerEtag }
+}
+
 export function createChatCommitSnapshot(
     characterId: string,
     chat: Chat,
@@ -74,10 +80,8 @@ export function createChatCommitSnapshot(
 ): ChatCommitSnapshot {
     assertChatIdentity(chat, chat.id)
     const key = chatWorkingCopyKey(characterId, chat.id)
-    const dirty = dirtyChats.get(key)
-    const server = serverChats.get(key)
     const projection = serverProjections.get(key)
-    const base = dirty ? dirty.baseChat : server?.chat
+    const { baseChat: base, expectedEtag, revision } = getChatCommitBase(characterId, chat.id, currentServerEtag)
     const baseChat = base ? (JSON.parse(JSON.stringify(base)) as Chat) : undefined
     let edited = JSON.parse(JSON.stringify(chat)) as Chat
     for (const field of runtimeOnlyChatFields) delete edited[field]
@@ -94,8 +98,8 @@ export function createChatCommitSnapshot(
         chat: edited,
         baseChat,
         projection: projectionSave,
-        expectedEtag: dirty ? dirty.baseEtag : (server?.etag ?? currentServerEtag),
-        ...(dirty ? { revision: dirty.revision } : {}),
+        expectedEtag,
+        ...(revision === undefined ? {} : { revision }),
         changes: createDelta(baseChat, edited, {
             ignoredRootKeys: [...runtimeOnlyChatFields, ...(baseChat ? chatMetadataFields : [])],
             ignoredMessageIds: [...(projection?.ownedMessageIds ?? [])],
@@ -228,7 +232,18 @@ function generationOwnedMessageIds(operation: ChatGenerationProjection) {
     )
 }
 
-export function prepareChatGenerationInput(input: Chat, preparedChat: Chat, operation: ChatGenerationProjection): Chat {
+export function prepareChatGenerationInput(
+    input: Chat | undefined,
+    preparedChat: Chat,
+    operation: ChatGenerationProjection,
+): Chat {
+    if (!input) {
+        // Normal sends have no trimmed history to restore. The commit snapshot strips runtime fields.
+        return {
+            ...preparedChat,
+            message: preparedChat.message.filter(message => message.chatId !== operation.messageChatId),
+        }
+    }
     // Reroll history stays canonical until the generated response materializes.
     return applyDelta(
         input,

@@ -10,6 +10,7 @@ import type {
 
 import type { RevenantOperationContext } from './operations'
 import type { AdapterResponseDecoder } from '../../preset/adapter/types'
+import type { ChatStub } from '../../storage/chatStub'
 import type { DeltaPatch } from '../../storage/nodeStorage'
 import type { ImagePresetMetadata } from '../files/inlayMeta'
 import type { LuaAxLlmMode } from '../luaLlmCore'
@@ -89,7 +90,7 @@ export interface RevenantWorkflow {
     characterId: string
     roomId: string
     planVersion: number
-    context?: RevenantWorkflowContext
+    context?: RevenantWorkflowContext | Omit<RevenantChatWorkflowContext, 'postprocess' | 'inputCommit'>
     status: RevenantWorkflowStatus
     steps: RevenantWorkflowStep[]
     createdAt: number
@@ -160,7 +161,7 @@ export interface RevenantPostprocessRecipe {
 
 export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRecipe, 'chat' | 'character'> {
     character: Omit<character, 'chats'>
-    /** RFC 6902 changes from inputCommit.chat to the postprocess chat. */
+    /** RFC 6902 changes from the restored input chat to the postprocess chat. */
     chatPatch: Array<{
         op: 'add' | 'remove' | 'replace'
         path: string
@@ -170,8 +171,8 @@ export interface RevenantPostprocessSnapshot extends Omit<RevenantPostprocessRec
 
 export interface RevenantWorkflowInputCommit {
     schemaVersion: 1
-    /** Prepared input is the merge base for generation output. */
-    chat: Chat
+    baseEtag: string
+    metadata: ChatStub
     changes: DeltaPatch['changes']
 }
 
@@ -190,13 +191,7 @@ export interface RevenantChatWorkflowContext {
     schemaVersion: 1
     kind: 'chat-generation'
     comfyBridgeId?: string
-    inputCommit?: RevenantWorkflowInputCommit
-    resume: {
-        schemaVersion: 1
-        chatProcessIndex: number
-        messageChatId: string
-        rerollSnapshot?: RevenantRerollSnapshot
-    }
+    inputCommit: RevenantWorkflowInputCommit
     postprocess: RevenantPostprocessSnapshot
 }
 

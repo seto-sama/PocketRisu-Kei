@@ -1124,11 +1124,18 @@ function createAppDataStore(db, { onTriggerCodeRemoved } = {}) {
         return { messageIds, needsMessageOrder };
     }
 
-    const commitChatDelta = (characterId, chatId, changes) => withTransaction(db, () => {
+    const commitChatDelta = (characterId, chatId, changes, expectedEtag = undefined) => withTransaction(db, () => {
         if (!characterId || !chatId) throw new TypeError('characterId and chatId are required');
         const plan = sparseDeltaPlan(changes);
         const state = getState();
         const currentRow = chatRow(characterId, chatId);
+        // A generation snapshot was reconstructed before this transaction acquired the writer.
+        if (expectedEtag !== undefined && expectedEtag !== currentRow?.content_etag) {
+            throw new AppDataConflictError('Chat content changed', {
+                currentRevision: state.revision,
+                currentEtag: currentRow?.content_etag ?? MISSING_CHAT_ETAG,
+            });
+        }
         if (!plan) {
             const current = currentRow ? assembleChat(currentRow, characterId, true) : undefined;
             const etag = currentRow?.content_etag ?? MISSING_CHAT_ETAG;

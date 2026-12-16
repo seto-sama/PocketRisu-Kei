@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDelta } from '../../../../shared/guardedDelta.mjs'
+import { makeTestChat } from '../../storage/__testChat'
+import { beginGenerationMessageProjection } from './recovery/chatGenerationTarget'
 
 const mocks = vi.hoisted(() => ({
     awaitCanonical: vi.fn(),
@@ -12,27 +13,17 @@ vi.mock('../../storage/chatWorkingCopy', () => ({
     awaitChatGenerationCanonical: mocks.awaitCanonical,
     endChatGenerationProjection: mocks.endProjection,
 }))
-vi.mock('../../storage/chatStorage', () => ({
-    createChatCommitSnapshot: (characterId: string, chat: any) => ({
-        characterId,
-        chatId: chat.id,
-        chat: structuredClone(chat),
-        expectedEtag: 'base-etag',
-        changes: createDelta(undefined, chat),
-    }),
-}))
 vi.mock('./workflow', () => ({
     finishRevenantWorkflow: mocks.finish,
     updateRevenantWorkflowStep: mocks.updateStep,
 }))
 
 import {
-    applyCancelledRerollSession,
     createChatGenerationSession,
     findGenerationTargetMessageIndex,
     isGenerationOwnedMessage,
     prepareChatReroll,
-    shouldRetainRerollProjectionForCanonical,
+    restoreFailedReroll,
 } from './chatGeneration'
 
 beforeEach(() => vi.clearAllMocks())
@@ -112,72 +103,39 @@ describe('generation message ownership', () => {
 })
 
 describe('chat reroll preparation', () => {
-    it('keeps a server-owned cancelled placeholder until canonical handoff', () => {
-        expect(
-            shouldRetainRerollProjectionForCanonical({
-                abortRequested: true,
-                workflowId: 'workflow-1',
-            }),
-        ).toBe(true)
-        expect(
-            shouldRetainRerollProjectionForCanonical({
-                abortRequested: true,
-            }),
-        ).toBe(false)
-        expect(
-            shouldRetainRerollProjectionForCanonical({
-                abortRequested: false,
-                workflowId: 'workflow-1',
-            }),
-        ).toBe(false)
-    })
-
-    it('captures the durable full chat before trimming the generation branch', () => {
-        const chat = {
-            id: 'room-1',
+    function startReroll() {
+        const chat = makeTestChat({
             message: [
                 { role: 'user', data: 'question', chatId: 'user-1' },
                 { role: 'char', data: 'answer', chatId: 'answer-1', swipes: ['old', 'answer'] },
                 { role: 'user', data: 'comment', chatId: 'comment-1', isComment: true },
             ],
-        } as any
-
-        const prepared = prepareChatReroll('character-1', chat)
-
-        expect(prepared?.durableInputCommit.chat).toEqual(chat)
-        expect(prepared?.durableInputCommit.expectedEtag).toBe('base-etag')
-        expect(prepared?.generationMessages).toEqual([{ role: 'user', data: 'question', chatId: 'user-1' }])
-        expect(prepared?.rerollSnapshot).toMatchObject({
-            targetIndex: 1,
-            targetMessage: { chatId: 'answer-1' },
-            trailingMessages: [{ chatId: 'comment-1' }],
         })
+        const prepared = prepareChatReroll(chat)!
+        beginGenerationMessageProjection(chat, { characterId: 'character', ...prepared })
+        return { chat, prepared }
+    }
+
+    it('restores the original branch only while this reroll is visible', () => {
+        const { chat, prepared } = startReroll()
+        expect(chat.message[1].swipes).toEqual(['old', 'answer', ''])
+        chat.message[0].data = 'edited'
+        restoreFailedReroll(chat, prepared, { abortRequested: false })
+        expect(chat.message.map(item => item.data)).toEqual(['edited', 'answer', 'comment'])
+        chat.message[1] = { role: 'char', data: 'synced', chatId: 'remote' }
+        restoreFailedReroll(chat, prepared, { abortRequested: false })
+        expect(chat.message[1].data).toBe('synced')
     })
 
-    it('promotes a cancelled partial into a swipe and restores trailing messages', () => {
-        const chat = {
-            id: 'room-1',
-            isStreaming: true,
-            message: [
-                { role: 'user', data: 'question', chatId: 'user-1' },
-                { role: 'char', data: 'partial', chatId: 'generated-1' },
-            ],
-        } as any
-
-        expect(
-            applyCancelledRerollSession(chat, {
-                originalTargetChatId: 'answer-1',
-                savedSwipes: ['old answer'],
-                generatedMessageIndex: 1,
-                trailingMessages: [{ role: 'user', data: 'comment', isComment: true } as any],
-            }),
-        ).toBe(true)
-        expect(chat.message[1]).toMatchObject({
-            data: 'partial',
-            swipes: ['old answer', 'partial'],
-            swipeId: 1,
-        })
-        expect(chat.message[2]).toMatchObject({ isComment: true })
-        expect(chat.isStreaming).toBe(false)
+    it('retains a pending cancellation and promotes partial output exactly once', () => {
+        const { chat, prepared } = startReroll()
+        const cancelled = { abortRequested: true, workflowId: 'workflow' }
+        restoreFailedReroll(chat, prepared, cancelled)
+        expect(chat.message[1].chatId).toBe(prepared.messageChatId)
+        chat.message[1].data = 'partial'
+        restoreFailedReroll(chat, prepared, cancelled)
+        restoreFailedReroll(chat, prepared, cancelled)
+        expect(chat.message[1].swipes).toEqual(['old', 'answer', 'partial'])
+        expect(chat.message[2].chatId).toBe('comment-1')
     })
 })

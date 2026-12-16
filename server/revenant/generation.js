@@ -25,9 +25,8 @@ function isObjectRecord(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function resolveRevenantPostprocessChat(context, inputChat) {
+function resolveRevenantPostprocessChat(context, base) {
     const recipe = context?.postprocess;
-    const base = inputChat;
     if (
         !recipe
         || typeof recipe !== 'object'
@@ -82,16 +81,20 @@ function normalizeRevenantWorkflowPlan(value) {
 function normalizeRevenantWorkflowContext(value, characterId, roomId) {
     if (!isObjectRecord(value)) return undefined;
     if (value.kind === 'image-generation') {
-        return value.target?.characterId === characterId
+        return value.inputCommit === undefined && value.target?.characterId === characterId
             && roomId === `image-generation:${value.target.roomId}`
             ? value
             : undefined;
     }
+    const commit = value.inputCommit;
     if (
         value.kind !== 'chat-generation'
         || value.postprocess?.character?.chaId !== characterId
-        || value.inputCommit?.chat?.id !== roomId
-        || resolveRevenantPostprocessChat(value, value.inputCommit.chat)?.id !== roomId
+        || !isObjectRecord(commit)
+        || commit.metadata?.id !== roomId
+        || typeof commit.baseEtag !== 'string' || !commit.baseEtag
+        || !Array.isArray(commit.changes)
+        || commit.chat !== undefined
     ) return undefined;
     return value;
 }
@@ -235,6 +238,7 @@ export {
     isRevenantWorkflowClientActionJobAllowed,
     normalizeRevenantWorkflowPlan,
     normalizeRevenantWorkflowContext,
+    resolveRevenantPostprocessChat,
     resolveRevenantPostprocessRecipe,
     normalizeRevenantWorkflowStepUpdate,
     normalizeRevenantWorkflowTerminalStatus,

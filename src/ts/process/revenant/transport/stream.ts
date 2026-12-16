@@ -1,8 +1,8 @@
-import { BINARY_MESSAGE_CONTENT_TYPE, encodeGenerationRequest } from './protocol'
+import { encodeGenerationRequest } from './protocol'
 import {
     createRevenantGenerationAuth,
     getRevenantGenerationMetadata,
-    getRevenantGenerationSyncClientId,
+    generationRequest,
     requestRevenantJobCancel,
     setRevenantGenerationLocallyObserved,
     trackRevenantGenerationJob,
@@ -235,36 +235,26 @@ export async function fetchViaGenerationJob(
         generationRequest: RevenantGenerationRequest
     },
 ): Promise<Response> {
-    const auth = await createRevenantGenerationAuth()
-
-    const jobRes = await fetch('/api/generation/kometes', {
-        method: 'POST',
-        headers: {
-            'Content-Type': BINARY_MESSAGE_CONTENT_TYPE,
-            'risu-auth': auth,
-            'x-sync-client-id': getRevenantGenerationSyncClientId(),
-        },
-        body: encodeGenerationRequest({
-            url,
-            method: arg.method,
-            headers: arg.headers,
-            serverProviderAuth: arg.serverProviderAuth,
-            body: arg.body,
-            timeoutMs: arg.requestTimeoutMs,
-            heartbeatSec: defaultGenerationHeartbeatSec,
-            ...arg.generationRequest.job,
-            workflowId: arg.generationRequest.workflow?.workflowId,
-            workflowStepKey: arg.generationRequest.workflow?.stepKey,
-            workflowStepExecutionId: arg.generationRequest.workflow?.executionId,
-            workflowDependency: arg.generationRequest.workflow?.dependency,
-            workflowClientAction: arg.generationRequest.workflow?.clientAction,
-            responseDecoder: arg.responseDecoder ?? arg.generationRequest.job.responseDecoder,
-            ...(arg.generationRequest.job.chatId
-                ? getRevenantGenerationMetadata(arg.generationRequest.job.chatId)
-                : undefined),
-        }),
-        signal: arg.signal,
+    const { job, workflow } = arg.generationRequest
+    const body = encodeGenerationRequest({
+        url,
+        method: arg.method,
+        headers: arg.headers,
+        serverProviderAuth: arg.serverProviderAuth,
+        body: arg.body,
+        timeoutMs: arg.requestTimeoutMs,
+        heartbeatSec: defaultGenerationHeartbeatSec,
+        ...job,
+        workflowId: workflow?.workflowId,
+        workflowStepKey: workflow?.stepKey,
+        workflowStepExecutionId: workflow?.executionId,
+        workflowDependency: workflow?.dependency,
+        workflowClientAction: workflow?.clientAction,
+        responseDecoder: arg.responseDecoder ?? job.responseDecoder,
+        ...(job.chatId ? getRevenantGenerationMetadata(job.chatId) : undefined),
     })
+    const request = await generationRequest(body)
+    const jobRes = await fetch('/api/generation/kometes', { method: 'POST', ...request, signal: arg.signal })
 
     if (!jobRes.ok) {
         const payload = await readApiErrorPayload(jobRes)
@@ -292,16 +282,16 @@ export async function fetchViaGenerationJob(
     if (workflowId) {
         observeRevenantWorkflowRequests(workflowId, arg.signal)
     }
-    if (arg.generationRequest.job.jobType === 'model' && arg.generationRequest.job.chatId) {
-        trackRevenantGenerationJob(arg.generationRequest.job.chatId, jobId)
+    if (job.jobType === 'model' && job.chatId) {
+        trackRevenantGenerationJob(job.chatId, jobId)
     }
     return openGenerationJobResponse(
         jobId,
-        auth,
+        request.headers['risu-auth'],
         arg.signal,
         arg.onProviderStarted,
         arg.onTerminal,
-        !arg.generationRequest.workflow?.workflowId,
+        !workflow?.workflowId,
         arg.responseDecoder ? 'events' : undefined,
     )
 }

@@ -309,12 +309,7 @@ function consumeGenerationWorkflowClientActionJobs(workflowId, actionId) {
 
 function createGenerationWorkflow(input) {
     const now = Date.now();
-    const inputChat = input.context?.inputCommit?.chat;
-    let context = input.context;
-    if (inputChat) {
-        const { inputCommit: _inputCommit, ...workflowContext } = input.context;
-        context = workflowContext;
-    }
+    const { context, inputChat } = input;
     let activeWorkflowId;
     try {
         withTransaction(db, () => {

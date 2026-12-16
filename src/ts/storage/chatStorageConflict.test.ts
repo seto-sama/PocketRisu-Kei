@@ -11,12 +11,14 @@ import {
     discardPendingChatSaves,
     fetchChatFromServer,
     getFetchedChatState,
+    prepareGenerationCommit,
     saveChatToServer,
 } from './chatStorage'
 import {
     discardAllChatWorkingCopies,
     discardAllChatGenerationProjections,
     isChatWorkingCopyDirty,
+    forgetDeletedChatState,
     markChatWorkingCopyDirty,
 } from './chatWorkingCopy'
 
@@ -95,6 +97,38 @@ beforeEach(() => {
                 throw new ConflictError('Chat content changed', `etag-${backend.version}`)
             throw error
         }
+    })
+})
+
+describe('generation input without a cached baseline', () => {
+    beforeEach(() => forgetDeletedChatState('character', 'room'))
+
+    it('sends only the appended message on both cold and warm starts', async () => {
+        const history = makeChat()
+        history.message = Array.from({ length: 4003 }, (_, i) => ({
+            chatId: String(i),
+            role: 'user',
+            data: 'synthetic history '.repeat(40),
+        }))
+        backend.chat = history
+        const local = structuredClone(history)
+        local.message.push({ chatId: 'new', role: 'user', data: 'synthetic' })
+        markChatWorkingCopyDirty('character', local.id)
+        const commit = await prepareGenerationCommit('character', local)
+        expect(commit?.expectedEtag).toBe('etag-0')
+        expect(applyDelta(backend.chat, commit!.changes)).toEqual(local)
+        expect(JSON.stringify(commit!.changes)).not.toContain('synthetic history')
+        const warm = await prepareGenerationCommit('character', local)
+        expect(warm?.changes).toEqual(commit!.changes)
+        expect(backend.realStorage.fetchChatState).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops if the server history differs or the room is missing', async () => {
+        const local = makeChat()
+        local.message[0].data = 'different'
+        expect(await prepareGenerationCommit('character', local)).toBeNull()
+        backend.realStorage.fetchChatState.mockResolvedValueOnce(null)
+        expect(await prepareGenerationCommit('character', local)).toBeNull()
     })
 })
 

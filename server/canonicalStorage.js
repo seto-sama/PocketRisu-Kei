@@ -146,7 +146,7 @@ function createCanonicalStorage({
         let entities;
         withTransaction(sqliteDb, () => {
             committed = changes !== undefined
-                ? appDataStore.commitChatDelta(characterId, chatId, changes)
+                ? appDataStore.commitChatDelta(characterId, chatId, changes, expectedEtag)
                 : appDataStore.commitChat(characterId, chatId, chat, expectedEtag);
             if (!generationInput && !mutationPatch) return;
             const settings = appDataStore.getEntity({ kind: 'settings' });

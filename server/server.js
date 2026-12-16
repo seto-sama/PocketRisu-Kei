@@ -328,7 +328,9 @@ const generationWorkflowService = createGenerationWorkflowService({
     markGenerationJobDone,
     abortHypaWorkflowExecution,
     abortWorkflowWork: imageGenerationJobService.abortWorkflow,
-    commitWorkflowInput: commitRevenantWorkflowInput,
+    commitWorkflowInput: ({ characterId, roomId, input }) => canonicalChatService.commitDelta({
+        characterId, chatId: roomId, changes: input.changes, expectedEtag: input.baseEtag, generationInput: true,
+    }),
     updateGenerationWorkflowStep: generationDb.updateGenerationWorkflowStep,
     getGenerationWorkflow,
     materializeCancelledWorkflow: revenantMaterializer.materializeCancellation,
@@ -444,14 +446,6 @@ function setupGenerationWebSocket(server) {
     wsServer.on('connection', providerJobs.handleJournalConnection);
 }
 
-async function commitRevenantWorkflowInput({ characterId, roomId, input }) {
-    return canonicalChatService.commitGenerationInput({
-        characterId,
-        chatId: roomId,
-        changes: input.changes,
-    });
-}
-
 installAuthRoutes(app, {
     auth,
     privacyGuard,
@@ -482,6 +476,7 @@ installRevenantGenerationRoutes(app, {
     scheduleImageGenerationWorkflow,
     notifyRevenantWorkflowUpdated: broadcastRevenantWorkflowUpdated,
     terminateGenerationWorkflow: generationWorkflowService.terminateWorkflow,
+    restoreGenerationInput: canonicalChatService.restoreGenerationInput,
     commitWorkflowInput: generationWorkflowService.commitInput,
     generationRuntimeJobs,
     countActiveProviderJobs,

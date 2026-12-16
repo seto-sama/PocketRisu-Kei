@@ -121,7 +121,7 @@ describe('chat working copies', () => {
             ]
             prepared.isStreaming = true
 
-            const preparedInput = prepareChatGenerationInput(input.chat, prepared, {
+            const preparedInput = prepareChatGenerationInput(reroll ? input.chat : undefined, prepared, {
                 messageChatId: 'generated',
                 rerollSnapshot: reroll
                     ? {

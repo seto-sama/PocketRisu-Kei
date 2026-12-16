@@ -1,10 +1,8 @@
+import { createEntityId } from '../../id'
+import { cloneStoredValue } from '../../storage/cloneStoredValue'
+import { applyCancelledGenerationProjection } from './recovery/chatCancellation'
 import type { Chat, Message } from '../../storage/database.svelte'
-import { createChatCommitSnapshot } from '../../storage/chatStorage'
-import {
-    awaitChatGenerationCanonical,
-    endChatGenerationProjection,
-    type ChatCommitSnapshot,
-} from '../../storage/chatWorkingCopy'
+import { awaitChatGenerationCanonical, endChatGenerationProjection } from '../../storage/chatWorkingCopy'
 import type { RevenantRerollSnapshot, RevenantWorkflowStepStatus } from './types'
 import { finishRevenantWorkflow, updateRevenantWorkflowStep } from './workflow'
 
@@ -53,8 +51,6 @@ export function createChatGenerationSession(target: ChatGenerationTarget) {
     }
 }
 
-export type ChatGenerationSession = ReturnType<typeof createChatGenerationSession>
-
 export function findGenerationTargetMessageIndex(messages: Message[]) {
     for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index]
@@ -78,93 +74,56 @@ export function isGenerationOwnedMessage(input: {
     return input.message.isRecovering === true
 }
 
-export type ActiveRerollSession = {
-    originalTargetChatId?: string
-    savedSwipes: string[]
-    generatedMessageIndex: number
-    trailingMessages: Message[]
-}
-
-export function shouldRetainRerollProjectionForCanonical(input: { abortRequested: boolean; workflowId?: string }) {
-    return input.abortRequested && !!input.workflowId
-}
-
-export type PreparedChatReroll = {
-    durableInputCommit: ChatCommitSnapshot
-    originalMessages: Message[]
-    generationMessages: Message[]
+export interface PreparedChatReroll {
+    messageChatId: string
+    originalChat: Chat
     rerollSnapshot: RevenantRerollSnapshot
-    session: ActiveRerollSession
 }
 
-export function prepareChatReroll(characterId: string, chat: Chat): PreparedChatReroll | null {
-    const durableInputCommit = createChatCommitSnapshot(characterId, chat)
-    const originalMessages = structuredClone(chat.message)
-    const generationMessages = structuredClone(chat.message)
-    if (generationMessages.length === 0) return null
+export function prepareChatReroll(chat: Chat): PreparedChatReroll | null {
+    const last = findGenerationTargetMessageIndex(chat.message)
+    if (last < 0) return null
 
-    const trailingMessages: Message[] = []
-    while (
-        generationMessages.length > 0 &&
-        (generationMessages.at(-1)?.isComment || generationMessages.at(-1)?.disabled)
-    ) {
-        const trailing = generationMessages.pop()
-        if (trailing) trailingMessages.unshift(trailing)
+    // A reroll replaces the responses since the last user message or previous turn by this speaker.
+    const speaker = chat.message[last].saying
+    let targetIndex = last
+    while (targetIndex > 0) {
+        const previous = chat.message[targetIndex - 1]
+        if (previous.role === 'user' || previous.saying === speaker) break
+        targetIndex--
     }
-    if (generationMessages.length === 0) return null
+    if (targetIndex === 0) return null
 
-    const saying = generationMessages.at(-1)?.saying
-    let sayingCount = 2
-    while (generationMessages.at(-1)?.role !== 'user') {
-        if (generationMessages.at(-1)?.saying === saying) {
-            sayingCount -= 1
-            if (sayingCount === 0) break
-        }
-        if (!generationMessages.pop()) return null
-    }
-
-    const generatedMessageIndex = generationMessages.length
-    const targetMessage = originalMessages[generatedMessageIndex]
-    if (!targetMessage) return null
-    const savedSwipes = targetMessage.swipes ? [...targetMessage.swipes] : [targetMessage.data]
-    const rerollSnapshot: RevenantRerollSnapshot = {
-        targetMessage: structuredClone(targetMessage),
-        targetIndex: generatedMessageIndex,
-        trailingMessages: structuredClone(trailingMessages),
-    }
+    const originalChat = cloneStoredValue(chat)
     return {
-        durableInputCommit,
-        originalMessages,
-        generationMessages,
-        rerollSnapshot,
-        session: {
-            originalTargetChatId: targetMessage.chatId,
-            savedSwipes,
-            generatedMessageIndex,
-            trailingMessages: structuredClone(trailingMessages),
+        messageChatId: createEntityId(),
+        originalChat,
+        rerollSnapshot: {
+            targetIndex,
+            targetMessage: originalChat.message[targetIndex],
+            trailingMessages: originalChat.message.slice(last + 1),
         },
     }
 }
 
-export function applyCancelledRerollSession(chat: Chat, session?: ActiveRerollSession) {
-    if (!session) return false
-    const generatedMessage = chat.message[session.generatedMessageIndex]
-    const generatedData = generatedMessage?.role === 'char' ? (generatedMessage.data ?? '') : ''
-    if (
-        !generatedMessage ||
-        generatedMessage.role !== 'char' ||
-        !generatedData.trim() ||
-        generatedMessage.chatId === session.originalTargetChatId
-    )
-        return false
-
-    generatedMessage.swipes = [...session.savedSwipes, generatedData]
-    generatedMessage.swipeId = generatedMessage.swipes.length - 1
-    generatedMessage.data = generatedData
-    chat.message.splice(session.generatedMessageIndex + 1)
-    if (session.trailingMessages.length > 0) {
-        chat.message.push(...structuredClone(session.trailingMessages))
+export function restoreFailedReroll(
+    chat: Chat,
+    { messageChatId, originalChat, rerollSnapshot }: PreparedChatReroll,
+    { abortRequested, workflowId }: { abortRequested: boolean; workflowId?: string },
+) {
+    const target = chat.message[rerollSnapshot.targetIndex]
+    // A canonical refresh may already have replaced this preview.
+    if (target?.chatId !== messageChatId) return
+    if (abortRequested && target.data?.trim()) {
+        applyCancelledGenerationProjection(chat, {
+            messageChatId,
+            content: target.data,
+            targetMessage: target,
+            rerollSnapshot,
+        })
+    } else if (!abortRequested || !workflowId) {
+        const { targetIndex } = rerollSnapshot
+        chat.message.splice(targetIndex, 1, ...originalChat.message.slice(targetIndex))
+        chat.isStreaming = false
     }
-    chat.isStreaming = false
-    return true
 }

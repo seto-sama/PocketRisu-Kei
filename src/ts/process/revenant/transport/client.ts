@@ -1,3 +1,4 @@
+import { BINARY_MESSAGE_CONTENT_TYPE } from './protocol'
 import type { RevenantGenerationMetadata, RecoverableGenerationJob } from '../types'
 import type { ProviderContextRecord } from '../../../preset/adapter/thoughtSignatures'
 import { apiRequestError } from '../../../network/apiError'
@@ -39,11 +40,7 @@ export async function queryRevenantProviderContexts(
     if (responseIds.length === 0) return []
     const response = await fetch('/api/generation/provider-contexts/query', {
         method: 'POST',
-        headers: {
-            'content-type': 'application/json',
-            'risu-auth': await createRevenantGenerationAuth(),
-        },
-        body: JSON.stringify({ responseIds: [...new Set(responseIds)], adapterKind, model }),
+        ...(await generationJsonRequest({ responseIds: [...new Set(responseIds)], adapterKind, model })),
     })
     if (!response.ok) throw new Error(`Provider context lookup failed (${response.status})`)
     return (await response.json()).records
@@ -53,12 +50,29 @@ export function getRevenantGenerationSyncClientId(): string {
     return requireDependencies().getSyncClientId()
 }
 
-export async function createRevenantGenerationHeaders(json = false): Promise<Record<string, string>> {
+export async function createRevenantGenerationHeaders(): Promise<Record<string, string>> {
     return {
         'risu-auth': await createRevenantGenerationAuth(),
         'x-sync-client-id': getRevenantGenerationSyncClientId(),
-        ...(json ? { 'content-type': 'application/json' } : {}),
     }
+}
+
+export async function generationRequest(body: string | Uint8Array<ArrayBuffer>) {
+    const headers = await createRevenantGenerationHeaders()
+    headers['content-type'] = typeof body === 'string' ? 'application/json' : BINARY_MESSAGE_CONTENT_TYPE
+    if (typeof CompressionStream === 'undefined') return { headers, body }
+
+    const source = new Blob([body])
+    if (source.size < 16 * 1024) return { headers, body }
+    const compressed = await new Response(source.stream().pipeThrough(new CompressionStream('gzip'))).blob()
+    if (compressed.size >= source.size) return { headers, body }
+    headers['content-encoding'] = 'gzip'
+    return { headers, body: compressed }
+}
+
+export function generationJsonRequest(value: unknown) {
+    // Snapshot live settings before the first await.
+    return generationRequest(JSON.stringify(value))
 }
 
 export async function reportRevenantGenerationUsage(arg: {
@@ -72,8 +86,7 @@ export async function reportRevenantGenerationUsage(arg: {
 }): Promise<void> {
     const response = await fetch(`/api/logs/usage/${encodeURIComponent(arg.jobId)}`, {
         method: 'POST',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify(arg),
+        ...(await generationJsonRequest(arg)),
     })
     if (!response.ok) {
         throw new Error(`Failed to report generation usage: ${response.status}`)
@@ -113,11 +126,10 @@ export async function updateRevenantGenerationMetadata(
     if (!jobId) return
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/metadata`, {
         method: 'PUT',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify({
+        ...(await generationJsonRequest({
             generationInfo: metadata.generationInfo,
             promptInfo: metadata.promptInfo,
-        }),
+        })),
     })
     if (!response.ok) {
         throw new Error(`Failed to update generation metadata: ${response.status}`)
@@ -129,8 +141,7 @@ export async function submitRevenantProviderResult(messageChatId: string, conten
     if (!jobId) return
     const response = await fetch(`/api/generation/kometes/${encodeURIComponent(jobId)}/provider-result`, {
         method: 'PUT',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify({ content }),
+        ...(await generationJsonRequest({ content })),
     })
     if (!response.ok) {
         throw await apiRequestError(response, 'Failed to submit generation result')
@@ -166,19 +177,16 @@ export async function consumeRevenantGenerationJob(jobId: string): Promise<void>
 }
 
 export async function listRecoverableGenerations(): Promise<RecoverableGenerationJob[]> {
-    const auth = await createRevenantGenerationAuth()
+    const headers = await createRevenantGenerationHeaders()
     if (!revenantRetentionPruned) {
         const pruned = await fetch('/api/generation/kometes/prune-retained', {
             method: 'POST',
-            headers: {
-                'risu-auth': auth,
-                'x-sync-client-id': getRevenantGenerationSyncClientId(),
-            },
+            headers,
         })
         if (pruned.ok) revenantRetentionPruned = true
     }
     const response = await fetch('/api/generation/kometes?recoverable=main&limit=200', {
-        headers: { 'risu-auth': auth },
+        headers,
     })
     if (!response.ok) {
         throw new Error(`Failed to list recoverable generations: ${response.status}`)

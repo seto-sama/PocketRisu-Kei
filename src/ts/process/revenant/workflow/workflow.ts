@@ -1,4 +1,4 @@
-import { createRevenantGenerationHeaders } from '../transport/client'
+import { createRevenantGenerationHeaders, generationJsonRequest } from '../transport/client'
 import { SvelteMap } from 'svelte/reactivity'
 import { createEntityId } from 'src/ts/id'
 import type {
@@ -70,14 +70,11 @@ export interface RevenantWorkflowResumeContext {
     rerollSnapshot?: RevenantRerollSnapshot
 }
 
-export function createRevenantWorkflowResumeMetadata(context: RevenantWorkflowResumeContext): Record<string, unknown> {
-    return { ...context }
-}
-
-export function createChatGenerationWorkflowPlan(options: {
-    resumeContext: RevenantWorkflowResumeContext
-    hypaEnabled: boolean
-    pluginProvider: boolean
+export function createChatGenerationWorkflowPlan({
+    hypaStatus,
+    ...resume
+}: Omit<RevenantWorkflowResumeContext, 'version'> & {
+    hypaStatus: 'pending' | 'completed' | 'skipped'
 }): RevenantWorkflowPlanStep[] {
     return [
         {
@@ -89,24 +86,20 @@ export function createChatGenerationWorkflowPlan(options: {
             key: 'trigger.start',
             kind: 'preprocess.trigger.start',
             recoveryPolicy: 'at_least_once',
+            status: 'completed',
         },
         {
             key: 'memory.hypav3',
             kind: 'preprocess.memory.hypav3',
             recoveryPolicy: 'replay_output',
-            status: options.hypaEnabled ? 'pending' : 'skipped',
+            status: hypaStatus,
         },
         {
             key: 'prompt.build',
             kind: 'preprocess.prompt.build',
             recoveryPolicy: 'resume',
-            metadata: createRevenantWorkflowResumeMetadata(options.resumeContext),
-        },
-        {
-            key: 'model.dispatch',
-            kind: 'model.dispatch.client',
-            recoveryPolicy: 'resume',
-            status: options.pluginProvider ? 'pending' : 'skipped',
+            status: 'completed',
+            metadata: { version: 1, ...resume },
         },
         {
             key: 'model.main',
@@ -134,27 +127,6 @@ export function createChatGenerationWorkflowPlan(options: {
             recoveryPolicy: 'resume',
         },
     ]
-}
-
-const LOCAL_PRE_MODEL_STEP_KEYS = new Set(['trigger.start', 'memory.hypav3', 'prompt.build'])
-
-export function completeChatGenerationPreModelPlan(
-    plan: RevenantWorkflowPlanStep[],
-    pendingHypaExecution = false,
-): RevenantWorkflowPlanStep[] {
-    return plan.map(step =>
-        LOCAL_PRE_MODEL_STEP_KEYS.has(step.key)
-            ? {
-                  ...step,
-                  status:
-                      step.status === 'skipped'
-                          ? 'skipped'
-                          : pendingHypaExecution && step.key === 'memory.hypav3'
-                            ? 'pending'
-                            : 'completed',
-              }
-            : step,
-    )
 }
 
 export function getRevenantWorkflowResumeContext(
@@ -190,8 +162,7 @@ export async function beginRevenantWorkflow(arg: {
 }): Promise<RevenantWorkflow> {
     const response = await fetch('/api/generation/zodiacs', {
         method: 'POST',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify(arg),
+        ...(await generationJsonRequest(arg)),
     })
     const body = (await response.json().catch(() => ({}))) as {
         workflow?: RevenantWorkflow
@@ -332,8 +303,7 @@ export async function updateRevenantWorkflowStep(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}`,
         {
             method: 'PATCH',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ status, metadata }),
+            ...(await generationJsonRequest({ status, metadata })),
         },
     )
     if (!response.ok) {
@@ -350,8 +320,7 @@ export async function claimRevenantWorkflowClientAction(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/claim`,
         {
             method: 'POST',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ actionId }),
+            ...(await generationJsonRequest({ actionId })),
         },
     )
     if (response.status === 404 || response.status === 409) return undefined
@@ -376,8 +345,7 @@ export async function resolveRevenantWorkflowClientAction(
         `/api/generation/zodiacs/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepKey)}/client-action/resolve`,
         {
             method: 'POST',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ actionId, response: actionResponse }),
+            ...(await generationJsonRequest({ actionId, response: actionResponse })),
         },
     )
     const body = (await response.json().catch(() => ({}))) as {
@@ -398,8 +366,7 @@ export async function finishRevenantWorkflow(
     try {
         const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/finish`, {
             method: 'POST',
-            headers: await createRevenantGenerationHeaders(true),
-            body: JSON.stringify({ status }),
+            ...(await generationJsonRequest({ status })),
             keepalive: true,
         })
         if (response.ok) {
@@ -429,8 +396,7 @@ export async function prepareRevenantHypaExecution<TRecipe>(
 ): Promise<RevenantWorkflowExecution> {
     const response = await fetch(`/api/generation/zodiacs/${encodeURIComponent(workflowId)}/hypav3-execution`, {
         method: 'PUT',
-        headers: await createRevenantGenerationHeaders(true),
-        body: JSON.stringify(recipe),
+        ...(await generationJsonRequest(recipe)),
     })
     const body = (await response.json().catch(() => ({}))) as {
         execution?: RevenantWorkflowExecution

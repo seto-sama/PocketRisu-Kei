@@ -39,11 +39,7 @@ import {
     resolveChatModelBinding,
 } from './request/modelPresetBinding'
 import { hasMessagePayload } from './request/shared'
-import {
-    type RevenantChatWorkflowContext,
-    type RevenantWorkflowDependency,
-    type RevenantRerollSnapshot,
-} from './revenant'
+import { type RevenantChatWorkflowContext, type RevenantWorkflowDependency } from './revenant'
 import { getComfyBridgeId } from './revenant/workflow/comfyBridgeId'
 import {
     cancelRevenantGeneration,
@@ -61,27 +57,26 @@ import {
     beginRevenantWorkflow,
     prepareRevenantHypaExecution,
     finishRevenantWorkflow,
-    completeChatGenerationPreModelPlan,
     coordinateRevenantGeneration,
     createChatGenerationWorkflowPlan,
     createRevenantWorkflowUpdateWaiter,
     getRevenantWorkflow,
     RevenantWorkflowBusyError,
     type RevenantGenerationLifecycle,
-    type RevenantWorkflowResumeContext,
     waitForRevenantHypaExecution,
 } from './revenant/workflow'
 import { serviceRevenantClientActions } from './revenant/workflow/clientActions.svelte'
 import { observeRevenantServerImageActions } from './revenant/workflow/imageWorkflow'
 import { observeRevenantWorkflowRequests } from './revenant/workflow/requestStatus'
-import { createChatGenerationSession, type ChatGenerationSession } from './revenant/chatGeneration'
+import { createChatGenerationSession, restoreFailedReroll, type PreparedChatReroll } from './revenant/chatGeneration'
 import { finishRevenantJobRequestStatus, registerRevenantRequestStatus } from './revenant/jobStatus'
 import { hypaMemoryV3, type SerializableHypaV3Data } from './memory/hypav3'
 import { getModuleRegexScripts, getModules, getModuleTriggers } from './modules'
 import { LUA_AX_LLM_MODES } from './luaLlmCore'
 import type { ModelModeExtended, RevenantProviderSnapshot } from './revenant/types'
 import {
-    createChatCommitSnapshot,
+    chatToStub,
+    prepareGenerationCommit,
     fetchChatFromServer,
     getFetchedChatState,
     setChatServerEtag,
@@ -93,11 +88,13 @@ import {
     beginChatGenerationProjection,
     endChatGenerationProjection,
     markChatSyncApplied,
+    markChatWorkingCopyDirty,
+    reconcileChatWorkingCopy,
     prepareChatGenerationInput,
     resolveChatGenerationCanonical,
-    type ChatCommitSnapshot,
 } from '../storage/chatWorkingCopy'
 import { compileModelPreset, type CompiledModelPreset } from '../preset/runtime/compilePreset'
+import { ApiRequestError, apiErrorCodes } from '../network/apiError'
 import { compare } from 'fast-json-patch'
 import { createOpenAiPromptCacheKey } from '../preset/cache/openaiPromptCacheKey'
 import { pluginRuntime } from '../plugins/pluginRuntime'
@@ -177,8 +174,13 @@ function utilityBotTemplate(): PromptItem[] {
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-async function applyWorkflowCanonicalChat(characterId: string, chatId: string) {
-    awaitChatGenerationCanonical(characterId, chatId)
+async function applyWorkflowCanonicalChat(characterId: string, chatId: string, mode: 'terminal' | 'input-conflict') {
+    const terminalCanonical = mode === 'terminal'
+    if (terminalCanonical) awaitChatGenerationCanonical(characterId, chatId)
+    else {
+        endChatGenerationProjection(characterId, chatId)
+        markChatWorkingCopyDirty(characterId, chatId)
+    }
     const findLocal = () => {
         const character = DBState.db.characters.find(character => character?.chaId === characterId)
         const index = character?.chats.findIndex(chat => chat?.id === chatId) ?? -1
@@ -190,18 +192,21 @@ async function applyWorkflowCanonicalChat(characterId: string, chatId: string) {
     const read = canonicalChat && getFetchedChatState(canonicalChat)
     if (local.chat && canonicalChat && read?.isCurrent()) {
         const appliedChat = normalizeChat(
-            resolveChatGenerationCanonical(characterId, local.chat, canonicalChat, read.etag),
+            terminalCanonical
+                ? resolveChatGenerationCanonical(characterId, local.chat, canonicalChat, read.etag)
+                : reconcileChatWorkingCopy(characterId, local.chat, canonicalChat, read.etag),
         )
         local.character.chats[local.index] = appliedChat
         markChatSyncApplied(appliedChat)
     } else if (local.chat && canonicalChat) {
         window.dispatchEvent(
             new CustomEvent('risu-sync-refresh-requested', {
-                detail: { characterId, chatId, terminalCanonical: true },
+                detail: { characterId, chatId, terminalCanonical },
             }),
         )
     } else {
         endChatGenerationProjection(characterId, chatId)
+        if (!terminalCanonical) throw new Error(language.errors.chatLoadFailed)
     }
 }
 
@@ -239,10 +244,7 @@ export async function sendChat(
         signal?: AbortSignal
         preview?: boolean
         previewPrompt?: boolean
-        rerollSnapshot?: RevenantRerollSnapshot
-        /** Preserve the original messages before reroll trims the prompt branch. */
-        durableInputCommit?: ChatCommitSnapshot
-        messageChatId?: string
+        reroll?: PreparedChatReroll
         detachSignal?: AbortSignal
         onDetached?: () => void
         onWorkflowStarted?: (workflowId: string) => void
@@ -257,12 +259,8 @@ export async function sendChat(
     chatProcessState.stage = 0
     const abortSignal = arg.signal ?? new AbortController().signal
 
-    let selectedChar = -1
-    let selectedChat = -1
-    let currentChar: character
-    let generationInfo: MessageGenerationInfo | undefined = undefined
-    const rerollSnapshot = arg.rerollSnapshot
-    let workflowSession: ChatGenerationSession
+    let generationInfo: MessageGenerationInfo | undefined
+    const rerollSnapshot = arg.reroll?.rerollSnapshot
     let revenantMainDependency: RevenantWorkflowDependency | undefined
     let plannedHypaExecution: Record<string, unknown> | undefined
     let revenantMainBackend: 'http' | 'plugin' | 'echo' | undefined
@@ -285,18 +283,6 @@ export async function sendChat(
         stage2Start: 0,
         stage1Duration: 0,
         stage2Duration: 0,
-    }
-
-    function runCurrentChatFunction(chat: Chat) {
-        chat.message = chat.message.map(v => {
-            setMessageContent(v, risuChatParser(v.data, { chara: currentChar, runVar: true }))
-            return v
-        })
-        return chat
-    }
-
-    function reformatContent(data: string) {
-        return data.trim()
     }
 
     function finishStreamingDisplay() {
@@ -341,7 +327,7 @@ export async function sendChat(
             }
             if (abortSignal.aborted) {
                 updateWaiter.cancel()
-                awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
+                awaitChatGenerationCanonical(currentChar.chaId, outgoingChat.id)
                 await finishRevenantWorkflow(workflowId, 'cancelled').catch(() => {})
                 workflowSession.clear()
                 finishStreamingDisplay()
@@ -354,8 +340,8 @@ export async function sendChat(
                 if (workflow.status === 'completed') {
                     updateWaiter.cancel()
                     // Step metadata is pre-merge; install the canonical body from chat storage.
-                    await applyWorkflowCanonicalChat(nowChatroom.chaId, outgoingChat.id)
-                    await runChatOutputListeners(nowChatroom.chaId, outgoingChat.id, messageChatId)
+                    await applyWorkflowCanonicalChat(currentChar.chaId, outgoingChat.id, 'terminal')
+                    await runChatOutputListeners(currentChar.chaId, outgoingChat.id, messageChatId)
                     const shouldResend = requestsResend(workflow)
                     workflowSession.clear()
                     finishStreamingDisplay()
@@ -384,7 +370,7 @@ export async function sendChat(
                     )
                         throwError(error)
                     preserveFailedGenerationMessage()
-                    awaitChatGenerationCanonical(nowChatroom.chaId, outgoingChat.id)
+                    awaitChatGenerationCanonical(currentChar.chaId, outgoingChat.id)
                     workflowSession.clear()
                     finishStreamingDisplay()
                     chatProcessState.busy = false
@@ -401,59 +387,46 @@ export async function sendChat(
         }
     }
 
-    const isDoing = chatProcessState.busy
-
-    // A room target has its own lock, so another room's generation must not block it.
-    if (isDoing && !arg.generationTarget) {
-        if (chatProcessIndex === -1) {
-            return false
-        }
-    }
+    // Explicit targets already have a per-room lock.
+    if (chatProcessState.busy && !arg.generationTarget && chatProcessIndex === -1) return false
     chatProcessState.busy = true
 
-    selectedChar = arg.generationTarget
+    const selectedChar = arg.generationTarget
         ? DBState.db.characters.findIndex(character => character?.chaId === arg.generationTarget?.characterId)
         : selIdState.selId
-    const nowChatroom = DBState.db.characters[selectedChar]
-    if (!nowChatroom) {
+    const currentChar = DBState.db.characters[selectedChar]
+    if (!currentChar) {
         alertError('The generation character is no longer available.')
         chatProcessState.busy = false
         return false
     }
-    selectedChat = arg.generationTarget
-        ? nowChatroom.chats.findIndex(chat => chat?.id === arg.generationTarget?.roomId)
-        : getChatPage(nowChatroom)
-    const targetChat = nowChatroom.chats[selectedChat]
-    if (!targetChat) {
+    const selectedChat = arg.generationTarget
+        ? currentChar.chats.findIndex(chat => chat?.id === arg.generationTarget?.roomId)
+        : getChatPage(currentChar)
+    const outgoingChat = currentChar.chats[selectedChat]
+    if (!outgoingChat) {
         alertError('The generation chat is no longer available.')
         chatProcessState.busy = false
         return false
     }
-    if (targetChat._placeholder) {
+    if (outgoingChat._placeholder) {
         alertError('Chat is still loading. Please wait a moment.')
         chatProcessState.busy = false
         return false
     }
-    initializeToggleValues(DBState.db, nowChatroom, targetChat)
-    targetChat.message = targetChat.message.map(v => {
-        v.chatId = v.chatId ?? createEntityId()
-        return v
-    })
+    initializeToggleValues(DBState.db, currentChar, outgoingChat)
+    for (const message of outgoingChat.message) message.chatId ??= createEntityId()
 
-    const messageChatId = arg.messageChatId ?? createEntityId()
-    const outgoingChat = nowChatroom.chats[selectedChat]
-    workflowSession = createChatGenerationSession({ characterId: nowChatroom.chaId, roomId: outgoingChat.id })
-    const durableInputCommit =
-        arg.durableInputCommit ??
-        createChatCommitSnapshot(nowChatroom.chaId, normalizeChat(structuredClone(outgoingChat)))
-    const durableInputChat = normalizeChat(structuredClone(durableInputCommit.chat))
-    if (durableInputChat.id !== outgoingChat.id) {
+    const messageChatId = arg.reroll?.messageChatId ?? createEntityId()
+    const workflowSession = createChatGenerationSession({ characterId: currentChar.chaId, roomId: outgoingChat.id })
+    const durableInputChat = arg.reroll?.originalChat
+    if (durableInputChat && durableInputChat.id !== outgoingChat.id) {
         alertError('Generation input does not belong to the target chat.')
         chatProcessState.busy = false
         return false
     }
     function preserveFailedGenerationMessage(content?: string) {
-        const character = DBState.db.characters.find(item => item?.chaId === nowChatroom.chaId) ?? nowChatroom
+        const character = DBState.db.characters.find(item => item?.chaId === currentChar.chaId) ?? currentChar
         const chat = character.chats.find(item => item?.id === outgoingChat.id)
         if (!chat) return
         const generatedTarget = chat.message.find(message => message?.chatId === messageChatId)
@@ -471,12 +444,12 @@ export async function sendChat(
         })
     }
     function ensureLiveGenerationTarget() {
-        const character = DBState.db.characters.find(item => item?.chaId === nowChatroom.chaId)
+        const character = DBState.db.characters.find(item => item?.chaId === currentChar.chaId)
         const chat = character?.chats.find(item => item?.id === outgoingChat.id)
         if (!character || !chat) return undefined
         const target = ensureGenerationMessageTarget(chat, {
             messageChatId,
-            characterId: nowChatroom.chaId,
+            characterId: currentChar.chaId,
             generationInfo,
             promptInfo,
             rerollSnapshot,
@@ -484,7 +457,7 @@ export async function sendChat(
         return { character, chat, ...target }
     }
     const preview = arg.preview || arg.previewPrompt
-    const hypaEnabled = !!((outgoingChat.supaMemory ?? nowChatroom.supaMemory) && DBState.db.hypaV3)
+    const hypaEnabled = !!((outgoingChat.supaMemory ?? currentChar.supaMemory) && DBState.db.hypaV3)
     const claimBinding = resolveChatModelBinding(outgoingChat, 'model')
     const generationModelMetadata = getModelPresetMetadata(
         claimBinding.kind === 'modelPreset' ? claimBinding.preset : undefined,
@@ -514,15 +487,18 @@ export async function sendChat(
             return false
         }
     }
-    const promptInfo = DBState.db.promptInfoInsideChat ? buildPromptInfo(nowChatroom, outgoingChat) : {}
+    const promptInfo = DBState.db.promptInfoInsideChat ? buildPromptInfo(currentChar, outgoingChat) : {}
 
-    currentChar = nowChatroom
     const hasEditRequestLua = hasLuaEditRequestListener(currentChar)
     const deferredHypaMemoryPrompt =
         !preview && !hasEditRequestLua ? `__RISU_REVENANT_HYPA_${createEntityId()}__` : undefined
 
-    let currentChat = runCurrentChatFunction(nowChatroom.chats[selectedChat])
-    nowChatroom.chats[selectedChat] = currentChat
+    let currentChat = currentChar.chats[selectedChat]
+    // Execute and consume CBS variable writes once, including those in imported history.
+    for (const message of currentChat.message) {
+        const text = risuChatParser(message.data, { chara: currentChar, runVar: true })
+        if (text !== message.data) setMessageContent(message, text)
+    }
     const mainBinding = resolveChatModelBinding(currentChat, 'model')
     const tokenizerConfig = getModelPresetChatTokenizerConfig(
         mainBinding.kind === 'modelPreset' ? mainBinding.preset : undefined,
@@ -674,11 +650,11 @@ export async function sendChat(
     let ms: Message[] = makeMs(currentChat)
 
     if (!msReseted && !currentChat.firstMessageDisabled) {
-        const firstMsg = selectedFirstMessage(nowChatroom, currentChat.fmIndex)
+        const firstMsg = selectedFirstMessage(currentChar, currentChat.fmIndex)
 
         const chat: OpenAIChat = {
             role: 'assistant',
-            content: await processScript(nowChatroom, risuChatParser(firstMsg, { chara: currentChar }), 'editprocess'),
+            content: await processScript(currentChar, risuChatParser(firstMsg, { chara: currentChar }), 'editprocess'),
         }
 
         appendChat(chat, await tokenizer.tokenizeChat(chat))
@@ -732,7 +708,7 @@ export async function sendChat(
         if (isDebugEnabled()) {
             console.debug("Current chat's hypaV3 Data: ", currentChat.hypaV3Data)
         }
-        const sp = await hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, nowChatroom, tokenizer, {
+        const sp = await hypaMemoryV3(chats, currentTokens, maxContextTokens, currentChat, currentChar, tokenizer, {
             preview,
             planServerExecution: !!compiledMainPreset,
             signal: abortSignal,
@@ -907,6 +883,7 @@ export async function sendChat(
     }
 
     if (!arg.previewPrompt && compiledMainPreset) {
+        let startedProjection = false
         try {
             if (!outgoingChat.id) {
                 throw new Error('Cannot start generation because the chat has no id.')
@@ -942,29 +919,23 @@ export async function sendChat(
                 const provider = snapshotProvider('model', moduleId)
                 if (provider) moduleProviders[moduleId] = provider
             }
-            const resumeContext: RevenantWorkflowResumeContext = {
-                version: 1,
+            const plan = createChatGenerationWorkflowPlan({
                 chatProcessIndex,
                 messageChatId,
                 rerollSnapshot,
-            }
-            const plan = completeChatGenerationPreModelPlan(
-                createChatGenerationWorkflowPlan({
-                    resumeContext,
-                    hypaEnabled,
-                    // Keep dispatch on the page that built this prompt; plugin requests register through the shared transport.
-                    pluginProvider: false,
-                }),
-                !!plannedHypaExecution,
-            )
-            const workflow = await withChatCommitQueue(nowChatroom.chaId, outgoingChat.id, async () => {
+                hypaStatus: !hypaEnabled ? 'skipped' : plannedHypaExecution ? 'pending' : 'completed',
+            })
+            const workflow = await withChatCommitQueue(currentChar.chaId, outgoingChat.id, async () => {
                 currentChat = DBState.db.characters[selectedChar].chats[selectedChat]
+                if (currentChat?.id !== outgoingChat.id) throw new Error(language.errors.chatLoadFailed)
                 const postprocessChat = structuredClone(currentChat)
                 const preparedInputChat = prepareChatGenerationInput(durableInputChat, postprocessChat, {
                     messageChatId,
                     rerollSnapshot,
                 })
-                const inputCommit = createChatCommitSnapshot(nowChatroom.chaId, preparedInputChat)
+                const inputCommit = await prepareGenerationCommit(currentChar.chaId, preparedInputChat)
+                if (!inputCommit) throw new Error(language.errors.chatLoadFailed)
+                if (inputCommit.projection) throw new RevenantWorkflowBusyError()
                 ensureGenerationMessageTarget(postprocessChat, {
                     messageChatId,
                     characterId: currentChar.chaId,
@@ -972,23 +943,17 @@ export async function sendChat(
                     promptInfo,
                     rerollSnapshot,
                 })
-                const { chats: _postprocessChats, ...postprocessCharacterState } = nowChatroom
-                const postprocessCharacter = structuredClone(postprocessCharacterState)
+                const { chats: _postprocessChats, ...postprocessCharacterState } = currentChar
                 const workflowContext: RevenantChatWorkflowContext = {
                     schemaVersion: 1,
                     kind: 'chat-generation',
                     inputCommit: {
                         schemaVersion: 1,
-                        chat: inputCommit.chat,
+                        baseEtag: inputCommit.expectedEtag,
+                        metadata: chatToStub(inputCommit.chat),
                         changes: inputCommit.changes,
                     },
                     comfyBridgeId: getComfyBridgeId(),
-                    resume: {
-                        schemaVersion: 1,
-                        chatProcessIndex,
-                        messageChatId,
-                        rerollSnapshot,
-                    },
                     postprocess: {
                         schemaVersion: 1,
                         messageChatId,
@@ -997,46 +962,53 @@ export async function sendChat(
                         modelPreset: mainProvider.modelPreset,
                         auxProviders: Object.fromEntries(LUA_AX_LLM_MODES.map(mode => [mode, snapshotProvider(mode)])),
                         moduleProviders,
-                        character: postprocessCharacter,
+                        character: postprocessCharacterState,
                         chatPatch: compare(
                             inputCommit.chat,
                             postprocessChat,
                         ) as RevenantChatWorkflowContext['postprocess']['chatPatch'],
                         database: {
-                            presetRegex: structuredClone(DBState.db.presetRegex ?? []),
+                            presetRegex: DBState.db.presetRegex ?? [],
                             templateDefaultVariables: DBState.db.templateDefaultVariables ?? '',
-                            globalChatVariables: structuredClone(DBState.db.globalChatVariables ?? {}),
+                            globalChatVariables: DBState.db.globalChatVariables ?? {},
                             username: DBState.db.username ?? 'User',
                             userIcon: DBState.db.userIcon ?? '',
                             personaPrompt: DBState.db.personaPrompt ?? '',
                             selectedPersona: DBState.db.selectedPersona ?? 0,
                             showPersonaInSidebar: DBState.db.showPersonaInSidebar,
-                            personas: structuredClone(DBState.db.personas ?? []),
+                            personas: DBState.db.personas ?? [],
                             notification: DBState.db.notification ?? false,
                             ttsEnabled: DBState.db.ttsEnabled ?? false,
                             ttsAutoSpeech: !arg.suppressTts && (DBState.db.ttsAutoSpeech ?? false),
                         },
-                        modules: structuredClone(getModules(currentChar, currentChat)),
-                        moduleRegexScripts: structuredClone(getModuleRegexScripts(currentChar, currentChat)),
-                        moduleTriggers: structuredClone(moduleTriggers),
+                        modules: getModules(currentChar, currentChat),
+                        moduleRegexScripts: getModuleRegexScripts(currentChar, currentChat),
+                        moduleTriggers,
                         pluginEditOutput: pluginRuntime.editoutput.size > 0,
                     },
                 }
-                beginChatGenerationProjection(nowChatroom.chaId, postprocessChat, {
+                beginChatGenerationProjection(currentChar.chaId, postprocessChat, {
                     messageChatId,
                     rerollSnapshot,
                 })
+                startedProjection = true
                 const workflow = await beginRevenantWorkflow({
-                    characterId: nowChatroom.chaId,
+                    characterId: currentChar.chaId,
                     roomId: outgoingChat.id,
                     context: workflowContext,
                     plan,
+                }).catch(async error => {
+                    if (error instanceof ApiRequestError && error.code === apiErrorCodes.CHAT_CONTENT_CHANGED) {
+                        if (arg.reroll) restoreFailedReroll(currentChat, arg.reroll, { abortRequested: false })
+                        await applyWorkflowCanonicalChat(currentChar.chaId, outgoingChat.id, 'input-conflict')
+                    }
+                    throw error
                 })
                 const committedInputEtag = workflow.steps.find(
                     step => step.key === 'input.commit' && step.status === 'completed',
                 )?.metadata?.etag
                 if (typeof committedInputEtag === 'string') {
-                    setChatServerEtag(nowChatroom.chaId, outgoingChat.id, committedInputEtag)
+                    setChatServerEtag(currentChar.chaId, outgoingChat.id, committedInputEtag)
                     acknowledgeChatCommit(inputCommit, committedInputEtag)
                 }
                 return workflow
@@ -1048,7 +1020,7 @@ export async function sendChat(
             )
             arg.onWorkflowStarted?.(workflow.workflowId)
         } catch (error) {
-            endChatGenerationProjection(nowChatroom.chaId, outgoingChat.id)
+            if (startedProjection) endChatGenerationProjection(currentChar.chaId, outgoingChat.id)
             alertError(
                 error instanceof RevenantWorkflowBusyError
                     ? error.retryAfterMs === undefined
@@ -1089,12 +1061,12 @@ export async function sendChat(
                 formated: formated,
                 promptCacheKey,
                 biasString: biases,
-                currentChar: currentChar,
+                currentChar,
                 useStreaming: true,
                 bias: {},
                 chatId: messageChatId,
                 previewBody: arg.previewPrompt,
-                escape: nowChatroom.type === 'character' && nowChatroom.escapeOutput,
+                escape: currentChar.type === 'character' && currentChar.escapeOutput,
                 rememberToolUsage: DBState.db.rememberToolUsage,
                 revenantWorkflowId: workflowSession.workflowId,
                 revenantWorkflowDependency: revenantMainDependency,
@@ -1270,7 +1242,7 @@ export async function sendChat(
                         streamFailure = new Error('Generation chat is no longer available')
                         break
                     }
-                    setGenerationMessageContent(liveTarget.message, reformatContent(rawResult))
+                    setGenerationMessageContent(liveTarget.message, rawResult.trim())
                 }
                 if (readed.done) {
                     break

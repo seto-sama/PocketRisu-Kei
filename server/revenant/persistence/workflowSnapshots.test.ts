@@ -25,7 +25,7 @@ const chat = { id: 'room', message: [{ data: '테스트 🌙'.repeat(4096) }] }
 function createWorkflow(workflowId: string) {
     repo.createGenerationWorkflow({
         workflowId, characterId: 'character', roomId: workflowId,
-        context: { kind: 'chat-generation', inputCommit: { chat } },
+        context: { kind: 'chat-generation' }, inputChat: chat,
         plan: keys.map((key, order) => ({
             key, order, kind: key, recoveryPolicy: 'resume', status: 'pending',
         })),

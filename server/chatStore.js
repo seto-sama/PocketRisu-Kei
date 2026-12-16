@@ -113,22 +113,12 @@ function createCanonicalChatService(options) {
         return result;
     }
 
-    async function commitGenerationInput({ characterId, chatId, changes }) {
-        return queueStorageOperation(async () => {
-            const input = await applyChatDelta(characterId, chatId, changes);
-            return commit({
-                characterId,
-                chatId,
-                reason: 'generation-input',
-                persist: () => persistChat({
-                    characterId,
-                    chatId,
-                    chat: input.candidate,
-                    expectedEtag: input.expectedEtag,
-                    generationInput: true,
-                }),
-            });
-        });
+    function commitDelta({ characterId, chatId, changes, originClientId, expectedEtag, generationInput = false }) {
+        return queueStorageOperation(() => commit({
+            characterId, chatId, originClientId,
+            reason: generationInput ? 'generation-input' : 'user-edit',
+            persist: () => persistChat({ characterId, chatId, changes, expectedEtag, generationInput }),
+        }));
     }
 
     async function commitGenerationResult({
@@ -184,23 +174,19 @@ function createCanonicalChatService(options) {
         });
     }
 
-    async function applyChatDelta(characterId, chatId, changes) {
-        const current = await loadChat(characterId, chatId);
-        const expectedEtag = current?.etag ?? MISSING_CHAT_ETAG;
-        let candidate;
+    // Positional postprocess patches must use the submitting page's message order.
+    async function restoreGenerationInput(characterId, chatId, { changes, baseEtag, metadata }) {
+        const current = await loadExistingChat(characterId, chatId);
+        if (current.etag !== baseEtag) {
+            throw conflict('Chat content changed on another client', current.etag);
+        }
         try {
-            candidate = applyChatChanges(current?.chat, changes, expectedEtag);
+            const candidate = applyChatChanges(current.chat, changes, current.etag);
+            assertChatIdentity(candidate, chatId);
+            return mergeChatMetadata(metadata, candidate);
         } catch (error) {
             throwCommitError(error);
         }
-        return { candidate, expectedEtag };
-    }
-
-    async function commitUserDelta({ characterId, chatId, changes, originClientId }) {
-        return queueStorageOperation(() => commit({
-            characterId, chatId, reason: 'user-edit', originClientId,
-            persist: () => persistChat({ characterId, chatId, changes }),
-        }));
     }
 
     async function commitServerMutation({
@@ -242,10 +228,10 @@ function createCanonicalChatService(options) {
     }
 
     return {
-        commitGenerationInput,
+        restoreGenerationInput,
+        commitDelta,
         commitGenerationResult,
         commitServerMutation,
-        commitUserDelta,
         publishCurrent,
     };
 }
